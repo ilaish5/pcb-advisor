@@ -22,7 +22,7 @@ def test_via_with_a_mask_opening_is_open_and_the_others_are_tented():
 
 
 def test_a_missing_mask_file_is_not_read_never_tented():
-    t = order_note.tenting(VIAS, None, _gerber([]), _gerber([(10, 10)]))
+    t = order_note.tenting(VIAS, None, _gerber([]), _gerber([(10, 10), (20, 10), (30, 10)]))
     assert t["top"] is None and t["bottom"] == {"open": 0, "tented": 3}
     assert "not read" in order_note._tent_line(t, 3)
 
@@ -41,7 +41,7 @@ def test_note_lists_every_finding_risk_and_requirement_by_id(empty):
     idea["agreed"] = [{"topic": "size", "text": "45 x 35 mm"}]
     store.save_idea(empty, idea)
     text = order_note.build(empty, {"layers": 2, "vias": 3, "tenting": order_note.tenting(
-        VIAS, _gerber([(20, 10)]), _gerber([]), _gerber([(10, 10)])), "notes": ["x"]})
+        VIAS, _gerber([(20, 10)]), _gerber([]), _gerber([(10, 10), (20, 10), (30, 10)])), "notes": ["x"]})
     for it in ledger.view(empty)["items"]:
         assert it["id"] in text and it["title"] in text
     assert "size: 45 x 35 mm" in text and "Copper layers: 2" in text and "1 open" in text.replace("1 open", "1 open")

@@ -12,38 +12,52 @@ import store
 TOL_MM = 0.05
 
 
-def _flashes(text):
+def _layer(text):
     import gerber_geometry as g
-    lay = g.parse_layer(text)
-    return None if lay is None else lay["shapes"]
+    return g.parse_layer(text) if text else None
 
 
-def _hit(shapes, x, y, tol=TOL_MM):
+def _centre(s):
+    return ((s[1] + s[3]) / 2, (s[2] + s[4]) / 2)
+
+
+def _covers(shapes, x, y, tol=TOL_MM):
     import gerber_geometry as g
     for s in shapes:
-        x0, y0, x1, y1 = g._bbox(s)
-        if x0 - tol <= x <= x1 + tol and y0 - tol <= y <= y1 + tol:
+        d = g._rect_pt(s, x, y)[0] if s[0] == "rect" else g._seg_pt(s[1], s[2], s[3], s[4], x, y)[0] - s[5]
+        if d <= tol:
             return True
     return False
 
 
+MIN_ALIGNED = 3          # vias whose centre must meet a top copper pad before the Gerber and the PcbDoc are taken as sharing an origin
+ALIGN_FRACTION = 0.9
+
+
 def tenting(vias, top_mask, bottom_mask, top_copper):
-    """{"top": {"open": n, "tented": n}, "bottom": ..., "total": n, "aligned": bool} from the Gerber text of the top/bottom solder mask and top
-    copper and the PcbDoc vias ({x_mm, y_mm}). A via is open on a side when a mask opening covers its centre. The Gerber and the PcbDoc must share
-    an origin: when no via centre meets a top copper flash, aligned is False and no state is claimed (returned as None)."""
-    if not vias:
-        return {"total": 0, "aligned": True, "top": {"open": 0, "tented": 0}, "bottom": {"open": 0, "tented": 0}}
-    cu = _flashes(top_copper) if top_copper else None
-    if cu is not None and not any(_hit(cu, v["x_mm"], v["y_mm"], 0.02) for v in vias):
-        return {"total": len(vias), "aligned": False, "top": None, "bottom": None}
-    out = {"total": len(vias), "aligned": True}
+    """{"total", "aligned", "why", "top", "bottom"}. A via is open on a side when a mask opening covers its centre. Nothing is claimed unless it is
+    proven: the top copper Gerber must be there and at least MIN_ALIGNED (and 90 %) of the vias must have a copper PAD (a flash, not a track)
+    centred on them, which shows the Gerber and the PcbDoc share an origin; a mask file with an aperture the reader does not understand, or a
+    region, gives that side None (not read). aligned False means "not determined" and top/bottom are None."""
+    n = len(vias or [])
+    if not n:
+        return {"total": 0, "aligned": True, "why": "", "top": {"open": 0, "tented": 0}, "bottom": {"open": 0, "tented": 0}}
+    cu = _layer(top_copper)
+    if cu is None:
+        return {"total": n, "aligned": False, "why": "no readable top copper Gerber (GTL), so the Gerber origin cannot be matched to the PcbDoc", "top": None, "bottom": None}
+    pads = [s for s in cu["shapes"] if s[0] == "rect" or (s[0] == "seg" and abs(s[1] - s[3]) + abs(s[2] - s[4]) < 4 * s[5])]
+    hit = sum(1 for v in vias if any(abs(_centre(s)[0] - v["x_mm"]) <= 0.02 and abs(_centre(s)[1] - v["y_mm"]) <= 0.02 for s in pads))
+    if hit < MIN_ALIGNED or hit < ALIGN_FRACTION * n:
+        return {"total": n, "aligned": False, "why": f"only {hit} of {n} via centres meet a top copper pad, so the Gerber origin is not proven to match the PcbDoc",
+                "top": None, "bottom": None}
+    out = {"total": n, "aligned": True, "why": ""}
     for side, text in (("top", top_mask), ("bottom", bottom_mask)):
-        sh = _flashes(text) if text else None
-        if sh is None:
-            out[side] = None                                # the mask file is missing or unreadable: not read, never "tented"
+        lay = _layer(text)
+        if lay is None or lay["unread"] or any(dark for dark, _pts in lay["polys"]):
+            out[side] = None                                # missing, unreadable, an aperture or region not understood: never "tented"
             continue
-        n_open = sum(1 for v in vias if _hit(sh, v["x_mm"], v["y_mm"]))
-        out[side] = {"open": n_open, "tented": len(vias) - n_open}
+        n_open = sum(1 for v in vias if _covers(lay["shapes"], v["x_mm"], v["y_mm"]))
+        out[side] = {"open": n_open, "tented": n - n_open}
     return out
 
 
@@ -95,11 +109,11 @@ def _tent_line(t, n_vias):
     if t is None:
         return "Via mask (tenting): not read (no Gerber set)."
     if not t["aligned"]:
-        return "Via mask (tenting): not determined; the Gerber origin does not match the PcbDoc, so no via was matched."
+        return f"Via mask (tenting): not determined; {t.get('why') or 'alignment of the Gerbers with the PcbDoc is not proven'}."
     parts = []
     for side in ("top", "bottom"):
         s = t.get(side)
-        parts.append(f"{side}: " + (f"{s['tented']} tented, {s['open']} open" if s else "not read (mask file missing or unreadable)"))
+        parts.append(f"{side}: " + (f"{s['tented']} tented, {s['open']} open" if s else "not read (mask file missing, or it holds an aperture or region the reader does not understand)"))
     return f"Via mask (tenting), {t['total']} vias, read from the solder mask Gerbers: " + "; ".join(parts) + "."
 
 
