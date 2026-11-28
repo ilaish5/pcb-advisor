@@ -293,6 +293,15 @@ def _idea_stale(project, idea):
         return {"marks": [], "error": f"stale check failed: {exc}"}
 
 
+def _idea_conflicts(idea):
+    """W3: requirement pairs that cannot both hold (idea_conflicts); a failed check says so instead of showing none. Informs only."""
+    try:
+        import idea_conflicts
+        return {"items": idea_conflicts.for_idea(idea)}
+    except Exception as exc:      # noqa: BLE001
+        return {"items": [], "error": f"conflict check failed: {exc}"}
+
+
 def build(project=None, session=None):
     """The model dict. The derived BOM, the pin gaps and the pin fingerprints are each computed once for this build (store.build_scope)."""
     with store.build_scope():
@@ -343,6 +352,7 @@ def _build(project=None, session=None):
         "idea": idea,
         "idea_draft": store.idea_draft_info(project),
         "idea_stale": _idea_stale(project, idea),
+        "idea_conflicts": _idea_conflicts(idea),
         "ops": _ops(project),
         "diagram": idea.get("diagram", {"shapes": [], "connectors": [], "frames": []}),
         "placement_plan": placement_plan,

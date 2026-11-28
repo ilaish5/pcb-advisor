@@ -156,8 +156,17 @@ function ideaHeaderHTML() {
 // W2: the diagram's own texts that name a value the project no longer has (the server's idea_stale marks, field "diagram ..."): listed under the draft bar.
 function diagStaleHTML() {
   const ms = (((S && S.idea_stale) || {}).marks || []).filter(m => String(m.field).indexOf('diagram') === 0);
-  if (!ms.length) return '';
-  return `<p class="desc-stale" data-stale="diagram">${tag('Diagram out of date', 'warn')} ` + ms.map(m => esc(`${m.field}: ${m.said} (${m.kind}) — now: ${m.now}`)).join('; ') + '</p>';
+  const stale = ms.length
+    ? `<p class="desc-stale" data-stale="diagram">${tag('Diagram out of date', 'warn')} ` + ms.map(m => esc(`${m.field}: ${m.said} (${m.kind}) — now: ${m.now}`)).join('; ') + '</p>'
+    : '';
+  return stale + ideaConflictsHTML();
+}
+// W3: requirement pairs that cannot both hold, each line naming both items. Only informs: Confirm stays available.
+function ideaConflictsHTML() {
+  const cs = (((S && S.idea_conflicts) || {}).items || []);
+  if (!cs.length) return '';
+  return `<div class="desc-stale idea-conflicts" role="status" data-conflicts="${cs.length}">` +
+    cs.map(c => `<p class="idea-conflict">${tag('Conflict', 'warn')} ${esc(c.message)}</p>`).join('') + '</div>';
 }
 
 function draftBarHTML() {
@@ -698,7 +707,11 @@ onChange(t => t.classList && t.classList.contains('board-layers'), async e => {
   }
 });
 onAct('confirmidea', async () => {
-  if (await ideaPost('/api/idea/confirm', {})) ideaRedraw();
+  if (await ideaPost('/api/idea/confirm', {})) {
+    ideaRedraw();
+    const n = (((S && S.idea_conflicts) || {}).items || []).length;      // W3: confirmed, and the conflicts stay on the page
+    if (n) toast(`Idea confirmed. ${n} possible ${n === 1 ? 'conflict' : 'conflicts'} between requirements are listed above the diagram`);
+  }
 });
 onAct('draft-save', async () => {
   if (await ideaPost('/api/idea/draft/save', {})) { ideaRedraw(); toast('Saved'); }
