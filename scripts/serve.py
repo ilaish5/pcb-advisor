@@ -2940,6 +2940,7 @@ def _bom_facts(project):
     try:
         import idea_stale
         facts["stale"] = idea_stale.marks(project)         # W2: description / diagram values that no longer match the project
+        facts["stale_evidence"] = idea_stale.evidence(project)
     except Exception:
         pass
     return facts

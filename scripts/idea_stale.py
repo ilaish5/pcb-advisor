@@ -14,7 +14,8 @@ import re
 
 import store
 
-SIZE = re.compile(r"(\d+(?:[.,]\d+)?)\s*(?:x|×|by)\s*(\d+(?:[.,]\d+)?)\s*(mm|cm)\b", re.I)
+SIZE = re.compile(r"(\d+(?:[.,]\d+)?)\s*(mm|cm)?\s*(?:x|×|by)\s*(\d+(?:[.,]\d+)?)\s*(mm|cm)\b", re.I)    # "45 x 35 mm", "45x35mm", "45 mm x 35 mm", "4.5 by 3.5 cm"
+MIN_FAMILY = 5                   # an MPN family is named by at least this many leading characters
 LAYERS = re.compile(r"\b(\d{1,2})\s*-?\s*layers?\b", re.I)
 
 
@@ -23,8 +24,9 @@ def _num(s):
 
 
 def _size_mm(m):
-    k = 10.0 if m.group(3).lower() == "cm" else 1.0
-    return sorted([round(_num(m.group(1)) * k, 1), round(_num(m.group(2)) * k, 1)])
+    k2 = 10.0 if m.group(4).lower() == "cm" else 1.0
+    k1 = (10.0 if m.group(2).lower() == "cm" else 1.0) if m.group(2) else k2
+    return sorted([round(_num(m.group(1)) * k1, 1), round(_num(m.group(3)) * k2, 1)])
 
 
 def texts(idea):
@@ -55,6 +57,20 @@ def _mpn_history(project):
     return seen, now
 
 
+_TOKEN = re.compile(r"(?<![A-Z0-9])[A-Z0-9][A-Z0-9._/+-]*[A-Z0-9]")
+
+
+def _gone_part(tok, gone, now):
+    """The replaced MPN a text token names, or None. The token is the MPN itself, or its family: a leading part of it of MIN_FAMILY characters or more
+    ("ME6211", "ME6211C33" for ME6211C33M5G-N). A family the BOM still holds in any part is not marked, and a token with no digit is not a part number."""
+    tok = tok.strip("-._/+")
+    if len(tok) < MIN_FAMILY or not re.search(r"\d", tok) or not re.search(r"[A-Z]", tok):
+        return None
+    if any(n.startswith(tok) or tok.startswith(n) for n in now):
+        return None
+    return next((g for g in gone if g == tok or g.startswith(tok)), None)
+
+
 def stored_layers(project):
     import project as project_mod
     n = (project_mod.load_meta(project).get("board") or {}).get("layers")
@@ -79,10 +95,10 @@ def marks(project, idea=None):
             for m in LAYERS.finditer(text):
                 if int(m.group(1)) in (2, 4) and int(m.group(1)) != want_layers:
                     out.append({"field": field, "kind": "layer count", "said": m.group(0), "now": f"{want_layers} layers"})
-        up = text.upper()
-        for mpn in gone:
-            if re.search(r"(?<![A-Z0-9])" + re.escape(mpn) + r"(?![A-Z0-9])", up):
-                out.append({"field": field, "kind": "part", "said": mpn, "now": "no longer in the BOM"})
+        for tok in dict.fromkeys(_TOKEN.findall(text.upper())):
+            hit = _gone_part(tok, gone, now)
+            if hit:
+                out.append({"field": field, "kind": "part", "said": tok, "now": "no longer in the BOM"})
     return out
 
 

@@ -131,7 +131,7 @@ def price_break_correction(reply, facts, lang="en"):
 
 # W2: "Updated the description / the idea" while that text still names a value the project no longer has.
 _UPDATED = re.compile(r"\b(?:updated?|refreshed?|synced?|synchroni[sz]ed|revised|corrected|fixed|swapped|replaced|changed)\b|עודכנ|עדכנתי|תוקנ|תיקנתי", re.I)
-_UPDATED_WHAT = re.compile(r"\b(?:description|goal|idea|diagram|block diagram|text|everywhere|all (?:the )?places)\b|תיאור|דיאגרמה|רעיון", re.I)
+_UPDATED_WHAT = re.compile(r"\b(?:description|goal|idea|diagram|block diagram|draft|text|everywhere|all (?:the )?places|all your fixes|everything)\b|תיאור|דיאגרמה|רעיון|טיוטה", re.I)
 
 
 def stale_correction(reply, facts, lang="en"):
@@ -143,6 +143,9 @@ def stale_correction(reply, facts, lang="en"):
     for sent in _SENT.findall(str(reply or "")):
         if _UPDATED.search(sent) and _UPDATED_WHAT.search(sent):
             what = "; ".join(f"{m['field']}: {m['said']} (now {m['now']})" for m in marks[:5])
+            ev = (facts or {}).get("stale_evidence") or {}          # the A10 record of the check (idea_stale.evidence): what was read
+            if ev.get("texts"):
+                what += f" [checked {len(ev['texts'])} text(s) against the BOM {str(ev.get('bom_sha256') or '')[:8]}]"
             return msg("fix_stale", lang, n=len(marks), what=what)
     return ""
 
