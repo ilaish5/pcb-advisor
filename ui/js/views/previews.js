@@ -485,6 +485,7 @@ function pvStepNote(page, busyOnly, slim) {       // under the header: Altium is
       title: 'Routes every net that can be routed, keeps those tracks, and leaves ' + n.partial.join(', ') + ' unrouted for you to finish in Altium'}) : '') +
     (n.replace ? btn(PV_STEPS[n.replace].again, {size: 'sm', kind: 'line', act: 'altium-step', step: n.replace, replace: '1', disabled: pvBusy ? true : undefined}) : '') +
     btn(n.replace ? 'Keep it' : 'Dismiss', {size: 'sm', kind: n.replace ? 'pri' : 'line', act: 'altium-step-dismiss', page});
+  if (n.outcome) return pvOutcomeHTML(page, n, acts);       // a rejected route: title, what was restored, what to do (U4)
   const c = pvCompact(n.text, n.from === 999 ? [] : n.warnings || []);
   const op = k => pvMoreOpen[page + ':' + k] ? ' open' : '';
   const more = c.warnings.length ? `<details class="pv-more" data-pvk="${page}:w"${op('w')}><summary>Show ${c.warnings.length} ${c.warnings.length === 1 ? 'warning' : 'warnings'}</summary><ul>${c.warnings.map(w => `<li>${esc(w)}</li>`).join('')}</ul></details>` : '';
@@ -603,6 +604,7 @@ async function pvFinish(step, r, lost) {       // the answer of a step (from its
     if (lost) pvNote[c.page] = {kind: 'bad', text: 'Lost contact with the server while Altium was working. The step may still be running or may have finished: look at the board in Altium, and at the chat for its result, before starting it again.'};
     else if (r && r.gone) pvNote[c.page] = {kind: 'warn', text: 'The step ended while this page was loading, and its answer went to the page that started it. Look at the board in Altium, and at the chat, before starting it again.'};       // ended, not "succeeded": this page never saw the answer
     else if (r && r.stopped) pvNote[c.page] = {kind: 'warn', stopped: true, text: (pvPrepNames(r) ? 'Altium ' + pvPrepNames(r) + '. ' : '') + r.message};       // Stop: "Stopped after <step>; nothing after it ran."
+    else if (r && r.outcome && r.outcome.rejected) pvNote[c.page] = {kind: 'warn', text: first + (r.error || r.summary || r.outcome.message || ''), outcome: r.outcome, raw: r.summary_raw || r.error || '', warnings: r.warnings || [], from: 0};       // a rejected route always raises: its outcome is shown, with the error text inside it (U4)
     else if (!r || r.error) pvNote[c.page] = {kind: 'bad', text: first + ((r && r.error) || 'no answer from the server'), partial: r && Array.isArray(r.partial_offer) && r.partial_offer.length ? r.partial_offer : undefined};
     else pvNote[c.page] = {kind: pvResultTone(step, r), text: 'Altium: ' + (pvPrepNames(r) ? pvPrepNames(r) + ', then: ' : '') + (r.summary || 'done.'), warnings: r.warnings || [], from: c.page === 'outputs' ? 0 : c.page === 'rules' ? 999 : undefined};       // outputs: all warnings are listed; rules: the summary already says each one, so the list adds none
     if (pvNote[c.page]) { pvNote[c.page].step = step; pvNote[c.page].at = at0; }       // lets a later success (by button or chat) retire a failure note
@@ -819,7 +821,7 @@ function pcbHTML(container) {
   const zoom = text || pvPcbErr ? pvZoomHTML('pcb') : '';
   return `<div class="pv" data-pv="pcb">` +
     viewHeader({title: 'Layout', meta, actions: pvStepBtn('place') + pvStepBtn('route') + pvStepBtn('drc')}) + fixNote +
-    `<div class="pv-stage"><div class="pv-canvas pcb-canvas" id="pcbwrap" tabindex="0" aria-label="PCB layout. Scroll to zoom, drag to pan.">${inner}</div>${zoom}${pvBarHTML('pcb', pvLayersHTML(layers))}</div></div>`;
+    `<div class="pv-stage"><div class="pv-canvas pcb-canvas" id="pcbwrap" tabindex="0" aria-label="PCB layout. Scroll to zoom, drag to pan.">${inner}</div>${zoom}${pvBarHTML('pcb', pvLayersHTML(layers))}</div>${typeof ledgerCardHTML === 'function' ? ledgerCardHTML('pcb') : ''}</div>`;
 }
 async function loadPcb(container) {
   if (!$('.pv[data-pv="pcb"]')) return;
@@ -830,6 +832,8 @@ async function loadPcb(container) {
   if (!root) return;
   root.outerHTML = pcbHTML();                               // the empty state and the picture have different frames
   afterPcb();
+  const host = $('#view');
+  if (host && typeof firstStepEnsure === 'function') firstStepEnsure(host, 'pcb');       // the empty state has just been drawn: one filled first step
 }
 /* The idea's board size differs from the outline the PcbDoc holds (the placer reads the size only when there is no outline): Layout offers
    to set the board to the idea's size. The change backs the PcbDoc up first and names parts that would fall outside. */
@@ -961,3 +965,17 @@ document.addEventListener('click', e => {
 onAct('pv-link', async (el, d, e) => {
   go('settings'); return;
 });
+
+/* U4: the end message of a rejected route. Collapsed: a bold title, whether the board file was put back (read from the files by the server),
+   and the cause as object pairs. Details: Altium's own text, word for word. Always at least one next step. */
+function pvOutcomeHTML(page, n, acts) {
+  const o = n.outcome;
+  const pairs = (o.causes || []).slice(0, 3).map(r => r.words).join('; ') + ((o.causes || []).length > 3 ? ` and ${(o.causes || []).length - 3} more` : '');
+  const next = (o.next || []).map(x => x.id === 'findings' ? btn(x.label, {size: 'sm', kind: 'pri', act: 'ledger-show', page})
+    : x.id === 'partial' ? btn(x.label, {size: 'sm', kind: 'line', act: 'altium-step', step: 'route', partial: '1', disabled: pvBusy ? true : undefined})
+    : btn('Route again', {size: 'sm', kind: 'line', act: 'altium-step', step: 'route', disabled: pvBusy ? true : undefined, title: x.label})).join('');
+  const full = [n.raw, ...(n.warnings || [])].filter(Boolean);
+  const more = `<details class="pv-more" data-pvk="${page}:o"${pvMoreOpen[page + ':o'] ? ' open' : ''}><summary>Details</summary><p>${esc(o.cause_text || '')}</p>${full.length ? `<ul>${full.map(w => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}</details>`;
+  const html = `<strong class="pv-title">${esc(o.title)}</strong><br>${esc(o.restored_text)}${pairs || o.cause_text ? `<br>${esc('Cause: ' + (pairs || o.cause_text))}` : ''}${more}`;
+  return `<div class="pv-note" data-outcome="route-rejected">${banner({tone: o.restored ? 'warn' : 'bad', html, actions: next + btn('Dismiss', {size: 'sm', kind: 'link', act: 'altium-step-dismiss', page})})}</div>`;
+}

@@ -307,18 +307,45 @@ function askText(o) {
     dlg.setAttribute('aria-labelledby', 'dlg-title');
     dlg.innerHTML = `<form method="dialog"><h2 id="dlg-title">${esc(o.title || '')}</h2>
       <label class="field"><span>${esc(o.label || '')}</span><input class="in" name="v" value="${esc(o.value || '')}" placeholder="${esc(o.placeholder || '')}" autocomplete="off" required>${o.hint ? `<small>${esc(o.hint)}</small>` : ''}</label>
+      ${o.layers ? `<label class="field"><span>Copper layers</span><select class="in" name="layers"><option value="2">2 layers</option><option value="4">4 layers</option></select></label>` : ''}
       <div class="acts"><button type="button" class="btn" data-cancel>Cancel</button><button type="submit" class="btn pri" value="ok">${esc(o.confirm || 'OK')}</button></div></form>`;
     // Cancel is not a submit button: Enter in the field submits the form through its first submit button, which must be the OK one
     dlg.querySelector('[data-cancel]').addEventListener('click', () => dlg.close('cancel'));
     dlg.addEventListener('close', () => {
       const v = dlg.querySelector('input').value.trim();
       const ok = dlg.returnValue === 'ok' && v;
+      const ls = dlg.querySelector('select[name=layers]');
+      askText.layers = ls ? Number(ls.value) : null;
       dlg.remove();
       resolve(ok ? v : null);
     });
     document.body.appendChild(dlg);
     dlg.showModal();
     dlg.querySelector('input').select();
+  });
+}
+
+/* One click picks the answer: askPick({title, text, choices: [..], other}) resolves to the choice exactly as worded, or the line typed in the
+   optional "Other" box (never required), or null when cancelled. */
+function askPick(o) {
+  o = o || {};
+  return new Promise(resolve => {
+    const dlg = document.createElement('dialog');
+    dlg.className = 'dlg';
+    dlg.setAttribute('aria-labelledby', 'dlg-title');
+    dlg.innerHTML = `<form method="dialog"><h2 id="dlg-title">${esc(o.title || '')}</h2>${o.text ? `<p>${esc(o.text)}</p>` : ''}
+      <div class="pick-list">${(o.choices || []).map((c, i) => `<button type="submit" class="btn" name="pick" value="${i}">${esc(c)}</button>`).join('')}</div>
+      ${o.other === false ? '' : `<label class="field"><span>Other (optional)</span><input class="in" name="other" placeholder="Type your own and press Enter" autocomplete="off"></label>`}
+      <div class="acts"><button type="button" class="btn" data-cancel>Cancel</button></div></form>`;
+    let picked = null;
+    dlg.querySelector('[data-cancel]').addEventListener('click', () => dlg.close('cancel'));
+    dlg.addEventListener('click', e => { const b = e.target.closest && e.target.closest('button[name=pick]'); if (b) picked = (o.choices || [])[Number(b.value)]; });
+    const other = dlg.querySelector('input[name=other]');
+    if (other) other.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); const v = other.value.trim(); if (v) { picked = v; dlg.close('ok'); } } });
+    dlg.addEventListener('close', () => { dlg.remove(); resolve(dlg.returnValue === 'cancel' ? null : picked); });
+    document.body.appendChild(dlg);
+    dlg.showModal();
+    dlg.querySelector('button[name=pick]')?.focus();
   });
 }
 

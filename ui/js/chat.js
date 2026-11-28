@@ -496,6 +496,15 @@ function chatRefusedHTML(a) {
   if (cut.length < 160) cut = s.slice(0, 220);          // no place to break (a long path): the reason still shows
   return `<details class="chat-act bad" title="Not applied"><summary>${esc(cut)}<span class="more">… more</span></summary>${esc(s.slice(cut.length))}</details>`;
 }
+/* An applied result with a warning: amber, the first part in a few lines, the whole text one click away (nothing is dropped). */
+function chatWarnHTML(name, text) {
+  const s = String(text || '');
+  const head = `<b>${esc(name)} applied with warnings:</b> `;
+  if (s.length <= 200) return `<span class="chat-act warn" title="Applied with warnings">${head}${esc(s)}</span>`;
+  let cut = s.slice(0, 200).replace(/[\s;,(:][^\s;,(:]*$/, '');
+  if (cut.length < 120) cut = s.slice(0, 200);
+  return `<details class="chat-act warn" title="Applied with warnings"><summary>${head}${esc(cut)}<span class="more">… more</span></summary>${esc(s.slice(cut.length))}</details>`;
+}
 /* which engine and model wrote an answer: "Claude Code · sonnet", muted under it */
 function chatEngineName(id) {
   const e = ((CONFIG && CONFIG.engines) || []).find(x => x.id === id);
@@ -586,6 +595,12 @@ function chatNotChecked(m) {      // the tool's own review lists what it did not
   const l = m.not_checked || [];
   return l.length > 8 ? `<details class="chat-act"><summary>All ${l.length} things not checked</summary><ul>${l.map(x => `<li>${esc(x)}</li>`).join('')}</ul></details>` : '';
 }
+function chatAnnounceNote(m) {      // a sentence the server replaced with "Not done yet" is kept here, labelled not done: nothing disappears silently
+  const l = (m.announce_removed || []).filter(Boolean);
+  if (!l.length) return '';
+  const he = /[\u0590-\u05ff]/.test(l.join(' '));
+  return `<details class="chat-act chat-removed"><summary>${he ? '\u05de\u05d4 \u05e0\u05db\u05ea\u05d1 \u05d1\u05d8\u05d9\u05d5\u05d8\u05d4 (\u05dc\u05d0 \u05d1\u05d5\u05e6\u05e2):' : 'What the draft said (not done):'}</summary><ul>${l.map(x => `<li dir="auto">${esc(x)}</li>`).join('')}</ul></details>`;
+}
 function chatEngineFoot(m) {
   const l = chatEngineLabel(m.engine, m.model);
   const claim = chatUncheckedClaim(m);
@@ -605,7 +620,7 @@ function msgHTML(m, undoTs) {
     if (m.error || m.decision) return '';      // a failed reply becomes Retry under the box; a decision is the proposal card's own state
     if (m.by === 'button') {                    // the note the server wrote for the agent after a button step: its text is not for the student, the chips are
       const chips = (m.applied || []).map(a => (m.warned || {})[a]
-        ? `<span class="chat-act warn" title="Applied with warnings"><b>${esc(chatActLabel(a.split(/[:( ]/)[0]))} applied with warnings:</b> ${esc(m.warned[a])}</span>`
+        ? chatWarnHTML(chatActLabel(a.split(/[:( ]/)[0]), m.warned[a])
         : chatActChip(a, 'ok', a)).join('');
       return chips ? `<div class="msg agent note"><div class="acts">${chips}</div></div>` : '';
     }
@@ -618,10 +633,10 @@ function msgHTML(m, undoTs) {
     // an applied result that carries a warning is amber and shows it in full: "done" must never hide what Altium or a check flagged
     const warned = m.warned || {};
     const done = (m.applied || []).filter(a => a !== 'idea.ready').map(a => warned[a]
-      ? `<span class="chat-act warn" title="Applied with warnings"><b>${esc(a.split(/[:( ]/)[0])} applied with warnings:</b> ${esc(warned[a])}</span>`
+      ? chatWarnHTML(a.split(/[:( ]/)[0], warned[a])
       : chatActChip(a, 'ok', a))
       .concat((m.refused || []).map(a => chatRefusedHTML(a) +
-        (/^(altium|library)\./.test(a) && live ? btn('Retry', {kind: 'link', size: 'sm', act: 'suggest', text: 'Run this again: ' + String(a).slice(0, 300)}) : '')));
+        (/^(altium|library)\./.test(a) && live ? btn('Retry', {kind: 'link', size: 'sm', act: 'suggest', answer: '1', text: 'Run this again: ' + String(a).slice(0, 300)}) : '')));
     const acts = done.length ? `<div class="acts">${done.join('')}</div>` : '';
     // the stored text ends with "(Not applied: ...)" for older readers; the red chips say it here
     if ((m.refused || []).length && m.text) m = {...m, text: m.text.replace(/\n*\((?:Not applied|\u05dc\u05d0 \u05d4\u05d5\u05d7\u05dc): [\s\S]*\)\s*$/, '')};
@@ -629,7 +644,7 @@ function msgHTML(m, undoTs) {
     const nRef = (m.refused || []).length;
     const after = m.followup ? '<div class="chat-followup" role="note">After the results</div>' : '';     // the server's own second turn, written once the actions had answered
     const head = after + (nRef && m.text ? `<div class="acts"><span class="chat-act bad" role="note">Not all of this happened: ${nRef} step${nRef > 1 ? 's' : ''} failed (red, below)</span></div>` : '');
-    return toolsHTML(m.tools) + (m.text ? `<div class="msg agent">${head}<div class="txt" dir="auto">${chatDir(fmt(m.text, m.cites))}</div>${chatNotChecked(m)}${acts}${undo}${ready}${chatEngineFoot(m)}</div>` : '') + props + chatDeniedHTML(m, live);
+    return toolsHTML(m.tools) + (m.text ? `<div class="msg agent">${head}<div class="txt" dir="auto">${chatDir(fmt(chatScrub(m.text), m.cites))}</div>${chatNotChecked(m)}${chatAnnounceNote(m)}${acts}${undo}${ready}${chatEngineFoot(m)}</div>` : '') + props + chatDeniedHTML(m, live);
   }
   return '';
 }
@@ -696,7 +711,7 @@ function chatSuggestionItems() {
     return items.slice(0, items.some(i => i.quick) ? 4 : 3);
   }
   const stages = Array.isArray(S.stages) ? S.stages : [];
-  const here = stages.find(x => x && x.primary) || stages.find(x => x && x.state && x.state !== 'clean');
+  const here = stages.find(x => x && x.id === chatStage());       // U8: a chip speaks about the page the student is on, never about another stage
   const name = here && (CHAT_STAGE_NAMES[here.id] || here.id);
   if (here && here.state === 'issues') items.push({text: `What is wrong in ${name}${here.open ? ` (${here.open} open)` : ''}, and how do I fix it?`});
   const nxt = chatNextText(here && here.next);
@@ -752,6 +767,9 @@ function renderThread(force) {
     chatHtml = html;
     chatFollow();
     document.fonts?.ready.then(chatFollow);      // fonts settle after this: still at the end, or the last reply's chips sit below the fold
+    chatSplitLong(box);                          // a long answer reads as several short messages (T-E)
+    document.fonts?.ready.then(() => chatSplitLong(box));
+    setTimeout(() => chatSplitLong(box), 600);       // the layout settles after the first paint
   }
   if (chatSeen.session === S.session && S.chat.length > chatSeen.count) {       // announce only what arrived, never a re-render
     const fresh = S.chat.slice(chatSeen.count).filter(m => m.role === 'agent' && m.text && !m.error && !m.decision);
@@ -805,7 +823,7 @@ function chatSugs() {
   if (!sugs || !S) return;
   const last = S.chat.at(-1);
   const show = !pending && !chatCurrentError() && !(inp && inp.value.trim()) && !chatChip() && (!last || last.role === 'agent' || last.role === 'ctx');
-  const html = show ? chatSuggestionItems().map(s => `<button type="button" class="sug${s.quick ? ' quick' : ''}" data-act="suggest" data-text="${esc(s.text)}">${esc(s.text)}</button>`).join('') : '';
+  const html = show ? chatSuggestionItems().map(s => `<button type="button" class="sug${s.quick ? ' quick' : ''}" data-act="suggest"${s.quick ? ' data-answer="1"' : ''} data-text="${esc(s.text)}">${esc(s.text)}</button>`).join('') : '';
   if (sugs.dataset.html !== html) { sugs.innerHTML = html; sugs.dataset.html = html; chatFollow(); }
 }
 /* the local time a usage limit lifts: a clock time today, else the date too */
@@ -961,7 +979,7 @@ async function chatReloadViews(m) {
 async function send(text, opts) {
   text = (text || '').trim();
   if (!text || pending) return;
-  const own = !(opts && 'ctx' in opts);
+  const own = !(opts && 'ctx' in opts);   // (opts.chip does not change the context)
   const ctx = own ? chatChip() : opts.ctx;
   if (own) chatSetChip(null);
   chatError = null;
@@ -989,6 +1007,7 @@ async function send(text, opts) {
     else if (ctx) payload.about = entry.about;
     if (entry.generated) payload.generated = true;
     if (opts && opts.queued) payload.queued = true;
+    if (opts && opts.chip) payload.chip = true;
     const res = await api('/api/chat', payload, {soft: true});      // soft: the error is drawn under the box, not toasted
     if (!res || res.error) throw new Error((res && res.error) || 'no answer');
     setState(res);
@@ -1088,7 +1107,9 @@ onAct('rename', async (el, d, e) => {
   if (r && r.sessions) S.sessions = r.sessions;
   await refresh(true);
 });
-onAct('suggest', async (el, d, e) => { send(d.text); });
+// A starter question only asks (the server answers or proposes, it runs nothing). The answer buttons of a question the agent asked (Yes / No) and Retry are
+// the student's own instruction: they act (data-answer).
+onAct('suggest', async (el, d, e) => { send(d.text, d.answer ? {} : {chip: true}); });
 onAct('retry', async (el, d, e) => {
   let err = chatCurrentError();
   if (!err || !err.text) {                                  // a partial record or a denial: the last student message again
@@ -1129,3 +1150,102 @@ onAct('undo-change', async (el, d, e) => {
   // the delete threw out the pending changes for that line: an undo brings the line back, not those
   toast(r.superseded && r.superseded.length ? `Undone. ${r.superseded.length} pending change${r.superseded.length === 1 ? '' : 's'} for that line ${r.superseded.length === 1 ? 'was' : 'were'} dropped when it was deleted and ${r.superseded.length === 1 ? 'is' : 'are'} not back` : 'Undone');
 });
+
+/* ---------- what the student reads (T-E): no internal names, no wide tables, no message over 10 lines ----------
+   Display only: the stored record is untouched. A name the tool uses inside (bom.propose, chat.ask, a script file) is said in words; a pipe
+   table becomes a list (one row per bullet) so it never runs wider than the column; a long answer is shown as several messages of at most
+   CHAT_MAX_LINES lines, each of which can be read on its own (the actions and the engine line stay under the last one). */
+const CHAT_MAX_LINES = 10;
+const CHAT_SCRUB = [
+  [/\bbom\.propose\b/g, 'BOM proposal'], [/\bstudent_said\b/g, 'your words'], [/\bchat\.ask\b/g, 'question'],
+  [/\bp20\d{12,}\b/g, 'this proposal'], [/\bchecks\//g, 'the checks '], [/\b[\w-]+\.py\b/g, 'the tool'],
+];
+function chatScrub(text) {
+  let t = String(text || '');
+  for (const [rx, to] of CHAT_SCRUB) t = t.replace(rx, to);
+  const out = [];
+  for (const ln of t.split('\n')) {
+    if (/^\s*\|.*\|\s*$/.test(ln)) {                       // a table row: its cells, one bullet per row; the |---| line goes
+      if (/^\s*\|[\s:|-]+\|\s*$/.test(ln)) continue;
+      // the | inside a {{src:file|label}} marker belongs to the marker, not to the table: it is hidden while the cells are cut
+      const safe = ln.trim().replace(/\{\{[^}]*\}\}/g, m => m.replace(/\|/g, '\u0001'));
+      out.push('- ' + safe.replace(/^\||\|$/g, '').split('|').map(c => c.trim().replace(/\u0001/g, '|')).filter(Boolean).join(' · '));
+    } else out.push(ln);
+  }
+  return out.join('\n');
+}
+function chatLinesOf(el) {
+  const cs = getComputedStyle(el);
+  const lh = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.4 || 20;
+  return el.getBoundingClientRect().height / lh;
+}
+function chatSplitLong(box) {
+  if (!box || !box.querySelectorAll) return;
+  for (let guard = 0; guard < 200; guard++) {
+    const over = [...box.querySelectorAll('.msg.agent > .txt')].find(t => chatLinesOf(t) > CHAT_MAX_LINES - 0.5 && (t.children.length > 1 || chatSplittable(t)));
+    if (!over) return;
+    const msg = over.parentElement;
+    const rest = [];
+    if (over.children.length > 1) {
+      while (chatLinesOf(over) > CHAT_MAX_LINES - 0.5 && over.children.length > 1) rest.unshift(over.lastElementChild), over.lastElementChild.remove();
+    } else {
+      let only = over.firstElementChild || over;
+      if ((only.tagName === 'UL' || only.tagName === 'OL') && only.children.length === 1) {       // one item: read it as a paragraph, so it can be cut between sentences
+        const para = document.createElement('p');
+        para.setAttribute('dir', 'auto');
+        para.innerHTML = only.firstElementChild.innerHTML;
+        over.replaceChild(para, only);
+        only = para;
+      }
+      if (only.tagName === 'UL' || only.tagName === 'OL') {
+        const tail = document.createElement(only.tagName);
+        while (chatLinesOf(over) > CHAT_MAX_LINES - 0.5 && only.children.length > 1) tail.prepend(only.lastElementChild);
+        if (only.tagName === 'OL') tail.start = (only.start || 1) + only.children.length;       // the numbering goes on, it does not restart at 1
+        rest.push(tail);
+      } else if (only.querySelector && only.querySelector('br')) {       // lines of one paragraph (a single newline in the text)
+        const parts = only.innerHTML.split(/<br\s*\/?>/);
+        const keep = parts.slice();
+        const moved = [];
+        while (keep.length > 1) { moved.unshift(keep.pop()); only.innerHTML = keep.join('<br>'); if (chatLinesOf(over) <= CHAT_MAX_LINES - 0.5) break; }
+        const tail = document.createElement('p');
+        tail.innerHTML = moved.join('<br>');
+        rest.push(tail);
+      } else {
+        const tail = document.createElement('p');
+        const moved = [];
+        const cuttable = () => only.childNodes.length > 1 || (only.childNodes.length === 1 && only.lastChild.nodeType === 3 && /[.!?]\s+\S/.test(only.lastChild.textContent.trim()));       // one long text node is cut between its sentences
+        while (chatLinesOf(over) > CHAT_MAX_LINES - 0.5 && cuttable()) {       // from the end: whole nodes (a source chip stays whole), a long text one sentence at a time
+          const last = only.lastChild;
+          if (last.nodeType === 3) {
+            const ss = last.textContent.trim().split(/(?<=[.!?])\s+/);
+            if (ss.length > 1) { moved.unshift(document.createTextNode(ss.pop())); last.textContent = ss.join(' ') + ' '; continue; }
+          }
+          moved.unshift(last);
+          only.removeChild(last);
+        }
+        if (!moved.length) return;
+        moved.forEach((n, i) => {
+          if (n.nodeType === 3 && moved[i + 1] && moved[i + 1].nodeType === 3 && !/\s$/.test(n.textContent)) n.textContent += ' ';       // the space between moved sentences stays
+          tail.appendChild(n);
+        });
+        rest.push(tail);
+      }
+    }
+    if (!rest.length) return;
+    const next = document.createElement('div');
+    next.className = 'msg agent chat-part';
+    const txt = document.createElement('div');
+    txt.className = 'txt';
+    txt.setAttribute('dir', 'auto');
+    rest.forEach(r => txt.appendChild(r));
+    next.appendChild(txt);
+    while (over.nextElementSibling) next.appendChild(over.nextElementSibling);       // the chips and the engine line belong under the last part
+    msg.after(next);
+  }
+}
+function chatSplittable(t) {
+  const only = t.firstElementChild || t;       // a long plain-text paragraph has no child element
+  if (only === t && !(t.childNodes && t.childNodes.length)) return false;
+  if (only.tagName === 'UL' || only.tagName === 'OL') return only.children.length > 1 || /[.!?]\s+\S/.test(only.textContent || '');
+  return /[.!?]\s+\S/.test(only.textContent || '') || !!(only.querySelector && only.querySelector('br'));
+}

@@ -183,11 +183,12 @@ function dfmWaitingHTML(w) {
   const item = g => {
     const line = (S.bom || []).find(b => b.key === g.id) || {};
     const curDs = line.datasheet || '';
-    const needBtn = g.own_look || (g.kind === 'ic' && curDs);
+    const needBtn = true;       // every row has its own confirm: a row that only looked dead (a diode or LED, a part with no datasheet) did nothing when clicked (C58 C65 C81 C82)
+    const polar = g.kind === 'polarised';
     const title = g.own_look ? 'See the conflict next to the pins; one click records your decision' : 'See the datasheet page next to the pins; one click records your decision';
     return `<li class="unv-row"><span class="m">${esc(refsLabel(g.refs))}</span> ${esc(g.mpn || '')}${g.count > 1 ? ` <span class="muted">×${g.count}</span>` : ''}
     <span class="unv-why" title="${esc(g.issues || '')}">${g.own_look ? 'Pins conflict: ' + esc(g.issues || '') : esc(g.issues || 'Pins not checked against a datasheet')}</span>
-    ${needBtn ? btn('Confirm pins', {kind: 'line', size: 'sm', act: 'confirm-pins', line: g.id, title}) : ''}
+    ${needBtn ? btn(polar ? 'Confirm polarity' : 'Confirm pins', {kind: 'line', size: 'sm', act: 'confirm-pins', line: g.id, title: polar ? 'Check which pin is the anode and which the cathode, then one click records your decision' : title}) : ''}
     ${g.kind === 'ic' && docs.length ? `<select class="in quiet" data-pick-ds="${esc(g.id)}" aria-label="Pick a datasheet for ${esc(refsLabel(g.refs))}"><option value="">${curDs ? 'Change datasheet' : 'Pick datasheet'}</option>${docs.map(d => `<option value="${esc(d)}"${d === curDs ? ' selected' : ''}>${esc(d)}</option>`).join('')}</select>` : ''}</li>`;
   };
   const recheck = btn(dfmRecheckBusy ? 'Checking…' : 'Check datasheets', {kind: 'line', size: 'sm', act: 'recheck-pins', disabled: dfmRecheckBusy, title: 'Fetches the datasheets it can find itself and checks the pins against them'});
@@ -291,7 +292,7 @@ onAct('recheck-pins', async () => {
     await refresh(true);
   } finally { dfmRecheckBusy = false; if (typeof pinsBusy !== 'undefined') pinsBusy--; }
   render(true);
-  if (r && r.message) toast(r.message);
+  toast(r && r.message ? r.message : r ? 'Datasheets checked: nothing new was found.' : 'The datasheet check did not answer. Try again.');       // a control always answers
 });
 function dfmUpload(trigger) {
   if (dfmBusy || dfmLooking) return btn(dfmLooking ? 'Looking…' : 'Uploading…', {kind: trigger.kind, disabled: true});
@@ -502,7 +503,7 @@ function checksHTML(container) {
 
   dfmProjectGuard();
   if (!checks.length) {          // nothing to review yet: the view is the guide to getting a report
-    return `${viewHeader({title: 'DFM', actions: dfmRemakeAll(), primary: dfmUpload({kind: 'pri'})})}<div class="vb dfm-vb">${dfmUnverifiedHTML()}${typeof pinRisksHTML === 'function' ? pinRisksHTML() : ''}${dfmStaleHTML()}${dfmGapsHTML()}${dfmDesignHTML()}${dfmPendingHTML()}${dfmGuideHTML(true)}</div>`;
+    return `${viewHeader({title: 'DFM', actions: dfmRemakeAll(), primary: dfmUpload({kind: 'pri'})})}<div class="vb dfm-vb">${dfmSigninNote()}${dfmUnverifiedHTML()}${typeof pinRisksHTML === 'function' ? pinRisksHTML() : ''}${dfmStaleHTML()}${dfmGapsHTML()}${dfmDesignHTML()}${dfmPendingHTML()}${dfmGuideHTML(true)}</div>`;
   }
   dfmSync();
 
@@ -521,7 +522,7 @@ function checksHTML(container) {
   } else {
     body = dfmFindings(stem, kind) + dfmSlices(stem);
   }
-  return `${dfmHeader(checks.length)}<div class="vb dfm-vb">${dfmUnverifiedHTML()}${typeof pinRisksHTML === 'function' ? pinRisksHTML() : ''}${dfmStaleHTML()}${dfmGapsHTML()}${dfmDesignHTML()}${dfmOrderHTML()}${dfmPendingHTML()}${dfmGuide ? dfmGuideHTML(false) : ''}<div class="dfm-bar">${seg(DFM_SEGS, kind, {act: 'dfm-seg', label: 'Report type'})}${picker}</div>${body}</div>`;
+  return `${dfmHeader(checks.length)}<div class="vb dfm-vb">${dfmSigninNote()}${dfmUnverifiedHTML()}${typeof pinRisksHTML === 'function' ? pinRisksHTML() : ''}${dfmStaleHTML()}${dfmGapsHTML()}${dfmDesignHTML()}${dfmOrderHTML()}${dfmPendingHTML()}${dfmGuide ? dfmGuideHTML(false) : ''}<div class="dfm-bar">${seg(DFM_SEGS, kind, {act: 'dfm-seg', label: 'Report type'})}${picker}</div>${body}</div>`;
 }
 
 /* ---------- action + change handlers (dispatched by the delegates in core.js) ---------- */
@@ -762,3 +763,8 @@ document.addEventListener('keydown', e => {
   const rows = [...tr.closest('tbody').querySelectorAll('tr.dfm-r')], next = rows[rows.indexOf(tr) + (e.key === 'ArrowDown' ? 1 : -1)];
   if (next) { e.preventDefault(); next.focus(); }
 });
+
+/* L03: JLC shows its DFM verdict only after a sign-in on its site, so the tool cannot fetch it. Said at the upload control, not in chat. */
+function dfmSigninNote() {
+  return `<div class="pv-note" data-limit-refusal="L03">${banner({tone: 'info', html: '<strong>JLC\'s own verdict needs your sign-in.</strong><br>The tool cannot fetch it. Upload the Gerbers on JLC\'s DFM page, sign in there, save the JLCDFM report as a PDF, then add that PDF here with Upload report.'})}</div>`;
+}

@@ -36,11 +36,14 @@ import board_layers      # noqa: E402
 import ext               # noqa: E402
 import gateway           # noqa: E402
 import model             # noqa: E402
+import ledger           # noqa: E402
 import project as project_mod  # noqa: E402
+import route_outcome     # noqa: E402
 import runlog            # noqa: E402
 import session as session_mod  # noqa: E402
 import sources           # noqa: E402
 import tool_guard        # noqa: E402
+import turn_effects      # noqa: E402
 import turn_truth        # noqa: E402
 import project_guard     # noqa: E402
 import store             # noqa: E402
@@ -82,6 +85,14 @@ TURNS_LOCK = threading.Lock()
 COMPACTING = {}                       # (project, session) -> Lock; one memory rewrite at a time per conversation
 COMPACTING_LOCK = threading.Lock()
 ALLOW_LOCK = threading.Lock()
+
+
+STOP_MARKS = {}                       # (project, session) -> time of the student's last Stop press, kept even when no turn was registered
+
+
+def stopped_since(project, sess, since):
+    """True when the student pressed Stop after `since` (the start of the turn whose actions are about to run)."""
+    return bool(since) and STOP_MARKS.get((project, sess), 0) >= since
 
 
 def _new_turn():
@@ -618,7 +629,7 @@ class _Stops:
     so it is no stop for this one. The rest of the clause is still read ("wait until I delete the old parts" stops)."""
     @staticmethod
     def search(text, kind=None):
-        text = str(text or "")
+        text = _JUSTIFY_NEG.sub(" ", _IDIOM.sub(" ", str(text or "")))         # "I do not mind", "no problem", "it is not good" say nothing of the action
         for clause in _CLAUSE.split(text):
             if kind:
                 clause = _NEG_OTHER.sub(lambda m: m.group(0) if _ACTION_ANY[kind].search(m.group(0)) else " ", clause)
@@ -797,33 +808,12 @@ def _consent_one(kind, a, last_user, earlier_turn):
 
 
 _NEGATED = re.compile(r"(?<!\w)(?:never|shouldn[’']?t|should not|no need|not|without|don[’']?t|do not|אסור|אל|לא)(?!\w)", re.I)
-_HARD_STOP = re.compile(r"(?<!\w)(?:not yet|wait|stop|hold (?:on|off)|never ?mind|cancel|no|nope)(?!\w)"
-                        r"|(?<!\w)(?:חכה|חכי|תחכה|עצור|תעצור|עצרי|בטל|ביטול|עזוב|רגע|עוד לא|לא)(?!\w)", re.I)
 _REPLACE_NEG = re.compile(
     r"\b\w+n[’']t\b"
     r"|\b(?:cannot|dont|cant|wont|shouldnt|wouldnt|couldnt|didnt|doesnt|isnt|arent|mustnt|neednt|hasnt|havent|wasnt|werent"
     r"|nah|naw|negative|nothing|none|neither|nor|no\s+reason|avoid|never|refus(?:e|ing)|declin(?:e|ing)|object(?:ing)?)\b"
     r"|(?<!\w)(?:וש|ו|ש)?(?:לא|אל|אין|אינ(?:י|ני|ו|ה|ם|ן|נו)|בלי|מבלי|ללא|אסור|תי?מנעי?|מ?להי?מנע|הי?מנעי?|נמנע(?:ת|ים|ות)?"
     r"|מיותר(?:ת|ים|ות)?|חבל|בשום|מתנגד|מתנגדת|מסרב|מסרבת|כלום)(?!\w)",
-    re.I,
-)
-_REPLACE_REVERSAL = re.compile(
-    r"\b(?:keep(?:ing)?|leav(?:e|ing)|preserv(?:e|ing)|retain(?:ing)?|sav(?:e|ing)|back\s*up|scratch\s+that|forget(?:ting)?|ignor(?:e|ing)"
-    r"|skip(?:ping)?|abort(?:ing)?|paus(?:e|ing)|hang\s+on|hold\s+(?:up|it)|drop\s+it|undo|disregard(?:ing)?|nvm"
-    r"|second\s+thoughts?|chang(?:ed|ing)\s+my\s+mind|change\s+of\s+mind"
-    r"|actually|instead|rather|but|however|though|although|except|bad\s+idea|unnecessary)\b"
-    r"|(?<!\w)(?:וש|ו|ש)?(?:תשאיר|תשאירי|להשאיר|השאר|השאירי|נשאיר|אשאיר|שמור|שמרי|תשמור|תשמרי|לשמור|אשמור|נשמור|גיבוי|לגבות|תגבה"
-    r"|תוותר|תוותרי|וותר|וותרי|לוותר|נוותר|אוותר|שכח|שכחי|תשכח|תשכחי|לשכוח|בעצם|במקום|עדיף|אבל|אך|חוץ|מלבד"
-    r"|הפסק|הפסיקי|תפסיק|תפסיקי|להפסיק|חכה|חכי|תחכה|תחכי|לחכות|תמתין|תמתיני|המתן|המתיני|להמתין|עצור|עצרי|תעצור|תעצרי|לעצור"
-    r"|בטל|בטלי|תבטל|תבטלי|ביטול|לבטל|עזוב|עזבי|תעזוב|תעזבי|לעזוב|דלג|תדלג|תדלגי|לדלג|התחרטתי|מתחרט|מתחרטת|רד\s+מזה|רדי\s+מזה|רגע|עוד\s+לא)(?!\w)",
-    re.I,
-)
-_REPLACE_HEDGE_COND = re.compile(
-    r"\b(?:first|when|whenever|while|later|soon|tomorrow|next\s+time|eventually|might|may|could|would|should|shall|unsure|uncertain"
-    r"|guess|suppose|wonder(?:ing)?|possibly|potentially|likely|pending|assuming|provided|if|unless|only)\b"
-    r"|(?<!\w)(?:וש|ו|ש)?(?:כדאי|אפשר|אפשרי|אז|כאשר|בהמשך|בינתיים|עדיין|כרגע|שנייה|שניה|מאוחר\s+יותר|אחר[\s\-–]+כך|אח[\"״]כ"
-    r"|עוד\s+מעט|מחר|בתנאי|תלוי|תלויה|ב?ספק|כנראה|יי?תכן|לדעתי|מתלבט|מתלבטת|מתלבטים|אם|אלא|רק|אולי|אחרי|קודם|לפני|לאחר|במידה|במקרה|עד\s+ש)(?!\w)"
-    r"|(?<!\w)ו?כש",
     re.I,
 )
 _REPLACE_SELF = re.compile(
@@ -842,12 +832,10 @@ _REPLACE_INDIRECT_Q = re.compile(
     r"|(?<!\w)(?:וש|ו|ש)?(?:איך|למה|מדוע|האם|כיצד|מתי|איפה|להסביר|תסביר|תסבירי|הסבר)(?!\w)",
     re.I,
 )
-_YES = re.compile(r"(?<!\w)(?:yes|yeah|yep|yup|sure|ok|okay|go ahead|כן|אוקיי|אוקי|בסדר|סבבה|מאשר|מאשרת|בהחלט)(?!\w)", re.I)
 _YES_TOKEN = (
     r"(?:yes|yeah|yep|yup|sure|ok|okay|alright|all\s+right|fine|go\s+ahead|do\s+it|proceed|confirm(?:ed)?|approv(?:e|ed)|please|thanks|thank\s+you"
     r"|כן|אוקיי|אוקי|בסדר|טוב|סבבה|יאללה|קדימה|תמשיך|המשך|בבקשה|תודה|מאשר|מאשרת|מאושר|בהחלט|לגמרי|תעשה\s+את\s+זה|לך\s+על\s+זה)"
 )
-_BARE_YES = re.compile(r"^[\s,.!]*?" + _YES_TOKEN + r"(?:[\s,.!]+" + _YES_TOKEN + r")*[\s,.!]*$", re.I)
 _URL_RE = re.compile(r"https?://\S+", re.I)
 _NOT_APPLIED_TAIL = re.compile(r"(?:^|\n\n)\((?:Not applied|לא הוחל):.*$", re.S)
 _REPLACE_ASKED_MANUAL = re.compile(
@@ -893,6 +881,12 @@ _REPLACE_SHARED = {
     "place": re.compile(r"\b(?:board|pcb)\b|(?<!\w)(?:ו?[בלמהש]|ו)?לוח(?!\w)|מה שיש", re.I),
     "route": re.compile(r"\b(?:board|pcb)\b|(?<!\w)(?:ו?[בלמהש]|ו)?לוח(?!\w)|מה שיש", re.I),
 }
+# the work itself named as a verb of another kind ("route again", "תנתב מחדש"): a second job in the same message. A noun ("the tracks go too") is not.
+_OTHER_WORK = {
+    "draw": re.compile(r"\b(?:re-?draw\w*|draw(?:ing)?)\b|(?<!\w)(?:ו?[לת]?)(?:שרטט|צייר|אשרטט|אצייר)\w*", re.I),
+    "place": re.compile(r"\b(?:re-?plac(?:e|ing)\s+(?:the\s+)?(?:parts|components)|plac(?:e|ing)\s+(?:the\s+)?(?:parts|components))\b|(?<!\w)(?:ו?[לת]?)(?:מקם|אמקם)\w*", re.I),
+    "route": re.compile(r"\b(?:re-?rout(?:e|ing)|rout(?:e|ing))\b|(?<!\w)(?:ו?[לת]?)(?:נתב|אנתב)\w*", re.I),
+}
 REPLACE_MAX_WORDS = 8
 
 
@@ -905,7 +899,12 @@ def previous_agent_text(chat, last_user=""):
         if r.get("role") == "agent":
             if r.get("error"):
                 continue
-            return _NOT_APPLIED_TAIL.sub("", str(r.get("text") or "")).strip()
+            text = _NOT_APPLIED_TAIL.sub("", str(r.get("text") or "")).strip()
+            ask = r.get("ask") if isinstance(r.get("ask"), dict) else {}
+            q = str(ask.get("question") or "").strip()
+            if q and q not in text:          # the confirm question is appended after the not-applied line the tail removes: it is what the next message answers
+                text = (text + "\n\n" + q).strip()
+            return text
         if r.get("role") == "user":
             return ""
     return ""
@@ -931,33 +930,205 @@ def _asked_replace(kind, prev_agent):
     return False
 
 
+# F-E (ACCEPTANCE.md v1.2): consent to a replace is a deterministic rule with NO word lists for extra text.
+#   GRANT   only a bare affirmative: a yes-word (EN or HE), optionally the same action and target restated, optionally politeness. Every token of the
+#           message must be in those closed sets; any other token (a reason, an exception, a condition, a name, a negation) means no grant.
+#   REFUSE  (no button) only an explicit no / stop / wait / cancel / not yet / later / "I'll do it" that LEADS the message or stands alone.
+#   CONFIRM everything else: one click on a Yes/No that restates exactly what will be replaced (`replace_confirm`). The click is itself a bare yes.
+# The few lists below only serve the stop check (`_STOP_ANY`) and the wording of the confirm question.
+_IDIOM = re.compile(
+    r"\b(?:no\s+(?:problem|worries|worry|issue|big\s+deal|rush|objection)|not\s+an?\s+(?:problem|issue)|(?:don[’']?t|do\s+not|doesn[’']?t|does\s+not)\s+mind"
+    r"|(?:don[’']?t|do\s+not)\s+(?:worry|care)|nothing\s+(?:to\s+worry|wrong)|after\s+all|at\s+all|first\s+of\s+all|makes?\s+no\s+sense|no\s+longer)\b"
+    r"|(?<!\w)(?:אין\s+בעיה|בלי\s+בעיה|לא\s+אכפת|לא\s+מפריע)(?!\w)", re.I)
+_JUSTIFY_NEG = re.compile(
+    r"\b(?:not|isn[’']?t|wasn[’']?t|no)\s+(?:good|great|ok|okay|right|working|useful|usable|nice|enough|what\s+i\s+needed|needed|necessary|important|worth\s+\w+)\b"
+    r"|(?<!\w)(?:לא|אינו|אינה)\s+(?:טוב|טובה|מתאים|מתאימה|מוצלח|מוצלחת|עובד|עובדת|נכון|נכונה|שמיש|שמישה|צריך|שווה)(?!\w)", re.I)
+_EXCEPTION_W = re.compile(r"(?<![\w'’-])(?:except\w*|minus|apart\s+from|aside\s+from|all\s+but|other\s+than|only|keep|keeps|keeping|kept|leave|spare|skip|besides|exclud\w*|save\s+for)(?![\w'’-])"
+                          r"|(?<!\w)ו?(?:חוץ|מלבד|למעט|רק|תשאיר\w*|להשאיר|תשמור|שמור)(?!\w)", re.I)
+_KEEPS = re.compile(r"\b(?:without|stay|stays|remain|remains|untouched|unchanged|intact)\b|(?<!\w)(?:בלי|ללא|אבל\s+לא)(?!\w)", re.I)
+_EXCLUDE = re.compile(r"\b[A-Z]{1,3}\d{1,3}\b")
+
+
+_PHRASES = (("go ahead and", "yes"), ("go ahead", "yes"), ("go for it", "yes"), ("לך על זה", "כן"), ("תעשה את זה", "כן"), ("do it", "yes"), ("all right", "yes"), ("of course", "yes"), ("sure thing", "yes"), ("thank you", "thanks"), ("start over", "replace"),
+            ("right now", "now"), ("very much", "much"), ("a lot", "much"), ("so much", "much"), ("re-place", "replace"), ("re-do", "replace"), ("re-draw", "replace"),
+            ("re-route", "replace"), ("from scratch", "again"), ("from the start", "again"), ("מהתחלה", "מחדש"))
+_YES_W = frozenset("yes yeah yep yup sure ok okay alright affirmative absolutely definitely proceed confirmed approved correct certainly indeed "
+                   "כן אוקיי אוקי בסדר סבבה יאללה קדימה תמשיך המשך מאשר מאשרת בהחלט לגמרי בטח כמובן".split())
+_POLITE_W = frozenset("please pls thanks thx kindly now much really very totally בבקשה תודה רבה עכשיו ממש מאוד נא".split())
+_REPLACE_VERBS = frozenset("replace replacing redo redoing redraw redrawing reroute rerouting wipe wiping overwrite overwriting rebuild rebuilding "
+                           "תחליף תחליפי החלף להחליף תדרוס דרוס".split())      # these say "over what is there" by themselves
+_PLAIN_VERBS = {"place": "place placing תמקם תמקמי מקם למקם".split(), "route": "route routing תנתב תנתבי נתב לנתב".split(),
+                "draw": "draw drawing תשרטט תשרטטי שרטט תצייר צייר".split()}       # these need "again" / "over" / "מחדש" beside them
+_DANGLING = frozenset("the whole entire את כל".split())
+_AGAIN_W = frozenset("again over fresh afresh מחדש שוב".split())
+_OBJ_ANY = frozenset("it that this them the all everything whole entire again over new fresh afresh board pcb "
+                     "את הכל כל אותו אותה אותם אותן מחדש שוב".split())
+_OBJ_KIND = {"place": "placement positions layout parts components המיקום מיקום הרכיבים רכיבים הלוח לוח",
+             "route": "routing routes tracks traces הניתוב ניתוב המסלולים מסלולים הנתיבים הלוח לוח",
+             "draw": "drawing schematic sheet page diagram הסכמה סכמה הציור ציור הגיליון גיליון הדף"}
+_LEAD_STOP = re.compile(
+    r"^[\s,.!…-]*(?:please\s+|hmm+\s+|well\s+|oh\s+)?(?:no(?!\s+(?:problem|worries|worry|rush|objection))|nope|nah|not|never|stop|wait|cancel|hold|don[’']?t|do\s+not|later|(?:maybe|perhaps)\s+(?:later|not|next|tomorrow)|"
+    r"i[’']?ll\b|i\s+will\b|let\s+me\b|i\s+can\s+do\b|i[’']?m\s+going\s+to\b|i\s+want\s+to\s+do\b|"
+    r"עצור|חכה|חכי|רגע|בטל|ביטול|לא|אל|עוד\s+לא|אולי\s+אחר\s+כך|אחר\s+כך|אני\s+אעשה|אעשה|אני\s+אחליף|אחליף|אני\s+אמקם|אני\s+אנתב|אני\s+אשרטט|אני\s+אצייר|תן\s+לי|תני\s+לי)(?![\w])",
+    re.I)
+_TOKEN_SPLIT = re.compile(r"[\s.,!;:…\"“”()\[\]{}*_/\\|–—-]+")
+
+
+def _bare_affirmative(kind, text, prev_agent="", sheet=""):
+    """True when EVERY token of `text` is a yes-word, politeness, or the action / target of `kind` restated (the sheet id included), and the message says yes
+    to the replace (it names the replace itself, or follows the agent's question about replacing). No other word is ever allowed."""
+    t = str(text or "").replace("’", "'").lower()
+    if "?" in t:
+        return False
+    for phrase, to in _PHRASES:
+        t = re.sub(r"(?<!\w)" + re.escape(phrase) + r"(?!\w)", to, t)       # whole words only: "redo it" holds no "do it"
+    toks = [x for x in _TOKEN_SPLIT.split(t) if x]
+    if not toks or toks[-1] in _DANGLING:                # "כן, תחליף את כל": a sentence that stops half way says nothing yet
+        return False
+    plain = set(_PLAIN_VERBS[kind])
+    allowed = _YES_W | _POLITE_W | _REPLACE_VERBS | plain | _OBJ_ANY | set(_OBJ_KIND[kind].split()) | {x for x in _TOKEN_SPLIT.split(str(sheet).lower()) if x}
+    if not all(x in allowed for x in toks):
+        return False
+    if any(w.search(str(text)) for k, w in _OTHER_WORK.items() if k != kind):       # names another job as well
+        return False
+    names_replace = any(x in _REPLACE_VERBS for x in toks) or (any(x in plain for x in toks) and any(x in _AGAIN_W for x in toks))
+    return names_replace or (any(x in _YES_W for x in toks) and _asked_replace(kind, prev_agent))
+
+
+def _replace_band(kind, a, text, prev_agent=""):
+    """'grant' (a bare affirmative), 'refuse' (an explicit no / stop / wait / later / "I'll do it" that leads the message) or 'confirm' (everything else)."""
+    raw = str(text or "").replace("’", "'")
+    if not raw.strip() or _LEAD_STOP.match(raw):
+        return "refuse"
+    return "grant" if _bare_affirmative(kind, raw, prev_agent, (a or {}).get("sheet") or "") else "confirm"
+
+
 def _replace_consent(kind, a, last_user, prev_agent=""):
-    """'' when the student's last message is a short, unambiguous replace or yes, else why not. Simple by construction: at most 8 words,
-    a replace word (or a bare yes right after the agent asked about replacing), and no negation, reversal, hedge, condition, question,
-    self-do or stop word anywhere in it. A longer message never grants replace, however it is worded: the agent asks a yes/no question instead."""
-    wipes, replace_re = CONSENT[kind][3], CONSENT[kind][1]
-    text = str(last_user or "")
-    words = re.findall(r"[\w’'\-]+", text)
-    asked_yes = bool(_YES.search(text)) and bool(_BARE_YES.match(text.strip())) and _asked_replace(kind, prev_agent)
-    has_q = ("?" in text or bool(_REPLACE_INDIRECT_Q.search(text))
-             or (not asked_yes and (any(_is_question(s) for s in _SENT.findall(text))
-                                    or any(_is_question(c) for c in _CLAUSE.split(text) if c.strip()))))
-    other_kind = (not _REPLACE_SPECIFIC[kind].search(text)
-                  and any(_REPLACE_SPECIFIC[k].search(text) for k in _REPLACE_SPECIFIC if k != kind))
-    clean = (len(words) <= REPLACE_MAX_WORDS and not has_q and not other_kind
-             and not _NEGATED.search(text) and not _REPLACE_NEG.search(text)
-             and not _REPLACE_REVERSAL.search(text)
-             and not _HEDGE.search(text) and not _CONDITION.search(text) and not _REPLACE_HEDGE_COND.search(text)
-             and not _REPLACE_SELF.search(text)
-             and not _STOP_ANY.search(text) and not _HARD_STOP.search(text))
-    if clean and (replace_re.search(text) or asked_yes):
+    """'' when the student's last message grants a replace of `kind` (`_replace_band` says grant), else the text that tells the agent to ask one
+    yes/no question instead (the chat shows it as a one-click confirm when the band is confirm, see `replace_confirm`)."""
+    wipes = CONSENT[kind][3]
+    if _replace_band(kind, a, last_user, prev_agent) == "grant":
         return ""
     sheet = str(a.get("sheet") or "").strip()
     what = f"the drawing on sheet {sheet}" if kind == "draw" and sheet else f"the {wipes}"
     be = "is" if wipes == "sheet" else "are"
-    return (f"The {wipes} {be} only wiped on a short, clear yes from the student (a long message never grants replace). Ask a yes/no "
+    return (f"The {wipes} {be} only wiped on a clear yes from the student that takes nothing back and puts no exception or condition on it. Ask a yes/no "
             f"question: \"Replace {what}? This wipes what is there (a backup is kept). Answer yes/no.\" Run this again only after their "
             "short answer (such as \"yes, replace\").")
+
+
+_HE_LETTER = re.compile(r"[֐-׿]")
+_NARROW = re.compile(r"\b(?:part|component|position|track|trace|copper|net|pin|footprint)s?\b|(?<!\w)(?:הרכיב|החלק|המסלול|הנתיב|המחבר|הפין)(?!\w)", re.I)
+_CONFIRM_HE = {"draw": "הציור של הגיליון", "place": "כל המיקום", "route": "כל המסלולים בלוח"}
+
+
+def _parts_count(project):
+    try:
+        return sum(len(l.get("refs") or []) for l in store.bom(project, write=False))
+    except Exception:       # noqa: BLE001 - the question is asked without a number rather than not at all
+        return 0
+
+
+# An announcement is a sentence that says the REFUSED action itself is being done now or next: first person or present progressive, that action's own
+# verb, and its own target. Advice ("Replacing C3 with 1 uF would ..."), conditionals, other parts and other actions are never touched.
+_FILL = r"(?:(?:the|all|of|your|this|that|these|those|whole|entire|current|existing|old|every|new)\s+){0,3}"
+_AN_VERBS = {
+    "place": r"replac\w*|re-?plac\w*|redo\w*|wip\w*|overwrit\w*|plac\w*|rebuild\w*|start\w*\s+over(?:\s+(?:on|with))?",
+    "route": r"replac\w*|re-?rout\w*|rout\w*|redo\w*|wip\w*|overwrit\w*|rebuild\w*|start\w*\s+over(?:\s+(?:on|with))?",
+    "draw": r"replac\w*|redraw\w*|re-?draw\w*|draw\w*|redo\w*|wip\w*|overwrit\w*|rebuild\w*|start\w*\s+over(?:\s+(?:on|with))?",
+}
+_AN_TARGETS = {
+    "place": r"placement|parts|components|board|layout|positions|it|everything|them",
+    "route": r"routing|routes|tracks|traces|copper|board|it|everything|them",
+    "draw": r"sheet|schematic|drawing|page|diagram|it|everything",
+}
+_AN_LEAD = r"^\W*(?:(?:ok(?:ay)?|sure|alright|great|right|so|and|then|now|next)\b\W*)*"
+_AN_FP = r"(?:(?:i['’]?m|i am|i['’]?ll|i will|we['’]?ll|we will|let me|going to|now|next|then)\s+)+(?:just\s+)?"
+_AN_TAIL = lambda k: _FILL + (r"(?:[\w-]+\s+)?" if k == "draw" else "") + r"(?:" + _AN_TARGETS[k] + r")\b"       # a sheet has a name: "the power sheet"
+_AN_EN = {k: re.compile(_AN_LEAD + _AN_FP + r"(?:" + _AN_VERBS[k] + r")\s+" + _AN_TAIL(k) + r"(?!\s+(?:with|by|in|from)\b)", re.I) for k in _AN_VERBS}      # "replacing the parts with 0603" is a BOM change
+_AN_ING = {k: re.compile(r"^(?P<lead>" + _AN_LEAD[1:] + r")(?:(?:" + _AN_VERBS[k].split("|start")[0] + r")(?<=ing)|starting\s+over(?:\s+(?:on|with))?)\s+" + _AN_TAIL(k), re.I) for k in _AN_VERBS}
+_AN_TIME = re.compile(r"\b(?:now|next|right away|immediately)\b", re.I)      # a time marker counts only in the lead before the verb ("Now replacing...", "Next, placing...")
+_AN_END = re.compile(r"\s*(?:again\s*)?(?:(?:right\s+)?now|right away|immediately|for you|again)?(?:\s+and\s+(?:re-?)?\w+ing(?:\s+(?:it|them|again))?)?\s*[.!]*\s*", re.I)    # or the sentence ends right after the target
+
+
+def _announces(k, part):
+    """A first-person or future sentence with the action's verb and target; a bare "-ing" one only with a time marker or when it ends right after the
+    target ("Replacing the placement now."): "Placing the parts close together keeps the loop small." is advice and stays."""
+    if _AN_EN[k].match(part) or _AN_HE[k].match(part):
+        return True
+    m = _AN_ING[k].match(part)
+    return bool(m and (_AN_TIME.search(m.group("lead")) or _AN_END.fullmatch(part[m.end():])))
+
+
+_AN_COND = re.compile(r"\b(?:would|could|might|may|should|can|if|unless|whether|instead|rather|not|never|won['’]?t|don['’]?t|cannot)\b|(?<!\w)(?:אם|היה|כדאי|אפשר|יכול|לא)(?!\w)", re.I)
+_AN_HE_V = {"place": r"מחליף|אחליף|ממקם|אמקם|דורס|אדרוס|מוחק|אמחק", "route": r"מחליף|אחליף|מנתב|אנתב|דורס|אדרוס|מוחק|אמחק",
+            "draw": r"מחליף|אחליף|משרטט|אשרטט|מצייר|אצייר|דורס|אדרוס|מוחק|אמחק"}
+_AN_HE_T = {"place": r"המיקום|מיקום|הרכיבים|רכיבים|הלוח|הכל|אותו|אותם", "route": r"המסלולים|מסלולים|הניתוב|ניתוב|הנתיבים|הלוח|הכל|אותו",
+            "draw": r"הסכמה|סכמה|הגיליון|הציור|השרטוט|הכל|אותו|הדף"}
+_AN_HE = {k: re.compile(r"^\W*(?:(?:אוקיי|אוקי|טוב|בסדר|עכשיו|אז|ואז|אחר כך|בהמשך)\W+)*(?:אני\s+)?(?:(?:עכשיו|כעת|כבר)\s+)?(?:" + _AN_HE_V[k] + r")\s+(?:(?:עכשיו|כעת)\s+)?(?:(?:את|כל|הזה|הזאת|הקיים|הנוכחי)\s+){0,3}(?:" + _AN_HE_T[k] + r")(?!\w)")
+          for k in _AN_HE_V}
+_AN_LABEL = {"place": ("the placement", "המיקום"), "route": ("the routing", "הניתוב"), "draw": ("the drawing", "השרטוט")}
+
+
+def drop_announcements(text, kinds=("place", "route", "draw")):
+    """The reply of a turn whose action was refused or sent to confirm must not say it is being done (a claim before consent, the 27/11 C105 failure).
+    A sentence that announces the refused action itself becomes one line "Not done yet: <action> waits for your Yes below." (Hebrew in a Hebrew reply),
+    the rest of the reply stays, and the sentence is returned so the turn record can keep it. Returns (text, removed sentences)."""
+    if not text:
+        return text, []
+    removed, said = [], set()
+    out = []
+    he_reply = len(_HE_LETTER.findall(str(text))) > len(re.findall(r"[A-Za-z]", str(text)))
+    for line in str(text).split("\n"):
+        parts = re.split(r"(?<=[.!])\s+", line) if line.strip() else [line]
+        kept = []
+        for part in parts:
+            hit = None
+            if "?" not in part and not _AN_COND.search(part):
+                for k in kinds:
+                    if _announces(k, part):
+                        hit = k
+                        break
+            if not hit:
+                kept.append(part)
+                continue
+            removed.append(part)
+            if hit not in said:
+                said.add(hit)
+                lab = _AN_LABEL[hit]
+                kept.append(f"עדיין לא בוצע: {lab[1]} ממתין לאישור שלך למטה." if he_reply else f"Not done yet: {lab[0]} waits for your Yes below.")
+        out.append(" ".join(kept) if kept != parts else line)
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(out)).strip(), removed
+
+
+def replace_confirm(kind, a, last_user, meta, project=None, prev_agent=""):
+    """A message in the confirm band (an exception or condition on the action, or something the rule cannot place) gets ONE question that says exactly
+    what will happen, with a one-click Yes and No (`meta["confirm"]`, the turn record's `ask`). A grant needs none; a no / stop / wait, a delay,
+    a hand-over or a negation of the action gets none (refuse). When the message names parts to keep or leave out, the question says plainly that the
+    action replaces everything, those parts included. Returns True when a confirm was set."""
+    text = str(last_user or "")
+    if meta is None or not _truthy(a.get("replace")) or kind not in _CONFIRM_HE:
+        return False
+    if _replace_band(kind, a, text, prev_agent) != "confirm":
+        return False
+    n = _parts_count(project) if project else 0
+    excl = bool(_EXCEPTION_W.search(text) or _KEEPS.search(text) or _EXCLUDE.search(text))      # names something to keep or leave out
+    narrow = bool(_NARROW.search(text))                                                        # names ONE part / track: the action still replaces everything
+    if _HE_LETTER.search(text):
+        what = _CONFIRM_HE[kind] + (f", כל {n} הרכיבים" if kind == "place" and n else "")
+        q = f"להחליף את {what}? זה מוחק את מה שיש (נשמר גיבוי)." + (" זה מחליף הכל, גם מה שביקשת להשאיר." if excl else " זה מחליף הכל, לא רק את מה שציינת." if narrow else "")
+        meta["confirm"] = {"question": q, "yes": "כן, תחליף", "no": "לא, השאר"}
+        return True
+    sheet = str(a.get("sheet") or "").strip()
+    if kind == "place":
+        what = f"the whole placement{f', all {n} parts' if n else ''} and their copper"
+    elif kind == "route":
+        what = "all the tracks on the board"
+    else:
+        what = f"the drawing on sheet {sheet}" if sheet else "the drawing on the sheet"
+    q = f"Replace {what}? This wipes what is there (a backup is kept)." + (" It replaces everything, including what you asked to keep." if excl else " It replaces everything, not only what you named." if narrow else "")
+    meta["confirm"] = {"question": q, "yes": "Yes, replace it", "no": "No, keep it"}
+    return True
 
 
 _ME = re.compile(r"myself|\bi[’']?ll\b|\bi will\b|בעצמי|(?<!\w)א(?:מחק|סיר|שנה|מחוק)\w*", re.I)
@@ -1359,6 +1530,8 @@ def place_summary(res):
 def route_summary(res):
     """The route's own summary, which carries Altium's DRC line with every rule and its count (not only the watched six in
     drc_after); when a summary lacks it (a result from elsewhere), the line is added here."""
+    if res.get("outcome"):          # a rejected route says its cause and the restore in words; Altium's own text stays in the details
+        return str(res["summary"])
     line = str(res.get("drc_line") or "")
     s = str(res["summary"])
     if line and line not in s:
@@ -1755,6 +1928,22 @@ def button_words(text, built=False):
     return text
 
 
+def _rejected_route(project, exc):
+    """The outcome (U4) of a route that Altium's check rejected and the bridge put back: the cause as object pairs, the restore read from the
+    files, a next step and a ledger item. The attempt is recorded in the board log WITHOUT a design rule check (see board_results.record).
+    None when the error is not a rejected route."""
+    res = getattr(exc, "route_result", None)
+    if not isinstance(res, dict) or not res.get("restored"):
+        return None
+    out = route_outcome.attach(project, dict(res)).get("outcome")
+    try:
+        import board_results
+        board_results.record(project, "route", res, ok=False, error=(out or {}).get("message", "") or "the route was rejected")
+    except Exception:           # noqa: BLE001
+        pass
+    return out
+
+
 def _step_failed(project, sess, step, done, current, exc, unexpected):
     """(status, body) for a step or preparation that stopped; the later steps do not run. needs_replace only for the step's own refusal."""
     final = current == _CONSENT_ACTION[step]
@@ -1772,6 +1961,12 @@ def _step_failed(project, sess, step, done, current, exc, unexpected):
         body["prepared"] = prepared
     if final and done:
         body["done_first"] = f"{_and([PREP_WORDS[k][1] for k, _ in done])}."       # the page puts it before the step's own error
+    if final and not unexpected and step == "route":
+        out = _rejected_route(project, exc)
+        if out:
+            body["outcome"] = out
+            body["error"] = out["message"]
+            reason = out["message"].rstrip(". ")
     if final and not unexpected and step == "route" and getattr(exc, "open_nets", None):
         body["partial_offer"] = list(exc.open_nets)       # nets the router could not do: the page offers a partial route (the click is the consent)
     if final and not unexpected and needs_replace(exc):
@@ -1831,7 +2026,7 @@ def _record_board(project, step, res, code=200, body=None):
             return
         if res is not None:
             board_results.record(project, step, res)
-        elif isinstance(body, dict) and body.get("error") and not body.get("needs_replace") and code >= 400 and step in ("place", "route", "drc", "outputs") and code != 409:
+        elif isinstance(body, dict) and body.get("error") and not body.get("needs_replace") and code >= 400 and step in ("place", "route", "drc", "outputs") and code != 409 and not body.get("outcome"):
             board_results.record(project, step, {}, ok=False, error=body["error"])
     except Exception:           # noqa: BLE001 - the log never turns a done step into a failure
         pass
@@ -1968,6 +2163,8 @@ def _run_step(project, sess, step, data, bridge):
         code, body = _step_failed(project, sess, step, done, current, exc, True)
         _run_end(project, **body)
         return code, body
+    if step == "route":
+        res = route_outcome.attach(project, res)       # a rejected route: the cause as object pairs, "restored" read from the files, a next step (U4)
     if step == "outputs" and any(k == "outjob.generate" for k, _ in done):
         res = {**res, "added": True}          # the same answer as when the bridge adds the OutJob itself
     if skipped:            # a warning of the result, so the summary's tail (the amber chip in the chat) carries it
@@ -2010,14 +2207,14 @@ def ask_of(actions):
 
 
 def apply_actions(project, actions, sess=None, last_user="", meta=None, turn_start=None, on_step=None, cancel=None, chat=None, allow_auto=True,
-                  fixables=None):
+                  fixables=None, review=False):
     """The server is the only writer: see _apply_actions. A turn whose actions drive Altium holds STEP_LOCK while they run; when
     something else holds it, those actions are refused and the rest still applies."""
     wants = any(_uses_altium(a.get("type")) for a in actions or [] if isinstance(a, dict))
     held = wants and STEP_LOCK.acquire(blocking=False)
     try:
         with runlog.for_project(project):
-            res = _apply_actions_held(project, actions, sess, last_user, meta, turn_start, on_step, cancel, chat, held, allow_auto, fixables)
+            res = _apply_actions_held(project, actions, sess, last_user, meta, turn_start, on_step, cancel, chat, held, allow_auto, fixables, review)
             if wants:
                 res[0].extend(_preflight_lines(project))
             return res
@@ -2035,18 +2232,20 @@ def _preflight_lines(project):
         return []
 
 
-def _apply_actions_held(project, actions, sess, last_user, meta, turn_start, on_step, cancel, chat, held, allow_auto, fixables=None):
+def _apply_actions_held(project, actions, sess, last_user, meta, turn_start, on_step, cancel, chat, held, allow_auto, fixables=None, review=False):
     if not held:
-        return _apply_actions(project, actions, sess, last_user, meta, turn_start, on_step, cancel, chat, altium_free=held, allow_auto=allow_auto, fixables=fixables)
+        return _apply_actions(project, actions, sess, last_user, meta, turn_start, on_step, cancel, chat, altium_free=held, allow_auto=allow_auto, fixables=fixables,
+                              review=review)
     kinds = [a.get("type") for a in actions if isinstance(a, dict) and _uses_altium(a.get("type"))]
     with runlog.span("chat.altium-actions", project=project, actions=kinds):
-        res = _apply_actions(project, actions, sess, last_user, meta, turn_start, on_step, cancel, chat, altium_free=held, allow_auto=allow_auto, fixables=fixables)
+        res = _apply_actions(project, actions, sess, last_user, meta, turn_start, on_step, cancel, chat, altium_free=held, allow_auto=allow_auto, fixables=fixables,
+                             review=review)
         runlog.event("op", op="chat.altium-actions", phase="result", project=project, refused=res[2])
         return res
 
 
 def _apply_actions(project, actions, sess=None, last_user="", meta=None, turn_start=None, on_step=None, cancel=None, chat=None, altium_free=True, allow_auto=True,
-                   fixables=None):
+                   fixables=None, review=False):
     """The server is the only writer. Agents propose; this applies.
     Returns (applied, proposal_ids, refused). Proposals the autonomy setting lets through are
     approved here, by "auto", right after they are recorded (so later actions in the same turn see them).
@@ -2092,8 +2291,13 @@ def _apply_actions(project, actions, sess=None, last_user="", meta=None, turn_st
         if not isinstance(a, dict):
             continue
         kind = a.get("type")
-        if cancel is not None and cancel.is_set():      # Stop: what has not started does not run (a running Altium step is not interrupted)
+        if (cancel is not None and cancel.is_set()) or stopped_since(project, sess, turn_start):
+            # Stop: what has not started does not run (a running Altium step is not interrupted). A Stop that came while no turn was
+            # registered (between a turn and its follow-up round) counts too: it is the student's word for everything begun before it.
             refused.append(f"{kind}: stopped by the student before it ran")
+            continue
+        if review and (why_not := turn_effects.review_refusal(kind)):       # a review chip or a question only answers or proposes (W11)
+            refused.append(why_not)
             continue
         if _uses_altium(kind) and not altium_free:
             refused.append(f"{kind}: not run. Another step is still running in Altium (started with a button); try again when it has finished")
@@ -2237,6 +2441,9 @@ def _apply_actions(project, actions, sess=None, last_user="", meta=None, turn_st
                 why = _draw_consent(a, consent_words(chat, last_user), earlier_student_messages(chat, "draw", last_user), previous_agent_text(chat, last_user))
                 if why:
                     refused.append(f"{kind}: not run. {why}")
+                    if meta is not None:
+                        meta.setdefault("consent_refused", set()).add("draw")
+                    replace_confirm("draw",a, last_user, meta, project, previous_agent_text(chat, last_user))
                     continue
                 try:
                     res = _drawn(bridge, project, a.get("sheet") or None, _truthy(a.get("replace")))
@@ -2253,6 +2460,9 @@ def _apply_actions(project, actions, sess=None, last_user="", meta=None, turn_st
                 why = _consent(step, a, consent_words(chat, last_user), earlier_student_messages(chat, step, last_user), previous_agent_text(chat, last_user))
                 if why:
                     refused.append(f"{kind}: not run. {why}")
+                    if meta is not None:
+                        meta.setdefault("consent_refused", set()).add(step)
+                    replace_confirm(step,a, last_user, meta, project, previous_agent_text(chat, last_user))       # an ambiguous yes gets a one-click confirm, not a silent refusal
                     continue
                 try:
                     if step == "place":
@@ -2261,10 +2471,17 @@ def _apply_actions(project, actions, sess=None, last_user="", meta=None, turn_st
                         keep = _partial_consent(a, consent_words(chat, last_user))
                         res = bridge.route_pcb(project, replace=_truthy(a.get("replace")), keep_partial=keep)
                 except (bridge.BridgeError, bridge.AltiumReadError, OSError) as exc:
-                    refused.append(f"{kind}: {exc}")
+                    out = _rejected_route(project, exc) if step == "route" else None
+                    refused.append(f"{kind}: " + (out["message"] if out else str(exc)))
                     note_fix(kind, exc, {**a, "partial": a.get("partial") if step == "route" and keep else False})
                     continue
+                if step == "route":
+                    res = route_outcome.attach(project, res)
                 _record_board(project, step, res)
+                if step == "route" and (res.get("outcome") or {}).get("rejected"):
+                    # the route did not take: it is NOT a change of this turn. The end line says it did not run, with the cause and the restore.
+                    refused.append(f"{kind}: " + str((res.get("outcome") or {}).get("message") or STEP_SUMMARY[step](res)))
+                    continue
                 applied.append(f"{kind}: " + STEP_SUMMARY[step](res))
             elif kind in ALTIUM_ACTIONS:
                 from altium import bridge
@@ -2757,7 +2974,7 @@ def _run_retry(proj, sess, tkey, fturn, user_text, orig_rec, applied, refused, f
         r_fix = []
         r_applied, r_proposals, r_refused = apply_actions(
             proj, allowed, sess, last_user=ctx["last_user"], meta={}, turn_start=ctx["turn_start"], cancel=fturn["cancel"],
-            chat=ctx["chat"], allow_auto=False, fixables=r_fix)
+            chat=ctx["chat"], allow_auto=False, fixables=r_fix, review=bool(ctx.get("review")))
         r_refused = [*(res.get("parse_refused") or []), *dropped, *r_refused, *notes]
         text = reply
         if r_refused:
@@ -3838,6 +4055,7 @@ class Handler(BaseHTTPRequestHandler):
                     print(f"[review] the tool's own check failed: {type(exc).__name__}: {exc}", file=sys.stderr, flush=True)
                 m = model.build(project=proj, session=sess)
                 ask = text
+                review = turn_effects.is_review(text, chip=_truthy(data.get("chip")))      # a suggestion chip or a bare question: answer or propose only (W11)
                 if _review:
                     ask = ("[the tool already checked this sheet and showed the student the result below; build on it, "
                            "never say there are no errors beyond its scope]\n" + _review["text"] + "\n\n" + text)
@@ -3862,6 +4080,9 @@ class Handler(BaseHTTPRequestHandler):
                     if ctx:
                         ask = ("[this conversation is about one part; its context]\n"
                                f"{json.dumps(ctx, ensure_ascii=False, indent=2)}\n\n{text}")
+                if review:
+                    ask = ("[this message only asks: answer it. Do not start anything in Altium and do not change the project; the only actions "
+                           "allowed are chat.ask, ledger.track and proposals]\n\n") + ask
             except BaseException as exc:
                 runlog.usage(proj, "answer", text="", chat=sess, ok=False, error=f"{type(exc).__name__}: {exc}")
                 _turn_end(tkey, turn)
@@ -3893,7 +4114,9 @@ class Handler(BaseHTTPRequestHandler):
                     applied, proposals, refused = apply_actions(
                         proj, res.get("actions"), sess, last_user=text, meta=chat_meta, turn_start=turn["started"],
                         on_step=lambda label, k=tkey: _turn_event(k, {"label": label}), cancel=turn["cancel"],
-                        chat=m["chat"], fixables=fixables)
+                        chat=m["chat"], fixables=fixables, allow_auto=not review, review=review)
+                    if chat_meta.get("consent_refused") and res.get("reply"):
+                        res["reply"], chat_meta["announce_removed"] = drop_announcements(res["reply"], tuple(chat_meta["consent_refused"]))      # no "Replacing it now" above a question or a refusal
             except BaseException as exc:
                 runlog.usage(proj, "answer", text="", chat=sess, ok=False, error=f"{type(exc).__name__}: {exc}", engine=_chat_info["engine"])
                 runlog.exception("chat", exc, phase="end", ok=False, seconds=round(time.time() - _chat_t0, 1), **_chat_info)
@@ -3939,15 +4162,28 @@ class Handler(BaseHTTPRequestHandler):
                 if not partial and not res.get("error"):     # the text was written before the actions ran: the server's records win (ledger 31, 39)
                     will_retry = retry_expected({}, fixables, turn["cancel"].is_set(), 0)
                     reply += "".join("\n\n" + x for x in turn_truth.closing_lines(res.get("reply"), applied, proposals, refused, will_retry, lang))
+                    reply, ledger_ids = ledger.annotate_reply(proj, reply)       # hand steps and stated limits get items; false limits are corrected
+                else:
+                    ledger_ids = []
+                if chat_meta.get("confirm") and not ask_of(res.get("actions")) and not partial and not res.get("error"):
+                    reply += "\n\n" + chat_meta["confirm"]["question"]       # the question is in the reply, so the next message is read as its answer
+                _stopped = bool(turn["cancel"].is_set() or stopped_since(proj, sess, turn["started"]))
+                _eff = turn_effects.text(applied, refused, lang, stopped=_stopped, review=review) if (review or _stopped or applied or refused) else ""
+                if _eff:
+                    reply += "\n\n" + _eff
                 rec = {"ts": now(), "role": "agent", "text": reply.strip(), "applied": applied}
+                if ledger_ids:
+                    rec["ledger"] = ledger_ids
                 if warned_map(applied):
                     rec["warned"] = warned_map(applied)
                 if refused:
                     rec["refused"] = refused
-                if not partial and not res.get("error") and ask_of(res.get("actions")):
-                    rec["ask"] = ask_of(res.get("actions"))
+                if not partial and not res.get("error") and (ask_of(res.get("actions")) or chat_meta.get("confirm")):
+                    rec["ask"] = ask_of(res.get("actions")) or chat_meta["confirm"]
                 if res.get("error"):
                     rec["error"] = True       # the engine did not answer: the chat offers Retry instead of showing this as a reply
+                if chat_meta.get("announce_removed"):
+                    rec["announce_removed"] = chat_meta["announce_removed"]       # kept for audit: the sentence is not in the text
                 if chat_meta.get("diagram_touched"):
                     rec["diagram_touched"] = chat_meta["diagram_touched"]
                 if res.get("provider") and res.get("provider") != "external":      # which engine and model wrote this answer (shown in the chat)
@@ -3993,7 +4229,7 @@ class Handler(BaseHTTPRequestHandler):
                 started = False
                 try:
                     started = start_followup(proj, sess, tkey, text, rec, applied, refused, turn["cancel"].is_set(), fixables=fixables,
-                                             ctx={"round": 0, "last_user": text, "chat": m["chat"], "turn_start": turn["started"],
+                                             ctx={"round": 0, "last_user": text, "chat": m["chat"], "turn_start": turn["started"], "review": review,
                                                   "generated": generated, "grants": retry_grants(fixables, proj)})
                 except Exception as exc:       # never costs the reply
                     runlog.event("chat", phase="followup-end", ok=False, project=proj, error=f"{type(exc).__name__}: {exc}")
@@ -4010,6 +4246,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/chat/stop":
             with TURNS_LOCK:
                 turn = TURNS.get((proj, sess))
+                STOP_MARKS[(proj, sess)] = time.time()
             if not turn:
                 return self._send(409, {"error": "nothing is running"})
             turn["cancel"].set()
@@ -4248,7 +4485,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/pins/accept":
             if not data.get("line"):
                 return self._send(400, {"error": "line required"})
-            store.accept_pins(proj, data["line"])
+            if not re.search(r"[A-Za-z֐-׿]{3}", str(data.get("reason") or "")):
+                return self._send(400, {"error": "a reason is needed to accept a risk: say in a sentence why it is fine"})
+            store.accept_pins(proj, data["line"], reason=str(data.get("reason") or "")[:300])
             return self._send(200, state())
 
         if path == "/api/library/accept":
@@ -4658,6 +4897,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(409, {"error": f"A project named \"{wanted}\" already exists.", "exists": wanted,
                                         "projects": model.list_projects()})
             created = project_mod.create(name, title=data.get("title") or name, brief=data.get("brief", ""))
+            if data.get("layers") in (2, 4, "2", "4"):
+                project_mod.set_layers(created, data.get("layers"))
             runlog.usage(created, "project", action="create", name=name, ok=True)
             out = {"created": created, "projects": model.list_projects()}
             if created != name:                         # the folder is not the text typed: say what it is
@@ -4783,7 +5024,11 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 meta = sources.get(proj, url, data.get("name"))   # added from the UI: the project's own sources
             except Exception as exc:
-                return self._send(200, {"error": f"could not fetch: {exc}"})
+                import limits
+                it = limits.hit(proj, "L01", str(url)[:160])      # the refusal stays: a Findings item, not a toast that goes away
+                lim = limits.BY_ID["L01"]
+                return self._send(200, {"error": f"could not fetch: {exc}", "limit": {"id": "L01", "says": lim["says"], "instead": lim["instead"]},
+                                        "ledger_id": it["id"] if it else ""})
             return self._send(200, state())
 
         if path == "/api/delete_source":
@@ -4877,7 +5122,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(400, {"error": str(exc)})
             rules_file = model.project_dir(proj) / "rules.json"
             extra = _extra_rules_save(rules_file, [clean_rule])
-            return self._send(200, {"ok": True, "extra": _marked(extra)})
+            limit_item = None
+            if clean_rule.get("kind") in {k["kind"] for k in rule_kinds.kinds_info() if not k.get("writable", True)}:
+                import limits
+                it = limits.hit(proj, "L02", f"{clean_rule.get('kind')} {clean_rule.get('name', '')}"[:160])    # saved to the .RUL, not to the board
+                limit_item = it["id"] if it else None
+            return self._send(200, {"ok": True, "extra": _marked(extra), "ledger_id": limit_item})
         if path == "/api/rules/extra/enabled":      # switch one extra rule on or off (off: kept in the list, not in the .RUL)
             rules_file = model.project_dir(proj) / "rules.json"
             extra = _extra_rules_load(rules_file)
@@ -5022,7 +5272,7 @@ def readiness(project):
         except Exception:                       # noqa: BLE001 - BridgeError: not found
             problems.append({"id": "altium", "title": "Altium Designer was not found, so the Make in Altium steps cannot run.",
                              "fix": "Open Settings and set the Altium folder (altium.install_path).", "page": "settings"})
-    if not linked and _past_idea(project):
+    if not linked:       # T-H: the banner shows iff the project has no Altium path (the page shows it on Altium steps only)
         problems.append({"id": "link", "title": "This project is not linked to an Altium project, so nothing can be drawn or read from Altium.",
                          "fix": "Open Altium (Settings) and link the .PrjPcb file.", "page": "settings"})
     import hashlib

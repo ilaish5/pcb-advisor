@@ -12,6 +12,16 @@ from test_chat_turns import call, server  # noqa: F401
 from test_unverified_pins import _add, _datasheet, _jd_sheet, _sheet
 
 
+def _real_pdf(path, pages=5):
+    """A PDF whose page count can be read: evidence is a page of a real document."""
+    import pypdf
+    w = pypdf.PdfWriter()
+    for _ in range(pages):
+        w.add_blank_page(width=100, height=100)
+    with open(path, "wb") as f:
+        w.write(f)
+
+
 def _log(empty):
     return [json.loads(l) for l in (store.pdir(empty) / "library-log.jsonl").read_text(encoding="utf-8").splitlines() if l.strip()]
 
@@ -39,8 +49,42 @@ def test_accept_records_basis_evidence_and_needs_no_reason(empty):
     assert store.unverified_parts(empty) == [] and not store.manufacturing_warning(empty)
     assert store.bom(empty)[0]["pin_decision"]["basis"] == "blind" or any(l["pin_decision"] for l in store.bom(empty))
     pin_decisions.revoke(empty, "U1")
-    r = pin_decisions.accept(empty, "U1", evidence=[{"doc": "x.pdf", "sha256": "ab", "page": 4}])
+    import workspace
+    src = workspace.project_dir(empty) / "sources"
+    src.mkdir(parents=True, exist_ok=True)
+    _real_pdf(src / "ABCD1234.pdf")
+    sha = pin_decisions._sha256(src / "ABCD1234.pdf")
+    r = pin_decisions.accept(empty, "U1", evidence=[{"doc": "ABCD1234.pdf", "sha256": sha, "page": 4}])
     assert r["decision"]["basis"] == "datasheet_page" and r["decision"]["evidence"][0]["page"] == 4
+    assert r["decision"]["reason"] == "Matches the datasheet pin table, page 4 of ABCD1234.pdf"          # said by the evidence itself
+
+
+@pytest.mark.parametrize("ev", [
+    [{"doc": "ABCD1234.pdf", "sha256": "ab", "page": 4}],            # a made-up hash
+    [{"doc": "gone.pdf", "sha256": "", "page": 4}],          # a file nobody has
+    [{"doc": "ABCD1234.pdf", "sha256": "", "page": 0}],             # no page
+    [{"x": 1}],
+])
+def test_fake_evidence_is_not_evidence(server, empty, ev):
+    import workspace
+    _sheet(empty)
+    src = workspace.project_dir(empty) / "sources"
+    src.mkdir(parents=True, exist_ok=True)
+    _real_pdf(src / "ABCD1234.pdf")
+    assert call(server, "POST", "/api/pins/confirm", empty, {"line": "U1", "evidence": ev})[0] == 400
+    assert call(server, "POST", "/api/pins/accept-all", empty, {"confirm": True, "evidence": ev})[0] == 400
+    assert pin_decisions.current(empty, "U1") is None
+
+
+def test_real_evidence_is_accepted_with_the_reason_it_states(server, empty):
+    import workspace
+    _sheet(empty)
+    src = workspace.project_dir(empty) / "sources"
+    src.mkdir(parents=True, exist_ok=True)
+    _real_pdf(src / "ABCD1234.pdf")
+    ev = [{"doc": "ABCD1234.pdf", "sha256": pin_decisions._sha256(src / "ABCD1234.pdf"), "page": 2}]
+    code, body = call(server, "POST", "/api/pins/confirm", empty, {"line": "U1", "evidence": ev})
+    assert code == 200 and body["decision"]["reason"].startswith("Matches the datasheet pin table, page 2")
 
 
 def test_polarity_basis_for_a_diode_without_a_page(empty):
@@ -198,11 +242,13 @@ def test_routes_confirm_revoke_and_accept_all(server, empty):
     assert call(server, "GET", "/api/pins/confirm-data?line=NOPE", empty)[0] == 404
     assert call(server, "POST", "/api/pins/confirm", empty, {})[0] == 400
     assert call(server, "POST", "/api/pins/confirm", empty, {"line": "NOPE"})[0] == 404
-    code, body = call(server, "POST", "/api/pins/confirm", empty, {"line": "U1"})      # no reason, no ticks
-    assert code == 200 and body["decision"]["basis"] == "blind"
+    assert call(server, "POST", "/api/pins/confirm", empty, {"line": "U1"})[0] == 400      # no reason, no datasheet page: refused
+    code, body = call(server, "POST", "/api/pins/confirm", empty, {"line": "U1", "reason": "Matches the datasheet pin table"})
+    assert code == 200 and body["decision"]["basis"] == "blind" and body["decision"]["reason"]
     assert call(server, "POST", "/api/pins/revoke", empty, {"line": "U1"})[1]["changed"] is True
     assert call(server, "POST", "/api/pins/accept-all", empty, {})[0] == 400           # one explicit confirm
-    code, body = call(server, "POST", "/api/pins/accept-all", empty, {"confirm": True})
+    assert call(server, "POST", "/api/pins/accept-all", empty, {"confirm": True})[0] == 400      # and the student's reason
+    code, body = call(server, "POST", "/api/pins/accept-all", empty, {"confirm": True, "reason": "Accept the risk: not critical"})
     assert code == 200 and body["accepted"] == ["U1"]
     assert store.unverified_parts(empty) == []
 

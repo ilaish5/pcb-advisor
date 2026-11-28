@@ -23,8 +23,10 @@ def test_place_consent_is_not_route_consent():
 def test_replace_needs_words():
     said = "place them for me"
     assert serve._consent("place", {"student_said": said, "replace": True}, said) != ""
-    said2 = "place them again, replace what is there"
+    said2 = "replace the placement"
     assert serve._consent("place", {"student_said": said2, "replace": True, "replace_said": "replace"}, said2) == ""
+    said3 = "place them again, replace what is there"          # any other word: a one-click confirm, not a silent grant
+    assert serve._consent("place", {"student_said": said3, "replace": True, "replace_said": "replace"}, said3) != ""
 
 
 def test_route_consent_needs_route_word():

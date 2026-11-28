@@ -275,7 +275,29 @@ function renderItem(item, container, force) {
       hitSrc = null;
     }
   }
+  if (typeof ledgerAppendCard === 'function') ledgerAppendCard(container, item.kind === 'stage' ? item.stage : item.page);   // every page shows its Findings and what the tool does not do here
+  if (typeof firstStepEnsure === 'function' && item.kind === 'stage') firstStepEnsure(container, item.stage);
   if (changed) container.scrollTop = 0;
+}
+/* T-H: a page that has no work yet shows exactly ONE filled (primary) button: the step that is next for the project. The server marks the
+   first stage that is not clean as primary; on any other page that has not been started, that step is offered here and the page's own filled
+   buttons become outlined (they would be refused, or are not the next step). A page that is itself the next step keeps one filled button. */
+function firstStepEnsure(container, stage) {
+  if (!container || !S || !Array.isArray(S.stages)) return;
+  const here = stageOf(stage), prim = S.stages.find(x => x && x.primary);
+  const filled = () => [...container.querySelectorAll('button.pri')];
+  if (!here || !prim) return;
+  if (here.state === 'not_started' && prim.id !== stage && STAGE_TITLES[prim.id]) {
+    filled().forEach(b => b.classList.remove('pri'));
+    if (container.querySelector('[data-first-step]')) return;
+    const n = prim.next || {};
+    const label = n.label && /^go:/.test(n.act || '') && n.act !== 'go:' + stage ? n.label : 'Start with ' + STAGE_TITLES[prim.id];
+    const html = btn(label, {kind: 'pri', act: 'stage-next', stage: stage, to: prim.id, 'first-step': '1'});
+    const host = container.querySelector('.vh-next') || container.querySelector('.vh .acts') || container.querySelector('.vh');
+    if (host) host.insertAdjacentHTML('afterbegin', html);
+    return;
+  }
+  filled().slice(1).forEach(b => b.classList.remove('pri'));
 }
 function renderMain(force) {
   const v = $('#view');
@@ -630,14 +652,15 @@ onAct('unarchive-project', async (el, d) => {
   await projGoto(r.restored);
 });
 onAct('newproj', async () => {
-  const n = await askText({title: 'New project', label: 'Project name', placeholder: 'Temperature controller', confirm: 'Create'});
+  const n = await askText({title: 'New project', label: 'Project name', placeholder: 'Temperature controller', confirm: 'Create', layers: true});
+  const layers = askText.layers;
   if (!n) return;
-  let r = await api('/api/projects/new', {name: n}, {soft: true});
+  let r = await api('/api/projects/new', {name: n, layers}, {soft: true});
   if (r && r.exists) {       // the name is taken: open that one, or make a numbered copy, never silently
     const open = await askChoice({title: 'Project exists', text: `A project named "${r.exists}" already exists.`, yes: 'Open it', no: 'Create a copy'});
     if (open === null) return;
     if (open) r = {created: r.exists};
-    else r = await api('/api/projects/new', {name: n, allow_copy: true});
+    else r = await api('/api/projects/new', {name: n, layers, allow_copy: true});
   } else if (!r || !r.created) { toast((r && r.error) || 'Could not create the project', null, {bad: true}); return; }
   if (window.usage) window.usage('click', {text: 'New project: Create', act: 'newproj', id: 'newproj', tag: 'button', project: r.created});      // the click belongs to the new project's log
   if (r.note) { try { sessionStorage.setItem('pcb-new-note', r.note); } catch (e) { /* the note is lost, the folder is still named in the project list */ } }

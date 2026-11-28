@@ -123,6 +123,73 @@ def accept(project, key, evidence=None, reason="", wrong=None, basis=None, group
     return res
 
 
+def _page_count(path):
+    """The number of pages of a PDF, or None when it cannot be told (not a PDF, or no reader can open it)."""
+    if path.suffix.lower() != ".pdf":
+        return None
+    try:
+        import pypdf
+        return len(pypdf.PdfReader(str(path)).pages)
+    except Exception:       # noqa: BLE001
+        return None
+
+
+def _is_parts_datasheet(project, key, name):
+    """True when the document `name` is this part's datasheet: the one its BOM line names, the one found for its part number, or one whose
+    file name carries the part number. A file that only sits in the shared folder, and maps to another part, is not."""
+    import sources
+    try:
+        line = store._line_of(project, key)
+    except KeyError:
+        return False
+    base = pathlib.Path(name).name
+    if "/" in name or "\\" in name:
+        return False                                  # the general reference library is not a part's datasheet
+    if base == pathlib.Path(str(line.get("datasheet") or "\0")).name:
+        return True                                   # the file the BOM line itself names
+    key = sources._key(line.get("mpn") or "")
+    # the part number as a whole token of the file name (or its family: the number without an ordering suffix), never a substring:
+    # ABCD12345-other.pdf is not the datasheet of ABCD1234
+    return len(key) >= 4 and any(sources._family_hit(t, key) for t in sources._tokens(pathlib.Path(base).stem))
+
+
+def valid_evidence(project, evidence, key=None):
+    """The evidence that holds: a datasheet that is in the project, a page number that exists in it, and the sha256 of that very file (a
+    missing one does not count). With `key`, the file must also be THIS part's datasheet. Anything else (a name nobody can open, no hash, a
+    made-up hash, a page past the end, another part's file) is dropped, so it can never stand in for a reason."""
+    import sources
+    out = []
+    for e in evidence or []:
+        if not isinstance(e, dict) or not str(e.get("doc") or ""):
+            continue
+        page = int(e["page"]) if str(e.get("page") or "").isdigit() else 0
+        path = sources.document_path(project, str(e["doc"]))
+        if not page or path is None:
+            continue
+        sha = str(e.get("sha256") or "")
+        if not sha or sha != _sha256(path):
+            continue
+        pages = _page_count(path)
+        if path.suffix.lower() != ".pdf" or not pages or page > pages:
+            continue                                  # only a PDF whose page count can be read, and a page that is in it
+        if key is not None and not _is_parts_datasheet(project, key, str(e["doc"])):
+            continue
+        out.append({"doc": str(e["doc"]), "sha256": sha, "page": page})
+    return out
+
+
+def _sha256(path):
+    import lineage
+    try:
+        return lineage.sha256_file(path)
+    except Exception:       # noqa: BLE001
+        return ""
+
+
+def _evidence_reason(evidence):
+    return "Matches the datasheet pin table, " + "; ".join(f"page {e['page']} of {e['doc']}" for e in evidence[:3])
+
+
 def _accept(project, key, evidence=None, reason="", wrong=None, basis=None):
     line = store._line_of(project, key)
     key = line["key"]
@@ -140,11 +207,9 @@ def _accept(project, key, evidence=None, reason="", wrong=None, basis=None):
     standing, _ = state(project, line, entry)
     if standing and standing.get("basis") != "legacy":
         return {"ok": True, "line": key, "decision": standing, "changed": False}
-    evidence = [{"doc": str(e.get("doc") or ""), "sha256": str(e.get("sha256") or ""), "page": int(e["page"]) if str(e.get("page") or "").isdigit() else 0}
-                for e in (evidence or []) if isinstance(e, dict)]
-    # a page of a file nobody could open is no evidence: a record with no hash and no file stays a blind decision
-    import sources
-    evidence = [e for e in evidence if e["sha256"] or sources.document_path(project, e["doc"]) is not None]
+    evidence = valid_evidence(project, evidence, key)
+    if evidence and not str(reason or "").strip():          # the reason of a datasheet-backed accept is what the evidence says, never made up
+        reason = _evidence_reason(evidence)
     dec = {"id": f"pd-{store.now_ms()}", "status": "accepted", "basis": basis if basis in BASES else _basis(line, evidence),
            "reason": str(reason or "").strip()[:300], "evidence": evidence, "fingerprint": fingerprint(project, line), "fpv": FP_VERSION, "ts": store.now()}
     store.add_library(project, key, {"pin_decision": dec, "pins_accepted": False}, by="student")
@@ -293,13 +358,14 @@ def waiting(project):
             "lib_buttons": {r["line"]: row_buttons(r, bom.get(r["line"])) for r in store.library_view(project)}}
 
 
-def accept_all(project, lines=None):
-    """Accept every part `remaining` lists (or the given subset of it) in one go, basis from the part (blind / polarity)."""
+def accept_all(project, lines=None, reason=""):
+    """Accept every part `remaining` lists (or the given subset of it) in one go, basis from the part (blind / polarity), with the
+    student's reason, which every one of them carries."""
     todo = remaining(project)
     if lines is not None:
         todo = [r for r in todo if r["line"] in set(lines)]
     for r in todo:
-        accept(project, r["line"])
+        accept(project, r["line"], reason=reason)
     return {"ok": True, "accepted": [r["line"] for r in todo]}
 
 
@@ -459,7 +525,10 @@ def confirm_data(project, key):
         except (FileNotFoundError, OSError):
             text = ""
         meta = sources._read_meta(folder / ds)
-        docs.append({"name": ds, "sha256": meta.get("sha256", ""), "url": "/api/source/" + ds,
+        dpath = sources.document_path(project, ds)
+        dsha = (_sha256(dpath) if dpath else "") or meta.get("sha256", "")
+        citable = bool(valid_evidence(project, [{"doc": ds, "sha256": dsha, "page": 1}], line["key"]))      # a page of it can stand as evidence
+        docs.append({"name": ds, "sha256": dsha, "citable": citable, "pages": (_page_count(dpath) if dpath else None), "url": "/api/source/" + ds,
                      "candidate_pages": candidate_pages(text, line.get("package") or "", _pins_of(project, line)), "quality": sources.quality(text)})
     st = next((l for l in store.bom(project, write=False) if l["key"] == line["key"]), {})
     return {"line": line["key"], "refs": line.get("refs", []), "mpn": line.get("mpn") or "", "package": line.get("package") or "",
@@ -470,6 +539,13 @@ def confirm_data(project, key):
 
 
 # ---------------------------------------------------------------- what the rest of the app reads
+
+def _evidence_words(dec):
+    """What the decision itself records, in words: the datasheet page it was checked against. A decision with no reason and no evidence has
+    NO reason: it is never given one here (the order manifest shows it empty, and the acceptance check flags it)."""
+    ev = [e for e in (dec.get("evidence") or []) if isinstance(e, dict) and e.get("doc")]
+    return "; ".join(f"pins checked against {e['doc']}" + (f", page {e['page']}" if e.get("page") else "") for e in ev)
+
 
 def risks(project):
     """The accepted risks: every part whose pins stand on the student's decision rather than a datasheet pin table.
@@ -482,7 +558,7 @@ def risks(project):
         dec = state(project, l, lib.get(l["key"]))[0]
         if dec:
             out.append({"line": l["key"], "refs": l["refs"], "mpn": l.get("mpn") or "", "basis": dec.get("basis", ""),
-                        "ts": dec.get("ts", ""), "reason": dec.get("reason", ""), "evidence": dec.get("evidence", [])})
+                        "ts": dec.get("ts", ""), "reason": dec.get("reason") or _evidence_words(dec), "evidence": dec.get("evidence", [])})
     return out
 
 
@@ -501,12 +577,17 @@ def write_manifest(project, made_anyway=None):
     except Exception:       # noqa: BLE001
         lib = []
     try:
+        import ledger
+        findings = ledger.accepted_for_manifest(project)       # findings accepted with a reason (Findings list)
+    except Exception:       # noqa: BLE001
+        findings = []
+    try:
         import readiness
         drc = readiness.manifest_block(project)          # what the open DRC items are, by rule and class, for the PcbDoc sha256 they were counted on
     except Exception:       # noqa: BLE001
         drc = None
     open_drc = bool(drc and (drc["state"] != "not_checked") and (drc["total"] or drc["state"] != "checked"))
-    if not (acc or unv or lib or path.exists() or open_drc):
+    if not (acc or unv or lib or findings or path.exists() or open_drc):
         return None
     try:
         import board_results             # stream A's record of the last Altium check; absent or empty, the manifest says null
@@ -517,14 +598,15 @@ def write_manifest(project, made_anyway=None):
         old = json.loads(path.read_text(encoding="utf-8"))
         if made_anyway is None:
             made_anyway = old.get("made_anyway")          # the record of the last Make anyway stays until another run replaces it
-        same = (old.get("made_anyway") == made_anyway and old.get("accepted_risks") == acc and old.get("unverified") == unv and old.get("verified_by_library_model", []) == lib
-                and old.get("board_check") == json.loads(json.dumps(board, default=str)) and old.get("warning", "") == warn
+        same = (old.get("made_anyway") == made_anyway and old.get("accepted_risks") == acc and old.get("accepted_findings", []) == findings and old.get("unverified") == unv
+                and old.get("verified_by_library_model", []) == lib and old.get("board_check") == json.loads(json.dumps(board, default=str)) and old.get("warning", "") == warn
                 and old.get("drc_open") == json.loads(json.dumps(drc, default=str)))
     except (OSError, ValueError):
         same = False
     if not same:
         path.parent.mkdir(parents=True, exist_ok=True)
-        doc = {"warning": warn, "accepted_risks": acc, "unverified": unv, "verified_by_library_model": lib, "board_check": board, "drc_open": drc, "made_anyway": made_anyway, "generated": store.now()}
+        doc = {"warning": warn, "accepted_risks": acc, "accepted_findings": findings, "unverified": unv, "verified_by_library_model": lib, "board_check": board,
+               "drc_open": drc, "made_anyway": made_anyway, "generated": store.now()}
         store._write_text(path, json.dumps(doc, ensure_ascii=False, indent=2, default=str))
     return str(path)
 
@@ -552,11 +634,20 @@ def _post(handler, path, body):
     if path not in ("/api/pins/confirm", "/api/pins/revoke", "/api/pins/accept-all"):
         return None
     proj = handler.project()
+    if body.get("line") and path != "/api/pins/accept-all":
+        try:
+            store._line_of(proj, body["line"])
+        except KeyError:
+            raise ext.HTTPError(404, f"no BOM line {body.get('line')!r}")      # an unknown part is not found, before it is asked for a reason
+    backed = path == "/api/pins/confirm" and bool(body.get("line") and valid_evidence(proj, body.get("evidence"), body.get("line")))       # a real datasheet page says it itself
+    if path != "/api/pins/revoke" and not backed and not body.get("wrong") \
+            and not re.search(r"[A-Za-z֐-׿]{3}", str(body.get("reason") or "")):
+        raise ext.HTTPError(400, "a reason is needed to accept a risk: say in a sentence why it is fine")      # a blank reason is no reason (U5)
     try:
         if path == "/api/pins/accept-all":
             if not body.get("confirm"):
                 raise ext.HTTPError(400, "confirm required: this accepts every remaining part at once")
-            return accept_all(proj, body.get("lines"))
+            return accept_all(proj, body.get("lines"), reason=str(body.get("reason") or "")[:300])
         if not body.get("line"):
             raise ext.HTTPError(400, "line required")
         if path == "/api/pins/revoke":

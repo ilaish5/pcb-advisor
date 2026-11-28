@@ -287,9 +287,10 @@ def test_a_negated_replace_word_does_not_allow_a_wipe(said, word):
 
 
 def test_a_replace_word_that_is_asked_for_still_works():
-    for said, word in (("תצייר את הסכמה ותחליף את מה שיש", "תחליף"), ("draw the schematic and replace what is there", "replace"),
-                       ("תצייר את הסכמה מחדש", "מחדש")):
+    for said, word in (("תצייר את הסכמה מחדש", "מחדש"), ("redraw the schematic", "redraw")):
         assert _consent(said, said, replace=True, replace_said=word) == "", said
+    for said, word in (("תצייר את הסכמה ותחליף את מה שיש", "תחליף"), ("draw the schematic and replace what is there", "replace")):
+        assert _consent(said, said, replace=True, replace_said=word) != "", said        # extra words: a one-click confirm (F-E v1.2)
 
 
 def test_a_new_sheet_never_overwrites_the_file_another_sheet_is_drawn_on(started):  # noqa: F811

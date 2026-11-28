@@ -112,6 +112,8 @@ function pinsDialogHTML(d, page) {
     <div class="pins-body">${left}<div class="pins-tbl-w"><table class="tbl pins-tbl"><thead><tr><th>Part</th><th>Pin</th><th>Name</th><th>Net</th><th></th></tr></thead><tbody>${rows}</tbody></table>${pads}${why}${bad}</div></div>
     <div class="acts"><button type="button" class="btn" data-cancel>Cancel</button><button type="submit" class="btn pri" value="ok">Pins match</button></div></form>`;
 }
+/* The reason a risk is accepted is PICKED, never typed (one click); the choice is stored exactly as worded. */
+const PINS_WHY = ['Matches the datasheet pin table', 'Will check on the assembled board', 'Same part as a verified one', 'Accept the risk: not critical'];
 let pinsOpen = false;
 async function pinsConfirm(key) {
   if (pinsOpen) return;
@@ -141,8 +143,14 @@ async function pinsConfirm(key) {
       dlg.querySelector('button[value="ok"]').focus();
     });
     if (!result) return;
-    const ev = doc && !result.wrong.length ? [{doc: doc.name, sha256: doc.sha256, page: result.page}] : [];
-    const r = await pinsWhile(async () => { const x = await api('/api/pins/confirm', {line: key, evidence: ev, wrong: result.wrong}); await refresh(true); return x; });
+    if (doc && doc.pages && result.page > doc.pages && !result.wrong.length) { toast(`Page ${result.page} is past the last page of ${doc.name} (${doc.pages} pages): pick a page inside the datasheet`); return; }       // never cite a page other than the one the student picked
+    const ev = doc && doc.citable !== false && !result.wrong.length ? [{doc: doc.name, sha256: doc.sha256, page: result.page}] : [];     // a file the server will not take as evidence goes through the one-click reason
+    let reason = '';
+    if (!ev.length && !result.wrong.length) {        // no datasheet page to cite: the student's own sentence is the record
+      reason = await askPick({title: `Accept ${refsLabel(d.refs)} on your word?`, text: 'Pick why it is fine.', choices: PINS_WHY});
+      if (!reason) return;
+    }
+    const r = await pinsWhile(async () => { const x = await api('/api/pins/confirm', {line: key, evidence: ev, wrong: result.wrong, ...(reason ? {reason} : {})}); await refresh(true); return x; });
     render(true);
     toast(r.flagged ? `Marked pin ${r.flagged.join(', ')} as wrong: the part stays in the list` : 'Pins confirmed');
   } finally { pinsOpen = false; }
@@ -163,14 +171,15 @@ onAct('accept-all-pins', async () => {
   const lines = w ? w.bulk || [] : ((S.pin_decisions || {}).remaining || []).map(r => r.line);
   if (!lines.length) return;
   const blind = w ? w.blind || [] : [];
-  if (blind.length) {
-    // the dialog names the same number as the button (E11): every part Confirm all settles; the ones with no datasheet check are named
-    const n = pinsCount('to_confirm') || blind.length;
-    const yes = await askChoice({title: pinsAcceptTitle(n, w), text: pinsAcceptText(blind), yes: 'Accept all', no: 'Not now'});
-    if (!yes) return;
-  }
+  // No datasheet pin table backs this click, so the student says in a sentence why it is fine: that sentence is the record. Never invented.
+  const n = pinsCount('to_confirm') || blind.length || lines.length;
+  const named = blind.length > 0;
+  const ask = {title: named ? pinsAcceptTitle(n, w) : `Accept ${n === 1 ? 'this part' : n + ' parts'} on your word?`,
+    text: (named ? pinsAcceptText(blind) : 'It stays listed as an accepted risk and can be revoked.') + ' One pick covers all of them.', choices: PINS_WHY};
+  const reason = await askPick(ask);
+  if (!reason) return;
   let r = null;
-  await pinsWhile(async () => { if (typeof render === 'function') render(true); r = await api('/api/pins/accept-all', {confirm: true, lines}); await refresh(true); });
+  await pinsWhile(async () => { if (typeof render === 'function') render(true); r = await api('/api/pins/accept-all', {confirm: true, lines, reason}); await refresh(true); });
   if (typeof render === 'function') render(true);
   const done = (r && r.accepted) || lines;
   toast(`${done.length} ${done.length === 1 ? 'part' : 'parts'} confirmed`, {label: 'Undo', onClick: async () => {
