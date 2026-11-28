@@ -52,6 +52,18 @@ def _freq_hz(text):
     return float(m.group(1)) * {"k": 1e3, "m": 1e6, "g": 1e9}.get((m.group(2) or "").lower(), 1.0)
 
 
+def _crystal_freq(rec, text, ds):
+    """The crystal's frequency: the card's value first, then the role and reason, then the datasheet only when it names one single frequency
+    (a range or a list of frequencies is not the frequency of this part)."""
+    for src in (str(rec.get("value") or ""), text):
+        f = _freq_hz(src)
+        if f:
+            return f
+    found = {round(float(m.group(1)) * {"k": 1e3, "m": 1e6, "g": 1e9}.get((m.group(2) or "").lower(), 1.0), 1)
+             for m in re.finditer(rf"{_NUM}\s*(k|M|G)?\s*Hz", ds, re.I)}
+    return found.pop() if len(found) == 1 else None
+
+
 def _cap_f(label_rx, text):
     m = _find(rf"(?:{label_rx})[^\n\d]{{0,40}}{_NUM}\s*([pnuµ]?)F\b", text)
     if not m:
@@ -66,48 +78,81 @@ def _esr_ohm(text):
     return float(m.group(1)) * (1e3 if m.group(2).lower() == "k" else 1.0)
 
 
+def _squeeze(ln):
+    """A PDF text line with its digits spread out ("0 . 5 6 uA/V") read as one number ("0.56 uA/V")."""
+    for _ in range(3):
+        ln = re.sub(r"(?<=\d)\s+(?=[\d.])|(?<=\.)\s+(?=\d)", "", ln)
+    return ln
+
+
+_GM_LABEL = re.compile(r"g\s?m\s*_?\s*crit|critical\s+crystal\s+g\s?m", re.I)
+_OSC_WORD = re.compile(r"\b(HSE|LSE)\b|high[- ]speed\s+external|low[- ]speed\s+external", re.I)
+
+
+def _osc_of(text):
+    m = _OSC_WORD.search(text or "")
+    if not m:
+        return None
+    w = m.group(0).upper()
+    return "HSE" if w.startswith(("HSE", "HIGH")) else "LSE"
+
+
 def _gm_limits(text):
-    """[(line, value in A/V)] for the oscillator tables' maximum critical crystal gm lines."""
-    out = []
-    for ln in text.splitlines():
-        if not re.search(r"g\s?m\s*crit|critical\s+crystal\s+g\s?m|gm_?crit", ln, re.I):
+    """[(oscillator or None, value in A/V, label)] of the maximum critical crystal gm limits. The oscillator (HSE or LSE) is the one named on the
+    limit's own line or in the heading of the table it is in ("Table 38. LSE oscillator characteristics"). A value may sit on the lines after the
+    label (one per drive mode); each is a limit of that oscillator. A limit whose oscillator is not told is returned with None."""
+    out, lines, heading = [], text.splitlines(), None
+    for i, ln in enumerate(lines):
+        h = re.match(r"\s*Table\s+\d+[.:]?\s+(.*)", ln, re.I)
+        if h:
+            heading = _osc_of(h.group(1))
             continue
-        m = re.search(rf"{_NUM}\s*([mµuµ]?)A\s*/\s*V", ln, re.I)
-        if m:
-            u = m.group(2).lower().replace("µ", "u").replace("µ", "u")
-            out.append((ln, float(m.group(1)) * {"m": 1e-3, "u": 1e-6, "": 1.0}[u]))
+        if not _GM_LABEL.search(ln):
+            continue
+        osc = _osc_of(ln) or heading
+        window = [lines[i]]
+        for j in range(i + 1, min(i + 9, len(lines))):
+            if _GM_LABEL.search(lines[j]) or re.match(r"\s*Table\s+\d+", lines[j], re.I):
+                break
+            window.append(lines[j])
+        seg = _squeeze("\n".join(window))            # the unit may be on the line after the number
+        for m in re.finditer(rf"{_NUM}\s*([mµu]?)A\s*/\s*V", seg, re.I):
+            u = m.group(2).lower().replace("µ", "u")
+            out.append((osc, float(m.group(1)) * {"m": 1e-3, "u": 1e-6, "": 1.0}[u], " ".join(window)[:120]))
     return out
 
 
 def _fmt_gm(v):
-    return f"{v * 1e3:.3g} mA/V"
+    return f"{v * 1e3:.3g} mA/V" + (f" ({v * 1e6:.3g} uA/V)" if v < 1e-3 else "")
 
 
 def _mcu_limit(project, bom, text_hint, osc_hint, freq):
-    """(limit A/V, mcu mpn) from the BOM line the card names (or any BOM line whose datasheet has the table), else None."""
+    """(limit A/V, mcu mpn, None) from the BOM line the card names (or any BOM line whose datasheet has the table); the limit is the one of the
+    crystal's own oscillator (HSE or LSE, from the role or the frequency), paired by the table or the row label. (None, mpn, why) when that
+    oscillator's limit cannot be told: it is never taken from the other oscillator's table, and never from "all the lines"."""
     cands = []
-    for l in bom:
+    for ln in bom:
         ref_hit = any(str(r).upper() in text_hint.upper().split() or re.search(rf"\b{re.escape(str(r))}\b", text_hint, re.I)
-                      for r in (l.get("refs") or []))
-        t = _datasheet_text(project, l)
-        lim = _gm_limits(t)
+                      for r in (ln.get("refs") or []))
+        lim = _gm_limits(_datasheet_text(project, ln))
         if lim:
-            cands.append((ref_hit, l, lim))
+            cands.append((ref_hit, ln, lim))
     if not cands:
         return None
     cands.sort(key=lambda c: not c[0])
     _, line, lim = cands[0]
-    if len(lim) > 1:
-        want = osc_hint or ("LSE" if freq and freq < 1e6 else "HSE")
-        pick = [x for x in lim if re.search(want, x[0], re.I)]
-        lim = pick or lim
-    return min(v for _, v in lim), line.get("mpn") or line.get("value") or "the MCU"
+    mpn = line.get("mpn") or line.get("value") or "the MCU"
+    want = osc_hint or ("LSE" if freq and freq < 1e6 else "HSE")
+    pick = [v for o, v, _ in lim if o == want]
+    if not pick:
+        return None, mpn, f"the {mpn} datasheet gives no maximum critical gm that is marked {want} (by its table or row), so the {want} crystal cannot be paired with a limit"
+    return max(pick), mpn, None        # the most the oscillator can start (its strongest drive mode): above that it cannot start in any mode
 
 
 def check_crystal(project, rec, bom, role, reason, ref):
     text = f"{role} {reason}"
     xt = _datasheet_text(project, rec)
-    f = _freq_hz(xt) or _freq_hz(str(rec.get("value") or ""))
+    f = _crystal_freq(rec, text, xt)
     cl = _cap_f(r"load\s+capacitance|\bCL\b", xt) or _cap_f(r"load\s+capacitance|\bCL\b", str(rec.get("value") or "") + " ") or None
     if cl is None:
         m = _find(rf"{_NUM}\s*pF", str(rec.get("value") or ""))
@@ -117,10 +162,12 @@ def check_crystal(project, rec, bom, role, reason, ref):
     missing = [n for n, v in (("frequency", f), ("ESR", esr), ("C0", c0), ("CL", cl)) if v is None]
     if missing:
         return None, f"{ref}: crystal gm_crit not determined, the crystal datasheet does not give {', '.join(missing)} (read from sources/): add it or check gm_crit by hand"
-    osc = (re.search(r"\b(HSE|LSE|HSI|LSI)\b", text, re.I) or [None, None])[1]
+    osc = _osc_of(text)
     lim = _mcu_limit(project, bom, text, osc, f)
     if lim is None:
         return None, f"{ref}: crystal gm_crit not determined, no MCU datasheet with a maximum critical crystal gm is among the sources"
+    if lim[0] is None:
+        return None, f"{ref}: crystal gm_crit not determined, {lim[2]}"
     gm = 4 * esr * (2 * math.pi * f) ** 2 * (c0 + cl) ** 2
     if gm > lim[0]:
         return (f"{ref}: crystal gm_crit {_fmt_gm(gm)} (4 x ESR {esr:g} ohm x (2 pi x {f / 1e6:g} MHz)^2 x (C0 {c0 * 1e12:g} pF + CL {cl * 1e12:g} pF)^2) "
@@ -147,6 +194,33 @@ def _idea_items(project):
         return []
     return [f"{i.get('topic', '')}. {i.get('text', '')}" for i in idea.get("agreed") or []
             if i.get("status") in (None, "confirmed", "agreed") and (i.get("text") or "")]
+
+
+_SIGN = r"[+\-−–]?"
+_T_UNIT = r"\s*(?:°\s*|deg\w*\s*)?C\b"
+_T_RANGE = re.compile(rf"({_SIGN}\s?\d+(?:\.\d+)?)\s*(?:°\s*C|C)?\s*(?:to|\.{{2,3}}|…|–|—|~|-|and)\s*({_SIGN}\s?\d+(?:\.\d+)?){_T_UNIT}", re.I)
+_T_ONE = re.compile(rf"(?<![\d.])({_SIGN}\s?\d+(?:\.\d+)?){_T_UNIT}", re.I)
+_T_WORDS = re.compile(r"ambient|temperature|operating|environment|outdoor|indoor|enclosure", re.I)
+
+
+def _num(tok):
+    return float(re.sub(r"[\s−–]", lambda m: "-" if m.group(0) != " " else "", tok))
+
+
+def _tamb_max(items):
+    """The highest ambient temperature the idea states (signs and ranges read: "-10 C ... +50 C" is 50), over the items that speak of the
+    ambient, the operating temperature or the environment and not of storage; None when no temperature can be read."""
+    best = None
+    for it in items:
+        if not _T_WORDS.search(it) or re.search(r"\bstorage\b", it, re.I):
+            continue
+        vals = []
+        for m in _T_RANGE.finditer(it):
+            vals += [_num(m.group(1)), _num(m.group(2))]
+        vals += [_num(m.group(1)) for m in _T_ONE.finditer(it)]
+        if vals:
+            best = max(vals) if best is None else max(best, max(vals))
+    return best
 
 
 def check_regulator(project, rec, role, reason, ref):
@@ -176,11 +250,7 @@ def check_regulator(project, rec, role, reason, ref):
                 if m:
                     cur = float(m.group(1)) * (1e-3 if m.group(2).lower() == "ma" else 1.0)
                     break
-    tamb = None
-    for it in items:
-        m = _find(rf"(?:ambient|temperature|operating)[^\n\d]{{0,40}}{_NUM}\s*(?:°|deg\w*\s*)?C\b", it)
-        if m:
-            tamb = max(tamb or -273, float(m.group(1)))
+    tamb = _tamb_max(items)
     need = [(n, v) for n, v in (("thetaJA", theta), ("Tj max", tjmax), ("output voltage", vout), ("input voltage", vin), ("load current", cur),
                                ("Tamb_max (an ambient temperature in the idea)", tamb)) if v is None]
     if need:
