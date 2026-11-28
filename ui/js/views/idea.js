@@ -209,9 +209,13 @@ function descHTML() {
   const content = goal
     ? `<p class="desc-text" dir="auto">${proposed ? tag('Proposed', 'warn') + ' ' : draftMark(((S.idea_draft || {}).marks || {}).goal)}<span dir="auto">${esc(goal)}</span></p>`
     : `<button type="button" class="desc-empty" data-act="edit-desc">Describe the board in a few sentences</button>`;
+  const stale = (((S.idea_stale || {}).marks) || []).filter(m => m.field === 'goal');
+  const staleNote = stale.length
+    ? `<p class="desc-stale" data-stale="1">${tag('Out of date', 'warn')} ` + stale.map(m => esc(`${m.said} (${m.kind}) — now: ${m.now}`)).join('; ') + '</p>'
+    : '';
   return `<div class="desc-block${proposed ? ' is-proposed' : ''}"${titleAttr}>
       <div class="desc-main">
-        <div class="desc-view">${content}</div>
+        <div class="desc-view">${content}${staleNote}</div>
         <div class="desc-edit-form" hidden>
           <textarea class="in desc-edit-text" maxlength="3000" rows="3" placeholder="Describe the board in a few sentences" aria-label="Board description" title="Ctrl+Enter saves, Esc cancels" dir="auto">${esc(goal)}</textarea>
           <div class="acts">${btn('Save', {size: 'sm', kind: 'line', act: 'save-desc'})}${btn('Cancel', {size: 'sm', act: 'cancel-desc'})}</div>

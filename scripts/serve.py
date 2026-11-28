@@ -2908,9 +2908,15 @@ def _bom_facts(project):
     {} when it cannot be read: a count is then never corrected (W8)."""
     try:
         t = store.totals(store.bom_lines(project))
-        return {"parts": t["parts"], "lines": t["lines"]}
+        facts = {"parts": t["parts"], "lines": t["lines"]}
     except Exception:
         return {}
+    try:
+        import idea_stale
+        facts["stale"] = idea_stale.marks(project)         # W2: description / diagram values that no longer match the project
+    except Exception:
+        pass
+    return facts
 
 
 def _guard_calls(res):

@@ -76,6 +76,24 @@ def bom_state_correction(reply, facts, lang="en"):
     return ""
 
 
+# W2: "Updated the description / the idea" while that text still names a value the project no longer has.
+_UPDATED = re.compile(r"\b(?:updated?|refreshed?|synced?|synchroni[sz]ed|revised|corrected|fixed|swapped|replaced|changed)\b|עודכנ|עדכנתי|תוקנ|תיקנתי", re.I)
+_UPDATED_WHAT = re.compile(r"\b(?:description|goal|idea|diagram|block diagram|text|everywhere|all (?:the )?places)\b|תיאור|דיאגרמה|רעיון", re.I)
+
+
+def stale_correction(reply, facts, lang="en"):
+    """'' or one line: the reply says the description / diagram is updated while facts["stale"] (idea_stale.marks) still lists values it names
+    that differ from the project now."""
+    marks = (facts or {}).get("stale") or []
+    if not marks:
+        return ""
+    for sent in _SENT.findall(str(reply or "")):
+        if _UPDATED.search(sent) and _UPDATED_WHAT.search(sent):
+            what = "; ".join(f"{m['field']}: {m['said']} (now {m['now']})" for m in marks[:5])
+            return msg("fix_stale", lang, n=len(marks), what=what)
+    return ""
+
+
 def promises_work(reply, applied, proposals):
     """True when the reply promises work it did not do: a deferral to a later reply (always), or "I will now / I'm drawing" with
     nothing applied this turn."""
@@ -93,6 +111,8 @@ MSG = {
               "he": "(תיקון: בתור הזה לא נוצרו כרטיסי BOM, לא {said})"},
     "fix_state": {"en": "(Correction: the BOM now has {parts} parts on {lines} lines, not {said} {what}; the BOM page is the truth)",
                   "he": "(תיקון: ב-BOM יש עכשיו {parts} חלקים ב-{lines} שורות, לא {said}; עמוד ה-BOM הוא האמת)"},
+    "fix_stale": {"en": "(Correction: not everything is updated; {n} value(s) in the description or diagram are out of date: {what}; the Idea page marks them)",
+                  "he": "(תיקון: לא הכול עודכן; {n} ערכים בתיאור או בדיאגרמה לא מעודכנים: {what}; עמוד הרעיון מסמן אותם)"},
     "nothing": {"en": "no action was sent with this reply, so nothing ran; write again or press the button",
                 "he": "לא נשלחה פעולה עם התשובה הזו, אז שום דבר לא רץ; כתוב שוב או לחץ על הכפתור"},
     "stopped": {"en": "(Stopped: {why})", "he": "(נעצר: {why})"},
@@ -184,6 +204,9 @@ def closing_lines(reply, applied, proposals, refused, retry_follows=False, lang=
     state = bom_state_correction(reply, facts, lang)
     if state:
         out.append(state)
+    stale = stale_correction(reply, facts, lang)
+    if stale:
+        out.append(stale)
     if not retry_follows and promises_work(reply, applied, proposals):
         out.append(stopped_line(refused, applied, reply, lang, proposals))
     return out
