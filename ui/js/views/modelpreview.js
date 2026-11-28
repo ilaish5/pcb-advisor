@@ -118,7 +118,7 @@ function mpFrame(row, kind, body) {
     mpTabs(row, kind) + `<div class="mp-body" data-mp-kind="${kind}">${body}</div>`;
 }
 function mpMissing(what, row) {
-  return `<div class="mp-empty"><p>${esc(what)}</p><div class="mp-acts">${btn('Build library', {kind: 'pri', size: 'sm', act: 'libbuild', disabled: !!libBusy, title: 'Download, convert and generate the models, then compile the IntLib'})}</div></div>`;
+  return `<div class="mp-empty"><p>${esc(what)}</p><div class="mp-acts">${btn('Build library', {kind: 'pri', size: 'sm', act: 'libbuild', disabled: !!libBusyNow(), title: 'Download, convert and generate the models, then compile the IntLib'})}</div></div>`;
 }
 function mpPins(row) {
   const l = (S.bom || []).find(b => b.key === row.line) || {};

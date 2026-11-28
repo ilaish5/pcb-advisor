@@ -51,6 +51,105 @@ def card_correction(reply, applied, proposals, lang="en"):
     return ""
 
 
+# W8: a number the reply states about the BOM itself ("The BOM now has 51 parts") is compared with the BOM as it reads now. Only a sentence about the
+# BOM TOTAL is checked: it names the BOM (the word BOM or bill of materials), a clause with no verb of this turn's work states the count of parts or
+# lines, and the count is not about a subset ("2 parts without a datasheet", "3 lines that need a code").
+_STATE_BOM = re.compile(r"\bBOM\b|bill of materials|ה-?BOM|רשימת (?:ה)?חלקים|\byou(?:'ve|\s+now|\s+currently|\s+already)?\s+have\s+\d", re.I)
+_STATE_VERB = re.compile(r"\b(?:has|have|had|holds?|contains?|totals?|totalling|lists?|now|currently|altogether|in total|consists? of|comes? to|is|are)\b"
+                         r"|יש|כולל|מכיל|עומד|כעת|עכשיו", re.I)
+_NOUN_PARTS = r"(?:parts?|components?|pieces?|items?|חלקים|רכיבים|פריטים)"
+_NOUN_LINES = r"(?:BOM\s+)?(?:lines?|rows?|שורות|שורה)"
+_STATE_PARTS = re.compile(r"(?<![\w.])(\d{1,4})\s+(?:different\s+|distinct\s+|physical\s+|total\s+)?" + _NOUN_PARTS + r"(?!\w)", re.I)
+_STATE_LINES = re.compile(r"(?<![\w.])(\d{1,4})\s+" + _NOUN_LINES + r"(?!\w)", re.I)
+# "Total parts in the BOM: 51." / "Number of lines: 28": the noun first, the number after
+_STATE_TOTAL = re.compile(r"\b(?:total|count|number)\s+(?:of\s+)?(" + _NOUN_PARTS + "|" + _NOUN_LINES + r")\b[^.!?\n\d]{0,30}?:?\s*(?<![\w.])(\d{1,4})(?!\w|\.\d|\s*(?:%|mm|mil|v|k|m|uf|nf|pf)\b)", re.I)
+# a count about a SUBSET of the BOM, said right after the noun or before the number
+_SUBSET_AFTER = re.compile(r"^\s*(?:(?:that|which|who|still|not|without|with|missing|lacking|need|needs|waiting|pending|marked|flagged|have no|has no|"
+                           r"of which|from|on|in stock|out of stock|unmatched|unchecked|dnp|nobuy|per|for|where|whose|have|has|to|left|ready|placed|approved|(?:are|is|were)\s+(?:missing|without|not|still|waiting|pending|unmatched|out))\b|\()", re.I)
+_SUBSET_BEFORE = re.compile(r"\b(?:only|just|about|of the|of which|another|more|extra|new|additional|other|remaining|missing|unmatched|unchecked)\s+$", re.I)
+
+
+def _sentences(text):
+    return [x for x in re.split(r"(?<=[.!?])\s+|\n+", str(text or "")) if x.strip()]
+
+
+def bom_state_correction(reply, facts, lang="en"):
+    """'' or one line: the reply states a part / line count of the BOM that differs from the BOM now. facts = {"parts": n, "lines": m}."""
+    if not facts or "parts" not in facts:
+        return ""
+    for sent in _sentences(reply):
+        if not _STATE_BOM.search(sent):
+            continue
+        stateful = bool(_STATE_VERB.search(sent)) or ":" in sent or bool(re.search(r"\btotal\b", sent, re.I))
+        for clause in re.split(r";|,|\bso\b|\bbut\b|\band\b|\bthen\b", sent, flags=re.I):      # work done in one clause never hides a count in the next
+            if _VERB.search(clause):
+                continue
+            if not stateful:
+                continue
+            found = []
+            for pat, key in ((_STATE_PARTS, "parts"), (_STATE_LINES, "lines")):
+                for m in pat.finditer(clause):
+                    if _SUBSET_AFTER.match(clause[m.end():]) or _SUBSET_BEFORE.search(clause[:m.start()]):
+                        continue
+                    found.append((key, int(m.group(1))))
+            for m in _STATE_TOTAL.finditer(clause):
+                key = "parts" if re.match(_NOUN_PARTS, m.group(1), re.I) else "lines"
+                found.append((key, int(m.group(2))))
+            for key, said in found:
+                if key in facts and said != facts[key]:
+                    return msg("fix_state", lang, parts=facts["parts"], lines=facts["lines"], said=said, what=key)
+    return ""
+
+
+# F-D: a price the reply ties to a quantity ("at 5 boards it is $0.41") is the unit price of the break the supply log recorded for it.
+_PRICE = re.compile(r"\$\s?(\d+(?:\.\d+)?)")
+_AT_QTY = re.compile(r"\b(?:at|for|per|x)\s+(\d{1,6})\s*(?:boards?|pcs|pieces?|units?|parts?|pc|sets?|qty)\b|\bqty\s*(?:of\s*)?(\d{1,6})\b|\b(\d{1,6})\s*(?:boards?|pcs|pieces?|units?)\s*(?:price|break)", re.I)
+
+
+def price_break_correction(reply, facts, lang="en"):
+    """'' or one line: the reply gives a price for N units, but the supply log's matching price was quoted for another break.
+    facts["prices"] = [{"unit_price", "qty_break", "mpn"}]."""
+    prices = (facts or {}).get("prices") or []
+    if not prices:
+        return ""
+    for sent in re.split(r"(?<=[.!?])\s+|\n+", str(reply or "")):        # a decimal point does not end the sentence
+        q = _AT_QTY.search(sent)
+        if not q:
+            continue
+        asked = int(next(g for g in q.groups() if g))
+        for m in _PRICE.finditer(sent):
+            val = float(m.group(1))
+            for p in prices:
+                try:
+                    same = abs(float(p["unit_price"]) - val) < 0.00051
+                except (TypeError, ValueError):
+                    continue
+                if same and p.get("qty_break") not in (None, asked):
+                    return msg("fix_break", lang, price=m.group(0).replace(" ", ""), asked=asked, mpn=p.get("mpn") or "the part", got=p["qty_break"])
+    return ""
+
+
+# W2: "Updated the description / the idea" while that text still names a value the project no longer has.
+_UPDATED = re.compile(r"\b(?:updated?|refreshed?|synced?|synchroni[sz]ed|revised|corrected|fixed|swapped|replaced|changed)\b|עודכנ|עדכנתי|תוקנ|תיקנתי", re.I)
+_UPDATED_WHAT = re.compile(r"\b(?:description|goal|idea|diagram|block diagram|draft|text|everywhere|all (?:the )?places|all your fixes|everything)\b|תיאור|דיאגרמה|רעיון|טיוטה", re.I)
+
+
+def stale_correction(reply, facts, lang="en"):
+    """'' or one line: the reply says the description / diagram is updated while facts["stale"] (idea_stale.marks) still lists values it names
+    that differ from the project now."""
+    marks = (facts or {}).get("stale") or []
+    if not marks:
+        return ""
+    for sent in _SENT.findall(str(reply or "")):
+        if _UPDATED.search(sent) and _UPDATED_WHAT.search(sent):
+            what = "; ".join(f"{m['field']}: {m['said']} (now {m['now']})" for m in marks[:5])
+            ev = (facts or {}).get("stale_evidence") or {}          # the A10 record of the check (idea_stale.evidence): what was read
+            if ev.get("texts"):
+                what += f" [checked {len(ev['texts'])} text(s) against the BOM {str(ev.get('bom_sha256') or '')[:8]}]"
+            return msg("fix_stale", lang, n=len(marks), what=what)
+    return ""
+
+
 def promises_work(reply, applied, proposals):
     """True when the reply promises work it did not do: a deferral to a later reply (always), or "I will now / I'm drawing" with
     nothing applied this turn."""
@@ -66,6 +165,12 @@ MSG = {
               "he": "(תיקון: בתור הזה נוצרו {real} כרטיסי BOM, לא {said}; הכרטיסים למטה הם האמת)"},
     "fix_0": {"en": "(Correction: this turn created no BOM cards, not {said})",
               "he": "(תיקון: בתור הזה לא נוצרו כרטיסי BOM, לא {said})"},
+    "fix_state": {"en": "(Correction: the BOM now has {parts} parts on {lines} lines, not {said} {what}; the BOM page is the truth)",
+                  "he": "(תיקון: ב-BOM יש עכשיו {parts} חלקים ב-{lines} שורות, לא {said}; עמוד ה-BOM הוא האמת)"},
+    "fix_stale": {"en": "(Correction: not everything is updated; {n} value(s) in the description or diagram are out of date: {what}; the Idea page marks them)",
+                  "he": "(תיקון: לא הכול עודכן; {n} ערכים בתיאור או בדיאגרמה לא מעודכנים: {what}; עמוד הרעיון מסמן אותם)"},
+    "fix_break": {"en": "(Correction: {price} for {mpn} is the price at a break of {got} pieces in the supply log, not at {asked}; the price at {asked} was not checked)",
+                  "he": "(תיקון: {price} עבור {mpn} הוא המחיר במדרגה של {got} יחידות ביומן הספקים, לא ב-{asked}; המחיר ב-{asked} לא נבדק)"},
     "nothing": {"en": "no action was sent with this reply, so nothing ran; write again or press the button",
                 "he": "לא נשלחה פעולה עם התשובה הזו, אז שום דבר לא רץ; כתוב שוב או לחץ על הכפתור"},
     "stopped": {"en": "(Stopped: {why})", "he": "(נעצר: {why})"},
@@ -147,13 +252,24 @@ def stopped_line(refused, applied=None, reply="", lang="en", proposals=None):
     return msg("stopped", lang, why=why[:200].rstrip())
 
 
-def closing_lines(reply, applied, proposals, refused, retry_follows=False, lang="en"):
+def fact_lines(reply, facts, lang="en"):
+    """The corrections of what a reply states about the project's own records (BOM totals, prices by break, a stale description): [] when it agrees.
+    A text-only follow-up reply gets these too; cards and promises are about a turn's actions and are not checked there."""
+    out = []
+    for fix in (bom_state_correction(reply, facts, lang), price_break_correction(reply, facts, lang), stale_correction(reply, facts, lang)):
+        if fix:
+            out.append(fix)
+    return out
+
+
+def closing_lines(reply, applied, proposals, refused, retry_follows=False, lang="en", facts=None):
     """The correction lines to append to a stored reply ([] when the text and the records agree). A promise is left alone while a
     retry round is about to do the work (its own record tells the outcome)."""
     out = []
     fix = card_correction(reply, applied, proposals, lang)
     if fix:
         out.append(fix)
+    out += fact_lines(reply, facts, lang)
     if not retry_follows and promises_work(reply, applied, proposals):
         out.append(stopped_line(refused, applied, reply, lang, proposals))
     return out

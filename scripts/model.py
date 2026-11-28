@@ -275,6 +275,24 @@ def _design_findings(project):
     return coverage.design_findings(project)
 
 
+def _ops(project):
+    """F-A / B1: which long operations run now (server-held, survives a reload), the ones a restart interrupted, and the p10-p90 of the last runs."""
+    try:
+        import ops
+        return ops.view(project)
+    except Exception:       # noqa: BLE001
+        return {}
+
+
+def _idea_stale(project, idea):
+    """W2: entities in the description/diagram that no longer match the board or BOM; a failed check says so instead of showing none."""
+    try:
+        import idea_stale
+        return {"marks": idea_stale.marks(project, idea)}
+    except Exception as exc:
+        return {"marks": [], "error": f"stale check failed: {exc}"}
+
+
 def build(project=None, session=None):
     """The model dict. The derived BOM, the pin gaps and the pin fingerprints are each computed once for this build (store.build_scope)."""
     with store.build_scope():
@@ -324,6 +342,8 @@ def _build(project=None, session=None):
         "board": {**workspace.get("engineering_defaults", {}), **(meta.get("board") or {})},
         "idea": idea,
         "idea_draft": store.idea_draft_info(project),
+        "idea_stale": _idea_stale(project, idea),
+        "ops": _ops(project),
         "diagram": idea.get("diagram", {"shapes": [], "connectors": [], "frames": []}),
         "placement_plan": placement_plan,
         "bom": lines,

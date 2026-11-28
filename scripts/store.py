@@ -646,6 +646,17 @@ def cpl_rotation_value(value):
     return int(deg) % 360
 
 
+def _cards_equal(a, b):
+    """A BOM field value as the card says it against what the line holds: strings by their trimmed text, lists element by element."""
+    if isinstance(a, (list, tuple)) or isinstance(b, (list, tuple)):
+        return [str(x).strip() for x in (a or [])] == [str(x).strip() for x in (b or [])]
+    return str(a if a is not None else "").strip() == str(b if b is not None else "").strip()
+
+
+def _fmt_field(v):
+    return ", ".join(map(str, v)) if isinstance(v, (list, tuple)) else str(v)
+
+
 def propose_bom(project, line, changes, reason="", sources=(), library=None, session=None, new=False, reserved=()):
     """Record a proposal. Nothing about the BOM changes until the student approves.
     `reserved`: refs other proposals of the same turn use (kept free when refs are added for a qty).
@@ -667,8 +678,13 @@ def propose_bom(project, line, changes, reason="", sources=(), library=None, ses
     if isinstance(changes, dict) and (changes.get("deleted") or changes.get("remove")):
         return propose_bom_delete(project, line, None if changes.get("deleted") else changes.get("remove"),
                                   reason=reason, sources=sources, session=session)
+    unstored = [k for k in changes if k not in STORED_FIELDS]
+    if unstored:
+        raise ValueError(f"No card: {', '.join(map(str, unstored))} {'is' if len(unstored) == 1 else 'are'} not stored in the BOM "
+                         f"(a BOM line holds: {', '.join(BOM_FIELDS)}), so approving it would change nothing; no card was created")
     if "cpl_rotation" in changes:
         changes = {**changes, "cpl_rotation": cpl_rotation_value(changes["cpl_rotation"])}
+    asked_changes = dict(changes)
     existing = {l["key"]: l for l in bom_lines(project)}
     if line not in existing:
         # a line still waiting for approval: this card replaces it, carrying what it already said
@@ -725,6 +741,15 @@ def propose_bom(project, line, changes, reason="", sources=(), library=None, ses
             before = {**before, "refs": existing.get(line, {}).get("refs") if line in existing else None}
         if line in existing:
             changes = {k: v for k, v in changes.items() if k != "qty"}      # not a stored field: the refs are the quantity
+    if line in existing and all(_cards_equal(existing[line].get(k), v) for k, v in changes.items()):
+        # W8: a card that would change nothing (every field already holds that value, or the only field was a quantity the line already has) is no card
+        shown = ", ".join(f"{k} = {_fmt_field(v)}" for k, v in (asked_changes or changes).items()) or "no field"
+        raise ValueError(f"No change: line {line} already has {shown}; no card was created")
+    for q in proposals(project):          # W8: the same card already waiting is not a second card (approving both would say "changed" twice)
+        if (q.get("kind") or "bom") == "bom" and q.get("status") == "pending" and q.get("line") == line and not delete_spec(q):
+            qc = q.get("changes") or {}
+            if set(qc) == set(changes) and all(_cards_equal(qc[k], changes[k]) for k in changes) and (q.get("library") or None) == (library or None):
+                raise ValueError(f"No new card: the same change to line {line} is already waiting for approval ({q['id']})")
     pid = _new_proposal_id(project)
     rec = {"id": pid, "ts": now_ms(), "kind": "bom", "line": line, "new": bool(new and line not in existing),
            "changes": changes, "before": before, "reason": reason, "sources": list(sources),
@@ -1552,6 +1577,10 @@ def autonomy():
 # nobuy, library, footprint_lock, a rating such as voltage or tolerance, anything unknown) is "important".
 BOM_DESCRIPTIVE = ("description", "note", "notes", "datasheet", "role", "sheet",
                    "stock", "unit_price", "library_type", "datasheet_url")
+# a card may carry only a field the BOM stores: BOM_FIELDS, BOM_DESCRIPTIVE, the quantity (which the refs hold) and the ratings of a part.
+# Anything else ({"count": 51}) is not stored by an approval, so a card for it would claim a change that never happens (W8)
+RATING_FIELDS = ("volts", "voltage", "watts", "power", "amps", "current", "tol", "tolerance", "diel", "dielectric")
+STORED_FIELDS = tuple(dict.fromkeys(BOM_FIELDS + BOM_DESCRIPTIVE + ("qty",) + RATING_FIELDS))
 # compared exactly apart from spaces: "1M" and "1m" are different values, and the stock check keys on the MPN as written
 BOM_CASE_SENSITIVE = ("value", "mpn")
 # keys of a proposal's `library` that only say where a model came from; symbol, footprint, step (the 3D model),

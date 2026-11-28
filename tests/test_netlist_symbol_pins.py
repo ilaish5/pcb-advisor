@@ -5,8 +5,9 @@ import store
 
 def _setup(empty, nums):
     import partlib
-    store.propose_bom(empty, "J1", {"mpn": "USB-C", "refs": ["J1"]}, new=True)
-    store.decide(empty, store.proposals(empty)[-1]["id"], "approved")
+    if not any(l["key"] == "J1" for l in store.bom_lines(empty)):         # a second call must not propose the same line again (W8: a no-op card is refused)
+        store.propose_bom(empty, "J1", {"mpn": "USB-C", "refs": ["J1"]}, new=True)
+        store.decide(empty, store.proposals(empty)[-1]["id"], "approved")
     lib = partlib.library_dir(empty)
     (lib / "build").mkdir(parents=True, exist_ok=True)
     (lib / "manifest.json").write_text('{"J1": {"symbol": "USBC"}}', encoding="utf-8")

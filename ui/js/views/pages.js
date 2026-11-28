@@ -13,6 +13,8 @@ const PG_COURSE_LIB = 'course/ad20-essentials/m29-integrated-library.en.md';   /
 let srcUnmatched = [];                       // uploaded documents no part claimed yet: asked about in Sources
 let srcFilter = 'all', srcBusy = '', srcUrlRefusal = null;        // Sources: which scope is shown, and what is being added right now
 let libBusy = '', libNote = null;            // Library: what is running ('build' | 'prepare' | 'export'), and the last result {tone, text}
+/* B1: the build is running when this page started it OR the server says so (a reload or a second window keeps the state) */
+const libBusyNow = () => libBusy || (((S && S.ops) || {}).library || {}).running ? (libBusy || 'build') : '';
 let ALTIUM_ERR = null, altiumLoading = false, pgSkillsScrolled = false;
 const pgOpen = {};                          // details that stay open across a redraw: {key: true}
 

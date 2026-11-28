@@ -484,6 +484,11 @@ def gerber_zip(project: str) -> dict[str, Any]:
         pin_decisions.write_manifest(project)            # the accepted risks travel with the zip, beside it
     except Exception:       # noqa: BLE001 - the zip is made; the manifest is its companion
         pass
+    try:
+        import order_note
+        order_note.write(project)                        # W35/W36: the order note, read from the files, beside the zip
+    except Exception as exc:       # noqa: BLE001
+        res["warnings"].append(f"The order note could not be written: {exc}")
     return res
 
 

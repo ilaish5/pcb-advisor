@@ -151,15 +151,18 @@ let fmtCites = null;               // the record fmt() is drawing, so a chip can
 function citeState(name, where) {
   const c = fmtCites, it = c && c.items && c.items[`${name}|${where || ''}`];
   if (!it) return c && c.state === 'checking' ? {cls: 'cite-checking', mark: '…', tip: 'Checking the quote in the file'} : null;
-  if (it.status === 'ok') return {cls: 'cite-ok', mark: '✓', tip: it.reason || 'Found in the file'};
-  if (it.status === 'file_only') return {cls: 'cite-file', mark: '◦', tip: 'File only, claim not verified: ' + (it.reason || '')};
-  return {cls: 'cite-bad', mark: '⚠', tip: it.status === 'missing_file' ? (it.reason || 'File not in Sources') : 'Quote not found in file: ' + (it.reason || '')};
+  if (it.status === 'ok') return {cls: 'cite-ok', mark: '✓', tip: it.reason || 'Found in the file', page: !!it.page};
+  if (it.status === 'file_only') return {cls: 'cite-file', mark: '◦', tip: 'File only, claim not verified: ' + (it.reason || ''), page: !!it.page};
+  return {cls: 'cite-bad', page: !!it.page, mark: '⚠', tip: it.status === 'missing_file' ? (it.reason || 'File not in Sources') : 'Quote not found in file: ' + (it.reason || '')};
 }
 function chip(name, where) {
   const known = srcByName(name), cs = citeState(name, where);
   const title = cs ? cs.tip : (known ? '' : 'Not in Sources');
   const broken = cs ? cs.cls === 'cite-bad' && !known : !known;     // the server read the file: its verdict wins
-  return `<button class="src ${broken ? 'broken' : ''}${cs ? ' ' + cs.cls : ''}" data-src="${esc(name)}" ${where ? `data-where="${esc(where)}"` : ''} title="${esc(title)}"><b>${esc(name)}</b>${where ? ' · ' + esc(where) : ''}` +
+  // W16: the server says whether the locator is a page reference (cs.page) and whether it read the page (status ok); this code runs no regex of its own.
+  // Unchecked or still checking: nothing is claimed. A page the server did not confirm reads "file only, not read".
+  const shown = !where ? '' : !cs ? 'not checked' : cs.cls === 'cite-checking' ? 'checking' : (cs.page && cs.cls !== 'cite-ok') ? 'file only, not read' : where;
+  return `<button class="src ${broken ? 'broken' : ''}${cs ? ' ' + cs.cls : ''}" data-src="${esc(name)}" ${where ? `data-where="${esc(where)}"` : ''} title="${esc(title)}"><b>${esc(name)}</b>${shown ? ' · ' + esc(shown) : ''}` +
     (cs ? `<span class="cite-m" aria-hidden="true">${cs.mark}</span><span class="sr"> (${esc(cs.tip)})</span>` : '') + '</button>';
 }
 // chip() escapes again, and the check is keyed by the raw text: a quoted locator ("...") must match it.
@@ -249,7 +252,7 @@ function render(force) {
   renderNav();
   if (typeof readyShow === 'function') readyShow();
   renderChat(force);
-  const key = JSON.stringify([S.bom, S.proposals, S.library, S.sources, S.sheets, S.idea, S.idea_draft, S.totals, S.memory, S.exports, S.checks, S.stages, S.draft, S.board_check, S.erc, S.pin_decisions, page, tab, mainKey(), sideKey(), libExport, sheetId, impInfo, impSel, impReport, impBusy, libBusy, libNote]);
+  const key = JSON.stringify([S.bom, S.proposals, S.library, S.sources, S.sheets, S.idea, S.idea_draft, S.totals, S.memory, S.exports, S.checks, S.stages, S.draft, S.board_check, S.erc, S.pin_decisions, page, tab, mainKey(), sideKey(), libExport, sheetId, impInfo, impSel, impReport, impBusy, libBusy, libNote, S.ops]);
   if (force || key !== lastCenterKey) { lastCenterKey = key; renderCenter(force); }
 }
 // go('workspace', 'bom') or go('bom') shows a stage in the main sheet; go('sources') a page. See shell.js.

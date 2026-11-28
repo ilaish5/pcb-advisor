@@ -156,7 +156,7 @@ def add(project, key, kind, title, detail="", page="", check=None, source="", se
                 return it
         doc["seq"] += 1
         sha = _pcb_sha(project)
-        conflict = advice_conflict(f"{title}. {detail}") if kind == "hand_step" else None
+        conflict = (advice_conflict(f"{title}. {detail}") or rule_conflict(project, f"{title}. {detail}")) if kind == "hand_step" else None
         it = {"id": f"F-{doc['seq']:03d}", "key": key, "kind": kind, "title": str(title)[:200], "detail": str(detail)[:2000], "page": page,
               "state": "open", "severity": severity, "source": source, "check": check or {"type": "manual"},
               "opened_sha256": sha, "last_check": None, "reason": "", "history": [], "created": _now()}
@@ -177,6 +177,78 @@ def advice_conflict(text):
             if r["pattern"].search(sent) and not r["negation"].search(sent):
                 return {"id": r["id"], "rule": r["rule"], "why": r["why"]}
     return None
+
+
+# W30: advice that fixes DRC violations by changing a rule that has none. The count comes from the DRC record of THIS board file.
+_CHANGE = re.compile(r"\b(?:disable|disabling|change|changing|reduce|reducing|lower|lowering|relax|relaxing|remove|removing|delete|deleting|widen|"
+                     r"increase|decrease|set|edit|editing|turn off|switch off|loosen)\b", re.I)
+_FIXING = re.compile(r"\b(?:clear|fix|fixing|resolve|resolving|get rid|violations?|errors?|DRC)\b", re.I)
+_NEG = re.compile(r"\b(?:never|not|don[’']?t|do not|avoid|instead of|no need)\b", re.I)
+
+
+def _norm_rule(s):
+    return re.sub(r"[^a-z0-9]", "", str(s).lower())
+
+
+_PARAM = re.compile(r"\(\s*[A-Za-z][\w ]*=\s*(\d+(?:\.\d+)?)\s*(mm|mil)\s*\)", re.I)
+_VALUE = re.compile(r"(?<![\w.])(\d+(?:\.\d+)?)\s*(mm|mils?)\b", re.I)
+
+
+def _mm(v, unit):
+    return float(v) * (0.0254 if unit.lower().startswith("mil") else 1.0)
+
+
+def _key_values(key):
+    return [round(_mm(v, u), 4) for v, u in _PARAM.findall(str(key))]
+
+
+def zero_rule_conflict(text, counts):
+    """None, or {"id": "drc_zero_rule", "rule", "why"}: a sentence that tells the student to change a design rule in order to clear violations,
+    where that rule is identified reliably and has 0 violations. counts: the DRC record's {Altium rule description: n}, e.g.
+    "Silk To Solder Mask (Clearance=0.1524mm) (IsPad),(All)". The rule KIND is the description before its first "(" (as the DRC report names it);
+    the advice names it in words ("SilkToSolderMaskClearance", "silk to solder mask"). When the kind has several rules (different parameters) the
+    advice must also state a value (mil or mm) that equals the parameter of exactly one of them. If the rule cannot be identified this way, nothing
+    is claimed and nothing is refused (None): a count is never stated for a rule that was not matched."""
+    counts = dict(counts or {})
+    hot = sorted((k for k, v in counts.items() if v > 0), key=lambda k: -counts[k])
+    if not hot:
+        return None
+    for sent in re.split(r"(?<=[.!?])\s+|\n+", str(text)):
+        if not _CHANGE.search(sent) or not _FIXING.search(sent) or _NEG.search(sent):
+            continue
+        low = _norm_rule(sent)
+        stated = {round(_mm(v, u), 4) for v, u in _VALUE.findall(sent)}
+        kinds = {}
+        for k in counts:
+            kind = _short(k)
+            if len(_norm_rule(kind)) >= 5 and _norm_rule(kind) in low:
+                kinds.setdefault(kind, []).append(k)
+        span = {k: (low.find(_norm_rule(k)), low.find(_norm_rule(k)) + len(_norm_rule(k))) for k in kinds}
+        kinds = {k: v for k, v in kinds.items() if not any(o != k and (span[o][0] <= span[k][0] and span[k][1] <= span[o][1]) or ((span[k][0] == span[o][1] or span[k][1] == span[o][0]) and len(_norm_rule(k)) < len(_norm_rule(o))) for o in kinds)}    # "Clearance" inside "...MaskClearance"
+        if len(kinds) != 1:
+            continue                                   # no rule kind named, or two: cannot be mapped reliably
+        keys = next(iter(kinds.values()))
+        if len(keys) > 1:
+            keys = [k for k in keys if any(abs(a - b) <= 0.002 for a in _key_values(k) for b in stated)]
+            if len(keys) != 1:
+                continue                               # the value does not pick exactly one rule
+        key = keys[0]
+        if counts[key] == 0:
+            return {"id": "drc_zero_rule", "rule": f"{key}: 0 violations in the last design rule check of this board file",
+                    "why": "Changing a rule that has no violations clears nothing. The violations are in: "
+                           + ", ".join(f"{k} ({counts[k]})" for k in hot[:4]) + "."}
+    return None
+
+
+def rule_conflict(project, text):
+    """zero_rule_conflict with the DRC counts of the file as it is now (None when the check is missing, partial or made on another version of the file)."""
+    try:
+        rec = _drc_record(project)
+        if not rec or not (rec.get("drc") or {}).get("complete") or rec.get("pcb_sha256") != _pcb_sha(project):
+            return None
+        return zero_rule_conflict(text, (rec.get("drc") or {}).get("rules"))
+    except Exception:       # noqa: BLE001
+        return None
 
 
 _HAND = re.compile(
@@ -625,7 +697,7 @@ def annotate_reply(project, reply):
     except LedgerCorrupt as exc:
         notes.append(f"Nothing in this reply was added to your Findings list. {exc}")
     if not any(n.startswith("Do not follow the step") for n in notes):
-        c = advice_conflict(original(text))
+        c = advice_conflict(original(text)) or rule_conflict(project, original(text))
         if c:          # not a hand step, so no item: the student is told all the same
             notes.append(f"Do not follow the advice in this reply that breaks a rule of this tool ({c['rule']}). {c['why']}")
     wrong = limits.false_claims(text)

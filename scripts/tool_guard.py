@@ -15,6 +15,7 @@ fails) does nothing for that turn: it never restores from a bad snapshot.
 """
 import os
 import pathlib
+import re
 import subprocess
 import sys
 import threading
@@ -136,25 +137,132 @@ def snapshot(root=None):
     return snap
 
 
-def restore(snap):
+def restore(snap, calls=None, foreign=None):
     """Put the tool's files back to what they were at snapshot(). Returns (restored, unrestored) lists of relative paths.
-    Never raises."""
+    Never raises.
+
+    calls=None: every change is put back (the old behaviour, for a caller that does not care who wrote). calls=[...] (the engine's own tool
+    calls of the turn, possibly empty): only a file one of those calls wrote is put back; a file that changed without such a call was written by
+    some other process, so it is left exactly as it is and its path is appended to `foreign` (W1: a file of someone else is never reverted or
+    deleted). calls=UNKNOWN (the engine gave no usable record): only a change to a code file the commit (or the start of the turn) already had
+    is put back, because nothing else can be told from a foreign write; every other changed file is left and named as "writer unknown"."""
     try:
-        return _restore(snap)
+        return _restore(snap, calls, foreign)
     except Exception as exc:
         print(f"[guard] restore failed: {exc}", file=sys.stderr, flush=True)
         return [], []
 
 
-def _restore(snap):
+UNKNOWN = "unknown"          # restore(): there is no usable record of the turn's tool calls
+CODE_ONLY = (".py", ".pas", ".js", ".html", ".css", ".bat", ".sh", ".ps1", ".yml", ".yaml", ".toml")
+_WRITE_TOOL = re.compile(r"^(?:edit|multiedit|write|notebookedit|str_replace\w*|create\w*|replace\w*|write_to_file|apply_patch|delete\w*|move\w*|rename\w*)$", re.I)
+_SHELL_TOOL = re.compile(r"bash|shell|powershell|command|exec|terminal|run_", re.I)
+_PATH_KEYS = ("file_path", "path", "filePath", "TargetFile", "target_file", "absolute_path", "notebook_path", "file")
+_SEGMENT = re.compile(r"\n|;|&&|\|\||\|")
+_REDIRECT = re.compile(r"(?<![0-9&<>])>>?\s*(?!&)(\"[^\"]+\"|'[^']+'|[^\s;|&<>]+)")
+# commands whose arguments are the files they write: name -> which positional arguments are targets ("all" or "last")
+_WRITERS = {"rm": "all", "del": "all", "erase": "all", "remove-item": "all", "mv": "all", "move": "all", "move-item": "all", "tee": "all",
+            "touch": "all", "truncate": "all", "unlink": "all", "set-content": "all", "add-content": "all", "out-file": "all", "cp": "last",
+            "copy": "last", "copy-item": "last"}
+
+
+def _unquote(t):
+    return t.strip().strip("\"'")
+
+
+def shell_targets(command):
+    """The paths a shell command line clearly writes: the target of a > or >> redirect (never 2> or >&), the arguments of rm / mv / tee / sed -i /
+    touch / Set-Content / Out-File / Remove-Item / Move-Item, the destination of cp / Copy-Item, the paths of git checkout / restore. A command that only
+    reads (cat, grep, Get-Content, git log, ls) writes nothing, and a path it merely mentions is not a target."""
+    out = []
+    for seg in _SEGMENT.split(str(command or "")):
+        for m in _REDIRECT.finditer(seg):
+            out.append(_unquote(m.group(1)))
+        toks = seg.replace("\\", "/").split()
+        while toks and (re.fullmatch(r"\w+=\S*", toks[0]) or toks[0].lower() in ("sudo", "command", "&")):
+            toks = toks[1:]
+        if not toks:
+            continue
+        cmd = toks[0].lower()
+        args = [_unquote(t) for t in toks[1:] if not t.startswith(("-", ">", "2>", "<")) or t == "--"]
+        args = [a for a in args if a and a != "--" and not re.fullmatch(r"\d?>.*", a)]
+        if cmd == "sed" and any(re.fullmatch(r"-\w*i\w*(?:\..*)?|--in-place.*", t) for t in toks[1:]):
+            out += args[1:] if args and "-e" not in toks else args      # the first positional is the script unless -e gave it
+        elif cmd == "git" and len(toks) > 2 and toks[1].lower() in ("checkout", "restore", "rm"):
+            out += [a for a in args[1:] if not a.startswith("-")]
+        elif cmd in _WRITERS:
+            out += (args[-1:] if _WRITERS[cmd] == "last" else args)
+    return [t for t in out if t and t.lower() not in ("/dev/null", "nul", "$null") and not t.startswith("&")]
+
+
+def _norm(p):
+    return str(p or "").replace(chr(92), "/").lower().strip()
+
+
+def attribute(calls, rels, root):
+    """{rel: label of the first call that wrote it} for the changed files `rels`, read from the engine's recorded tool calls (not from the guard's own
+    log): a write tool (Write / Edit / MultiEdit / NotebookEdit ...) whose path argument is that file, or a shell call whose command clearly writes
+    it (shell_targets). A call that only reads a file never owns it; a change no call accounts for stays unattributed (writer unknown)."""
+    root_n = _norm(pathlib.Path(root).resolve().as_posix()).rstrip("/") + "/"
+    out = {}
+
+    def rel_of(t):
+        n = _norm(t)
+        return n[len(root_n):] if n.startswith(root_n) else n.lstrip("./")
+    for c in calls or []:
+        if not isinstance(c, dict):
+            continue
+        tool = str(c.get("tool") or "")
+        inp = c.get("input") if isinstance(c.get("input"), dict) else {}
+        label = str(c.get("label") or tool or "tool call")[:80]
+        targets = []
+        if _WRITE_TOOL.match(tool):
+            targets = [rel_of(inp[k]) for k in _PATH_KEYS if isinstance(inp.get(k), str)]
+        elif _SHELL_TOOL.search(tool):
+            targets = [rel_of(t) for t in shell_targets(" ; ".join(str(v) for v in inp.values() if isinstance(v, str)))]
+        for rel in rels:
+            if rel in out:
+                continue
+            r = _norm(rel)
+            if any(t == r or t.endswith("/" + r) or r.endswith("/" + t) for t in targets if t):
+                out[rel] = f"{tool or 'tool'} call ({label})" if label and label != tool else f"{tool or 'tool'} call"
+    return out
+
+
+def _restore(snap, calls=None, foreign=None):
     if not snap or snap.get("state") is None:
         return [], []
     root, before = snap["root"], snap["state"]
     restored, unrestored = [], []
+    foreign = foreign if foreign is not None else []
+    unknown = snap.setdefault("unknown", [])
+    unknown.clear()
+    mine = None
+
+    def existed(rel):
+        if snap["git"]:
+            return before.get(rel) is not None or _git(root, "cat-file", "-e", f"HEAD:{rel}").returncode == 0
+        return before.get(rel) is not None
+
+    def own(rel):
+        """False when the turn's calls do not account for this change: someone else wrote it, so it stays."""
+        if calls is None:
+            return True
+        if calls == UNKNOWN:                       # no record of the turn's calls: nothing is reverted, the change is only named
+            unknown.append(rel)
+            return False
+        if mine is None or rel not in mine:
+            foreign.append(rel)
+            return False
+        return True
+
     if snap["git"]:
         after = _git_state(root, snap["extra"])
-        for rel in sorted(set(before) | set(after)):
-            if before.get(rel) == after.get(rel):
+        changed = [r for r in sorted(set(before) | set(after)) if before.get(r) != after.get(r)]
+        mine = attribute(calls, changed, root) if isinstance(calls, list) else None
+        snap["writers"] = mine or {}
+        for rel in changed:
+            if not own(rel):
                 continue
             path, was = root / rel, before.get(rel)
             if was is not None:                 # already edited (or present) before the turn: back to those bytes
@@ -173,6 +281,7 @@ def _restore(snap):
             restored.append(rel)
         return restored, unrestored
     after = _zip_state(root, snap["extra"])
+    changed = []
     for rel in sorted(set(before) | set(after)):
         b, a = before.get(rel), after.get(rel)
         if b is not None and a is not None:
@@ -181,6 +290,13 @@ def _restore(snap):
                     continue
             elif b[:2] == a[:2]:
                 continue
+        changed.append(rel)
+    mine = attribute(calls, changed, root) if isinstance(calls, list) else None
+    snap["writers"] = mine or {}
+    for rel in changed:
+        b = before.get(rel)
+        if not own(rel):
+            continue
         path = root / rel
         if b is None:                           # new file: remove only code, the tool may write other files by itself
             if rel.endswith(CODE_SUFFIX):
@@ -215,25 +331,73 @@ def begin():
     return True
 
 
-def end(watched):
-    """Call when the turn ended (pass begin()'s result). The last active turn restores; the others get ([], [])."""
+_calls = []            # the engine tool calls of every turn that ran under the shared snapshot
+last = {"foreign": [], "writers": {}, "unknown": []}   # the newest restore's verdict (for callers that cannot take end_report's dict)
+
+
+def end(watched, calls=None):
+    """Call when the turn ended (pass begin()'s result). The last active turn restores; the others get ([], []).
+    calls: this turn's recorded tool calls, [] when it made none, UNKNOWN when there is no usable record (None: put every change back, as before W1).
+    The newest verdict is also in `last`; end_report() returns it with the result."""
+    r = end_report(watched, calls)
+    return r["restored"], r["unrestored"]
+
+
+def end_report(watched, calls=None):
+    """end() with the whole verdict: {restored, unrestored, foreign, unknown, writers}. A turn that ends while another still runs restores nothing."""
     global _active, _snap
+    out = {"restored": [], "unrestored": [], "foreign": [], "unknown": [], "writers": {}}
     if not watched:
-        return [], []
+        return out
     with _lock:
+        if calls is not None and snap_is(_snap):
+            if calls == UNKNOWN:
+                _snap["no_record"] = UNKNOWN
+            else:
+                _calls.extend(c for c in calls if isinstance(c, dict))
+        elif snap_is(_snap):
+            _snap["no_record"] = "legacy"
         _active -= 1
         if _active > 0:
-            return [], []
+            last.update(foreign=[], writers={}, unknown=[])
+            return out
         snap, _snap = _snap, None
-        return restore(snap)
+        recs = list(_calls)
+        _calls.clear()
+        foreign = []
+        mode = (snap or {}).get("no_record")
+        known = None if mode == "legacy" else UNKNOWN if mode == UNKNOWN else recs
+        out["restored"], out["unrestored"] = restore(snap, known, foreign)
+        out["foreign"] = foreign
+        out["unknown"] = list((snap or {}).get("unknown") or [])
+        out["writers"] = dict((snap or {}).get("writers") or {})
+        last.update(foreign=foreign, writers=out["writers"], unknown=out["unknown"])
+        return out
 
 
-def refusal(restored, unrestored=()):
-    files = ", ".join((list(restored) + list(unrestored))[:6])
-    if unrestored and restored:
-        how = "; some were restored, the rest could NOT be"
-    elif unrestored:
-        how = "; they could NOT be restored (install a fresh copy)"
-    else:
-        how = "; they were restored"
-    return f"the agent edited system files: {files}{how}. System bugs go to the student as a report, not a patch"
+def snap_is(snap):
+    return isinstance(snap, dict)
+
+
+def refusal(restored, unrestored=(), foreign=(), writers=None, unknown=()):
+    """The message for a guarded turn. The agent is blamed only for a file one of its own tool calls wrote, and the file and the call are named;
+    a file somebody else wrote is said to be left as it is (W1)."""
+    writers = writers or {}
+    parts = []
+    mine = list(restored) + list(unrestored)
+    if mine:
+        files = ", ".join((f"{r} ({writers[r]})" if r in writers else r) for r in mine[:6])
+        if unrestored and restored:
+            how = "; some were restored, the rest could NOT be"
+        elif unrestored:
+            how = "; they could NOT be restored (install a fresh copy)"
+        else:
+            how = "; they were restored"
+        parts.append(f"the agent edited system files: {files}{how}. System bugs go to the student as a report, not a patch")
+    if unknown:
+        parts.append("changed while the agent worked and the engine kept no record of its tool calls, so the writer is unknown; left exactly as they are: "
+                     + ", ".join(list(unknown)[:6]))
+    if foreign:
+        parts.append("changed while the agent worked, and none of the agent's own write calls names them, so the writer is unknown (nobody is blamed): "
+                     f"{', '.join(list(foreign)[:6])}; left exactly as they are, nothing was reverted or deleted")
+    return ". ".join(parts)

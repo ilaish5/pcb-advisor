@@ -7,8 +7,9 @@ from test_chat_turns import server  # noqa: F401
 
 
 def _ic_on_sheet(empty, ds_text=None):
-    store.propose_bom(empty, "U1", {"mpn": "ABCD1234", "refs": ["U1"]}, new=True)
-    store.decide(empty, store.proposals(empty)[-1]["id"], "approved")
+    if not any(l["key"] == "U1" for l in store.bom_lines(empty)):         # a second call must not propose the same line again (W8: a no-op card is refused)
+        store.propose_bom(empty, "U1", {"mpn": "ABCD1234", "refs": ["U1"]}, new=True)
+        store.decide(empty, store.proposals(empty)[-1]["id"], "approved")
     store.write_sheet(empty, "01", {"sections": [{"id": "A", "title": "T"}], "parts": [
         {"ref": "U1", "section": "A", "pins": [{"num": "1", "name": "VCC", "net": "+3V3"}, {"num": "2", "name": "GND", "net": "GND"}]}]})
     if ds_text is not None:

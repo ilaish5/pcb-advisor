@@ -334,7 +334,7 @@ const PV_STEPS = {
          title: 'Altium draws the netlist on the schematic sheet, with the parts from the project library, and the saved sheet is checked against the netlist. Any file it changes is copied to .advisor-backup first.'},
   place: {url: '/api/altium/place', page: 'pcb', doing: 'Placing', ask: 'Replacing removes the parts and copper on the board and places again; the file as it is now is copied to .advisor-backup first.', label: 'Place parts', again: 'Replace the existing placement', busy: 'Altium is placing the parts. It may take a minute and flash while it works.',
           title: 'Altium places the parts of the netlist on the PcbDoc, and makes the board outline from the board size when there is none. The saved board is checked. The PcbDoc is copied to .advisor-backup first.'},
-  route: {url: '/api/altium/route', page: 'pcb', doing: 'Routing', ask: 'Replacing removes the tracks, vias and pours and routes again; the file as it is now is copied to .advisor-backup first.', label: 'Route board', again: 'Replace the existing routes', busy: 'Altium is routing the board. Routing can take a couple of minutes and Altium will flash while it works.',
+  route: {url: '/api/altium/route', page: 'pcb', doing: 'Routing', ask: 'Replacing removes the tracks, vias and pours and routes again; the file as it is now is copied to .advisor-backup first.', label: 'Route board', again: 'Replace the existing routes', busy: 'Altium is routing the board. Altium will flash while it works.',
           title: 'Draws the tracks and vias on the placed board, plus a ground pour when it can, then checks the result with the design rule check. The PcbDoc is copied to .advisor-backup before it draws, and put back if a check fails.'},
   drc: {url: '/api/altium/drc', page: 'pcb', doing: 'Checking', label: 'Check board', busy: 'Altium is checking the board against every design rule. It may take a minute and flash while it works.',
          title: "Runs Altium's design rule check on the PcbDoc and keeps the answer. Nothing on the board is changed."},
@@ -376,7 +376,9 @@ const PV_PREP = {'library.build': 'built the library', 'altium.add_pcb': 'added 
 let pvStartedAt = 0;         // when the step on screen began (ms): the server's start when it says one, else the click
 /* "1:05": the time since the step began. Altium can work for minutes without a word, so the line says how long it has been. */
 const pvClock = ms => { const s = Math.max(0, Math.floor(ms / 1000)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
-const pvElapsedHTML = () => `<span class="pv-elapsed muted" aria-hidden="true">${pvClock(Date.now() - (pvStartedAt || Date.now()))}</span>`;
+/* F-A: the time a step usually takes is the server's p10-p90 of the last runs (S.ops); with fewer than 3 finished runs nothing is promised */
+const opsSay = kind => { const o = ((S && S.ops) || {})[kind]; return o && o.say ? o.say : ''; };
+const pvElapsedHTML = () => `<span class="pv-elapsed muted" aria-hidden="true">${pvClock(Date.now() - (pvStartedAt || Date.now()))}</span>` + (opsSay(pvBusy) ? ` <span class="pv-usual muted">${esc(opsSay(pvBusy))}</span>` : '');
 setInterval(() => {       // only the clock text is touched: the page is not redrawn once a second
   if (!pvBusy) return;
   const t = pvClock(Date.now() - (pvStartedAt || Date.now()));

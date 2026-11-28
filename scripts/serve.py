@@ -433,10 +433,71 @@ def link_datasheets(project):
         print(f"(datasheet link failed: {exc})")
 
 
+# What an approved card can reach beyond the BOM line. The approval itself writes the BOM line (bom-log.jsonl) and nothing else: a drawn schematic
+# and a built library keep the old data until they are redrawn / rebuilt, so the text names those two only as NOT updated (W9).
+_SCH_FIELDS = {"mpn", "value", "footprint", "refs", "symbol", "description", "manufacturer"}
+_LIB_FIELDS = {"mpn", "footprint", "symbol", "step", "value", "model_source"}
+
+
+def _same_value(a, b):
+    if isinstance(a, (list, tuple)) or isinstance(b, (list, tuple)):
+        return [str(x).strip() for x in (a or [])] == [str(x).strip() for x in (b or [])]
+    return str(a if a is not None else "").strip() == str(b if b is not None else "").strip()
+
+
+def approval_state(project, line_key):
+    """What an approval can change, read as it is now: the BOM line (a copy) and the library parts record of that line (A10 read-back)."""
+    line = next((dict(l) for l in store.bom_lines(project) if l["key"] == line_key), None)
+    return {"line": line, "library": dict(store.library_parts(project).get(line_key) or {})}
+
+
+def _diff(before, after):
+    """Names of the fields whose value differs between two dicts (None = absent), in the after dict's order then the before's."""
+    keys = [k for k in {**(after or {}), **(before or {})} if k != "key"]
+    return [k for k in keys if not _same_value((before or {}).get(k), (after or {}).get(k))]
+
+
+def approval_text(project, prop, ref, before=None):
+    """The chat line for an approved BOM card, built by comparing the BOM line and the library record before and after the approval (A10:
+    read back, not the card's intent). Every field that differs is named, so a change is never unnamed, and a field the card asked for that
+    is not there is said. The drawn schematic and the built library are named only as NOT updated, and only when one exists and the change
+    touches data it holds: an approval writes the BOM line and the project's library record, nothing in Altium."""
+    now_ = approval_state(project, prop["line"])
+    before = before or {"line": None, "library": {}}
+    head = "{{ref:" + ref + "}}"
+    if now_["line"] is None:
+        return f"Approved, but line {prop['line']} is not in the BOM when read back: nothing was added or changed. Check the BOM page."
+    moved = _diff(before["line"], now_["line"])
+    asked = [k for k in (prop.get("changes") or {}) if k not in ("qty",) and not _same_value(now_["line"].get(k), (prop.get("changes") or {})[k])]
+    lib_moved = _diff(before["library"], now_["library"])
+    if prop.get("new") and before["line"] is None:
+        text = f"Approved. {head} is added to the BOM."
+    elif moved:
+        text = f"Approved. {head} is updated in the BOM ({', '.join(moved)})."
+    else:
+        text = f"Approved. {head} already had these values, so nothing changed."
+    if lib_moved:
+        text += f" The library record of the line changed too ({', '.join(lib_moved)})."
+    if asked:
+        text += f" Not stored as asked: {', '.join(asked)} (the BOM holds a different value; the BOM page shows it)."
+    behind = []
+    if moved and store.sheet_docs(project) and (_SCH_FIELDS & set(moved)):
+        behind.append(("The Altium schematic", "redrawn"))
+    if (moved or lib_moved) and store.library_manifest(project).get(prop["line"]) and (_LIB_FIELDS & (set(moved) | set(lib_moved))):
+        behind.append(("The built part library" if not behind else "the built part library", "rebuilt"))
+    if behind:
+        names = " and ".join(n for n, _ in behind)
+        how = " and ".join(v for _, v in behind)
+        text += f" {names} still {'hold' if len(behind) > 1 else 'holds'} the old data until {'they are' if len(behind) > 1 else 'it is'} {how}."
+    return text
+
+
 def decide_and_note(project, sess, pid, decision, by="student", note=True, redraw_now=True):
     """Approve or reject one proposal and do what follows (supply re-check, sheet labels, a note the engine
     reads). The click, the batch endpoint and the autonomy setting all come through here, so the logs are
     the same whoever decided; only `by` differs."""
+    pre = next((p for p in store.proposals(project) if p["id"] == pid), None)
+    pre_state = approval_state(project, pre["line"]) if pre and pre.get("kind", "bom") == "bom" else None
     decided_now = store.decide(project, pid, decision, by=by)
     if decided_now.get("already"):
         return {**next(p for p in store.proposals(project) if p["id"] == pid), "already": True}      # decided that way before: nothing more to do
@@ -471,8 +532,7 @@ def decide_and_note(project, sess, pid, decision, by="student", note=True, redra
     else:
         ref = next((l["refs"][0] for l in store.bom_lines(project) if l["key"] == prop["line"] and l.get("refs")),
                    prop["line"])
-        what = "added to the BOM" if prop.get("new") else "updated in the BOM, on the schematic label and in the library"
-        say(project, sess, {"ts": now(), "role": "agent", "text": "Approved. {{ref:" + ref + "}} is " + what + ".", **decided})
+        say(project, sess, {"ts": now(), "role": "agent", "text": approval_text(project, prop, ref, pre_state), **decided})
         board_fit_note(project, sess)
     return prop
 
@@ -1976,6 +2036,24 @@ def _step_failed(project, sess, step, done, current, exc, unexpected):
     return (500 if unexpected else 400), body
 
 
+def _ops_begin(project, kind):
+    try:
+        import ops
+        ops.begin(project, kind)
+    except Exception as exc:        # noqa: BLE001 - the estimate is a convenience; the step must still run
+        print(f"(ops: begin failed: {exc})", file=sys.stderr)
+
+
+def _ops_end(project, kind, t0, ok, only_if_running=False):
+    try:
+        import ops
+        if only_if_running and not (ops.view(project).get(kind) or {}).get("running"):
+            return
+        ops.end(project, kind, time.time() - t0, ok)
+    except Exception as exc:        # noqa: BLE001
+        print(f"(ops: end failed: {exc})", file=sys.stderr)
+
+
 def run_step_button(project, sess, step, data):
     """The Draw / Place / Route buttons: the click is the consent, so no wording check. Runs by itself what the step needs first
     (step_plan), all under one hold of STEP_LOCK. Returns (status, body, run id for step_ack)."""
@@ -1985,6 +2063,7 @@ def run_step_button(project, sess, step, data):
     if busy:
         return 409, {"error": busy}, ""
     t0 = time.time()
+    _ops_begin(project, step)
     runlog.event("op", op=f"step.{step}", phase="begin", project=project)
     runlog.usage(project, "step", op=step, phase="begin", ok=True)
     try:
@@ -2002,9 +2081,11 @@ def run_step_button(project, sess, step, data):
             _run_end(project, **body)
             runlog.exception("exception", exc, where=f"step.{step}", project=project)
         _log_step_end(project, step, code, body, t0)
+        _ops_end(project, step, t0, code == 200 and not body.get("stopped") and not body.get("error"))
         _record_board(project, step, body if code == 200 and not body.get("stopped") else None, code, body)
         return code, body, _run_id(project)
     finally:
+        _ops_end(project, step, t0, False, only_if_running=True)      # an exception above: the record never says "running" after the run
         with RUNS_LOCK:               # whatever happened above, no record is left saying "running" once the lock is free
             run = STEP_RUNS.get(project)
             if run and run.get("running"):
@@ -2843,6 +2924,41 @@ def _followup_guard_note(proj, sess, notes):
                          "text": turn_truth.msg("not_applied", _lang_of(proj, sess), what="; ".join(notes))})
 
 
+def _bom_facts(project):
+    """The BOM as the BOM page counts it (store.totals: parts = store.qty summed, a DNP line not counted): {"parts": n, "lines": m}.
+    {} when it cannot be read: a count is then never corrected (W8)."""
+    try:
+        t = store.totals(store.bom_lines(project))
+        facts = {"parts": t["parts"], "lines": t["lines"]}
+    except Exception:
+        return {}
+    try:
+        facts["prices"] = [{"unit_price": s.get("unit_price"), "qty_break": s.get("qty_break"), "mpn": next((l.get("mpn") for l in store.bom_lines(project) if l["key"] == k), "")}
+                           for k, sup in store.supply_for(project).items() for s in sup.values()]
+    except Exception:
+        pass
+    try:
+        import idea_stale
+        facts["stale"] = idea_stale.marks(project)         # W2: description / diagram values that no longer match the project
+        facts["stale_evidence"] = idea_stale.evidence(project)
+    except Exception:
+        pass
+    return facts
+
+
+def _guard_calls(res):
+    """The engine's recorded tool calls of a turn, which the guard needs to tell the agent's writes from another process's (W1): the list when
+    the engine reports its steps (an empty list is then a fact: it made none); tool_guard.UNKNOWN when there is no usable record (the turn
+    raised, the engine reports no steps and none were parsed, or more calls were made than were kept)."""
+    u = res.get("usage") if isinstance(res, dict) else None
+    if not isinstance(u, dict) or u.get("calls_dropped"):
+        return tool_guard.UNKNOWN
+    c = u.get("calls")
+    if isinstance(c, list):
+        return [x for x in c if isinstance(x, dict)]
+    return [] if u.get("stream") else tool_guard.UNKNOWN
+
+
 def _run_followup(proj, sess, tkey, fturn, user_text, orig_rec, applied, refused, warned, generated=False):
     t0 = time.time()
     notes = []
@@ -2856,16 +2972,18 @@ def _run_followup(proj, sess, tkey, fturn, user_text, orig_rec, applied, refused
         guard = tool_guard.begin()
         pguard = project_guard.begin(proj)
         BUSY["chat"] += 1
+        res = {}
         try:
             res = agent.respond(m, followup_message(applied, refused, warned, orig_rec.get("denied"), orig_rec.get("tools")), m["chat"], backend=BACKEND, cancel=fturn["cancel"],
                                 typed=user_text, generated=generated, from_server=True, on_event=lambda ev, k=tkey: _turn_event(k, ev))
         finally:
             BUSY["chat"] -= 1
-            edited, unrestored = tool_guard.end(guard)
+            gv = tool_guard.end_report(guard, _guard_calls(res))
+            edited, unrestored = gv["restored"], gv["unrestored"]
             data_edited, data_unrestored = project_guard.end(pguard)
-        if edited or unrestored:
+        if edited or unrestored or gv["foreign"] or gv["unknown"]:
             print(f"[guard] the follow-up edited system files: restored {edited}, not restorable {unrestored}", file=sys.stderr, flush=True)
-            notes.append(tool_guard.refusal(edited, unrestored))
+            notes.append(tool_guard.refusal(edited, unrestored, gv["foreign"], gv["writers"], gv["unknown"]))
         if data_edited or data_unrestored:
             print(f"[guard] the follow-up edited project files: restored {data_edited}, not restorable {data_unrestored}", file=sys.stderr, flush=True)
             notes.append(project_guard.refusal(data_edited, data_unrestored))
@@ -2896,6 +3014,7 @@ def _run_followup(proj, sess, tkey, fturn, user_text, orig_rec, applied, refused
             rec["text"] += "\n\n" + turn_truth.msg("not_applied", lang, what="; ".join(f_refused))
         if dropped:                                 # its text must not pass as a claim that something ran
             rec["text"] += "\n\n" + turn_truth.msg("not_run", lang, what=turn_truth.msg("followup_no_actions", lang, what=", ".join(dict.fromkeys(dropped))))
+        rec["text"] += "".join("\n\n" + x for x in turn_truth.fact_lines(reply, _bom_facts(proj), lang))      # W8: a total the follow-up states is checked too
         for k in ("tools", "steps"):
             if res.get(k):
                 rec[k] = res[k]
@@ -2946,6 +3065,7 @@ def _run_retry(proj, sess, tkey, fturn, user_text, orig_rec, applied, refused, f
         guard = tool_guard.begin()
         pguard = project_guard.begin(proj)
         BUSY["chat"] += 1
+        res = {}
         try:
             msg = FOLLOWUP_RETRY.format(applied="; ".join(map(str, applied)) or "none", refused="; ".join(map(str, refused)) or "none",
                                         fixes=", ".join(dict.fromkeys(f"{f['kind']} -> {f['code']}" for f in retry_kinds(fixables))),
@@ -2954,10 +3074,11 @@ def _run_retry(proj, sess, tkey, fturn, user_text, orig_rec, applied, refused, f
                                 on_event=lambda ev, k=tkey: _turn_event(k, ev))
         finally:
             BUSY["chat"] -= 1
-            edited, unrestored = tool_guard.end(guard)
+            gv = tool_guard.end_report(guard, _guard_calls(res))
+            edited, unrestored = gv["restored"], gv["unrestored"]
             data_edited, data_unrestored = project_guard.end(pguard)
-        if edited or unrestored:
-            notes.append(tool_guard.refusal(edited, unrestored))
+        if edited or unrestored or gv["foreign"] or gv["unknown"]:
+            notes.append(tool_guard.refusal(edited, unrestored, gv["foreign"], gv["writers"], gv["unknown"]))
         if data_edited or data_unrestored:
             notes.append(project_guard.refusal(data_edited, data_unrestored))
         reply = (res.get("reply") or "").strip()
@@ -2980,7 +3101,7 @@ def _run_retry(proj, sess, tkey, fturn, user_text, orig_rec, applied, refused, f
         if r_refused:
             text = (text + "\n\n" + turn_truth.msg("not_applied", lang, what="; ".join(r_refused))).strip()
         retry_next = bool(r_refused) and retry_expected({}, r_fix, fturn["cancel"].is_set(), rnd)
-        lines = turn_truth.closing_lines(reply, r_applied, r_proposals, r_refused, retry_follows=retry_next, lang=lang)
+        lines = turn_truth.closing_lines(reply, r_applied, r_proposals, r_refused, retry_follows=retry_next, lang=lang, facts=_bom_facts(proj))
         text = (text + "".join("\n\n" + x for x in lines)).strip() or "(Retry: nothing to report)"
         rec = {"ts": now(), "role": "agent", "followup": True, "retry": rnd, "text": text, "applied": r_applied}
         if res.get("provider") and res.get("provider") != "external":
@@ -4101,9 +4222,10 @@ class Handler(BaseHTTPRequestHandler):
                                         on_event=lambda ev, k=tkey: _turn_event(k, ev))
                 finally:
                     BUSY["chat"] -= 1
-                    tool_edited, tool_unrestored = tool_guard.end(guard)     # the agent never keeps an edit of the tool's own files
+                    gv = tool_guard.end_report(guard, _guard_calls(res))      # the agent never keeps an edit of the tool's own files
+                    tool_edited, tool_unrestored = gv["restored"], gv["unrestored"]
                     data_edited, data_unrestored = project_guard.end(pguard)  # nor a direct edit of the project's server-written data
-                if tool_edited or tool_unrestored:
+                if tool_edited or tool_unrestored or gv["foreign"] or gv["unknown"]:
                     print(f"[guard] the agent edited system files: restored {tool_edited}, not restorable {tool_unrestored}", file=sys.stderr, flush=True)
                 chat_meta = {}
                 partial = bool(res.get("partial"))
@@ -4133,8 +4255,8 @@ class Handler(BaseHTTPRequestHandler):
                 _turn_end(tkey, turn)
             refused.extend(res.get("parse_refused") or [])
             lang = agent.language_code(text, m["chat"], generated) or "en"        # the server's own lines follow the student's language
-            if tool_edited or tool_unrestored:
-                refused.append(tool_guard.refusal(tool_edited, tool_unrestored))
+            if tool_edited or tool_unrestored or gv["foreign"] or gv["unknown"]:
+                refused.append(tool_guard.refusal(tool_edited, tool_unrestored, gv["foreign"], gv["writers"], gv["unknown"]))
             if data_edited or data_unrestored:
                 print(f"[guard] the agent edited project files: restored {data_edited}, not restorable {data_unrestored}", file=sys.stderr, flush=True)
                 refused.append(project_guard.refusal(data_edited, data_unrestored))
@@ -4161,7 +4283,7 @@ class Handler(BaseHTTPRequestHandler):
                     reply += "\n\n" + turn_truth.msg("not_applied", lang, what="; ".join(refused))
                 if not partial and not res.get("error"):     # the text was written before the actions ran: the server's records win (ledger 31, 39)
                     will_retry = retry_expected({}, fixables, turn["cancel"].is_set(), 0)
-                    reply += "".join("\n\n" + x for x in turn_truth.closing_lines(res.get("reply"), applied, proposals, refused, will_retry, lang))
+                    reply += "".join("\n\n" + x for x in turn_truth.closing_lines(res.get("reply"), applied, proposals, refused, will_retry, lang, facts=_bom_facts(proj)))
                     reply, ledger_ids = ledger.annotate_reply(proj, reply)       # hand steps and stated limits get items; false limits are corrected
                 else:
                     ledger_ids = []
@@ -4514,14 +4636,19 @@ class Handler(BaseHTTPRequestHandler):
             busy = altium_start(proj)
             if busy:
                 return self._send(409, {"error": busy})
+            t_lib = time.time()
+            _ops_begin(proj, "library")
+            lib_ok = False
             try:
                 with runlog.span("library.build", project=proj):
                     res = bridge.build_library(proj)
+                lib_ok = True
             except (bridge.BridgeError, bridge.AltiumReadError) as exc:
                 return self._send(400, {"error": str(exc)})
             except OSError as exc:
                 return self._send(500, {"error": f"the library build failed: {exc}"})
             finally:
+                _ops_end(proj, "library", t_lib, lib_ok)
                 STEP_LOCK.release()
             return self._send(200, {**res, "issues_lines": library_issue_count(proj)})
 

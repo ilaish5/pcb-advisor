@@ -153,6 +153,13 @@ function ideaHeaderHTML() {
 
 // The draft bar: what the agent and you changed since the last save, with Save and Revert; a quiet "Previous version"
 // when nothing is pending but an earlier saved version exists.
+// W2: the diagram's own texts that name a value the project no longer has (the server's idea_stale marks, field "diagram ..."): listed under the draft bar.
+function diagStaleHTML() {
+  const ms = (((S && S.idea_stale) || {}).marks || []).filter(m => String(m.field).indexOf('diagram') === 0);
+  if (!ms.length) return '';
+  return `<p class="desc-stale" data-stale="diagram">${tag('Diagram out of date', 'warn')} ` + ms.map(m => esc(`${m.field}: ${m.said} (${m.kind}) — now: ${m.now}`)).join('; ') + '</p>';
+}
+
 function draftBarHTML() {
   const D = (S && S.idea_draft) || {};
   if (D.active && (D.changes || 0) > 0) {        // a draft that differs from nothing is no draft: no bar (it appeared as "Draft · 0/1 change" while the agent worked)
@@ -209,9 +216,13 @@ function descHTML() {
   const content = goal
     ? `<p class="desc-text" dir="auto">${proposed ? tag('Proposed', 'warn') + ' ' : draftMark(((S.idea_draft || {}).marks || {}).goal)}<span dir="auto">${esc(goal)}</span></p>`
     : `<button type="button" class="desc-empty" data-act="edit-desc">Describe the board in a few sentences</button>`;
+  const stale = (((S.idea_stale || {}).marks) || []).filter(m => m.field === 'goal');
+  const staleNote = stale.length
+    ? `<p class="desc-stale" data-stale="1">${tag('Out of date', 'warn')} ` + stale.map(m => esc(`${m.said} (${m.kind}) — now: ${m.now}`)).join('; ') + '</p>'
+    : '';
   return `<div class="desc-block${proposed ? ' is-proposed' : ''}"${titleAttr}>
       <div class="desc-main">
-        <div class="desc-view">${content}</div>
+        <div class="desc-view">${content}${staleNote}</div>
         <div class="desc-edit-form" hidden>
           <textarea class="in desc-edit-text" maxlength="3000" rows="3" placeholder="Describe the board in a few sentences" aria-label="Board description" title="Ctrl+Enter saves, Esc cancels" dir="auto">${esc(goal)}</textarea>
           <div class="acts">${btn('Save', {size: 'sm', kind: 'line', act: 'save-desc'})}${btn('Cancel', {size: 'sm', act: 'cancel-desc'})}</div>
@@ -306,7 +317,7 @@ function markIdeaCapped(container) {
 /* ---------- the shell hooks ---------- */
 function ideaHTML(container) {
   if (container) releaseIdeaEditors(container);   // the canvas below replaces the old one
-  const head = ideaHeaderHTML(), reqs = requirementsHTML(), draft = draftBarHTML();
+  const head = ideaHeaderHTML(), reqs = requirementsHTML(), draft = draftBarHTML() + diagStaleHTML();
   if (container) container._ideaSig = {head, reqs, draft};
   // the placeholder svg is what a test (and a slow script load) sees until DiagramEditor.mount() builds the editor in its place
   return `<div class="idea-view">
@@ -334,7 +345,7 @@ function updateIdeaContent(container) {
     const vh = container.querySelector('.idea-view > .vh');
     if (vh) vh.outerHTML = head;
   }
-  const draft = draftBarHTML();
+  const draft = draftBarHTML() + diagStaleHTML();
   if (draft !== sig.draft) {
     sig.draft = draft;
     const wrap = container.querySelector('.idea-draftwrap');
