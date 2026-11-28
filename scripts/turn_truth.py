@@ -76,6 +76,34 @@ def bom_state_correction(reply, facts, lang="en"):
     return ""
 
 
+# F-D: a price the reply ties to a quantity ("at 5 boards it is $0.41") is the unit price of the break the supply log recorded for it.
+_PRICE = re.compile(r"\$\s?(\d+(?:\.\d+)?)")
+_AT_QTY = re.compile(r"\b(?:at|for|per|x)\s+(\d{1,6})\s*(?:boards?|pcs|pieces?|units?|parts?|pc|sets?|qty)\b|\bqty\s*(?:of\s*)?(\d{1,6})\b|\b(\d{1,6})\s*(?:boards?|pcs|pieces?|units?)\s*(?:price|break)", re.I)
+
+
+def price_break_correction(reply, facts, lang="en"):
+    """'' or one line: the reply gives a price for N units, but the supply log's matching price was quoted for another break.
+    facts["prices"] = [{"unit_price", "qty_break", "mpn"}]."""
+    prices = (facts or {}).get("prices") or []
+    if not prices:
+        return ""
+    for sent in re.split(r"(?<=[.!?])\s+|\n+", str(reply or "")):        # a decimal point does not end the sentence
+        q = _AT_QTY.search(sent)
+        if not q:
+            continue
+        asked = int(next(g for g in q.groups() if g))
+        for m in _PRICE.finditer(sent):
+            val = float(m.group(1))
+            for p in prices:
+                try:
+                    same = abs(float(p["unit_price"]) - val) < 0.00051
+                except (TypeError, ValueError):
+                    continue
+                if same and p.get("qty_break") not in (None, asked):
+                    return msg("fix_break", lang, price=m.group(0).replace(" ", ""), asked=asked, mpn=p.get("mpn") or "the part", got=p["qty_break"])
+    return ""
+
+
 # W2: "Updated the description / the idea" while that text still names a value the project no longer has.
 _UPDATED = re.compile(r"\b(?:updated?|refreshed?|synced?|synchroni[sz]ed|revised|corrected|fixed|swapped|replaced|changed)\b|עודכנ|עדכנתי|תוקנ|תיקנתי", re.I)
 _UPDATED_WHAT = re.compile(r"\b(?:description|goal|idea|diagram|block diagram|text|everywhere|all (?:the )?places)\b|תיאור|דיאגרמה|רעיון", re.I)
@@ -113,6 +141,8 @@ MSG = {
                   "he": "(תיקון: ב-BOM יש עכשיו {parts} חלקים ב-{lines} שורות, לא {said}; עמוד ה-BOM הוא האמת)"},
     "fix_stale": {"en": "(Correction: not everything is updated; {n} value(s) in the description or diagram are out of date: {what}; the Idea page marks them)",
                   "he": "(תיקון: לא הכול עודכן; {n} ערכים בתיאור או בדיאגרמה לא מעודכנים: {what}; עמוד הרעיון מסמן אותם)"},
+    "fix_break": {"en": "(Correction: {price} for {mpn} is the price at a break of {got} pieces in the supply log, not at {asked}; the price at {asked} was not checked)",
+                  "he": "(תיקון: {price} עבור {mpn} הוא המחיר במדרגה של {got} יחידות ביומן הספקים, לא ב-{asked}; המחיר ב-{asked} לא נבדק)"},
     "nothing": {"en": "no action was sent with this reply, so nothing ran; write again or press the button",
                 "he": "לא נשלחה פעולה עם התשובה הזו, אז שום דבר לא רץ; כתוב שוב או לחץ על הכפתור"},
     "stopped": {"en": "(Stopped: {why})", "he": "(נעצר: {why})"},
@@ -204,6 +234,9 @@ def closing_lines(reply, applied, proposals, refused, retry_follows=False, lang=
     state = bom_state_correction(reply, facts, lang)
     if state:
         out.append(state)
+    brk = price_break_correction(reply, facts, lang)
+    if brk:
+        out.append(brk)
     stale = stale_correction(reply, facts, lang)
     if stale:
         out.append(stale)

@@ -2912,6 +2912,11 @@ def _bom_facts(project):
     except Exception:
         return {}
     try:
+        facts["prices"] = [{"unit_price": s.get("unit_price"), "qty_break": s.get("qty_break"), "mpn": next((l.get("mpn") for l in store.bom_lines(project) if l["key"] == k), "")}
+                           for k, sup in store.supply_for(project).items() for s in sup.values()]
+    except Exception:
+        pass
+    try:
         import idea_stale
         facts["stale"] = idea_stale.marks(project)         # W2: description / diagram values that no longer match the project
     except Exception:
