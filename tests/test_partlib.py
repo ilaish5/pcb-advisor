@@ -229,7 +229,9 @@ def test_prepare_manifest_sharing_and_missing(proj, home):
     calls = []
     m = prep(proj, fetcher=fake_fetch(calls))
     assert calls == ["C100", "C200", "C300", "C400", "C999"]
-    assert m["R1"]["source"] == "easyeda" and m["R1"]["status"] == "ok"
+    assert m["R1"]["source"] == "easyeda" and m["R1"]["status"] == "warn"
+    # the fixture is a stand-in STEP and its pads sit 0.5 mm below the origin: both are said, nothing else
+    assert ["body size was not read" in i or i.startswith("Production (CPL/DFM)") for i in m["R1"]["issues"]] == [True, True]
     assert m["R1"]["symbol"] == "0603WAF1002T5E"                         # renamed from the EasyEDA name to the MPN
     assert m["R1"]["lcsc"] == "C100" and m["U1"]["lcsc"] == "C200"      # from the stock check / the line's `code`
     assert m["R1"]["footprint"] == "R0603_FAKE"                           # no easyeda2kicad nickname
@@ -294,7 +296,8 @@ def test_official_kicad_footprints_are_the_source_for_standard_packages(proj, ho
     assert m["R2"]["source"] == "kicad" and m["R2"]["footprint"] == "R_0603_1608Metric"
     assert m["C11"]["footprint"] == "C_0603_1608Metric"
     assert m["R2"]["step"] == "kicad/Resistor_SMD/R_0603_1608Metric.step"
-    assert m["R2"]["status"] == "ok" and m["R2"]["issues"] == []
+    assert m["R2"]["status"] == "warn" and len(m["R2"]["issues"]) == 1
+    assert "body size was not read" in m["R2"]["issues"][0]                     # the fixture STEP is a stand-in: said, not guessed
     assert m["U2"]["source"] == "kicad" and m["U2"]["footprint"] == "SOIC-8_3.9x4.9mm_P1.27mm"
     # SOT-23 and SOD-123 are not in the fake KiCad library: the built-in footprint, said plainly
     assert m["Q1"]["source"] == "generated" and any("offline fallback" in i for i in m["Q1"]["issues"])

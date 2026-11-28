@@ -254,10 +254,12 @@ def test_rf_module_antenna_side():
     assert partlib_mech.rf_module({"mpn": "LM1117", "description": "regulator"}, {"name": "SOT223", "lines": lines}) is None
 
 
-def test_body_offset_issue():
-    lines = _spec([("1", -50, 0), ("2", 50, 0)])
-    assert partlib_mech.body_offset_issue("X", [-1, -1, 0, 1, 1, 1], {"rz": 0, "dx": 0, "dy": 0}, lines) == ""
-    assert "offset" in partlib_mech.body_offset_issue("X", [4, 4, 0, 6, 6, 1], {"rz": 0, "dx": 0, "dy": 0}, lines)
+def test_a_body_off_its_pads_is_a_production_offset_finding():
+    import partlib_land
+    lines = [f"PAD|{i}|{x}|0|0|Top Layer|1|0|0|0|0|40|40|2|" for i, x in ((1, -40), (2, 40))]
+    assert partlib_land.offset_findings("X", partlib_land.offsets(lines, (-1, -1, 1, 1))) == []
+    found = partlib_land.offset_findings("X", partlib_land.offsets(lines, (4, 4, 6, 6)))
+    assert [f["class"] for f in found] == ["production"] and "CPL" in found[0]["text"]
 
 
 # ------------------------------------------------------------------ bridge: connector direction, CPL, capabilities

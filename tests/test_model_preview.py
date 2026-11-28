@@ -42,12 +42,24 @@ def test_a_symbol_without_a_kicad_file_is_drawn_from_the_build_spec():
 
 def test_a_footprint_has_pads_pin_one_pitch_and_courtyard():
     d = mp.preview(LIB, MAN, "U1", "footprint")
-    assert d["source"] == "kicad_mod"
+    assert d["source"] == "build spec"                  # what Altium was given
     assert len(d["pads"]) == 8
     assert d["pin1"] == "1"
     assert d["pitch"] == 1.27
-    assert d["courtyard"]
+    assert d["courtyard"] == [] and d["fab"]            # an old spec: EasyEDA's body outline is not called a courtyard
     assert not d["name"].startswith(("easyeda:", "lib:"))
+
+
+def test_a_finished_footprint_shows_its_courtyard(tmp_path):
+    import partlib_land
+    lib = tmp_path / "library"
+    shutil.copytree(LIB, lib)
+    spec = lib / "build" / "footprints_spec.txt"
+    name = MAN["U1"]["footprint"]
+    lines = partlib_land.finish_lines(mp.spec_footprint(lib, name), None, "easyeda")
+    spec.write_text("\n".join(["FPLIB|<PCBLIB>", f"FOOTPRINT|{name}|x", *lines]) + "\n", encoding="cp1252")
+    d = mp.preview(lib, MAN, "U1", "footprint")
+    assert len(d["courtyard"]) == 4 and d["courtyard_size"]
 
 
 def test_a_two_pad_footprint_from_the_kicad_library():

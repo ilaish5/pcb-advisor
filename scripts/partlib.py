@@ -36,6 +36,7 @@ from partlib_convert import MIN_PAD_MM, clean, convert_footprint, convert_symbol
 from partlib_kicad import fetch_kicad, kicad_footprint  # noqa: E402
 from partlib_generate import PASSIVE_PREFIX, POWER_NAME, footprint_for, package_key, symbol_for  # noqa: E402
 import partlib_mech  # noqa: E402
+import partlib_land  # noqa: E402
 
 LCSC_RE = re.compile(r"^C\d{2,9}$")
 RATING_PREFIX = ("R", "C", "L")                 # these show their value as the comment, the rest their MPN
@@ -46,7 +47,7 @@ DOWNLOADS_DAYS = 30                             # a zip in Downloads counts for 
 
 
 # every module whose code shapes the built spec files; the ordering code (partlib_order, partlib_match) is not one
-CONVERTER_MODULES = ("partlib.py", "partlib_convert.py", "partlib_generate.py", "partlib_kicad.py")
+CONVERTER_MODULES = ("partlib.py", "partlib_convert.py", "partlib_generate.py", "partlib_kicad.py", "partlib_land.py")
 
 
 def converter_fingerprint():
@@ -440,8 +441,9 @@ def prepare(project, fetch=True, refresh=False, fetcher=None, kicad_fetcher=None
         e["symbol"], e["footprint"] = name, fpname
         if build.footprints[fpname]["steps"]:
             e["step"] = build.footprints[fpname]["steps"][0].relative_to(lib).as_posix()
-        partlib_mech.annotate(build.footprints[fpname], e, line)         # radio module: antenna keep-out; the 3D body against the pads
+        partlib_mech.annotate(build.footprints[fpname], e, line)         # radio module: antenna keep-out
         e["status"] = "warn" if e["issues"] else "ok"        # a missing 3D model on a generated part is no warning
+    _finish_footprints(build, manifest)
     _write(project, build)
     for p in check_build(lib / "build"):
         for e in manifest.values():
@@ -619,6 +621,24 @@ def _locked_part(build, last, key, line, lib):
 
 
 # ---------------------------------------------------------------- spec files
+
+def _finish_footprints(build, manifest):
+    """Courtyard, exposed-pad paste and offsets of every built footprint, whatever its source (partlib_land), noted on each
+    BOM line that uses it. A note is a warning: it never blocks."""
+    done = {}
+    for e in manifest.values():
+        name = e.get("footprint")
+        if name not in build.footprints:
+            continue
+        if name not in done:
+            done[name] = partlib_land.finish(build.footprints[name])
+        e["offsets"], e["findings"] = done[name]["offsets"], done[name]["findings"]
+        if done[name]["paste"]:                              # said on the line, not a warning: nothing for the student to fix
+            e["paste"] = done[name]["paste"]
+        e["issues"] += [m for m in done[name]["issues"] if m not in e["issues"]]
+        if e["issues"] and e["status"] == "ok":
+            e["status"] = "warn"
+
 
 def footprint_problems(f):
     """What is wrong with a converted footprint (build.footprints[name]): the converter's own errors and pads below what a fab can make.

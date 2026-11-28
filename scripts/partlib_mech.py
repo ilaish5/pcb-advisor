@@ -1,8 +1,7 @@
 """Library additions for the physical constraints (stream C): an RF module's antenna keep-out, the mechanical footprints (holes,
-keep-outs) of the confirmed constraints, and a check that a 3D body sits where its pads are. Called from partlib.prepare / _write;
+keep-outs) of the confirmed constraints. Called from partlib.prepare / _write;
 kept in its own module so those functions only gain small call sites.
 """
-import math
 import re
 
 import partlib_generate as gen
@@ -14,7 +13,6 @@ RF_RE = re.compile(r"wroom|wrover|mini-?1\b|esp32|esp8266|wi-?fi|\bwlan\b|\bble\
 MIL = 0.0254
 ANTENNA_MIN_MM = 2.0            # the pad-free strip must be at least this deep to be called an antenna side
 KEEPOUT_DEFAULT_MM = 15.0       # Espressif asks for this much free board beyond the antenna end of a module: recorded, not enforced
-BODY_OFFSET_MM = 0.5            # a 3D body whose centre is farther than this from the pads' centre is reported
 SIDE_DEG = {"R": 0, "T": 90, "L": 180, "B": 270}
 
 
@@ -86,44 +84,9 @@ def rf_side_degrees(rf):
     return SIDE_DEG.get((rf or {}).get("antenna_side"))
 
 
-# ---- the 3D body against the pads
-
-def step_bbox(text):
-    """[x0, y0, z0, x1, y1, z1] of the CARTESIAN_POINTs of STEP text (mm), or None. A rough box (placement points of the file's
-    own axes are in it too), good enough to tell a body that is 2.7 mm off its pads."""
-    pts = re.findall(r"CARTESIAN_POINT\s*\(\s*'[^']*'\s*,\s*\(\s*([-+0-9.eE]+)\s*,\s*([-+0-9.eE]+)\s*,\s*([-+0-9.eE]+)\s*\)", text)
-    if not pts:
-        return None
-    v = [(float(a), float(b), float(c)) for a, b, c in pts]
-    return [min(p[i] for p in v) for i in range(3)] + [max(p[i] for p in v) for i in range(3)]
-
-
-def body_offset_mm(bbox, model, lines):
-    """Distance (mm) between the 3D body's centre (its box turned by the model's rz and moved by its dx, dy mil) and the centre of
-    the footprint's pads; None when either is unknown."""
-    pb, _ = _geometry(lines)
-    if bbox is None or pb is None:
-        return None
-    cx, cy = (bbox[0] + bbox[3]) / 2, (bbox[1] + bbox[4]) / 2
-    a = math.radians(float((model or {}).get("rz") or 0))
-    x, y = cx * math.cos(a) - cy * math.sin(a), cx * math.sin(a) + cy * math.cos(a)
-    x, y = x + float((model or {}).get("dx") or 0) * MIL, y + float((model or {}).get("dy") or 0) * MIL
-    return math.hypot(x - (pb[0] + pb[2]) / 2, y - (pb[1] + pb[3]) / 2)
-
-
-def body_offset_issue(name, bbox, model, lines):
-    """"" or a message when the body is farther than BODY_OFFSET_MM from the pads' centre. A centred body is the rule for chips;
-    a connector whose body really overhangs its pads is told to look, not condemned."""
-    d = body_offset_mm(bbox, model, lines)
-    if d is None or d <= BODY_OFFSET_MM:
-        return ""
-    return (f"the 3D body of footprint {name} is centred {d:.1f} mm from its pads (limit {BODY_OFFSET_MM:g} mm): the model may be "
-            "offset (the converter writes a 3D offset of 0, 0, 0), look at it in the 3D view")
-
-
 def annotate(fpentry, e, line):
     """Called by partlib.prepare for each built footprint (`fpentry` = Build.footprints[name], `e` = the manifest entry, `line` = the
-    BOM line): a radio module gets its antenna keep-out in the footprint and `e["rf"]`; a 3D body that sits off its pads is an issue."""
+    BOM line): a radio module gets its antenna keep-out in the footprint and `e["rf"]`. The body against the pads is partlib_land's."""
     fp = fpentry["fp"]
     rf = rf_module(line, fp)
     if rf:
@@ -131,15 +94,6 @@ def annotate(fpentry, e, line):
         e["rf"] = rf
         if rf.get("note"):
             e["issues"].append(rf["note"])
-    for step in fpentry.get("steps", [])[:1]:
-        try:
-            with open(step, "r", encoding="latin-1") as fh:
-                text = fh.read(40_000_000)
-        except OSError:
-            continue
-        msg = body_offset_issue(fp.get("name") or e.get("footprint") or "?", step_bbox(text), fpentry.get("model"), fp.get("lines", []))
-        if msg:
-            e["issues"].append(msg)
 
 
 # ---- the mechanical footprints of the confirmed constraints
