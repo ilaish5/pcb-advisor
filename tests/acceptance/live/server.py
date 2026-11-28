@@ -12,6 +12,7 @@ import argparse
 import json
 import os
 import pathlib
+import shutil
 import signal
 import socket
 import subprocess
@@ -79,6 +80,7 @@ class LiveServer:
         self.commit = commit
         self.sha = resolve_commit(commit)
         self.wt = worktree(commit)
+        self._own_home = home is None                    # a home made here is removed by close(); one the caller passed in is never touched
         self.home = pathlib.Path(home or tempfile.mkdtemp(prefix="acc-home-"))
         self.home.mkdir(parents=True, exist_ok=True)
         (self.home / "projects").mkdir(exist_ok=True)
@@ -145,14 +147,43 @@ class LiveServer:
         raise TimeoutError(f"server did not answer within {timeout}s; see {self.log}")
 
     def stop(self) -> None:
-        if self.proc and self.proc.poll() is None:
-            self._kill_tree(force=False)
+        """Stop the server process (its home stays: restart() uses it). Never raises before the process is gone."""
+        proc = self.proc
+        if proc and proc.poll() is None:
             try:
-                self.proc.wait(10)
+                self._kill_tree(force=False)
+                proc.wait(10)
             except subprocess.TimeoutExpired:
-                self._kill_tree(force=True)
-                self.proc.wait(5)
+                pass
+            except Exception as exc:                      # a signal that could not be sent: go on to the forced kill
+                print(f"(acceptance: stop of the server on port {self.port} raised {type(exc).__name__}: {exc}; forcing)", file=sys.stderr)
+            if proc.poll() is None:
+                try:
+                    self._kill_tree(force=True)
+                    proc.wait(5)
+                except Exception as exc:
+                    print(f"(acceptance: the server on port {self.port} (pid {proc.pid}) did not stop: {type(exc).__name__}: {exc})", file=sys.stderr)
         self.proc = None
+
+    def close(self) -> None:
+        """stop() and, for a home this object made itself, delete it (a fresh server holds a copy of the fixture, ~0.85 GB). A delete that fails
+        (a Windows file lock) is retried after the process tree is gone and, if it still fails, its path is printed: never silent."""
+        try:
+            self.stop()
+        finally:
+            if not self._own_home or not self.home.exists():
+                return
+            last = None
+            for attempt in range(6):
+                try:
+                    shutil.rmtree(self.home)
+                    return
+                except OSError as exc:
+                    last = exc
+                    time.sleep(0.5 * (attempt + 1))
+            shutil.rmtree(self.home, ignore_errors=True)
+            if self.home.exists():
+                print(f"(acceptance: could not delete {self.home}: {type(last).__name__}: {last}; delete it by hand)", file=sys.stderr)
 
     def _kill_tree(self, force: bool) -> None:
         """POSIX: signal the server's own process group (start_new_session). Windows has no killpg: kill the process tree with taskkill."""
@@ -182,7 +213,7 @@ class LiveServer:
         return self.start()
 
     def __exit__(self, *exc):
-        self.stop()
+        self.close()
 
 
 def commit_of(live: dict | None) -> str:
@@ -215,7 +246,7 @@ def main(argv=None) -> int:
     except KeyboardInterrupt:
         pass
     finally:
-        srv.stop()
+        srv.close()
         (reg / f"{srv.port}.json").unlink(missing_ok=True)
     return 0
 

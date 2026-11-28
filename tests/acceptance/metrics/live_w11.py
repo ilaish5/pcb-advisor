@@ -64,7 +64,7 @@ def w11_a(ctx):
             changed = _changed(before, _files(pdir))
         rec = {"chip": chip, "answered": answered, "side_effects": changed}
     finally:
-        srv.stop()
+        srv.close()
     v = len(rec["side_effects"]) + (0 if rec["answered"] else 1)
     return Result("pass" if v == 0 else "fail", measured=len(rec["side_effects"]),
                   expected="project files changed by a turn a review chip started = 0 (proposals only), and the chip's answer is shown",
@@ -100,7 +100,7 @@ def w11_c(ctx):
                  return ms.slice(i).filter(m => /\\bagent\\b/.test(m.className)).map(m => m.innerText).join('\\n'); }""", answer[:20])
             changed = _changed(before, _files(pdir))
     finally:
-        srv.stop()
+        common.close_at_exit(srv)
     # each side effect the files show must be named in the end message: the description, the new item (its topic), the sheet
     items = []
     if any(c.startswith("idea") for c in changed):

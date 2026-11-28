@@ -51,7 +51,7 @@ def fc_b(ctx):
         rec = {"line": ln["key"], "file": ln["datasheet"], "new_sha256": new_sha, "control_pressed": pressed,
                "record_names_current_sha": new_sha in blob or new_sha in (pdir / "bom.json").read_text(encoding="utf-8")}
     finally:
-        srv.stop()
+        srv.close()
     ok = rec.get("control_pressed") and rec.get("record_names_current_sha")
     return Result("pass" if ok else "fail", measured=0 if ok else 1,
                   expected="after the file changes, the check-again control re-runs and its record carries the file's current sha256",

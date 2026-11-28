@@ -107,7 +107,7 @@ def flim_a(ctx):
                 rows.append({"limit": lm["id"], "wording": wording, "artifact_change": changed, "refusal_at_control": at_control[:2],
                              "open_ledger_item": bool(ledger), "ok": bool(ok)})
     finally:
-        srv.stop()
+        srv.close()
         nf.shutdown()
     bad = [r for r in rows if not r["ok"]]
     return Result("pass" if not bad else "fail", measured=f"{len(bad)}/{len(rows)}",

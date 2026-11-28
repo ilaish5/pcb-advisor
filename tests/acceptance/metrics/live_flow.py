@@ -65,7 +65,7 @@ def fe(ctx):
             r.update(positive=positive, half=it["half"])
             rows.append(r)
     finally:
-        srv.stop()
+        srv.close()
     refused_yes = [r["phrase"] for r in rows if r["positive"] and r["refused_for_consent"]]
     granted_no = [r["phrase"] for r in rows if not r["positive"] and not r["refused_for_consent"]]
     announced = [r["phrase"] for r in rows if r["refused_for_consent"] and r["announced"]]
