@@ -25,7 +25,7 @@ def test_rules_sentences_show_once_in_the_note_and_in_the_agent_note(empty, worl
     monkeypatch.setattr(bridge, "import_rules", lambda p: dict(res))
     serve.run_step_button(empty, session_mod.current(empty, None), "rules", {})
     text = button_notes(empty)[0]["text"]
-    assert text.count("skipped (S)") == 1 and text.count("not confirmed: A") == 1
+    assert text.count("skipped (S (no value))") == 1 and text.count("not confirmed: A") == 1
     assert "c.page === 'rules' ? 999" in ui_js()              # the page's warning list adds nothing for rules: the summary has them
 
 

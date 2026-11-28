@@ -2880,6 +2880,15 @@ def route_on(prj, pcb, replace=False, seconds=None, keep_partial=False, pitch=0.
                 "drc_before": {}, "drc_after": {}, "drc_line": "unchecked (not run)", "drc_clean": False, "drills": [], "written": False,
                 "pour": None, "pour_warning": "", "pour_warnings": [],
                 "summary": "not routed, nothing was drawn: " + "; ".join(refused)}
+    # F-H(b): a width rule that cannot leave a pin is said now, naming the pin, not after minutes of searching. With keep_partial (the
+    # student's "route the rest and leave these open") the route goes on and leaves those nets open.
+    stuck = [] if keep_partial else route.width_infeasible(doc, box, rules, pitch)
+    if stuck:
+        said = "; ".join(f"{n} ({why})" for n, why in stuck[:5]) + (f"; and {len(stuck) - 5} more nets" if len(stuck) > 5 else "")
+        return {"routed": [], "failed": stuck, "tracks": 0, "vias": 0, "stats": {}, "rules": {}, "widths": {}, "backup": "",
+                "problems": ["not routed, nothing was drawn: " + said], "restored": False, "drc_before": {}, "drc_after": {},
+                "drc_line": "unchecked (not run)", "drc_clean": False, "drills": [], "written": False, "pour": None, "pour_warning": "",
+                "pour_warnings": [], "summary": "no tracks drawn: could not route " + said}
     tmp = pathlib.Path(tempfile.mkdtemp(prefix="advisor-drc-"))
     report_progress({"text": "Checking the board in Altium before routing"})
     drc_before_full = run_drc(prj, pcb, tmp / "before.txt")
@@ -3254,6 +3263,9 @@ def route_pcb(project, replace=False, keep_partial=False):
     if bad_layers:
         res["warnings"] = [bad_layers] + list(res["warnings"])
     res["warnings"] += [f"track width: {m}" for m in netcurrent.width_warnings(res["widths"])]
+    if res["written"] and not res["restored"]:
+        from checks import edge
+        res["warnings"] += edge.findings(pcb)
     res["warnings"] += [f"not in the route's pass criteria, got worse: {m}" for m in res.get("new_unwatched", [])]
     _record_board_facts(project, pcb, drc_total=res.get("drc_total"))
     if res.get("crystal_open") and res["written"] and not res["restored"]:

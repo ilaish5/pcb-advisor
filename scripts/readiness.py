@@ -8,8 +8,8 @@ an older PcbDoc and a check read only in part are all OPEN, with their state nam
 item at zero and the DRC checked, complete and on the current file.
 
 DRC classes: JLC-reject (a short circuit, an unrouted net: the board is wrong whatever the fab says), cosmetic (silkscreen
-rules), unclassified (every other rule: no measured size is on record, so nothing says whether JLC accepts it). Only the owner's
-F-H classifier (R4) may move a rule out of unclassified; until then it counts as open.
+rules), and by the value Altium measured on each line against pcb-capabilities.en.md: JLC-reject below the fab minimum, JLC-accept
+at or above it. A line with no measured value, or of a rule with no fab number, is unclassified and counts as open.
 """
 import re
 import sys
@@ -32,9 +32,92 @@ def drc_class(rule):
     s = _short(rule).lower().replace(" constraint", "")
     if any(s.startswith(x) for x in _REJECT):
         return "JLC-reject"
-    if any(s.startswith(x) for x in _COSMETIC):
+    if s.startswith("silk") or any(s.startswith(x) for x in _COSMETIC):
         return "cosmetic"
     return "unclassified"
+
+
+# F-H(a): the fab minima of shared/reference/jlc/pcb-capabilities.en.md, mm
+_MASK_BRIDGE_MM, _RING_MM, _EDGE_MM, _VIA_HOLES_MM, _PAD_HOLES_MM = 0.10, 0.15, 0.2, 0.2, 0.45
+_TRACK_MM = {2: 0.10, 4: 0.09}          # min track and space, 1 oz
+_PAD_SPACE_MM = {"pad-pad": 0.15, "pad-track": 0.10, "arc-pad": 0.10}          # SMD pad to pad of different nets; pad to track
+_MEASURED = (re.compile(r"\((?:([\d.]+)\s*(mil|mm)|Collision)\s*<"), re.compile(r"Actual (?:Width|Size|Hole Size)\s*=\s*([\d.]+)\s*(mil|mm)", re.I),
+             re.compile(r"\[([\d.]+)\s*(mil|mm)\]\s*$"))
+
+
+def _measured_mm(line):
+    """The value Altium measured on one violation line, in mm (a collision is 0), or None."""
+    for rx in _MEASURED:
+        m = rx.search(line.strip())
+        if m:
+            return 0.0 if not m.group(1) else float(m.group(1)) * (0.0254 if m.group(2) == "mil" else 1.0)
+    return None
+
+
+def _track_limit(layers, mm):
+    """The 1 oz track and space minimum; with the layer count unknown, None for a value the two columns judge differently."""
+    if layers in _TRACK_MM:
+        return _TRACK_MM[layers]
+    return None if _TRACK_MM[4] - 1e-6 <= mm < _TRACK_MM[2] - 1e-6 else _TRACK_MM[2]
+
+
+def line_class(line, layers=None):
+    """The class of one violation line ("Rule: text"). A line without a measured value, or of a rule JLC publishes no number for here,
+    is unclassified: never guessed."""
+    by_rule = drc_class(line)
+    if by_rule != "unclassified":
+        return by_rule
+    mm = _measured_mm(str(line))
+    if mm is None:
+        return "unclassified"
+    s = _short(line).lower().replace(" constraint", "")
+    if s.startswith("minimum solder mask sliver"):
+        limit = _MASK_BRIDGE_MM
+    elif s.startswith("minimum annular ring"):
+        limit = _RING_MM
+    elif s.startswith(("board clearance", "board outline clearance")):
+        limit = _EDGE_MM
+    elif s.startswith("width"):
+        limit = _track_limit(layers, mm)
+    elif s.startswith(("clearance", "hole to hole")):          # JLC's spacing minimum depends on what the two objects are
+        from checks import drc_origin
+        pair = drc_origin.pair(str(line).split(": ", 1)[-1])
+        if s.startswith("hole to hole"):
+            limit = {"pad-pad": _PAD_HOLES_MM, "via-via": _VIA_HOLES_MM}.get(pair)
+        else:
+            limit = _track_limit(layers, mm) if pair in ("track-track", "arc-track", "arc-arc") else _PAD_SPACE_MM.get(pair)
+    else:
+        return "unclassified"
+    if limit is None:
+        return "unclassified"
+    return "JLC-reject" if mm < limit - 1e-6 else "JLC-accept"
+
+
+def classify(rules, violations, total=None, layers=None):
+    """{class: count} of one report. rules: {rule: count}; violations: the report's lines. A counted violation with no line keeps the
+    rule's own class (unclassified unless the rule alone says it), and the classes always sum to the larger of total and the rules."""
+    lines = {}
+    for v in violations or []:
+        lines.setdefault(_short(v), []).append(v)
+    counts = {}
+    for k, n in (rules or {}).items():
+        if n:
+            counts[_short(k)] = counts.get(_short(k), 0) + n
+    out = {c: 0 for c in CLASSES}
+    for k, n in counts.items():
+        got = lines.get(k, [])[:n]
+        for v in got:
+            out[line_class(v, layers)] += 1
+        out[drc_class(k)] += n - len(got)
+    listed = sum(counts.values())
+    if isinstance(total, int) and total > listed:
+        out["unclassified"] += total - listed           # a count the rule table does not explain is never dropped
+    return out
+
+
+def class_words(by_class):
+    """"1 JLC-reject, 2 JLC-accept, 0 cosmetic" (and the unclassified ones when there are any)."""
+    return ", ".join(f"{by_class[c]} {c}" for c in CLASSES if c != "unclassified" or by_class[c])
 
 
 def drc_open(project):
@@ -56,12 +139,12 @@ def drc_open(project):
         if n:
             rules[_short(k)] = rules.get(_short(k), 0) + n
     total = d.get("total")
-    by_class = {c: 0 for c in CLASSES}
-    for k, n in rules.items():
-        by_class[drc_class(k)] += n
-    listed = sum(rules.values())
-    if isinstance(total, int) and total > listed:
-        by_class["unclassified"] += total - listed          # a count the rule table does not explain is never dropped
+    try:
+        import project as projects_mod
+        layers = projects_mod.layers(project)
+    except Exception:       # noqa: BLE001 - a value the 2 and 4 layer minima judge differently stays unclassified
+        layers = None
+    by_class = classify(d.get("rules"), d.get("violations"), total, layers)
     out.update(total=total, by_rule=rules, by_class=by_class, pcb_sha256=chk.get("pcb_sha256") or "",
                scope=f"Altium design rule check, {len(rules)} rule(s) with violations, {total} violation(s) in all")
     if chk.get("stale"):

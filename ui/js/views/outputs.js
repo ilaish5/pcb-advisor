@@ -87,7 +87,7 @@ function outReadyCard() {
     ? `DRC: not checked. ${esc(unknown ? unknown.why || '' : 'The server sent no board check state.')}`
     : drc.state !== 'checked'
     ? `DRC: the board check is ${esc(String(drc.state).replace('_', ' '))}. ${esc(drc.why || '')}`
-    : `DRC: ${drc.total} violation${drc.total === 1 ? '' : 's'} open (JLC-reject ${bc['JLC-reject'] || 0}, unclassified ${bc.unclassified || 0}, cosmetic ${bc.cosmetic || 0}). ${esc(drc.scope || '')}`;
+    : `DRC: ${drc.total} violation${drc.total === 1 ? '' : 's'} open (JLC-reject ${bc['JLC-reject'] || 0}, JLC-accept ${bc['JLC-accept'] || 0}, unclassified ${bc.unclassified || 0}, cosmetic ${bc.cosmetic || 0}). ${esc(drc.scope || '')}`;
   const pins = item('unverified_parts'), conds = item('open_conditions');
   const row = (open, html, link) => `<li class="${open ? 'warn' : 'ok'}">${html} ${link}</li>`;
   const unch = item('route_unchecked');       // the check cannot say whether every net is routed: never a pass; Make anyway is recorded as "not checked"

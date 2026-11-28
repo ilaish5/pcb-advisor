@@ -59,7 +59,7 @@ function rulesResult(d) {
 }
 /* {below, differ, rows}: below the JLC minimum, and the others that need a look. shell.js stageStatus('rules') may use it. */
 function rulesSummary(rd) {
-  const out = {below: 0, differ: 0, rows: 0, preset: ((rd && rd.preset && rd.preset.rules) || []).filter(r => !((rd.preset_off || []).includes(r.name))).length};
+  const out = {below: 0, differ: 0, rows: 0, preset: ((rd && rd.preset && rd.preset.rules) || []).length};      // the rows the preset table lists
   for (const d of (rd && rd.diff) || []) {
     const r = rulesResult(d);
     out.rows++;
@@ -128,6 +128,9 @@ function rulesDiffSection(rd) {
   else if (!shown.length) body = '<p class="muted">Every rule matches the JLC preset or is stricter.</p>';
   else body = `<table class="tbl rules-tbl rules-diff"><thead><tr><th>Rule</th><th>Your board</th><th>JLC preset</th><th>Result</th><th><span class="sr">Actions</span></th></tr></thead>
     <tbody>${shown.map(x => rulesDiffRow(x.d)).join('')}</tbody></table>`;
+  const listed = new Set(diff.map(d => d.rule || d.Rule || ''));
+  const unlisted = (rd.missing_in_pcb || []).filter(n => !listed.has(n));
+  if (unlisted.length) body += `<p class="muted">Also missing from the PcbDoc: ${unlisted.map(esc).join(', ')}.</p>`;
   return section('Your board vs JLC preset', body, {meta: `<span class="m">${esc(rd.linked_pcb)}</span>`, actions: toggle});
 }
 
