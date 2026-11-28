@@ -978,7 +978,11 @@ _ACT_W = r"(?:replac\w*|re-?do\w*|overwrit\w*|wip\w*|re-?draw\w*|re-?rout\w*|sta
 _NEG_ACT = re.compile(
     r"\b(?:never|don[’']?t|do\s+not|shouldn[’']?t|should\s+not|must\s+not|mustn[’']?t|not|no|none|nothing|nobody|neither|nor)\s+(?:(?:to|be|of|it|even|really|please|you|just|the|any|my|should|will|is|are)\s+){0,4}" + _ACT_W + r"\b"
     r"|\b(?:replac\w*|re-?do\w*|wip\w*|overwrit\w*)\s+(?:none|nothing|no)\b|\b" + _ACT_W + r"\b[^.;,]{0,25}\b(?:is|are|should)\s+not\b|\blast\s+thing|\banything\s+but\b"
-    r"|(?<!\w)(?:אל|אסור|אין\s+צורך|לא)\s+(?:\S+\s+){0,2}?(?:ל?החליף|תחליף\w*|למקם|תמקם|לנתב|תנתב|לשרטט|תשרטט|לדרוס|תדרוס|למחוק|תמחק)(?!\w)", re.I)
+    r"|(?<!\w)(?:אל|אסור|אין\s+צורך|לא)\s+(?:\S+\s+){0,2}?(?:ל?החליף|תחליף\w*|למקם|תמקם|לנתב|תנתב|לשרטט|תשרטט|לדרוס|תדרוס|למחוק|תמחק)(?!\w)"
+    # "replacing isn't needed", "the replacement won't be necessary", "no need to replace", "there's no need for a replacement", "unnecessary", "מיותרת"
+    r"|\b(?:replacement|replacing|replace|redoing|redrawing|rerouting|re-?placing|wiping|overwriting)\s+(?:it\s+|that\s+|this\s+)?(?:isn[’']?t|aren[’']?t|won[’']?t|wouldn[’']?t|is\s+not|will\s+not|would\s+not|is\s+unnecessary|is\s+needless|is\s+pointless)\b"
+    r"|\bno\s+(?:need|reason|point|call)\s+(?:to|for|in)\s+(?:an?\s+|the\s+|any\s+)?" + _ACT_W + r"\b|\b" + _ACT_W + r"\b[^.;,]{0,25}\b(?:not\s+(?:needed|necessary|required|wanted)|unnecessary|needless|pointless)\b"
+    r"|(?<!\w)ו?ה?(?:החלפה|החליף)\s+(?:היא\s+|זו\s+)?(?:מיותר\w*|לא\s+(?:צריכ\w*|נחוצ\w*|נדרש\w*|רלוונטי\w*))(?!\w)|(?<!\w)אין\s+צורך\s+ב?ה?החלפה", re.I)
 _NEG_VERB_RAW = re.compile(r"\b(?:replac\w*|re-?do\w*|re-?draw\w*|overwrit\w*|wip\w*)\b[^.;,]{0,25}\b(?:is|are|should)\s+not\b", re.I)
 _WITHDRAW = re.compile(
     r"\b(?:kidding|joking|jk|never\s*mind|nvm|scrap\s+that|scratch\s+that|changed\s+course|forget\s+(?:it|that)|chang(?:ed|ing)\s+my\s+mind|take\s+(?:it|that)\s+back|oops|my\s+mistake|second\s+thoughts?"
@@ -998,6 +1002,11 @@ _MARK_HE = r"(?:אבל\s+לא|חוץ|מלבד|בלי|ללא|אלא|אם|בתנא
 _MARKER = re.compile(r"(?<![\w'’-])" + _MARK_EN + r"(?![\w'’-])|(?<!\w)ו?" + _MARK_HE + r"(?!\w)", re.I)
 _EXCEPTION_W = re.compile(r"(?<![\w'’-])(?:except\w*|minus|apart\s+from|aside\s+from|all\s+but|other\s+than|only|keep|keeps|keeping|kept|leave|spare|skip|besides|exclud\w*|save\s+for)(?![\w'’-])"
                           r"|(?<!\w)ו?(?:חוץ|מלבד|למעט|רק|תשאיר\w*|להשאיר|תשמור|שמור)(?!\w)", re.I)
+# an exclusion with no marker word: "U4 is staying", "the connectors remain", "U4 excluded", "the connectors don't move", "just not U4", "נשארים במקום"
+_EXCL_ANY = re.compile(r"(?<![\w'’-])(?:stay|stays|staying|stayed|remain|remains|remaining|excluded|left\s+out|left\s+alone|left\s+as\s+(?:it\s+is|they\s+are)|on\s+(?:the\s+)?condition"
+                       r"|(?:don[’']?t|doesn[’']?t|do\s+not|does\s+not|aren[’']?t|isn[’']?t|not)\s+(?:be\s+)?(?:mov\w*|touch\w*|chang\w*|shift\w*))(?![\w'’-])"
+                       r"|(?<!\w)ו?(?:נשאר\w*|ישאר\w*|מוחרג\w*|לא\s+(?:זז\w*|לגעת|נוגע\w*|משתנ\w*))(?!\w)"
+                       r"|^(?:(?:and|but|just|only|also|yet)\s+)*not\s+\S|^(?:(?:ו|אבל|רק)\s*)*לא\s+את\s+\S", re.I)
 _CONTRAST_OPEN = re.compile(r"^(?:but|yet|though|אבל|אך)\b", re.I)
 _KEEPS = re.compile(r"\b(?:without|stay|stays|remain|remains|untouched|unchanged|intact)\b|(?<!\w)(?:בלי|ללא|אבל\s+לא)(?!\w)", re.I)
 _CLAUSES = re.compile(r"\s*(?:\.\.\.|[,;.!?—–\n]|\s-\s)\s*")
@@ -1028,6 +1037,8 @@ def _marker_on_action(kind, t):
             return True
         if _CONDITION_W.search(c) and not _TO_AGENT.match(_LEAD.sub("", c.strip())):       # a condition conditions the yes wherever it stands
             return True
+        if _EXCL_ANY.search(c.strip()):                                            # an exclusion stated after the action, with or without a marker word
+            return True
         if i and acts[i - 1]:
             lead = _LEAD.sub("", c.strip())
             if _MARKER.match(lead) or (_CONTRAST_OPEN.match(c.strip()) and _MARKER.search(c)):       # "…, except X" / "…, but J2 and J3 stay"
@@ -1044,7 +1055,10 @@ def _replace_band(kind, a, text, prev_agent=""):
     if _NEG_ACT.search(raw) or _NEG_VERB_RAW.search(raw):             # "redraw is not needed", "לא צריך לשרטט": a negation of the action, whatever else is said
         return "refuse"
     t = re.sub(r"(?<!\w)(?:אבל|אך)\s+לא\s+(?=את(?!\w)|ה\w)", "אבל חוץ ", t)       # "…, but not the connectors" is an exception, not a "no"
-    if (_STOP_ANY.search(t, kind) or _WITHDRAW.search(t) or _NEG_ACT.search(t) or _self_verdict(kind, t)
+    sv = _self_verdict(kind, t)
+    if sv == "unsure" and _PAST_BY_ME.search(t):                      # "I placed those parts in a hurry" says what the student did, not what they will do
+        sv = ""
+    if (_STOP_ANY.search(t, kind) or _WITHDRAW.search(t) or _NEG_ACT.search(t) or sv
             or (_SELF_DO.search(t) and not _PAST_BY_ME.search(t)) or (_SELF_STRONG.search(t) and not _PAST_BY_ME.search(t))):
         return "refuse"
     cl = [c.strip() for c in _CLAUSES.split(t) if c.strip()]

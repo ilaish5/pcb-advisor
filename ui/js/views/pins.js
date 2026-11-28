@@ -141,7 +141,8 @@ async function pinsConfirm(key) {
       dlg.querySelector('button[value="ok"]').focus();
     });
     if (!result) return;
-    const ev = doc && doc.citable !== false && !result.wrong.length ? [{doc: doc.name, sha256: doc.sha256, page: Math.min(result.page, doc.pages || result.page)}] : [];       // a file the server will not take as evidence goes through the one-click reason
+    if (doc && doc.pages && result.page > doc.pages && !result.wrong.length) { toast(`Page ${result.page} is past the last page of ${doc.name} (${doc.pages} pages): pick a page inside the datasheet`); return; }       // never cite a page other than the one the student picked
+    const ev = doc && doc.citable !== false && !result.wrong.length ? [{doc: doc.name, sha256: doc.sha256, page: result.page}] : [];     // a file the server will not take as evidence goes through the one-click reason
     let reason = '';
     if (!ev.length && !result.wrong.length) {        // no datasheet page to cite: the student's own sentence is the record
       reason = await askPick({title: `Accept ${refsLabel(d.refs)} on your word?`, text: 'Pick why it is fine.', choices: PINS_WHY});

@@ -159,3 +159,43 @@ def test_the_visible_f_e_corpus_decides_as_the_spec_says():
     d = json.loads(f.read_text(encoding="utf-8"))
     assert all(_granted(p, q=d["question"]) for p in d["affirmative"])
     assert not any(_granted(p, q=d["question"]) for p in d["negative"])
+
+
+# ---- review 5: a yes that negates the action never grants; an exclusion with no marker word is a confirm; yes + a past remark still grants
+NEGATES = [
+    "yes, replacing isn't needed after all", "yes, a replacement isn't necessary", "yes, the replacement isn't what I want", "yes, replacing it won't be necessary",
+    "yes, no need to replace", "yes, there's no need for a replacement", "yes, replacing it is unnecessary", "yes, the replacement is pointless",
+    "כן, ההחלפה מיותרת", "כן, אין צורך בהחלפה", "כן, אין צורך להחליף", "כן, לא צריך להחליף",
+]
+EXCLUDES = [
+    "yes, replace it, on condition that U1 doesn't move", "yes, replace it, U4 is staying", "yes, replace it, just not U4", "yes, replace it, U4 excluded",
+    "yes, replace it, the headers remain", "yes, replace it, J2 is left out", "כן, תחליף, אבל המחברים נשארים", "כן, תחליף, המחברים נשארים במקום",
+]
+PAST_GRANTS = [
+    "ok replace it, honestly I placed those parts in a hurry", "yes, replace it, I placed the crystal first and it ended up far away",
+    "כן, תחליף, הלוח צפוף מדי בצד שמאל",
+]
+
+
+def _q(p):
+    return QHE if any("\u0590" <= ch <= "\u05ff" for ch in p) else Q
+
+
+@pytest.mark.parametrize("p", NEGATES)
+def test_a_yes_that_negates_the_action_is_never_a_grant(p):
+    assert band(p, q=_q(p)) == "refuse"
+
+
+@pytest.mark.parametrize("p", EXCLUDES)
+def test_an_exclusion_without_a_marker_word_is_a_confirm(p):
+    assert band(p, q=_q(p)) == "confirm"
+
+
+@pytest.mark.parametrize("p", PAST_GRANTS)
+def test_a_yes_with_a_remark_about_what_the_student_did_is_a_grant(p):
+    assert band(p, q=_q(p)) == "grant"
+
+
+def test_a_page_past_the_end_of_the_pdf_is_refused_not_lowered():
+    js = (pathlib.Path(__file__).resolve().parent.parent / "ui" / "js" / "views" / "pins.js").read_text(encoding="utf-8")
+    assert "Math.min(result.page" not in js and "past the last page" in js
