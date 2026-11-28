@@ -5012,6 +5012,13 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(409, {"error": "no button run is going on"})
             return self._send(200, {"ok": True})
 
+        if path == "/api/system/restore-files":     # the click on "Restore system files": the files the tool guard could not put back, from the installed version
+            if BUSY["chat"]:
+                return self._send(409, {"error": "The agent is answering. Press Restore system files again when it is done."})
+            res = tool_guard.restore_system_files()
+            runlog.event("tool-guard", phase="restore-click", restored=res["restored"], failed=[f["file"] for f in res["failed"]])
+            return self._send(200 if not res["failed"] else 409, {**res, **({"error": res["message"]} if res["failed"] else {})})
+
         if path == "/api/update":
             code, res = apply_update()
             return self._send(code, res)
