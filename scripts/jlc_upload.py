@@ -327,10 +327,11 @@ def content_problems(z: zipfile.ZipFile, entries: list[dict], facts: dict[str, A
     return out
 
 
-def geometry_problems(z: zipfile.ZipFile, entries: list[dict], skipped: list[str]) -> list[dict]:
+def geometry_problems(z: zipfile.ZipFile, entries: list[dict], skipped: list[str], pcb=None) -> list[dict]:
     """Mask web, copper to NPTH and copper to routed edge (gerber_geometry), read from the zip's own files. Entries like content_problems'."""
     import gerber_geometry
     files: dict[str, list[str]] = {"mask": [], "copper": [], "outline": [], "npth": []}
+    mask_sides: list[int | None] = []
     for e in entries:
         grp = e["group"]
         if grp not in ("mask", "copper", "outline", "drill") or e.get("empty"):
@@ -348,12 +349,23 @@ def geometry_problems(z: zipfile.ZipFile, entries: list[dict], skipped: list[str
                 files["npth"].append(text)
         else:
             files[grp].append(text)
-    msgs, skip = gerber_geometry.problems(files)
+            if grp == "mask":
+                mask_sides.append(1 if e["name"].lower().endswith(".gts") else 32 if e["name"].lower().endswith(".gbs") else None)
+    board = None
+    if pcb:
+        try:
+            from altium.pcbdoc import read_pcbdoc
+            doc = read_pcbdoc(str(pcb), geometry=True)
+            board = {"vias": doc.get("vias") or [], "pads": doc.get("pads") or [], "mask_sides": mask_sides}
+        except Exception:       # noqa: BLE001 - without the PcbDoc the pair and the bare vias are "not determined"
+            skipped.append("the PcbDoc could not be read: vias are not told apart from pads in the mask check")
+    msgs, skip = gerber_geometry.problems(files, board)
     skipped += skip
-    layer = {"mask web": ("Top/bottom solder mask", ".GTS .GBS"), "non-plated": ("NC drill", ".TXT"), "routed": ("Board outline", ".GM1 or .GKO")}
+    layer = {"mask web": ("Top/bottom solder mask", ".GTS .GBS"), "non-plated": ("NC drill", ".TXT"), "routed": ("Board outline", ".GM1 or .GKO"),
+             "bare via": ("Top/bottom solder mask", ".GTS .GBS")}
     out = []
     for m in msgs:
-        key = "mask web" if "mask web" in m else "non-plated" if "non-plated" in m else "routed"
+        key = "mask web" if "mask web" in m else "bare via" if "bare via" in m else "non-plated" if "non-plated" in m else "routed"
         out.append({"layer": layer[key][0], "ext": layer[key][1], "level": "geometry", "why": m})
     return out
 
@@ -389,7 +401,7 @@ def _describe(path: pathlib.Path, pcb=None) -> dict[str, Any]:
         missing, warnings = _problems(entries)
         geo_skipped: list[str] = []
         try:                       # R2/W37: mask webs, copper to NPTH and copper to the routed edge, from the files alone
-            missing += geometry_problems(z, entries, geo_skipped)
+            missing += geometry_problems(z, entries, geo_skipped, pcb)
         except (OSError, zipfile.BadZipFile, ValueError, KeyError):
             geo_skipped.append("the output files could not be read for the geometry check")
         facts = _facts_cached(pcb) if pcb else None

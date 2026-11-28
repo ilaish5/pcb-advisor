@@ -20,6 +20,12 @@ _PAD = re.compile(r"\bPad\s+([A-Za-z]+\d+)\s*-\s*([A-Za-z0-9_.+-]+)", re.I)
 _ROUTER = re.compile(r"\b(Via|Track|Arc)\b", re.I)
 
 
+def pair(message):
+    """The two kinds of object one violation line names between "Between" / "And": "pad-pad", "pad-via", "via-via", ... or None."""
+    names = [n.lower() for n in re.findall(r"(?<![\w-])(Pad|Via|Track|Arc|Fill|Region|Polygon|Text)\b(?=\s*[A-Za-z0-9_.+-]*\s*\()", str(message), re.I)]
+    return "-".join(sorted(names[:2])) if len(names) >= 2 else None
+
+
 def origin(message):
     """The origin of one violation line ("Rule: text"), see the module doc."""
     text = str(message)
@@ -44,7 +50,9 @@ def classify(violations, doc=None):
     for v in violations or []:
         rule, _, rest = str(v).partition(":")
         key = drc_jlc_map.short(rule) or "unknown rule"
-        e = out.setdefault(key, {"n": 0, "by_origin": {}, "examples": []})
+        e = out.setdefault(key, {"n": 0, "by_origin": {}, "examples": [], "pairs": {}})
+        p = pair(rest or v) or "objects not named"
+        e["pairs"][p] = e["pairs"].get(p, 0) + 1
         o = origin(rest or v)
         e["n"] += 1
         e["by_origin"][o] = e["by_origin"].get(o, 0) + 1
@@ -67,13 +75,13 @@ def table(drc, doc=None):
     for k, n in counts.items():
         if not n:
             continue
-        got = by_rule.get(k, {"n": 0, "by_origin": {}, "examples": []})
+        got = by_rule.get(k, {"n": 0, "by_origin": {}, "examples": [], "pairs": {}})
         by_origin = dict(got["by_origin"])
         if n > got["n"]:
             by_origin["unlisted"] = n - got["n"]
         item = drc_jlc_map.jlc_item(k)
         rows.append({"rule": k, "n": n, "by_origin": by_origin, "jlc": item, "jlc_level": drc_jlc_map.level(k),
-                     "explained": "unknown" not in by_origin and "unlisted" not in by_origin, "examples": got["examples"]})
+                     "explained": "unknown" not in by_origin and "unlisted" not in by_origin, "examples": got["examples"], "pairs": got["pairs"]})
     return sorted(rows, key=lambda r: -r["n"])
 
 

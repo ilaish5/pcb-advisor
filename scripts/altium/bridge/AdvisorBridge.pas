@@ -2230,6 +2230,9 @@ begin
     V.HoleSize := MmCoord(Hole);
     V.LowLayer := eTopLayer;
     V.HighLayer := eBottomLayer;
+    { W29: tented on both sides (no mask opening): a bare via on HASL needs 0.2 mm to every other opening and makes mask webs }
+    V.IsTenting_Top := True;
+    V.IsTenting_Bottom := True;
     B.AddPCBObject(V);
     V.Net := N;
     N.AddPCBObject(V);
