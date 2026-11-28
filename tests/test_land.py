@@ -125,6 +125,8 @@ def test_the_body_comes_from_the_solid_not_from_loose_geometry(tmp_path):
     f = tmp_path / "b.step"
     f.write_text(_step((-3.0, -2.0, 0.0, 3.0, 2.0, 1.0)), encoding="latin-1")
     assert land.read_body(f, {"rz": 90, "dx": 1 * MM})[0] == pytest.approx((-1, -3, 3, 3))
+    f.write_text(_step((1.0, -0.5, 0.0, 3.0, 0.5, 1.0)), encoding="latin-1")          # off centre: +90 is counter-clockwise
+    assert land.read_body(f, {"rz": 90})[0] == pytest.approx((-0.5, 1, 0.5, 3))
 
 
 @pytest.mark.parametrize("text", [_step((0, 0, 0, 1, 1, 1), unit="SI_UNIT ( .CENTI., .METRE. )"),

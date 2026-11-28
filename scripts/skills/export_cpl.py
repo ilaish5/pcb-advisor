@@ -58,12 +58,13 @@ def pad_extent(p: dict) -> tuple[float, float, float, float] | None:
     return p["x_mm"] - hx, p["y_mm"] - hy, p["x_mm"] + hx, p["y_mm"] + hy
 
 
-def pad_centres(doc: dict) -> dict[str, tuple[float, float]]:
-    """ref -> centre of the bounding box of its pads (absolute mm)."""
+def pad_centres(doc: dict, pegs: bool = False) -> dict[str, tuple[float, float]]:
+    """ref -> centre of the bounding box of its pads (absolute mm). With `pegs`, copperless holes count too (only to flag: the
+    CPL point is the copper box)."""
     boxes = collections.defaultdict(list)
     for p in doc.get("pads", []):
         if p.get("ref"):
-            e = pad_extent(p)
+            e = pad_extent({**p, "plated": True} if pegs else p)
             if e:
                 boxes[p["ref"]].append(e)
     return {ref: ((min(e[0] for e in b) + max(e[2] for e in b)) / 2, (min(e[1] for e in b) + max(e[3] for e in b)) / 2)
@@ -82,7 +83,7 @@ def placement_findings(doc: dict) -> tuple[list[dict], list[str]]:
     centre) is more than CPL_FLAG_MM from the footprint origin or the 3D body centre, or the origin from the body centre."""
     if not doc.get("pads"):
         return [], []
-    centres, out, unread = pad_centres(doc), [], []
+    centres, holes_too, out, unread = pad_centres(doc), pad_centres(doc, pegs=True), [], []
     for c in _placed(doc):
         ref = c["ref"]
         pc = centres.get(ref)
@@ -95,9 +96,10 @@ def placement_findings(doc: dict) -> tuple[list[dict], list[str]]:
         if bc is None:
             unread.append(ref)
         origin = (c.get("x_mm", 0.0), c.get("y_mm", 0.0))
-        gaps = {"pad centre to origin": math.dist(pc, origin)}
+        both = (pc, holes_too.get(ref, pc))                  # a peg outside the copper box moves "the pad centre" for some readers
+        gaps = {"pad centre to origin": max(math.dist(c, origin) for c in both)}
         if bc:
-            gaps["pad centre to 3D body centre"] = math.dist(pc, bc)
+            gaps["pad centre to 3D body centre"] = max(math.dist(c, bc) for c in both)
             gaps["3D body centre to origin"] = math.dist(bc, origin)
         if max(gaps.values()) <= CPL_FLAG_MM + 1e-6:
             continue

@@ -47,6 +47,13 @@ def test_a_copperless_peg_hole_does_not_move_the_pad_box():
     assert export_cpl.pad_centres({"pads": [pad, peg]}) == {"J1": (0.0, 0.0)}
 
 
+def test_a_peg_outside_the_copper_is_flagged_but_does_not_move_the_cpl_point():
+    doc = _doc()
+    doc["pads"].append({"ref": "U7", "x_mm": 20.0, "y_mm": 13.0, "sx_mm": 0.7, "sy_mm": 0.7, "hole_mm": 0.7, "plated": False})
+    assert export_cpl.pad_centres(doc)["U7"] == (20.0, 10.0)
+    assert [f["ref"] for f in export_cpl.placement_findings(doc)[0]] == ["U7"]
+
+
 def _doc(offset=(0.0, 0.0), body=(0.0, 0.0)):
     """Two parts: R1 centred everywhere; U7 with its origin `offset` and its 3D body `body` from the pad centre."""
     pads = [{"ref": r, "x_mm": x + dx, "y_mm": 10.0, "sx_mm": 1.0, "sy_mm": 1.0} for r, x in (("R1", 5.0), ("U7", 20.0)) for dx in (-1, 1)]
