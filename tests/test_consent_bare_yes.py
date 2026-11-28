@@ -75,3 +75,41 @@ def test_draw_and_replace_are_unchanged_by_it():
     assert serve._consent("place", {"student_said": "yes", "replace": True}, "yes", [], PLACE_Q) != "", "no replace without its own question"
     said = "please place the parts for me"
     assert serve._consent("place", {"student_said": said}, said, [], "") == ""
+
+
+REVIEW_QUESTIONS = ["Should I not place the parts?", "Should I skip placing the parts?", "Shall I wait before I place the parts?",
+                    "Should I hold off on placing the parts?", "לא למקם את הרכיבים?", "Did you place the parts already?", "Is the placement OK?",
+                    "האם מיקום הרכיבים נראה טוב?", "Would you like me to explain how to place the parts?", "Should I place a via under U1?",
+                    "Should I explain the routing rules?", "Is the routing finished on your side?"]
+
+
+@pytest.mark.parametrize("question", REVIEW_QUESTIONS)
+@pytest.mark.parametrize("kind", ["place", "route"])
+def test_the_reviewers_unrelated_questions_never_grant_through_a_yes(kind, question):
+    assert not grant(kind, "yes", question)
+    assert not grant(kind, "כן", question)
+
+
+@pytest.mark.parametrize("question", ["Shall I place the parts?", "Should I place the parts?", "May I place the parts?", "Can I place the parts?",
+                                      "Do you want me to place the board?", "Want me to place them?", "I checked the outline. Shall I go ahead and place all the parts now?",
+                                      "**Shall I place the components on the board?**", "שאמקם את הרכיבים?", "למקם את הרכיבים?", "האם למקם את הרכיבים על הלוח?"])
+def test_the_allowed_permission_forms_for_place_grant_it(question):
+    assert grant("place", "yes" if question.isascii() else "כן", question)
+
+
+@pytest.mark.parametrize("question", ["Shall I route the board?", "Do you want me to route the board?", "Should I route the tracks now?", "Want me to route it?",
+                                      "שאנתב את הלוח?", "לנתב את הלוח?"])
+def test_the_allowed_permission_forms_for_route_grant_it(question):
+    assert grant("route", "yes" if question.isascii() else "כן", question)
+
+
+def test_a_yes_that_cannot_grant_gets_the_one_click_confirm_and_the_click_grants():
+    meta = {}
+    a = {"student_said": "yes"}
+    assert serve._consent("place", a, "yes", [], "Is the placement OK?") != ""
+    assert serve._action_confirm("place", a, "yes", meta) is True
+    c = meta["confirm"]
+    assert "place" in c["yes"].lower() and c["no"]
+    assert grant("place", c["yes"], "Is the placement OK?"), "the click is a bare yes that names the action"
+    assert serve._action_confirm("place", {"student_said": "no", "replace": True}, "no", {}) is False
+    assert serve._action_confirm("place", a, "wait", {}) is False and serve._action_confirm("place", a, "yes but wait", {}) is False

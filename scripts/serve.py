@@ -992,25 +992,58 @@ def _asked_replace(kind, prev_agent):
     return False
 
 
+_ASK_VERB = {"place": r"place", "route": r"route"}
+_ASK_VERB_HE = {"place": r"(?:א|ל)מקם", "route": r"(?:א|ל)נתב"}
+_ASK_OBJ = (r"(?:the\s+|all\s+(?:of\s+)?(?:the\s+)?|your\s+)?(?:parts|components|footprints|board|pcb|layout|tracks|traces|routes|nets|connections"
+            r"|everything|it|them|these|those)")
+_ASK_TAIL = r"(?:\s+on\s+the\s+(?:board|pcb)|\s+now|\s+next|\s+for\s+you)*"
+_ASK_OBJ_HE = r"(?:את\s+)?(?:ה?(?:רכיבים|לוח|חלקים|מסלולים|פוטפרינטים)|הכל|אותם|אותו)"
+_ASK_TAIL_HE = r"(?:\s+על\s+הלוח|\s+עכשיו)*"
+# Words that make even a permission-shaped question something else (a negation, a wait, an explanation, a question about done work or the student's side).
+_ASK_REJECT = re.compile(
+    r"\b(?:not|n[’']t|skip|wait|hold\s+off|before|after|explain|how|via|vias|already|finished|finish|done|ok|okay|looks?\s+good|yet|instead|rather"
+    r"|your\s+side|yourself)\b|(?<!\w)(?:לא|אל|בלי|ללא|חכה|לפני|איך|הסבר|כבר|סיים|סיימת|נראה|טוב|בסדר)(?!\w)", re.I)
+
+
 def _asked_action(kind, prev_agent):
-    """True when the question the student is answering (the LAST question sentence of the agent's message) asks whether the agent may do exactly
-    this action (place / route): names it, names no other action, and does not offer the student to do it themselves ("or should I?")."""
+    """True only when the question the student is answering (the LAST question sentence of the agent's message) is, as a whole, a plain request for
+    permission to do exactly this action (place / route) on the board's parts or tracks: "Shall I place the parts?", "Do you want me to route the
+    board?", "Want me to place them?", "שאמקם את הרכיבים?". Anything else (a negation, a wait, "before", an explanation, a via, a question about work
+    that is done or about the student's side, two actions) is not: the one-click confirm card then asks instead."""
     if kind not in ("place", "route"):
         return False
     qs = [x for x in _SENT.findall(_URL_RE.sub("", str(prev_agent or ""))) if "?" in x]
     if not qs:
         return False
-    q = qs[-1]
-    if _REPLACE_ASKED_MANUAL.search(q) or not _ACTION_ANY[kind].search(q):
+    q = re.sub(r"\s+", " ", re.sub(r"[*_`>#]+", " ", qs[-1].replace("’", "'"))).strip().lower()
+    if not q.endswith("?") or q.count("?") != 1 or _ASK_REJECT.search(q):
         return False
-    return not any(w.search(q) for k, w in _ACTION_ANY.items() if k != kind)
+    v, vh = _ASK_VERB[kind], _ASK_VERB_HE[kind]
+    en = (rf"(?:(?:shall|should|may|can|could|would|will)\s+i|(?:do\s+you\s+want|would\s+you\s+like)\s+me\s+to|want\s+me\s+to)"
+          rf"\s+(?:go\s+ahead\s+and\s+)?{v}\s+{_ASK_OBJ}{_ASK_TAIL}\s*\?")
+    he = rf"(?:האם\s+)?(?:(?:(?:אתה|את)\s+)?רוצה\s+)?(?:ש)?{vh}\s+{_ASK_OBJ_HE}{_ASK_TAIL_HE}\s*\?"
+    return bool(re.fullmatch(en, q) or re.fullmatch(he, q))
 
 
 def _bare_yes_to_action(kind, text, prev_agent):
     """True for a message that is only a yes (a yes-word, politeness, the action restated) answering a question about exactly `kind`. Any other
     word, a question, a negation, a wait / later / "I'll do it" leaves it false: the usual rule then applies."""
+    return _asked_action(kind, prev_agent) and _bare_yes_text(kind, text)
+
+
+def _action_confirm(kind, a, last_user, meta):
+    """The way on when a bare yes answers a question that is not a plain permission request for this action (so nothing is granted): one click on
+    a Yes / No that says what will be done. The click is itself a bare yes that names the action, which the usual rule accepts. Returns True when set."""
+    if meta is None or kind not in ("place", "route") or _truthy(a.get("replace")) or meta.get("confirm") or not _bare_yes_text(kind, last_user):
+        return False
+    meta["confirm"] = {"question": "Place the parts on the board now?" if kind == "place" else "Route the board now?",
+                       "yes": "Yes, place the parts" if kind == "place" else "Yes, route the board", "no": "No, not now"}
+    return True
+
+
+def _bare_yes_text(kind, text):
     raw = str(text or "").replace("’", "'")
-    if "?" in raw or _LEAD_STOP.match(raw) or _STOP_ANY.search(raw) or not _asked_action(kind, prev_agent):
+    if "?" in raw or _LEAD_STOP.match(raw) or _STOP_ANY.search(raw):
         return False
     t = raw.lower()
     for phrase, to in _PHRASES:
@@ -2592,7 +2625,8 @@ def _apply_actions(project, actions, sess=None, last_user="", meta=None, turn_st
                     refused.append(f"{kind}: not run. {why}")
                     if meta is not None:
                         meta.setdefault("consent_refused", set()).add(step)
-                    replace_confirm(step,a, last_user, meta, project, previous_agent_text(chat, last_user))       # an ambiguous yes gets a one-click confirm, not a silent refusal
+                    if not replace_confirm(step, a, last_user, meta, project, previous_agent_text(chat, last_user)):       # an ambiguous yes gets a one-click confirm, not a silent refusal
+                        _action_confirm(step, a, last_user, meta)
                     continue
                 try:
                     if step == "place":
