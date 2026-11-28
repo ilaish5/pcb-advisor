@@ -46,6 +46,9 @@
 .pv-run-line>.loading{flex:0 1 auto;min-width:0;padding:0;gap:8px}
 .pv-run-txt{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pv-run-line .pv-elapsed{flex:none;font-variant-numeric:tabular-nums}
+.pv-detail:empty{display:none}
+.pv-detail:not(:empty)::before{content:'\00b7\00a0'}
+.pv-detail{font-variant-numeric:tabular-nums}
 .pv-run-line>.btn{flex:none}
 .pv-run-line>.acts{flex:none;margin-left:auto;flex-wrap:nowrap}
 .pv-run-line .pv-nostop{font-size:12px;white-space:nowrap}
@@ -127,4 +130,5 @@
 .pv-note .pv-more summary{cursor:pointer;color:var(--muted)}
 .pv-note .pv-more ul,.pv-note .pv-more p{margin:4px 0 0;padding-left:18px;max-height:140px;overflow:auto}
 .pv-note .pv-more p{padding-left:0}
+.pv-note .pv-more .tbl-wrap{max-height:260px;overflow:auto;margin-top:4px}
 .dfm-zip-why{margin:0 0 8px}

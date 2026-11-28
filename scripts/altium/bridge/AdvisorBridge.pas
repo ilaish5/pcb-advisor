@@ -8,8 +8,18 @@
   writes <exchange>\response.txt (START first, then one OK/ERR line per command, DONE last) and flushes
   <exchange>\log.txt after every step, so a runtime error (which try/except does not catch and which leaves the
   executor paused) still shows the statement that failed.
-  start.flag is written once the script runs and end.flag once, at the very end: Python only stats log.txt while
-  the script runs (it must never open these files then; Altium saves them without sharing) and reads them after end.flag.
+
+  RULE: never rely on try/except for a call that may fail. Altium's script debugger stops at a runtime exception even when
+  it is raised inside a try block (seen live: a script paused on a line inside try, and neither -REditScript:Stop nor Run
+  from outside released it; only Run (F9) in the script editor did). So CHECK FIRST (nil, count, object kind) and answer
+  with Say('ERR ...') and Exit, so that no exception is ever raised. Remaining try blocks, none of them avoidable by a check:
+  SaveRetry (a file that is locked), LibFootprintsBatch (one primitive line Altium refuses) and StackLayerProps (a property
+  this Altium build does not take; it is not called at present).
+  The first line of request.txt is TOKEN<TAB>x. The script CONSUMES request.txt when it starts (a RunScript that Altium
+  starts late finds none and does nothing, so a request runs at most once), writes start-x.flag once the script runs and
+  end-x.flag once, at the very end: a flag of an earlier run (a paused one that was resumed) is never taken for this
+  run's. Python only stats log.txt while the script runs (it must never open these files then; Altium saves them without
+  sharing) and reads them after the end flag. Without a TOKEN line the flags are start.flag and end.flag.
 
   Commands:  PROJECT prj | SCH path | PCB path | SAVEPRJ prj | CLEAR path | PARAM path name value | OUTJOB path medium base kind | UNMARK path
              FRAME path x y w h text | TITLEBLOCK path | SAVE path | PING
@@ -40,8 +50,9 @@ var
     Dir      : String;
     CurPrj   : String;
     Failed   : Boolean;
+    Token    : String;
 
-{ The other side (Python) only stats these files while the script runs and reads them after end.flag. The retries are a
+{ The other side (Python) only stats these files while the script runs and reads them after the end flag. The retries are a
   second line of defence: a save that finds the file locked would otherwise stop the whole script. }
 procedure SaveRetry(SL: TStringList; Path: String);
 var
@@ -73,6 +84,13 @@ begin
     finally
         F.Free;
     end;
+end;
+
+{ start / end flag of this run: start-x.flag, end-x.flag (x = the token Python wrote), start.flag / end.flag without a token }
+function FlagName(Kind: String): String;
+begin
+    if (Token = '') then Result := Kind + '.flag'
+    else Result := Kind + '-' + Token + '.flag';
 end;
 
 procedure Log(Msg: String);
@@ -1354,6 +1372,16 @@ var
 begin
     if (not FocusLib(LibPath, 'SchLib')) then Exit;
     Lib := SchServer.GetCurrentSchDocument;
+    if (Lib = nil) then
+    begin
+        Say('ERR no schematic library is open in Altium');
+        Exit;
+    end;
+    if (Lib.ObjectID <> eSchLib) then
+    begin
+        Say('ERR the open document is not a schematic library');
+        Exit;
+    end;
     Victim := nil;
     It := Lib.SchLibIterator_Create;
     It.AddFilter_ObjectSet(MkSet(eSchComponent));
@@ -1386,6 +1414,16 @@ var
 begin
     if (not FocusLib(LibPath, 'SchLib')) then Exit;
     Lib := SchServer.GetCurrentSchDocument;
+    if (Lib = nil) then
+    begin
+        Say('ERR no schematic library is open in Altium');
+        Exit;
+    end;
+    if (Lib.ObjectID <> eSchLib) then
+    begin
+        Say('ERR the open document is not a schematic library');
+        Exit;
+    end;
     Links := TStringList.Create;
     Links.LoadFromFile(LinksPath);
     n := 0;
@@ -1425,6 +1463,16 @@ var
 begin
     if (not FocusLib(LibPath, 'SchLib')) then Exit;
     Lib := SchServer.GetCurrentSchDocument;
+    if (Lib = nil) then
+    begin
+        Say('ERR no schematic library is open in Altium');
+        Exit;
+    end;
+    if (Lib.ObjectID <> eSchLib) then
+    begin
+        Say('ERR the open document is not a schematic library');
+        Exit;
+    end;
     Props := TStringList.Create;
     Props.LoadFromFile(PropsPath);
     n := 0;
@@ -1487,6 +1535,16 @@ var
 begin
     if (not FocusLib(LibPath, 'SchLib')) then Exit;
     Lib := SchServer.GetCurrentSchDocument;
+    if (Lib = nil) then
+    begin
+        Say('ERR no schematic library is open in Altium');
+        Exit;
+    end;
+    if (Lib.ObjectID <> eSchLib) then
+    begin
+        Say('ERR the open document is not a schematic library');
+        Exit;
+    end;
     Pars := TStringList.Create;
     Pars.LoadFromFile(ParamsPath);
     n := 0;
@@ -1550,6 +1608,16 @@ var
 begin
     if (not FocusLib(LibPath, 'SchLib')) then Exit;
     Lib := SchServer.GetCurrentSchDocument;
+    if (Lib = nil) then
+    begin
+        Say('ERR no schematic library is open in Altium');
+        Exit;
+    end;
+    if (Lib.ObjectID <> eSchLib) then
+    begin
+        Say('ERR the open document is not a schematic library');
+        Exit;
+    end;
     Hide := TStringList.Create;
     if (HidePath <> '') then Hide.LoadFromFile(HidePath);
     changed := 0;
@@ -2618,6 +2686,11 @@ var
     L : IDispatch;
     n : Integer;
 begin
+    if (LS = nil) then
+    begin
+        Say('ERR the board has no layer stack');
+        Exit;
+    end;
     L := LS.FirstLayer;
     n := 0;
     while (L <> nil) and (n < 40) do
@@ -2649,6 +2722,11 @@ procedure StackLayerProps(L: IDispatch; Name: String; CopMil, DielMil, Er: Strin
 var
     D : IDispatch;
 begin
+    if (L = nil) then
+    begin
+        Say('ERR no layer to set the stack-up of ' + Name);
+        Exit;
+    end;
     Log('stackprop name ' + Name);
     try L.Name := Name; except Log('stackwarn name of ' + Name + ' not set'); end;
     Log('stackprop copper ' + Name);
@@ -2685,6 +2763,11 @@ begin
         Exit;
     end;
     LS := B.LayerStack_V7;
+    if (LS = nil) then
+    begin
+        Say('ERR the board has no layer stack');
+        Exit;
+    end;
     if (Count = '2') then
     begin
         if (LS.SignalLayerCount <> 2) then Say('ERR the board has ' + IntToStr(LS.SignalLayerCount) + ' copper layers; taking layers out is not done by this tool');
@@ -2709,12 +2792,32 @@ begin
     end;
     Top := LS.LayerObject_V7[eTopLayer];
     Bot := LS.LayerObject_V7[eBottomLayer];
+    if (Top = nil) or (Bot = nil) then
+    begin
+        Say('ERR the board has no top or bottom layer in its stack');
+        Exit;
+    end;
     Log('stack step: top and bottom found');
+    { ALL the checks come before the first change to the stack. The board is known to have exactly 2 signal layers here (any other
+      count was refused above), and a board has at most 32 (top, bottom, 30 mid layers), so there is room for the two inner layers.
+      The first inner layer is fetched now (FirstAvailableSignalLayer names it without changing anything). The second can be fetched
+      only once the first is in (it then names another layer), so its nil check below is the one thing not known in advance. }
     M1 := LS.FirstAvailableSignalLayer;
+    if (M1 = nil) then
+    begin
+        Say('ERR the stack has no free signal layer for the first inner layer; nothing was changed');
+        Exit;
+    end;
     Log('stack step: first inner layer ' + M1.Name);
     R := LS.InsertInStackBelow(Top, M1);
     Log('stack step: first inner layer inserted');
     M2 := LS.FirstAvailableSignalLayer;
+    if (M2 = nil) then
+    begin
+        { not expected after the capacity check above; the first layer is in the open board and nothing is saved after an ERR }
+        Say('ERR the stack has no free signal layer for the second inner layer (the first inner layer was already inserted in the open board: close it WITHOUT saving)');
+        Exit;
+    end;
     Log('stack step: second inner layer ' + M2.Name);
     R := LS.InsertInStackBelow(M1, M2);
     Log('stack step: second inner layer inserted');
@@ -2838,13 +2941,23 @@ var
     i   : Integer;
 begin
     Dir := 'C:\Users\Public\pcb-advisor-bridge\';
+    { a request that is not there (consumed by the run that started first) is nothing to do: no error, so no debugger pause }
+    if (not FileExists(Dir + 'request.txt')) then Exit;
     LogLines := TStringList.Create;
     Resp := TStringList.Create;
     Req := TStringList.Create;
     try
         Req.LoadFromFile(Dir + 'request.txt');
+        DeleteFile(Dir + 'request.txt');
+        Token := '';
+        if (Req.Count > 0) then
+            if (Field(Req[0], 0) = 'TOKEN') then
+            begin
+                Token := Trim(Field(Req[0], 1));
+                Req.Delete(0);
+            end;
         Say('START');
-        Flag('start.flag');
+        Flag(FlagName('start'));
         Failed := False;
         i := 0;
         while (i < Req.Count) and (not Failed) do      { a refused step ends the run: later steps would work on its mess }
@@ -2857,7 +2970,7 @@ begin
             i := i + 1;
         end;
         if (not Failed) then Say('DONE');
-        Flag('end.flag');
+        Flag(FlagName('end'));
     finally
         Req.Free;
     end;
