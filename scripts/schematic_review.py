@@ -14,6 +14,7 @@ Rule classes (each is a netlist check, none is a guess about values):
   od_no_pullup     an I2C-named open-drain bus with no resistor from the net to a supply rail
   ep_not_gnd       an exposed / thermal pad pin that is not on a ground net
   xtal_no_caps     a 2-pin crystal with no load capacitor to ground on one of its two nets
+  strap_untied     a boot/strap pin the MCU's boot table lists (BOOT0, PB2 = BOOT1, ESP32 IO0/IO2/IO12/IO15 ...) that nothing ties at a level (W6)
 """
 import math
 import re
@@ -31,6 +32,7 @@ CLASSES = {
     "od_no_pullup": "pull-up on open-drain buses",
     "ep_not_gnd": "exposed pad on ground",
     "xtal_no_caps": "crystal load capacitors",
+    "strap_untied": "boot/strap pins tied at a level",
 }
 _GND = re.compile(r"^(?:[ADP]?GND\w*|VSS\w*|GROUND|0V|PGND\w*|\+?0V0?)$", re.I)
 _RAIL = re.compile(r"^\+|VCC|VDD|VIN|VBAT|VBUS|\d+V\d*|^V\+", re.I)
@@ -276,6 +278,10 @@ def review(project, parts=None, datasheets=None):
         for n, nm, net in pins:
             if _EP.match(nm.strip()) and net and not _is_gnd(net):
                 add("ep_not_gnd", ref, f"exposed pad {nm} (pin {n}) is on {net}, not on ground: the thermal pad / EP of an IC is normally ground")
+    # W6: every boot/strap pin the MCU's boot table lists must be tied at a level (a resistor to ground or the supply, or a driver)
+    import boot_straps
+    for f in boot_straps.findings(parts):
+        add("strap_untied", f["ref"], f["text"])
     # open-drain buses: I2C-named nets with an IC pin and no resistor to a rail
     for net, pl in sorted(nets.items()):
         if not _I2C_NET.search(net) or _is_gnd(net) or _is_rail(net):
@@ -312,6 +318,8 @@ def review(project, parts=None, datasheets=None):
     scope = (f"Scope: the tool checked {len(by_ref)} part(s) of the netlist for {len(CLASSES)} rule classes: "
              + "; ".join(CLASSES.values()) + ". Not checked: component values against their datasheets, any other electrical rule, the board"
              + (f"; crystals it could not read: {', '.join(skipped)}" if skipped else "")
+             + ("; boot/strap pins: not checked for " + ", ".join(f"{r} ({n})" for r, n in boot_straps.unchecked(parts)) + " (its family is not in the boot table)"
+                if boot_straps.unchecked(parts) else "")
              + (f"; decoupling not checked ({len(not_checked)}): {'; '.join(not_checked[:8])}" + (f"; and {len(not_checked) - 8} more (all of them are listed under the answer)" if len(not_checked) > 8 else "") if not_checked else "") + ".")
     if findings:
         text = (f"The tool's check of this sheet found {len(findings)} thing(s) to look at:\n" + "\n".join("- " + f["text"] for f in findings)
@@ -319,7 +327,7 @@ def review(project, parts=None, datasheets=None):
     else:
         text = "The tool's check of this sheet found nothing in these rule classes (this is not a statement that the sheet is correct).\n\n" + scope
     return {"findings": findings, "classes": list(CLASSES), "not_checked": not_checked, "scope": scope, "text": text, "sheets": len(store.sheet_ids(project)) if parts is None else 1,
-            "parts": len(by_ref)}
+            "parts": len(by_ref), "boot_not_checked": [r for r, _ in boot_straps.unchecked(parts)]}
 
 
 _ASKS = re.compile(r"^\s*(?:please\s+)?(?:review|check)\s+(?:this|the|my)\s+(?:schematic\s+)?(?:sheet|schematic)\b", re.I)

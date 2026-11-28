@@ -485,7 +485,7 @@ function pvStepNote(page, busyOnly, slim) {       // under the header: Altium is
   if (busy || !n || busyOnly) return busy;
   const acts = (n.partial ? btn('Route the rest and leave ' + n.partial.join(', ') + ' open', {size: 'sm', kind: 'line', act: 'altium-step', step: 'route', partial: '1', disabled: pvBusy ? true : undefined,
       title: 'Routes every net that can be routed, keeps those tracks, and leaves ' + n.partial.join(', ') + ' unrouted for you to finish in Altium'}) : '') +
-    (n.replace ? btn(PV_STEPS[n.replace].again, {size: 'sm', kind: 'line', act: 'altium-step', step: n.replace, replace: '1', disabled: pvBusy ? true : undefined}) : '') +
+    (n.replace ? btn(n.againLabel || PV_STEPS[n.replace].again, {size: 'sm', kind: 'line', act: 'altium-step', step: n.replace, replace: '1', disabled: pvBusy ? true : undefined}) : '') +
     (n.closeOffer && n.step ? btn('Close Altium and retry', {size: 'sm', kind: 'pri', act: 'altium-close-retry', step: n.step, docs: (n.closeOffer.docs || []).join('|'), pid: n.closeOffer.pid || '', known: n.closeOffer.docs_known ? '1' : '', disabled: pvBusy ? true : undefined,
       title: 'Closes the stuck Altium (anything unsaved in it is lost), opens it again and runs this step again'}) : '') +
     btn(n.replace ? 'Keep it' : 'Dismiss', {size: 'sm', kind: n.replace ? 'pri' : 'line', act: 'altium-step-dismiss', page});
@@ -611,6 +611,9 @@ async function pvFinish(step, r, lost) {       // the answer of a step (from its
     else if (r && r.outcome && r.outcome.rejected) pvNote[c.page] = {kind: 'warn', text: first + (r.error || r.summary || r.outcome.message || ''), outcome: r.outcome, raw: r.summary_raw || r.error || '', warnings: r.warnings || [], from: 0};       // a rejected route always raises: its outcome is shown, with the error text inside it (U4)
     else if (!r || r.error) pvNote[c.page] = {kind: 'bad', text: first + ((r && r.error) || 'no answer from the server'), partial: r && Array.isArray(r.partial_offer) && r.partial_offer.length ? r.partial_offer : undefined, closeOffer: r && r.close_offer ? r.close_offer : undefined};
     else pvNote[c.page] = {kind: pvResultTone(step, r), text: 'Altium: ' + (pvPrepNames(r) ? pvPrepNames(r) + ', then: ' : '') + (r.summary || 'done.'), warnings: r.warnings || [], from: c.page === 'outputs' ? 0 : c.page === 'rules' ? 999 : undefined};       // outputs: all warnings are listed; rules: the summary already says each one, so the list adds none
+    if (pvNote[c.page] && step === 'route' && !(r && r.error) && (r.warnings || []).some(w => String(w).startsWith('crystal rule, open finding'))) {
+      Object.assign(pvNote[c.page], {kind: 'warn', replace: 'route', againLabel: 'Route again'});       // R3 / W31: drawn, with the crystal finding open: one click to route again, one to keep it
+    }
     if (pvNote[c.page]) { pvNote[c.page].step = step; pvNote[c.page].at = at0; }       // lets a later success (by button or chat) retire a failure note
     // a step that failed may still have changed a file (a drawing that does not match the netlist stays on disk): always read again
     try { await refresh(true); } catch (err) { /* the note still says what happened */ }

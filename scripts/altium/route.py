@@ -296,6 +296,22 @@ class Router:
                 self._add_pad(s["pad"], s)
             else:
                 self._add_shape(s)
+        self._crystals(doc)
+
+    def _crystals(self, doc):
+        """R3 / W31: foreign nets keep out of a crystal's courtyard (its outer layer), and the crystal's own nets take no via (altium.crystal)."""
+        self.zone_cells, self.no_via = [], set()
+        if self.rules.get("crystal_rules") is False:
+            return
+        from altium import crystal
+        for z in crystal.zones(doc, self.rules):
+            allow = {self._owner(n) for n in z["allow"]}
+            cells = set(self._cells_within(("rect", z["rect"]), self.wb / 2 + self.q))
+            for l in ((TOP,) if z["layer"] == 1 else (BOT,) if z["layer"] == 32 else (TOP, BOT)):
+                self.zone_cells.append((l, cells, allow))
+            for j in self._cells_within(("rect", z["rect"]), self.rules["via_dia"] / 2 + self.q):
+                self.novia[j] = 1                         # no via of any net lands where its copper would reach the courtyard
+            self.no_via |= {self._owner(n) for n in z["own"]}
 
     # ---- grid
     def idx(self, ix, iy):
@@ -463,6 +479,10 @@ class Router:
             b = bytearray(self.Socc[l])
             for j in self.Sown[l].get(net, ()):
                 b[j] = 0
+            for zl, cells, allow in self.zone_cells:
+                if zl == l and net not in allow:
+                    for j in cells:
+                        b[j] = 1
             if not relaxed:
                 d = bytearray(self.Docc[l])
                 for j in self.Down[l].get(net, ()):
@@ -510,6 +530,8 @@ class Router:
         via_r = self.rules["via_dia"] / 2
         tht = self.tht.get(net, ())
         novia = self.novia
+        if net in self.no_via:                                 # a crystal net: no via anywhere on its path
+            novia = bytearray(b"") * n
         self.status = "none"
         base = self._blocked(net, relaxed)                    # base[l][i]: 1 = a track centre cannot be there
         wide = [self._dilate(base[l], self.reach(extra)) for l in (TOP, BOT)] if extra > 1e-9 else base
@@ -640,7 +662,7 @@ class Router:
         not_first, not_last = self._cols
         full = (1 << n) - 1
         free = [full ^ self._bits(wide[l]) for l in (TOP, BOT)]
-        nv = full ^ self._bits(self.novia if relaxed else vblock)
+        nv = full ^ self._bits((bytearray(b"") * self.n if net in self.no_via else self.novia) if relaxed else vblock)
         t = 0
         for i in tht:
             t |= 1 << i
@@ -1477,11 +1499,18 @@ def _plan_routes_once(doc, box, rules=None, pitch=0.1, seconds=120.0, only=None,
             return r
         return _try_widths(n, margin, None)
 
+    def nc_floor(n):
+        if plan_w[n]["current_a"] is None or rules.get("allow_narrow"):
+            return 0.0
+        base = min(max(rules["width"], POWER_WIDTH), rules["width_max"]) if _RAIL.match(n) else rules["width"]
+        return max(mn, base)
+
     def _try_widths(n, margin, mask):
         last = None
         for w in width_for(n):
             # the wanted width first; then, when a pad cannot take it (a fine pitch pad), only the short stub at that pad narrower
-            for sw in [None] + (necks(w) if w > mn + 1e-9 else []):
+            nfloor = nc_floor(n)         # R3 / W28: a net with a current is necked at a pad no narrower than its no-current planned width
+            for sw in [None] + ([x for x in necks(w) if x >= nfloor - 1e-9] if w > mn + 1e-9 else []):
                 paths, stubs, why_ = rt.route_net(n, w, deadline=deadline, margin=margin, stub_width=sw, pour_mask=mask)
                 if paths is not None:
                     rt.commit(n, paths, stubs, w)
@@ -1574,7 +1603,8 @@ def _plan_routes_once(doc, box, rules=None, pitch=0.1, seconds=120.0, only=None,
             paths, esc_stubs, reason = rt.route_net(n, rules["width"], relaxed=True, deadline=deadline,
                                                     pour_mask=(plane_mask if n in rt.planes else rt.pour_region(rt.netid[n])[0] if n == pour and pour_state["mode"] != "tracks" else None))
             if paths is None:
-                why[n] = reason + (": blocked by fixed copper (pads, board edge), not by other tracks" if not stopped() else "")
+                why[n] = reason + ((": crystal no-via rule (W31): a crystal net takes no via, so the MCU pins and the crystal pads must be reachable on one layer"
+                                    if rt.netid[n] in rt.no_via else ": blocked by fixed copper (pads, board edge), not by other tracks") if not stopped() else "")
                 if not stopped():
                     hard.add(n)
                 failed.append(n)
@@ -2090,7 +2120,11 @@ def violations(doc, items, rules, box):
     """Clearance, edge and via-in-pad problems of `items` (as plan_routes returns them) against the fixed copper of `doc` (pads,
     footprint copper, fills, regions, tracks, unplated holes, keep-out) and each other, by exact geometry. Strings; empty = the copper
     keeps the rules. Same net copper may touch."""
-    return [m for m, _ in _violations(fixed_shapes(doc, rules), items, rules, box)]
+    out = [m for m, _ in _violations(fixed_shapes(doc, rules), items, rules, box)]
+    if rules.get("crystal_rules") is not False and not rules.get("crystal_as_finding"):
+        from altium import crystal                                   # R3 / W31: the crystal layout rules, with their numbers
+        out += crystal.violations(doc, items, rules)
+    return out
 
 
 # ---------------------------------------------------------------- what this router does not do: said before anything is drawn

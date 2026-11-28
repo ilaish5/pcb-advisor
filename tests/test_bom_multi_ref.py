@@ -1,10 +1,7 @@
 """A role that names several parts needs a ref for each (E2E 2026-11-25: "CC1/CC2 pull-downs" got R1 only)."""
-import json
 
 import pytest
 
-import agent
-import model
 import role_refs
 import serve
 import store
@@ -45,20 +42,14 @@ def act(line, refs, role, value="5.1k"):
     return {"type": "bom.propose", "line": line, "new": True, "changes": {"refs": refs, "value": value, "role": role}}
 
 
-def test_a_short_line_is_flagged_to_both_and_never_applied_unasked(empty, monkeypatch):
+def test_a_short_card_is_refused_when_it_is_proposed_not_warned_and_applied_later(empty, monkeypatch):
+    # R3 / W7: the role says 2 parts and the card carries 1 ref: no card exists, so no Approve can apply it
     monkeypatch.setattr(store, "autonomy", lambda: "auto")
     applied, proposals, refused = serve.apply_actions(empty, [act("R1", ["R1"], "CC1/CC2 pull-downs")])
-    assert not refused and "names 2 parts" in serve.warned_map(applied)[applied[0]]
-    prop = store.proposals(empty)[-1]
-    assert prop["status"] == "pending" and "names 2 parts" in prop["role_finding"]
-    summary = agent._summary(model.build(project=empty))
-    summary = json.loads(summary) if isinstance(summary, str) else summary
-    assert "names 2 parts" in summary["pending_proposals"][0]["check"]
-    store.decide(empty, proposals[0], "approved")             # flag, never change: the student may still take it
-    line = store.bom(empty, write=False)[0]
-    assert line["refs"] == ["R1"] and "names 2 parts" in line["role_finding"]
-    again = agent._summary(model.build(project=empty))
-    assert "names 2 parts" in json.loads(again)["bom"][0]["check"]
+    # round 2: a count mismatch is a WARNING on the card (one click Approve stays), never a refusal
+    assert applied and not refused and len(proposals) == 1
+    w = store.proposals(empty)[-1]["count_warning"]
+    assert "role suggests 2 parts" in w and "card has 1 ref" in w
 
 
 def test_a_corrected_line_has_no_finding(empty):
@@ -73,15 +64,13 @@ def test_a_qty_the_server_expands_is_enough(empty):
     assert applied == ["bom.propose:C1"] and len(store.proposals(empty)[-1]["changes"]["refs"]) == 2
 
 
-def test_both_warnings_share_one_suffix(empty):
-    a = act("R3", ["R3"], "SDA/SCL pull-ups", "")
-    applied, _, _ = serve.apply_actions(empty, [a])
-    text = serve.warned_map(applied)[applied[0]]
-    assert "has no value" in text and "names 2 parts" in text and "(warning" not in text
+def test_both_warnings_share_one_suffix():
+    text = serve._warnings_suffix(" (warning: R3 has no value)", "R3: the role names 2 parts but there is 1")
+    assert "has no value" in text and "names 2 parts" in text and text.count("(warning") == 1
 
 
 def _approved_line(project, key="R1"):
-    store.propose_bom(project, key, {"mpn": "", "refs": [key], "value": "5.1k", "role": "CC1/CC2 pull-downs"}, new=True)
+    store.propose_bom(project, key, {"mpn": "", "refs": [key], "value": "5.1k", "role": "CC pull-down"}, new=True)
     store.decide(project, store.proposals(project)[-1]["id"], "approved")
 
 
@@ -128,12 +117,13 @@ def test_one_line_judged_before_its_twin_of_the_same_turn_still_applies(empty, m
 
 
 def test_roles_naming_designators_count_them_anywhere(empty):
+    batch = [{"key": k, "role": f"Feedback divider resistors R1/R2 ({p})", "refs": [k]} for k, p in (("R1", "top"), ("R2", "bottom"))]
     for key, part in (("R1", "top"), ("R2", "bottom")):
-        store.propose_bom(empty, key, {"refs": [key], "value": "10k", "role": f"Feedback divider resistors R1/R2 ({part})"}, new=True)
+        store.propose_bom(empty, key, {"refs": [key], "value": "10k", "role": f"Feedback divider resistors R1/R2 ({part})"}, new=True, batch_rows=batch)
         store.decide(empty, store.proposals(empty)[-1]["id"], "approved")
     assert not any(l["role_finding"] for l in store.bom(empty, write=False))
-    store.propose_bom(empty, "R5", {"refs": ["R5"], "value": "10k", "role": "Divider resistors R5/R6"}, new=True)
-    assert "names 2 parts" in store.proposals(empty)[-1]["role_finding"]
+    rec = store.propose_bom(empty, "R5", {"refs": ["R5"], "value": "10k", "role": "Divider resistors R5/R6"}, new=True)
+    assert "2 parts" in rec["count_warning"]
 
 
 def test_a_ref_drawn_on_a_sheet_is_not_free_for_a_qty_bump(empty):

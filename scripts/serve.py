@@ -2478,7 +2478,7 @@ def _apply_actions(project, actions, sess=None, last_user="", meta=None, turn_st
                 # an existing requirement is replaced only when the student asked, quoted from what they just wrote
                 replace = _truthy(a.get("replace")) and _quote_holds(a.get("student_said"), last_user)
                 before_rows = {i.get("topic"): i.get("text") for i in store.load_idea_working(project).get("agreed", [])}
-                idea = store.propose_idea(project, a["topic"], a["text"], by="agent", replace=replace, assumed=_truthy(a.get("assumed")))
+                idea = store.propose_idea(project, a["topic"], a["text"], by="agent", replace=replace, assumed=_truthy(a.get("assumed")), cites=a.get("cites"))
                 applied.append(f"idea.propose:{a['topic']}" + idea_kept_note(before_rows, idea, a))
             elif kind == "idea.describe" and isinstance(a.get("text"), str):
                 store.set_idea_goal(project, a["text"], by="agent")
@@ -2501,7 +2501,7 @@ def _apply_actions(project, actions, sess=None, last_user="", meta=None, turn_st
             elif kind == "bom.propose" and a.get("line") and isinstance(a.get("changes"), dict):
                 rec = store.propose_bom(project, a["line"], a["changes"], a.get("reason", ""),
                                         a.get("sources", []), _agent_may_set_library(a.get("library")) or None,
-                                        sess, new=bool(a.get("new")), reserved=reserved)
+                                        sess, new=bool(a.get("new")), reserved=reserved, batch_rows=batch_rows)
                 proposals.append(rec["id"])
                 short = store.proposal_role_finding(project, rec["id"], batch_rows)
                 applied.append(f"bom.propose:{a['line']}" + _warnings_suffix(bom_value_warning(project, a), short))

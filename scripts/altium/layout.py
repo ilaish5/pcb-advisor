@@ -1718,8 +1718,10 @@ _OUT_PIN = re.compile(r"^(?:V?OUT\d*|VO|VOUT\w*|OUTPUT|TAB)$", re.I)
 def _cap_pad(part):
     """(rail, pin number) of a decoupling cap (a 2-pin C between a supply rail and ground), else (None, None)."""
     pins = part.get("pins", [])
-    if not re.match(r"^C\d", part["ref"], re.I) or len(pins) != 2 or not any(is_gnd(_net(q)) for q in pins):
+    if not re.match(r"^C[BDP]?\d", part["ref"], re.I) or len(pins) != 2 or not any(is_gnd(_net(q)) for q in pins):
         return None, None
+    if not re.match(r"^C\d", part["ref"], re.I) and cap_farads(part_value(part)) is None:
+        return None, None            # CB1, CD1: a bypass cap by its designator only when its value reads as a capacitance (CON1, CP1 may be anything)
     return next(((_net(q), _num(q)) for q in pins if is_rail(_net(q))), (None, None))
 
 
@@ -2162,6 +2164,68 @@ def decap_distance_warnings(doc, plan_parts, limit=DECAP_NEAR_MM):
             out.append(decap_text(part["ref"], d, ic, num, name, reg)[1])
             covered.add((ic, rail))
     return out + [f["text"] for f in decap_role_findings(plan_parts, hints, lambda r, n: at.get((r, n)), covered, limit)]
+
+
+def constraint_records(doc, plan_parts):
+    """R3 / W24: the typed records a placement is judged by, measured on the read-back board: {"C10": {"kind": "decap", "mm", "ic", "pin"}, "Y1": {"kind":
+    "crystal", "mm", "ic", "pin"}}. A decoupling cap (a 2-pad C between a supply rail and ground, not bulk) is measured to its nearest supply pin of a
+    U/IC part on the same rail; a crystal to the farthest of the oscillator pins it connects to. What cannot be measured (no pad position) is left out,
+    never guessed."""
+    at = {(p.get("ref"), str(p.get("name"))): (p["x_mm"], p["y_mm"]) for p in doc.get("pads", []) if isinstance(p, dict) and "x_mm" in p and p.get("ref")}
+    out, pins = {}, {}
+    for part in plan_parts:
+        if not is_ic_ref(part["ref"]):
+            continue
+        reg = is_regulator(part)
+        if len(part.get("pins", [])) <= 4 and not reg:
+            continue
+        for pin in part.get("pins", []):
+            num, net, name = str(pin.get("num", pin.get("number", ""))), str(pin.get("net") or "").strip(), str(pin.get("name") or "").strip()
+            if is_rail(net) and (part["ref"], num) in at and (is_supply_pin_name(name) or (reg and _REG_PIN.match(name))):
+                pins.setdefault(net, []).append((part["ref"], num, at[part["ref"], num]))
+    for part in plan_parts:
+        rail, cap_num = _cap_pad(part)
+        f = cap_farads(part_value(part))
+        if rail is None or rail not in pins or (f is not None and f > BULK_F):
+            continue
+        xy = at.get((part["ref"], cap_num))
+        if xy is None:
+            continue
+        d, ic, num = min(((math.hypot(xy[0] - q[2][0], xy[1] - q[2][1]), q[0], q[1]) for q in pins[rail]), key=lambda t: t[0])
+        out[part["ref"]] = {"kind": "decap", "mm": round(d, 2), "ic": ic, "pin": num}
+    for part in plan_parts:
+        if not is_crystal(part, len(part.get("pins", []))):        # Y and X designators and the BOM text, as the placement itself finds them
+            continue
+        far = None
+        for pin in part.get("pins", []):
+            net, num = str(pin.get("net") or "").strip(), str(pin.get("num", pin.get("number", "")))
+            a = at.get((part["ref"], num))
+            if not net or is_gnd(net) or a is None:
+                continue
+            for o in plan_parts:
+                if o["ref"] == part["ref"] or not is_ic_ref(o["ref"]):
+                    continue
+                for q in o.get("pins", []):
+                    b = at.get((o["ref"], str(q.get("num", q.get("number", "")))))
+                    if str(q.get("net") or "").strip() == net and b is not None:
+                        d = math.hypot(a[0] - b[0], a[1] - b[1])
+                        if far is None or d > far["mm"]:
+                            far = {"kind": "crystal", "mm": round(d, 2), "ic": o["ref"], "pin": str(q.get("num", q.get("number", "")))}
+        if far:
+            out[part["ref"]] = far
+    return out
+
+
+def regression_warnings(previous, current, tol_mm=0.5):
+    """R3 / W24: a placement that moved a constrained part farther from its pin than the previous placement had it names that record:
+    ["C13 is 6.4 mm from U1 pin 22 (was 2.1 mm in the previous placement): this placement is worse for it"]. Records only one side has are
+    not compared."""
+    out = []
+    for ref in sorted(set(previous or {}) & set(current or {})):
+        a, b = previous[ref], current[ref]
+        if b["mm"] > a["mm"] + tol_mm:
+            out.append(f"{ref} is {b['mm']:.1f} mm from {b['ic']} pin {b['pin']} (was {a['mm']:.1f} mm in the previous placement): this placement is worse for it")
+    return out
 
 
 def verify_layout(doc, plan_parts, outline=None, clearance_mm=0.0, places=None, footprints=None, edge_copper_mm=EDGE_COPPER_MM):
