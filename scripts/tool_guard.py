@@ -155,42 +155,76 @@ def restore(snap, calls=None, foreign=None):
 
 UNKNOWN = "unknown"          # restore(): there is no usable record of the turn's tool calls
 CODE_ONLY = (".py", ".pas", ".js", ".html", ".css", ".bat", ".sh", ".ps1", ".yml", ".yaml", ".toml")
-# a shell command that can write, move or delete a file: a bare file name in it counts only with one of these; the full relative path always counts
-_WRITES = re.compile(r">|\btee\b|\bsed\s+-\w*i|\b(?:mv|cp|rm|del|erase|move|copy|ren|rename|touch|truncate|rmdir|unlink)\b|\bgit\s+(?:checkout|restore|rm|mv|apply)\b|"
-                     r"Set-Content|Add-Content|Out-File|Remove-Item|Move-Item|Copy-Item|\bwrite\w*|\bsave\w*|\bdump\w*", re.I)
-_WRITE_TOOL = re.compile(r"edit|write|replace|create|patch|multi|delete|remove|move|rename", re.I)
+_WRITE_TOOL = re.compile(r"^(?:edit|multiedit|write|notebookedit|str_replace\w*|create\w*|replace\w*|write_to_file|apply_patch|delete\w*|move\w*|rename\w*)$", re.I)
 _SHELL_TOOL = re.compile(r"bash|shell|powershell|command|exec|terminal|run_", re.I)
 _PATH_KEYS = ("file_path", "path", "filePath", "TargetFile", "target_file", "absolute_path", "notebook_path", "file")
+_SEGMENT = re.compile(r"\n|;|&&|\|\||\|")
+_REDIRECT = re.compile(r"(?<![0-9&<>])>>?\s*(?!&)(\"[^\"]+\"|'[^']+'|[^\s;|&<>]+)")
+# commands whose arguments are the files they write: name -> which positional arguments are targets ("all" or "last")
+_WRITERS = {"rm": "all", "del": "all", "erase": "all", "remove-item": "all", "mv": "all", "move": "all", "move-item": "all", "tee": "all",
+            "touch": "all", "truncate": "all", "unlink": "all", "set-content": "all", "add-content": "all", "out-file": "all", "cp": "last",
+            "copy": "last", "copy-item": "last"}
+
+
+def _unquote(t):
+    return t.strip().strip("\"'")
+
+
+def shell_targets(command):
+    """The paths a shell command line clearly writes: the target of a > or >> redirect (never 2> or >&), the arguments of rm / mv / tee / sed -i /
+    touch / Set-Content / Out-File / Remove-Item / Move-Item, the destination of cp / Copy-Item, the paths of git checkout / restore. A command that only
+    reads (cat, grep, Get-Content, git log, ls) writes nothing, and a path it merely mentions is not a target."""
+    out = []
+    for seg in _SEGMENT.split(str(command or "")):
+        for m in _REDIRECT.finditer(seg):
+            out.append(_unquote(m.group(1)))
+        toks = seg.replace("\\", "/").split()
+        while toks and (re.fullmatch(r"\w+=\S*", toks[0]) or toks[0].lower() in ("sudo", "command", "&")):
+            toks = toks[1:]
+        if not toks:
+            continue
+        cmd = toks[0].lower()
+        args = [_unquote(t) for t in toks[1:] if not t.startswith(("-", ">", "2>", "<")) or t == "--"]
+        args = [a for a in args if a and a != "--" and not re.fullmatch(r"\d?>.*", a)]
+        if cmd == "sed" and any(re.fullmatch(r"-\w*i\w*(?:\..*)?|--in-place.*", t) for t in toks[1:]):
+            out += args[1:] if args and "-e" not in toks else args      # the first positional is the script unless -e gave it
+        elif cmd == "git" and len(toks) > 2 and toks[1].lower() in ("checkout", "restore", "rm"):
+            out += [a for a in args[1:] if not a.startswith("-")]
+        elif cmd in _WRITERS:
+            out += (args[-1:] if _WRITERS[cmd] == "last" else args)
+    return [t for t in out if t and t.lower() not in ("/dev/null", "nul", "$null") and not t.startswith("&")]
 
 
 def _norm(p):
-    return str(p or "").replace(chr(92), "/").lower()
+    return str(p or "").replace(chr(92), "/").lower().strip()
 
 
 def attribute(calls, rels, root):
-    """{rel: label of the first call that wrote it} for the changed files `rels`, read from the engine's recorded tool calls (not from the guard's
-    own log): a write tool whose path argument is that file, or a shell call whose command line names the file (path or bare name)."""
+    """{rel: label of the first call that wrote it} for the changed files `rels`, read from the engine's recorded tool calls (not from the guard's own
+    log): a write tool (Write / Edit / MultiEdit / NotebookEdit ...) whose path argument is that file, or a shell call whose command clearly writes
+    it (shell_targets). A call that only reads a file never owns it; a change no call accounts for stays unattributed (writer unknown)."""
     root_n = _norm(pathlib.Path(root).resolve().as_posix()).rstrip("/") + "/"
     out = {}
+
+    def rel_of(t):
+        n = _norm(t)
+        return n[len(root_n):] if n.startswith(root_n) else n.lstrip("./")
     for c in calls or []:
         if not isinstance(c, dict):
             continue
         tool = str(c.get("tool") or "")
         inp = c.get("input") if isinstance(c.get("input"), dict) else {}
         label = str(c.get("label") or tool or "tool call")[:80]
-        paths = []
-        if _WRITE_TOOL.search(tool):
-            for k in _PATH_KEYS:
-                if isinstance(inp.get(k), str):
-                    n = _norm(inp[k])
-                    paths.append(n[len(root_n):] if n.startswith(root_n) else n.lstrip("./"))
-        text = _norm(" ".join(str(v) for v in inp.values())) if _SHELL_TOOL.search(tool) else ""
+        targets = []
+        if _WRITE_TOOL.match(tool):
+            targets = [rel_of(inp[k]) for k in _PATH_KEYS if isinstance(inp.get(k), str)]
+        elif _SHELL_TOOL.search(tool):
+            targets = [rel_of(t) for t in shell_targets(" ; ".join(str(v) for v in inp.values() if isinstance(v, str)))]
         for rel in rels:
             if rel in out:
                 continue
             r = _norm(rel)
-            if (r in paths or any(pth.endswith("/" + r) for pth in paths) or (text and r in text)
-                    or (text and r.rsplit("/", 1)[-1] in text and _WRITES.search(text))):
+            if any(t == r or t.endswith("/" + r) or r.endswith("/" + t) for t in targets if t):
                 out[rel] = f"{tool or 'tool'} call ({label})" if label and label != tool else f"{tool or 'tool'} call"
     return out
 
@@ -214,9 +248,7 @@ def _restore(snap, calls=None, foreign=None):
         """False when the turn's calls do not account for this change: someone else wrote it, so it stays."""
         if calls is None:
             return True
-        if calls == UNKNOWN:
-            if rel.endswith(CODE_ONLY) and existed(rel):
-                return True
+        if calls == UNKNOWN:                       # no record of the turn's calls: nothing is reverted, the change is only named
             unknown.append(rel)
             return False
         if mine is None or rel not in mine:
@@ -366,6 +398,6 @@ def refusal(restored, unrestored=(), foreign=(), writers=None, unknown=()):
         parts.append("changed while the agent worked and the engine kept no record of its tool calls, so the writer is unknown; left exactly as they are: "
                      + ", ".join(list(unknown)[:6]))
     if foreign:
-        parts.append("changed while the agent worked, but not by the agent's own tools (another program wrote "
-                     f"{', '.join(list(foreign)[:6])}); left exactly as they are, nothing was reverted or deleted")
+        parts.append("changed while the agent worked, and none of the agent's own write calls names them, so the writer is unknown (nobody is blamed): "
+                     f"{', '.join(list(foreign)[:6])}; left exactly as they are, nothing was reverted or deleted")
     return ". ".join(parts)

@@ -97,15 +97,16 @@ def test_a_read_only_shell_command_does_not_make_the_agent_the_owner_of_a_same_n
     assert foreign == ["docs/kept.md"]
 
 
-def test_no_usable_record_reverts_only_a_changed_code_file_and_names_the_rest_as_writer_unknown(clone):
+def test_no_usable_record_reverts_nothing_and_names_every_change(clone):
     snap = tool_guard.snapshot(clone)
     (clone / "scripts" / "a.py").write_text("hacked\n")
     (clone / "docs" / "kept.md").write_text("by someone\n")
     (clone / "docs" / "new.md").write_text("new by someone\n")
     foreign = []
-    assert tool_guard.restore(snap, tool_guard.UNKNOWN, foreign) == (["scripts/a.py"], [])
+    assert tool_guard.restore(snap, tool_guard.UNKNOWN, foreign) == ([], [])          # no record: nothing is reverted, not even a code file
+    assert (clone / "scripts" / "a.py").read_text() == "hacked\n"
     assert (clone / "docs" / "kept.md").read_text() == "by someone\n" and (clone / "docs" / "new.md").exists()
-    assert sorted(snap["unknown"]) == ["docs/kept.md", "docs/new.md"]
+    assert sorted(snap["unknown"]) == ["docs/kept.md", "docs/new.md", "scripts/a.py"]
     assert "writer is unknown" in tool_guard.refusal([], [], [], None, snap["unknown"])
 
 
