@@ -2029,6 +2029,9 @@ def _step_failed(project, sess, step, done, current, exc, unexpected):
             reason = out["message"].rstrip(". ")
     if final and not unexpected and step == "route" and getattr(exc, "open_nets", None):
         body["partial_offer"] = list(exc.open_nets)       # nets the router could not do: the page offers a partial route (the click is the consent)
+    offer = None if unexpected else getattr(exc, "close_offer", None)
+    if offer:
+        body["close_offer"] = offer         # a stuck Altium the guard did not close: the page offers "Close Altium and retry" (the click is the consent)
     if final and not unexpected and needs_replace(exc):
         body["needs_replace"] = True       # the caller drops it when replace was on
     _run_mark(project, current, "failed", reason)
@@ -2069,7 +2072,16 @@ def run_step_button(project, sess, step, data):
     try:
         try:
             with runlog.for_project(project), bridge.progress_to(lambda info: _run_progress(project, info)):
-                code, body = _run_step(project, sess, step, data, bridge)
+                closed, code, body = None, 200, {}
+                if _truthy(data.get("close_altium")):       # the student's click on "Close Altium and retry" (confirmed on the page): close the stuck one, then run as usual
+                    try:
+                        closed = bridge.close_stuck_altium()
+                    except bridge.BridgeError as exc:
+                        code, body = 400, {"error": str(exc), "close_offer": bridge.stuck_offer() or {"docs": []}}
+                if code == 200:
+                    code, body = _run_step(project, sess, step, data, bridge)
+                    if closed and closed.get("closed") and isinstance(body, dict) and not body.get("error"):
+                        body["warnings"] = [*(body.get("warnings") or []), "Altium was stuck, so I closed it at your request (anything unsaved in it was discarded) and opened it again for this step."]
                 notes = bridge.take_preflight_notes(project)
                 if notes and isinstance(body, dict):      # a paused script was stopped first: said under the result, amber
                     if body.get("error"):

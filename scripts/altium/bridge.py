@@ -854,10 +854,67 @@ def _restart_allowed(commands):
             and _holds_only_ours(now))
 
 
+# The one-click way out when the guard above refuses: what was seen when it refused (the X2.EXE process ids and the documents their
+# windows name). The student's click on "Close Altium and retry" closes exactly those processes (close_stuck_altium); the automatic
+# path never does.
+_STUCK_OFFER = {"pids": set(), "docs": [], "pending": False, "ts": 0.0}
+
+
+def _offer_close(commands):
+    try:
+        pids = set(_x2_pids() or set())
+        docs = []
+        if pids:
+            for t in _x2_titles(pids) or []:
+                docs += [d for d in _title_docs(t) if d not in docs]
+        if not docs:
+            docs = [pathlib.Path(str(p)).name for p in _command_paths(commands)][:5]
+        _STUCK_OFFER.update(pids=pids, docs=docs[:8], pending=bool(pids), ts=time.time())
+    except Exception:      # noqa: BLE001 - the offer is a help; the refusal stands without it
+        _STUCK_OFFER.update(pids=set(), docs=[], pending=False)
+
+
+def stuck_offer():
+    """{'docs': [...]} when the last stuck run was refused a close and the student may be offered one; None otherwise."""
+    return {"docs": list(_STUCK_OFFER["docs"])} if _STUCK_OFFER["pending"] and _STUCK_OFFER["pids"] else None
+
+
+def close_stuck_altium(timeout=20.0):
+    """The student's click on "Close Altium and retry": closes the X2.EXE processes seen when the guard refused (by process id, never by
+    image name, and only those still running as X2.EXE), waits for them to exit and forgets the record of what Altium held, so the next
+    step starts it the usual way. Returns {'closed': [pids], 'docs': [...]}; nothing recorded or already gone closes nothing.
+    Whatever was unsaved in that Altium is lost; the page says so before the click. Logged in the run log."""
+    pids, docs = set(_STUCK_OFFER["pids"]), list(_STUCK_OFFER["docs"])
+    if not pids:
+        return {"closed": [], "docs": docs}
+    now = _x2_pids()
+    if now is None:
+        raise BridgeError("I could not read the list of running programs, so I cannot tell which process is Altium. "
+                          "Press Close Altium and retry again in a moment.")
+    mine = sorted(now & pids)
+    if mine:
+        subprocess.run(["taskkill", "/F"] + [a for p in mine for a in ("/PID", str(p))], capture_output=True, timeout=30)
+        t0 = time.time()
+        while time.time() - t0 < timeout:
+            left = _x2_pids()
+            if left is not None and not (left & set(mine)):
+                break
+            time.sleep(0.5)
+        else:
+            runlog.event("altium-restart", done=False, by="student-click", pids=mine, docs=docs, why="Altium did not exit after the close")
+            raise BridgeError(f"Altium did not close within {int(timeout)} seconds. Press Close Altium and retry again.")
+    _ALTIUM.update(pids=set(), copies_only=False, names=set())
+    _STUCK_OFFER.update(pids=set(), docs=[], pending=False)
+    runlog.event("altium-restart", done=True, by="student-click", pids=mine, docs=docs,
+                 why="the student chose to close a stuck Altium that may have held unsaved work")
+    return {"closed": mine, "docs": docs}
+
+
 def _restart_stuck(commands, stall_timeout, t_log):
     """The last resort, after the proven release (OK on the box, RunMacro) did not bring the run back: the start flag is older than the
     stall limit and the log did not move in that time, so Altium is closed (X2.EXE) when `_restart_safe` says nothing of the student's
     is open; the next step starts it again. Logged in the run log. Returns the one line the student reads, '' when nothing was done."""
+    _STUCK_OFFER["pending"] = False
     try:
         if not _windows():
             return ""
@@ -867,8 +924,9 @@ def _restart_stuck(commands, stall_timeout, t_log):
         if not _restart_allowed(commands):
             runlog.event("altium-restart", done=False, why="this Altium was not started by the advisor for copies only: it may hold unsaved work",
                          commands=[str(c[0]) for c in commands])
-            return ("Altium has stopped responding. I did not close it, because it may hold your own unsaved work: save and close "
-                    "it yourself, then run the step again.")
+            _offer_close(commands)
+            return ("Altium has stopped responding. I did not close it, because it may hold your own unsaved work. Press Close Altium "
+                    "and retry on the step (anything unsaved in Altium is lost), or save your work in Altium first and run the step again.")
         # the list is read again here, after the checks: an Altium the student opened in the gap is not in the record and is left alone
         mine = sorted((_x2_pids() or set()) & _ALTIUM["pids"])
         if not mine:
@@ -1010,9 +1068,11 @@ def _run_commands(commands, start_timeout=45, stall_timeout=60, total_timeout=30
                 restarted = _restart_stuck(commands, stall_timeout, t_log)
                 flag_path("start").unlink(missing_ok=True)  # a run we gave up on is not "in progress" any more
                 last_line = log[-1] if log else ("a step I could not read: the log was still changing" if log is None else "nothing")
-                raise BridgeError("Altium stopped in the middle of the script, after: "
+                err = BridgeError("Altium stopped in the middle of the script, after: "
                                   f"{last_line}. I released the script executor."
                                   + (f" Dialogs: {' | '.join(shown)}" if shown else "") + (" " + restarted if restarted else ""))
+                err.close_offer = stuck_offer()        # set only when the guard refused a close: the page then offers the one-click way
+                raise err
             time.sleep(0.5)
         if watch is not None:           # the run is over: the launcher that was left alive is judged by exiting, within the stall limit
             t_w = time.time()
