@@ -470,7 +470,7 @@ def _bom(project, write):
     if write:
         # only a real change is written: the page reads the state (and so this) on every view, which must not touch the file
         p = pdir(project) / "bom.json"
-        text = json.dumps(lines, ensure_ascii=False, indent=2)
+        text = json.dumps([_one_lcsc(l) for l in lines], ensure_ascii=False, indent=2)
         try:
             same = p.read_text(encoding="utf-8") == text
         except (OSError, UnicodeDecodeError):
@@ -479,6 +479,14 @@ def _bom(project, write):
             p.parent.mkdir(parents=True, exist_ok=True)
             _write_text(p, text)
     return lines
+
+
+def _one_lcsc(line):
+    """R3 / F-J (b): bom.json holds one LCSC code per line: the code the line declares (lcsc) wins, else the code LCSC answered (code); both names carry it."""
+    one = str(line.get("lcsc") or line.get("code") or "").strip()
+    if not one:
+        return line
+    return {**line, "lcsc": one, "code": one}
 
 
 def qty(line):
