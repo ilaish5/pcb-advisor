@@ -1,10 +1,7 @@
 """A role that names several parts needs a ref for each (E2E 2026-11-25: "CC1/CC2 pull-downs" got R1 only)."""
-import json
 
 import pytest
 
-import agent
-import model
 import role_refs
 import serve
 import store
