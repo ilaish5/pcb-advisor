@@ -45,7 +45,8 @@ OPENING_MIN_OFFSET_MM = 1.0
 OPENING_MIN_OFFSET_FRAC = 0.2
 
 # Decoupling caps
-DECAP_MAX_DIST_MM = 5.0        # cap rail pad to the nearest supplied pad; matches the "Recommended" text
+DECAP_MAX_DIST_MM = 3.0        # supply pin to its nearest same-net decoupling cap. General knowledge, no course source (owner 27/11); a
+                              # datasheet or application-note value, cited by page, goes in `limits` and replaces it for that part
 DECAP_MAX_PAD_SPAN_MM = 4.0    # pad centre to centre: 0402 ~1 mm, 0805 ~2 mm, 1206 ~3.2 mm; electrolytic/tantalum >= 6 mm
 GROUND_NET = re.compile(r"GND|VSS|GROUND", re.I)
 # +3V3 3V3 +3V3A +3V8 +12V +12V_RLY 5V 1V8 | VDD VCC VDDA AVDD VBAT VBUS VCAP1 VREF VIN VSYS, also as a suffix
@@ -246,14 +247,98 @@ def _is_passive(comp: dict[str, Any], n_pads: int) -> bool:
     return bool(PASSIVE_REF.match(ref)) or (ref[:1].upper() in "RCLDFT" and n_pads <= 2 and not is_connector(comp))
 
 
-def check_decoupling_caps(doc: dict[str, Any], max_dist_mm: float = DECAP_MAX_DIST_MM,
-                          max_pad_span_mm: float = DECAP_MAX_PAD_SPAN_MM) -> list[dict[str, Any]]:
-    """Distance from each decoupling cap to the part it decouples.
+_SUPPLY_NAME = re.compile(r"^(?:[ADP]?V(?:DD|CC|IN|BUS|BAT|BATT|CCA|DDA|DDIO\d*|DDUSB|DDSD|REF\+?|CAP|\d)|VIN|\+?\d+V\d*|VS\+?|VP)[A-Z0-9_/+]*$", re.I)
+_NOT_A_LOAD = re.compile(r"^(?:SW|S|K|RL|Q|TP|F|FB|LED|BZ)\d", re.I)       # a switch, relay, transistor or test point is no supplied chip
+_LOAD_SUPPLY = re.compile(r"^[ADP]?V(?:DD|CC)[A-Z0-9_/+]*$", re.I)
+_CARD = re.compile(r"sd|sim|card|mmc|(?<![a-z])tf(?![a-z])|micro_?sd", re.I)
 
-    A decoupling cap is a small ceramic cap (two pads at most max_pad_span_mm apart: 0402..1206, not electrolytic
-    or tantalum) with one pad on a ground net and the other on a power rail net. The distance runs from its rail
-    pad to the nearest pad on that rail of a part that is not a passive (IC, or a connector supplying a card).
-    Caps from a signal net to ground (button debounce, input filters, crystal loads) are not decaps."""
+
+def _is_interface_socket(comp_pads, pin_names):
+    """A connector that is a supplied interface, told by its pin names and not by its part name: a pin named as a supply (VDD, VCC...) and at
+    least three other named signal pins (CMD, CLK, DAT0...) of the symbol. A header whose pins are numbers or a bare rail row is not."""
+    named = [n for n in (pin_function(q, pin_names) for q in comp_pads) if n]
+    supply = [n for n in named if _LOAD_SUPPLY.match(n)]
+    signal = [n for n in named if not _SUPPLY_NAME.match(n) and not GROUND_NET.search(n)
+              and not re.match(r"^(?:[ADP]?GND\w*|VSS\w*|SHIELD|SH|MH\d*|S\d+)$", n, re.I)]
+    return bool(supply) and len(signal) >= 3
+
+
+def pin_function(q, pin_names=None):
+    """The function name of pad q: the symbol or netlist pin name (`pin_names[ref][pad number]`, or a `pin_name` on the pad) first, else the
+    pad's own name when that is a name and not a number. '' when nothing says what the pin is (a PcbDoc pad is usually only a number)."""
+    ref = q.get("ref")
+    num = str(q.get("name") or q.get("num") or "").strip()
+    given = str(q.get("pin_name") or ((pin_names or {}).get(ref) or {}).get(num) or "").strip()
+    if given and given != num:
+        return given
+    if num and not num.isdigit() and len(num) > 1:
+        return num
+    return ""
+
+
+def _supply_pin(q, comp, comp_pads, net, pin_names=None):
+    """Is pad q a supply pin of an IC or a card connector? Not on a plain header, a relay coil or a one-pad net part. Decided only by the pin's
+    function name (VDD, VCC, VBAT, VDDA, VREF+...) taken from the symbol or netlist; membership of a power net says nothing (a switch, a
+    flash CS pin or a relay pin can sit on a rail). Returns True, False, or None when the pin's function is not known."""
+    if len(comp_pads) < 3 or (is_connector(comp) and not _CARD.search(f"{comp.get('pattern', '')} {comp.get('lib_ref', '')}")
+                              and not _is_interface_socket(comp_pads, pin_names)):
+        return False
+    name = pin_function(q, pin_names)
+    if not name:
+        return None
+    if is_connector(comp) and not _CARD.search(f"{comp.get('pattern', '')} {comp.get('lib_ref', '')}"):
+        return bool(_LOAD_SUPPLY.match(name))      # a socket found by its pin names: only its VDD/VCC; VBUS of a plug is an input, not a supplied load
+    return bool(_SUPPLY_NAME.match(name))
+
+
+def _shown_over(dist):
+    """A distance that is over a limit, printed so that the printed value is over it too: rounded UP to 0.01 mm, one decimal when that says it all
+    (12.0), two when it does not (3.03; 3.02 is never shown as 3.0 against a 3 mm limit)."""
+    s = f"{math.ceil(dist * 100 - 1e-9) / 100:.2f}"
+    return s[:-1] if s.endswith("0") else s
+
+
+def design_pin_names(design):
+    """{ref: {pin number: pin name}} of the design's netlist sheets (a project name, its folder or its netlist folder), or None when the design
+    has none."""
+    from checks import schematic
+    got = schematic._netlist_sources(design)
+    if not got:
+        return None
+    out: dict[str, dict[str, str]] = {}
+    for sheet in got[0]:
+        for part in sheet.get("parts", []):
+            for q in part.get("pins", []):
+                num = str(q.get("num") or q.get("number") or "").strip()
+                if part.get("ref") and num:
+                    out.setdefault(part["ref"], {})[num] = str(q.get("name") or "")
+    return out
+
+
+def design_decap_limits(design):
+    """{ref: (mm, cite)} from `decap-limits.json` ({"U1": [5.0, "datasheet p.31"]}) in the design's project folder, else None. A limit with no
+    cite is not taken: a distance without its source is the general one."""
+    try:
+        folder = pathlib.Path(design)
+        folder = folder.parent if folder.name == "netlist" else folder
+        raw = json.loads((folder / "decap-limits.json").read_text(encoding="utf-8"))
+        return {r: (float(v[0]), str(v[1])) for r, v in raw.items() if isinstance(v, (list, tuple)) and len(v) == 2 and str(v[1]).strip()} or None
+    except (OSError, ValueError, TypeError, IndexError):
+        return None
+
+
+def check_decoupling_caps(doc: dict[str, Any], max_dist_mm: float = DECAP_MAX_DIST_MM,
+                          max_pad_span_mm: float = DECAP_MAX_PAD_SPAN_MM,
+                          limits: dict[str, tuple[float, str]] | None = None,
+                          pin_names: dict[str, dict[str, str]] | None = None) -> list[dict[str, Any]]:
+    """Per supply pin: the distance from each supply pin of an IC or card connector to the nearest decoupling cap on its net (R2/W23).
+
+    A supply pin is a pad of a part that is not a passive, on a power rail net. A decoupling cap is a two-pad capacitor with one pad on a
+    ground net and the other on that rail (bulk or ceramic: the nearest one on the net is the one measured). A pin whose
+    nearest such cap is farther than the limit, or that has none on its net, is flagged (one finding per pin, so a second pin of the same
+    part is never hidden by the first). The limit is `limits[ref] = (mm, cite)` where the part's datasheet or application note gives one
+    (cited by page), else max_dist_mm, labelled as general knowledge. Caps from a signal net to ground (button debounce, input filters,
+    crystal loads) are not decaps."""
     findings = []
     comps = [c for c in doc.get("components", []) if c.get("ref")]
     comps_by_ref = {c["ref"]: c for c in comps}
@@ -265,32 +350,57 @@ def check_decoupling_caps(doc: dict[str, Any], max_dist_mm: float = DECAP_MAX_DI
         if p.get("net"):
             net_pads.setdefault(p["net"], []).append(p)
 
+    caps: dict[str, list[tuple[str, dict[str, Any]]]] = {}       # rail net -> [(cap ref, its rail pad)]
     for c in comps:
         c_ref = c["ref"]
-        if not CAP_REF.match(c_ref) or is_connector(c) or POLARIZED_CAP.search(f"{c.get('pattern', '')} {c.get('lib_ref', '')}"):
+        if not CAP_REF.match(c_ref) or is_connector(c):
             continue
         cpads = pads_by_ref.get(c_ref, [])
-        if len(cpads) != 2 or math.hypot(cpads[0]["x_mm"] - cpads[1]["x_mm"], cpads[0]["y_mm"] - cpads[1]["y_mm"]) > max_pad_span_mm:
-            continue
+        if len(cpads) != 2:
+            continue                  # any two-pad capacitor between the rail and ground counts: the check measures the nearest cap, whatever its kind
         ground = [p for p in cpads if GROUND_NET.search(p.get("net") or "")]
         rail = [p for p in cpads if p.get("net") and not GROUND_NET.search(p["net"]) and POWER_NET.search(p["net"])]
-        if len(ground) != 1 or len(rail) != 1:
+        if len(ground) == 1 and len(rail) == 1:
+            caps.setdefault(rail[0]["net"], []).append((c_ref, rail[0]))
+
+    unknown: dict[str, list[str]] = {}
+    for net, pads in sorted(net_pads.items()):
+        if GROUND_NET.search(net) or not POWER_NET.search(net):
             continue
-        cp = rail[0]
-        net = cp["net"]
-        loads = [q for q in net_pads.get(net, []) if q.get("ref") in comps_by_ref
-                 and not _is_passive(comps_by_ref[q["ref"]], len(pads_by_ref.get(q["ref"], [])))]
-        if not loads:
-            continue
-        min_dist, load = min(((math.hypot(cp["x_mm"] - q["x_mm"], cp["y_mm"] - q["y_mm"]), q) for q in loads), key=lambda t: t[0])
-        if min_dist > max_dist_mm:
-            findings.append({
-                "id": "decap_distance_excessive",
-                "severity": "warning",
-                "refs": [c_ref, load["ref"]],
-                "message": f"Decoupling cap {c_ref} on net '{net}' is {min_dist:.1f} mm away from the nearest supplied pad ({load['ref']}-{load.get('name', '')}). Recommended: <= {max_dist_mm:g} mm.",
-                "evidence": f"PcbDoc pad distance: {c_ref} ({cp['x_mm']}, {cp['y_mm']}) to {load['ref']}-{load.get('name', '')} on net {net}",
-            })
+        for q in pads:
+            ref = q.get("ref")
+            if ref not in comps_by_ref or _is_passive(comps_by_ref[ref], len(pads_by_ref.get(ref, []))):
+                continue
+            is_supply = _supply_pin(q, comps_by_ref[ref], pads_by_ref.get(ref, []), net, pin_names)
+            if is_supply is None:
+                if not _NOT_A_LOAD.match(ref):
+                    unknown.setdefault(ref, []).append(net)
+                continue
+            if not is_supply:
+                continue
+            limit, cite = (limits or {}).get(ref) or (max_dist_mm, "general knowledge, no course source")
+            near = sorted(((math.hypot(cp["x_mm"] - q["x_mm"], cp["y_mm"] - q["y_mm"]), cref, cp) for cref, cp in caps.get(net, [])),
+                          key=lambda t: t[0])
+            where = f"{ref}-{q.get('name') or q.get('num') or ''}"
+            if not near:
+                findings.append({
+                    "id": "decap_distance_excessive", "severity": "warning", "refs": [ref],
+                    "message": f"Supply pin {where} on net '{net}' has no decoupling cap on that net. Recommended: <= {limit:g} mm ({cite}).",
+                    "evidence": f"PcbDoc: no ceramic cap from {net} to ground; pin at ({q['x_mm']}, {q['y_mm']})"})
+                continue
+            dist, cref, cp = near[0]
+            if dist > limit:
+                findings.append({
+                    "id": "decap_distance_excessive", "severity": "warning", "refs": [cref, ref],
+                    "message": f"Supply pin {where} on net '{net}': the nearest decoupling cap {cref} is {_shown_over(dist)} mm away. Recommended: <= {limit:g} mm ({cite}).",
+                    "evidence": f"PcbDoc pad distance: {cref} ({cp['x_mm']}, {cp['y_mm']}) to {where} on net {net}"})
+
+    for ref, nets in sorted(unknown.items()):
+        findings.append({
+            "id": "decap_not_checked", "severity": "info", "refs": [ref],
+            "message": f"Decoupling not checked for {ref}: its pads on {', '.join(sorted(set(nets)))} carry numbers only and no symbol or netlist pin "
+                       "name was given, so it is not known which of them are supply pins.",
+            "evidence": "PcbDoc pad names are numbers; pass the pin names from the schematic netlist"})
 
     return findings
 
@@ -357,7 +467,9 @@ def outline_bbox_containing_parts(path, doc: dict[str, Any], findings: list) -> 
 
 def check_board(doc_or_path: dict[str, Any] | str | pathlib.Path, outline_mm: list[float] | None = None,
                 connector_specs: dict[str, Any] | None = None,
-                decap_max_dist_mm: float = DECAP_MAX_DIST_MM, library_stale: bool | None = None) -> dict[str, Any]:
+                decap_max_dist_mm: float = DECAP_MAX_DIST_MM, library_stale: bool | None = None,
+                decap_limits: dict[str, tuple[float, str]] | None = None,
+                pin_names: dict[str, dict[str, str]] | None = None, design: Any = None) -> dict[str, Any]:
     """Run all board checks on a PcbDoc (a path, or a read_pcbdoc dict; footprint geometry comes from
     read_pcbdoc(path, geometry=True), i.e. body_bbox_mm / outline_bbox_mm on each component)."""
     findings = []
@@ -368,9 +480,12 @@ def check_board(doc_or_path: dict[str, Any] | str | pathlib.Path, outline_mm: li
     else:
         doc = doc_or_path
 
+    if design is not None:                 # the design the board is for gives the pin names (a PcbDoc pad is a number) and any datasheet limits
+        pin_names = pin_names if pin_names is not None else design_pin_names(design)
+        decap_limits = decap_limits if decap_limits is not None else design_decap_limits(design)
     bounds = compute_board_bounds(doc, outline_mm=outline_mm)
     findings.extend(check_edge_components(doc, bounds, connector_specs=connector_specs))
-    findings.extend(check_decoupling_caps(doc, max_dist_mm=decap_max_dist_mm))
+    findings.extend(check_decoupling_caps(doc, max_dist_mm=decap_max_dist_mm, limits=decap_limits, pin_names=pin_names))
     findings.extend(check_cpl_rotation_sanity(doc))
     findings.extend(check_drills(doc))
     findings.extend(check_footprint_rules(doc, library_stale))
@@ -723,7 +838,7 @@ def main(argv=None):
             stale = partlib.converter_stale(pathlib.Path(args.design).name)      # a project name, or its folder
         except Exception:
             stale = None
-    res = check_board(args.pcb, outline_mm=args.outline, decap_max_dist_mm=args.decap_max_mm, library_stale=stale)
+    res = check_board(args.pcb, outline_mm=args.outline, decap_max_dist_mm=args.decap_max_mm, library_stale=stale, design=args.design)
     if args.design:
         from checks import schematic
         res["findings"].extend(schematic.design_vs_board(args.design, args.pcb))

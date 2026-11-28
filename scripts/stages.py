@@ -43,6 +43,12 @@ def _go(sid, label=None):
 def idea_stage(model):
     idea = model.get("idea") or {}
     if idea.get("confirmed"):
+        # R2/W5: confirmed is not clean while an assumption of the agent is still open, or an item changed after the confirmation
+        open_assumed = [i for i in idea.get("agreed") or [] if store.is_assumed(i) and i.get("status") != "confirmed"]
+        if open_assumed or idea.get("changed_since_confirm"):
+            why = (f"{len(open_assumed)} assumption{'s' if len(open_assumed) != 1 else ''} not confirmed by you yet" if open_assumed
+                   else "An item changed after you confirmed the idea")
+            return _stage("idea", "in_progress", why, open_=len(open_assumed) or 1, next_={"label": "Confirm the idea", "act": "go:idea"})
         return _stage("idea", "clean", "Confirmed", next_=_go("bom", "Next: BOM"))
     draft = (model.get("idea_draft") or {}).get("active")
     has = bool(draft or idea.get("items") or idea.get("goal") or idea.get("description") or idea.get("requirements"))
@@ -292,9 +298,23 @@ def rules_state(project):
     return res
 
 
+def _skipped_rules(project):
+    """Names of the enabled extra rules the .RUL export leaves out (an unsupported kind): never a silent drop, never a clear status."""
+    try:
+        import rule_kinds
+        rows = json.loads((store.pdir(project) / "rules.json").read_text(encoding="utf-8"))
+        return [r.get("name") for r in rule_kinds.mark_skipped(rows if isinstance(rows, list) else []) if isinstance(r, dict) and r.get("skipped")]
+    except (OSError, ValueError, ImportError):
+        return []
+
+
 def rules_stage(project):
     rs = rules_state(project)
     nxt = _go("outputs", "Next: Outputs")
+    left = _skipped_rules(project)
+    if left:
+        return _stage("rules", "issues", _plural(len(left), "extra rule") + " skipped (unsupported kind): " + ", ".join(left[:5]), "warn", len(left),
+                      next_={"label": "Rules", "act": "go:rules"})
     if rs is None:
         return _stage("rules", "not_started", "", next_={"label": "Rules", "act": "go:rules"})
     if not rs["linked"]:
@@ -374,6 +394,12 @@ def outputs_stage(project, model):
         warn = store.pins_warning(project)
     except Exception:       # noqa: BLE001
         warn = ""
+    try:
+        import readiness
+        ready = readiness.summary(project, model.get("bom"))
+    except Exception as exc:       # noqa: BLE001 - what cannot be counted is not "nothing open"
+        ready = {"ready": False, "open": 1, "drc": {}, "items": [{"id": "unknown", "label": "Readiness could not be worked out", "count": 1,
+                                                              "state": "not_checked", "page": "outputs", "why": str(exc)[:200]}]}
     if why:
         started = _board_started(project, model)
         if not design and not started:
@@ -383,6 +409,7 @@ def outputs_stage(project, model):
                         gate={"blocked": True, "why": why, "page": "pcb", "quiet": True, "design": "", "board_started": False},
                         next_={"label": "Place parts", "act": "go:pcb"})
             st["pins_warning"] = warn
+            st["readiness"] = ready
             return st
         gaps = _gate_gaps(project)
         has_pins = bool(gaps["open"] or gaps["unlisted"] or gaps["pads"] or gaps["nopad"])
@@ -395,6 +422,7 @@ def outputs_stage(project, model):
         st = _stage("outputs", "blocked", why, "bad", len(gaps["open"]) + len(gaps["unlisted"]) + len(gaps["pads"]) + len(gaps["nopad"]) or 1, gate=gate,
                     next_={"label": label, "act": "go:" + page})
         st["pins_warning"] = warn
+        st["readiness"] = ready
         return st
     ex = model.get("exports") or []
     if not ex:
@@ -403,9 +431,14 @@ def outputs_stage(project, model):
         old = [e for e in ex if (e.get("lineage") or {}).get("status") in ("stale", "edited")]
         if old:
             st = _stage("outputs", "issues", f"{_plural(len(old), 'file')} out of date with the design: export again", "warn", len(old), next_={"label": "Export again", "act": "go:outputs"})
+        elif not ready["ready"]:
+            # green is for "nothing open", never for "files exist": the open items are named and counted
+            st = _stage("outputs", "issues", f"{_plural(len(ex), 'file')} made; before you order: " + "; ".join(i["label"] for i in ready["items"]),
+                        "bad" if any(i["id"] in ("drc_reject",) for i in ready["items"]) else "warn", ready["open"], next_=_go("checks", "Next: DFM"))
         else:
             st = _stage("outputs", "clean", _plural(len(ex), "file"), next_=_go("checks", "Next: DFM"))
     st["pins_warning"] = warn
+    st["readiness"] = ready
     return st
 
 

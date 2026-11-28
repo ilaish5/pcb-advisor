@@ -1727,12 +1727,26 @@ def _with_pins_warning(project, res):
         warn = store.pins_warning(project)
     except Exception:       # noqa: BLE001 - a warning that cannot be worked out never stops the files
         warn = ""
+    anyway = drc_words = None
+    try:
+        import readiness
+        anyway = readiness.consume_override(project)            # a one-run Make anyway: its record travels with the manifest
+        drc = readiness.drc_open(project)
+        bc = drc["by_class"]
+        drc_words = (f"Open design rule check items: {drc['total']} on the PcbDoc as checked (the fab would stop on {bc['JLC-reject']}, unclassified "
+                     f"{bc['unclassified']}, cosmetic {bc['cosmetic']})" if drc["state"] == "checked" and drc["total"]
+                     else f"The board check is {drc['state'].replace('_', ' ')}: {drc['why']}" if drc["state"] != "checked" else None)
+    except Exception:       # noqa: BLE001
+        pass
     try:
         import pin_decisions
-        pin_decisions.write_manifest(project)
+        pin_decisions.write_manifest(project, made_anyway=anyway)
     except Exception:       # noqa: BLE001
         pass
     res = dict(res or {})
+    if drc_words:
+        res["drc_open"] = drc_words
+        res["warnings"] = [*(res.get("warnings") or []), drc_words]
     if warn:
         res["pins_warning"] = warn
         res["warnings"] = [warn, *[w for w in (res.get("warnings") or []) if w != warn]]
@@ -2265,7 +2279,7 @@ def _apply_actions(project, actions, sess=None, last_user="", meta=None, turn_st
                 # an existing requirement is replaced only when the student asked, quoted from what they just wrote
                 replace = _truthy(a.get("replace")) and _quote_holds(a.get("student_said"), last_user)
                 before_rows = {i.get("topic"): i.get("text") for i in store.load_idea_working(project).get("agreed", [])}
-                idea = store.propose_idea(project, a["topic"], a["text"], by="agent", replace=replace)
+                idea = store.propose_idea(project, a["topic"], a["text"], by="agent", replace=replace, assumed=_truthy(a.get("assumed")))
                 applied.append(f"idea.propose:{a['topic']}" + idea_kept_note(before_rows, idea, a))
             elif kind == "idea.describe" and isinstance(a.get("text"), str):
                 store.set_idea_goal(project, a["text"], by="agent")
@@ -3235,6 +3249,12 @@ def _extra_rules_load(rules_file):
     return []
 
 
+def _marked(extra):
+    """The extra rules with the reason on each one the .RUL export skips (R2/U6): the Rules page shows it on the rule's own row."""
+    import rule_kinds
+    return rule_kinds.mark_skipped(extra)
+
+
 def _preset_off(proj):
     """Names of the JLC preset rules this project turned off (rules-off.json)."""
     f = model.project_dir(proj) / "rules-off.json"
@@ -3802,7 +3822,7 @@ class Handler(BaseHTTPRequestHandler):
                 design_check = bridge.design_problems(proj)    # the board against the design (netlist and SchDocs)
             return self._send(200, {
                 "preset": preset,
-                "extra": extra,
+                "extra": _marked(extra),
                 "preset_off": off,
                 "kinds": rule_kinds.kinds_info(),
                 "standards": ipc_standards.info(),
@@ -3842,8 +3862,11 @@ class Handler(BaseHTTPRequestHandler):
             import rule_kinds
             records = rule_kinds.append_extra_records(records, _extra_rules_load(model.project_dir(proj) / "rules.json"))
             b = rules_mod.format_rul_bytes(records)
-            return self._send(200, b, "application/octet-stream",
-                              {"Content-Disposition": f'attachment; filename="{proj}-rules{"-board" if board_aware else ""}.RUL"'})
+            left = [r["name"] for r in _marked(_extra_rules_load(model.project_dir(proj) / "rules.json")) if r.get("skipped")]
+            hdr = {"Content-Disposition": f'attachment; filename="{proj}-rules{"-board" if board_aware else ""}.RUL"'}
+            if left:
+                hdr["X-Rules-Skipped"] = ", ".join(left)[:500]          # the file cannot say it: the header and the Rules page do
+            return self._send(200, b, "application/octet-stream", hdr)
         if path == "/api/calc":
             import calc
             q = self.queries()
@@ -3988,9 +4011,20 @@ class Handler(BaseHTTPRequestHandler):
                 if generated:
                     user_msg["generated"] = True
                 say(proj, sess, user_msg)
+                _review = None
+                try:      # R2/W22: "review this sheet" runs the tool's own rule check first, so the answer has a scope and is never a bare "0 errors"
+                    import schematic_review
+                    if schematic_review.is_review_request(text):
+                        _review = schematic_review.review(proj)
+                        say(proj, sess, {"ts": now(), "role": "agent", "followup": True, "applied": [], "text": _review["text"], "not_checked": _review.get("not_checked") or []})
+                except Exception as exc:
+                    print(f"[review] the tool's own check failed: {type(exc).__name__}: {exc}", file=sys.stderr, flush=True)
                 m = model.build(project=proj, session=sess)
                 ask = text
                 review = turn_effects.is_review(text, chip=_truthy(data.get("chip")))      # a suggestion chip or a bare question: answer or propose only (W11)
+                if _review:
+                    ask = ("[the tool already checked this sheet and showed the student the result below; build on it, "
+                           "never say there are no errors beyond its scope]\n" + _review["text"] + "\n\n" + text)
                 row = next((r for r in m["sessions"] if r["id"] == sess), {})
                 if source_file:
                     src_text = ""
@@ -5006,6 +5040,14 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as exc:
                 return self._send(400, {"error": str(exc)})
 
+        if path == "/api/outputs/make-anyway":
+            # the student's one-run decision to make the files with JLC-reject DRC items open: it covers this check on this PcbDoc only
+            import readiness
+            drc = readiness.drc_open(proj)
+            if drc["state"] != "checked" or not drc["by_class"]["JLC-reject"]:
+                return self._send(409, {"error": "nothing to make anyway: no JLC-reject item is open on a complete, current board check"})
+            return self._send(200, {"ok": True, "decision": readiness.make_anyway(proj)})
+
         if path == "/api/outjob/generate":
             import outjob
             res = outjob.generate_outjob(proj, filename=data.get("filename"))
@@ -5047,7 +5089,7 @@ class Handler(BaseHTTPRequestHandler):
                 import limits
                 it = limits.hit(proj, "L02", f"{clean_rule.get('kind')} {clean_rule.get('name', '')}"[:160])    # saved to the .RUL, not to the board
                 limit_item = it["id"] if it else None
-            return self._send(200, {"ok": True, "extra": extra, "ledger_id": limit_item})
+            return self._send(200, {"ok": True, "extra": _marked(extra), "ledger_id": limit_item})
         if path == "/api/rules/extra/enabled":      # switch one extra rule on or off (off: kept in the list, not in the .RUL)
             rules_file = model.project_dir(proj) / "rules.json"
             extra = _extra_rules_load(rules_file)
@@ -5056,7 +5098,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(404, {"error": "no such extra rule"})
             hit[0]["enabled"] = bool(data.get("enabled"))
             rules_file.write_text(json.dumps(extra, indent=2), encoding="utf-8")
-            return self._send(200, {"ok": True, "extra": extra})
+            return self._send(200, {"ok": True, "extra": _marked(extra)})
         if path == "/api/rules/preset/enabled":     # switch one JLC preset rule on or off for this project
             import rules as rules_mod
             name = _text_field(data, "name")
@@ -5069,7 +5111,7 @@ class Handler(BaseHTTPRequestHandler):
             rules_file = model.project_dir(proj) / "rules.json"
             extra = [r for r in _extra_rules_load(rules_file) if r.get("name") != data.get("name")]
             rules_file.write_text(json.dumps(extra, indent=2), encoding="utf-8")
-            return self._send(200, {"ok": True, "extra": extra})
+            return self._send(200, {"ok": True, "extra": _marked(extra)})
         if path == "/api/rules/standard":           # add the rules of a standard preset to the extra rules
             import ipc_standards
             try:
@@ -5082,7 +5124,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(400, {"error": "choose at least one rule to add"})
             rules_file = model.project_dir(proj) / "rules.json"
             extra = _extra_rules_save(rules_file, rows)
-            return self._send(200, {"ok": True, "added": [r["name"] for r in rows], "extra": extra})
+            return self._send(200, {"ok": True, "added": [r["name"] for r in rows], "extra": _marked(extra)})
 
         if path == "/api/calc":
             import calc
