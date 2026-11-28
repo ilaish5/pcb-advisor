@@ -12,7 +12,7 @@ keep-out that a module's own footprint carries).
 import math
 
 KEEPOUT_LAYER = 56
-COPPER_LAYERS = (1, 32)
+COPPER_LAYERS = tuple(range(1, 33)) + (74,)      # top, inner, bottom signal layers and multi-layer
 TOL = 0.01
 HOLE_POS_TOL_MM = 0.5
 HOLE_DIA_TOL_MM = 0.1
@@ -78,24 +78,29 @@ def _poly_rect_hit(poly, r, holes=()):
 
 
 def copper_in(doc, rect, ignore_refs=()):
-    """What copper (not in a footprint, pads of the parts listed nowhere) lies inside `rect` on the top or bottom layer:
-    ["track", "via", "pad J2-3", "pour", ...] (one entry per object)."""
+    """What copper lies inside `rect` on any copper layer, whoever owns it (a footprint's own copper counts, W25): ["track", "via",
+    "pad J2-3", "pour", ...] (one entry per object). A keep-out object (Keep-Out layer or flagged) is not copper."""
     found = []
     for t in doc.get("tracks", []):
-        if t.get("layer") in COPPER_LAYERS and not t.get("in_component") and \
+        if t.get("layer") in COPPER_LAYERS and \
                 _seg_rect_hit((t["x1_mm"], t["y1_mm"]), (t["x2_mm"], t["y2_mm"]), (t.get("width_mm") or 0) / 2, rect):
             found.append("track")
+    for a in doc.get("arcs", []):
+        if a.get("layer") in COPPER_LAYERS:
+            pts = _arc_points(a)
+            if any(_seg_rect_hit(p, q, (a.get("width_mm") or 0) / 2, rect) for p, q in zip(pts, pts[1:])):
+                found.append("arc")
     for v in doc.get("vias", []):
         r = (v.get("dia_mm") or 0) / 2
         if _rect_hit([v["x_mm"] - r, v["y_mm"] - r, v["x_mm"] + r, v["y_mm"] + r], rect):
             found.append("via")
     for f in doc.get("fills", []):
-        if f.get("layer") in COPPER_LAYERS and not f.get("in_component"):
+        if f.get("layer") in COPPER_LAYERS:
             box = [min(f["x1_mm"], f["x2_mm"]), min(f["y1_mm"], f["y2_mm"]), max(f["x1_mm"], f["x2_mm"]), max(f["y1_mm"], f["y2_mm"])]
             if _rect_hit(box, rect):
                 found.append("fill")
     for g in doc.get("regions", []):
-        if g.get("layer") in COPPER_LAYERS and not g.get("in_component") and g.get("kind", 0) == 0 and g.get("points_mm"):
+        if g.get("layer") in COPPER_LAYERS and not g.get("keepout") and g.get("kind", 0) == 0 and g.get("points_mm"):
             if g.get("polygon"):
                 if _poly_rect_hit(g["points_mm"], rect, g.get("holes") or ()):
                     found.append("pour")
@@ -108,6 +113,35 @@ def copper_in(doc, rect, ignore_refs=()):
         if _rect_hit([p["x_mm"] - sx, p["y_mm"] - sy, p["x_mm"] + sx, p["y_mm"] + sy], rect):
             found.append(f"pad {p.get('ref')}-{p.get('name')}")
     return found
+
+
+def _arc_points(a):
+    """An arc as a polyline (a point at least every 10 degrees)."""
+    sweep = (a["a2"] - a["a1"]) % 360 or 360
+    n = max(1, int(sweep / 10) + 1)
+    return [(a["cx_mm"] + a["r_mm"] * math.cos(math.radians(a["a1"] + sweep * i / n)),
+             a["cy_mm"] + a["r_mm"] * math.sin(math.radians(a["a1"] + sweep * i / n))) for i in range(n + 1)]
+
+
+def keepout_objects_cover(doc, rect, tol=0.1):
+    """True when keep-out objects (tracks or arcs on the Keep-Out layer, keep-out regions) span the whole of `rect` (the box of all
+    those that overlap it): without them nothing in Altium keeps copper out."""
+    pts = []
+    for t in doc.get("tracks", []):
+        if t.get("layer") == KEEPOUT_LAYER:
+            pts.append([(t["x1_mm"], t["y1_mm"]), (t["x2_mm"], t["y2_mm"])])
+    for a in doc.get("arcs", []):
+        if a.get("layer") == KEEPOUT_LAYER:
+            pts.append(_arc_points(a))
+    for g in doc.get("regions", []):
+        if (g.get("keepout") or g.get("layer") == KEEPOUT_LAYER) and g.get("points_mm"):
+            pts.append(g["points_mm"])
+    box = None
+    for p in pts:
+        b = [min(x for x, _ in p), min(y for _, y in p), max(x for x, _ in p), max(y for _, y in p)]
+        if b[0] < rect[2] - tol and b[2] > rect[0] + tol and b[1] < rect[3] - tol and b[3] > rect[1] + tol:
+            box = b if box is None else [min(box[0], b[0]), min(box[1], b[1]), max(box[2], b[2]), max(box[3], b[3])]
+    return bool(box) and box[0] <= rect[0] + tol and box[1] <= rect[1] + tol and box[2] >= rect[2] - tol and box[3] >= rect[3] - tol
 
 
 def component_keepouts(doc):
@@ -158,7 +192,7 @@ def measure(doc, outline, items, refs=None, lines=None, size=None):
                 edge_parts.append({"ref": r, "side": side, "gap_mm": round(gaps[side], 2)})
     facts = {"size": [round(outline[2] - outline[0], 2), round(outline[3] - outline[1], 2)] if outline else None,
              "on_board": sorted(real), "edge_parts": edge_parts, "holes": holes}
-    rows, ko_rects = [], []
+    rows, ko_rects, under = [], [], 0
 
     def parts(target, it):
         if refs is None:
@@ -218,9 +252,12 @@ def measure(doc, outline, items, refs=None, lines=None, size=None):
             box = [outline[0] + rect[0], outline[1] + rect[1], outline[0] + rect[2], outline[1] + rect[3]]
             ko_rects.append(box)
             found = copper_in(doc, box)
-            rows.append(_row(it, "violated" if found else "met", f"{len(found)} copper object(s) inside: {', '.join(sorted(set(found)))}"
-                             if found else "no copper inside", need))
-    keepouts, under = [], 0
+            why = [f"{len(found)} copper object(s) inside: {', '.join(sorted(set(found)))}"] if found else []
+            if not keepout_objects_cover(doc, box):
+                why.append("the board has no keep-out object covering it (rebuild the footprint libraries and place again)")
+            under += len(found)
+            rows.append(_row(it, "violated" if why else "met", "; ".join(why) or "keep-out object present, no copper inside", need))
+    keepouts = []
     for n, box in enumerate(component_keepouts(doc), 1):
         if any(max(abs(box[i] - kb[i]) for i in range(4)) < 0.6 for kb in ko_rects):
             continue                                    # the box of a constraint's own keep-out footprint: already a row
@@ -230,8 +267,5 @@ def measure(doc, outline, items, refs=None, lines=None, size=None):
         rows.append({"id": f"auto:keepout-{n}", "kind": "keepout", "status": "violated" if found else "met",
                      "measured": (f"{len(found)} copper object(s) inside: {', '.join(sorted(set(found)))}" if found else "no copper inside"),
                      "need": "no copper under a footprint's keep-out (an antenna area)"})
-    for r in rows:
-        if r["kind"] == "keepout" and not r["id"].startswith("auto:") and r["status"] == "violated":
-            under += 1
     facts.update(keepouts=keepouts, copper_under_keepout=under, requirements=rows)
     return facts

@@ -810,12 +810,14 @@ begin
     end;
 end;
 
-{ A layer by its name. String2Layer gave 0 (no layer) for 'Multi-Layer', which left through-hole pads on no layer;
-  the constant is used for that one. }
+{ A layer by its name. String2Layer gave 0 (no layer) for 'Multi-Layer', which left through-hole pads on no layer, and it does not
+  take 'Keep-Out Layer' either: the keep-out regions came out as Top copper (W25). The constants are used for those two. }
 function LayerOf(Name: String): Integer;
 begin
     if (UpperCase(Name) = 'MULTI-LAYER') or (UpperCase(Name) = 'MULTI LAYER') then
         Result := eMultiLayer
+    else if (UpperCase(Name) = 'KEEP-OUT LAYER') or (UpperCase(Name) = 'KEEPOUT LAYER') or (UpperCase(Name) = 'KEEP OUT LAYER') then
+        Result := eKeepOutLayer
     else
         Result := String2Layer(Name);
 end;

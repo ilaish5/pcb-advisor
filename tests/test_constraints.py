@@ -180,6 +180,8 @@ def test_every_confirmed_constraint_has_a_row(monkeypatch):
     holes = [{"ref": "H%d" % i, "x_mm": x, "y_mm": y, "hole_mm": 3.2, "plated": False}
              for i, (x, y) in enumerate([(3.5, 3.5), (36.5, 3.5), (3.5, 26.5), (36.5, 26.5)])]
     doc = _board(monkeypatch, {"J1": [0.5, 10, 3, 14], "U1": [10, 10, 14, 14], "U2": [18, 10, 22, 14]}, holes)
+    doc["regions"] = [{"layer": 56, "keepout": True, "in_component": True, "kind": 0,
+                       "points_mm": [(30, 0), (40, 0), (40, 10), (30, 10)]}]
     m = requirements.measure(doc, OUT, items)
     by = {r["id"]: r for r in m["requirements"] if not str(r["id"]).startswith("auto:")}
     assert set(by) == {i["id"] for i in items}

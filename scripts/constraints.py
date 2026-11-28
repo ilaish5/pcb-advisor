@@ -725,6 +725,39 @@ def _save(project, c):
     return idea["constraints"]
 
 
+# W25: a requirement whose check fails is not removed or changed by the agent unless the student asked for exactly that
+_REMOVE_WORDS = r"\b(?:remove|delete|drop|cancel|get rid of)\b|(?:מחק|הסר|תסיר|להסיר|למחוק|בטל|לבטל|תוריד|להוריד)"
+_CHANGE_WORDS = _REMOVE_WORDS + r"|\b(?:change|move|shrink|resize|reduce|update)\b|(?:שנה|לשנות|תשנה|הזז|להזיז|תזיז|הקטן|להקטין|תקטין|עדכן|לעדכן|תעדכן)"
+_NEGATED = r"\b(?:don'?t|do not|never|not)\b|(?<!\w)(?:אל|לא)(?!\w)"
+
+
+def _failing(project, item_id):
+    """The requirement's check fails: now, or at the last measurement of the board (a stale one still counts). Unreadable: yes."""
+    try:
+        rows = requirement_rows(project) + (load_facts(project) or {}).get("requirements", [])
+    except Exception:       # noqa: BLE001 - fail closed
+        return True
+    return any(r.get("id") == item_id and r.get("status") == "violated" for r in rows)
+
+
+def _asked(op, item_id, said, last_user):
+    """The student's own message of this turn tells to remove (or change) this requirement, and `said` quotes it."""
+    norm = lambda t: " ".join(str(t or "").lower().replace("’", "'").split()).strip(" .!?,;:\"'")
+    q, u = norm(said), norm(last_user)
+    if len(q) < 8 or q not in u:
+        return False
+    words = _REMOVE_WORDS if op == "remove" else _CHANGE_WORDS
+    subject = re.escape(item_id.lower()) + r"|keep[- ]?outs?\b|requirement|constraint|דריש|אילוץ|קיפ"
+    return bool(re.search(words, q) and re.search(subject, q) and not re.search(_NEGATED, u))
+
+
+def _keep_failing(project, op, item_id, said, last_user):
+    if _failing(project, item_id) and not _asked(op, item_id, said, last_user):
+        raise ValueError(f"requirement {item_id} is failing its check on the board, so it is not {'removed' if op == 'remove' else 'changed'}: "
+                         f"fix the board instead. Only the student can decide otherwise: when their message says so (for example "
+                         f"\"{'remove' if op == 'remove' else 'change'} requirement {item_id}\"), send those words as student_said.")
+
+
 @ext.register("action")
 def _idea_constrain(project, action, ctx):
     """idea.constrain {op: add|update|remove, item: {...}}: writes PROPOSED items into the idea draft; the student confirms them all
@@ -737,6 +770,8 @@ def _idea_constrain(project, action, ctx):
     if op not in ("add", "update", "remove") or not isinstance(item, dict):
         raise ValueError("idea.constrain needs op (add, update or remove) and item {kind, ...}")
     cur = validate(store.load_idea_working(project).get("constraints"))["items"]
+    if op in ("remove", "update") and any(i["id"] == item.get("id") for i in cur):
+        _keep_failing(project, op, str(item.get("id")), action.get("student_said"), (ctx or {}).get("last_user"))
     if op == "remove":
         keep = [i for i in cur if i["id"] != item.get("id")]
         if len(keep) == len(cur):

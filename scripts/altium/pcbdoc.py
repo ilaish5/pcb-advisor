@@ -603,6 +603,7 @@ def parse_regions(blob: bytes, nets: list[str], polygons: list | None = None) ->
                 "polygon": poly_idx != 0xFFFF,
                 "in_component": struct.unpack("<H", rec[7:9])[0] != 0xFFFF,
                 "kind": int(props.get("KIND", "0") or 0),
+                "keepout": rec[0] == 56 or "TRUE" in (props.get("KEEPOUT", "").upper(), props.get("ISKEEPOUT", "").upper()),
                 "points_mm": pts,
                 "holes": holes,
             })
