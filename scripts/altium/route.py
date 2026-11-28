@@ -296,6 +296,22 @@ class Router:
                 self._add_pad(s["pad"], s)
             else:
                 self._add_shape(s)
+        self._crystals(doc)
+
+    def _crystals(self, doc):
+        """R3 / W31: foreign nets keep out of a crystal's courtyard (its outer layer), and the crystal's own nets take no via (altium.crystal)."""
+        self.zone_cells, self.no_via = [], set()
+        if self.rules.get("crystal_rules") is False:
+            return
+        from altium import crystal
+        for z in crystal.zones(doc, self.rules):
+            allow = {self._owner(n) for n in z["allow"]}
+            cells = set(self._cells_within(("rect", z["rect"]), self.wb / 2 + self.q))
+            for l in ((TOP,) if z["layer"] == 1 else (BOT,) if z["layer"] == 32 else (TOP, BOT)):
+                self.zone_cells.append((l, cells, allow))
+            for j in self._cells_within(("rect", z["rect"]), self.rules["via_dia"] / 2 + self.q):
+                self.novia[j] = 1                         # no via of any net lands where its copper would reach the courtyard
+            self.no_via |= {self._owner(n) for n in z["own"]}
 
     # ---- grid
     def idx(self, ix, iy):
@@ -463,6 +479,10 @@ class Router:
             b = bytearray(self.Socc[l])
             for j in self.Sown[l].get(net, ()):
                 b[j] = 0
+            for zl, cells, allow in self.zone_cells:
+                if zl == l and net not in allow:
+                    for j in cells:
+                        b[j] = 1
             if not relaxed:
                 d = bytearray(self.Docc[l])
                 for j in self.Down[l].get(net, ()):
@@ -510,6 +530,8 @@ class Router:
         via_r = self.rules["via_dia"] / 2
         tht = self.tht.get(net, ())
         novia = self.novia
+        if net in self.no_via:                                 # a crystal net: no via anywhere on its path
+            novia = bytearray(b"") * n
         self.status = "none"
         base = self._blocked(net, relaxed)                    # base[l][i]: 1 = a track centre cannot be there
         wide = [self._dilate(base[l], self.reach(extra)) for l in (TOP, BOT)] if extra > 1e-9 else base
@@ -640,7 +662,7 @@ class Router:
         not_first, not_last = self._cols
         full = (1 << n) - 1
         free = [full ^ self._bits(wide[l]) for l in (TOP, BOT)]
-        nv = full ^ self._bits(self.novia if relaxed else vblock)
+        nv = full ^ self._bits((bytearray(b"") * self.n if net in self.no_via else self.novia) if relaxed else vblock)
         t = 0
         for i in tht:
             t |= 1 << i
@@ -2090,7 +2112,11 @@ def violations(doc, items, rules, box):
     """Clearance, edge and via-in-pad problems of `items` (as plan_routes returns them) against the fixed copper of `doc` (pads,
     footprint copper, fills, regions, tracks, unplated holes, keep-out) and each other, by exact geometry. Strings; empty = the copper
     keeps the rules. Same net copper may touch."""
-    return [m for m, _ in _violations(fixed_shapes(doc, rules), items, rules, box)]
+    out = [m for m, _ in _violations(fixed_shapes(doc, rules), items, rules, box)]
+    if rules.get("crystal_rules") is not False:
+        from altium import crystal                                   # R3 / W31: the crystal layout rules, with their numbers
+        out += crystal.violations(doc, items, rules)
+    return out
 
 
 # ---------------------------------------------------------------- what this router does not do: said before anything is drawn

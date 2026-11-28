@@ -23,7 +23,7 @@ def _widths(nets, currents=None, estimates=None, oz=1.0, rise=10.0, **kw):
 def test_a_1a_rail_is_wider_than_a_01a_one():
     w = _widths(["+5V", "+3V3"], currents={"+5V": 1.0, "+3V3": 0.1})
     assert w["+5V"]["width_mm"] > w["+3V3"]["width_mm"] and w["+5V"]["source"] == "set"
-    assert w["+3V3"]["width_mm"] == 0.127                          # the board's width_min is the floor
+    assert w["+3V3"]["width_mm"] == 0.3                            # never below the width a rail gets with no current set
     assert 0.25 < w["+5V"]["width_mm"] < 0.35                      # IPC-2221, 1 A, 10 C, 1 oz: about 0.3 mm
 
 
@@ -228,7 +228,7 @@ def test_the_rows_use_the_boards_rules_and_show_the_last_drawn_width(lte, monkey
 
 def test_widths_print_with_three_decimals():
     w = _widths(["+3V3"], currents={"+3V3": 0.1})["+3V3"]
-    assert w["width_mm"] == 0.127 and "board minimum 0.127 mm used" in w["note"]
+    assert w["width_mm"] == 0.3 and "no current set (0.3 mm) kept" in w["note"]
 
 
 def test_a_current_net_drawn_narrower_than_it_needs_is_a_problem_not_a_note():

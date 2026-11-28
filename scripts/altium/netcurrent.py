@@ -96,10 +96,12 @@ def net_widths(nets, rules, currents=None, estimates=None, oz=1.0, rise=10.0, is
         if need / 0.0254 > MAX_MIL:
             entry["note"] = f"{amps:g} A needs {_fmt(need)}: outside IPC-2221 range (over {MAX_MIL:g} mil), no width calculated"
             continue
-        w = max(need, wmin)
+        # R3 / W28: entering a current never narrows a net: the width is at least the one the net gets with no current set
+        floor_w = min(max(rules["width"], RAIL_DEFAULT), wmax) if is_rail(n) else min(rules["width"], wmax)
+        w = max(need, floor_w, wmin)
         txt = f"{amps:g} A ({source}): IPC-2221 external, {rise:g} C rise, {oz:g} oz needs {_fmt(need)}"
-        if need < wmin:
-            txt += f", board minimum {_fmt(wmin)} used"
+        if need < floor_w:
+            txt += f", the width with no current set ({_fmt(floor_w)}) kept"
         if w > wmax + 1e-9:
             txt += f"; the width rule allows at most {_fmt(wmax)}, used that: too narrow for {amps:g} A, widen the rule or use a pour"
             w = wmax

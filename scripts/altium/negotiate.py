@@ -72,6 +72,7 @@ class Negotiator:
         mn = max(NECK_MIN, rules.get("width_min") or rules["width"])
         self.neck_widths = sorted({w for w in (rules["width"], mn) if w >= mn - 1e-9}, reverse=True)
         self.shapes = R.fixed_shapes(doc, rules)
+        self.doc = doc
         self.nets = {}
         names = sorted({s["net"] for s in self.shapes if s["net"]})
         self.nid = {n: k for k, n in enumerate(names)}
@@ -197,12 +198,36 @@ class Negotiator:
                     if o != -2:
                         mine.setdefault(o, []).append(j)
                 self.fix[c].append((occ, mine))
+        self._crystals()
+
+    def _crystals(self):
+        """R3 / W31 (altium.crystal): a crystal's courtyard is closed to every net but its own and the grounds, on the crystal's outer layer (and
+        Mid-Layer 2 under a bottom crystal); no via lands there, and a crystal net takes no via at all."""
+        self.zone_cells, self.no_via = {}, set()
+        if self.rules.get("crystal_rules") is False:
+            return
+        from altium import crystal
+        for z in crystal.zones(self.doc, self.rules):
+            allow = {self.nid[n] for n in z["allow"] if n in self.nid}
+            self.no_via |= {self.nid[n] for n in z["own"] if n in self.nid}
+            top, bot = z["layer"] in (1, None), z["layer"] in (32, None)
+            layers = ([R.TOP] if top else []) + ([R.BOT] + ([MID] if self.L > MID else []) if bot else [])
+            for c, h in self.halves.items():
+                cells = {j for j, d in self._cells_near(("rect", z["rect"]), (self.via_r if c == "via" else h) + EPS) if d < (self.via_r if c == "via" else h) + EPS}
+                for l in ([0] if c == "via" else [x for x in layers if x < self.L]):
+                    self.zone_cells.setdefault((c, l), []).append((cells, allow))
 
     def blocked(self, c, l, nid):
         occ, mine = self.fix[c][l]
         b = bytearray(occ)
         for j in mine.get(nid, ()):
             b[j] = 0
+        for cells, allow in self.zone_cells.get((c, l), ()):
+            if nid not in allow:
+                for j in cells:
+                    b[j] = 1
+        if c == "via" and nid in self.no_via:
+            return bytearray(b"") * len(b)
         return b
 
     # ---- pads
@@ -970,6 +995,8 @@ def plan(doc, box, rules=None, pitch=0.1, seconds=600.0, only=None, pour_net=Non
         if plan_w[n]["current_a"] is None or rules.get("allow_narrow"):
             ws += [x for x in (rules["width"], floor) if floor - 1e-9 <= x < ws[-1] - 1e-9]
         necks = [x for x in (rules["width"], floor) if x < w - 1e-9 and x >= floor - 1e-9]
+        if plan_w[n]["current_a"] is not None and not rules.get("allow_narrow"):
+            necks = []                  # R3 / W28: a net with a current is never drawn narrower than its width, not even in a neck
         opts = [(w, None)] + [(w, x) for x in dict.fromkeys(necks)]
         for x in ws[1:]:
             opts.append((x, None))
