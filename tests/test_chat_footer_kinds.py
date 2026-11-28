@@ -174,6 +174,12 @@ HE = "לא נמצאה שום בעיה"          # "no problem was found"
     ("It shows success only if the DRC has 0 violations.", False),
     ("The sheet has 0 errors, tell me if you want a re-run.", True),            # the condition comes after the count
     ("The sheet has no errors.", True),
+    ("If you want I can re-run; the schematic has 0 errors.", True),            # the condition does not govern the clause with the count
+    ("I checked whether the nets connect: 0 errors.", True),
+    ("If you want I can re-run, the schematic has 0 errors.", True),
+    ("The schematic check: errors: 0.", True),
+    ("If the route succeeds, there would be no errors.", False),
+    ("אם תרצה אריץ שוב, אין שגיאות בשרטוט.", True),
     (HE, True),
     (HE + ".", True),
     ("הבדיקה הסתיימה: " + HE, True),

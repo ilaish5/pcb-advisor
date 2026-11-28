@@ -91,7 +91,7 @@ _HEAD = re.compile(r"^\s*(?:\d+(?:\.\d+)*\.?\s+|(?:Figure|Table)\s+\d+\.?\s+)?(?
 _NUM_HEAD = re.compile(r"^\s*\d+(?:\.\d+){1,3}\.?\s+(?:[A-Z][a-z]|[A-Z]{2,})")          # a heading word, not a voltage ("1.55 V to 3.6 V")
 _TOC = re.compile(r"(?:\.\s*){4,}\s*\d+\s*$")
 SECTION_LINES = 60
-_OPTIONAL = re.compile(r"not\s+(?:required|necessary|mandatory)|optional|though|although|if\s+desired|may\s+be\s+(?:omitted|removed)|recommended\s+but|can\s+be\s+omitted", re.I)
+_OPTIONAL = re.compile(r"not\s+(?:required|necessary|mandatory)|optional|though|although|if\s+desired|may\s+be\s+(?:omitted|removed)|recommended\s+but|can\s+be\s+omitted|\bmay\b|\bmight\b|\bcould\b|can\s+be\s+(?:added|used|fitted|placed)|optionally", re.I)
 _UNITS_ONLY = re.compile(r"\b(?:decoupling|bypass|capacitors?|ceramic|per|each|every|pins?|x|and|of|one)\b|[:=|()]|\d+(?![\d.]*\s*[nuµμp]F)", re.I)
 _CHAIN_ANY = re.compile(r"(?:" + _VAL + r")(?:" + _JOIN + _VAL + r")*", re.I)
 _GROUND = re.compile(r"^(?:VSS\w*|GND\w*|VREF-|AGND|PGND)$", re.I)
@@ -151,10 +151,11 @@ def _statements(lines, names):
         if not m or _OPTIONAL.search(ln):
             continue
         c = _CHAIN_ANY.search(m.group(1))
-        if c and re.match(r"\s*(?:-|to)\s*\d", m.group(1)[c.end():]):          # a range: any value in between, not a capacitor
+        if c and re.match(r"\s*(?:-|to\b)\s*\d", m.group(1)[c.end():]):          # a range: any value in between, not a capacitor
             continue
         if c and not _UNITS_ONLY.sub(" ", m.group(1)[:c.start()]).strip(" ,;/+"):          # only filler before the values; a remark column may follow
-            out.append(("pin", tuple(_vals(c.group(0)))))
+            each = re.search(r"\b(?:each|every|per)\s+(?:supply\s+)?(?:\w+\s+)?pins?\b", m.group(1)[c.end():], re.I)
+            out.append(("pinall" if each else "pin", tuple(_vals(c.group(0)))))          # "each pin" on the row: every value, the bulk one too, is asked per pin
     # (a2) a figure: the labels of the pins, then a line that is only the values; they belong to the nearest supply label above them
     for j, ln in enumerate(lines):
         if not _CHAIN.match(ln.strip().rstrip(".")) or _OPTIONAL.search(ln):
@@ -178,17 +179,10 @@ def _statements(lines, names):
             k = -1
         if k < 0 or j - k > 5 or (k >= 0 and _label_tokens(lines[k]) is None and not _CHAIN.match(lines[k].strip())):
             # no supply label above the values: a label written BELOW them (some extractions put the label after its figure values) names the pin
-            m = j + 1
-            while m < len(lines) and m - j <= 3:
-                toks = _label_tokens(lines[m])
-                if toks is None:
-                    break
-                supply = [t for t in toks if not _GROUND.match(t) and re.match(r"^[AD]?V", t, re.I) and not _NO_LABEL.match(t)]
-                if supply:
-                    if any(_is_name(t, n) for t in supply for n in names):
-                        out.append(("pin", tuple(_vals(ln))))
-                    break
-                m += 1
+            toks = _label_tokens(lines[j + 1]) if j + 1 < len(lines) else None          # directly below: any line in between breaks the link
+            supply = [t for t in toks or [] if not _GROUND.match(t) and re.match(r"^[AD]?V", t, re.I) and not _NO_LABEL.match(t)]
+            if any(_is_name(t, n) for t in supply for n in names):
+                out.append(("pin", tuple(_vals(ln))))
     # (b) notes and sentences that tie a value to this pin
     text = " ".join(x.strip() for x in lines)
     for sent in re.split(r"(?<!\d)\.(?=\s|$)|;", text):
@@ -215,13 +209,14 @@ def _from_text(pin_name, text):
         stmts += _statements(lines, names)
     if not stmts:
         return None
-    per_pin = {s[1] for s in stmts if s[0] == "pin"}
+    per_pin = {s[1] for s in stmts if s[0] in ("pin", "pinall")}
+    each = any(s[0] == "pinall" for s in stmts)
     per_dev = {s[1] for s in stmts if s[0] == "device"}
     if len(per_pin) > 1 or len(per_dev) > 1:          # two statements of one kind that disagree: not a requirement
         return None
     pin_all = sorted(next(iter(per_pin))) if per_pin else []
-    pin_vals = [v for v in pin_all if v < BULK_FROM]
-    dev_vals = sorted({v for v in (pin_all + (sorted(next(iter(per_dev))) if per_dev else [])) if v >= BULK_FROM})          # a bulk capacitor is one per part
+    pin_vals = pin_all if each else [v for v in pin_all if v < BULK_FROM]
+    dev_vals = sorted({v for v in (([] if each else pin_all) + (sorted(next(iter(per_dev))) if per_dev else [])) if v >= BULK_FROM})          # a bulk capacitor is one per part
 
     def role(v):
         return "bulk" if v >= BULK_FROM else "hf"

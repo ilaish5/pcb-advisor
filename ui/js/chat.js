@@ -555,12 +555,17 @@ function chatCheckKinds(m) {
 function chatHasCheck(m) { return chatCheckKinds(m).size > 0; }
 const CHAT_KIND_SCH = new RegExp('\\bERC\\b|schematic|electrical rule|' + heWord(1505, 1499, 1502), 'i');
 const CHAT_KIND_BOARD = new RegExp('\\bDRC\\b|design rule|\\bboard\\b|\\bpcb\\b|layout|routing|clearance|' + heWord(1500, 1493, 1495), 'i');
+const CHAT_CLAUSE = new RegExp('[;\\u060c]|,(?!\\d)|(?<!(?:errors?|issues?|problems?|violations?|findings?|' + HE_ERRORS + '))\\s*:', 'iu');      // "Errors: 0" is one clause
 /* a sentence states a zero count unless a condition ("if", "only if", "would") opens it before the count: "0 errors, and tell me if you want a re-run" still does */
 function chatStatesZero(sn) {
-  const at = CHAT_ZERO_CLAIM.map(rx => sn.search(rx)).filter(i => i >= 0);
-  if (!at.length) return false;
-  const c = sn.search(CHAT_CONDITIONAL);
-  return !(c >= 0 && c <= Math.min(...at));
+  /* judged clause by clause (; , : and the Arabic comma; a colon before a zero is the "Errors: 0" form): a condition counts only inside the clause that
+     holds the count, so "If you want I can re-run; the schematic has 0 errors" and "I checked whether the nets connect: 0 errors" still state it */
+  return sn.split(CHAT_CLAUSE).some(cl => {
+    const at = CHAT_ZERO_CLAIM.map(rx => cl.search(rx)).filter(i => i >= 0);
+    if (!at.length) return false;
+    const c = cl.search(CHAT_CONDITIONAL);
+    return !(c >= 0 && c <= Math.min(...at));
+  });
 }
 function chatUncheckedClaim(m) {
   const t = m.text || '';

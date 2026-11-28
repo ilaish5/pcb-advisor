@@ -101,6 +101,34 @@ def test_a_capacitor_between_the_pin_and_ground_sentence():
     assert dr.requirement("VDD", "", "5. Power supply\nA 100 nF capacitor between VBAT and GND.\n6. Next\n") is None
 
 
+def test_a_row_that_says_each_pin_asks_every_value_per_pin_and_one_without_it_asks_the_bulk_per_part():
+    each = dr.requirement("VDD", "", "5. Power supply\nTable 2. Decoupling\nVDD 100 nF + 4.7 uF each pin\n6. Next\n")["schemes"][0]
+    assert [s["role"] for s in each["per_pin"]] == ["hf", "bulk"] and not each["per_device"]
+    plain = dr.requirement("VDD", "", "5. Power supply\nTable 2. Decoupling\nVDD 100 nF + 4.7 uF\n6. Next\n")["schemes"][0]
+    assert [s["role"] for s in plain["per_pin"]] == ["hf"] and [s["role"] for s in plain["per_device"]] == ["bulk"]
+    ds = "5. Power supply\nTable 2. Decoupling\nVDD 100 nF + 4.7 uF each pin\n6. Next\n"
+    parts = [P("U1", [("VDD", "+3V3"), ("VDD", "+3V3"), ("VSS", "GND")], mpn="SYN"), cap("C1", "+3V3", "100nF"), cap("C2", "+3V3", "100nF"), cap("C3", "+3V3", "4.7uF")]
+    r = sr.review("x", parts=parts, datasheets={"U1": ds})
+    assert len([f for f in r["findings"] if f["class"] == "decap_missing"]) == 1          # two pins, one 4.7 uF: the second pin's bulk is missing
+
+
+@pytest.mark.parametrize("text", [
+    "5. Power supply\nIf noise is present, a 100 nF capacitor between VDD and GND may help.\n6. Next\n",
+    "5. Power supply\nA 100 nF capacitor between VDD and GND can be added.\n6. Next\n",
+    "5. Power supply\nOptionally place a 100 nF capacitor between VDD and GND.\n6. Next\n",
+    "5. Power supply\nVDD 100 nF may be fitted\n6. Next\n",
+])
+def test_optional_wording_is_not_a_requirement(text):
+    assert dr.requirement("VDD", "", text) is None
+
+
+def test_a_label_must_sit_directly_below_its_values():
+    head = "5.1 Power supply scheme\nFigure 3. Power supply scheme\n"
+    assert dr.requirement("VDD", "", head + "100 nF + 4.7 uF\nVDD\n") is not None
+    assert dr.requirement("VDD", "", head + "100 nF + 4.7 uF\n22 pF\nVDD\n") is None
+    assert dr.requirement("VDD", "", head + "100 nF + 4.7 uF\nGPIOs\nVDD\n") is None
+
+
 def test_a_voltage_range_line_is_not_a_numbered_heading():
     t = "5.1 Power supply scheme\nFigure 13. Power supply scheme\n5.2 Next topic\nFigure 14. Other scheme\n1.55 V to 3.6 V\n1 x 100 nF\n+ 1 x 4.7 uF\nVDD/VDDA\n5.3 Other\n"
     r = dr.requirement("VDD", "", t)
