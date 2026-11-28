@@ -116,9 +116,18 @@ def _gm_limits(text):
                 break
             window.append(lines[j])
         seg = _squeeze("\n".join(window))            # the unit may be on the line after the number
+        scale = None
         for m in re.finditer(rf"{_NUM}\s*([mµu]?)A\s*/\s*V", seg, re.I):
             u = m.group(2).lower().replace("µ", "u")
             out.append((osc, float(m.group(1)) * {"m": 1e-3, "u": 1e-6, "": 1.0}[u], " ".join(window)[:120]))
+            scale = {"m": 1e-3, "u": 1e-6, "": 1.0}[u]
+        if scale is not None:            # drive-mode rows that share the unit written once ("mode -- 1 . 5 0" under "0 . 5 6 uA/V")
+            seen = {round(v, 12) for o, v, _ in out if o == osc}
+            for m in re.finditer(rf"mode\s*-+\s*{_NUM}\s*(?:\n|$)", seg, re.I):
+                v = round(float(m.group(1)) * scale, 12)
+                if v not in seen:
+                    seen.add(v)
+                    out.append((osc, v, " ".join(window)[:120]))
     return out
 
 
