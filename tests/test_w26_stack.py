@@ -32,7 +32,7 @@ def _rec(cop, diel, er, outer=True):
     return rec
 
 
-GOOD = dict(cop=[0.035, 0.0152, 0.0152, 0.035], diel=[0.2104, 1.065, 0.2104], er=[4.4, 4.6, 4.4])
+GOOD = dict(cop=[0.0406, 0.0152, 0.0152, 0.0406], diel=[0.2104, 1.065, 0.2104], er=[4.4, 4.6, 4.4])
 
 
 def test_the_real_layout_a_correct_jlc_stack_passes():

@@ -673,7 +673,7 @@ def _stat(path):
         return None
 
 
-READ_ONLY = {"PING", "PROJECT", "PCBCHECK", "PCBEXTENT", "FPINFO", "DRAWCHECK", "CHECKINST", "DRC", "DOCSTATE", "STACKINFO"}   # all other commands change Altium
+READ_ONLY = {"PING", "PROJECT", "PCBCHECK", "PCBEXTENT", "FPINFO", "DRAWCHECK", "CHECKINST", "DRC", "DOCSTATE", "STACKINFO", "STACKDIEL"}   # all other commands change Altium
 _server = False
 
 
@@ -2201,26 +2201,93 @@ def stack_mismatch(layers, have):
              "this tool only adds the two inner layers of the 4 layer stack-up to a 2 layer board"))
 
 
+class StackNotVerified(BridgeError):
+    """The board has its copper layers but not the JLC values, and the stack values of the file were not written. `added`: the two inner
+    layers were added by this call."""
+    added = False
+
+
+class StackBoardDirty(BridgeError):
+    """The board is open in Altium with unsaved changes: nothing is closed, written or put back."""
+
+
 def ensure_stack(prj, pcb, layers):
-    """The board file is made a `layers` layer board: a 2 layer file of a 4 layer project gets Mid-Layer 1 and 2 (the STACK command, the
-    JLC04161H stack-up) and is saved. The caller has backed the file up and the board is not open with unsaved changes. Returns True
-    when layers were added. Raises BridgeError (the board is closed without saving) when the file does not end up with the count."""
+    """The board file is made a `layers` layer board with the stack-up of shared/reference/jlc/stackups.json. A 2 layer file of a 4
+    layer project gets Mid-Layer 1 and 2 (the STACK command) and is saved; then the JLC values are written into the closed file
+    (pcbdoc.set_stack: temp copy, full read-back, only then replaced) when the file holds Altium's defaults or the layers were just
+    added. Values somebody else chose are never overwritten. A 2 layer project's board is never given values. The caller has backed
+    the file up. Returns True when layers were added. Raises StackNotVerified on ANY difference left between the file and the profile,
+    BridgeError when the layers could not be added (the board is closed without saving)."""
     from altium import pcbdoc
     have = _stack_count(pcb)
     why = stack_mismatch(layers, have)
     if why:
         raise BridgeError(why[0].upper() + why[1:] + ". Nothing was changed.")
-    if have == layers:
+    if layers != 4:
         return False
+    added = have != 4
+    if added:
+        try:
+            run_commands([("PROJECT", str(prj)), ("STACK", str(pcb), str(layers)), ("PCBSAVE", str(pcb))])
+            run_commands([("PROJECT", str(prj)), ("REVERT", str(pcb))])
+            got = pcbdoc.copper_layer_count(pcb)
+        except (BridgeError, AltiumReadError, OSError) as exc:
+            raise BridgeError(f"the {layers} layer stack-up could not be set in Altium ({exc})" + _revert(prj, pcb, "set up")) from exc
+        if got != layers:
+            raise BridgeError(f"the {layers} layer stack-up was not saved (the file has {got} copper layers)" + _revert(prj, pcb, "set up"))
     try:
-        run_commands([("PROJECT", str(prj)), ("STACK", str(pcb), str(layers)), ("PCBSAVE", str(pcb))])
-        run_commands([("PROJECT", str(prj)), ("REVERT", str(pcb))])
-        got = pcbdoc.copper_layer_count(pcb)
-    except (BridgeError, AltiumReadError, OSError) as exc:
-        raise BridgeError(f"the {layers} layer stack-up could not be set in Altium ({exc})" + _revert(prj, pcb, "set up")) from exc
-    if got != layers:
-        raise BridgeError(f"the {layers} layer stack-up was not saved (the file has {got} copper layers)" + _revert(prj, pcb, "set up"))
-    return True
+        _write_stack_values(prj, pcb, added)
+    except StackNotVerified as exc:
+        exc.added = added
+        raise
+    return added
+
+
+def _write_stack_values(prj, pcb, added):
+    from altium import pcbdoc
+    try:
+        profile = pcbdoc.stack_profile(layers=4)
+        got = pcbdoc.read_stack(pcb)
+    except (AltiumReadError, OSError, ValueError, KeyError) as exc:
+        raise StackNotVerified(f"The layer stack-up could not be read, so it is not verified and was not changed ({exc}).") from exc
+    code, diffs = profile["code"], pcbdoc.stack_diffs(got, profile)
+    if not diffs:
+        return
+    if not (added or pcbdoc.stack_is_altium_default(got)):
+        raise StackNotVerified(f"The board's layer stack-up is not {code} and holds values this tool did not write, so it was left as it is "
+                               f"({'; '.join(diffs[:3])}{f'; {len(diffs) - 3} more' if len(diffs) > 3 else ''}). Impedance numbers for "
+                               f"{code} do not apply to this board; set the stack-up in Altium's Layer Stack Manager if you want {code}.")
+    state = run_commands([("PROJECT", str(prj)), ("DOCSTATE", str(pcb))])
+    if any(l.startswith("docstate open modified=1") for l in state):
+        raise StackBoardDirty("The board is open in Altium with unsaved changes; save or close it first (click the PCB tab in Altium and "
+                              "press Ctrl+S). Nothing was changed.")
+    run_commands([("PROJECT", str(prj)), ("REVERT", str(pcb))])          # closed: Altium's next save cannot overwrite what is written now
+    try:
+        pcbdoc.set_stack(pcb, profile)
+        left = pcbdoc.stack_diffs(pcbdoc.read_stack(pcb), profile)
+    except (AltiumReadError, OSError, ValueError) as exc:
+        raise StackNotVerified(f"The {code} stack-up could not be written; the stack-up values of the board file are as they were ({exc}).") from exc
+    if left:
+        raise StackNotVerified(f"The {code} stack-up does not read back from the board file: {'; '.join(left[:3])}.")
+
+
+def stack_altium_check(prj, pcb):
+    """What Altium itself holds for the dielectrics of the board (STACKDIEL, read only) against the profile: a list of differences,
+    [] when Altium reports the profile. Not run by ensure_stack until it has been seen to work live."""
+    from altium import pcbdoc
+    profile = pcbdoc.stack_profile(layers=4)
+    lines = [l for l in run_commands([("PROJECT", str(prj)), ("STACKDIEL", str(pcb))]) if l.startswith("stackdiel ")]
+    rows = [dict(part.split("=", 1) for part in l.split("|")[1:]) for l in lines]
+    want = profile["dielectrics"]
+    if len(rows) < len(want):
+        return [f"Altium reported {len(rows)} dielectric rows, {profile['code']} has {len(want)}"]
+    out = []
+    for i, (r, w) in enumerate(zip(rows, want)):      # the layers top down; the bottom layer's own (unused) dielectric comes after
+        h, er, t = float(r["height_mil"].replace(",", ".")) * 0.0254, float(r["er"].replace(",", ".")), int(r["type"])
+        if abs(h - w["height_mm"]) > pcbdoc.STACK_TOL_MM or abs(er - w["er"]) > pcbdoc.STACK_ER_TOL or t != w["type"]:
+            out.append(f"dielectric L{i + 1}-L{i + 2}: Altium has {h:.4f} mm Er {er} type {t}, {profile['code']} has "
+                       f"{w['height_mm']} mm Er {w['er']} type {w['type']}")
+    return out
 
 
 def _revert(prj, pcb, what):
@@ -2607,6 +2674,10 @@ def place_on(prj, pcb, pcblib, parts, size=None, clearance_mm=0.0, replace=False
     if layers == 4:          # the stack-up is set before anything is placed (the backup above holds the board as it was)
         try:
             ensure_stack(prj, pcb, 4)
+        except StackNotVerified as exc:      # nothing of the stack values was written: said in words, the placement goes on
+            warnings.append(str(exc))
+        except StackBoardDirty:              # unsaved edits of the student: never closed, never put back over
+            raise
         except BridgeError as exc:           # a stack-up that failed halfway must not leave the file changed
             back = _restore(prj, pcb, backup) if backup else False
             raise BridgeError(str(exc) + (" The board file was put back as it was before (backup kept)." if back else f" The backup is in {backup}.")) from exc
@@ -2871,8 +2942,13 @@ def route_on(prj, pcb, replace=False, seconds=None, keep_partial=False, pitch=0.
                                                       "board shape in Altium (Design > Board Shape > Redefine Board Shape) and route again if you want a ground plane")
             else:
                 res["shape_fixed"] = [round(v, 3) for v in box]
-        if layers == 4 and ensure_stack(prj, pcb, 4):
-            res["stack_added"] = True
+        if layers == 4:
+            try:
+                if ensure_stack(prj, pcb, 4):
+                    res["stack_added"] = True
+            except StackNotVerified as exc:      # the route is still drawn; the stack is said to be not JLC's
+                res["stack_added"] = exc.added
+                cap_warn.append(str(exc))
         report_progress({"text": f"Drawing {plan['stats']['tracks']} tracks and {plan['stats']['vias']} vias in Altium"})
         run_commands([("PROJECT", str(prj))] + route.route_commands(pcb, plan["items"], replace, pour_net=pour_net, box=box,
                                                                      edge=rules["edge"], keepouts=_footprint_keepouts(doc) + py_keepouts,

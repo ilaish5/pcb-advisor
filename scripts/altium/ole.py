@@ -70,3 +70,84 @@ def open_doc(path):
         yield ole
     finally:
         ole.close()
+
+
+def grow_stream(path, name: str, new: bytes) -> None:
+    """Replace a regular (not mini-) stream of a version 3 (512 byte sector) OLE file with `new`, longer or shorter, in place: the sector
+    chain is rewritten, extended with sectors appended at the end of the file (the FAT sector that covers them must exist already) or the
+    surplus sectors freed, and the directory entry's size is updated. Every other byte is left alone. Raises AltiumReadError instead of
+    guessing. Call it only on a copy: a refusal part way leaves that copy half written."""
+    p = pathlib.Path(path)
+
+    def refuse(why):
+        raise AltiumReadError(str(p), why)
+
+    with olefile.OleFileIO(str(p)) as o:
+        sid = o._find(name.split("/"))
+        ent = o.direntries[sid]
+        old_size, start = ent.size, ent.isectStart
+        cutoff, nb_sect, first_dir, fat, sector = o.minisectorcutoff, o.nb_sect, o.first_dir_sector, list(o.fat), o.sector_size
+    if sector != 512:
+        refuse("only 512-byte-sector files are handled")
+    if old_size < cutoff or len(new) < cutoff:
+        refuse(f"{name} is (or would be) a mini stream, which is not handled")
+
+    def chain_of(first):
+        out, s = [], first
+        while s < 0xFFFFFFFA:
+            if s >= len(fat) or len(out) > len(fat):
+                refuse("a broken sector chain")
+            out.append(s)
+            s = fat[s]
+        return out
+
+    chain, dchain = chain_of(start), chain_of(first_dir)
+    if not (len(chain) * sector >= old_size > (len(chain) - 1) * sector):
+        refuse("the sector chain does not match the stream size")
+    with open(p, "r+b") as f:
+        header = f.read(512)
+        n_fat, dif_start, n_dif = (struct.unpack("<I", header[a:a + 4])[0] for a in (44, 68, 72))
+        fsecs = list(struct.unpack("<109I", header[76:512]))
+        s = dif_start
+        for _ in range(n_dif):
+            f.seek((s + 1) * sector)
+            blk = struct.unpack("<128I", f.read(sector))
+            fsecs += blk[:127]
+            s = blk[127]
+        fsecs = [x for x in fsecs if x < 0xFFFFFFFA][:n_fat]
+
+        def fat_set(s, val):
+            k, off = divmod(s, sector // 4)
+            if k >= len(fsecs):
+                refuse("the file would need a new FAT sector")
+            f.seek((fsecs[k] + 1) * sector + off * 4)
+            f.write(struct.pack("<I", val))
+
+        f.seek(0, 2)
+        if f.tell() != (nb_sect + 1) * sector:
+            refuse("unexpected file size (trailing bytes)")
+        need = -(-len(new) // sector)
+        if need > len(chain) and (nb_sect + need - len(chain) - 1) // (sector // 4) >= len(fsecs):
+            refuse("the file would need a new FAT sector")
+        while len(chain) < need:                                   # appended at the end of the file
+            new_s, nb_sect = nb_sect, nb_sect + 1
+            fat_set(chain[-1], new_s)
+            fat_set(new_s, 0xFFFFFFFE)                              # end of chain
+            chain.append(new_s)
+            f.seek(0, 2)
+            f.write(b"\0" * sector)
+        if len(chain) > need:                                       # shrunk: the surplus sectors are freed
+            fat_set(chain[need - 1], 0xFFFFFFFE)
+            for s in chain[need:]:
+                fat_set(s, 0xFFFFFFFF)
+            chain = chain[:need]
+        padded = new + b"\0" * (need * sector - len(new))
+        for i, s in enumerate(chain):
+            f.seek((s + 1) * sector)
+            f.write(padded[i * sector:(i + 1) * sector])
+        at = (dchain[sid // 4] + 1) * sector + (sid % 4) * 128 + 120     # the size field of the directory entry
+        f.seek(at)
+        if struct.unpack("<I", f.read(4))[0] != old_size:
+            refuse("the directory entry is not where it was expected")
+        f.seek(at)
+        f.write(struct.pack("<I", len(new)))

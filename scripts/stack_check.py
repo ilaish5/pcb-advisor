@@ -1,14 +1,18 @@
 """W26 / W27: the layer stack the PcbDoc really holds (Board6 V9_STACK_*) against the JLC stack code the project names.
 
-Values are the ones shared/reference/jlc/pcb-capabilities.en.md lists for JLC04161H-7628 (prepreg 0.2104 mm Er 4.4 on L1-L2 and L3-L4, core 1.065 mm,
-outer copper 1 oz, inner 0.5 oz; core Er 4.6 from docs/FOUR-LAYER.md). A difference larger than TOL_MM (Altium rounds to mils) is a mismatch.
+The values are the profile of shared/reference/jlc/stackups.json (from pcb-capabilities.en.md), the same table pcbdoc.set_stack writes. A
+difference larger than TOL_MM (Altium rounds to mils) is a mismatch.
 Nothing here writes to Altium: it reads, compares and states what the file holds.
 """
-TOL_MM = 0.001
-ER_TOL = 0.05
-CODE = "JLC04161H-7628"
+from altium import pcbdoc as _pcbdoc
+
+TOL_MM = _pcbdoc.STACK_TOL_MM
+ER_TOL = _pcbdoc.STACK_ER_TOL
+_PROFILE = _pcbdoc.stack_profile(layers=4)          # shared/reference/jlc/stackups.json: the numbers the writer writes
+CODE = _PROFILE["code"]
 EXPECTED = {
-    4: {"code": CODE, "copper_mm": [0.035, 0.0152, 0.0152, 0.035], "dielectric_mm": [0.2104, 1.065, 0.2104], "er": [4.4, 4.6, 4.4]},
+    4: {"code": CODE, "copper_mm": [round(m * 0.0254, 4) for m in _PROFILE["copper_mil"]],
+        "dielectric_mm": [d["height_mm"] for d in _PROFILE["dielectrics"]], "er": [d["er"] for d in _PROFILE["dielectrics"]]},
 }
 
 
