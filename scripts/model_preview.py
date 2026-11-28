@@ -220,6 +220,8 @@ def _pad(f):
         shape = "oval"
     d = {"num": f[1], "x": _mm(f[2]), "y": _mm(f[3]), "rot": _num(f[4]) % 360, "w": w, "h": h, "shape": shape,
          "thru": f[5] == "Multi-Layer" or _num(f[7]) > 0, "hole": _mm(f[7])}
+    if f[6] == "0" and _num(f[7]) > 0:                     # an unplated hole: a peg, no pin
+        d["npth"] = True
     if shape == "roundrect":
         d["radius"] = round(min(w, h) * (float(f[14]) / 200 if len(f) > 14 and f[14] else 0.25), 4)
     if int(float(f[8] or 0)) == 2:                         # a slot: its length and angle
@@ -275,16 +277,18 @@ def _runs(pads):
 
 def _pitches(pads):
     """Every distinct pitch of a footprint, in mm, the main one first: the centre spacing of the largest row of equal, equally
-    spaced pads (a shield tab, an exposed pad or a lone pin does not change it). [] when no two equal pads share a row."""
-    ext = [(p, _pad_extent(p)) for p in pads]
+    spaced pads (a shield tab, an exposed pad, a peg or a lone pin does not change it). A further pitch needs a row of 3 or more
+    and is no multiple of the main one (a missing pin is no pitch). [] when no two equal pads share a row."""
+    ext = [(p, _pad_extent(p)) for p in pads if not p.get("npth")]
     runs = _runs([(p, e) for p, e in ext if not any(_inside(e, o) for _, o in ext)])
     if not runs:
         return []
-    count, main, axis = min(runs, key=lambda r: (-r[0], r[1]))
-    # beside real rows (3 pads or more) a lone pair counts only along the main axis and nearby: two mounting pads are no pitch
-    keep = [g for n, g, a in runs if count < 3 or n >= 3 or (a == axis and g <= 3 * main)]
+    main = min(runs, key=lambda r: (-r[0], r[1]))[1]
     out = [main]
-    for g in sorted(keep):
+    for g in sorted(g for n, g, _ in runs if n >= 3):
+        times = round(g / main) if main else 0
+        if times >= 2 and abs(g - times * main) <= GAP_TOL * times:
+            continue
         if all(abs(g - have) > GAP_TOL for have in out):
             out.append(g)
     return out

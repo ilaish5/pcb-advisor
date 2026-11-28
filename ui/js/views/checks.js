@@ -239,6 +239,21 @@ function dfmStaleHTML() {        // an order must not go out with files the desi
   return `<section class="dfm-unv"><h3>Outputs out of date <span class="muted">(${rows.length}) to export again before ordering</span></h3>
     <p class="muted">Each was made from a design that has changed since, or was edited after the tool wrote it. Make each again here (Gerbers: Altium writes them first).</p><ul>${rows.map(item).join('')}</ul></section>`;
 }
+/* Production findings of the built footprints (library offsets): the pick-and-place point can be wrong. One row per footprint. */
+function dfmPlacementHTML() {
+  const by = new Map();
+  for (const r of S.library || []) {
+    for (const f of r.findings || []) {
+      const row = by.get(f.text) || {text: f.text, refs: []};
+      row.refs.push(...(r.refs || []));
+      by.set(f.text, row);
+    }
+  }
+  if (!by.size) return '';
+  const item = g => `<li class="unv-row"><span class="m">${esc(refsLabel(g.refs))}</span> ${esc(g.text)}</li>`;
+  return `<section class="dfm-unv"><h3>Placement <span class="muted">(${by.size}) from the library's footprints</span></h3>
+    <p class="muted">Check these parts in JLC's placement preview before ordering assembly.</p><ul>${[...by.values()].map(item).join('')}</ul></section>`;
+}
 /* Design findings (checks/coverage.py): interface pins left NC, Idea requirements whose parts are on no sheet. One click marks one
    intended; it comes back if the finding changes. The agent sees the open ones. */
 function dfmDesignHTML() {
@@ -503,7 +518,7 @@ function checksHTML(container) {
 
   dfmProjectGuard();
   if (!checks.length) {          // nothing to review yet: the view is the guide to getting a report
-    return `${viewHeader({title: 'DFM', actions: dfmRemakeAll(), primary: dfmUpload({kind: 'pri'})})}<div class="vb dfm-vb">${dfmSigninNote()}${dfmUnverifiedHTML()}${typeof pinRisksHTML === 'function' ? pinRisksHTML() : ''}${dfmStaleHTML()}${dfmGapsHTML()}${dfmDesignHTML()}${dfmPendingHTML()}${dfmGuideHTML(true)}</div>`;
+    return `${viewHeader({title: 'DFM', actions: dfmRemakeAll(), primary: dfmUpload({kind: 'pri'})})}<div class="vb dfm-vb">${dfmSigninNote()}${dfmUnverifiedHTML()}${typeof pinRisksHTML === 'function' ? pinRisksHTML() : ''}${dfmStaleHTML()}${dfmGapsHTML()}${dfmPlacementHTML()}${dfmDesignHTML()}${dfmPendingHTML()}${dfmGuideHTML(true)}</div>`;
   }
   dfmSync();
 
@@ -522,7 +537,7 @@ function checksHTML(container) {
   } else {
     body = dfmFindings(stem, kind) + dfmSlices(stem);
   }
-  return `${dfmHeader(checks.length)}<div class="vb dfm-vb">${dfmSigninNote()}${dfmUnverifiedHTML()}${typeof pinRisksHTML === 'function' ? pinRisksHTML() : ''}${dfmStaleHTML()}${dfmGapsHTML()}${dfmDesignHTML()}${dfmOrderHTML()}${dfmPendingHTML()}${dfmGuide ? dfmGuideHTML(false) : ''}<div class="dfm-bar">${seg(DFM_SEGS, kind, {act: 'dfm-seg', label: 'Report type'})}${picker}</div>${body}</div>`;
+  return `${dfmHeader(checks.length)}<div class="vb dfm-vb">${dfmSigninNote()}${dfmUnverifiedHTML()}${typeof pinRisksHTML === 'function' ? pinRisksHTML() : ''}${dfmStaleHTML()}${dfmGapsHTML()}${dfmPlacementHTML()}${dfmDesignHTML()}${dfmOrderHTML()}${dfmPendingHTML()}${dfmGuide ? dfmGuideHTML(false) : ''}<div class="dfm-bar">${seg(DFM_SEGS, kind, {act: 'dfm-seg', label: 'Report type'})}${picker}</div>${body}</div>`;
 }
 
 /* ---------- action + change handlers (dispatched by the delegates in core.js) ---------- */

@@ -4437,6 +4437,19 @@ def nets_of(project, ref):
 
 # ---------------------------------------------------------------- library view
 
+def _paste_row(project, m):
+    """The line's exposed-pad paste with what the built PcbLib actually holds ("not read" when it cannot be read)."""
+    import partlib_land
+    path = None
+    if m.get("built"):
+        try:
+            from altium import bridge
+            path = bridge.library_paths(project)["pcblib"]
+        except Exception:        # noqa: BLE001 - no linked project: said as not read
+            path = None
+    return {**m["paste"], "text": partlib_land.paste_text(m["paste"], path, m.get("footprint"))}
+
+
 def library_view(project):
     """The Altium library page: with a build manifest, every BOM line and what the build made of it; before one, the
     non-standard parts only."""
@@ -4450,7 +4463,12 @@ def library_view(project):
         issues = m.get("issues") or []
         if m.get("built_issues"):
             issues = issues + list(m["built_issues"])
-        rows.append({"line": l["key"], "refs": l.get("refs", []), "mpn": l.get("mpn"),
+        extra = {}
+        if m.get("findings"):                    # production (CPL / DFM) findings of the footprint (partlib_land)
+            extra["findings"] = m["findings"]
+        if m.get("paste"):
+            extra["paste"] = _paste_row(project, m)
+        rows.append({**extra, "line": l["key"], "refs": l.get("refs", []), "mpn": l.get("mpn"),
                      "symbol": bool(m.get("symbol") or e.get("symbol")), "footprint": bool(m.get("footprint") or e.get("footprint")),
                      "step": bool(m.get("step") or e.get("step")), "model_source": e.get("model_source", ""),
                      "verify": e.get("verify", "unchecked"), "accepted": bool(e.get("accepted")),

@@ -12,6 +12,7 @@ its rows are compared with the linked PcbDoc and its sha256 is recorded.
     python scripts/outputs_check.py <project>        the check of the last outputs, again, from the disk
 """
 import configparser
+import collections
 import csv
 import hashlib
 import io
@@ -120,7 +121,12 @@ def check_cpl(project: str) -> dict:
         if not pcb or not pathlib.Path(pcb).is_file():
             res["problems"].append(f"{path.name} was not checked: no placed PcbDoc is linked")
             return res
-        got = {r["Designator"]: r for r in csv.DictReader(io.StringIO(data.decode("utf-8-sig")))}
+        rows = list(csv.DictReader(io.StringIO(data.decode("utf-8-sig"))))
+        got = {r["Designator"]: r for r in rows}
+        twice = sorted(ref for ref, n in collections.Counter(r["Designator"] for r in rows).items() if n > 1)
+        if twice:
+            res["problems"].append(f"{path.name} lists {', '.join(twice[:6])}" + (" ..." if len(twice) > 6 else "")
+                                   + " more than once: export the CPL again")
         want = {r["Designator"]: r for r in export_cpl.cpl_rows(project, pcb)}
         bad = sorted(ref for ref in set(got) | set(want) if got.get(ref) != want.get(ref))
     except Exception as exc:      # noqa: BLE001 - fail closed: say it was not checked
@@ -160,6 +166,13 @@ def _summary(res: dict) -> None:
     res["message"] = "every expected output is there" if res["ok"] else "; ".join(warnings)
 
 
+def _has_upload(project: str) -> bool:
+    try:
+        return upload_cpl(project).is_file()
+    except (OSError, ValueError):
+        return False
+
+
 def verify(project: str, files, outjob=None, options: dict | None = None, extra=()) -> dict:
     """Check what the outputs step claims against the disk.
     files: the paths the step says it wrote; outjob: the OutJob that ran (its output types are what is expected; without
@@ -172,6 +185,8 @@ def verify(project: str, files, outjob=None, options: dict | None = None, extra=
         for k in ("bom", "cpl"):
             if k not in [w[0] for w in wanted]:
                 wanted.append((k, LABEL[k]))
+    if _has_upload(project) and "cpl" not in [w[0] for w in wanted]:       # it is there to be uploaded: it is checked
+        wanted.append(("cpl", LABEL["cpl"]))
     paths = [pathlib.Path(f) for f in list(files or []) + list(extra or []) if not is_side_file(f)]
     absent = sorted({p.name for p in paths if not p.is_file()})
     empty = sorted({p.name for p in paths if p.is_file() and p.stat().st_size == 0})
@@ -180,7 +195,7 @@ def verify(project: str, files, outjob=None, options: dict | None = None, extra=
     res = {"checked": len(paths), "expected": expected, "empty": empty, "absent": absent, "at": store.now()}
     entry = next((e for e in expected if e["kind"] == "cpl"), None)
     try:
-        uploads = bool(entry) and store.pdir(project).is_dir() and bool(options.get("assembly") or upload_cpl(project).is_file())
+        uploads = bool(entry) and store.pdir(project).is_dir() and bool(options.get("assembly") or _has_upload(project))
     except (OSError, ValueError):
         uploads = False
     if uploads:
@@ -192,9 +207,16 @@ def verify(project: str, files, outjob=None, options: dict | None = None, extra=
 def refresh_cpl(project: str) -> None:
     """After the CPL was exported again: check that file again inside the last record, so the record is never about an older one."""
     res = _read(project)
-    entry = next((e for e in (res or {}).get("expected", []) if e.get("kind") == "cpl"), None)
-    if entry is None:
+    if not res or not _has_upload(project):
         return
+    entry = next((e for e in res.get("expected", []) if e.get("kind") == "cpl"), None)
+    if entry is None:
+        entry = {"kind": "cpl", "label": LABEL["cpl"], "found": []}
+        res.setdefault("expected", []).append(entry)
+    name = upload_cpl(project).name
+    res["absent"] = [n for n in res.get("absent", []) if n != name]
+    if upload_cpl(project).stat().st_size:
+        res["empty"] = [n for n in res.get("empty", []) if n != name]
     _check_upload(project, res, entry)
     _summary(res)
     save(project, res)

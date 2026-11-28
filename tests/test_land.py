@@ -49,7 +49,7 @@ def test_the_pitch_is_the_spacing_of_the_largest_row_whatever_else_is_there(seed
 def test_a_few_equal_far_pads_beside_close_odd_ones_do_not_become_the_pitch():
     # the 27/11 crystal shape: four equal pads far apart; their own spacing, not a snapped neighbour distance
     lines = [pad(i + 1, x, y, 1.4, 1.2) for i, (x, y) in enumerate(((-1.1, -0.85), (1.1, -0.85), (1.1, 0.85), (-1.1, 0.85)))]
-    assert facts(lines)["pitches"] == [1.7, 2.2]
+    assert facts(lines)["pitches"] == [1.7]          # a lone second pair is no pitch
 
 
 def test_every_distinct_pitch_is_listed():
@@ -151,7 +151,10 @@ def test_random_offsets_are_measured_and_only_the_cpl_moving_ones_are_findings(s
     assert off["origin_to_pad_centre_mm"] == pytest.approx([dx, dy], abs=0.002)
     assert off["body_to_pad_centre_mm"] == pytest.approx([bx, by], abs=0.002)
     codes = {f["code"] for f in land.offset_findings("X", off)}
-    assert codes == {c for c, v in (("origin_to_pad_centre", (dx, dy)), ("body_to_pad_centre", (bx, by))) if math.hypot(*v) > 0.251}
+    want = {c for c, v in (("origin_to_pad_centre", (dx, dy)), ("body_to_pad_centre", (bx, by))) if math.hypot(*v) > 0.251}
+    if not want and math.hypot(dx + bx, dy + by) > 0.251:
+        want = {"origin_to_body_centre"}
+    assert codes == want
     for f in land.offset_findings("X", off):
         assert f["class"] == "production" and f["stage"] == "DFM" and "CPL" in f["text"]
 
@@ -189,7 +192,8 @@ def test_an_end_tab_and_equal_pads_keep_their_full_paste():
     tabs = two_rows(1.0, 5) + [pad("S", -4.0, -2.5, 1.2, 2.0), pad("T", 4.0, 2.5, 1.2, 2.0)]
     assert land.add_paste(tabs)[1] == 0
     assert land.add_paste(two_rows(1.27, 4))[1] == 0
-    assert land.add_paste([pad(1, -1, 0, 1, 1), pad(2, 1, 0, 1, 1), pad(3, 0, 0, 3, 3)])[1] == 0       # too few pads around it
+    assert land.add_paste([pad(1, -1, 0, 1, 1), pad(2, 1, 0, 1, 1), pad(3, 0, 0, 3, 3)])[1] == 0       # nothing around it
+    assert land.add_paste([pad(i + 1, i * 1.5, 0, 0.8, 1.5) for i in range(3)])[1] == 0
 
 
 def test_the_preview_shows_the_paste_opening_and_the_courtyard():
@@ -230,3 +234,104 @@ def test_every_line_that_uses_a_footprint_gets_its_offsets_and_findings():
         assert manifest[key]["findings"][0]["class"] == "production"
     assert manifest["R1"]["status"] == "warn" and manifest["R2"]["status"] == "error"
     assert "offsets" not in manifest["R3"]
+
+
+# ---------------------------------------------------------------- review round 1
+
+
+def test_a_body_off_the_origin_is_a_finding_when_two_small_offsets_add_up():
+    off = {"origin_to_pad_centre_mm": [0.2, 0.0], "body_to_pad_centre_mm": [0.2, 0.0]}
+    found = land.offset_findings("X", off)
+    assert [f["code"] for f in found] == ["origin_to_body_centre"] and found[0]["offset_mm"] == [0.4, 0.0]
+
+
+def test_the_library_view_carries_the_findings_and_a_paste_that_was_not_read(monkeypatch):
+    import store
+    finding = {"class": "production", "stage": "DFM", "text": "Production (CPL/DFM): footprint X: off"}
+    man = {"k": {"footprint": "X", "issues": [finding["text"]], "findings": [finding], "paste": {"pads": 1, "coverage": 0.65}}}
+    monkeypatch.setattr(store, "library_manifest", lambda p: man)
+    monkeypatch.setattr(store, "bom", lambda p, write=True: [{"key": "k", "library": "ok"}])
+    row = store.library_view("p")[0]
+    assert row["findings"] == [finding] and "not read" in row["paste"]["text"]
+
+
+def test_missing_pins_pairs_tabs_and_pegs_are_no_pitch():
+    sot = [pad(i + 1, x, y, 0.6, 1.0) for i, (x, y) in enumerate(((-0.95, -1.3), (0, -1.3), (0.95, -1.3), (0.95, 1.3), (-0.95, 1.3)))]
+    assert facts(sot)["pitches"] == [0.95]
+    split = [pad(i + 1, x, 0, 0.3, 1.0) for i, x in enumerate((0, 0.5, 1.0, 1.5, 3.0, 3.5, 4.0, 4.5, 6.0, 7.5))]
+    assert facts(split)["pitches"] == [0.5]
+    tabs = [pad(i + 1, i * 0.5, 0, 0.3, 1.0) for i in range(6)] + [pad("S1", -2, 2, 1, 1.6), pad("S2", -2, 3.2, 1, 1.6)]
+    assert facts(tabs)["pitches"] == [0.5]
+    peg = lambda x: f"PAD||{x * MM}|{5 * MM}|0|Multi-Layer|0|{1.0 * MM}|0|0|0|{1.0 * MM}|{1.0 * MM}|1|"
+    header = [pad(i + 1, i * 2.54, 0, 1.7, 1.7, hole=1.0, layer="Multi-Layer") for i in range(4)] + [peg(-3), peg(10)]
+    assert facts(header)["pitches"] == [2.54]
+
+
+def test_comments_and_a_spread_out_sense_do_not_shrink_the_body(tmp_path):
+    f = tmp_path / "b.step"
+    text = _step((-3.0, -2.0, 0.0, 3.0, 2.0, 1.0)).replace("DATA;\n", "DATA;\n/* #77 = x ; ENDSEC */\n")
+    text = text.replace("VERTEX_POINT ( 'NONE', #10 ) ;", "VERTEX_POINT ( 'NONE', /* c */ #10 ) ;")
+    f.write_text(text, encoding="latin-1")
+    assert land.read_body(f, None)[0] == pytest.approx((-3, -2, 3, 2))
+
+
+def _arc_step(sense, placement="#33, #34, #35"):
+    """A half circle of radius 2 from (2, 0) to (-2, 0): its top or bottom is reached only through the edge sense."""
+    extra = ("#30 = CARTESIAN_POINT ( 'a', ( 2., 0., 0. ) ) ;\n#31 = CARTESIAN_POINT ( 'b', ( -2., 0., 0. ) ) ;\n"
+             "#33 = CARTESIAN_POINT ( 'c', ( 0., 0., 0. ) ) ;\n#34 = DIRECTION ( 'z', ( 0., 0., 1. ) ) ;\n"
+             "#35 = DIRECTION ( 'x', ( 1., 0., 0. ) ) ;\n#40 = VERTEX_POINT ( '', #30 ) ;\n#41 = VERTEX_POINT ( '', #31 ) ;\n"
+             f"#42 = AXIS2_PLACEMENT_3D ( '', {placement} ) ;\n#43 = CIRCLE ( '', #42, 2. ) ;\n"
+             f"#44 = EDGE_CURVE ( '', #40, #41, #43, {sense} ) ;\n#2 = CLOSED_SHELL ( '', ( #44 ) ) ;\n")
+    return ("ISO-10303-21;\nDATA;\n#1 = MANIFOLD_SOLID_BREP ( '', #2 ) ;\n"
+            "#3 = ( LENGTH_UNIT ( ) NAMED_UNIT ( * ) SI_UNIT ( .MILLI., .METRE. ) ) ;\n" + extra + "ENDSEC;\n")
+
+
+@pytest.mark.parametrize("placement", ["#33, #34, #35", "#33, $, $", "#33, $, #35", "#33, #34, $"])
+def test_arc_edges_with_any_spacing_and_default_directions(placement):
+    pts, why = land.step_points(_arc_step("\n .T. \n", placement))
+    assert not why and max(p[1] for p in pts) == pytest.approx(2.0)
+    pts, why = land.step_points(_arc_step(".F.", placement))
+    assert not why and min(p[1] for p in pts) == pytest.approx(-2.0)
+
+
+def test_an_unreadable_entity_is_not_read_rather_than_smaller():
+    for broken in (_arc_step(".U."), _arc_step(".T.").replace("#43 = CIRCLE", "#99 = CIRCLE"),
+                   _arc_step(".T.").replace("( 2., 0., 0. )", "( 2., x, 0. )")):
+        pts, why = land.step_points(broken)
+        assert pts == [] and "read" in why
+
+
+def test_round_pads_do_not_grow_when_turned_and_slotted_pegs_are_no_copper():
+    line = pad(1, 0, 0, 1.0, 1.0, rot=45).replace("|2|", "|1|")
+    assert land.pad_box([line]) == pytest.approx((-0.5, -0.5, 0.5, 0.5))
+    slot = f"PAD||{5 * MM}|0|0|Multi-Layer|0|{0.8 * MM}|2|{2.0 * MM}|0|{2.0 * MM}|{0.8 * MM}|1|"
+    assert land.pad_box([line, slot]) == pytest.approx((-0.5, -0.5, 0.5, 0.5))
+
+
+@pytest.mark.parametrize("n", [2, 4, 6])
+def test_a_small_package_exposed_pad_gets_reduced_paste(n):
+    leads = []
+    for i in range(n // 2):
+        x = (i - (n // 2 - 1) / 2) * 0.65
+        leads += [pad(2 * i + 1, x, -1.0, 0.3, 0.6), pad(2 * i + 2, x, 1.0, 0.3, 0.6)]
+    got, count = land.add_paste(leads + [pad("EP", 0, 0, 0.7, 0.7)])
+    assert count == 1 and 0.5 <= coverage(got) <= 0.8
+
+
+def _pcblib(monkeypatch, pads):
+    import altium.lib
+    monkeypatch.setattr(altium.lib, "read_pcblib", lambda p: {"footprints": [{"name": "X", "pads": pads}]})
+    land._READ.clear()
+
+
+def test_the_paste_is_said_only_as_read_from_the_pcblib(tmp_path, monkeypatch):
+    lib = tmp_path / "a.PcbLib"
+    lib.write_bytes(b"x")
+    paste = {"pads": 1, "coverage": 0.65}
+    manual = {"paste_mode": 2, "paste_expansion": land.paste_expansion(100, 100), "xsize": 100, "ysize": 100}
+    _pcblib(monkeypatch, [manual])
+    assert "read from the built PcbLib: 65 %" in land.paste_text(paste, lib, "X")
+    _pcblib(monkeypatch, [{**manual, "paste_mode": 1, "paste_expansion": 0.0}])
+    assert "full paste" in land.paste_text(paste, lib, "X")
+    assert "not read" in land.paste_text(paste, tmp_path / "none.PcbLib", "X")
+    assert "not read" in land.paste_text(paste, None, "X")

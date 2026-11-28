@@ -24,6 +24,7 @@ import sys
 REPO = pathlib.Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(REPO / "scripts"))
 import oscompat  # noqa: E402
+import partlib_land  # noqa: E402
 import project as project_mod  # noqa: E402
 import workspace  # noqa: E402
 from altium.ole import AltiumReadError, open_doc, stream, text_records  # noqa: E402
@@ -50,11 +51,11 @@ CPL_FLAG_MM = 0.25                  # our choice (JLC states none): pad centre, 
 def pad_extent(p: dict) -> tuple[float, float, float, float] | None:
     """Axis-aligned box (mm) of a pad's copper, its rotation applied; None for an unplated hole with no copper around it."""
     sx, sy, hole = p.get("sx_mm", 0.0), p.get("sy_mm", 0.0), p.get("hole_mm", 0.0)
-    if hole > 0 and not p.get("plated", True) and sx <= hole + 1e-3 and sy <= hole + 1e-3:
+    if hole > 0 and not p.get("plated", True) and min(sx, sy) <= hole + 1e-3:          # a bare peg, round or slotted
         return None
-    a = math.radians(p.get("rot", 0.0))
-    hx = (abs(sx * math.cos(a)) + abs(sy * math.sin(a))) / 2
-    hy = (abs(sx * math.sin(a)) + abs(sy * math.cos(a))) / 2
+    # Altium writes a rounded rectangle as top shape 1 with 9 in the extended block: only a true round pad turns as a circle
+    round_pad = p.get("shape") == 1 and p.get("shape_ext") in (None, 0, 1)
+    hx, hy = partlib_land.half_extent(sx, sy, math.radians(p.get("rot", 0.0)), round_pad)
     return p["x_mm"] - hx, p["y_mm"] - hy, p["x_mm"] + hx, p["y_mm"] + hy
 
 
@@ -97,17 +98,24 @@ def placement_findings(doc: dict) -> tuple[list[dict], list[str]]:
             unread.append(ref)
         origin = (c.get("x_mm", 0.0), c.get("y_mm", 0.0))
         both = (pc, holes_too.get(ref, pc))                  # a peg outside the copper box moves "the pad centre" for some readers
-        gaps = {"pad centre to origin": max(math.dist(c, origin) for c in both)}
+        from_origin = max(both, key=lambda c: math.dist(c, origin))     # the same point gives the number in the text and in the data
+        gaps = {"pad centre to origin": math.dist(from_origin, origin)}
+        from_body = pc
         if bc:
-            gaps["pad centre to 3D body centre"] = max(math.dist(c, bc) for c in both)
+            from_body = max(both, key=lambda c: math.dist(c, bc))
+            gaps["pad centre to 3D body centre"] = math.dist(from_body, bc)
             gaps["3D body centre to origin"] = math.dist(bc, origin)
+        gaps = {k: round(v, 3) for k, v in gaps.items()}        # the text and the data say the same numbers
         if max(gaps.values()) <= CPL_FLAG_MM + 1e-6:
             continue
         words = ", ".join(f"{k} {v:.2f} mm" for k, v in gaps.items() if v > CPL_FLAG_MM)
+        if from_origin != pc or from_body != pc:
+            words += " (pad centre counted with the peg holes)"
         out.append({"ref": ref, "class": "production", "stage": "DFM",
-                    "pad_to_origin_mm": [round(origin[0] - pc[0], 3), round(origin[1] - pc[1], 3)],
-                    "pad_to_body_mm": [round(bc[0] - pc[0], 3), round(bc[1] - pc[1], 3)] if bc else None,
-                    "worst_mm": round(max(gaps.values()), 3),
+                    "pad_to_origin_mm": [round(origin[0] - from_origin[0], 3), round(origin[1] - from_origin[1], 3)],
+                    "pad_to_body_mm": [round(bc[0] - from_body[0], 3), round(bc[1] - from_body[1], 3)] if bc else None,
+                    "gaps_mm": gaps,
+                    "worst_mm": max(gaps.values()),
                     "text": f"{ref}: CPL placement point (pad bounding-box centre): {words} (over {CPL_FLAG_MM:g} mm)"
                             + ("" if bc else "; 3D body not read") + "; check this part in JLC's placement preview"})
     return out, unread

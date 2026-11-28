@@ -9,6 +9,7 @@ Imported geometry is not trusted: what cannot be read is said to be not read, ne
 (see partlib_convert), results in mm. Applying finish() twice changes nothing (MARK).
 """
 import math
+import pathlib
 import re
 
 from partlib_convert import MM
@@ -20,7 +21,9 @@ PASTE_COVERAGE = 0.65               # of the pad area: inside IPC-7525's 50-80 %
 EP_AREA_RATIO = 3.0                 # an exposed pad between the other pads is this many times their median area ...
 EP_AREA_ALONE = 4.0                 # ... or this many times when only inside their copper box ...
 EP_MIN_OTHERS = 4                   # ... of a part with at least this many other pads
-PASTE_NOTE = ("exposed pad paste about 65 % of the pad (IPC-7525 range 50-80 %, general knowledge); "
+EP_SMALL_RATIO = 1.5                # a centred pad this much bigger than every other pad is a thermal pad on a small package too
+EP_CENTRE = 0.1                     # "centred": within this share of the pads' box from its centre
+PASTE_NOTE = ("exposed pad paste asked for: about 65 % of the pad (IPC-7525 range 50-80 %, general knowledge); "
               "the datasheet's stencil recommendation was not read")
 MARK = "COURTYARD|1"                # a finished footprint (the bridge ignores a line kind it does not know)
 COURT, FAB = "Mechanical Layer 15", "Mechanical Layer 13"
@@ -39,9 +42,24 @@ def _pad_box(f):
         along = slot if f[8] == "2" else hole
         turned = float(f[10] or 0) % 180 != 0
         w, h = max(w, hole if turned else along), max(h, along if turned else hole)
-    hx = (abs(w * math.cos(rot)) + abs(h * math.sin(rot))) / 2
-    hy = (abs(w * math.sin(rot)) + abs(h * math.cos(rot))) / 2
+    hx, hy = half_extent(w, h, rot, len(f) > 13 and f[13] == "1")
     return x - hx, y - hy, x + hx, y + hy
+
+
+def half_extent(w, h, rot, round_pad):
+    """Half the width and height of a w x h pad turned by rot (radians). A round pad is a circle (or, w != h, a stadium): it does
+    not grow when turned."""
+    if round_pad:
+        r, straight = min(w, h) / 2, abs(w - h) / 2
+        c, s = (abs(math.cos(rot)), abs(math.sin(rot))) if w >= h else (abs(math.sin(rot)), abs(math.cos(rot)))
+        return r + straight * c, r + straight * s
+    return (abs(w * math.cos(rot)) + abs(h * math.sin(rot))) / 2, (abs(w * math.sin(rot)) + abs(h * math.cos(rot))) / 2
+
+
+def _is_peg(f):
+    """An unplated hole with no copper ring (a round or slotted peg)."""
+    hole = float(f[7] or 0)
+    return f[6] == "0" and hole > 0 and min(float(f[11]), float(f[12])) <= hole + 0.05
 
 
 def _union(boxes):
@@ -67,8 +85,7 @@ def pad_box(lines):
         f = ln.split("|")
         if f[0] != "PAD" or len(f) < 14:
             continue
-        bare = f[6] == "0" and float(f[7] or 0) > 0 and max(float(f[11]), float(f[12])) <= float(f[7]) + 0.05
-        (holes if bare else copper).append(_pad_box(f))
+        (holes if _is_peg(f) else copper).append(_pad_box(f))
     return _union(copper) or _union(holes)
 
 
@@ -113,12 +130,20 @@ def _drawn_box(lines, layer):
 _ENTITY = re.compile(r"#(\d+)\s*=\s*(.*?)\s*;\s*(?=#\d+\s*=|ENDSEC)", re.S)
 _ROOTS = re.compile(r"\(?\s*(MANIFOLD_SOLID_BREP|BREP_WITH_VOIDS|FACETED_BREP|SHELL_BASED_SURFACE_MODEL|FACE_BASED_SURFACE_MODEL)\b")
 _REF = re.compile(r"#(\d+)")
+_STRING = re.compile(r"'(?:[^']|'')*'")
+_COMMENT = re.compile(r"('(?:[^']|'')*')|/\*.*?\*/", re.S)
+_SENSE = re.compile(r"\.\s*([TF])\s*\.\s*\)\s*$")
+
+
+def _refs(args):
+    return _REF.findall(_STRING.sub("''", args))
 
 
 def _triple(ent, ref):
     """The numbers of a CARTESIAN_POINT or DIRECTION."""
     args = ent[ref]
-    inner = args[args.index("(") + 1:args.rindex(")")]
+    inner = _STRING.sub("''", args)
+    inner = inner[inner.index("(") + 1:inner.rindex(")")]
     v = [float(n) for n in inner[inner.index("(") + 1:inner.index(")")].split(",")]
     return (v + [0.0, 0.0, 0.0])[:3]
 
@@ -128,29 +153,41 @@ def _unit(v):
     return [c / n for c in v]
 
 
+def _placement(ent, ref):
+    """(origin, unit axis, unit reference direction) of an AXIS2_PLACEMENT_3D; an omitted ($) axis or reference direction has the
+    STEP default."""
+    args = _STRING.sub("''", ent[ref])
+    if not args.startswith("AXIS2_PLACEMENT_3D"):
+        raise ValueError("placement")
+    fields = [a.strip() for a in args[args.index("(") + 1:args.rindex(")")].split(",")]
+    _, origin, axis, direction = fields
+    n = _unit(_triple(ent, axis[1:]) if axis != "$" else [0.0, 0.0, 1.0])
+    x = _triple(ent, direction[1:]) if direction != "$" else ([1.0, 0.0, 0.0] if abs(n[0]) < 0.999 else [0.0, 1.0, 0.0])
+    dot = sum(a * b for a, b in zip(x, n))
+    return _triple(ent, origin[1:]), n, _unit([a - dot * b for a, b in zip(x, n)])
+
+
 def _arc_points(ent, edge_args):
     """Where a circular edge reaches furthest along each axis (a half-round end sticks out past its two vertices)."""
-    v1, v2, curve = _REF.findall(edge_args)[:3]
+    v1, v2, curve = _refs(edge_args)[:3]
     circle = ent[curve]
     if not circle.startswith("CIRCLE"):
         return []
-    place = _REF.findall(circle)[0]
+    place = _refs(circle)[0]
     radius = float(circle[:circle.rindex(")")].rsplit(",", 1)[1])
-    refs = _REF.findall(ent[place])
-    c = _triple(ent, refs[0])
-    n = _unit(_triple(ent, refs[1]))
-    x = _triple(ent, refs[2])
-    dot = sum(a * b for a, b in zip(x, n))
-    x = _unit([a - dot * b for a, b in zip(x, n)])
+    c, n, x = _placement(ent, place)
     y = [n[1] * x[2] - n[2] * x[1], n[2] * x[0] - n[0] * x[2], n[0] * x[1] - n[1] * x[0]]
 
     def angle(vertex):
-        p = _triple(ent, _REF.findall(ent[vertex])[-1])
+        p = _triple(ent, _refs(ent[vertex])[-1])
         d = [a - b for a, b in zip(p, c)]
         return math.atan2(sum(a * b for a, b in zip(d, y)), sum(a * b for a, b in zip(d, x)))
 
     t1, t2 = angle(v1), angle(v2)
-    if not edge_args.rstrip(" )").endswith(".T."):
+    sense = _SENSE.search(edge_args)
+    if not sense:
+        raise ValueError("edge sense")
+    if sense.group(1) == "F":
         t1, t2 = t2, t1
     span = (t2 - t1) % (2 * math.pi)
     if v1 == v2 or span < 1e-9:
@@ -168,10 +205,12 @@ def step_points(text):
     """(points [(x, y, z) mm], "") of a STEP body: the vertices and circular-edge extremes that belong to its solids and shells
     (loose construction geometry is not the part); ([], why) when the size cannot be told from the file (an assembly whose parts
     are placed by transforms, unknown units, no geometry)."""
+    if "/*" in text:
+        text = _COMMENT.sub(lambda m: m.group(1) or " ", text)
     if not _ENTITY.search(text):
         return [], "the file holds no STEP model"
     if "NEXT_ASSEMBLY_USAGE_OCCURRENCE" in text or "MAPPED_ITEM" in text:
-        return [], "the STEP file is an assembly"
+        return [], "the STEP file is an assembly: its parts' positions are not composed, so it is not read"
     scale = 1.0
     if re.search(r"CONVERSION_BASED_UNIT\s*\(\s*'INCH", text, re.I):
         scale = 25.4
@@ -181,22 +220,25 @@ def step_points(text):
     roots = [i for i, args in ent.items() if _ROOTS.match(args)]
     if not roots:
         return [], "the STEP file has no solid or surface model"
-    seen, todo = set(), roots
+    seen, todo = set(), list(roots)
     while todo:
         i = todo.pop()
-        if i not in seen and i in ent:
-            seen.add(i)
-            todo += _REF.findall(ent[i])
+        if i in seen:
+            continue
+        if i not in ent:
+            return [], f"the STEP file refers to an entity that could not be read (#{i})"
+        seen.add(i)
+        todo += _refs(ent[i])
     pts = []
     for i in seen:
         args = ent[i]
         try:
             if args.startswith("VERTEX_POINT"):
-                pts.append(tuple(_triple(ent, _REF.findall(args)[-1])))
+                pts.append(tuple(_triple(ent, _refs(args)[-1])))
             elif args.startswith("EDGE_CURVE"):
                 pts += _arc_points(ent, args)
-        except (KeyError, IndexError, ValueError):
-            continue
+        except (KeyError, IndexError, ValueError):        # a part of the body left out would give a smaller box
+            return [], f"the STEP file has an entity the tool cannot read (#{i})"
     if not pts:
         return [], "the STEP file has no vertex the tool can read"
     return [(p[0] * scale, p[1] * scale, p[2] * scale) for p in pts], ""
@@ -238,10 +280,12 @@ def read_body(step_path, model):
 # ------------------------------------------------------------------ exposed pads and paste
 
 def exposed_pads(lines):
-    """Indexes (in `lines`) of the PAD lines that are exposed / thermal pads: a surface pad of a part with at least
-    EP_MIN_OTHERS other pads that is much larger than they are (median area) and enclosed by them: EP_AREA_RATIO times with its
-    centre between their centres, or EP_AREA_ALONE times with its centre inside their copper box (a pad at the end of a part
-    is not enclosed). Found by geometry, so any package and any size."""
+    """Indexes (in `lines`) of the PAD lines that are exposed / thermal pads, found by geometry (any package and any size):
+      * a surface pad centred in the box of all pads, bigger (EP_SMALL_RATIO) than every other pad, with pads on both sides of it
+        (small DFNs and few-pin packages); or
+      * with at least EP_MIN_OTHERS other pads, much larger than their median area and enclosed by them: EP_AREA_RATIO times with
+        its centre between their centres, or EP_AREA_ALONE times with its centre inside their copper box (off-centre pads).
+    A pad at the end of a part is not enclosed."""
     pads = []
     for i, ln in enumerate(lines):
         f = ln.split("|")
@@ -255,10 +299,18 @@ def exposed_pads(lines):
         # small pads lying wholly inside this one (split paste or via lands) are part of it, not its neighbours
         others = [(b, a) for j, b, a, _ in pads
                   if j != i and not (b[0] >= box[0] and b[1] >= box[1] and b[2] <= box[2] and b[3] <= box[3])]
+        if len(others) < 2:
+            continue
+        whole = _union([b for _, b, _, _ in pads])
+        centres = [_centre(b) for b, _ in others]
+        flanked = any(min(c[k] for c in centres) < (cx, cy)[k] < max(c[k] for c in centres) for k in (0, 1))
+        centred = all(abs((cx, cy)[k] - _centre(whole)[k]) <= EP_CENTRE * (whole[k + 2] - whole[k]) for k in (0, 1))
+        if centred and flanked and area >= EP_SMALL_RATIO * max(a for _, a in others):
+            out.append(i)
+            continue
         if len(others) < EP_MIN_OTHERS:
             continue
         median = sorted(a for _, a in others)[len(others) // 2]
-        centres = [_centre(b) for b, _ in others]
         between = _union([(x, y, x, y) for x, y in centres])
         around = _union([b for b, _ in others])
         if (area >= EP_AREA_RATIO * median and between[0] < cx < between[2] and between[1] < cy < between[3]) or            (area >= EP_AREA_ALONE * median and around[0] < cx < around[2] and around[1] < cy < around[3]):
@@ -282,6 +334,48 @@ def add_paste(lines):
             f = ln.split("|")
             out.append(f"PASTE|{round(paste_expansion(float(f[11]), float(f[12])), 3)}")
     return out, len(marked)
+
+
+_READ = {}                          # (path, mtime, size) -> {footprint name: [coverage of each manual paste opening]}
+
+
+def read_paste(pcblib_path, footprint):
+    """(coverages [share of the pad area], "") of the pads of `footprint` whose paste mask expansion is manual in the built PcbLib,
+    read back from the file; (None, why) when it cannot be read."""
+    try:
+        st = pathlib.Path(pcblib_path).stat()
+        key = (str(pcblib_path), st.st_mtime_ns, st.st_size)
+        if key not in _READ:
+            from altium.lib import read_pcblib
+            found = {}
+            for fp in read_pcblib(pcblib_path)["footprints"]:
+                cov = []
+                for p in fp["pads"]:
+                    if p.get("paste_mode") == 2 and p.get("xsize") and p.get("ysize"):
+                        w, h, e = p["xsize"], p["ysize"], p["paste_expansion"]
+                        cov.append(round(max(w + 2 * e, 0) * max(h + 2 * e, 0) / (w * h), 3))
+                found[fp["name"]] = cov
+            _READ.clear()
+            _READ[key] = found
+        cov = _READ[key].get(footprint)
+    except Exception as exc:        # noqa: BLE001 - fail closed: say it was not read
+        return None, f"the PcbLib could not be read ({type(exc).__name__})"
+    if cov is None:
+        return None, "the footprint is not in the PcbLib"
+    return cov, ""
+
+
+def paste_text(paste, pcblib_path, footprint):
+    """What the Library row says about a footprint's exposed-pad paste: the value read from the built PcbLib, else "not read"."""
+    asked = f"asked for about {round(paste.get('coverage', PASTE_COVERAGE) * 100)} % (IPC-7525 range, general knowledge)"
+    cov, why = (None, "the library is not built") if not pcblib_path else read_paste(pcblib_path, footprint)
+    if cov is None:
+        return f"Exposed pad paste: not read ({why}); {asked}."
+    n = paste.get("pads", 1)
+    if len(cov) < n:
+        return (f"Exposed pad paste: the built PcbLib holds a reduced opening on {len(cov)} of {n} exposed pad(s), the rest get full "
+                f"paste; {asked}.")
+    return "Exposed pad paste read from the built PcbLib: " + ", ".join(f"{round(c * 100)} %" for c in cov) + " of the pad."
 
 
 # ------------------------------------------------------------------ courtyard, offsets, the whole step
@@ -338,11 +432,16 @@ def offsets(lines, body):
 
 
 def offset_findings(name, off):
-    """Production (CPL / DFM) findings of a footprint's offsets: any beyond OFFSET_MM moves the pick-and-place point."""
+    """Production (CPL / DFM) findings of a footprint's offsets: any beyond OFFSET_MM moves the pick-and-place point. The body is
+    also compared with the origin (two small offsets can add up); said once, when neither of the other two already is."""
     out = []
-    for key, what in (("origin_to_pad_centre_mm", "the pad centre is off the footprint origin"),
-                      ("body_to_pad_centre_mm", "the 3D model's body is off the pad centre")):
-        v = (off or {}).get(key)
+    pad, body = (off or {}).get("origin_to_pad_centre_mm"), (off or {}).get("body_to_pad_centre_mm")
+    total = [round(pad[0] + body[0], 3) + 0.0, round(pad[1] + body[1], 3) + 0.0] if pad and body else None
+    for key, v, what in (("origin_to_pad_centre_mm", pad, "the pad centre is off the footprint origin"),
+                         ("body_to_pad_centre_mm", body, "the 3D model's body is off the pad centre"),
+                         ("origin_to_body_centre_mm", total, "the 3D model's body is off the footprint origin")):
+        if key.startswith("origin_to_body") and out:
+            continue
         if v and math.hypot(*v) > OFFSET_MM + 1e-6:
             out.append({"class": "production", "stage": "DFM", "code": key.removesuffix("_mm"), "offset_mm": v,
                         "text": f"Production (CPL/DFM): footprint {name}: {what} by {math.hypot(*v):.2f} mm "

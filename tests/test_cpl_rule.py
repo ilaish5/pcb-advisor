@@ -132,3 +132,52 @@ def test_the_uploaded_cpl_is_checked_by_sha256_and_goes_stale(linked, tmp_path):
     fixed = outputs_check.load(linked)
     assert not fixed.get("stale") and fixed["cpl"]["problems"] == []
     assert _cpl_entry(fixed)["sha256"] == hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+# ---------------------------------------------------------------- review round 1
+
+
+def test_a_round_pad_turned_does_not_grow_but_a_rounded_rectangle_is_not_a_circle():
+    pad = {"ref": "J1", "x_mm": 0.0, "y_mm": 0.0, "sx_mm": 1.0, "sy_mm": 1.0, "rot": 45.0, "shape": 1}
+    assert export_cpl.pad_extent(pad) == pytest.approx((-0.5, -0.5, 0.5, 0.5))
+    assert export_cpl.pad_extent({**pad, "shape_ext": 9})[2] > 0.6
+
+
+def test_a_slotted_unplated_peg_is_no_copper():
+    peg = {"ref": "J1", "x_mm": 5.0, "y_mm": 0.0, "sx_mm": 2.0, "sy_mm": 0.8, "hole_mm": 0.8, "plated": False}
+    assert export_cpl.pad_extent(peg) is None
+
+
+def test_the_flag_text_and_its_data_hold_the_same_numbers():
+    doc = _doc((0.6, 0.0))
+    doc["pads"].append({"ref": "U7", "x_mm": 26.0, "y_mm": 10.0, "sx_mm": 0.7, "sy_mm": 0.7, "hole_mm": 0.7, "plated": False})
+    f = export_cpl.placement_findings(doc)[0][0]
+    assert max(f["gaps_mm"].values()) == f["worst_mm"]
+    for name, v in f["gaps_mm"].items():
+        assert (f"{name} {v:.2f} mm" in f["text"]) == (v > export_cpl.CPL_FLAG_MM)
+    assert math.hypot(*f["pad_to_origin_mm"]) == pytest.approx(f["gaps_mm"]["pad centre to origin"], abs=0.002)
+
+
+def test_a_designator_listed_twice_is_a_problem(linked, tmp_path):
+    export_cpl.export_cpl(linked)
+    path = outputs_check.upload_cpl(linked)
+    lines = path.read_text(encoding="utf-8").splitlines()
+    path.write_text("\n".join(lines + [lines[1]]) + "\n", encoding="utf-8")
+    assert any("more than once" in p for p in outputs_check.check_cpl(linked)["problems"])
+
+
+def test_a_cpl_that_is_there_is_checked_without_assembly(linked, tmp_path):
+    export_cpl.export_cpl(linked)
+    outjob = tmp_path / "none.OutJob"
+    res = outputs_check.verify(linked, [_pick_place(tmp_path)], outjob=outjob, options={"assembly": False})
+    assert _cpl_entry(res)["sha256"] == hashlib.sha256(outputs_check.upload_cpl(linked).read_bytes()).hexdigest()
+
+
+def test_exporting_again_clears_a_stale_absent_or_empty_cpl(linked, tmp_path):
+    export_cpl.export_cpl(linked)
+    name = outputs_check.upload_cpl(linked).name
+    res = outputs_check.verify(linked, [], options={"assembly": True})
+    outputs_check.save(linked, {**res, "absent": [name], "empty": [name], "expected": [], "ok": False})
+    export_cpl.export_cpl(linked)
+    fixed = outputs_check.load(linked)
+    assert fixed["absent"] == [] and fixed["empty"] == [] and _cpl_entry(fixed)["sha256"]
