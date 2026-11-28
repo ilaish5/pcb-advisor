@@ -796,7 +796,7 @@ def _valid_replace_quote(kind, said, last_user, earlier):
 def _consent(kind, a, last_user, earlier=(), prev_agent=""):
     """The action's consent (`_consent_base`); then, for replace, `_replace_consent`: only a short, unambiguous replace or yes of the
     CURRENT message grants it (never a longer message, never an earlier one)."""
-    why = _consent_base(kind, a, last_user, earlier)
+    why = _consent_base(kind, a, last_user, earlier, prev_agent)
     if not _truthy(a.get("replace")):
         return why
     if why:
@@ -808,14 +808,14 @@ def _consent(kind, a, last_user, earlier=(), prev_agent=""):
     return _replace_consent(kind, a, last_user, prev_agent)
 
 
-def _consent_base(kind, a, last_user, earlier=()):
+def _consent_base(kind, a, last_user, earlier=(), prev_agent=""):
     """'' when a student message really asked the agent to do `kind` ("draw" the schematic, "place" the parts, "route" the board) or,
     for replace, to do it over what is there, else why not. The quote is checked against the last message first, then against
     `earlier` (the student's messages of this conversation since `kind` last ran, newest first): a clear instruction given one
     turn before (a library build in between) still counts, but such a message must be an instruction to the agent for this action
     (no question, an imperative, the right object). The current message, and every message newer than the quote, cancels with a
     do-it-myself (about this action) or a no / wait / stop."""
-    why = _consent_one(kind, a, last_user, False)
+    why = _consent_one(kind, a, last_user, False, prev_agent)
     if not why:
         return ""
     if why.startswith(SELF_START):
@@ -840,7 +840,7 @@ def _consent_base(kind, a, last_user, earlier=()):
     return why
 
 
-def _consent_one(kind, a, last_user, earlier_turn):
+def _consent_one(kind, a, last_user, earlier_turn, prev_agent=""):
     self_re, replace_re, ask, wipes, verb, need = CONSENT[kind]
     if earlier_turn:
         need = need or EARLIER_NEED[kind]
@@ -852,7 +852,9 @@ def _consent_one(kind, a, last_user, earlier_turn):
         return ask + (" The quote was too short (it must be most of their message): re-send this action with student_said = the student's "
                       "WHOLE message, copied verbatim, not only the sentence that tells you to " + verb.split()[0] + ".")
     if need is not None and not need.search(u):        # "yes" to the schematic question is not a yes to placing or routing
-        return ask
+        # ... but a bare yes to the agent's own question about exactly this action ("Shall I place the parts?") is: the question is the instruction
+        if earlier_turn or not _bare_yes_to_action(kind, last_user, prev_agent):
+            return ask
     if earlier_turn and not _instruction(kind, last_user):
         return ask
     word = need or _ACTION_ANY[kind]
@@ -988,6 +990,34 @@ def _asked_replace(kind, prev_agent):
             continue
         return True
     return False
+
+
+def _asked_action(kind, prev_agent):
+    """True when the question the student is answering (the LAST question sentence of the agent's message) asks whether the agent may do exactly
+    this action (place / route): names it, names no other action, and does not offer the student to do it themselves ("or should I?")."""
+    if kind not in ("place", "route"):
+        return False
+    qs = [x for x in _SENT.findall(_URL_RE.sub("", str(prev_agent or ""))) if "?" in x]
+    if not qs:
+        return False
+    q = qs[-1]
+    if _REPLACE_ASKED_MANUAL.search(q) or not _ACTION_ANY[kind].search(q):
+        return False
+    return not any(w.search(q) for k, w in _ACTION_ANY.items() if k != kind)
+
+
+def _bare_yes_to_action(kind, text, prev_agent):
+    """True for a message that is only a yes (a yes-word, politeness, the action restated) answering a question about exactly `kind`. Any other
+    word, a question, a negation, a wait / later / "I'll do it" leaves it false: the usual rule then applies."""
+    raw = str(text or "").replace("’", "'")
+    if "?" in raw or _LEAD_STOP.match(raw) or _STOP_ANY.search(raw) or not _asked_action(kind, prev_agent):
+        return False
+    t = raw.lower()
+    for phrase, to in _PHRASES:
+        t = re.sub(r"(?<!\w)" + re.escape(phrase) + r"(?!\w)", to, t)
+    toks = [x for x in _TOKEN_SPLIT.split(t) if x]
+    allowed = _YES_W | _POLITE_W | set(_PLAIN_VERBS[kind]) | _OBJ_ANY | set(_OBJ_KIND[kind].split())
+    return bool(toks) and all(x in allowed for x in toks) and any(x in _YES_W for x in toks) and toks[-1] not in _DANGLING
 
 
 # F-E (ACCEPTANCE.md v1.2): consent to a replace is a deterministic rule with NO word lists for extra text.
