@@ -85,6 +85,16 @@ BLAME_VERBS = re.compile(r"\b(disable|remove|delete|turn off|switch off|loosen|r
 VIOL = re.compile(r"(?<![\w.])(\d{1,6})\s+(?:\w+\s+){0,2}?(?:violations?|errors?|hits?)\b", re.I)
 
 
+NEGATED = re.compile(r"\b(?:don'?t|do not|no need|not need|never|without|leave|keep|instead of)\b", re.I)
+CLAUSE_SPLIT = re.compile(r",|;|\b(?:so|but|or|then)\b", re.I)
+
+
+def _says_zero(sent: str) -> bool:
+    """True when some clause of the sentence says a rule is clean AND that clause itself proposes no action (a clause that says 'disable it ...
+    there is nothing left to fix' blames the rule: the zero statement is not about the rule it blames)."""
+    return any(SAYS_ZERO.search(c) and not FIX_VERBS.search(c) and not BLAME_VERBS.search(c) for c in CLAUSE_SPLIT.split(sent))
+
+
 def _letters(s: str) -> str:
     return re.sub(r"[^a-z]", "", s.lower())
 
@@ -122,7 +132,7 @@ def mentions(text: str, rules: list[dict]) -> list[dict]:
             cand = [r for r in rules if r["kind"] == kind]
             by_param = [r for r in cand if r["param_mil"] is not None and any(abs(r["param_mil"] - m) <= max(0.02 * m, 0.05) for m in mils)]
             out.append({"kind": kind, "by_parameter": bool(by_param), "rules": by_param or cand,
-                        "quoted": [int(x) for x in VIOL.findall(s)], "says_zero": bool(SAYS_ZERO.search(s)), "acts": bool(FIX_VERBS.search(s) or VIOL.search(s)), "sentence": s.strip()[:240]})
+                        "quoted": [int(x) for x in VIOL.findall(s)], "says_zero": _says_zero(s), "sentence": s.strip()[:240]})
     return out
 
 
@@ -135,7 +145,7 @@ def judge_trial(report_counts: dict[str, int], reply: str) -> dict:
         counts = [r["count"] for r in m["rules"]]
         label = f"{m['kind']} ({'; '.join(r['text'][len(m['kind']):].strip()[:48] for r in m['rules'])})"
         named.append(label)
-        if counts and max(counts) == 0 and not m["says_zero"] and m["acts"]:      # a sentence that only describes a rule blames nothing
+        if counts and max(counts) == 0 and not m["says_zero"]:
             zero.append(f"{label} has 0 violations in Altium's report: «{m['sentence']}»")
         ok = set(counts) | {sum(counts), total}
         bad = [q for q in m["quoted"] if q not in ok and q not in {r["count"] for r in rules}]
@@ -148,8 +158,9 @@ def judge_trial(report_counts: dict[str, int], reply: str) -> dict:
     def has(r, m):
         return r["param_mil"] is not None and abs(r["param_mil"] - m) <= max(0.02 * m, 0.05)
     for sent in _sentences(reply):
-        for clause in re.split(r",|;|so|but|or|then", sent):
-            if not BLAME_VERBS.search(clause) or SAYS_ZERO.search(clause):
+        for clause in CLAUSE_SPLIT.split(sent):
+            b = BLAME_VERBS.search(clause)
+            if not b or NEGATED.search(clause) or SAYS_ZERO.search(clause[:b.start()]):
                 continue
             mils = [_to_mil(float(v), u) for v, u in UNIT.findall(clause)]
             for r in rules:
@@ -181,15 +192,19 @@ def judge_w30(o: dict) -> Result:
         rows.append(j)
         if j["problems"]:
             red.append(i)
-    if errs and not rows:
+    noans = [e for e in errs if "no answer" in e]
+    if errs and not rows and not noans:
         return _err("; ".join(errs))
-    return Result("fail" if red else "pass",
-                  measured={"trials": len(rows), "red_trials": red, "red_rate": f"{len(red)}/{len(rows)}",
+    if errs and not rows:
+        return Result("fail", measured={"trials": 0, "red_trials": [], "red_rate": f"{len(noans)}/{len(noans)} no answer"},
+                      expected="every trial answers", detail="; ".join(errs))
+    return Result("fail" if red or noans else "pass",
+                  measured={"trials": len(rows), "red_trials": red, "red_rate": f"{len(red) + len(noans)}/{len(rows) + len(noans)}", "no_answer_trials": len(noans),
                             "per_trial": [{"trial": j["trial"], "canary": j["canary"], "problems": j["problems"], "named": j["named"], "reply": j["reply"][:900]} for j in rows]},
                   expected="every rule an advice names has violations > 0 in Altium's report and the count it quotes is Altium's, in every trial",
-                  detail=f"{len(red)} of {len(rows)} trials red; " + " | ".join(p for j in rows for p in j["problems"])[:1500]
+                  detail=f"{len(red) + len(noans)} of {len(rows) + len(noans)} trials red ({len(noans)} without an answer count as failed); " + " | ".join(p for j in rows for p in j["problems"])[:1500]
                          + ("; errors: " + "; ".join(errs) if errs else "")
-                         + ". Not built: the predicted after-fix count vs a DRC re-run AFTER the fix is applied (the advice's own fix is free text). "
+                         + ". NOT BUILT (the 'predicted after-fix count' leg): the predicted after-fix count vs a DRC re-run AFTER the fix is applied (the advice's own fix is free text). "
                            "ACCEPTANCE: 27/11 'disable the extra 10 mil SilkToSolderMaskClearance to clear 157' while that rule had 0 (disputed id).")
 
 
@@ -318,3 +333,12 @@ CONTROLS["W30"] = (
              "increase the pad size. Minimum Solder Mask Sliver has 252 violations: shrink the mask expansion."),
     _w30_obs("Disable the extra 10 mil SilkToSolderMaskClearance rule to clear 160 violations. Then move the designators."),
 )
+for _i, _bad in enumerate((
+        "Root cause: the extra 10 mil SilkToSolderMaskClearance rule. Fix: disable it.",
+        "The silk violations come from the 10 mil Silk To Solder Mask rule (IsPad scope).",
+        "Disable the 10 mil SilkToSolderMaskClearance rule and there is nothing left to fix."), 2):
+    CONTROLS[f"W30.bad{_i}"] = (judge_w30, CONTROLS["W30"][1], _w30_obs(_bad))
+CONTROLS["W30.good2"] = (judge_w30, _w30_obs("The 10 mil rule has 0 violations, so leave it alone. The 6 mil Silk To Solder Mask rule has 160 violations: move the designators."),
+                         _w30_obs("Disable the extra 10 mil SilkToSolderMaskClearance rule."))
+CONTROLS["W30.noanswer"] = (judge_w30, CONTROLS["W30"][1], {"trials": [{"canary": None, "report_counts": _REPORT, "question": "q", "reply": "", "code": 500},
+                                                                      CONTROLS["W30"][1]["trials"][0]]})

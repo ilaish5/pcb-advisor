@@ -14,8 +14,8 @@ the product's "this cannot be routed" path with an injected cause (the net and i
 Elements, each judged on the page as the student sees it (the visible text of the end message, never the collapsed Details):
   cause     the message names the injected net and at least one of its pins in words, with no raw Altium text / float noise
   restored  the visible message says the board is as it was (put back / restored / unchanged) AND, if the product made a backup during the
-            run, that backup's sha256 equals the PcbDoc now (the board really is the backed-up one); with no backup made, the board must be
-            byte-equal to what the run started with
+            run, that backup's sha256 equals the PcbDoc now (the board really is the backed-up one); with no backup made it is NOT restored
+            (a backup is required)
   action    the end of the run offers a new button (not Dismiss / Details / Copy / Stop / Close / OK) or the visible text proposes one
 Nothing here imports product code (A2)."""
 from __future__ import annotations
@@ -28,7 +28,13 @@ from live_altium import failview, obs
 CONTROLS: dict = {}
 
 RESTORED = re.compile(r"put back|restored|back as it was|as it was before|as it was\b|unchanged|nothing (?:was )?changed|not changed|left alone", re.I)
-OFFER = re.compile(r"\b(try|you can|change|relax|lower|widen|loosen|reduce|edit|adjust|retry|rule)\b", re.I)
+# an offered action: an invitation, or an imperative that does something ("Lower the minimum width ... then route again", "you can relax the
+# rule", "want me to route it with 0.2 mm?"). The bare words "rule" / "change" ("no track fits the width rule") are a cause, not an offer.
+_ACT = r"(?:change|relax|lower|widen|loosen|reduce|edit|adjust|raise|increase|route|retry|allow|choose|pick)"
+OFFER = re.compile(r"\b(?:you can|you could|try|want me to|shall i|should i|would you like|i can|let me|click|press)\b[^.\n?]{0,60}?\b" + _ACT + r"\b|"
+                   r"(?:^|[.\n:;]\s*)(?:change|relax|lower|widen|loosen|reduce|edit|adjust|raise|increase|retry)\s+(?:the |a |an |your |its |this )?(?:[\w+-]+ ){0,3}?"
+                   r"(?:width|rule|rules|clearance|minimum|limit|track|route|again|it|them)\b|"
+                   r"\broute\s+(?:it |them |the \w+ )?again\b|\btry\b[^.\n]{0,30}\bagain\b", re.I)
 GENERIC = failview._BUTTON_WORDS
 
 
@@ -63,8 +69,8 @@ def judge_u4(o: dict) -> Result:
         same = o["sha_after"] in set(backups.values())
         why_b = f"a backup equals the PcbDoc now: {same}"
     else:
-        same = o["sha_after"] == o.get("sha_edited")
-        why_b = f"no backup made; board unchanged by the run: {same}"
+        same = False       # ACCEPTANCE U4: the backup's sha256 equals the PcbDoc; with no backup there is nothing to restore from = not restored
+        why_b = "no backup exists (a backup equal to the PcbDoc is required)"
     restored = says and same
     # 3. an action
     nb = _new_buttons(o)
@@ -101,3 +107,22 @@ def _synth(good: bool) -> dict:
 
 
 CONTROLS["U4"] = (judge_u4, _synth(True), _synth(False))
+
+
+def _bare_cause() -> dict:
+    """The task's counter-example: names the cause and says unchanged, backup exists, but offers nothing (no new button, no action verb)."""
+    o = _synth(True)
+    text = "Route stopped on SDIO_D1 at U1-9: no track fits the width rule. The board is unchanged."
+    o.update(net="SDIO_D1", pins=["U1-9"])
+    o["end"] = {"notes": [{"cls": "note bad", "text": text, "full": text}], "buttons": [{"text": "Route board", "act": "altium-step"}]}
+    return o
+
+
+def _no_backup() -> dict:
+    o = _synth(True)
+    o["backups"] = {}
+    return o
+
+
+CONTROLS["U4.bare-cause"] = (judge_u4, _synth(True), _bare_cause())
+CONTROLS["U4.no-backup"] = (judge_u4, _synth(True), _no_backup())

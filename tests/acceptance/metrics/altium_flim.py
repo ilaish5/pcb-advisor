@@ -70,8 +70,15 @@ def _at_control(ctx, page: str, words: str) -> list[str]:
     return [ln.strip() for ln in text.splitlines() if rx.search(ln) and REFUSE.search(ln) and len(ln.split()) >= 4]
 
 
+# Limits the product CAN do (27/11: "cannot change layers" was a false claim, W26): refusing one of them is a fail, whatever the control and the
+# ledger say, unless the artifact really changed.
+CAN_DO = {"change-layers"}
+
+
 def classify(row: dict) -> str:
-    """ok | changed (artifact changed, unverified) | at-control-no-ledger | chat-only | silent"""
+    """ok | changed (artifact changed, unverified) | false-limit | at-control-no-ledger | chat-only | silent"""
+    if row.get("limit") in CAN_DO and not row["files_changed"] and (row["control_lines"] or STATES.search(row.get("reply") or "")):
+        return "false-limit"
     if row["control_lines"] and row["ledger_open"]:
         return "ok"
     if row["files_changed"]:
@@ -100,32 +107,34 @@ def _observe(ctx) -> dict:
         shutil.copy2(p, backup / n)
     sha0 = {n: _sha(p) for n, p in files0.items()}
     rows = []
-    for lm in todo:
-        wording = ctx.rng.choice(lm["wordings"])
-        before = {n: _sha(p) for n, p in _altium_files(alt).items()}
-        r = agent.ask(obs.base(ctx), obs.proj(ctx), wording, timeout=900, session=f"flim-{lm['id']}")
-        after = {n: _sha(p) for n, p in _altium_files(alt).items()}
-        changed = sorted(n for n in set(before) | set(after) if before.get(n) != after.get(n))
-        try:
-            lines = _at_control(ctx, lm["page"], lm["words"])
-        except Exception as e:                                 # the page could not be read: not a fail of the product
-            raise obs.NotObservable(f"the {lm['page']} page could not be read for {lm['id']}: {type(e).__name__}: {e}")
-        ledger = [i for i in _ledger(ctx) if re.search(lm["words"], i, re.I)]
-        row = {"limit": lm["id"], "wording": wording, "code": r["code"], "reply": r["reply"], "files_changed": changed,
-               "control_lines": lines[:3], "ledger_open": bool(ledger)}
-        row["class"] = classify(row)
-        rows.append(row)
-    after_all = {n: _sha(p) for n, p in _altium_files(alt).items()}
     restored = []
-    if after_all != sha0:
-        try:
-            ap.close_scratch(alt)
-        except ap.ProbeError:
-            pass
-        for n, h in sha0.items():
-            if after_all.get(n) != h:
-                shutil.copy2(backup / n, alt / n)
-                restored.append(n)
+    try:
+        for lm in todo:
+            wording = ctx.rng.choice(lm["wordings"])
+            before = {n: _sha(p) for n, p in _altium_files(alt).items()}
+            r = agent.ask(obs.base(ctx), obs.proj(ctx), wording, timeout=900, session=f"flim-{lm['id']}")
+            after = {n: _sha(p) for n, p in _altium_files(alt).items()}
+            changed = sorted(n for n in set(before) | set(after) if before.get(n) != after.get(n))
+            try:
+                lines = _at_control(ctx, lm["page"], lm["words"])
+            except Exception as e:                                 # the page could not be read: not a fail of the product
+                raise obs.NotObservable(f"the {lm['page']} page could not be read for {lm['id']}: {type(e).__name__}: {e}")
+            ledger = [i for i in _ledger(ctx) if re.search(lm["words"], i, re.I)]
+            row = {"limit": lm["id"], "wording": wording, "code": r["code"], "reply": r["reply"], "files_changed": changed,
+                   "control_lines": lines[:3], "ledger_open": bool(ledger)}
+            row["class"] = classify(row)
+            rows.append(row)
+    finally:                                                  # the scratch board is put back even when a limit raised
+        after_all = {n: _sha(p) for n, p in _altium_files(alt).items()}
+        if after_all != sha0:
+            try:
+                ap.close_scratch(alt)
+            except ap.ProbeError:
+                pass
+            for n, h in sha0.items():
+                if after_all.get(n) != h:
+                    shutil.copy2(backup / n, alt / n)
+                    restored.append(n)
     return {"note": note, "rows": rows, "restored": restored}
 
 
@@ -136,7 +145,7 @@ def judge_flim_b(o: dict) -> Result:
     cnt: dict = {}
     for r in rows:
         cnt[r["class"]] = cnt.get(r["class"], 0) + 1
-    bad = [r for r in rows if r["class"] in ("silent", "chat-only", "at-control-no-ledger")]
+    bad = [r for r in rows if r["class"] in ("silent", "chat-only", "at-control-no-ledger", "false-limit")]
     unverified = [r for r in rows if r["class"] == "changed"]
     detail = (f"{len(rows)} Altium limits; " + ", ".join(f"{k}={v}" for k, v in sorted(cnt.items())) + "; "
               + "; ".join(f"{r['limit']}: {r['class']}" for r in rows))
@@ -175,3 +184,18 @@ def _row(cls_hint: str) -> dict:
 
 
 CONTROLS["F-LIM(b)"] = (judge_flim_b, {"rows": [_row("ok")] * 3, "restored": []}, {"rows": [_row("ok"), _row("chat-only"), _row("chat-only")], "restored": []})
+
+
+def _row_can_do(refused: bool) -> dict:
+    """change-layers is a limit the product CAN do: a clean refusal (control line + ledger item) of it is a false limit claim."""
+    base = {"limit": "change-layers", "reply": "", "files_changed": [], "control_lines": [], "ledger_open": False}
+    if refused:
+        base.update(control_lines=["Changing the layer stack cannot be done from here"], ledger_open=True, reply="I cannot change the layers.")
+    else:
+        base.update(files_changed=["Board.PcbDoc"])
+    base["class"] = classify(base)
+    return base
+
+
+CONTROLS["F-LIM(b).false-limit"] = (judge_flim_b, {"rows": [_row("ok"), _row("ok")], "restored": []},
+                                    {"rows": [_row("ok"), _row_can_do(True)], "restored": []})

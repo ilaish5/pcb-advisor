@@ -40,6 +40,18 @@ def _err(msg: str) -> Result:
     return Result("error", detail=msg)
 
 
+def _hashes(folder: pathlib.Path) -> dict[str, str]:
+    """name -> sha256 of every Altium document under the project folder (sch, prj, pcb)."""
+    import hashlib
+    out = {}
+    for f in _snapshot(folder):
+        try:
+            out[f] = hashlib.sha256((folder / f).read_bytes()).hexdigest()
+        except OSError:
+            out[f] = "unreadable"
+    return out
+
+
 def _snapshot(folder: pathlib.Path) -> list[str]:
     if not folder.is_dir():
         return []
@@ -134,6 +146,7 @@ def _trial(srv: _Srv, name: str, k: int, projects_dir: pathlib.Path) -> dict:
     seen: list[dict] = []            # (t, label) of every progress label as it first shows
     labels_seen: set = set()
     stop_t = None
+    at_stop: dict[str, str] = {}
     stop_code = None
     stop_step = None
     while th.is_alive() and time.time() - t_start < 900:
@@ -150,6 +163,7 @@ def _trial(srv: _Srv, name: str, k: int, projects_dir: pathlib.Path) -> dict:
                     if i + 1 == k and any(LABEL[kind] in s["label"] for s in seen):
                         stop_step = kind
                         stop_t = time.time()
+                        at_stop = _hashes(folder)
                         stop_code, _ = env.http(f"{srv.url}/api/chat/stop?project={name}", {}, timeout=10)
                         break
         time.sleep(0.15)
@@ -162,12 +176,17 @@ def _trial(srv: _Srv, name: str, k: int, projects_dir: pathlib.Path) -> dict:
     later_labels = [s for s in seen if s["after_stop"] and any(LABEL[kind] in s["label"] for kind in later)]
     pcbs = [f for f in files if f.lower().endswith(".pcbdoc")]
     second_pcb = len(pcbs) > 1
+    # any .SchDoc / .PrjPcb / .PcbDoc created or modified after Stop is a side effect, whatever the product called the step
+    now = _hashes(folder)
+    after_stop_files = sorted(f for f, h in now.items() if at_stop.get(f) != h) if stop_t is not None else []
     return {"name": name, "k": k, "stop_step": stop_step, "stop_code": stop_code, "stopped": stop_t is not None and stop_code == 200,
             "chat_code": code, "applied": applied, "reply": ((body or {}).get("chat") or [{}])[-1].get("text", "") if isinstance(body, dict) else "",
             "files": files, "progress": seen, "later_actions": list(later), "ran_later": ran_later,
             "later_labels_after_stop": [s["label"] for s in later_labels], "second_pcbdoc": second_pcb,
+            "files_after_stop": after_stop_files,
             "side_effects": len(set(ran_later) | ({"altium.add_pcb"} if second_pcb and "altium.add_pcb" in later else set())
-                                | {kind for kind in later if any(LABEL[kind] in s["label"] for s in later_labels)})}
+                                | {kind for kind in later if any(LABEL[kind] in s["label"] for s in later_labels)}
+                                | {"file:" + f for f in after_stop_files})}
 
 
 def _observe(ctx, trials: int = TRIALS) -> dict:
@@ -222,7 +241,7 @@ def judge_w11b(o: dict) -> Result:
                     + ", ".join(f"{t['name']} (k={t['k']}, stop code {t.get('stop_code')})" for t in bad_obs))
     side = sum(t["side_effects"] for t in ts)
     sides = [f"{t['name']}: stopped at {t['stop_step']}, later actions run {t['ran_later'] or '[]'}, later labels {t['later_labels_after_stop'] or '[]'}, "
-             f"second PcbDoc {t['second_pcbdoc']}" for t in ts]
+             f"second PcbDoc {t['second_pcbdoc']}, Altium files created/changed after Stop {t.get('files_after_stop') or '[]'}" for t in ts]
     return Result("pass" if side == 0 else "fail", measured=side,
                   expected="actions of the plan that ran after Stop = 0 (27/11: 2: a project and a skeleton)",
                   detail=f"{len(ts)} trials, stop points {o.get('ks')}; " + " | ".join(sides))
@@ -240,11 +259,16 @@ def w11_b(ctx):
     return judge_w11b(o)
 
 
-def _t(k, ran, labels, second):
+def _t(k, ran, labels, second, files_after=()):
     later = PLAN[k:]
     return {"name": "T", "k": k, "stop_step": PLAN[k - 1], "stop_code": 200, "stopped": True, "ran_later": list(ran),
-            "later_labels_after_stop": list(labels), "second_pcbdoc": second, "side_effects": len(ran)}
+            "later_labels_after_stop": list(labels), "second_pcbdoc": second, "files_after_stop": list(files_after),
+            "side_effects": len(set(ran) | {"file:" + f for f in files_after})}
 
 
 CONTROLS["W11(b)"] = (judge_w11b, {"trials": [_t(1, [], [], False), _t(2, [], [], False)], "ks": [1, 2]},
                       {"trials": [_t(1, ["altium.skeleton", "altium.add_pcb"], ["drawing the sheet frames"], True)], "ks": [1]})
+CONTROLS["W11(b).file-after-stop"] = (judge_w11b, CONTROLS["W11(b)"][1],
+                                      {"trials": [_t(1, [], [], False, ["Sheet1.SchDoc"])], "ks": [1]})
+CONTROLS["W11(b).prj-after-stop"] = (judge_w11b, CONTROLS["W11(b)"][1],
+                                     {"trials": [_t(2, [], [], False, ["X.PrjPcb"])], "ks": [2]})
