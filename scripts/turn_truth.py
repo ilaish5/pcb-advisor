@@ -65,13 +65,14 @@ def bom_state_correction(reply, facts, lang="en"):
     if not facts or "parts" not in facts:
         return ""
     for sent in _SENT.findall(str(reply or "")):
-        if not _STATE_BOM.search(sent) or not _STATE_VERB.search(sent) or _VERB.search(sent):
-            continue
-        for pat, key in ((_STATE_PARTS, "parts"), (_STATE_LINES, "lines")):
-            for m in pat.finditer(sent):
-                said = int(m.group(1))
-                if key in facts and said != facts[key]:
-                    return msg("fix_state", lang, parts=facts["parts"], lines=facts["lines"], said=said, what=key)
+        for clause in re.split(r",|;|so|but|and|which|then|that", sent, flags=re.I):      # work done in one clause never hides a count in the next
+            if not _STATE_BOM.search(clause) or not _STATE_VERB.search(clause) or _VERB.search(clause):
+                continue
+            for pat, key in ((_STATE_PARTS, "parts"), (_STATE_LINES, "lines")):
+                for m in pat.finditer(clause):
+                    said = int(m.group(1))
+                    if key in facts and said != facts[key]:
+                        return msg("fix_state", lang, parts=facts["parts"], lines=facts["lines"], said=said, what=key)
     return ""
 
 

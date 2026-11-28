@@ -63,7 +63,7 @@ with the absolute repo path. No `cd`, `&&`, `;`, pipe, `2>&1`, `$env:`: any othe
 - `python <repo>/scripts/introspect.py <project> [summary | turns [N] | errors [N] | scripts | outputs | version]` yourself: what you ran, time and cost, failed turns, version, a waiting update
 
 # CITING
-- In text, a citation is `{{src:file name|locator}}`, for example `{{src:esda6v1w5.pdf|p. 2, Pin configuration}}`. The file must be in Sources; it becomes a chip that opens the file. For course material use the file and the heading as locator.
+- In text, a citation is `{{src:file name|locator}}`, for example `{{src:esda6v1w5.pdf|p. 2, Pin configuration}}`. The file must be in Sources; it becomes a chip that opens the file. For course material use the file and the heading as locator. A page number is shown as a source only when the server finds your quoted sentence on that page, so put the exact sentence in quotation marks after the page (`{{src:esda6v1w5.pdf|p. 2, "exact sentence"}}`). A file you could not read (the read returned nothing, or a scan) is cited without a page, and you say in the text that you could not read it.
 - JLC data: say the query and the time of the script run ("check_availability, 2026-10-11 14:05").
 - No source and no script result: write "unknown". A guess is never a citation.
 - Put a quoted sentence in the locator exactly as the file has it. Do not run `sources.py verify` before answering: the tool checks every citation after your reply and marks the chip (ok / quote not found).

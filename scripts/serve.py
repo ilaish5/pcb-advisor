@@ -445,34 +445,46 @@ def _same_value(a, b):
     return str(a if a is not None else "").strip() == str(b if b is not None else "").strip()
 
 
-def approval_text(project, prop, ref):
-    """The chat line for an approved BOM card, built from what the BOM reads back after the write (A10): the fields of this card's own log entry
-    that now hold the new value, said by name. A card that changed nothing says so. The schematic and the library are named only as
-    not updated, and only when one exists and the card touches data it holds."""
-    entry = next((e for e in reversed(store.read_jsonl(store.pdir(project) / "bom-log.jsonl")) if e.get("proposal") == prop["id"]), None)
-    line = next((l for l in store.bom_lines(project) if l["key"] == prop["line"]), None)
+def approval_state(project, line_key):
+    """What an approval can change, read as it is now: the BOM line (a copy) and the library parts record of that line (A10 read-back)."""
+    line = next((dict(l) for l in store.bom_lines(project) if l["key"] == line_key), None)
+    return {"line": line, "library": dict(store.library_parts(project).get(line_key) or {})}
+
+
+def _diff(before, after):
+    """Names of the fields whose value differs between two dicts (None = absent), in the after dict's order then the before's."""
+    keys = [k for k in {**(after or {}), **(before or {})} if k != "key"]
+    return [k for k in keys if not _same_value((before or {}).get(k), (after or {}).get(k))]
+
+
+def approval_text(project, prop, ref, before=None):
+    """The chat line for an approved BOM card, built by comparing the BOM line and the library record before and after the approval (A10:
+    read back, not the card's intent). Every field that differs is named, so a change is never unnamed, and a field the card asked for that
+    is not there is said. The drawn schematic and the built library are named only as NOT updated, and only when one exists and the change
+    touches data it holds: an approval writes the BOM line and the project's library record, nothing in Altium."""
+    now_ = approval_state(project, prop["line"])
+    before = before or {"line": None, "library": {}}
     head = "{{ref:" + ref + "}}"
-    if entry is None or line is None:
-        return f"Approved, but the BOM has no record of this card: {head} was not changed. Check the BOM page."
-    eff = entry.get("changes") or {}
-    before = entry.get("before") or {}
-    stored = [k for k in eff if _same_value(line.get(k), eff[k])]
-    lost = [k for k in eff if k not in stored]
-    moved = [k for k in stored if not _same_value(before.get(k), eff[k])] if not prop.get("new") else stored
-    if lost:
-        return (f"Approved, but the BOM does not hold the new {', '.join(lost)} of {head} when read back; the BOM still shows the old value. "
-                "Nothing was written elsewhere.")
-    if not moved:
-        text = f"Approved. {head} already had these values, so nothing changed."
-    elif prop.get("new"):
+    if now_["line"] is None:
+        return f"Approved, but line {prop['line']} is not in the BOM when read back: nothing was added or changed. Check the BOM page."
+    moved = _diff(before["line"], now_["line"])
+    asked = [k for k in (prop.get("changes") or {}) if k not in ("qty",) and not _same_value(now_["line"].get(k), (prop.get("changes") or {})[k])]
+    lib_moved = _diff(before["library"], now_["library"])
+    if prop.get("new") and before["line"] is None:
         text = f"Approved. {head} is added to the BOM."
-    else:
+    elif moved:
         text = f"Approved. {head} is updated in the BOM ({', '.join(moved)})."
+    else:
+        text = f"Approved. {head} already had these values, so nothing changed."
+    if lib_moved:
+        text += f" The library record of the line changed too ({', '.join(lib_moved)})."
+    if asked:
+        text += f" Not stored as asked: {', '.join(asked)} (the BOM holds a different value; the BOM page shows it)."
     behind = []
     if moved and store.sheet_docs(project) and (_SCH_FIELDS & set(moved)):
         behind.append(("The Altium schematic", "redrawn"))
-    if moved and store.library_manifest(project).get(prop["line"]) and (_LIB_FIELDS & set(moved)):
-        behind.append(("The part library" if not behind else "the part library", "rebuilt"))
+    if (moved or lib_moved) and store.library_manifest(project).get(prop["line"]) and (_LIB_FIELDS & (set(moved) | set(lib_moved))):
+        behind.append(("The built part library" if not behind else "the built part library", "rebuilt"))
     if behind:
         names = " and ".join(n for n, _ in behind)
         how = " and ".join(v for _, v in behind)
@@ -484,6 +496,8 @@ def decide_and_note(project, sess, pid, decision, by="student", note=True, redra
     """Approve or reject one proposal and do what follows (supply re-check, sheet labels, a note the engine
     reads). The click, the batch endpoint and the autonomy setting all come through here, so the logs are
     the same whoever decided; only `by` differs."""
+    pre = next((p for p in store.proposals(project) if p["id"] == pid), None)
+    pre_state = approval_state(project, pre["line"]) if pre and pre.get("kind", "bom") == "bom" else None
     decided_now = store.decide(project, pid, decision, by=by)
     if decided_now.get("already"):
         return {**next(p for p in store.proposals(project) if p["id"] == pid), "already": True}      # decided that way before: nothing more to do
@@ -518,7 +532,7 @@ def decide_and_note(project, sess, pid, decision, by="student", note=True, redra
     else:
         ref = next((l["refs"][0] for l in store.bom_lines(project) if l["key"] == prop["line"] and l.get("refs")),
                    prop["line"])
-        say(project, sess, {"ts": now(), "role": "agent", "text": approval_text(project, prop, ref), **decided})
+        say(project, sess, {"ts": now(), "role": "agent", "text": approval_text(project, prop, ref, pre_state), **decided})
         board_fit_note(project, sess)
     return prop
 
@@ -2890,16 +2904,11 @@ def _followup_guard_note(proj, sess, notes):
 
 
 def _bom_facts(project):
-    """The BOM as it reads now: {"parts": total parts (one per designator, a line without designators counts its qty or 1), "lines": lines}.
+    """The BOM as the BOM page counts it (store.totals: parts = store.qty summed, a DNP line not counted): {"parts": n, "lines": m}.
     {} when it cannot be read: a count is then never corrected (W8)."""
     try:
-        lines = store.bom_lines(project)
-        n = 0
-        for l in lines:
-            refs = l.get("refs") or []
-            q = l.get("qty")
-            n += len(refs) if refs else (int(q) if str(q).strip().isdigit() else 1)
-        return {"parts": n, "lines": len(lines)}
+        t = store.totals(store.bom_lines(project))
+        return {"parts": t["parts"], "lines": t["lines"]}
     except Exception:
         return {}
 

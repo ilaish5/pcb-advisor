@@ -61,17 +61,18 @@ def test_w8_closing_lines_carry_the_state_correction(empty):
 
 # ---------------------------------------------------------------- W9: the approval text is built from the read-back
 def _decide_text(project, key, changes, **kw):
+    """The approval through the real path (decide_and_note): the chat line the student reads."""
+    import session as session_mod
     store.propose_bom(project, key, changes, **kw)
     pid = store.proposals(project)[-1]["id"]
-    store.decide(project, pid, "approved")
-    prop = next(p for p in store.proposals(project) if p["id"] == pid)
-    return serve.approval_text(project, prop, key)
+    serve.decide_and_note(project, "main", pid, "approved", redraw_now=False)
+    return [m for m in session_mod.load_chat(project, "main") if m.get("role") == "agent"][-1]["text"]
 
 
 def test_w9_no_library_no_schematic_the_text_names_only_the_bom(empty):
     _decide_text(empty, "U5", {"mpn": "OLD-1", "refs": ["U5"]}, new=True)
     text = _decide_text(empty, "U5", {"mpn": "NEW-2"})
-    assert "updated in the BOM (mpn)" in text
+    assert "updated in the BOM (mpn)" in text and "OLD-1" not in text
     assert "library" not in text and "schematic" not in text           # none exists, so none is named
 
 
@@ -138,3 +139,41 @@ def test_w16_a_file_with_no_page_breaks_never_confirms_a_page(empty):
 def test_w16_page_numbers_are_read_in_every_usual_form():
     assert background.cited_pages("p. 2") == [2] and background.cited_pages("pp. 3-4, Pins") == [3, 4]
     assert background.cited_pages("page 7") == [7] and background.cited_pages("Pin configuration") == []
+
+
+def test_w8_through_apply_actions_a_qty_card_the_line_already_has_is_refused_with_the_line_and_the_field(empty):
+    _approve(empty, "C10", {"mpn": "CAP-1", "refs": ["C10", "C11"]}, new=True)
+    n = len(store.proposals(empty))
+    applied, proposals, refused = serve.apply_actions(empty, [
+        {"type": "bom.propose", "line": "C10", "changes": {"qty": 2}, "reason": "count"},
+        {"type": "bom.propose", "line": "C10", "changes": {"mpn": "CAP-1"}, "reason": "same"}], allow_auto=True)
+    assert not proposals and not [a for a in applied if a.startswith("bom.propose")]
+    assert len(refused) == 2 and all("line C10" in r and "No change" in r for r in refused)
+    assert "qty = 2" in refused[0] and "mpn = CAP-1" in refused[1]
+    assert len(store.proposals(empty)) == n                                # no card, so nothing was auto-approved either
+
+
+def test_w8_a_sentence_with_work_and_a_state_count_is_still_corrected():
+    facts = {"parts": 28, "lines": 20}
+    line = turn_truth.bom_state_correction("I added the caps, so the BOM now has 51 parts.", facts)
+    assert "28 parts" in line
+
+
+def test_w9_a_library_record_the_approval_wrote_is_named_and_an_unstored_field_is_said(empty):
+    _decide_text(empty, "U7", {"mpn": "A-1", "refs": ["U7"]}, new=True)
+    store.propose_bom(empty, "U7", {"mpn": "A-2"}, library={"symbol": "SYM-A2", "footprint": "FP-A2"})
+    pid = store.proposals(empty)[-1]["id"]
+    serve.decide_and_note(empty, "main", pid, "approved", redraw_now=False)
+    import session as session_mod
+    text = [m for m in session_mod.load_chat(empty, "main") if m.get("role") == "agent"][-1]["text"]
+    assert "updated in the BOM (mpn)" in text and "library record of the line changed too" in text and "symbol" in text
+
+
+def test_w9_approving_a_card_that_became_a_no_op_after_it_was_proposed_says_nothing_changed(empty):
+    _decide_text(empty, "C3", {"mpn": "X-1", "refs": ["C3"], "value": "1u"}, new=True)
+    store.propose_bom(empty, "C3", {"value": "2u"})
+    pid = store.proposals(empty)[-1]["id"]
+    store.append(empty, "bom-log.jsonl", {"ts": store.now_ms(), "by": "student", "line": "C3", "changes": {"value": "2u"}})       # the student made the same edit meanwhile
+    serve.decide_and_note(empty, "main", pid, "approved", redraw_now=False)
+    import session as session_mod
+    assert "already had these values, so nothing changed" in [m for m in session_mod.load_chat(empty, "main") if m.get("role") == "agent"][-1]["text"]
