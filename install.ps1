@@ -12,7 +12,8 @@
 #   GitHub URL; a local path works) | PCB_REF branch or tag | PCB_YES=1 no questions | PCB_ENGINE=claude|agy choose
 #   the AI engine without asking (nothing installed and PCB_YES=1 means claude) | PCB_NO_ENGINE=1 skip the engine
 #   install and sign-in (PCB_NO_CLAUDE=1 is the same) | PCB_NO_START=1 do not start the server | PCB_NO_GIT=1 act as if git is missing (ZIP
-#   route) | PCB_ZIP_URL ZIP address or path.
+#   route) | PCB_ZIP_URL ZIP address or path | PCB_ALTIUM_MCP_DIR path to altium-mcp (default %USERPROFILE%\Documents\altium-mcp) |
+#   PCB_NO_ALTIUM_MCP=1 skip the optional altium-mcp setup.
 # This file is plain ASCII on purpose (Windows PowerShell 5.1 reads a BOM-less file as the ANSI code page) and never
 # calls `exit` (under `iex` that would close the student's terminal).
 
@@ -360,6 +361,77 @@ function Install-PcbAdvisorCore {
             # agy has no status command: the first run opens the Google sign-in in the browser.
             Say 'To sign in: run `agy` once and sign in with your Google account in the browser, then exit it.'
             if ((Can-Prompt) -and (Ask 'Run agy now to sign in?')) { & $agy }
+        }
+    }
+
+    # ---- 4b. Optional: altium-mcp server (own venv + register with Claude Code when present; never fails the install)
+    if ($env:PCB_NO_ALTIUM_MCP -ne '1') {
+        Step 'Altium MCP server (optional)'
+        try {
+            $mcpDir = if ($env:PCB_ALTIUM_MCP_DIR) { $env:PCB_ALTIUM_MCP_DIR } else { Join-Path $env:USERPROFILE 'Documents\altium-mcp' }
+            $mcpMain = Join-Path $mcpDir 'server\main.py'
+            if (-not (Test-Path -LiteralPath $mcpMain)) {
+                Say "Optional: altium-mcp was not found at $mcpDir."
+                Say '  To add it later, clone it and run this installer again:'
+                Say "    git clone https://github.com/coffeenmusic/altium-mcp.git `"$mcpDir`""
+                Say '  (Or set PCB_ALTIUM_MCP_DIR to an existing altium-mcp folder.)'
+            }
+            else {
+                Say "found altium-mcp at $mcpDir"
+                $mcpVenvPy = Join-Path $mcpDir '.venv\Scripts\python.exe'
+                if (Test-Path -LiteralPath $mcpVenvPy) {
+                    & $mcpVenvPy -m pip --version 2>$null | Out-Null
+                    if ($LASTEXITCODE -ne 0) { Remove-Item -Recurse -Force (Join-Path $mcpDir '.venv') -ErrorAction SilentlyContinue }
+                }
+                elseif (Test-Path -LiteralPath (Join-Path $mcpDir '.venv')) { Remove-Item -Recurse -Force (Join-Path $mcpDir '.venv') -ErrorAction SilentlyContinue }
+                $mcpReady = $true
+                if (-not (Test-Path -LiteralPath $mcpVenvPy)) {
+                    Write-Host 'Creating a private Python environment for altium-mcp...'
+                    Pcb-Run $py -m venv (Join-Path $mcpDir '.venv')
+                    if ($LASTEXITCODE -ne 0) {
+                        Say 'WARNING: could not create altium-mcp .venv; continuing without it.'
+                        $mcpReady = $false
+                    }
+                }
+                if ($mcpReady) {
+                    $mcpReq = Join-Path $mcpDir 'requirements.txt'
+                    Write-Host 'Installing altium-mcp Python requirements into its own .venv (may take a minute)...'
+                    $pipOk = $false
+                    if (Test-Path -LiteralPath $mcpReq) {
+                        Pcb-Run $mcpVenvPy -m pip install --quiet -r $mcpReq
+                        if ($LASTEXITCODE -eq 0) { $pipOk = $true }
+                    }
+                    if (-not $pipOk) {
+                        Write-Host 'Installing altium-mcp core packages into its own .venv...'
+                        Pcb-Run $mcpVenvPy -m pip install --quiet 'mcp[cli]>=1.30.0,<2' 'pillow>=11.1.0' 'pywin32>=310'
+                        if ($LASTEXITCODE -eq 0) { $pipOk = $true }
+                    }
+                    if (-not $pipOk) {
+                        Say 'WARNING: could not install altium-mcp requirements; continuing without it.'
+                        $mcpReady = $false
+                    }
+                }
+                if ($mcpReady) {
+                    $claudeCli = Find-Claude
+                    if ($claudeCli) {
+                        & $claudeCli mcp get altium 2>&1 | Out-Null
+                        if ($LASTEXITCODE -eq 0) {
+                            Say 'altium-mcp is already registered with Claude Code.'
+                        }
+                        else {
+                            Write-Host 'Registering altium-mcp with Claude Code...'
+                            Pcb-Run $claudeCli mcp add -s user altium -- $mcpVenvPy $mcpMain
+                            if ($LASTEXITCODE -eq 0) { Say 'altium-mcp registered with Claude Code.' }
+                            else { Say 'WARNING: could not register altium-mcp with Claude Code; continuing.' }
+                        }
+                    }
+                    else {
+                        Say 'Claude Code CLI not found; skipped registering altium-mcp with Claude Code.'
+                    }
+                }
+            }
+        } catch {
+            Say "WARNING: optional altium-mcp setup failed ($_). Continuing without it."
         }
     }
 

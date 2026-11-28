@@ -32,7 +32,14 @@ password or token. The installer is safe to run twice: it repairs and never dele
 6. Windows with Altium Designer: ask the person to open Altium (and sign in if it asks), then run
    `.venv\Scripts\python pcb.py doctor --altium`. The Altium line must say "it runs the advisor's scripts"; a `warn`
    there names what blocks it (Altium closed, a message box open). A plain `doctor` never starts a script in Altium.
-7. Optional: offer `pcb.py seed` (a finished example project).
+7. Optional — `altium-mcp` server (Windows): `install.ps1` (and `install.bat`, which wraps it) also checks for an
+   `altium-mcp` checkout at `%USERPROFILE%\Documents\altium-mcp` (override with `PCB_ALTIUM_MCP_DIR`, skip with
+   `PCB_NO_ALTIUM_MCP=1`). When absent, the installer prints the `git clone https://github.com/coffeenmusic/altium-mcp.git`
+   command so the person can add it later. When present, it installs `altium-mcp`'s requirements into its own `.venv`
+   inside that folder and registers it with Claude Code (`claude mcp add -s user altium -- <mcp>\.venv\Scripts\python.exe <mcp>\server\main.py`)
+   only if the `claude` CLI is installed. Any failure in this step prints a warning and continues; it never fails the
+   `pcb-advisor` install.
+8. Optional: offer `pcb.py seed` (a finished example project).
 
 The installer saves a log of every run in `<install folder>/logs/install-*.log` (its path is printed when a step fails);
 read it when a step fails. Nothing in it is uploaded.

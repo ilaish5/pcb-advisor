@@ -1,6 +1,6 @@
 @echo off
-rem One-step setup on Windows (double-click). The work is done by install.ps1; this only starts it without the
-rem execution-policy prompt. Safe to run again.
+rem One-step setup on Windows (double-click). The work is done by install.ps1 (including optional altium-mcp setup);
+rem this only starts it without the execution-policy prompt. Safe to run again.
 cd /d "%~dp0"
 where powershell >nul 2>nul
 if errorlevel 1 goto nops
@@ -18,5 +18,6 @@ if not exist .venv\Scripts\python.exe (%PY% -m venv .venv || (echo Could not cre
 .venv\Scripts\python -m pip install --quiet -r requirements.txt || (echo Installing requirements failed & pause & exit /b 1)
 .venv\Scripts\python pcb.py init || (echo pcb.py init failed & pause & exit /b 1)
 echo.
+echo Optional: to also set up altium-mcp, run install.ps1 in PowerShell with altium-mcp in %%USERPROFILE%%\Documents\altium-mcp.
 echo Done. Install and sign in to ONE AI engine (see docs\ENGINES.md), then run start.bat
 pause
