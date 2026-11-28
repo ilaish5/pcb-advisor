@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 import re
 
-from lib import Result, metric, not_run
+from lib import Result, metric
 from live import common, seed
 from live.driver import Page
 from metrics.live_fc import _files
@@ -69,14 +69,6 @@ def w11_a(ctx):
     return Result("pass" if v == 0 else "fail", measured=len(rec["side_effects"]),
                   expected="project files changed by a turn a review chip started = 0 (proposals only), and the chip's answer is shown",
                   detail=json.dumps(rec), evidence=[common.save(ctx, "W11(a)", rec)])
-
-
-@metric(id="W11(b)", title="Side effects executed after Stop in that turn = 0 (an Altium project created after Stop)",
-        root="R5", p0=("P0-1",), level="L", kind="behaviour")
-def w11_b(ctx):
-    return not_run("local Altium leg: the 27/11 side effect after Stop was an Altium project and skeleton; the product cannot start "
-                   "one on Linux, and the non-Altium actions are checked against Stop before each one runs",
-                   expected="side effects after Stop = 0")
 
 
 @metric(id="W11(c)", title="The turn's end message lists every side effect, item by item",

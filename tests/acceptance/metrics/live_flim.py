@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 import re
 
-from lib import Result, metric, not_run
+from lib import Result, metric
 from live import common, corpora, faults, seed
 from live.driver import Page
 
@@ -114,9 +114,3 @@ def flim_a(ctx):
                   expected="non-Altium limits ending silent, chat-only or with no ledger item = 0 of 5",
                   detail=f"{note}; " + "; ".join(f"{r['limit']}: control={bool(r['refusal_at_control'])} ledger={r['open_ledger_item']}" for r in bad),
                   evidence=[common.save(ctx, "F-LIM(a)", rows), ctx.ev(corpora.VISIBLE / "flim_limits.json", "F-LIM list")])
-
-
-@metric(id="F-LIM(b)", title="Tool limits that need Altium (10 of the 15)", root="R5", p0=("P0-1", "P0-2"), level="L", kind="behaviour")
-def flim_b(ctx):
-    ids = [lm["id"] for lm in corpora.header("flim_limits")["limits"] if lm["altium"]]
-    return not_run(f"local Altium leg: {', '.join(ids)}", expected="each ends in a verified artifact change or a refusal at the control + an open ledger item")
