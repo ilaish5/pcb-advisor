@@ -93,7 +93,7 @@ def line_class(line, layers=None):
     return "JLC-reject" if mm < limit - 1e-6 else "JLC-accept"
 
 
-def classify(rules, violations, total=None, layers=None):
+def classify(rules, violations, total=None, layers=None, measured=True):
     """{class: count} of one report. rules: {rule: count}; violations: the report's lines. A counted violation with no line keeps the
     rule's own class (unclassified unless the rule alone says it), and the classes always sum to the larger of total and the rules."""
     lines = {}
@@ -107,7 +107,7 @@ def classify(rules, violations, total=None, layers=None):
     for k, n in counts.items():
         got = lines.get(k, [])[:n]
         for v in got:
-            out[line_class(v, layers)] += 1
+            out[line_class(v, layers) if measured else drc_class(k)] += 1
         out[drc_class(k)] += n - len(got)
     listed = sum(counts.values())
     if isinstance(total, int) and total > listed:
@@ -118,6 +118,17 @@ def classify(rules, violations, total=None, layers=None):
 def class_words(by_class):
     """"1 JLC-reject, 2 JLC-accept, 0 cosmetic" (and the unclassified ones when there are any)."""
     return ", ".join(f"{by_class[c]} {c}" for c in CLASSES if c != "unclassified" or by_class[c])
+
+
+def usual_board(project):
+    """True for a 1 oz board with a mask colour whose minimum dam is 0.10 mm: the only case the measured limits above are for."""
+    try:
+        import jlc_preset
+        import project as projects_mod
+        v = jlc_preset.variant(projects_mod.board(project))
+        return float(v["copper_oz"]) <= 1 and v["mask_colour"] not in ("black", "white")
+    except Exception:       # noqa: BLE001 - settings that cannot be read judge nothing
+        return False
 
 
 def drc_open(project):
@@ -144,7 +155,7 @@ def drc_open(project):
         layers = projects_mod.layers(project)
     except Exception:       # noqa: BLE001 - a value the 2 and 4 layer minima judge differently stays unclassified
         layers = None
-    by_class = classify(d.get("rules"), d.get("violations"), total, layers)
+    by_class = classify(d.get("rules"), d.get("violations"), total, layers, usual_board(project))
     out.update(total=total, by_rule=rules, by_class=by_class, pcb_sha256=chk.get("pcb_sha256") or "",
                scope=f"Altium design rule check, {len(rules)} rule(s) with violations, {total} violation(s) in all")
     if chk.get("stale"):

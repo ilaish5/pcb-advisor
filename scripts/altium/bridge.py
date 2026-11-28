@@ -2873,6 +2873,9 @@ def route_on(prj, pcb, replace=False, seconds=None, keep_partial=False, pitch=0.
     if keepout_fn:          # the keep-outs this program holds itself: obstacles of the router and cut-outs of the pour, whatever Altium keeps
         py_keepouts = keepout_fn(box, doc)
         rules["keepout_rects"] = py_keepouts
+    npth = npth_keepouts(doc)          # W32(b): 0.2 mm of no copper, pours included, around each unplated hole whatever its footprint draws
+    if npth:
+        rules["keepout_rects"] = list(rules.get("keepout_rects") or []) + npth
     refused = route.capability_check(doc, rules, box, pitch, warnings=cap_warn, layers=layers)      # what this router cannot do is said before anything is run or drawn
     if refused:
         return {"routed": [], "failed": [], "tracks": 0, "vias": 0, "stats": {}, "rules": {}, "widths": {}, "backup": "",
@@ -2882,8 +2885,8 @@ def route_on(prj, pcb, replace=False, seconds=None, keep_partial=False, pitch=0.
                 "summary": "not routed, nothing was drawn: " + "; ".join(refused)}
     # F-H(b): a width rule that cannot leave a pin is said now, naming the pin, not after minutes of searching. With keep_partial (the
     # student's "route the rest and leave these open") the route goes on and leaves those nets open.
-    stuck = [] if keep_partial else route.width_infeasible(doc, box, rules, pitch)
-    if stuck:
+    stuck = route.width_infeasible(doc, box, rules, pitch)
+    if stuck and not keep_partial:
         said = "; ".join(f"{n} ({why})" for n, why in stuck[:5]) + (f"; and {len(stuck) - 5} more nets" if len(stuck) > 5 else "")
         return {"routed": [], "failed": stuck, "tracks": 0, "vias": 0, "stats": {}, "rules": {}, "widths": {}, "backup": "",
                 "problems": ["not routed, nothing was drawn: " + said], "restored": False, "drc_before": {}, "drc_after": {},
@@ -2904,8 +2907,14 @@ def route_on(prj, pcb, replace=False, seconds=None, keep_partial=False, pitch=0.
     report_progress({"text": "Routing the board", "elapsed": 0})
     # seconds is one SEGMENT of 120 s; the routing goes on in further segments while nets are still closing, up to route.SECONDS_MAX, and
     # stops sooner only when a whole segment brought nothing (the nets left open then say so). A caller that names `seconds` names the cap.
-    plan = route.plan_routes(doc, box, rules, pitch=pitch, seconds=seconds or route.SEGMENT_S, max_seconds=None if seconds else route.SECONDS_MAX,
+    only = None
+    if stuck:          # the student agreed to leave nets open: these stay open, they are never drawn narrower than their rule
+        held = {n for n, _ in stuck}
+        only = {p.get("net") for p in doc.get("pads", []) if p.get("net") and p["net"] not in held}
+    plan = route.plan_routes(doc, box, rules, only=only, pitch=pitch, seconds=seconds or route.SEGMENT_S, max_seconds=None if seconds else route.SECONDS_MAX,
                              progress=progress_fn(), pour_net=None if shape else pour_net, planes=planes, layers=layers)
+    if stuck:
+        plan["failed"] = list(plan["failed"]) + [f for f in stuck if f[0] not in {n for n, _ in plan["failed"]}]
     pour_dep = bool(plan.get("pour") and plan["pour"].get("mode") == "drops")       # some ground pad is joined by the pour alone
     names = names or {}                  # {drawn name: netlist name}: the PcbDoc carries the drawn names, the student knows the netlist's
     shown = {names.get(n, n): w for n, w in plan["widths"].items()}
@@ -2960,7 +2969,7 @@ def route_on(prj, pcb, replace=False, seconds=None, keep_partial=False, pitch=0.
                 cap_warn.append(str(exc))
         report_progress({"text": f"Drawing {plan['stats']['tracks']} tracks and {plan['stats']['vias']} vias in Altium"})
         run_commands([("PROJECT", str(prj))] + route.route_commands(pcb, plan["items"], replace, pour_net=pour_net, box=box,
-                                                                     edge=rules["edge"], keepouts=_footprint_keepouts(doc) + py_keepouts,
+                                                                     edge=rules["edge"], keepouts=_footprint_keepouts(doc) + py_keepouts + npth,
                                                                      planes=planes), total_timeout=1500)
     except BridgeError as exc:
         if str(exc).startswith("The board is open in Altium with unsaved changes"):      # nothing was drawn: leave the student's edits alone
@@ -3268,6 +3277,8 @@ def route_pcb(project, replace=False, keep_partial=False):
         res["warnings"] += edge.findings(pcb)
     res["warnings"] += [f"not in the route's pass criteria, got worse: {m}" for m in res.get("new_unwatched", [])]
     _record_board_facts(project, pcb, drc_total=res.get("drc_total"))
+    import readiness
+    res["usual_board"] = readiness.usual_board(project)
     if res.get("crystal_open") and res["written"] and not res["restored"]:
         _crystal_findings(project, res)
     if partial_kept:
@@ -4287,6 +4298,16 @@ def _rotate_box(box, rot, bottom, x, y):
         pts.append((x + px * c - py * s, y + px * s + py * c))
     xs, ys = [q[0] for q in pts], [q[1] for q in pts]
     return [round(min(xs), 3), round(min(ys), 3), round(max(xs), 3), round(max(ys), 3)]
+
+
+def npth_keepouts(doc, gap=0.2):
+    """[[x0, y0, x1, y1]] mm: a square around every unplated hole of the board (vendor footprints' pegs too), `gap` from its wall."""
+    out = []
+    for p in (doc or {}).get("pads", []):
+        if (p.get("hole_mm") or 0) > 0 and p.get("plated") is False:
+            r = p["hole_mm"] / 2 + gap
+            out.append([round(p["x_mm"] - r, 4), round(p["y_mm"] - r, 4), round(p["x_mm"] + r, 4), round(p["y_mm"] + r, 4)])
+    return out
 
 
 def python_keepouts(project, doc, outline):

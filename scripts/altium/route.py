@@ -2179,13 +2179,16 @@ def width_infeasible(doc, box, rules=None, pitch=0.1):
         if len(pads) < 2:
             continue
         nid = rt.netid[net]
+        stuck = []
         for pad in pads:
             if any(rt.usable(nid, l, c, width, 0.0, relaxed) for relaxed in (False, True) for l, cs in pad["cells"].items() for c in cs):
                 continue
             if any(rt._escape(net, nid, pad, width, 0.0, relaxed) for relaxed in (False, True)):
                 continue
-            out.append((net, f"pad {pad['tag']} is too close to other copper for a {round(width, 3):g} mm track, the minimum of its width rule"))
-            break
+            stuck.append(pad["tag"])
+        if stuck:
+            out.append((net, f"{'pad' if len(stuck) == 1 else 'pads'} {', '.join(stuck)}: too close to other copper for a "
+                             f"{round(width, 3):g} mm track, the minimum of its width rule"))
     return out
 
 

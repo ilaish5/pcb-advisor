@@ -67,7 +67,7 @@ def test_a_random_infeasible_width_names_the_pin_quickly():
     t0 = time.time()
     got = route.width_infeasible(doc, box, rules)
     assert time.time() - t0 < 10
-    assert [n for n, _ in got] == [f"N{i}"] and f"U1-{i + 1}" in got[0][1]
+    assert [n for n, _ in got] == [f"N{i}"] and f"U1-{i + 1}:" in got[0][1]
     doc, rules, box = fine_pitch({})
     assert route.width_infeasible(doc, box, rules) == []
 
@@ -80,6 +80,23 @@ def test_the_oracles_width_at_both_clearances_and_without_float_noise():
             assert got == [], got
         else:
             assert [n for n, _ in got] == ["N4"] and "0.4 mm track" in got[0][1], got
+
+
+def test_a_board_of_another_weight_or_colour_judges_no_measured_line():
+    got = readiness.classify(RULES, LINES, 4, 2, measured=False)
+    assert got == {"JLC-reject": 1, "JLC-accept": 0, "cosmetic": 1, "unclassified": 2}
+
+
+def test_a_random_unplated_hole_gets_a_keepout_around_it():
+    from altium import bridge
+    rnd = random.SystemRandom()
+    x, y, d = rnd.uniform(5, 40), rnd.uniform(5, 30), rnd.uniform(0.6, 4.0)
+    doc = {"pads": [{"x_mm": x, "y_mm": y, "hole_mm": d, "plated": False}, {"x_mm": 1, "y_mm": 1, "hole_mm": 1.0, "plated": True}]}
+    got = bridge.npth_keepouts(doc)
+    assert len(got) == 1 and abs((got[0][2] - got[0][0]) / 2 - d / 2 - 0.2) < 1e-3
+    for r in route.pour_rects([0.0, 0.0, 50.0, 40.0], got, 0.3):          # no pour rectangle comes nearer the wall than 0.2 mm
+        dx, dy = max(r[0] - x, 0, x - r[2]), max(r[1] - y, 0, y - r[3])
+        assert (dx * dx + dy * dy) ** 0.5 >= d / 2 + 0.2 - 1e-3, r
 
 
 SQUARE = [(0.0, 0.0), (50.0, 0.0), (50.0, 40.0), (0.0, 40.0)]

@@ -1660,7 +1660,7 @@ def route_summary(res):
     if line and line not in s:
         s += f"; Altium DRC, every rule: {line}"
     import board_results
-    s += board_results.class_note(res.get("drc_rules"), res.get("drc_violations"), res.get("drc_total"), res.get("layers"))
+    s += board_results.class_note(res.get("drc_rules"), res.get("drc_violations"), res.get("drc_total"), res.get("layers"), res.get("usual_board", True))
     return s + _warn_tail(res)
 
 
