@@ -712,23 +712,27 @@ def _command_paths(commands):
     return [pathlib.Path(str(f)) for c in commands for f in c[1:] if re.match(r"^(?:[A-Za-z]:[\\/]|/)", str(f))]
 
 
+def _safe_roots():
+    """The folders that hold only copies: the temp folder and the advisor's scratch folder."""
+    roots = [pathlib.Path(tempfile.gettempdir()).resolve()]
+    return roots + [p for p in (altium_base() / "acc-scratch",) if p.exists()]
+
+
+def _in_roots(path, roots):
+    try:
+        r = pathlib.Path(path).resolve()
+    except OSError:
+        return False
+    return any(r == root or root in r.parents for root in roots)
+
+
 def _restart_safe(commands):
     """May a stuck Altium be closed? Only when what it holds is not the student's own work: every file the stuck batch names is a copy
     (in a temp or scratch folder, or in the advisor's backup copies) and nothing it was asked to open is a project of the owner.
     Altium cannot be asked what is unsaved while it is stuck, so an unknown is a no."""
     paths = _command_paths(commands)
-    roots = [pathlib.Path(tempfile.gettempdir()).resolve()]
-    roots += [p for p in (altium_base() / "acc-scratch",) if p.exists()]
-    if not paths:
-        return False
-    for p in paths:
-        try:
-            r = p.resolve()
-        except OSError:
-            return False
-        if not any(r == root or root in r.parents for root in roots):
-            return False
-    return True
+    roots = _safe_roots()
+    return bool(paths) and all(_in_roots(p, roots) for p in paths)
 
 
 # The Altium the advisor started itself (the X2.EXE process ids it saw appear on a cold start, with no Altium running before) and
@@ -739,12 +743,14 @@ _ALTIUM = {"pids": set(), "copies_only": False, "names": set()}
 
 
 def _names_of(commands):
-    """The (lower case) file names the batches gave this Altium: the files named, and the files beside them (the copy's own documents)."""
-    out = set()
+    """The FULL (lower case) file names the batches gave this Altium: the files named, and the files beside them when they are in a
+    folder of their own (the copy's own documents); never a part of a name, and never what lies in the shared temp folder."""
+    out, shared = set(), {pathlib.Path(tempfile.gettempdir()).resolve()}
     for p in _command_paths(commands):
-        out |= {p.name.lower(), p.stem.lower()}
+        out.add(p.name.lower())
         try:
-            out |= {f.name.lower() for f in list(p.parent.iterdir())[:500]}
+            if p.parent.resolve() not in shared:
+                out |= {f.name.lower() for f in list(p.parent.iterdir())[:500] if f.is_file()}
         except OSError:
             pass
     return out
@@ -793,15 +799,52 @@ def _x2_titles(pids):
         return None
 
 
+_TITLE_SEP = re.compile(r"\s+[-\u2013\u2014]\s+|[\[\]()|]")
+_DOC_END = re.compile(r"\.(?:PrjPcb|PcbDoc|SchDoc|PcbLib|SchLib|IntLib|OutJob|DsnWrk)$", re.I)
+
+
+def _title_docs(title):
+    """The exact document names a window title carries ('Altium Designer - Board.PcbDoc *' -> ['Board.PcbDoc']): the pieces between
+    the separators that end in a document extension (a trailing * marks an unsaved one). A path in the title is kept whole."""
+    return [seg for seg in (s.strip().rstrip("*").strip() for s in _TITLE_SEP.split(title)) if _DOC_END.search(seg)]
+
+
+def _exists_outside_copies(name):
+    """Is there a file of this name in the owner's Altium folder that is not in a folder of copies? Then the name alone cannot say whose
+    document a window shows. Not known (too many folders, unreadable) is yes."""
+    roots, seen = _safe_roots(), 0
+    try:
+        for dirpath, _dirs, files in os.walk(altium_base()):
+            seen += 1
+            if seen > 20000:
+                return True
+            if any(f.lower() == name for f in files) and not _in_roots(dirpath, roots):
+                return True
+    except OSError:
+        return True
+    return False
+
+
 def _holds_only_ours(pids):
     """Has the owner put work of their own into this Altium since the advisor started it? Seen from outside: a window title that names a
-    document that is none of the copies the advisor gave it, or a question box (Save changes?) that is open. Not known is a no."""
+    document that is not, by its EXACT name, one of the copies the advisor gave it (or whose name is also a file of the owner's), or a
+    question box (Save changes?) that is open. A title that names a document and cannot be read, and not known, are a no."""
     titles = _x2_titles(pids)
     if titles is None:
         return False
+    roots = _safe_roots()
     for t in titles:
-        if _DOC_EXT.search(t) and not any(n in t.lower() for n in _ALTIUM["names"]):
+        if not _DOC_EXT.search(t):
+            continue
+        docs = _title_docs(t)
+        if not docs:
             return False
+        for d in docs:
+            if re.search(r"[\\/]|^[A-Za-z]:", d):
+                if not _in_roots(d, roots):
+                    return False
+            elif d.lower() not in _ALTIUM["names"] or _exists_outside_copies(d.lower()):
+                return False
     return not _script_state()["foreign"]
 
 
@@ -826,7 +869,10 @@ def _restart_stuck(commands, stall_timeout, t_log):
                          commands=[str(c[0]) for c in commands])
             return ("Altium has stopped responding. I did not close it, because it may hold your own unsaved work: save and close "
                     "it yourself, then run the step again.")
-        mine = sorted(_x2_pids() or set())               # allowed means: every running X2.EXE is one the advisor started
+        # the list is read again here, after the checks: an Altium the student opened in the gap is not in the record and is left alone
+        mine = sorted((_x2_pids() or set()) & _ALTIUM["pids"])
+        if not mine:
+            return ""                                   # none of the recorded ones is running any more: nothing to close
         subprocess.run(["taskkill", "/F"] + [a for p in mine for a in ("/PID", str(p))], capture_output=True, timeout=30)   # by process id, never by image name
         _ALTIUM.update(pids=set(), copies_only=False, names=set())
         runlog.event("altium-restart", done=True, pids=mine, commands=[str(c[0]) for c in commands])
