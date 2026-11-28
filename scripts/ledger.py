@@ -156,7 +156,7 @@ def add(project, key, kind, title, detail="", page="", check=None, source="", se
                 return it
         doc["seq"] += 1
         sha = _pcb_sha(project)
-        conflict = advice_conflict(f"{title}. {detail}") if kind == "hand_step" else None
+        conflict = (advice_conflict(f"{title}. {detail}") or rule_conflict(project, f"{title}. {detail}")) if kind == "hand_step" else None
         it = {"id": f"F-{doc['seq']:03d}", "key": key, "kind": kind, "title": str(title)[:200], "detail": str(detail)[:2000], "page": page,
               "state": "open", "severity": severity, "source": source, "check": check or {"type": "manual"},
               "opened_sha256": sha, "last_check": None, "reason": "", "history": [], "created": _now()}
@@ -177,6 +177,55 @@ def advice_conflict(text):
             if r["pattern"].search(sent) and not r["negation"].search(sent):
                 return {"id": r["id"], "rule": r["rule"], "why": r["why"]}
     return None
+
+
+# W30: advice that fixes DRC violations by changing a rule that has none. The count comes from the DRC record of THIS board file.
+_CHANGE = re.compile(r"\b(?:disable|disabling|change|changing|reduce|reducing|lower|lowering|relax|relaxing|remove|removing|delete|deleting|widen|"
+                     r"increase|decrease|set|edit|editing|turn off|switch off|loosen)\b", re.I)
+_FIXING = re.compile(r"\b(?:clear|fix|fixing|resolve|resolving|get rid|violations?|errors?|DRC)\b", re.I)
+_NEG = re.compile(r"\b(?:never|not|don[’']?t|do not|avoid|instead of|no need)\b", re.I)
+
+
+def _norm_rule(s):
+    return re.sub(r"[^a-z0-9]", "", str(s).lower())
+
+
+def zero_rule_conflict(text, rule_names, counts):
+    """None, or {"id": "drc_zero_rule", "rule", "why"}: a sentence that tells the student to change a rule that has 0 violations in order to clear
+    violations. rule_names: the board's rule names; counts: {DRC rule: n} of a complete check of this file. The rules that do have violations are named."""
+    counts = dict(counts or {})
+    hot = sorted((k for k, v in counts.items() if v > 0), key=lambda k: -counts[k])
+    if not hot:
+        return None
+
+    def count_of(name):
+        key = _norm_rule(name)
+        return sum(v for k, v in counts.items() if key and (key in _norm_rule(k) or _norm_rule(k) in key))
+    for sent in re.split(r"(?<=[.!?])\s+|\n+", str(text)):
+        if not _CHANGE.search(sent) or not _FIXING.search(sent) or _NEG.search(sent):
+            continue
+        low = _norm_rule(sent)
+        for name in sorted({str(n) for n in rule_names}, key=len, reverse=True):
+            if len(_norm_rule(name)) >= 6 and _norm_rule(name) in low and count_of(name) == 0:
+                return {"id": "drc_zero_rule", "rule": f"{name}: 0 violations in the last design rule check of this board file",
+                        "why": "Changing a rule that has no violations clears nothing. The violations are in: "
+                               + ", ".join(f"{_short(k)} ({counts[k]})" for k in hot[:4]) + "."}
+    return None
+
+
+def rule_conflict(project, text):
+    """zero_rule_conflict with the board's rule names and the DRC counts of the file as it is now (None when the check is missing, partial or old)."""
+    try:
+        rec = _drc_record(project)
+        if not rec or not (rec.get("drc") or {}).get("complete") or rec.get("pcb_sha256") != _pcb_sha(project):
+            return None
+        import lineage
+        from altium import pcbdoc
+        pcb = lineage.linked_pcb(project)
+        names = [r.get("NAME") for r in (pcbdoc.read_pcbdoc(pcb).get("rules") or []) if r.get("NAME")] if pcb else []
+        return zero_rule_conflict(text, names, (rec.get("drc") or {}).get("rules"))
+    except Exception:       # noqa: BLE001
+        return None
 
 
 _HAND = re.compile(
@@ -625,7 +674,7 @@ def annotate_reply(project, reply):
     except LedgerCorrupt as exc:
         notes.append(f"Nothing in this reply was added to your Findings list. {exc}")
     if not any(n.startswith("Do not follow the step") for n in notes):
-        c = advice_conflict(original(text))
+        c = advice_conflict(original(text)) or rule_conflict(project, original(text))
         if c:          # not a hand step, so no item: the student is told all the same
             notes.append(f"Do not follow the advice in this reply that breaks a rule of this tool ({c['rule']}). {c['why']}")
     wrong = limits.false_claims(text)
