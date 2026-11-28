@@ -276,12 +276,23 @@ ADVICE = ["Replacing C3 with 1 \u00b5F would lower ripple. I can propose that as
           "Routing the USB pair as a differential pair keeps the impedance right.",
           "Drawing conclusions from the DRC: 3 clearances are on J3.",
           "\u05de\u05d7\u05dc\u05d9\u05e4\u05d9\u05dd \u05d0\u05ea C3 \u05d1\u05e7\u05d1\u05dc 1uF \u05db\u05d3\u05d9 \u05dc\u05d4\u05d5\u05e8\u05d9\u05d3 \u05d0\u05d3\u05d5\u05ea.",
+          "Placing the parts close together keeps the loop small.", "Placing the parts on one side halves the assembly cost.",
+          "Replacing the parts with 0603 versions saves room.", "Replacing it with a 1 \u00b5F part lowers ripple.", "Redoing the board outline is up to you.",
+          "Routing the tracks on the top layer keeps the via count down.", "Drawing the schematic by hand gives you more control.",
           "Starting over would lose your manual edits. Shall I go ahead?", "If I replace the placement, your manual moves are lost."]
 
 
 @pytest.mark.parametrize("text", ADVICE)
 def test_advice_conditionals_and_other_parts_are_never_touched(text):
     assert _da(text) == (text, [])
+
+
+@pytest.mark.parametrize("text", ["Replacing the placement now.", "Replacing the placement for you.", "Placing the parts again now!", "Routing the tracks right away.",
+                                  "Replacing the parts, starting next.", "Drawing the schematic immediately."])
+def test_a_bare_ing_sentence_is_an_announcement_only_with_a_time_marker_or_right_after_the_target(text):
+    kind = "route" if text.startswith("Routing") else "draw" if text.startswith("Drawing") else "place"
+    r, gone = _da(text, (kind,))
+    assert gone == [text] and "Not done yet" in r
 
 
 def test_another_action_is_not_touched_by_this_actions_refusal():

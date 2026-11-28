@@ -1044,8 +1044,22 @@ _AN_TARGETS = {
 }
 _AN_LEAD = r"^\W*(?:(?:ok(?:ay)?|sure|alright|great|right|so|and|then|now|next)\b\W*)*"
 _AN_FP = r"(?:(?:i['’]?m|i am|i['’]?ll|i will|we['’]?ll|we will|let me|going to|now|next|then)\s+)+(?:just\s+)?"
-_AN_EN = {k: re.compile(_AN_LEAD + r"(?:" + _AN_FP + r"(?:" + _AN_VERBS[k] + r")|(?:" + _AN_VERBS[k] + r")(?<=ing))\s+" + _FILL + (r"(?:[\w-]+\s+)?" if k == "draw" else "") + r"(?:" + _AN_TARGETS[k] + r")\b", re.I)       # a sheet has a name: "the power sheet"
-          for k in _AN_VERBS}
+_AN_TAIL = lambda k: _FILL + (r"(?:[\w-]+\s+)?" if k == "draw" else "") + r"(?:" + _AN_TARGETS[k] + r")\b"       # a sheet has a name: "the power sheet"
+_AN_EN = {k: re.compile(_AN_LEAD + _AN_FP + r"(?:" + _AN_VERBS[k] + r")\s+" + _AN_TAIL(k), re.I) for k in _AN_VERBS}
+_AN_ING = {k: re.compile(_AN_LEAD + r"(?:" + _AN_VERBS[k] + r")(?<=ing)\s+" + _AN_TAIL(k), re.I) for k in _AN_VERBS}
+_AN_TIME = re.compile(r"\b(?:now|next|right away|immediately)\b|(?<!\w)(?:עכשיו|כעת)(?!\w)", re.I)
+_AN_END = re.compile(r"\s*(?:(?:right\s+)?now|for you)?\s*[.!]*\s*", re.I)
+
+
+def _announces(k, part):
+    """A first-person or future sentence with the action's verb and target; a bare "-ing" one only with a time marker or when it ends right after the
+    target ("Replacing the placement now."): "Placing the parts close together keeps the loop small." is advice and stays."""
+    if _AN_EN[k].match(part) or _AN_HE[k].match(part):
+        return True
+    m = _AN_ING[k].match(part)
+    return bool(m and (_AN_TIME.search(part) or _AN_END.fullmatch(part[m.end():])))
+
+
 _AN_COND = re.compile(r"\b(?:would|could|might|may|should|can|if|unless|whether|instead|rather|not|never|won['’]?t|don['’]?t|cannot)\b|(?<!\w)(?:אם|היה|כדאי|אפשר|יכול|לא)(?!\w)", re.I)
 _AN_HE_V = {"place": r"מחליף|אחליף|ממקם|אמקם|דורס|אדרוס|מוחק|אמחק", "route": r"מחליף|אחליף|מנתב|אנתב|דורס|אדרוס|מוחק|אמחק",
             "draw": r"מחליף|אחליף|משרטט|אשרטט|מצייר|אצייר|דורס|אדרוס|מוחק|אמחק"}
@@ -1072,7 +1086,7 @@ def drop_announcements(text, kinds=("place", "route", "draw")):
             hit = None
             if "?" not in part and not _AN_COND.search(part):
                 for k in kinds:
-                    if _AN_EN[k].match(part) or _AN_HE[k].match(part):
+                    if _announces(k, part):
                         hit = k
                         break
             if not hit:
