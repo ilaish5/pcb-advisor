@@ -21,27 +21,39 @@ def read(pcb):
         return {"layers": [], "why": f"the stack could not be read: {exc}"}
 
 
+def _unread(code, why):
+    return {"code": code, "ok": None, "diffs": [], "read": False, "why": why}
+
+
 def compare(layers, copper_layers, expected=None):
-    """{"code", "ok", "diffs": [text], "read": bool}: the stack read from the file against the code's values. ok is True only when every value was read
-    and is within tolerance. A board with no stack code (2 layers) has no expectation: ok None, nothing is claimed."""
+    """{"code", "ok", "diffs": [text], "read": bool}: the stack read from the file (pcbdoc.parse_stack: one row per layer, dielectrics their own rows)
+    against the code's values. ok is True only when every value was read and is within tolerance, False when a value read differs, None when
+    nothing is claimed: no copper layer count (read False, "why" says what was not read), the stack rows could not be read, or a board with no
+    stack code (2 layers)."""
+    if copper_layers is None:
+        return _unread(None, "the copper layer count was not read, so no stack code can be chosen")
     exp = expected or EXPECTED.get(copper_layers)
     if not exp:
         return {"code": None, "ok": None, "diffs": [], "read": bool(layers)}
     if not layers:
-        return {"code": exp["code"], "ok": False, "diffs": ["the file holds no readable stack values (V9_STACK_*)"], "read": False}
+        return _unread(exp["code"], "the file holds no readable stack values (V9_STACK_*)")
+    cu = [r for r in layers if r["kind"] == "copper"]
+    die = [r for r in layers if r["kind"] == "dielectric"]
+    other = [r for r in layers if r["kind"] == "other"]
+    if other or len(cu) != len(exp["copper_mm"]) or len(die) != len(exp["dielectric_mm"]):
+        return _unread(exp["code"], f"the stack rows do not have the shape of {exp['code']} ({len(cu)} copper, {len(die)} dielectric rows"
+                       + (f", {len(other)} unreadable" if other else "") + "), so they were not compared")
     diffs = []
-    if len(layers) != len(exp["copper_mm"]):
-        diffs.append(f"the file's stack has {len(layers)} layers, {exp['code']} has {len(exp['copper_mm'])}")
-    for i, want in enumerate(exp["copper_mm"][:len(layers)]):
-        got = layers[i]["copper_mm"]
-        if got is None or abs(got - want) > TOL_MM:
-            diffs.append(f"L{i + 1} copper {got} mm, {exp['code']} has {want} mm")
-    for i, want in enumerate(exp["dielectric_mm"][:max(len(layers) - 1, 0)]):
-        got, er = layers[i]["dielectric_mm"], layers[i]["er"]
-        if got is None or abs(got - want) > TOL_MM:
-            diffs.append(f"dielectric L{i + 1}-L{i + 2} {got} mm, {exp['code']} has {want} mm")
-        if er is None or abs(er - exp["er"][i]) > ER_TOL:
-            diffs.append(f"dielectric L{i + 1}-L{i + 2} Er {er}, {exp['code']} has {exp['er'][i]}")
+    for i, (r, want) in enumerate(zip(cu, exp["copper_mm"])):
+        if abs(r["copper_mm"] - want) > TOL_MM:
+            diffs.append(f"L{i + 1} copper {r['copper_mm']} mm, {exp['code']} has {want} mm")
+    for i, (r, want, er) in enumerate(zip(die, exp["dielectric_mm"], exp["er"])):
+        if abs(r["dielectric_mm"] - want) > TOL_MM:
+            diffs.append(f"dielectric L{i + 1}-L{i + 2} {r['dielectric_mm']} mm, {exp['code']} has {want} mm")
+        if r["er"] is None:
+            diffs.append(f"dielectric L{i + 1}-L{i + 2} Er not read, {exp['code']} has {er}")
+        elif abs(r["er"] - er) > ER_TOL:
+            diffs.append(f"dielectric L{i + 1}-L{i + 2} Er {r['er']}, {exp['code']} has {er}")
     return {"code": exp["code"], "ok": not diffs, "diffs": diffs, "read": True}
 
 
@@ -57,15 +69,17 @@ def for_project(project):
     except Exception as exc:        # noqa: BLE001
         return {"why": f"the board could not be read: {exc}"}
     got = read(pcb)
-    return {"copper_layers": n, "stack": got["layers"], "check": compare(got["layers"], n) if not got.get("why") else
-            {"code": None, "ok": False, "diffs": [got["why"]], "read": False}}
+    return {"copper_layers": n, "stack": got["layers"], "check": compare(got["layers"], n) if not got.get("why") else _unread(None, got["why"])}
 
 
 def line(facts):
-    """One plain sentence of the stack facts for the order note and the agent context."""
+    """One plain sentence of the stack facts for the order note and the agent context. Only what was read is stated; the rest says "not read"."""
     if "why" in facts:
         return f"stack not read ({facts['why']})"
     c = facts["check"]
+    if c.get("read") is False and c.get("ok") is None and c.get("why"):
+        n = facts.get("copper_layers")
+        return (f"{n} copper layers; " if n else "") + f"stack not read ({c['why']})"
     if c["ok"] is None:
         return f"{facts['copper_layers']} copper layers, no JLC stack code applies"
     if c["ok"]:

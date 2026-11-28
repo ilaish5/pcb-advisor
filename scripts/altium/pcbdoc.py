@@ -293,12 +293,15 @@ def copper_layer_count(path) -> int | None:
     return n if 1 < n < 40 else None
 
 
-_STACK_KEY = re.compile(r"^V9_STACK_LAYER(\d+)_?(NAME|DIELTYPE|DIELHEIGHT|DIELCONST|COPTHICK|DIELMATERIAL)$", re.I)
+_STACK_KEY = re.compile(r"^V9_STACK_LAYER(\d+)_(NAME|LAYERID|DIELTYPE|DIELHEIGHT|DIELCONST|COPTHICK|DIELMATERIAL)$", re.I)
 
 
 def parse_stack(rec: dict) -> list[dict]:
-    """The layer stack of a Board6 text record (its V9_STACK_LAYERn... keys), top to bottom:
-    [{"n", "name", "copper_mm", "dielectric_mm", "er", "material"}]; a value the record does not hold is None. [] when it has no stack keys."""
+    """The layer stack of a Board6 text record (its V9_STACK_LAYER<n>_* keys, one row per layer, dielectrics their own rows, as Altium writes
+    them), top to bottom and trimmed to the span from the first to the last copper layer (solder, paste and overlay rows lie outside it):
+    [{"n", "name", "kind": "copper"|"dielectric"|"other", "copper_mm", "dielectric_mm", "er", "material"}]. A copper row has COPTHICK and no
+    DIELHEIGHT, a dielectric row has DIELHEIGHT; a row whose value is there but cannot be read is "other" (never guessed). [] when the record
+    holds no stack or no copper row."""
     by: dict[int, dict] = {}
     for k, v in rec.items():
         m = _STACK_KEY.match(k)
@@ -316,8 +319,14 @@ def parse_stack(rec: dict) -> list[dict]:
             return float(v)
         except (TypeError, ValueError):
             return None
-    return [{"n": n, "name": d.get("NAME"), "copper_mm": mm(d.get("COPTHICK")), "dielectric_mm": mm(d.get("DIELHEIGHT")),
-             "er": num(d.get("DIELCONST")), "material": d.get("DIELMATERIAL")} for n, d in sorted(by.items())]
+    rows = []
+    for n, d in sorted(by.items()):
+        cu, di = mm(d.get("COPTHICK")), mm(d.get("DIELHEIGHT"))
+        kind = "copper" if cu is not None and di is None else "dielectric" if di is not None else "other"
+        rows.append({"n": n, "name": d.get("NAME"), "kind": kind, "copper_mm": cu, "dielectric_mm": di, "er": num(d.get("DIELCONST")),
+                     "material": d.get("DIELMATERIAL")})
+    c = [i for i, r in enumerate(rows) if r["kind"] == "copper"]
+    return rows[c[0]:c[-1] + 1] if c else []
 
 
 def stack_layers(path) -> list[dict]:
