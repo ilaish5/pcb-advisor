@@ -30,7 +30,10 @@ def _f(s):
 # ---------------------------------------------------------------- concept detectors
 _BATTERY = re.compile(r"\b(?:batter(?:y|ies)|cell holder|coin[- ]?cell|cr\d{3,4}\b|\d{5}\s*(?:cell|li)|18650|li-?ion|li-?po|lipo|lifepo4|aaa?\b cell|aa (?:cell|batter)|supercap|backup cell)")
 _NO_BATTERY = re.compile(rf"\b{_NEG}\s+(?:\w+\s+){{0,2}}?(?:batter(?:y|ies)|cells?|coin[- ]?cells?)\b|\bbatter(?:y|ies)[- ]?(?:less|free)\b|\bcell[- ]?less\b"
-                         r"|\b(?:usb|usb-c|cable|mains|wall|adapter|vbus)[- ]?(?:c )?(?:powered )?only\b|\bpowered (?:only|solely|exclusively) (?:from|by|via|through) (?:the )?(?:usb|cable|mains|adapter|vbus|wall|external)")
+                         r"|\b(?:usb|usb-c|cable|mains|wall|adapter|vbus)[- ]?(?:c )?(?:powered )?only\b|\bpowered (?:only|solely|exclusively) (?:from|by|via|through) (?:the )?(?:usb|cable|mains|adapter|vbus|wall|external)"
+                         r"|\bonly (?:bus|usb|mains|cable|wall|adapter)[- ]powered\b|\b(?:usb|cable|mains|wall|bus|adapter)[- ]power(?:ed)?[- ]only\b"
+                         r"|\bbatter(?:y|ies)\b[^.;]{0,25}\b(?:not (?:allowed|permitted|used|fitted|wanted)|forbidden|prohibited|banned|disallowed|out of the question)\b"
+                         r"|\b(?:power|supply|supplied|fed|powered)\b[^.;]{0,25}\b(?:solely|exclusively|only)\b[^.;]{0,15}\b(?:from|by|via|through|over)\b[^.;]{0,12}\b(?:usb|cable|mains|adapter|vbus|wall|external)")
 _RTC = re.compile(r"\b(?:rtc|real[- ]time clock|time[- ]?keeping|wall[- ]?clock|calendar|timestamps?|date and time)\b")
 _PERSIST = re.compile(r"\b(?:unplugged|power[- ]?(?:off|down|loss|cycle|fail\w*)|powered off|without power|no power|disconnected|switched off|off-?line|"
                       r"while (?:it is |the board is )?off|across (?:a )?(?:reset|reboot|restart|outage)|keeps? (?:the )?(?:correct )?time|holds? (?:the )?time|"
