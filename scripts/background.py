@@ -147,11 +147,23 @@ def citations_in(text):
     return out
 
 
+_ROMAN = re.compile(r"(?<![\w])[IVXLCDM]{2,}(?![\w])")
+
+
+def has_locator_mark(locator):
+    """True when the locator outside its quotation marks holds a digit or a roman numeral: it points somewhere (a page in a form the server does not
+    know, a leaf, a folio, "2nd page"). Such a cite is never shown as read unless the page was positively verified (fail closed)."""
+    if not QUOTED.search(str(locator or "")):
+        return False                                # an unquoted locator is the sentence itself ("100 uF ..."), not a place
+    loc = QUOTED.sub(" ", str(locator or ""))
+    return bool(re.search(r"\d", loc) or _ROMAN.search(loc))
+
+
 def check_one(project, name, locator):
     """_check_one plus `page`: True when the locator names a page in ANY form (known or not). The chip never shows a page as read unless the
     server says ok; the UI runs no page regex of its own (W16)."""
     res = dict(_check_one(project, name, locator))
-    res["page"] = page_like(locator)
+    res["page"] = page_like(locator) or has_locator_mark(locator)
     if res["page"] and not cited_pages(locator) and res.get("status") == "ok":
         res = {"status": "file_only", "reason": "the page reference is in a form the checker does not know, so the page was not read; the file exists", "page": True}
     return res
