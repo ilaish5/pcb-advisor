@@ -519,7 +519,11 @@ const HE_ERRORS = [heWord(1513, 1490, 1497, 1488, 1493, 1514), heWord(1489, 1506
   heWord(1502, 1502, 1510, 1488, 1497, 1501),
   heWord(1513, 1490, 1497, 1488, 1492), heWord(1489, 1506, 1497, 1492), heWord(1492, 1508, 1512, 1492), heWord(1502, 1502, 1510, 1488)].join('|');
 const HE_NONE = [heWord(1488, 1497, 1503), heWord(1493, 1488, 1497, 1503), heWord(1500, 1488, ' '.charCodeAt(0), 1504, 1502, 1510, 1488, 1493), heWord(1500, 1500, 1488),
-  heWord(1488, 1508, 1505), heWord(1500, 1488, 32, 1502, 1510, 1488, 1514, 1497)].join('|');
+  heWord(1488, 1508, 1505), heWord(1500, 1488, 32, 1502, 1510, 1488, 1514, 1497),
+  heWord(1500, 1488, 32, 1504, 1502, 1510, 1488), heWord(1500, 1488, 32, 1504, 1502, 1510, 1488, 1492)].join('|');          // ... "no", "none", "not found" (m., f.)
+/* a sentence that states a condition ("if the route succeeds there would be no errors", "shown as success only if the DRC shows 0 ...") is a rule or a
+   hypothesis, not a claim about the design */
+const CHAT_CONDITIONAL = new RegExp('\\b(?:if|unless|would|whether|in case)\\b|(?:^|[\\s(,;:-])' + heWord(1493) + '?' + heWord(1488, 1501) + '(?=[\\s,])', 'iu');
 const CHAT_ZERO_CLAIM = [
   /(?:^|[^\w.,\/-])(?:0|zero|no)\s+(?:[\w\/-]+\s+){0,2}(?:errors?|issues?|problems?|violations?|findings?)\b/i,
   /\b(?:errors?|issues?|problems?|violations?|findings?)\s*[:=]\s*(?:0|zero|none)\b/i,
@@ -551,10 +555,17 @@ function chatCheckKinds(m) {
 function chatHasCheck(m) { return chatCheckKinds(m).size > 0; }
 const CHAT_KIND_SCH = new RegExp('\\bERC\\b|schematic|electrical rule|' + heWord(1505, 1499, 1502), 'i');
 const CHAT_KIND_BOARD = new RegExp('\\bDRC\\b|design rule|\\bboard\\b|\\bpcb\\b|layout|routing|clearance|' + heWord(1500, 1493, 1495), 'i');
+/* a sentence states a zero count unless a condition ("if", "only if", "would") opens it before the count: "0 errors, and tell me if you want a re-run" still does */
+function chatStatesZero(sn) {
+  const at = CHAT_ZERO_CLAIM.map(rx => sn.search(rx)).filter(i => i >= 0);
+  if (!at.length) return false;
+  const c = sn.search(CHAT_CONDITIONAL);
+  return !(c >= 0 && c <= Math.min(...at));
+}
 function chatUncheckedClaim(m) {
   const t = m.text || '';
   if (m.role !== 'agent' || m.by === 'button' || m.followup) return false;
-  const claims = t.split(/(?<=[.!?])\s+|\n+/).filter(sn => CHAT_ZERO_CLAIM.some(rx => rx.test(sn)));
+  const claims = t.split(/(?<=[.!?])\s+|\n+/).filter(chatStatesZero);
   if (!claims.length) return false;
   const have = chatCheckKinds(m);
   const chat = (typeof S !== 'undefined' && S && S.chat) || [];

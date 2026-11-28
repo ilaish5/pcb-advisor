@@ -58,10 +58,52 @@ def _chat_with_cites(project, sess):
     while the check runs, then {"state": "done", "items": {"file|locator": {"status", "reason"}}}."""
     import background
     chat = session_mod.load_chat(project, sess)
+    backfill_check_chips(project, chat)
     for m in chat:
         c = background.cites_for(project, sess, m)
         if c:
             m["cites"] = c
+    return chat
+
+
+_CHECK_CACHE = {}          # project -> (stamp of its turn logs, {message ts: the check chips of that turn's recorded calls})
+
+
+def _turn_check_chips(project):
+    """{ts: check chips} from the turn log: what each engine turn RAN (the recorded calls), read once per change of the log files."""
+    import agent
+    base = store.pdir(project)
+    files = [base / "turns-log.1.jsonl", base / "turns-log.jsonl"]
+    stamp = tuple((f.stat().st_mtime_ns, f.stat().st_size) if f.exists() else None for f in files)
+    hit = _CHECK_CACHE.get(project)
+    if hit and hit[0] == stamp:
+        return hit[1]
+    out = {}
+    for f in files:
+        for t in store.read_jsonl(f):
+            if isinstance(t, dict) and t.get("ts") and isinstance(t.get("calls"), list):
+                chips = agent._check_chips_from_calls({"calls": t["calls"]})
+                if chips:
+                    out[t["ts"]] = chips
+    _CHECK_CACHE[project] = (stamp, out)
+    return out
+
+
+def backfill_check_chips(project, chat):
+    """R2/W22: an agent message stored before the chips carried the `check` flag (or by an engine with no step stream) is given the check chips of its own
+    turn, read from the turn log by the message's timestamp: the chat's "a check ran" never depends on when the message was written. A chip the message
+    already has for the script is kept as it is; only the missing ones are added."""
+    try:
+        by_ts = _turn_check_chips(project)
+    except Exception:
+        return chat
+    for m in chat:
+        if not isinstance(m, dict) or m.get("role") != "agent" or m.get("ts") not in by_ts:
+            continue
+        have = {str(t.get("script") or "").lower() for t in m.get("tools") or [] if isinstance(t, dict) and t.get("check")}
+        add = [c for c in by_ts[m["ts"]] if c["script"].lower() not in have]
+        if add:
+            m["tools"] = list(m.get("tools") or []) + add
     return chat
 
 

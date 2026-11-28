@@ -57,7 +57,7 @@ def test_table_rows_figure_values_and_notes_are_read_in_the_section():
     v = dr.requirement("VDDA", "", TABLE_DS)
     assert sorted(s["farads"] for s in v["schemes"][0]["per_pin"]) == [pytest.approx(1e-8), pytest.approx(1e-6)] and not v["partial"]
     vd = dr.requirement("VDD", "", TABLE_DS)["schemes"][0]
-    assert sorted(s["farads"] for s in vd["per_pin"]) == [pytest.approx(1e-7), pytest.approx(4.7e-6)]
+    assert [s["farads"] for s in vd["per_pin"]] == [pytest.approx(1e-7)] and [s["farads"] for s in vd["per_device"]] == [pytest.approx(4.7e-6)]         # a bulk value is one per part
     f = dr.requirement("VDDA/VREF+", "", FIGURE_DS)
     assert sorted(s["farads"] for s in f["schemes"][0]["per_pin"]) == [pytest.approx(1e-8), pytest.approx(1e-6)]
     n = dr.requirement("VDD_2", "", FIGURE_DS)

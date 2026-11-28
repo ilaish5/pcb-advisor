@@ -9,6 +9,7 @@ import subprocess
 import pytest
 
 import agent
+import model
 import workspace
 
 UI = pathlib.Path(__file__).resolve().parent.parent / "ui"
@@ -126,17 +127,61 @@ def test_replay_of_the_real_final_e2e_chat_gives_no_false_footer_on_its_checked_
         pytest.skip("the project is not on this machine")
     chat = [json.loads(ln) for f in sorted((d / "chats").glob("2026-11-27-0103.jsonl")) for ln in f.read_text(encoding="utf-8").splitlines() if ln.strip()]
     turns = _turns(d)
+    stored = [m for m in chat if m.get("role") == "agent" and not any(c.get("check") for c in m.get("tools") or [])]
+    assert stored                                  # the stored chips predate the flag: nothing is rebuilt here, the chat load backfills them
+    model.backfill_check_chips(d.name, chat)
     hits = 0
     for i, m in enumerate(chat):
         t = turns.get(m.get("ts"))
         if m.get("role") != "agent" or not t or t.get("engine") != "antigravity":
             continue
-        chat[i] = dict(m, tools=agent.real_tools({"calls": t.get("calls") or []}, m.get("tools") or []))
-        ran = {c["script"] for c in chat[i]["tools"] if c.get("check")}
+        ran = {c["script"] for c in m.get("tools") or [] if c.get("check")}
         if "schematic.py" in ran:
             hits += 1
             assert _footer(chat, i) is False, f"message {i} ran schematic.py in its turn"
     assert hits >= 3
+
+
+def test_replay_of_the_real_dark_sensor_message_that_states_a_condition():
+    d = _project_files("Dark-sensor-LED")
+    f = d / "chats" / "2026-11-11-0144.jsonl" if d else None
+    if not f or not f.exists():
+        pytest.skip("the project is not on this machine")
+    chat = [json.loads(ln) for ln in f.read_text(encoding="utf-8").splitlines() if ln.strip()]
+    if len(chat) < 22 or chat[21].get("role") != "agent":
+        pytest.skip("the chat is not the one replayed")
+    assert _footer(chat, 21) is False
+
+
+def test_the_chat_load_gives_an_old_message_the_check_chips_of_its_turn(tmp_path, monkeypatch):
+    monkeypatch.setattr(model.store, "pdir", lambda p: tmp_path)
+    model._CHECK_CACHE.clear()
+    (tmp_path / "turns-log.jsonl").write_text(json.dumps({"ts": "T1", "engine": "antigravity", "calls": CALLS}) + "\n"
+                                              + json.dumps({"ts": "T2", "engine": "antigravity", "calls": CALLS[:1]}) + "\n", encoding="utf-8")
+    chat = [U, A("0 errors.", ts="T1"), U, A("0 errors.", ts="T2"), A("0 errors.", ts="T3", tools=[chip("schematic.py")])]
+    model.backfill_check_chips("p", chat)
+    assert [c["script"] for c in chat[1]["tools"]] == ["schematic.py"] and chat[3]["tools"] == [] and [c["script"] for c in chat[4]["tools"]] == ["schematic.py"]
+    assert _footer(chat, 1) is False and _footer(chat, 3) is True
+    model.backfill_check_chips("p", chat)          # a second load adds nothing
+    assert len(chat[1]["tools"]) == 1
+
+
+HE = "לא נמצאה שום בעיה"          # "no problem was found"
+
+
+@pytest.mark.parametrize("text, footer", [
+    ("If the route succeeds there would be no errors.", False),
+    ("It shows success only if the DRC has 0 violations.", False),
+    ("The sheet has 0 errors, tell me if you want a re-run.", True),            # the condition comes after the count
+    ("The sheet has no errors.", True),
+    (HE, True),
+    (HE + ".", True),
+    ("הבדיקה הסתיימה: " + HE, True),
+    ("ניתוב יוצג כהצלחה רק אם ה-DRC מראה 0 חיבורים ואין "
+     "הפרות חדשות.", False),          # "shown as success only if the DRC shows 0 ... and there are no new violations"
+])
+def test_a_conditional_sentence_is_no_claim_and_the_hebrew_not_found_form_is(text, footer):
+    assert _footer([U, A(text)], 1) is footer
 
 
 def test_replay_of_the_real_ceramic_controller_message_with_an_older_chip():

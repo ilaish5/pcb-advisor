@@ -3,12 +3,13 @@
     review(project) -> {"findings": [{"class", "ref", "text"}], "classes": [...], "scope": str, "text": str, "sheets": n, "parts": n}
 
 A review the model alone wrote ("0 errors") has no scope: it read some files, ran no check, and says nothing about what it looked at. This
-module is the check that has one. It reads every sheet of the netlist and applies five rule classes; each finding names the part, the net
+module is the check that has one. It reads every sheet of the netlist and applies six rule classes; each finding names the part, the net
 and what to do. `text` is what the student reads: the findings, then the scope (what was checked, and what was not). With no finding it
 says "no finding in these rule classes", never "0 errors".
 
 Rule classes (each is a netlist check, none is a guess about values):
   decap_missing    a supply pin whose own datasheet asks a capacitor (value by value) that the rail does not have left for it
+  decap_value      an empty high-frequency slot of that kind with a leftover ceramic 3x to 10x larger on the rail (a warning, not a pass)
   i3c_shared_spi   an I2C/I3C-capable device (SCL + SDA + CS pins) whose SCL net is also another device's SPI clock
   od_no_pullup     an I2C-named open-drain bus with no resistor from the net to a supply rail
   ep_not_gnd       an exposed / thermal pad pin that is not on a ground net
@@ -25,6 +26,7 @@ import decap_requirements  # noqa: E402
 
 CLASSES = {
     "decap_missing": "decoupling capacitor per supply pin",
+    "decap_value": "decoupling capacitor value near the datasheet's",
     "i3c_shared_spi": "I2C/I3C-capable device on a shared SPI bus",
     "od_no_pullup": "pull-up on open-drain buses",
     "ep_not_gnd": "exposed pad on ground",
@@ -65,6 +67,7 @@ def _farads(value):
     """The capacitance in farads of a BOM value text ('100nF', '4.7uF', '10 pF' and the infix forms '4u7', '2n2', '100n', '1u0'), None when not readable."""
     unit = {"p": 1e-12, "n": 1e-9, "u": 1e-6, "µ": 1e-6, "μ": 1e-6, "m": 1e-3, "": 1.0}
     t = str(value or "")
+    t = re.sub(r"^(\s*\d+),(\d+)(?=\s*[pnuµμmF])", r"\1.\2", t, flags=re.I)          # a comma decimal: 4,7uF
     m = re.match(r"^\s*(\d+)([pnuµμ])(\d+)\s*f?(?![A-Za-z0-9])", t, re.I)
     if m:
         return float(f"{m.group(1)}.{m.group(3)}") * unit[m.group(2).lower()]
@@ -184,6 +187,7 @@ def review(project, parts=None, datasheets=None):
                     groups.setdefault((ref, nm, net), []).append(n)
     not_checked = []
     used = {}                      # rail net -> caps already assigned
+    deferred = []                  # (ref, net, missing slots, scheme): pass 2 runs once every pin of the rail has had its in-window caps
     device_done = set()            # (ref, source) whose per-device slots were asked already
     for (ref, nm, net), nums in sorted(groups.items(), key=lambda kv: (not _is_analog_supply(kv[0][1]), kv[0])):
         nums = [n for n in nums if n]
@@ -212,7 +216,7 @@ def review(project, parts=None, datasheets=None):
                 slots += [(s["role"], s["farads"], lab) for s in sch.get("per_pin", [])]
             key = (ref, req["group"])
             if key not in device_done:
-                slots += [(s["role"], s["farads"], "the part") for s in sch.get("per_device", [])]
+                slots += [(s["role"], s["farads"], "the part (" + req["group"].split(":", 1)[-1] + ")") for s in sch.get("per_device", [])]
             slots.sort(key=lambda s: (s[0] != "bulk", -s[1]))        # the bulk capacitors first, so a 1 uF never goes to a 100 nF slot it fits only by ratio
             free = list(free0)
             got, miss = [], []
@@ -237,8 +241,19 @@ def review(project, parts=None, datasheets=None):
             not_checked.append(f"{ref} {nm} on {net}: the value of " + ", ".join(f"{c} ({by_ref[c].get('value') or 'no value'})" for c in unreadable[:4])
                                + " cannot be read, so the slots it may fill cannot be counted")
             continue
-        left = [f"{c} {by_ref[c].get('value')}" for c in pool[net] if c not in taken][:4]
+        deferred.append((ref, net, miss, sch))
+    for ref, net, miss, sch in deferred:          # pass 2: an empty high-frequency slot takes a leftover ceramic 3x to 10x larger as a value warning
+        taken = used.setdefault(net, set())
         for role, want, lab in miss:
+            cand = [c for c in pool[net] if c not in taken and _farads(by_ref[c].get("value")) and role == "hf"
+                    and _farads(by_ref[c].get("value")) < decap_requirements.BULK_FROM and 1 < _farads(by_ref[c].get("value")) / want <= 10.001]
+            cand.sort(key=lambda c: _farads(by_ref[c].get("value")))
+            if cand:
+                taken.add(cand[0])
+                add("decap_value", ref, f"decoupling capacitor value: {lab} on {net}: the datasheet asks {_fmt_farads(want)} ({sch['why']}); the nearest capacitor "
+                    f"left on the rail is {cand[0]} {by_ref[cand[0]].get('value')}, larger than that")
+                continue
+            left = [f"{c} {by_ref[c].get('value')}" for c in pool[net] if c not in taken][:4]
             add("decap_missing", ref, f"decoupling capacitor missing: {lab} on {net} needs a {_fmt_farads(want)} {'bulk' if role == 'bulk' else 'ceramic'} capacitor of its own "
                 f"({sch['why']}); the rail has {len(pool[net])} capacitor(s) to ground, each serves one slot and none is left that fits"
                 + (f" (left unused: {', '.join(left)})" if left else ""))

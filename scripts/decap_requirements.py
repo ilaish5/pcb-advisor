@@ -18,8 +18,9 @@ import pathlib
 import re
 
 TABLE = pathlib.Path(__file__).resolve().parent.parent / "shared" / "reference" / "decap-families.json"
-HF_WINDOW = (0.8, 3.0)        # a ceramic of 0.8x to 3x the value fills a slot (the next standard values either side); a 100 nF never fills a 10 nF slot, a 4.7 uF never a 1 uF one
-BULK_WINDOW = (0.5, 2.0)
+HF_WINDOW = (0.8, 3.0)        # a high-frequency slot takes a ceramic of 0.8x to 3x the value (the next standard values either side); the schematic review adds a
+#                               second pass: a leftover ceramic 3x to 10x larger (below BULK_FROM) fills an empty slot as a value warning, never as a clean pass
+BULK_WINDOW = (0.5, 1000.0)    # a bulk slot is a minimum: 0.5x and up, no ceiling (a 10 uF stands in for a 4.7 uF)
 BULK_FROM = 2.2e-6             # a value of a table row from here up is a bulk capacitor, below it a high-frequency one
 
 _UNIT = {"n": 1e-9, "u": 1e-6, "µ": 1e-6, "μ": 1e-6}
@@ -80,13 +81,14 @@ def _from_table(pin_name, mpn):
 def _norm(text):
     """The text as the pin names are written: the PDF kerning gap in 'V DD', 'V DDA' and 'V REF+' is removed, dashes are plain."""
     t = re.sub(r"\bV\s+(DD|SS|REF|CAP|BAT|CC)", r"V\1", str(text or ""))
-    return t.replace("–", "-").replace("−", "-")
+    t = t.replace("–", "-").replace("−", "-")
+    return re.sub(r"[ \t]*\n[ \t]*(?=\+)|(?<=\+)[ \t]*\n[ \t]*", " ", t)          # a list broken over two lines is one list
 
 
 # ---- the part's own datasheet, scoped to its power-supply section -------------------------------------------------------------------
 _HEAD = re.compile(r"^\s*(?:\d+(?:\.\d+)*\.?\s+|(?:Figure|Table)\s+\d+\.?\s+)?(?:power\s+supply(?:\s+(?:scheme|schemes|decoupling|and\s+reference\s+decoupling))?"
                    r"|supply\s+decoupling|decoupling|power\s+decoupling|typical\s+application|recommended\s+operating)\b", re.I)
-_NUM_HEAD = re.compile(r"^\s*\d+(?:\.\d+){1,3}\.?\s+[A-Z]")
+_NUM_HEAD = re.compile(r"^\s*\d+(?:\.\d+){1,3}\.?\s+(?:[A-Z][a-z]|[A-Z]{2,})")          # a heading word, not a voltage ("1.55 V to 3.6 V")
 _TOC = re.compile(r"(?:\.\s*){4,}\s*\d+\s*$")
 SECTION_LINES = 60
 _OPTIONAL = re.compile(r"not\s+(?:required|necessary|mandatory)|optional|though|although|if\s+desired|may\s+be\s+(?:omitted|removed)|recommended\s+but|can\s+be\s+omitted", re.I)
@@ -104,7 +106,10 @@ def sections(text):
     while i < len(lines):
         if _HEAD.match(lines[i]) and not _TOC.search(lines[i]):
             j = i + 1
-            while j < len(lines) and j - i < SECTION_LINES and not (_NUM_HEAD.match(lines[j]) and not _HEAD.match(lines[j])):
+            fig = any(re.match(r"\s*(?:Figure|Table)\s+\d+", x, re.I) for x in lines[i:i + 3])          # the section opens at (or just above) a figure caption: its body can float past the next heading
+            while j < len(lines) and j - i < SECTION_LINES and not (
+                    _NUM_HEAD.match(lines[j]) and not _HEAD.match(lines[j])
+                    and not (fig and any(re.match(r"\s*(?:Figure|Table)\s+\d+", x, re.I) for x in lines[j + 1:j + 5]))):
                 j += 1
             out.append((i + 1, lines[i:j]))
             i = j
@@ -169,6 +174,21 @@ def _statements(lines, names):
             if supply:
                 break           # the labels of another supply pin stand between: the values are not this pin's
             k -= 1
+        else:
+            k = -1
+        if k < 0 or j - k > 5 or (k >= 0 and _label_tokens(lines[k]) is None and not _CHAIN.match(lines[k].strip())):
+            # no supply label above the values: a label written BELOW them (some extractions put the label after its figure values) names the pin
+            m = j + 1
+            while m < len(lines) and m - j <= 3:
+                toks = _label_tokens(lines[m])
+                if toks is None:
+                    break
+                supply = [t for t in toks if not _GROUND.match(t) and re.match(r"^[AD]?V", t, re.I) and not _NO_LABEL.match(t)]
+                if supply:
+                    if any(_is_name(t, n) for t in supply for n in names):
+                        out.append(("pin", tuple(_vals(ln))))
+                    break
+                m += 1
     # (b) notes and sentences that tie a value to this pin
     text = " ".join(x.strip() for x in lines)
     for sent in re.split(r"(?<!\d)\.(?=\s|$)|;", text):
@@ -177,6 +197,9 @@ def _statements(lines, names):
         for m in re.finditer(r"(" + _CHAIN_ANY.pattern + r")\s*(?:ceramic\s+|tantalum\s+)?(?:decoupling\s+)?capacitors?\s+(?:must|should|shall)\s+be\s+"
                              r"(?:connected|placed|fitted|used)\s+(?:to|on|at)\s+(?P<one>one\s+of\s+)?(?:the\s+|each\s+)?(?:" + pat + r")\s+pins?\b", sent, re.I):
             out.append(("device" if m.group("one") else "pin", tuple(_vals(m.group(1)))))
+        for m in re.finditer(r"(" + _CHAIN_ANY.pattern + r")\s*(?:ceramic\s+)?(?:decoupling\s+|bypass\s+)?capacitors?\s+(?:between|across)\s+(?:the\s+)?(?:" + pat
+                             + r")(?:\s+pins?)?\s+and\s+(?:GND|ground|VSS)\b", sent, re.I):
+            out.append(("pin", tuple(_vals(m.group(1)))))
         for m in re.finditer(r"(?:decoupl|bypass)\w*\s+(?:with|by|using)\s+(?:a|an|one)?\s*(" + _CHAIN_ANY.pattern + r")(?:\s+ceramic)?(?:\s+capacitors?)?\s+"
                              r"(?:per|on|at|for|each|every)\s+(?:each\s+|every\s+)?(?:" + pat + r")\s+pins?\b", sent, re.I):
             out.append(("pin", tuple(_vals(m.group(1)))))
@@ -196,15 +219,16 @@ def _from_text(pin_name, text):
     per_dev = {s[1] for s in stmts if s[0] == "device"}
     if len(per_pin) > 1 or len(per_dev) > 1:          # two statements of one kind that disagree: not a requirement
         return None
-    pin_vals = sorted(next(iter(per_pin))) if per_pin else []
-    dev_vals = [v for v in (sorted(next(iter(per_dev))) if per_dev else []) if not any(abs(v - p) < 1e-12 for p in pin_vals)]
+    pin_all = sorted(next(iter(per_pin))) if per_pin else []
+    pin_vals = [v for v in pin_all if v < BULK_FROM]
+    dev_vals = sorted({v for v in (pin_all + (sorted(next(iter(per_dev))) if per_dev else [])) if v >= BULK_FROM})          # a bulk capacitor is one per part
 
     def role(v):
         return "bulk" if v >= BULK_FROM else "hf"
     scheme = {"per_pin": [{"role": role(v), "farads": v} for v in pin_vals], "per_device": [{"role": role(v), "farads": v} for v in dev_vals],
               "why": f"the power-supply section of the part's own datasheet text names {pin_name}"}
     n = len(pin_vals) + len(dev_vals)
-    return {"group": "text:" + str(pin_name), "schemes": [scheme], "partial": n == 1}
+    return {"group": "text:" + re.sub(r"[_-]?\d+$", "", str(names[0]).upper()), "schemes": [scheme], "partial": n == 1}
 
 
 def requirement(pin_name, mpn="", text=""):
