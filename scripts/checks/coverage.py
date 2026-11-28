@@ -307,12 +307,24 @@ def _sheets(project):
     return [dict(store.load_sheet(project, sid), id=sid) for sid in store.sheet_ids(project)]
 
 
+def strap_findings(sheets):
+    """W6: a boot/strap pin of an MCU that nothing ties at a level (boot_straps); one finding per part and pin, the student's one click marks it intended."""
+    import boot_straps
+    out = []
+    for sh in sheets or []:
+        for f in boot_straps.findings(sh.get("parts") or []):
+            out.append({"id": "strap_untied", "key": f["key"], "severity": "warning", "refs": [f["ref"]], "sheet": sh.get("id"),
+                        "message": f"{f['ref']}: {f['text']}",
+                        "fix": "Tie the pin with a resistor to ground or the supply (or the part that drives it), or mark this intended."})
+    return out
+
+
 def all_findings(project):
     """Every finding of these checks, each with its key, instance and "intended" (the student marked this very one)."""
     import store
     sheets, bom = _sheets(project), store.bom_lines(project)
     idea = store.load_idea(project)
-    found = interface_nc(sheets, bom) + coverage_findings(requirement_coverage(idea, bom, sheets)) + edge_findings(idea, bom)
+    found = interface_nc(sheets, bom) + coverage_findings(requirement_coverage(idea, bom, sheets)) + edge_findings(idea, bom) + strap_findings(sheets)
     marks = _marks(project)
     for f in found:
         f["instance"] = _instance(f)

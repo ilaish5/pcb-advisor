@@ -14,6 +14,7 @@ Rule classes (each is a netlist check, none is a guess about values):
   od_no_pullup     an I2C-named open-drain bus with no resistor from the net to a supply rail
   ep_not_gnd       an exposed / thermal pad pin that is not on a ground net
   xtal_no_caps     a 2-pin crystal with no load capacitor to ground on one of its two nets
+  strap_untied     a boot/strap pin the MCU's boot table lists (BOOT0, PB2 = BOOT1, ESP32 IO0/IO2/IO12/IO15 ...) that nothing ties at a level (W6)
 """
 import math
 import re
@@ -31,6 +32,7 @@ CLASSES = {
     "od_no_pullup": "pull-up on open-drain buses",
     "ep_not_gnd": "exposed pad on ground",
     "xtal_no_caps": "crystal load capacitors",
+    "strap_untied": "boot/strap pins tied at a level",
 }
 _GND = re.compile(r"^(?:[ADP]?GND\w*|VSS\w*|GROUND|0V|PGND\w*|\+?0V0?)$", re.I)
 _RAIL = re.compile(r"^\+|VCC|VDD|VIN|VBAT|VBUS|\d+V\d*|^V\+", re.I)
@@ -276,6 +278,10 @@ def review(project, parts=None, datasheets=None):
         for n, nm, net in pins:
             if _EP.match(nm.strip()) and net and not _is_gnd(net):
                 add("ep_not_gnd", ref, f"exposed pad {nm} (pin {n}) is on {net}, not on ground: the thermal pad / EP of an IC is normally ground")
+    # W6: every boot/strap pin the MCU's boot table lists must be tied at a level (a resistor to ground or the supply, or a driver)
+    import boot_straps
+    for f in boot_straps.findings(parts):
+        add("strap_untied", f["ref"], f["text"])
     # open-drain buses: I2C-named nets with an IC pin and no resistor to a rail
     for net, pl in sorted(nets.items()):
         if not _I2C_NET.search(net) or _is_gnd(net) or _is_rail(net):
