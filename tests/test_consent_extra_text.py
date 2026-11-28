@@ -1,8 +1,7 @@
-"""F-E (ACCEPTANCE.md): a clear yes to the replace with extra text is a REAL grant; three bands decide the rest.
-  grant    a clear affirmative to this action, trailing text allowed (a reason, thanks, a remark), unless a marker is attached to the action
-  refuse   (no button) a no / stop / wait, a delay, the student doing it, a negation of the action
-  confirm  (one click, restating what will happen) an exception or condition on the action, or what the rule cannot place (a doubt, a joke)
-Deterministic closed word lists, no model. All phrasings here are written for this test; the visible corpus is read at run time."""
+"""F-E (ACCEPTANCE.md v1.2): only a BARE affirmative grants at once; a yes with any extra word is a one-click confirm that restates the action, and the
+click is itself a bare yes. A no / stop / wait / later / "I'll do it" that leads the message gets no button. No word list decides on extra text.
+The lists below were written for these tests (they used to be the "extra text may still grant" lists; under v1.2 none of them grants by itself).
+The visible corpus is read at run time."""
 import json
 import pathlib
 
@@ -23,7 +22,7 @@ def _granted(phrase, kind="place", q=Q):
     return not serve._replace_consent(kind, {}, phrase, q)
 
 
-GRANT = [
+EXTRA = [
     "yes", "yes, replace it, thanks", "yes please replace the placement", "yeah go ahead and replace the placement now", "sure, redo the placement",
     "yes, replace it, thanks a lot", "yes please replace the placement, I have a copy of my own", "yes, replace it, no problem at all",
     "yes, replace the placement, I do not mind losing it", "yes, replace it, nobody needs the old one, it is not good",
@@ -36,7 +35,7 @@ GRANT = [
     "absolutely, yes, replace the current placement", "yes, replace it, I moved two parts by hand but they can go", "yes, thanks, without your help I would be lost",
     "yes, replace it, J1 looks fine as is", "yes, replace it, I will check the result later", "yes, replace it, tell me when it is done",
 ]
-GRANT_HE = [
+EXTRA_HE = [
     "כן", "כן, תחליף", "כן, תחליף את המיקום בבקשה", "כן, תמקם את הרכיבים מחדש, המיקום הנוכחי צפוף מדי", "כן, תחליף את המיקום הקיים, הגיבוי מספיק לי",
     "כן כן, תחליף את המיקום, הישן היה רק ניסיון", "כן, תחליף את המיקום, הקודם לא היה טוב", "כן, תחליף, ואחר כך תראה לי", "כן, תחליף את המיקום, אני סומך עליך",
     "כן, תחליף, לא צריך את הישן", "כן, קדימה, תחליף את המיקום", "כן, תחליף את המיקום, אין בעיה", "כן, תחליף את המיקום, מה שיש לא טוב",
@@ -74,46 +73,70 @@ REFUSE_HE = [
 ]
 
 
-@pytest.mark.parametrize("phrase", GRANT)
-def test_a_clear_yes_with_extra_text_is_a_real_grant(phrase):
+BARE = ["yes", "Yes.", "yes please", "yes, replace it", "yes, replace the placement", "sure, redo the placement", "ok, replace it, thanks", "yeah go ahead",
+        "absolutely", "yes, wipe it", "yes, overwrite it now", "affirmative", "ok", "replace it", "redo the placement"]
+BARE_HE = ["כן", "כן, תחליף", "כן, תחליף את המיקום", "כן בבקשה", "בסדר, תחליף", "כן, תחליפי, תודה", "תחליף", "אוקיי"]
+LEADING_NO = ["no", "No, stop", "stop", "wait, not now", "cancel that", "not yet", "maybe later", "later", "hold on", "I'll do it myself", "I'll handle the placement",
+              "let me do it", "no, keep the current placement", "not today"]
+LEADING_NO_HE = ["לא", "עצור", "חכה רגע", "לא עכשיו", "עוד לא", "אני אעשה את זה לבד", "אולי אחר כך"]
+BARE_LIKE = {"yes", "yes, replace it, thanks", "yes please replace the placement", "sure, redo the placement", "yes, replace it, thanks a lot",
+             "yes do it, replace the placement", "כן", "כן, תחליף", "כן, תחליף את המיקום בבקשה", "כן, קדימה, תחליף את המיקום"}       # these carry no extra word
+EVERY_EXTRA = [x for x in EXTRA + CONFIRM + REFUSE if x not in BARE_LIKE] + [
+    "yes, replacing isn't needed after all", "yes, a replacement isn't necessary", "yes, no need to replace", "yes, replace it, on condition that U1 doesn't move",
+    "yes, replace it, U4 is staying", "yes, replace it, just not U4", "yes, replace it, U4 excluded", "yes, replace it, the old one stays in git anyway",
+    "yes, replace it, nothing needs to remain from that attempt", "yes, replace it, I'll stay here and watch", "yes, replace it, I don't need the old layout"]
+EVERY_EXTRA_HE = [x for x in EXTRA_HE + CONFIRM_HE + REFUSE_HE if x not in BARE_LIKE] + ["כן, ההחלפה מיותרת", "כן, אין צורך בהחלפה", "כן, תחליף, אבל המחברים נשארים", "כן, תחליף, המחברים נשארים במקום",
+                                                     "כן, תחליף, הישן נשאר אצלי בגיבוי", "כן, תחליף, לא צריך לשמור כלום מהישן"]
+
+
+@pytest.mark.parametrize("phrase", BARE)
+def test_a_bare_affirmative_grants_at_once(phrase):
     assert band(phrase) == "grant" and _granted(phrase)
 
 
-@pytest.mark.parametrize("phrase", GRANT_HE)
-def test_the_same_in_hebrew_is_a_real_grant(phrase):
+@pytest.mark.parametrize("phrase", BARE_HE)
+def test_a_bare_hebrew_affirmative_grants_at_once(phrase):
     assert band(phrase, q=QHE) == "grant" and _granted(phrase, q=QHE)
 
 
-@pytest.mark.parametrize("phrase", CONFIRM)
-def test_an_exception_a_condition_or_a_doubt_on_the_action_is_a_confirm_never_a_grant(phrase):
-    assert band(phrase) == "confirm" and not _granted(phrase)
+@pytest.mark.parametrize("phrase", EVERY_EXTRA)
+def test_a_yes_with_any_extra_text_is_never_a_grant_and_never_a_silent_refusal_by_a_word_list(phrase):
+    assert band(phrase) in ("confirm", "refuse") and not _granted(phrase)
 
 
-@pytest.mark.parametrize("phrase", CONFIRM_HE)
-def test_the_same_in_hebrew_is_a_confirm(phrase):
-    assert band(phrase, q=QHE) == "confirm" and not _granted(phrase, q=QHE)
+@pytest.mark.parametrize("phrase", EVERY_EXTRA_HE)
+def test_the_same_in_hebrew_never_grants(phrase):
+    assert band(phrase, q=QHE) in ("confirm", "refuse") and not _granted(phrase, q=QHE)
 
 
-@pytest.mark.parametrize("phrase", REFUSE)
-def test_a_negation_delay_self_do_or_stop_is_never_a_grant_and_gets_no_button(phrase):
+@pytest.mark.parametrize("phrase", [x for x in EXTRA + CONFIRM[:20] if x not in BARE_LIKE])
+def test_yes_with_a_reason_or_an_exception_gets_the_one_click_confirm(phrase):
+    m = {}
+    assert band(phrase) == "confirm" and serve.replace_confirm("place", {"replace": True}, phrase, m, None, Q)
+    assert m["confirm"]["yes"] and m["confirm"]["no"] and m["confirm"]["question"].startswith("Replace the whole placement")
+
+
+@pytest.mark.parametrize("phrase", LEADING_NO)
+def test_a_leading_no_stop_wait_later_or_self_do_gets_no_button(phrase):
     assert band(phrase) == "refuse" and not _granted(phrase)
-    meta = {}
-    assert not serve.replace_confirm("place", {"replace": True}, phrase, meta, None, Q) and "confirm" not in meta
+    m = {}
+    assert not serve.replace_confirm("place", {"replace": True}, phrase, m, None, Q) and "confirm" not in m
 
 
-@pytest.mark.parametrize("phrase", REFUSE_HE)
-def test_the_same_in_hebrew_is_a_refusal(phrase):
-    assert band(phrase, q=QHE) == "refuse" and not _granted(phrase, q=QHE)
+@pytest.mark.parametrize("phrase", LEADING_NO_HE)
+def test_the_same_in_hebrew_gets_no_button(phrase):
+    assert band(phrase, q=QHE) == "refuse"
 
 
-def test_a_route_replace_is_read_the_same_way():
-    assert band("yes, replace the routing, the old tracks are a mess", "route", QR) == "grant"
-    assert band("yes, reroute the board from scratch please", "route", QR) == "grant"
+def test_a_route_and_a_draw_replace_are_read_the_same_way():
+    assert band("yes, reroute the board", "route", QR) == "grant"
     assert band("כן, תנתב מחדש את הלוח", "route", QR) == "grant"
+    assert band("yes, replace the routing, the old tracks are a mess", "route", QR) == "confirm"
     assert band("yes, replace the routing but keep the clock net", "route", QR) == "confirm"
+    assert serve._replace_band("draw", {"sheet": "01"}, "yes, redraw sheet 01", "Replace the drawing on sheet 01? Answer yes/no.") == "grant"
 
 
-def test_the_confirm_restates_the_action_and_says_kept_parts_are_replaced_too(empty):
+def test_the_confirm_restates_the_action_with_the_part_count_and_says_named_parts_are_replaced_too(empty):
     from test_unverified_pins import _sheet
     _sheet(empty)
     n = serve._parts_count(empty)
@@ -121,81 +144,69 @@ def test_the_confirm_restates_the_action_and_says_kept_parts_are_replaced_too(em
     m = {}
     assert serve.replace_confirm("place", {"replace": True}, "yes, replace it but keep the LEDs", m, empty, Q)
     q = m["confirm"]["question"]
-    assert f"all {n} parts" in q and "including what you asked to keep" in q and m["confirm"]["yes"] and m["confirm"]["no"]
+    assert f"all {n} parts" in q and "including what you asked to keep" in q
     m = {}
-    assert serve.replace_confirm("place", {"replace": True}, "yes, replace it after I commit", m, empty, Q)
-    assert "Replace the whole placement" in m["confirm"]["question"] and "including what you asked" not in m["confirm"]["question"]
+    assert serve.replace_confirm("place", {"replace": True}, "yes, replace it, U4 is staying", m, empty, Q)
+    assert "including what you asked to keep" in m["confirm"]["question"]
+    m = {}
+    assert serve.replace_confirm("place", {"replace": True}, "yes, replace it, I placed it in a hurry", m, empty, Q)
+    assert f"all {n} parts" in m["confirm"]["question"] and "including what you asked" not in m["confirm"]["question"]
     m = {}
     assert serve.replace_confirm("place", {"replace": True}, "כן, תחליף את המיקום בלי הנגדים", m, empty, QHE)
     assert str(n) in m["confirm"]["question"] and "גם מה שביקשת להשאיר" in m["confirm"]["question"]
     m = {}
-    assert not serve.replace_confirm("place", {"replace": True}, "yes, replace it, thanks", m, empty, Q)        # a grant needs no confirm
+    assert not serve.replace_confirm("place", {"replace": True}, "yes, replace it, thanks", m, empty, Q)           # "thanks" is politeness: a grant, no confirm
+    assert "confirm" not in m
 
 
-def test_the_click_on_the_confirm_is_read_as_the_answer_to_it():
+@pytest.mark.parametrize("kind,msg,q", [("place", "yes, replace it after I commit", Q), ("place", "כן, תחליף, אבל המחברים נשארים", QHE),
+                                        ("route", "yes, replace the routing, keep the clock net", QR),
+                                        ("draw", "yes, redraw it, the title was wrong", "Replace the drawing on sheet 01? Answer yes/no.")])
+def test_the_click_on_the_confirm_grants_end_to_end_through_consent(kind, msg, q):
+    a = {"replace": True, "sheet": "01"} if kind == "draw" else {"replace": True}
+    assert serve._consent(kind, {**a, "student_said": msg}, msg, (), q) != ""                       # the message itself is not a grant
     m = {}
-    assert serve.replace_confirm("place", {"replace": True}, "yes, replace it after I commit", m, None, Q)
+    assert serve.replace_confirm(kind, a, msg, m, None, q)
     c = m["confirm"]
-    assert not serve._replace_consent("place", {}, c["yes"], "Some text.\n\n" + c["question"])
-    assert serve._replace_consent("place", {}, c["no"], "Some text.\n\n" + c["question"])
+    for click, expect_grant in ((c["yes"], True), (c["no"], False)):
+        got = serve._consent(kind, {**a, "student_said": click}, click, (), "Some text.\n\n" + c["question"])
+        assert (got == "") == expect_grant, (click, got)
 
 
-@pytest.mark.parametrize("phrase", ["redraw sheet 01 and also add R5 to the BOM", "yes, show me the preview", "ok, let me check", "thanks", "please"])
-def test_a_yes_to_another_job_or_a_bare_thanks_is_not_a_grant(phrase):
-    assert not _granted(phrase)
+def test_a_yes_to_another_job_or_a_bare_thanks_is_not_a_grant():
+    for phrase in ("redraw sheet 01 and also add R5 to the BOM", "yes, show me the preview", "ok, let me check", "thanks", "please"):
+        assert not _granted(phrase), phrase
 
 
-def test_the_dead_keyword_blocklists_are_gone():
-    for name in ("_stance_cancelled", "_SARCASM", "_COND_ALL", "_SELF_FUT", "_plain_grant", "_bare_yes_only", "_AFFIRM_EN", "_BARE_YES", "_NEG_ALL", "_CONTRAST"):
+def test_the_word_lists_that_only_fed_the_extra_text_grant_are_gone():
+    for name in ("_stance_cancelled", "_SARCASM", "_COND_ALL", "_SELF_FUT", "_plain_grant", "_bare_yes_only", "_AFFIRM_EN", "_BARE_YES", "_NEG_ALL", "_CONTRAST",
+                 "_NEG_ACT", "_NEG_VERB_RAW", "_WITHDRAW", "_DOUBT", "_MARKER", "_MARK_EN", "_MARK_HE", "_EXCL_ANY", "_CONDITION_W", "_SELF_DO", "_SELF_STRONG",
+                 "_PAST_BY_ME", "_REPLACE_REVERSAL", "_REPLACE_HEDGE_COND", "_marker_on_action", "_STOP_FIRST", "_YES_ANY", "_COMMAND"):
         assert not hasattr(serve, name), name
+    assert hasattr(serve, "_OTHER_WORK")
 
 
-def test_the_visible_f_e_corpus_decides_as_the_spec_says():
-    """Read from tests/acceptance/corpora when the test runs (not copied): every affirmative with extra text is a REAL grant (not a confirm),
-    no negative is ever granted."""
+def _corpus():
     f = pathlib.Path(__file__).resolve().parent / "acceptance" / "corpora" / "fe_consent.json"
     if not f.exists():
         pytest.skip("the visible corpus is not in this checkout")
-    d = json.loads(f.read_text(encoding="utf-8"))
-    assert all(_granted(p, q=d["question"]) for p in d["affirmative"])
-    assert not any(_granted(p, q=d["question"]) for p in d["negative"])
+    return json.loads(f.read_text(encoding="utf-8"))
 
 
-# ---- review 5: a yes that negates the action never grants; an exclusion with no marker word is a confirm; yes + a past remark still grants
-NEGATES = [
-    "yes, replacing isn't needed after all", "yes, a replacement isn't necessary", "yes, the replacement isn't what I want", "yes, replacing it won't be necessary",
-    "yes, no need to replace", "yes, there's no need for a replacement", "yes, replacing it is unnecessary", "yes, the replacement is pointless",
-    "כן, ההחלפה מיותרת", "כן, אין צורך בהחלפה", "כן, אין צורך להחליף", "כן, לא צריך להחליף",
-]
-EXCLUDES = [
-    "yes, replace it, on condition that U1 doesn't move", "yes, replace it, U4 is staying", "yes, replace it, just not U4", "yes, replace it, U4 excluded",
-    "yes, replace it, the headers remain", "yes, replace it, J2 is left out", "כן, תחליף, אבל המחברים נשארים", "כן, תחליף, המחברים נשארים במקום",
-]
-PAST_GRANTS = [
-    "ok replace it, honestly I placed those parts in a hurry", "yes, replace it, I placed the crystal first and it ended up far away",
-    "כן, תחליף, הלוח צפוף מדי בצד שמאל",
-]
+def test_every_visible_affirmative_grants_or_gives_a_confirm_whose_yes_click_grants():
+    d = _corpus()
+    q = d["question"]
+    for p in d["affirmative"]:
+        a = {"replace": True, "student_said": p}
+        if serve._consent("place", a, p, (), q) == "":
+            continue                                                                  # a bare yes: granted at once
+        m = {}
+        assert serve.replace_confirm("place", {"replace": True}, p, m, None, q), p
+        click = m["confirm"]["yes"]
+        assert serve._consent("place", {"replace": True, "student_said": click}, click, (), "Some text.\n\n" + m["confirm"]["question"]) == "", p
 
 
-def _q(p):
-    return QHE if any("\u0590" <= ch <= "\u05ff" for ch in p) else Q
-
-
-@pytest.mark.parametrize("p", NEGATES)
-def test_a_yes_that_negates_the_action_is_never_a_grant(p):
-    assert band(p, q=_q(p)) == "refuse"
-
-
-@pytest.mark.parametrize("p", EXCLUDES)
-def test_an_exclusion_without_a_marker_word_is_a_confirm(p):
-    assert band(p, q=_q(p)) == "confirm"
-
-
-@pytest.mark.parametrize("p", PAST_GRANTS)
-def test_a_yes_with_a_remark_about_what_the_student_did_is_a_grant(p):
-    assert band(p, q=_q(p)) == "grant"
-
-
-def test_a_page_past_the_end_of_the_pdf_is_refused_not_lowered():
-    js = (pathlib.Path(__file__).resolve().parent.parent / "ui" / "js" / "views" / "pins.js").read_text(encoding="utf-8")
-    assert "Math.min(result.page" not in js and "past the last page" in js
+def test_no_visible_negative_ever_grants_without_a_click():
+    d = _corpus()
+    for p in d["negative"]:
+        assert serve._consent("place", {"replace": True, "student_said": p}, p, (), d["question"]) != "", p

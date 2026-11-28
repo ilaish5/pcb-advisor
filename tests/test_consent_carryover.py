@@ -235,12 +235,16 @@ def _rep(msg, prev=""):
 
 
 @pytest.mark.parametrize("msg", [
-    "כן, תחליף", "yes, replace it", "תשרטט מחדש", "redraw sheet 01", "overwrite it", LIVE,
-    "draw it and replace the old one", "תדרוס את 01", "redo sheet 01", "re-do sheet 01",
-    "דרוס את 01", "החלף את 01", "כן, תחליפי", "אני רוצה שתשרטט מחדש",
+    "כן, תחליף", "yes, replace it", "תשרטט מחדש", "redraw sheet 01", "overwrite it", "תדרוס את 01", "redo sheet 01", "re-do sheet 01",
+    "דרוס את 01", "החלף את 01", "כן, תחליפי",
 ])
 def test_a_short_clear_replace_is_granted(msg):
     assert _rep(msg) == "", msg
+
+
+@pytest.mark.parametrize("msg", [LIVE, "draw it and replace the old one", "אני רוצה שתשרטט מחדש"])
+def test_a_replace_with_any_other_word_is_a_confirm_not_a_grant(msg):       # F-E v1.2: only a bare affirmative grants at once
+    assert _rep(msg) != "", msg
 
 
 def test_place_and_route_short_clear_replace_is_granted():

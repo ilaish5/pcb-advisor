@@ -808,33 +808,12 @@ def _consent_one(kind, a, last_user, earlier_turn):
 
 
 _NEGATED = re.compile(r"(?<!\w)(?:never|shouldn[’']?t|should not|no need|not|without|don[’']?t|do not|אסור|אל|לא)(?!\w)", re.I)
-_HARD_STOP = re.compile(r"(?<!\w)(?:not yet|wait|stop|hold (?:on|off)|never ?mind|cancel|no|nope)(?!\w)"
-                        r"|(?<!\w)(?:חכה|חכי|תחכה|עצור|תעצור|עצרי|בטל|ביטול|עזוב|רגע|עוד לא|לא)(?!\w)", re.I)
 _REPLACE_NEG = re.compile(
     r"\b\w+n[’']t\b"
     r"|\b(?:cannot|dont|cant|wont|shouldnt|wouldnt|couldnt|didnt|doesnt|isnt|arent|mustnt|neednt|hasnt|havent|wasnt|werent"
     r"|nah|naw|negative|nothing|none|neither|nor|no\s+reason|avoid|never|refus(?:e|ing)|declin(?:e|ing)|object(?:ing)?)\b"
     r"|(?<!\w)(?:וש|ו|ש)?(?:לא|אל|אין|אינ(?:י|ני|ו|ה|ם|ן|נו)|בלי|מבלי|ללא|אסור|תי?מנעי?|מ?להי?מנע|הי?מנעי?|נמנע(?:ת|ים|ות)?"
     r"|מיותר(?:ת|ים|ות)?|חבל|בשום|מתנגד|מתנגדת|מסרב|מסרבת|כלום)(?!\w)",
-    re.I,
-)
-_REPLACE_REVERSAL = re.compile(
-    r"\b(?:keep(?:ing)?|kept|leav(?:e|ing)|preserv(?:e|ing)|retain(?:ing)?|sav(?:e|ing)|back\s*up|scratch\s+that|forget(?:ting)?|ignor(?:e|ing)"
-    r"|skip(?:ping)?|abort(?:ing)?|paus(?:e|ing)|hang\s+on|hold\s+(?:up|it)|drop\s+it|undo|disregard(?:ing)?|nvm"
-    r"|second\s+thoughts?|chang(?:ed|ing)\s+my\s+mind|change\s+of\s+mind"
-    r"|actually|instead|rather|but|however|though|although|except|bad\s+idea|unnecessary)\b"
-    r"|(?<!\w)(?:וש|ו|ש)?(?:תשאיר|תשאירי|להשאיר|השאר|השאירי|נשאיר|אשאיר|שמור|שמרי|תשמור|תשמרי|לשמור|אשמור|נשמור|גיבוי|לגבות|תגבה"
-    r"|תוותר|תוותרי|וותר|וותרי|לוותר|נוותר|אוותר|שכח|שכחי|תשכח|תשכחי|לשכוח|בעצם|במקום|עדיף|אבל|אך|חוץ|מלבד"
-    r"|הפסק|הפסיקי|תפסיק|תפסיקי|להפסיק|חכה|חכי|תחכה|תחכי|לחכות|תמתין|תמתיני|המתן|המתיני|להמתין|עצור|עצרי|תעצור|תעצרי|לעצור"
-    r"|בטל|בטלי|תבטל|תבטלי|ביטול|לבטל|עזוב|עזבי|תעזוב|תעזבי|לעזוב|דלג|תדלג|תדלגי|לדלג|התחרטתי|מתחרט|מתחרטת|רד\s+מזה|רדי\s+מזה|רגע|עוד\s+לא)(?!\w)",
-    re.I,
-)
-_REPLACE_HEDGE_COND = re.compile(
-    r"\b(?:first|when|whenever|while|later|soon|tomorrow|next\s+time|eventually|might|may|could|would|should|shall|unsure|uncertain"
-    r"|guess|suppose|wonder(?:ing)?|possibly|potentially|likely|pending|assuming|provided|if|unless|only)\b"
-    r"|(?<!\w)(?:וש|ו|ש)?(?:כדאי|אפשר|אפשרי|אז|כאשר|בהמשך|בינתיים|עדיין|כרגע|שנייה|שניה|מאוחר\s+יותר|אחר[\s\-–]+כך|אח[\"״]כ"
-    r"|עוד\s+מעט|מחר|בתנאי|תלוי|תלויה|ב?ספק|כנראה|יי?תכן|לדעתי|מתלבט|מתלבטת|מתלבטים|אם|אלא|רק|אולי|אחרי|קודם|לפני|לאחר|במידה|במקרה|עד\s+ש)(?!\w)"
-    r"|(?<!\w)ו?כש",
     re.I,
 )
 _REPLACE_SELF = re.compile(
@@ -853,7 +832,6 @@ _REPLACE_INDIRECT_Q = re.compile(
     r"|(?<!\w)(?:וש|ו|ש)?(?:איך|למה|מדוע|האם|כיצד|מתי|איפה|להסביר|תסביר|תסבירי|הסבר)(?!\w)",
     re.I,
 )
-_YES = re.compile(r"(?<!\w)(?:yes|yeah|yep|yup|sure|ok|okay|go ahead|כן|אוקיי|אוקי|בסדר|סבבה|מאשר|מאשרת|בהחלט)(?!\w)", re.I)
 _YES_TOKEN = (
     r"(?:yes|yeah|yep|yup|sure|ok|okay|alright|all\s+right|fine|go\s+ahead|do\s+it|proceed|confirm(?:ed)?|approv(?:e|ed)|please|thanks|thank\s+you"
     r"|כן|אוקיי|אוקי|בסדר|טוב|סבבה|יאללה|קדימה|תמשיך|המשך|בבקשה|תודה|מאשר|מאשרת|מאושר|בהחלט|לגמרי|תעשה\s+את\s+זה|לך\s+על\s+זה)"
@@ -947,12 +925,12 @@ def _asked_replace(kind, prev_agent):
     return False
 
 
-# F-E, the whole rule, in three bands (ACCEPTANCE.md: an affirmative with extra text is a real grant; a take-back is never one).
-#   GRANT   a clear affirmative to this action (or a bare one right after the agent asked), with any trailing text (a reason, thanks, a remark about the
-#           board), unless a marker class below is attached to the action.
-#   REFUSE  (no button) the spec's own classes: a no / stop / wait / cancel, a delay, the student doing it, a negation of the action itself.
-#   CONFIRM (one click, restating what will happen) an exception or condition marker on the action, or anything the rule cannot place (a doubt, a joke).
-# Deterministic: closed word lists, no model.
+# F-E (ACCEPTANCE.md v1.2): consent to a replace is a deterministic rule with NO word lists for extra text.
+#   GRANT   only a bare affirmative: a yes-word (EN or HE), optionally the same action and target restated, optionally politeness. Every token of the
+#           message must be in those closed sets; any other token (a reason, an exception, a condition, a name, a negation) means no grant.
+#   REFUSE  (no button) only an explicit no / stop / wait / cancel / not yet / later / "I'll do it" that LEADS the message or stands alone.
+#   CONFIRM everything else: one click on a Yes/No that restates exactly what will be replaced (`replace_confirm`). The click is itself a bare yes.
+# The few lists below only serve the stop check (`_STOP_ANY`) and the wording of the confirm question.
 _IDIOM = re.compile(
     r"\b(?:no\s+(?:problem|worries|worry|issue|big\s+deal|rush|objection)|not\s+an?\s+(?:problem|issue)|(?:don[’']?t|do\s+not|doesn[’']?t|does\s+not)\s+mind"
     r"|(?:don[’']?t|do\s+not)\s+(?:worry|care)|nothing\s+(?:to\s+worry|wrong)|after\s+all|at\s+all|first\s+of\s+all|makes?\s+no\s+sense|no\s+longer)\b"
@@ -960,133 +938,63 @@ _IDIOM = re.compile(
 _JUSTIFY_NEG = re.compile(
     r"\b(?:not|isn[’']?t|wasn[’']?t|no)\s+(?:good|great|ok|okay|right|working|useful|usable|nice|enough|what\s+i\s+needed|needed|necessary|important|worth\s+\w+)\b"
     r"|(?<!\w)(?:לא|אינו|אינה)\s+(?:טוב|טובה|מתאים|מתאימה|מוצלח|מוצלחת|עובד|עובדת|נכון|נכונה|שמיש|שמישה|צריך|שווה)(?!\w)", re.I)
-_SELF_STRONG = re.compile(r"\b(?:myself|on\s+my\s+own|by\s+hand|manually)\b|(?<!\w)(?:בעצמי|ביד|ידנית|לבד)(?!\w)", re.I)
-_PAST_BY_ME = re.compile(r"\bi(?:[’']ve|\s+have|\s+had|\s+already)?\s+(?!want|need|prefer|plan|decid|intend|hop|wish|lik)(?:\w{2,}ed|moved|made|did|drew|placed|put|wrote|ran|took|built|set|got)\b"
-                         r"|(?<!\w)(?!התחרט)\S{2,}תי(?!\w)", re.I)
-_WORKV = (r"(?:take\s+on|take\s+over|re-?plac\w*|re-?do\w*|re-?draw\w*|re-?rout\w*|re-?lay\w*|replac\w*|plac\w*|draw\w*|rout\w*|wip\w*|overwrit\w*|start\s+over|fix\w*|handl\w*|adjust\w*|"
-          r"finish\w*|mov\w*|tweak\w*|edit\w*|arrang\w*|sort\w*|clean\w*|rebuild\w*|build\w*|delet\w*|remov\w*|chang\w*|do\s+it|do\s+that|take\s+care|deal\s+with|work\s+on)")
-_NOT_LOOK = r"(?:(?!look|check|see|review|watch|verify|inspect|test|tell|show|send|know|read)\w+\s+){0,3}?"
-_SELF_DO = re.compile(
-    r"\b(?:i[’']?ll|i\s+will|let\s+me|leave\s+it\s+to\s+me|(?:i[’']?m|i\s+am)(?:\s+(?:just|really|also|simply))?\s+(?:going\s+to|gonna)"
-    r"|i(?:\s+(?:just|really|also|simply))?\s+(?:want|need|plan|prefer|intend|have|can|could)\s+to|i[’']?d(?:\s+(?:just|really|also|simply))?\s+(?:like\s+to|rather)"
-    r"|i\s+would\s+(?:like\s+to|rather)|i\s+gonna)\s+" + _NOT_LOOK + _WORKV + r"\b"
-    r"|\bi\s+(?:re-?place|re-?draw|re-?do|re-?route|overwrit\w*|start\s+over)\b|\b(?:\w+ed|done|made|drawn|run)\s+by\s+me\b|\bleave\b[^.;,]{0,30}\bto\s+me\b|\bon\s+my\s+(?:side|end)\b|\b(?:is|are)\s+mine\b"
-    r"|(?<!\w)(?:תן|תני|תנו)\s+לי(?!\w)|(?<!\w)(?:אקח|ניקח)\s+על\s+ע?צמ\S+"
-    r"|(?<!\w)(?:אני\s+)?(?:א(?:חליף|דרוס|מחק|שרטט|צייר|מקם|נתב|זיז|סדר|תקן|טפל|שנה|עשה|בצע|תחיל|נסה)|רוצה\s+ל(?:החליף|דרוס|מחוק|שרטט|צייר|מקם|נתב)|מעדיף\s+ל\S+|מעדיפה\s+ל\S+)(?!\w)", re.I)
-# a negation that governs the action itself ("don't replace", "no replacement", "nothing should be replaced", "אל תחליף")
-_ACT_W = r"(?:replac\w*|re-?do\w*|overwrit\w*|wip\w*|re-?draw\w*|re-?rout\w*|start\s+over|rebuild\w*|placement|layout)"
-_NEG_ACT = re.compile(
-    r"\b(?:never|don[’']?t|do\s+not|shouldn[’']?t|should\s+not|must\s+not|mustn[’']?t|not|no|none|nothing|nobody|neither|nor)\s+(?:(?:to|be|of|it|even|really|please|you|just|the|any|my|should|will|is|are)\s+){0,4}" + _ACT_W + r"\b"
-    r"|\b(?:replac\w*|re-?do\w*|wip\w*|overwrit\w*)\s+(?:none|nothing|no)\b|\b" + _ACT_W + r"\b[^.;,]{0,25}\b(?:is|are|should)\s+not\b|\blast\s+thing|\banything\s+but\b"
-    r"|(?<!\w)(?:אל|אסור|אין\s+צורך|לא)\s+(?:\S+\s+){0,2}?(?:ל?החליף|תחליף\w*|למקם|תמקם|לנתב|תנתב|לשרטט|תשרטט|לדרוס|תדרוס|למחוק|תמחק)(?!\w)"
-    # "replacing isn't needed", "the replacement won't be necessary", "no need to replace", "there's no need for a replacement", "unnecessary", "מיותרת"
-    r"|\b(?:replacement|replacing|replace|redoing|redrawing|rerouting|re-?placing|wiping|overwriting)\s+(?:it\s+|that\s+|this\s+)?(?:isn[’']?t|aren[’']?t|won[’']?t|wouldn[’']?t|is\s+not|will\s+not|would\s+not|is\s+unnecessary|is\s+needless|is\s+pointless)\b"
-    r"|\bno\s+(?:need|reason|point|call)\s+(?:to|for|in)\s+(?:an?\s+|the\s+|any\s+)?" + _ACT_W + r"\b|\b" + _ACT_W + r"\b[^.;,]{0,25}\b(?:not\s+(?:needed|necessary|required|wanted)|unnecessary|needless|pointless)\b"
-    r"|(?<!\w)ו?ה?(?:החלפה|החליף)\s+(?:היא\s+|זו\s+)?(?:מיותר\w*|לא\s+(?:צריכ\w*|נחוצ\w*|נדרש\w*|רלוונטי\w*))(?!\w)|(?<!\w)אין\s+צורך\s+ב?ה?החלפה", re.I)
-_NEG_VERB_RAW = re.compile(r"\b(?:replac\w*|re-?do\w*|re-?draw\w*|overwrit\w*|wip\w*)\b[^.;,]{0,25}\b(?:is|are|should)\s+not\b", re.I)
-_WITHDRAW = re.compile(
-    r"\b(?:kidding|joking|jk|never\s*mind|nvm|scrap\s+that|scratch\s+that|changed\s+course|forget\s+(?:it|that)|chang(?:ed|ing)\s+my\s+mind|take\s+(?:it|that)\s+back|oops|my\s+mistake|second\s+thoughts?"
-    r"|rethink\w*|reconsider\w*|not\s+(?:yet|now)|maybe\s+later|some\s+other\s+time|next\s+time|abort\w*|undo|disregard)\b|(?:^|\s)/s(?=$|[\s.!,])"
-    r"|(?<!\w)(?:צוחק|צוחקת|בצחוק|טעות|התחרטתי|לא\s+עכשיו|אולי\s+אחר\s+כך|בפעם\s+הבאה|עוד\s+לא|לשכוח|תשכח|עזוב|רגע|חכה|חכי)(?!\w)", re.I)
-# what the rule cannot place: a doubt, a joke, a reservation that ends on nothing, a hedged question
-_DOUBT = re.compile(
-    r"\b(?:hm+|not\s+(?:really|convinced|sure|certain)|i\s+(?:guess|suppose|suspect|wonder|think\s+so)|if\s+you\s+say\s+so|whatever|reluctant\w*|wonder\w*|whether"
-    r"|maybe|perhaps|might|probably|possibly|unsure|you\s+wish|who\s+cares|what\s+could\s+(?:possibly\s+)?go\s+wrong|yeah\s+right|as\s+if|said\s+no\s+one|moon\s+is"
-    r"|about\s+as\s+far|and\s+i[’']?m\s+the\s+(?:king|queen|emperor|pope)|should\s+i|shall\s+i|do\s+you\s+think|or\s+should|or\s+will\s+you|sarcas\w*)\b"
-    r"|\b(?:though|although|but|however)\s*[.!?…]*\s*$"
-    r"|(?<!\w)(?:נו\s+באמת|לא\s+באמת|בדיחה|כאילו|בטח\s+בטח|ואני\s+הקיסר|אולי|כנראה|לא\s+בטוח|נראה\s+לי|בספק|אני\s+מניח)(?!\w)", re.I)
-# the closed set of function words that carry an exception or a condition
-_MARK_EN = (r"(?:except\w*|minus|apart\s+from|aside\s+from|all\s+but|other\s+than|without|unless|if|as\s+long\s+as|so\s+long\s+as|provided|providing|assuming|after|before"
-            r"|until|till|once|when|whenever|in\s+case|as\s+soon\s+as|only|stay|stays|staying|remain|remains|untouched|unchanged|intact|as\s+placed|where\s+(?:it|they)\s+(?:is|are)|keep|keeps|keeping|kept|leave|leaving|spare|skip|besides|exclud\w*|save\s+for|but\s+not)")
-_MARK_HE = r"(?:אבל\s+לא|חוץ|מלבד|בלי|ללא|אלא|אם|בתנאי|אחרי|לפני|רק|למעט|תשאיר\w*|להשאיר|תשמור|שמור|עד\s+ש|כש\S*)"
-_MARKER = re.compile(r"(?<![\w'’-])" + _MARK_EN + r"(?![\w'’-])|(?<!\w)ו?" + _MARK_HE + r"(?!\w)", re.I)
 _EXCEPTION_W = re.compile(r"(?<![\w'’-])(?:except\w*|minus|apart\s+from|aside\s+from|all\s+but|other\s+than|only|keep|keeps|keeping|kept|leave|spare|skip|besides|exclud\w*|save\s+for)(?![\w'’-])"
                           r"|(?<!\w)ו?(?:חוץ|מלבד|למעט|רק|תשאיר\w*|להשאיר|תשמור|שמור)(?!\w)", re.I)
-# an exclusion with no marker word: "U4 is staying", "the connectors remain", "U4 excluded", "the connectors don't move", "just not U4", "נשארים במקום"
-_EXCL_ANY = re.compile(r"(?<![\w'’-])(?:stay|stays|staying|stayed|remain|remains|remaining|excluded|left\s+out|left\s+alone|left\s+as\s+(?:it\s+is|they\s+are)|on\s+(?:the\s+)?condition"
-                       r"|(?:don[’']?t|doesn[’']?t|do\s+not|does\s+not|aren[’']?t|isn[’']?t|not)\s+(?:be\s+)?(?:mov\w*|touch\w*|chang\w*|shift\w*))(?![\w'’-])"
-                       r"|(?<!\w)ו?(?:נשאר\w*|ישאר\w*|מוחרג\w*|לא\s+(?:זז\w*|לגעת|נוגע\w*|משתנ\w*))(?!\w)"
-                       r"|^(?:(?:and|but|just|only|also|yet)\s+)*not\s+\S|^(?:(?:ו|אבל|רק)\s*)*לא\s+את\s+\S", re.I)
-_CONTRAST_OPEN = re.compile(r"^(?:but|yet|though|אבל|אך)\b", re.I)
 _KEEPS = re.compile(r"\b(?:without|stay|stays|remain|remains|untouched|unchanged|intact)\b|(?<!\w)(?:בלי|ללא|אבל\s+לא)(?!\w)", re.I)
-_CLAUSES = re.compile(r"\s*(?:\.\.\.|[,;.!?—–\n]|\s-\s)\s*")
-_LEAD = re.compile(r"^(?:(?:and|but|just|also|though|yet)\s+|(?:ו|אבל|וגם)\s*)+", re.I)
-_CONDITION_W = re.compile(r"(?<![\w'’-])(?:if|unless|as\s+long\s+as|so\s+long\s+as|provided|providing|assuming|until|till|once|when|whenever|in\s+case|as\s+soon\s+as)(?![\w'’-])"
-                          r"|(?<!\w)ו?(?:אם|אלא|בתנאי|אחרי\s+ש|לפני\s+ש|עד\s+ש|כש\S*)(?!\w)", re.I)
-_TO_AGENT = re.compile(r"(?:tell|show|let|send|ping|notify|remind|message|give|ask|תגיד|תראה|תודיע|שלח)\b", re.I)       # "tell me when it is done" is no condition on the yes
-_OTHER_JOB = re.compile(r"^(?:(?:and|then|also|please)\s+)*(?:add|remove|delete|rename|swap|create|generate|export|order|update|connect|change|set|use)\b", re.I)
-_BARE_NO = re.compile(r"^(?:no|nope|nah|לא)(?:\s+\S+)?$", re.I)
-_YES_ANY = re.compile(r"(?<!\w)(?:yes|yeah|yep|yup|sure|ok|okay|alright|all\s+right|go\s+ahead|do\s+it|proceed|confirm(?:ed)?|approv(?:e|ed)|absolutely|definitely|affirmative"
-                      r"|כן|אוקיי|אוקי|בסדר|סבבה|יאללה|קדימה|תמשיך|המשך|מאשר|מאשרת|מאושר|בהחלט|לגמרי)(?!\w)", re.I)
-_COMMAND = re.compile(r"^(?:(?:and|then|also|please)\s+)*(?:add|remove|delete|rename|swap|create|generate|export|order|update|connect|change|set|use|show|let|check|open|go(?!\s+(?:ahead|for))|switch|list|explain|tell|send|move"
-                      r"|ת(?:וסיף|עבור|ראה|פתח|בדוק|סביר|גיד|שלח|וסיפי)\w*)\b", re.I)
-_HEDGE_Q = re.compile(r"\b(?:or\s+should|should\s+i|shall\s+i|do\s+you\s+think|is\s+it\s+ok\s+if)\b", re.I)
 _EXCLUDE = re.compile(r"\b[A-Z]{1,3}\d{1,3}\b")
 
 
-def _is_action(kind, clause):
-    return bool(CONSENT[kind][1].search(clause) or _REPLACE_ASKED_VERB.search(clause) or _REPLACE_SPECIFIC[kind].search(clause))
+_PHRASES = (("go ahead", "yes"), ("do it", "yes"), ("all right", "yes"), ("of course", "yes"), ("sure thing", "yes"), ("thank you", "thanks"), ("start over", "replace"),
+            ("right now", "now"), ("very much", "much"), ("a lot", "much"), ("so much", "much"), ("re-place", "replace"), ("re-do", "replace"), ("re-draw", "replace"),
+            ("re-route", "replace"), ("from scratch", "again"), ("from the start", "again"), ("מהתחלה", "מחדש"))
+_YES_W = frozenset("yes yeah yep yup sure ok okay alright affirmative absolutely definitely proceed confirmed approved correct certainly indeed "
+                   "כן אוקיי אוקי בסדר סבבה יאללה קדימה תמשיך המשך מאשר מאשרת בהחלט לגמרי בטח כמובן".split())
+_POLITE_W = frozenset("please pls thanks thx kindly now much really very totally בבקשה תודה רבה עכשיו ממש מאוד נא".split())
+_REPLACE_VERBS = frozenset("replace replacing redo redoing redraw redrawing reroute rerouting wipe wiping overwrite overwriting rebuild rebuilding "
+                           "תחליף תחליפי החלף להחליף תדרוס דרוס".split())      # these say "over what is there" by themselves
+_PLAIN_VERBS = {"place": "place placing תמקם תמקמי מקם למקם".split(), "route": "route routing תנתב תנתבי נתב לנתב".split(),
+                "draw": "draw drawing תשרטט תשרטטי שרטט תצייר צייר".split()}       # these need "again" / "over" / "מחדש" beside them
+_AGAIN_W = frozenset("again over fresh afresh מחדש שוב".split())
+_OBJ_ANY = frozenset("it that this them the all everything whole entire again over new fresh afresh board pcb "
+                     "את הכל כל אותו אותה אותם אותן מחדש שוב".split())
+_OBJ_KIND = {"place": "placement positions position layout parts part components component המיקום מיקום הרכיבים רכיבים הלוח לוח",
+             "route": "routing routes tracks track copper traces הניתוב ניתוב המסלולים מסלולים הנתיבים הלוח לוח",
+             "draw": "drawing schematic sheet page diagram הסכמה סכמה הציור ציור הגיליון גיליון הדף"}
+_LEAD_STOP = re.compile(
+    r"^[\s,.!…-]*(?:please\s+|hmm+\s+|well\s+|oh\s+)?(?:no(?!\s+(?:problem|worries|worry|rush|objection))|nope|nah|not|never|stop|wait|cancel|hold|don[’']?t|do\s+not|later|(?:maybe|perhaps)\s+(?:later|not|next|tomorrow)|"
+    r"i[’']?ll\b|i\s+will\b|let\s+me\b|i\s+can\s+do\b|i[’']?m\s+going\s+to\b|i\s+want\s+to\s+do\b|"
+    r"עצור|חכה|חכי|רגע|בטל|ביטול|לא|אל|עוד\s+לא|אולי\s+אחר\s+כך|אחר\s+כך|אני\s+אעשה|אעשה|אני\s+אחליף|אחליף|אני\s+אמקם|אני\s+אנתב|אני\s+אשרטט|אני\s+אצייר|תן\s+לי|תני\s+לי)(?![\w])",
+    re.I)
+_TOKEN_SPLIT = re.compile(r"[\s.,!;:…\"“”()\[\]{}*_/\\|–—-]+")
 
 
-def _marker_on_action(kind, t):
-    """True when a marker word sits in a clause that names the action, or opens the clause right after one ("replace it, except the crystal")."""
-    cl = [c for c in _CLAUSES.split(t) if c.strip()]
-    acts = [_is_action(kind, c) for c in cl]
-    for i, c in enumerate(cl):
-        if acts[i] and _MARKER.search(c):
-            return True
-        if _CONDITION_W.search(c) and not _TO_AGENT.match(_LEAD.sub("", c.strip())):       # a condition conditions the yes wherever it stands
-            return True
-        if _EXCL_ANY.search(c.strip()):                                            # an exclusion stated after the action, with or without a marker word
-            return True
-        if i and acts[i - 1]:
-            lead = _LEAD.sub("", c.strip())
-            if _MARKER.match(lead) or (_CONTRAST_OPEN.match(c.strip()) and _MARKER.search(c)):       # "…, except X" / "…, but J2 and J3 stay"
-                return True
-    return False
+def _bare_affirmative(kind, text, prev_agent="", sheet=""):
+    """True when EVERY token of `text` is a yes-word, politeness, or the action / target of `kind` restated (the sheet id included), and the message says yes
+    to the replace (it names the replace itself, or follows the agent's question about replacing). No other word is ever allowed."""
+    t = str(text or "").replace("’", "'").lower()
+    if "?" in t:
+        return False
+    for phrase, to in _PHRASES:
+        t = t.replace(phrase, to)
+    toks = [x for x in _TOKEN_SPLIT.split(t) if x]
+    if not toks:
+        return False
+    plain = set(_PLAIN_VERBS[kind])
+    allowed = _YES_W | _POLITE_W | _REPLACE_VERBS | plain | _OBJ_ANY | set(_OBJ_KIND[kind].split()) | {x for x in _TOKEN_SPLIT.split(str(sheet).lower()) if x}
+    if not all(x in allowed for x in toks):
+        return False
+    if any(w.search(str(text)) for k, w in _OTHER_WORK.items() if k != kind):       # names another job as well
+        return False
+    names_replace = any(x in _REPLACE_VERBS for x in toks) or (any(x in plain for x in toks) and any(x in _AGAIN_W for x in toks))
+    return names_replace or (any(x in _YES_W for x in toks) and _asked_replace(kind, prev_agent))
 
 
 def _replace_band(kind, a, text, prev_agent=""):
-    """'grant', 'confirm' or 'refuse' for the student's last message about replacing (see the block above)."""
+    """'grant' (a bare affirmative), 'refuse' (an explicit no / stop / wait / later / "I'll do it" that leads the message) or 'confirm' (everything else)."""
     raw = str(text or "").replace("’", "'")
-    t = _JUSTIFY_NEG.sub(" ", _IDIOM.sub(" ", raw))
-    if not t.strip() or _STOP_FIRST.match(t):
+    if not raw.strip() or _LEAD_STOP.match(raw):
         return "refuse"
-    if _NEG_ACT.search(raw) or _NEG_VERB_RAW.search(raw):             # "redraw is not needed", "לא צריך לשרטט": a negation of the action, whatever else is said
-        return "refuse"
-    t = re.sub(r"(?<!\w)(?:אבל|אך)\s+לא\s+(?=את(?!\w)|ה\w)", "אבל חוץ ", t)       # "…, but not the connectors" is an exception, not a "no"
-    sv = _self_verdict(kind, t)
-    if sv == "unsure" and _PAST_BY_ME.search(t):                      # "I placed those parts in a hurry" says what the student did, not what they will do
-        sv = ""
-    if (_STOP_ANY.search(t, kind) or _WITHDRAW.search(t) or _NEG_ACT.search(t) or sv
-            or (_SELF_DO.search(t) and not _PAST_BY_ME.search(t)) or (_SELF_STRONG.search(t) and not _PAST_BY_ME.search(t))):
-        return "refuse"
-    cl = [c.strip() for c in _CLAUSES.split(t) if c.strip()]
-    if any(_BARE_NO.match(c) for c in cl):                                  # "yes, replace it - no."
-        return "refuse"
-    own = CONSENT[kind][1].search(t)
-    other_job = any(_OTHER_JOB.match(c) for c in cl)
-    if not own and (other_job or any(w.search(t) for k, w in _OTHER_WORK.items() if k != kind)):          # a yes to another job
-        return "refuse"
-    spec_here = _REPLACE_SPECIFIC[kind].search(t)
-    if own and not spec_here and any(r.search(t) for k, r in _REPLACE_SPECIFIC.items() if k != kind):         # "redo sheet 01" is no yes to the placement
-        return "refuse"
-    asked = _asked_replace(kind, prev_agent)
-    yes = bool(_YES_ANY.search(t))
-    if not own and not (yes and asked):
-        return "confirm" if yes or _REPLACE_ASKED_VERB.search(t) else "refuse"
-    if not own and any(_COMMAND.match(c) for c in cl):          # "yes, show me the preview": a yes to something else
-        return "refuse"
-    if not own and _EXCEPTION_W.search(t):                      # a bare yes with an exception ("yes, keep J1") has no action clause to hold it
-        return "confirm"
-    if not yes:               # an instruction with no yes in it is clear only when it is short and says nothing else (no hedge, reversal, condition or question)
-        if (len(t.split()) > REPLACE_MAX_WORDS or _REPLACE_NEG.search(t) or _REPLACE_REVERSAL.search(t) or _REPLACE_HEDGE_COND.search(t)
-                or _REPLACE_INDIRECT_Q.search(t) or _is_question(t)):
-            return "confirm"
-    if (_marker_on_action(kind, t) or _DOUBT.search(t) or ("?" in t and _HEDGE_Q.search(t)) or other_job
-            or any(w.search(t) for k, w in _OTHER_WORK.items() if k != kind)):
-        return "confirm"
-    return "grant"
+    return "grant" if _bare_affirmative(kind, raw, prev_agent, (a or {}).get("sheet") or "") else "confirm"
 
 
 def _replace_consent(kind, a, last_user, prev_agent=""):
@@ -1141,9 +1049,6 @@ def replace_confirm(kind, a, last_user, meta, project=None, prev_agent=""):
     q = f"Replace {what}? This wipes what is there (a backup is kept)." + (" It replaces everything, including what you asked to keep." if excl else "")
     meta["confirm"] = {"question": q, "yes": "Yes, replace it", "no": "No, keep it"}
     return True
-
-
-_STOP_FIRST = re.compile(r"^[\s,.!…-]*(?:no|nope|nah|not|never|stop|wait|cancel|hold|don[’']?t|do\s+not|עצור|חכה|חכי|רגע|בטל|ביטול|לא|אל|עוד\s+לא)(?![\w])", re.I)
 
 
 _ME = re.compile(r"myself|\bi[’']?ll\b|\bi will\b|בעצמי|(?<!\w)א(?:מחק|סיר|שנה|מחוק)\w*", re.I)
