@@ -276,6 +276,10 @@ ADVICE = ["Replacing C3 with 1 \u00b5F would lower ripple. I can propose that as
           "Routing the USB pair as a differential pair keeps the impedance right.",
           "Drawing conclusions from the DRC: 3 clearances are on J3.",
           "\u05de\u05d7\u05dc\u05d9\u05e4\u05d9\u05dd \u05d0\u05ea C3 \u05d1\u05e7\u05d1\u05dc 1uF \u05db\u05d3\u05d9 \u05dc\u05d4\u05d5\u05e8\u05d9\u05d3 \u05d0\u05d3\u05d5\u05ea.",
+          "Placing the parts next to each other keeps the loop small.", "Routing the tracks next to the crystal adds noise.",
+          "Replacing the board outline next to J1 frees room.", "Placing the parts on one side now saves a reflow pass.",
+          "Placing the parts right now is premature: the BOM is not final.", "I'm replacing the parts with 0603 versions in the BOM proposal.",
+          "Now, placing the parts closer to U1 would cut the loop.",
           "Placing the parts close together keeps the loop small.", "Placing the parts on one side halves the assembly cost.",
           "Replacing the parts with 0603 versions saves room.", "Replacing it with a 1 \u00b5F part lowers ripple.", "Redoing the board outline is up to you.",
           "Routing the tracks on the top layer keeps the via count down.", "Drawing the schematic by hand gives you more control.",
@@ -288,11 +292,19 @@ def test_advice_conditionals_and_other_parts_are_never_touched(text):
 
 
 @pytest.mark.parametrize("text", ["Replacing the placement now.", "Replacing the placement for you.", "Placing the parts again now!", "Routing the tracks right away.",
-                                  "Replacing the parts, starting next.", "Drawing the schematic immediately."])
+                                  "Drawing the schematic immediately."])
 def test_a_bare_ing_sentence_is_an_announcement_only_with_a_time_marker_or_right_after_the_target(text):
     kind = "route" if text.startswith("Routing") else "draw" if text.startswith("Drawing") else "place"
     r, gone = _da(text, (kind,))
     assert gone == [text] and "Not done yet" in r
+
+
+@pytest.mark.parametrize("text", ["\u05de\u05d7\u05dc\u05d9\u05e3 \u05e2\u05db\u05e9\u05d9\u05d5 \u05d0\u05ea \u05d4\u05de\u05d9\u05e7\u05d5\u05dd.", "Starting over on the placement now.",
+                                  "Now replacing the placement.", "Next, I'm placing all the parts again.", "Wiping the tracks now and rerouting."])
+def test_hebrew_now_between_verb_and_target_and_start_over_are_announcements(text):
+    kind = "route" if text.startswith("Wiping") else "place"
+    r, gone = _da(text, (kind,))
+    assert gone == [text] and ("Not done yet" in r or "\u05e2\u05d3\u05d9\u05d9\u05df \u05dc\u05d0 \u05d1\u05d5\u05e6\u05e2" in r)
 
 
 def test_another_action_is_not_touched_by_this_actions_refusal():

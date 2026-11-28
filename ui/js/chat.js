@@ -595,6 +595,12 @@ function chatNotChecked(m) {      // the tool's own review lists what it did not
   const l = m.not_checked || [];
   return l.length > 8 ? `<details class="chat-act"><summary>All ${l.length} things not checked</summary><ul>${l.map(x => `<li>${esc(x)}</li>`).join('')}</ul></details>` : '';
 }
+function chatAnnounceNote(m) {      // a sentence the server replaced with "Not done yet" is kept here, labelled not done: nothing disappears silently
+  const l = (m.announce_removed || []).filter(Boolean);
+  if (!l.length) return '';
+  const he = /[\u0590-\u05ff]/.test(l.join(' '));
+  return `<details class="chat-act chat-removed"><summary>${he ? '\u05de\u05d4 \u05e0\u05db\u05ea\u05d1 \u05d1\u05d8\u05d9\u05d5\u05d8\u05d4 (\u05dc\u05d0 \u05d1\u05d5\u05e6\u05e2):' : 'What the draft said (not done):'}</summary><ul>${l.map(x => `<li dir="auto">${esc(x)}</li>`).join('')}</ul></details>`;
+}
 function chatEngineFoot(m) {
   const l = chatEngineLabel(m.engine, m.model);
   const claim = chatUncheckedClaim(m);
@@ -638,7 +644,7 @@ function msgHTML(m, undoTs) {
     const nRef = (m.refused || []).length;
     const after = m.followup ? '<div class="chat-followup" role="note">After the results</div>' : '';     // the server's own second turn, written once the actions had answered
     const head = after + (nRef && m.text ? `<div class="acts"><span class="chat-act bad" role="note">Not all of this happened: ${nRef} step${nRef > 1 ? 's' : ''} failed (red, below)</span></div>` : '');
-    return toolsHTML(m.tools) + (m.text ? `<div class="msg agent">${head}<div class="txt" dir="auto">${chatDir(fmt(chatScrub(m.text), m.cites))}</div>${chatNotChecked(m)}${acts}${undo}${ready}${chatEngineFoot(m)}</div>` : '') + props + chatDeniedHTML(m, live);
+    return toolsHTML(m.tools) + (m.text ? `<div class="msg agent">${head}<div class="txt" dir="auto">${chatDir(fmt(chatScrub(m.text), m.cites))}</div>${chatNotChecked(m)}${chatAnnounceNote(m)}${acts}${undo}${ready}${chatEngineFoot(m)}</div>` : '') + props + chatDeniedHTML(m, live);
   }
   return '';
 }

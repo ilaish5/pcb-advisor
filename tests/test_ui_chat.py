@@ -151,3 +151,13 @@ def test_the_library_page_marks_a_line_whose_pins_are_unverified():
     js = ui_js()
     assert "function libPinsState(r)" in js and "libPinsState(r)" in js and "libIconsHTML(r || libRowOf(l)" in js   # the Pins icon carries it now
     assert "Pins unverified" in js and "Pins conflict" in js
+
+
+def test_a_sentence_the_server_replaced_with_not_done_yet_is_kept_in_a_collapsed_note():
+    """F-E: the removed announcement is stored in announce_removed and shown, labelled not done, so a false hit never deletes advice silently."""
+    assert "function chatAnnounceNote(m)" in CHAT_JS
+    body = CHAT_JS[CHAT_JS.index("function chatAnnounceNote(m)"):CHAT_JS.index("function chatEngineFoot")]
+    assert "m.announce_removed" in body and "if (!l.length) return ''" in body           # absent field: nothing rendered
+    assert "<details" in body and "What the draft said (not done):" in body and "\\u05de\\u05d4 \\u05e0\\u05db\\u05ea\\u05d1" in body.replace("\u05de\u05d4 \u05e0\u05db\u05ea\u05d1", "\\u05de\\u05d4 \\u05e0\\u05db\\u05ea\\u05d1")
+    assert "esc(x)" in body                                                              # the sentence is escaped
+    assert "${chatAnnounceNote(m)}" in CHAT_JS[CHAT_JS.index("function msgHTML"):]       # rendered in the agent row, not put back into the text

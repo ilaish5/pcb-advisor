@@ -1033,9 +1033,9 @@ def _parts_count(project):
 # verb, and its own target. Advice ("Replacing C3 with 1 uF would ..."), conditionals, other parts and other actions are never touched.
 _FILL = r"(?:(?:the|all|of|your|this|that|these|those|whole|entire|current|existing|old|every|new)\s+){0,3}"
 _AN_VERBS = {
-    "place": r"replac\w*|re-?plac\w*|redo\w*|wip\w*|overwrit\w*|plac\w*|rebuild\w*|start\w*\s+over",
-    "route": r"replac\w*|re-?rout\w*|rout\w*|redo\w*|wip\w*|overwrit\w*|rebuild\w*|start\w*\s+over",
-    "draw": r"replac\w*|redraw\w*|re-?draw\w*|draw\w*|redo\w*|wip\w*|overwrit\w*|rebuild\w*|start\w*\s+over",
+    "place": r"replac\w*|re-?plac\w*|redo\w*|wip\w*|overwrit\w*|plac\w*|rebuild\w*|start\w*\s+over(?:\s+(?:on|with))?",
+    "route": r"replac\w*|re-?rout\w*|rout\w*|redo\w*|wip\w*|overwrit\w*|rebuild\w*|start\w*\s+over(?:\s+(?:on|with))?",
+    "draw": r"replac\w*|redraw\w*|re-?draw\w*|draw\w*|redo\w*|wip\w*|overwrit\w*|rebuild\w*|start\w*\s+over(?:\s+(?:on|with))?",
 }
 _AN_TARGETS = {
     "place": r"placement|parts|components|board|layout|positions|it|everything|them",
@@ -1045,10 +1045,10 @@ _AN_TARGETS = {
 _AN_LEAD = r"^\W*(?:(?:ok(?:ay)?|sure|alright|great|right|so|and|then|now|next)\b\W*)*"
 _AN_FP = r"(?:(?:i['’]?m|i am|i['’]?ll|i will|we['’]?ll|we will|let me|going to|now|next|then)\s+)+(?:just\s+)?"
 _AN_TAIL = lambda k: _FILL + (r"(?:[\w-]+\s+)?" if k == "draw" else "") + r"(?:" + _AN_TARGETS[k] + r")\b"       # a sheet has a name: "the power sheet"
-_AN_EN = {k: re.compile(_AN_LEAD + _AN_FP + r"(?:" + _AN_VERBS[k] + r")\s+" + _AN_TAIL(k), re.I) for k in _AN_VERBS}
-_AN_ING = {k: re.compile(_AN_LEAD + r"(?:" + _AN_VERBS[k] + r")(?<=ing)\s+" + _AN_TAIL(k), re.I) for k in _AN_VERBS}
-_AN_TIME = re.compile(r"\b(?:now|next|right away|immediately)\b|(?<!\w)(?:עכשיו|כעת)(?!\w)", re.I)
-_AN_END = re.compile(r"\s*(?:(?:right\s+)?now|for you)?\s*[.!]*\s*", re.I)
+_AN_EN = {k: re.compile(_AN_LEAD + _AN_FP + r"(?:" + _AN_VERBS[k] + r")\s+" + _AN_TAIL(k) + r"(?!\s+(?:with|by|in|from)\b)", re.I) for k in _AN_VERBS}      # "replacing the parts with 0603" is a BOM change
+_AN_ING = {k: re.compile(r"^(?P<lead>" + _AN_LEAD[1:] + r")(?:(?:" + _AN_VERBS[k].split("|start")[0] + r")(?<=ing)|starting\s+over(?:\s+(?:on|with))?)\s+" + _AN_TAIL(k), re.I) for k in _AN_VERBS}
+_AN_TIME = re.compile(r"\b(?:now|next|right away|immediately)\b", re.I)      # a time marker counts only in the lead before the verb ("Now replacing...", "Next, placing...")
+_AN_END = re.compile(r"\s*(?:again\s*)?(?:(?:right\s+)?now|right away|immediately|for you|again)?(?:\s+and\s+(?:re-?)?\w+ing(?:\s+(?:it|them|again))?)?\s*[.!]*\s*", re.I)    # or the sentence ends right after the target
 
 
 def _announces(k, part):
@@ -1057,7 +1057,7 @@ def _announces(k, part):
     if _AN_EN[k].match(part) or _AN_HE[k].match(part):
         return True
     m = _AN_ING[k].match(part)
-    return bool(m and (_AN_TIME.search(part) or _AN_END.fullmatch(part[m.end():])))
+    return bool(m and (_AN_TIME.search(m.group("lead")) or _AN_END.fullmatch(part[m.end():])))
 
 
 _AN_COND = re.compile(r"\b(?:would|could|might|may|should|can|if|unless|whether|instead|rather|not|never|won['’]?t|don['’]?t|cannot)\b|(?<!\w)(?:אם|היה|כדאי|אפשר|יכול|לא)(?!\w)", re.I)
@@ -1065,7 +1065,7 @@ _AN_HE_V = {"place": r"מחליף|אחליף|ממקם|אמקם|דורס|אדרו
             "draw": r"מחליף|אחליף|משרטט|אשרטט|מצייר|אצייר|דורס|אדרוס|מוחק|אמחק"}
 _AN_HE_T = {"place": r"המיקום|מיקום|הרכיבים|רכיבים|הלוח|הכל|אותו|אותם", "route": r"המסלולים|מסלולים|הניתוב|ניתוב|הנתיבים|הלוח|הכל|אותו",
             "draw": r"הסכמה|סכמה|הגיליון|הציור|השרטוט|הכל|אותו|הדף"}
-_AN_HE = {k: re.compile(r"^\W*(?:(?:אוקיי|אוקי|טוב|בסדר|עכשיו|אז|ואז|אחר כך|בהמשך)\W+)*(?:אני\s+)?(?:(?:עכשיו|כבר)\s+)?(?:" + _AN_HE_V[k] + r")\s+(?:(?:את|כל|הזה|הזאת|הקיים|הנוכחי)\s+){0,3}(?:" + _AN_HE_T[k] + r")(?!\w)")
+_AN_HE = {k: re.compile(r"^\W*(?:(?:אוקיי|אוקי|טוב|בסדר|עכשיו|אז|ואז|אחר כך|בהמשך)\W+)*(?:אני\s+)?(?:(?:עכשיו|כעת|כבר)\s+)?(?:" + _AN_HE_V[k] + r")\s+(?:(?:עכשיו|כעת)\s+)?(?:(?:את|כל|הזה|הזאת|הקיים|הנוכחי)\s+){0,3}(?:" + _AN_HE_T[k] + r")(?!\w)")
           for k in _AN_HE_V}
 _AN_LABEL = {"place": ("the placement", "המיקום"), "route": ("the routing", "הניתוב"), "draw": ("the drawing", "השרטוט")}
 
