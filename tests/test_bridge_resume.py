@@ -396,9 +396,10 @@ def _fresh_ownership(monkeypatch):
 
 
 @pytest.fixture
-def on_windows(monkeypatch):
+def on_windows(monkeypatch, tmp_path):
     """The last resort is a Windows step (taskkill, window titles): the tests say what Windows would answer, so they run anywhere."""
     monkeypatch.setattr(bridge, "_windows", lambda: True)
+    monkeypatch.setattr(bridge, "altium_base", lambda: tmp_path / "OwnerAltium")      # the owner's projects folder: not the machine's real one
     monkeypatch.setattr(bridge, "_x2_titles", lambda pids: [])
     monkeypatch.setattr(bridge, "_script_state", lambda: {"boxes": [], "foreign": [], "windows": []})
 
@@ -489,6 +490,59 @@ def test_an_advisor_started_altium_the_student_has_opened_their_own_work_in_is_t
     monkeypatch.setattr(bridge, "_script_state", lambda: {"boxes": [], "foreign": [], "windows": []})
     monkeypatch.setattr(bridge, "_x2_titles", lambda pids: None)
     assert bridge._restart_allowed(copy) is False, "what it holds cannot be read: unknown is a no"
+
+
+def test_a_window_title_is_read_for_its_exact_document_names_not_matched_by_a_piece_of_a_name(monkeypatch, tmp_path, on_windows):
+    assert bridge._title_docs("Altium Designer (26.8) - Dana Board.PrjPcb - [Board.PcbDoc *]") == ["Dana Board.PrjPcb", "Board.PcbDoc"]
+    assert bridge._title_docs(r"C:\Temp\x\scratch.PcbLib - Altium") == [r"C:\Temp\x\scratch.PcbLib"]
+    assert bridge._title_docs("Altium Designer - Preferences") == []
+    monkeypatch.setattr(bridge, "_x2_pids", lambda: {100})
+    copy = [("PROJECT", str(tmp_path / "caps.PrjPcb"))]          # a short name: a piece of many other names
+    bridge._note_altium(copy, True, set(), {100})
+    for title, ok in (("Altium Designer - caps.PrjPcb", True), ("caps.prjpcb - Altium Designer (26.8)", True),
+                      ("Altium Designer - Dana capsule.PrjPcb", False), ("Altium Designer - Dana caps.PrjPcb.bak.PcbDoc", False),
+                      ("Altium Designer - scaps.PrjPcb", False), ("Altium Designer - caps.PrjPcb: 3 warnings", False)):
+        monkeypatch.setattr(bridge, "_x2_titles", lambda pids, t=title: [t])
+        assert bridge._restart_allowed(copy) is ok, title
+
+
+def test_a_copy_with_the_same_name_as_a_project_of_the_owner_cannot_be_told_from_it_by_its_window_and_is_never_closed(monkeypatch, tmp_path, on_windows):
+    monkeypatch.setattr(bridge, "_x2_pids", lambda: {100})
+    (tmp_path / "copies").mkdir()
+    monkeypatch.setattr(bridge, "_safe_roots", lambda: [tmp_path / "copies"])        # the owner's folder lies outside the folder of copies
+    copy = [("PROJECT", str(tmp_path / "copies" / "Board.PrjPcb"))]
+    bridge._note_altium(copy, True, set(), {100})
+    monkeypatch.setattr(bridge, "_x2_titles", lambda pids: ["Altium Designer - Board.PrjPcb"])
+    assert bridge._restart_allowed(copy) is True, "no other Board.PrjPcb exists: the window is the copy"
+    (tmp_path / "OwnerAltium" / "Dana").mkdir(parents=True)
+    (tmp_path / "OwnerAltium" / "Dana" / "Board.PrjPcb").write_text("owner")
+    assert bridge._restart_allowed(copy) is False, "the owner has a Board.PrjPcb too: the title cannot say which one is open"
+    monkeypatch.setattr(bridge, "_x2_titles", lambda pids: [str(tmp_path / "copies" / "Board.PrjPcb") + " - Altium Designer"])
+    assert bridge._restart_allowed(copy) is True, "a title with the path says it is the copy"
+    monkeypatch.setattr(bridge, "_x2_titles", lambda pids: [r"D:\Dana\Board.PrjPcb - Altium Designer"])
+    assert bridge._restart_allowed(copy) is False, "a title with the path of a project outside the copies"
+
+
+def test_an_altium_the_student_opens_between_the_check_and_the_kill_is_never_killed(monkeypatch, tmp_path, on_windows):
+    """The process list is read again right before taskkill: only the recorded pids are closed, whatever is running by then."""
+    monkeypatch.setattr(bridge, "EXCHANGE", tmp_path)
+    monkeypatch.setattr(bridge, "_RUN", {"token": "t", "cold": False, "evidence": False})
+    monkeypatch.setattr(bridge, "_ALTIUM", {"pids": {100}, "copies_only": True, "names": {"copy.prjpcb"}})
+    (tmp_path / "start-t.flag").write_text("x")
+    import os
+    os.utime(tmp_path / "start-t.flag", (time.time() - 100, time.time() - 100))
+    ran = []
+    monkeypatch.setattr(bridge.subprocess, "run", lambda cmd, *x, **k: ran.append(cmd) or type("R", (), {"stdout": "", "returncode": 0})())
+    cmds = [("PROJECT", str(tmp_path / "copy.PrjPcb"))]
+    lists = iter([{100}, {100, 300}])             # the check sees ours only; by the kill the student has started an Altium of their own
+    monkeypatch.setattr(bridge, "_x2_pids", lambda: next(lists))
+    assert "closed it" in bridge._restart_stuck(cmds, 60, time.time() - 100)
+    assert ran == [["taskkill", "/F", "/PID", "100"]], ran
+    ran.clear()
+    monkeypatch.setattr(bridge, "_ALTIUM", {"pids": {100}, "copies_only": True, "names": {"copy.prjpcb"}})
+    lists = iter([{100}, {300}])                  # ours is gone by the kill, theirs is running: nothing is closed
+    monkeypatch.setattr(bridge, "_x2_pids", lambda: next(lists))
+    assert bridge._restart_stuck(cmds, 60, time.time() - 100) == "" and not ran
 
 
 def test_an_unreadable_process_list_is_said_in_the_run_log_and_to_the_student_not_skipped_silently(world, monkeypatch):
