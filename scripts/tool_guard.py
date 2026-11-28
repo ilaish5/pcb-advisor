@@ -141,9 +141,11 @@ def restore(snap, calls=None, foreign=None):
     """Put the tool's files back to what they were at snapshot(). Returns (restored, unrestored) lists of relative paths.
     Never raises.
 
-    calls=None: every change is put back (the caller has no record of who wrote). calls=[...] (the engine's own tool calls of the turn,
-    possibly empty): only a file one of those calls wrote is put back; a file that changed without such a call was written by some other
-    process, so it is left exactly as it is and its path is appended to `foreign` (W1: a file of someone else is never reverted or deleted)."""
+    calls=None: every change is put back (the old behaviour, for a caller that does not care who wrote). calls=[...] (the engine's own tool
+    calls of the turn, possibly empty): only a file one of those calls wrote is put back; a file that changed without such a call was written by
+    some other process, so it is left exactly as it is and its path is appended to `foreign` (W1: a file of someone else is never reverted or
+    deleted). calls=UNKNOWN (the engine gave no usable record): only a change to a code file the commit (or the start of the turn) already had
+    is put back, because nothing else can be told from a foreign write; every other changed file is left and named as "writer unknown"."""
     try:
         return _restore(snap, calls, foreign)
     except Exception as exc:
@@ -151,6 +153,11 @@ def restore(snap, calls=None, foreign=None):
         return [], []
 
 
+UNKNOWN = "unknown"          # restore(): there is no usable record of the turn's tool calls
+CODE_ONLY = (".py", ".pas", ".js", ".html", ".css", ".bat", ".sh", ".ps1", ".yml", ".yaml", ".toml")
+# a shell command that can write, move or delete a file: a bare file name in it counts only with one of these; the full relative path always counts
+_WRITES = re.compile(r">|\btee\b|\bsed\s+-\w*i|\b(?:mv|cp|rm|del|erase|move|copy|ren|rename|touch|truncate|rmdir|unlink)\b|\bgit\s+(?:checkout|restore|rm|mv|apply)\b|"
+                     r"Set-Content|Add-Content|Out-File|Remove-Item|Move-Item|Copy-Item|\bwrite\w*|\bsave\w*|\bdump\w*", re.I)
 _WRITE_TOOL = re.compile(r"edit|write|replace|create|patch|multi|delete|remove|move|rename", re.I)
 _SHELL_TOOL = re.compile(r"bash|shell|powershell|command|exec|terminal|run_", re.I)
 _PATH_KEYS = ("file_path", "path", "filePath", "TargetFile", "target_file", "absolute_path", "notebook_path", "file")
@@ -166,7 +173,7 @@ def attribute(calls, rels, root):
     root_n = _norm(pathlib.Path(root).resolve().as_posix()).rstrip("/") + "/"
     out = {}
     for c in calls or []:
-        if not isinstance(c, dict) or c.get("failed"):
+        if not isinstance(c, dict):
             continue
         tool = str(c.get("tool") or "")
         inp = c.get("input") if isinstance(c.get("input"), dict) else {}
@@ -182,7 +189,8 @@ def attribute(calls, rels, root):
             if rel in out:
                 continue
             r = _norm(rel)
-            if r in paths or any(pth.endswith("/" + r) for pth in paths) or (text and (r in text or r.rsplit("/", 1)[-1] in text)):
+            if (r in paths or any(pth.endswith("/" + r) for pth in paths) or (text and r in text)
+                    or (text and r.rsplit("/", 1)[-1] in text and _WRITES.search(text))):
                 out[rel] = f"{tool or 'tool'} call ({label})" if label and label != tool else f"{tool or 'tool'} call"
     return out
 
@@ -193,12 +201,24 @@ def _restore(snap, calls=None, foreign=None):
     root, before = snap["root"], snap["state"]
     restored, unrestored = [], []
     foreign = foreign if foreign is not None else []
+    unknown = snap.setdefault("unknown", [])
+    unknown.clear()
     mine = None
+
+    def existed(rel):
+        if snap["git"]:
+            return before.get(rel) is not None or _git(root, "cat-file", "-e", f"HEAD:{rel}").returncode == 0
+        return before.get(rel) is not None
 
     def own(rel):
         """False when the turn's calls do not account for this change: someone else wrote it, so it stays."""
         if calls is None:
             return True
+        if calls == UNKNOWN:
+            if rel.endswith(CODE_ONLY) and existed(rel):
+                return True
+            unknown.append(rel)
+            return False
         if mine is None or rel not in mine:
             foreign.append(rel)
             return False
@@ -207,7 +227,7 @@ def _restore(snap, calls=None, foreign=None):
     if snap["git"]:
         after = _git_state(root, snap["extra"])
         changed = [r for r in sorted(set(before) | set(after)) if before.get(r) != after.get(r)]
-        mine = attribute(calls, changed, root) if calls is not None else None
+        mine = attribute(calls, changed, root) if isinstance(calls, list) else None
         snap["writers"] = mine or {}
         for rel in changed:
             if not own(rel):
@@ -239,7 +259,7 @@ def _restore(snap, calls=None, foreign=None):
             elif b[:2] == a[:2]:
                 continue
         changed.append(rel)
-    mine = attribute(calls, changed, root) if calls is not None else None
+    mine = attribute(calls, changed, root) if isinstance(calls, list) else None
     snap["writers"] = mine or {}
     for rel in changed:
         b = before.get(rel)
@@ -280,34 +300,54 @@ def begin():
 
 
 _calls = []            # the engine tool calls of every turn that ran under the shared snapshot
-last = {"foreign": [], "writers": {}}   # what the last restore decided, for refusal(): files left alone, and the call that wrote each restored one
+last = {"foreign": [], "writers": {}, "unknown": []}   # the newest restore's verdict (for callers that cannot take end_report's dict)
 
 
 def end(watched, calls=None):
     """Call when the turn ended (pass begin()'s result). The last active turn restores; the others get ([], []).
-    calls: this turn's recorded tool calls (None = no record: everything that changed is put back, as before W1)."""
+    calls: this turn's recorded tool calls, [] when it made none, UNKNOWN when there is no usable record (None: put every change back, as before W1).
+    The newest verdict is also in `last`; end_report() returns it with the result."""
+    r = end_report(watched, calls)
+    return r["restored"], r["unrestored"]
+
+
+def end_report(watched, calls=None):
+    """end() with the whole verdict: {restored, unrestored, foreign, unknown, writers}. A turn that ends while another still runs restores nothing."""
     global _active, _snap
+    out = {"restored": [], "unrestored": [], "foreign": [], "unknown": [], "writers": {}}
     if not watched:
-        return [], []
+        return out
     with _lock:
-        if calls is not None:
-            _calls.extend(c for c in calls if isinstance(c, dict))
-        elif _snap is not None:
-            _snap["no_record"] = True
+        if calls is not None and snap_is(_snap):
+            if calls == UNKNOWN:
+                _snap["no_record"] = UNKNOWN
+            else:
+                _calls.extend(c for c in calls if isinstance(c, dict))
+        elif snap_is(_snap):
+            _snap["no_record"] = "legacy"
         _active -= 1
         if _active > 0:
-            return [], []
+            last.update(foreign=[], writers={}, unknown=[])
+            return out
         snap, _snap = _snap, None
         recs = list(_calls)
         _calls.clear()
         foreign = []
-        known = None if (snap or {}).get("no_record") else recs
-        out = restore(snap, known, foreign)
-        last["foreign"], last["writers"] = foreign, dict((snap or {}).get("writers") or {})
+        mode = (snap or {}).get("no_record")
+        known = None if mode == "legacy" else UNKNOWN if mode == UNKNOWN else recs
+        out["restored"], out["unrestored"] = restore(snap, known, foreign)
+        out["foreign"] = foreign
+        out["unknown"] = list((snap or {}).get("unknown") or [])
+        out["writers"] = dict((snap or {}).get("writers") or {})
+        last.update(foreign=foreign, writers=out["writers"], unknown=out["unknown"])
         return out
 
 
-def refusal(restored, unrestored=(), foreign=(), writers=None):
+def snap_is(snap):
+    return isinstance(snap, dict)
+
+
+def refusal(restored, unrestored=(), foreign=(), writers=None, unknown=()):
     """The message for a guarded turn. The agent is blamed only for a file one of its own tool calls wrote, and the file and the call are named;
     a file somebody else wrote is said to be left as it is (W1)."""
     writers = writers or {}
@@ -322,6 +362,9 @@ def refusal(restored, unrestored=(), foreign=(), writers=None):
         else:
             how = "; they were restored"
         parts.append(f"the agent edited system files: {files}{how}. System bugs go to the student as a report, not a patch")
+    if unknown:
+        parts.append("changed while the agent worked and the engine kept no record of its tool calls, so the writer is unknown; left exactly as they are: "
+                     + ", ".join(list(unknown)[:6]))
     if foreign:
         parts.append("changed while the agent worked, but not by the agent's own tools (another program wrote "
                      f"{', '.join(list(foreign)[:6])}); left exactly as they are, nothing was reverted or deleted")

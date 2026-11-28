@@ -2905,10 +2905,16 @@ def _bom_facts(project):
 
 
 def _guard_calls(res):
-    """The engine's recorded tool calls of a turn ([] when none, also when the turn raised before it had a result): the guard reverts only files these calls wrote (W1)."""
+    """The engine's recorded tool calls of a turn, which the guard needs to tell the agent's writes from another process's (W1): the list when
+    the engine reports its steps (an empty list is then a fact: it made none); tool_guard.UNKNOWN when there is no usable record (the turn
+    raised, the engine reports no steps and none were parsed, or more calls were made than were kept)."""
     u = res.get("usage") if isinstance(res, dict) else None
-    c = u.get("calls") if isinstance(u, dict) else None
-    return [x for x in c if isinstance(x, dict)] if isinstance(c, list) else []
+    if not isinstance(u, dict) or u.get("calls_dropped"):
+        return tool_guard.UNKNOWN
+    c = u.get("calls")
+    if isinstance(c, list):
+        return [x for x in c if isinstance(x, dict)]
+    return [] if u.get("stream") else tool_guard.UNKNOWN
 
 
 def _run_followup(proj, sess, tkey, fturn, user_text, orig_rec, applied, refused, warned, generated=False):
@@ -2930,11 +2936,12 @@ def _run_followup(proj, sess, tkey, fturn, user_text, orig_rec, applied, refused
                                 typed=user_text, generated=generated, from_server=True, on_event=lambda ev, k=tkey: _turn_event(k, ev))
         finally:
             BUSY["chat"] -= 1
-            edited, unrestored = tool_guard.end(guard, _guard_calls(res))
+            gv = tool_guard.end_report(guard, _guard_calls(res))
+            edited, unrestored = gv["restored"], gv["unrestored"]
             data_edited, data_unrestored = project_guard.end(pguard)
-        if edited or unrestored or tool_guard.last["foreign"]:
+        if edited or unrestored or gv["foreign"] or gv["unknown"]:
             print(f"[guard] the follow-up edited system files: restored {edited}, not restorable {unrestored}", file=sys.stderr, flush=True)
-            notes.append(tool_guard.refusal(edited, unrestored, tool_guard.last["foreign"], tool_guard.last["writers"]))
+            notes.append(tool_guard.refusal(edited, unrestored, gv["foreign"], gv["writers"], gv["unknown"]))
         if data_edited or data_unrestored:
             print(f"[guard] the follow-up edited project files: restored {data_edited}, not restorable {data_unrestored}", file=sys.stderr, flush=True)
             notes.append(project_guard.refusal(data_edited, data_unrestored))
@@ -3024,10 +3031,11 @@ def _run_retry(proj, sess, tkey, fturn, user_text, orig_rec, applied, refused, f
                                 on_event=lambda ev, k=tkey: _turn_event(k, ev))
         finally:
             BUSY["chat"] -= 1
-            edited, unrestored = tool_guard.end(guard, _guard_calls(res))
+            gv = tool_guard.end_report(guard, _guard_calls(res))
+            edited, unrestored = gv["restored"], gv["unrestored"]
             data_edited, data_unrestored = project_guard.end(pguard)
-        if edited or unrestored or tool_guard.last["foreign"]:
-            notes.append(tool_guard.refusal(edited, unrestored, tool_guard.last["foreign"], tool_guard.last["writers"]))
+        if edited or unrestored or gv["foreign"] or gv["unknown"]:
+            notes.append(tool_guard.refusal(edited, unrestored, gv["foreign"], gv["writers"], gv["unknown"]))
         if data_edited or data_unrestored:
             notes.append(project_guard.refusal(data_edited, data_unrestored))
         reply = (res.get("reply") or "").strip()
@@ -4171,9 +4179,10 @@ class Handler(BaseHTTPRequestHandler):
                                         on_event=lambda ev, k=tkey: _turn_event(k, ev))
                 finally:
                     BUSY["chat"] -= 1
-                    tool_edited, tool_unrestored = tool_guard.end(guard, _guard_calls(res))     # the agent never keeps an edit of the tool's own files
+                    gv = tool_guard.end_report(guard, _guard_calls(res))      # the agent never keeps an edit of the tool's own files
+                    tool_edited, tool_unrestored = gv["restored"], gv["unrestored"]
                     data_edited, data_unrestored = project_guard.end(pguard)  # nor a direct edit of the project's server-written data
-                if tool_edited or tool_unrestored or tool_guard.last["foreign"]:
+                if tool_edited or tool_unrestored or gv["foreign"] or gv["unknown"]:
                     print(f"[guard] the agent edited system files: restored {tool_edited}, not restorable {tool_unrestored}", file=sys.stderr, flush=True)
                 chat_meta = {}
                 partial = bool(res.get("partial"))
@@ -4203,8 +4212,8 @@ class Handler(BaseHTTPRequestHandler):
                 _turn_end(tkey, turn)
             refused.extend(res.get("parse_refused") or [])
             lang = agent.language_code(text, m["chat"], generated) or "en"        # the server's own lines follow the student's language
-            if tool_edited or tool_unrestored or tool_guard.last["foreign"]:
-                refused.append(tool_guard.refusal(tool_edited, tool_unrestored, tool_guard.last["foreign"], tool_guard.last["writers"]))
+            if tool_edited or tool_unrestored or gv["foreign"] or gv["unknown"]:
+                refused.append(tool_guard.refusal(tool_edited, tool_unrestored, gv["foreign"], gv["writers"], gv["unknown"]))
             if data_edited or data_unrestored:
                 print(f"[guard] the agent edited project files: restored {data_edited}, not restorable {data_unrestored}", file=sys.stderr, flush=True)
                 refused.append(project_guard.refusal(data_edited, data_unrestored))

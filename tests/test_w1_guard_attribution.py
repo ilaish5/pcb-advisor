@@ -86,3 +86,48 @@ def test_end_with_calls_leaves_foreign_alone_and_no_record_keeps_the_old_restore
     g = tool_guard.begin()
     (clone / "scripts" / "a.py").write_text("hacked\n")
     assert tool_guard.end(g) == (["scripts/a.py"], [])              # no record at all: the old behaviour
+
+
+def test_a_read_only_shell_command_does_not_make_the_agent_the_owner_of_a_same_named_foreign_file(clone):
+    snap = tool_guard.snapshot(clone)
+    (clone / "docs" / "kept.md").write_text("by another process\n")
+    calls = [{"tool": "Bash", "label": "cat", "input": {"command": "cat kept.md"}}]
+    foreign = []
+    assert tool_guard.restore(snap, calls, foreign) == ([], [])
+    assert foreign == ["docs/kept.md"]
+
+
+def test_no_usable_record_reverts_only_a_changed_code_file_and_names_the_rest_as_writer_unknown(clone):
+    snap = tool_guard.snapshot(clone)
+    (clone / "scripts" / "a.py").write_text("hacked\n")
+    (clone / "docs" / "kept.md").write_text("by someone\n")
+    (clone / "docs" / "new.md").write_text("new by someone\n")
+    foreign = []
+    assert tool_guard.restore(snap, tool_guard.UNKNOWN, foreign) == (["scripts/a.py"], [])
+    assert (clone / "docs" / "kept.md").read_text() == "by someone\n" and (clone / "docs" / "new.md").exists()
+    assert sorted(snap["unknown"]) == ["docs/kept.md", "docs/new.md"]
+    assert "writer is unknown" in tool_guard.refusal([], [], [], None, snap["unknown"])
+
+
+def test_calls_as_the_real_claude_gateway_records_them_attribute_the_write(clone):
+    import json
+
+    from gateway.claude_code import _Turn
+    snap = tool_guard.snapshot(clone)
+    (clone / "scripts" / "b.py").write_text("hacked\n")
+    (clone / "docs" / "kept.md").write_text("foreign\n")
+    t = _Turn()
+    t.feed(json.dumps({"type": "assistant", "message": {"content": [
+        {"type": "tool_use", "id": "1", "name": "Edit", "input": {"file_path": str(clone / "scripts" / "b.py"), "old_string": "2", "new_string": "x"}}]}}))
+    _, meta, _ = t.final()
+    foreign = []
+    assert tool_guard.restore(snap, meta["calls"], foreign) == (["scripts/b.py"], [])
+    assert foreign == ["docs/kept.md"]
+
+
+def test_serve_decides_between_a_fact_and_no_record():
+    import serve
+    assert serve._guard_calls({"usage": {"stream": True}}) == []                     # an engine that reports steps and made no call
+    assert serve._guard_calls({"usage": {"calls": [{"tool": "Write"}]}}) == [{"tool": "Write"}]
+    assert serve._guard_calls({"usage": {"calls": [{}], "calls_dropped": 3}}) == tool_guard.UNKNOWN
+    assert serve._guard_calls({"usage": {}}) == tool_guard.UNKNOWN and serve._guard_calls(None) == tool_guard.UNKNOWN
