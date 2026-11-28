@@ -486,7 +486,7 @@ function pvStepNote(page, busyOnly, slim) {       // under the header: Altium is
   const acts = (n.partial ? btn('Route the rest and leave ' + n.partial.join(', ') + ' open', {size: 'sm', kind: 'line', act: 'altium-step', step: 'route', partial: '1', disabled: pvBusy ? true : undefined,
       title: 'Routes every net that can be routed, keeps those tracks, and leaves ' + n.partial.join(', ') + ' unrouted for you to finish in Altium'}) : '') +
     (n.replace ? btn(PV_STEPS[n.replace].again, {size: 'sm', kind: 'line', act: 'altium-step', step: n.replace, replace: '1', disabled: pvBusy ? true : undefined}) : '') +
-    (n.closeOffer && n.step ? btn('Close Altium and retry', {size: 'sm', kind: 'pri', act: 'altium-close-retry', step: n.step, docs: (n.closeOffer.docs || []).join('|'), disabled: pvBusy ? true : undefined,
+    (n.closeOffer && n.step ? btn('Close Altium and retry', {size: 'sm', kind: 'pri', act: 'altium-close-retry', step: n.step, docs: (n.closeOffer.docs || []).join('|'), pid: n.closeOffer.pid || '', known: n.closeOffer.docs_known ? '1' : '', disabled: pvBusy ? true : undefined,
       title: 'Closes the stuck Altium (anything unsaved in it is lost), opens it again and runs this step again'}) : '') +
     btn(n.replace ? 'Keep it' : 'Dismiss', {size: 'sm', kind: n.replace ? 'pri' : 'line', act: 'altium-step-dismiss', page});
   if (n.outcome) return pvOutcomeHTML(page, n, acts);       // a rejected route: title, what was restored, what to do (U4)
@@ -639,7 +639,9 @@ onAct('altium-step', async (el, d, e) => {
 onAct('altium-close-retry', async (el, d, e) => {       // the click is the consent, after a plain warning: unsaved work in Altium is lost
   if (el.disabled || pvBusy || !PV_STEPS[d.step]) return;
   const docs = String(d.docs || '').split('|').filter(Boolean);
-  const pick = await askChoice({title: 'Close Altium and retry?', no: false, yes: 'Yes, close Altium and retry', list: docs.length ? ['Open now: ' + docs.join(', ')] : [],
+  const which = 'Altium process ' + (d.pid || '?');
+  const pick = await askChoice({title: 'Close Altium and retry?', no: false, yes: 'Yes, close Altium and retry',
+    list: [which + (docs.length ? ' - open now: ' + docs.join(', ') : (d.known === '1' ? ' - no document is open in it' : ' - could not read which documents are open'))],
     text: 'Altium is not responding. Closing it loses any work in it that you have not saved. Altium is then opened again and this step runs again.'});
   if (pick !== true) return;
   await pvRunStep(d.step, false, false, true);

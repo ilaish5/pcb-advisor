@@ -854,60 +854,134 @@ def _restart_allowed(commands):
             and _holds_only_ours(now))
 
 
-# The one-click way out when the guard above refuses: what was seen when it refused (the X2.EXE process ids and the documents their
-# windows name). The student's click on "Close Altium and retry" closes exactly those processes (close_stuck_altium); the automatic
-# path never does.
-_STUCK_OFFER = {"pids": set(), "docs": [], "pending": False, "ts": 0.0}
+# The one-click way out when the guard above refuses. At the refusal ONE stuck instance is identified (the only X2.EXE running, or the only one
+# whose main window is hung) and recorded with its creation time. The student's click on "Close Altium and retry" closes exactly that process
+# (close_stuck_altium), after checking that it is still the same process and still hung. With several instances and none identified there is no
+# offer: the message names the open Altium windows. The automatic path never closes anything.
+OFFER_TTL = 600.0            # seconds: an offer older than this is not acted on
+_STUCK_OFFER = {"pid": None, "created": None, "docs": [], "docs_known": False, "windows": [], "pending": False, "ts": 0.0}
+
+
+def _hung_pids(pids):
+    """The subset of `pids` that has a visible top-level window Windows calls hung (IsHungAppWindow); None when it cannot be read."""
+    try:
+        import ctypes
+        from ctypes import wintypes
+        user32, out = ctypes.windll.user32, set()
+
+        @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+        def each(hwnd, _):
+            if user32.IsWindowVisible(hwnd):
+                pid = wintypes.DWORD()
+                user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+                if pid.value in pids and user32.IsHungAppWindow(hwnd):
+                    out.add(pid.value)
+            return True
+        user32.EnumWindows(each, 0)
+        return out
+    except Exception:      # noqa: BLE001 - not known
+        return None
+
+
+def _proc_created(pid):
+    """The creation time of a process (an integer that identifies it against PID reuse); None when it cannot be read."""
+    try:
+        import ctypes
+        from ctypes import wintypes
+        k32 = ctypes.windll.kernel32
+        k32.OpenProcess.restype = wintypes.HANDLE
+        h = k32.OpenProcess(0x1000, False, int(pid))          # PROCESS_QUERY_LIMITED_INFORMATION
+        if not h:
+            return None
+        try:
+            c, e, k, u = (wintypes.FILETIME() for _ in range(4))
+            if not k32.GetProcessTimes(h, ctypes.byref(c), ctypes.byref(e), ctypes.byref(k), ctypes.byref(u)):
+                return None
+            return (c.dwHighDateTime << 32) | c.dwLowDateTime
+        finally:
+            k32.CloseHandle(h)
+    except Exception:      # noqa: BLE001
+        return None
 
 
 def _offer_close(commands):
+    _STUCK_OFFER.update(pid=None, created=None, docs=[], docs_known=False, windows=[], pending=False, ts=time.time())
     try:
         pids = set(_x2_pids() or set())
+        if not pids:
+            return
+        per = {p: _x2_titles({p}) for p in sorted(pids)}
+        _STUCK_OFFER["windows"] = [f"X2.EXE {p}: " + (" | ".join(t for t in per[p] if t) if per[p] else "title not readable") for p in per]
+        hung = _hung_pids(pids)
+        target = None
+        if hung is not None and len(hung & pids) == 1:
+            target = next(iter(hung & pids))
+        elif len(pids) == 1 and (hung is None or not hung or hung <= pids):
+            target = next(iter(pids))
+        created = _proc_created(target) if target else None
+        if target is None or created is None:
+            return                                          # several candidates, or no way to tell the process again: no offer
+        titles = per[target]
         docs = []
-        if pids:
-            for t in _x2_titles(pids) or []:
-                docs += [d for d in _title_docs(t) if d not in docs]
-        if not docs:
-            docs = [pathlib.Path(str(p)).name for p in _command_paths(commands)][:5]
-        _STUCK_OFFER.update(pids=pids, docs=docs[:8], pending=bool(pids), ts=time.time())
+        for t in titles or []:
+            docs += [d for d in _title_docs(t) if d not in docs]
+        _STUCK_OFFER.update(pid=target, created=created, docs=docs[:8], docs_known=titles is not None, pending=True)
     except Exception:      # noqa: BLE001 - the offer is a help; the refusal stands without it
-        _STUCK_OFFER.update(pids=set(), docs=[], pending=False)
+        _STUCK_OFFER.update(pid=None, created=None, pending=False)
 
 
 def stuck_offer():
-    """{'docs': [...]} when the last stuck run was refused a close and the student may be offered one; None otherwise."""
-    return {"docs": list(_STUCK_OFFER["docs"])} if _STUCK_OFFER["pending"] and _STUCK_OFFER["pids"] else None
+    """{'pid', 'docs', 'docs_known'} when the last stuck run was refused a close, one instance was identified and the offer is not
+    older than OFFER_TTL; None otherwise."""
+    o = _STUCK_OFFER
+    if not (o["pending"] and o["pid"] and time.time() - o["ts"] <= OFFER_TTL):
+        return None
+    return {"pid": o["pid"], "docs": list(o["docs"]), "docs_known": bool(o["docs_known"])}
 
 
 def close_stuck_altium(timeout=20.0):
-    """The student's click on "Close Altium and retry": closes the X2.EXE processes seen when the guard refused (by process id, never by
-    image name, and only those still running as X2.EXE), waits for them to exit and forgets the record of what Altium held, so the next
-    step starts it the usual way. Returns {'closed': [pids], 'docs': [...]}; nothing recorded or already gone closes nothing.
-    Whatever was unsaved in that Altium is lost; the page says so before the click. Logged in the run log."""
-    pids, docs = set(_STUCK_OFFER["pids"]), list(_STUCK_OFFER["docs"])
-    if not pids:
-        return {"closed": [], "docs": docs}
+    """The student's click on "Close Altium and retry": closes the ONE instance recorded at the refusal (by process id, never by image name),
+    only when the offer is still pending and not expired, the process is still the same one (creation time) and its window is still hung.
+    Waits for it to exit, forgets what Altium held (the next step starts it the usual way) and logs it. Returns {'closed': [pids],
+    'docs': [...], 'note': why nothing was closed}; a stale button, a process that is gone or one that recovered closes nothing."""
+    o = _STUCK_OFFER
+    docs, pid = list(o["docs"]), o["pid"]
+
+    def nothing(why, event=True):
+        if event:
+            runlog.event("altium-restart", done=False, by="student-click", pid=pid, docs=docs, why=why)
+        return {"closed": [], "docs": docs, "note": why}
+    if not (o["pending"] and pid):
+        return nothing("there was nothing recorded to close")
+    if time.time() - o["ts"] > OFFER_TTL:
+        o["pending"] = False
+        return nothing("the offer to close Altium had expired, so nothing was closed")
     now = _x2_pids()
     if now is None:
         raise BridgeError("I could not read the list of running programs, so I cannot tell which process is Altium. "
                           "Press Close Altium and retry again in a moment.")
-    mine = sorted(now & pids)
-    if mine:
-        subprocess.run(["taskkill", "/F"] + [a for p in mine for a in ("/PID", str(p))], capture_output=True, timeout=30)
-        t0 = time.time()
-        while time.time() - t0 < timeout:
-            left = _x2_pids()
-            if left is not None and not (left & set(mine)):
-                break
-            time.sleep(0.5)
-        else:
-            runlog.event("altium-restart", done=False, by="student-click", pids=mine, docs=docs, why="Altium did not exit after the close")
-            raise BridgeError(f"Altium did not close within {int(timeout)} seconds. Press Close Altium and retry again.")
+    if pid not in now or _proc_created(pid) != o["created"]:
+        o["pending"] = False
+        return nothing("that Altium was already closed (or its process id belongs to another program now), so nothing was closed")
+    hung = _hung_pids({pid})
+    if hung is not None and pid not in hung:
+        o["pending"] = False
+        return nothing("Altium is responding again, so nothing was closed")
+    subprocess.run(["taskkill", "/F", "/PID", str(pid)], capture_output=True, timeout=30)       # by process id, never by image name
+    t0 = time.time()
+    while time.time() - t0 < timeout:
+        left = _x2_pids()
+        if left is not None and pid not in left:
+            break
+        time.sleep(0.5)
+    else:
+        runlog.event("altium-restart", done=False, by="student-click", pid=pid, docs=docs, why="Altium did not exit after the close")
+        raise BridgeError(f"Altium did not close within {int(timeout)} seconds. Press Close Altium and retry again.")
     _ALTIUM.update(pids=set(), copies_only=False, names=set())
-    _STUCK_OFFER.update(pids=set(), docs=[], pending=False)
-    runlog.event("altium-restart", done=True, by="student-click", pids=mine, docs=docs,
+    o.update(pending=False, pid=None)
+    runlog.event("altium-restart", done=True, by="student-click", pid=pid, pids=[pid], docs=docs,
                  why="the student chose to close a stuck Altium that may have held unsaved work")
-    return {"closed": mine, "docs": docs}
+    return {"closed": [pid], "docs": docs, "note": ""}
 
 
 def _restart_stuck(commands, stall_timeout, t_log):
@@ -925,8 +999,13 @@ def _restart_stuck(commands, stall_timeout, t_log):
             runlog.event("altium-restart", done=False, why="this Altium was not started by the advisor for copies only: it may hold unsaved work",
                          commands=[str(c[0]) for c in commands])
             _offer_close(commands)
-            return ("Altium has stopped responding. I did not close it, because it may hold your own unsaved work. Press Close Altium "
-                    "and retry on the step (anything unsaved in Altium is lost), or save your work in Altium first and run the step again.")
+            if _STUCK_OFFER["pending"]:
+                return ("Altium has stopped responding. I did not close it, because it may hold your own unsaved work. Press Close Altium "
+                        "and retry on the step (anything unsaved in Altium is lost), or save your work in Altium first and run the step again.")
+            wins = "; ".join(_STUCK_OFFER["windows"])
+            return ("Altium has stopped responding. I did not close it, because it may hold your own unsaved work, and I cannot tell which "
+                    "of the open Altium windows is the stuck one" + (f" ({wins})" if wins else "") + ". Close the stuck one yourself (the one "
+                    "that does not respond), then run the step again.")
         # the list is read again here, after the checks: an Altium the student opened in the gap is not in the record and is left alone
         mine = sorted((_x2_pids() or set()) & _ALTIUM["pids"])
         if not mine:

@@ -2107,11 +2107,18 @@ def run_step_button(project, sess, step, data):
                     try:
                         closed = bridge.close_stuck_altium()
                     except bridge.BridgeError as exc:
-                        code, body = 400, {"error": str(exc), "close_offer": bridge.stuck_offer() or {"docs": []}}
+                        code, body = 400, {"error": str(exc), "close_offer": bridge.stuck_offer()}
                 if code == 200:
                     code, body = _run_step(project, sess, step, data, bridge)
-                    if closed and closed.get("closed") and isinstance(body, dict) and not body.get("error"):
-                        body["warnings"] = [*(body.get("warnings") or []), "Altium was stuck, so I closed it at your request (anything unsaved in it was discarded) and opened it again for this step."]
+                    if closed and isinstance(body, dict):
+                        if closed.get("closed"):
+                            say = "Altium was stuck, so I closed it at your request (anything unsaved in it was discarded) and opened it again for this step."
+                        else:       # a stale button, a process that is gone or one that recovered: nothing was closed, and the page is told so
+                            say = f"Close Altium and retry: {closed.get('note') or 'nothing was closed'}."
+                        if body.get("error"):
+                            body["error"] = f"{body['error']} ({say})"
+                        else:
+                            body["warnings"] = [*(body.get("warnings") or []), say]
                 notes = bridge.take_preflight_notes(project)
                 if notes and isinstance(body, dict):      # a paused script was stopped first: said under the result, amber
                     if body.get("error"):
