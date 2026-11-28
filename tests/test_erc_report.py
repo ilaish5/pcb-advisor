@@ -453,7 +453,12 @@ def test_the_real_reports_of_the_other_report_groupings_are_read_in_full():
         assert bridge.erc_line(res) == "8 errors, 16 warnings"
         assert all(r["document"].startswith("Sheet_") and r["message"] and r["kind"] for r in res["rows"])
         assert res["kinds"]["Net has only one pin"] == 2 and res["kinds"]["Un-Designated Part"] == 2
-    assert [r["message"] for r in a["rows"]] != [r["message"] for r in b["rows"]], "the two groupings order the rows differently"
+    # the two fixtures were cut to the SAME rows of the two real reports and scrubbed with one name map: the same set, in another order
+    rows = lambda res: [(r["level"], r["class"], r["document"], r["kind"], r["message"]) for r in res["rows"]]    # noqa: E731
+    assert sorted(rows(a)) == sorted(rows(b)) and a["kinds"] == b["kinds"]
+    assert rows(a) != rows(b), "the two groupings order the rows differently"
+    from collections import Counter
+    assert Counter(r["document"] for r in a["rows"]) == Counter(r["document"] for r in b["rows"]) and len(set(r["document"] for r in a["rows"])) == 5
 
 
 def test_the_real_report_fixtures_hold_no_project_data():

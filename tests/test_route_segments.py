@@ -304,3 +304,47 @@ def test_the_greedy_plans_and_the_negotiated_engine_are_given_the_routing_clock_
     with pytest.raises(Stop):
         negotiate.plan(dense_board(), [0, 0, 40, 30], rules(), seconds=100)           # a caller without a clock keeps its 30 s cap
     assert isinstance(got["deadline"], float)
+
+
+# ------------------------------------------------------------------ raw work is not a stall: a search with a budget of its own ends by it
+
+def test_a_stall_ends_one_attempt_not_the_ones_that_follow_but_the_ceiling_ends_them_all(clock, monkeypatch):
+    monkeypatch.setattr(route, "STALL_WORK", 1000)
+    c = route.Clock(10, 100, None, t0=clock.t)
+    c.note(0, total=5, work=0)
+    c.note(0, work=1000)
+    assert c.expired() is True and c.stop == "stall"
+    c.attempt_begin("attempt 2 of 4")                   # the next strategy, and the negotiated fallback, still get their turn
+    assert c.stop == "" and c.expired() is False and c.more(5) is True
+    clock.t += 200
+    assert c.expired() is True and c.stop == "ceiling"
+    c.attempt_begin("negotiated routing")
+    assert c.stop == "ceiling" and c.expired() is True
+
+
+def test_a_tracked_search_with_its_own_budget_is_never_stalled_before_that_budget(clock, monkeypatch):
+    monkeypatch.setattr(route, "STALL_WORK", 1000)
+    rt = type("R", (), {"spent": 0, "cap": 50_000})()
+    c = route.Clock(10, 100, None, t0=clock.t)
+    c.track(rt)
+    c.note(0, total=5)
+    rt.spent = 49_999
+    assert c.expired() is False
+    rt.spent = 50_000
+    assert c.expired() is True and c.stop == "stall" and "50,000 steps" in c.reason()
+
+
+def test_a_dense_two_layer_board_is_routed_by_the_negotiated_engine_through_the_production_clock_not_cut_by_its_work(monkeypatch):
+    """The production call (a segment and a ceiling) on a board the negotiated engine takes: millions of expansions in rounds that do
+    not yet beat the best are work, not a stall. A tiny stall limit must change nothing, and the board is routed in full."""
+    monkeypatch.setattr(route, "DENSE_PADS", 1)
+    doc, box = dense_board(), [0, 0, 40, 30]
+    r = rules(clearance=0.254, width=0.254, width_min=0.254, via_dia=1.27, via_hole=0.71)
+    free = route.plan_routes(doc, box, r, seconds=route.SEGMENT_S, max_seconds=route.SECONDS_MAX, layers=2)
+    assert free["stats"]["engine"] == "negotiated" and not free["failed"], (free["stats"], free["failed"])
+    monkeypatch.setattr(route, "STALL_WORK", 100)
+    res = route.plan_routes(doc, box, r, seconds=route.SEGMENT_S, max_seconds=route.SECONDS_MAX, layers=2)
+    assert res["stats"]["expansions"] > 100 * 20, res["stats"]
+    assert res["stats"]["stopped"] == "" and not res["failed"], (res["stats"], res["failed"])
+    assert sorted(res["routed"]) == sorted(free["routed"]) and res["stats"]["expansions"] == free["stats"]["expansions"]
+    assert route.violations(doc, res["items"], r, box) == []

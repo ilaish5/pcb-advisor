@@ -191,6 +191,14 @@ def _x2_pids():
     return {int(m) for m in re.findall(r'"X2\.EXE","(\d+)"', out, re.I)}
 
 
+def _note_unreadable(commands):
+    runlog.event("x2-process-list", readable=False, commands=[str(c[0]) for c in commands],
+                 why="the list of running processes could not be read: the check for a second Altium and the ownership record were skipped")
+    PREFLIGHT_NOTES.append((getattr(runlog.ctx, "project", "") or "", "**I could not read the list of running programs** - the check that no second "
+                            "Altium has opened was skipped for this step, and Altium will not be closed for you if it hangs."))
+    del PREFLIGHT_NOTES[:-50]
+
+
 def _new_x2(before, launcher=None):
     """The X2.EXE processes that are new since `before` (a set) other than the launcher process itself, sorted; [] when the process list
     cannot be read. A launch into a running Altium makes the launcher process hand its request over and EXIT: it is judged by that
@@ -646,12 +654,13 @@ def _read(path):
 
 
 def _log_when_still():
-    """The script's log lines once the file has stopped changing (two looks 0.6 s apart agree), [] otherwise: a script that may still be
-    running must not have its log opened (Altium saves it without sharing and a failed save pauses the script)."""
+    """The script's log lines once the file has stopped changing (two looks 0.6 s apart agree), None otherwise: a script that may still be
+    running must not have its log opened (Altium saves it without sharing and a failed save pauses the script). What it returns is
+    only ever the words of an error (the last line a script that did NOT finish logged, which may be a half-written one): never a result."""
     p = EXCHANGE / "log.txt"
     a = _stat(p)
     time.sleep(0.6)
-    return _read(p) if a == _stat(p) else []
+    return _read(p) if a == _stat(p) else None
 
 
 def _stat(path):
@@ -700,7 +709,7 @@ LONG_RUN_FACTOR = 4          # see _run_commands: a script that keeps logging ma
 
 
 def _command_paths(commands):
-    return [pathlib.Path(str(f)) for c in commands for f in c[1:] if re.match(r"^[A-Za-z]:[\\/]", str(f))]
+    return [pathlib.Path(str(f)) for c in commands for f in c[1:] if re.match(r"^(?:[A-Za-z]:[\\/]|/)", str(f))]
 
 
 def _restart_safe(commands):
@@ -726,24 +735,80 @@ def _restart_safe(commands):
 # whether every batch it has been given since named copies only. Only such an Altium may be closed when it is stuck: an Altium the
 # student started, or one that was ever given a project of theirs, may hold their unsaved work, and what it holds cannot be asked
 # while it is stuck. Unknown is a no.
-_ALTIUM = {"pids": set(), "copies_only": False}
+_ALTIUM = {"pids": set(), "copies_only": False, "names": set()}
+
+
+def _names_of(commands):
+    """The (lower case) file names the batches gave this Altium: the files named, and the files beside them (the copy's own documents)."""
+    out = set()
+    for p in _command_paths(commands):
+        out |= {p.name.lower(), p.stem.lower()}
+        try:
+            out |= {f.name.lower() for f in list(p.parent.iterdir())[:500]}
+        except OSError:
+            pass
+    return out
 
 
 def _note_altium(commands, cold, before, now=None):
     copies = _restart_safe(commands)
     if cold:
         if before == set() and now:          # known: no Altium was running, so the one running now is the one this call started
-            _ALTIUM.update(pids=set(now), copies_only=copies)
+            _ALTIUM.update(pids=set(now), copies_only=copies, names=_names_of(commands))
         else:
-            _ALTIUM.update(pids=set(), copies_only=False)
+            _ALTIUM.update(pids=set(), copies_only=False, names=set())
     else:
         mine = bool(before) and bool(_ALTIUM["pids"]) and before <= _ALTIUM["pids"]      # every running Altium is one of ours
         _ALTIUM["copies_only"] = bool(_ALTIUM["copies_only"] and copies and mine)
+        _ALTIUM["names"] = _ALTIUM["names"] | _names_of(commands)
+
+
+_DOC_EXT = re.compile(r"\.(?:PrjPcb|PcbDoc|SchDoc|PcbLib|SchLib|IntLib|OutJob|DsnWrk)\b", re.I)
+
+
+def _windows():
+    return sys.platform == "win32"
+
+
+def _x2_titles(pids):
+    """The titles of the visible top-level windows of those X2.EXE processes (a list); None when they cannot be read."""
+    try:
+        import ctypes
+        from ctypes import wintypes
+        user32, out = ctypes.windll.user32, []
+
+        @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+        def each(hwnd, _):
+            if user32.IsWindowVisible(hwnd):
+                pid = wintypes.DWORD()
+                user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+                if pid.value in pids:
+                    buf = ctypes.create_unicode_buffer(512)
+                    user32.GetWindowTextW(hwnd, buf, 512)
+                    out.append(buf.value.strip())
+            return True
+        user32.EnumWindows(each, 0)
+        return out
+    except Exception:      # noqa: BLE001 - not known is a no
+        return None
+
+
+def _holds_only_ours(pids):
+    """Has the owner put work of their own into this Altium since the advisor started it? Seen from outside: a window title that names a
+    document that is none of the copies the advisor gave it, or a question box (Save changes?) that is open. Not known is a no."""
+    titles = _x2_titles(pids)
+    if titles is None:
+        return False
+    for t in titles:
+        if _DOC_EXT.search(t) and not any(n in t.lower() for n in _ALTIUM["names"]):
+            return False
+    return not _script_state()["foreign"]
 
 
 def _restart_allowed(commands):
     now = _x2_pids()
-    return bool(now) and now <= _ALTIUM["pids"] and bool(_ALTIUM["copies_only"]) and _restart_safe(commands)
+    return (bool(now) and now <= _ALTIUM["pids"] and bool(_ALTIUM["copies_only"]) and _restart_safe(commands)
+            and _holds_only_ours(now))
 
 
 def _restart_stuck(commands, stall_timeout, t_log):
@@ -751,7 +816,7 @@ def _restart_stuck(commands, stall_timeout, t_log):
     stall limit and the log did not move in that time, so Altium is closed (X2.EXE) when `_restart_safe` says nothing of the student's
     is open; the next step starts it again. Logged in the run log. Returns the one line the student reads, '' when nothing was done."""
     try:
-        if sys.platform != "win32":
+        if not _windows():
             return ""
         start = flag_path("start")
         if not start.exists() or time.time() - start.stat().st_mtime <= stall_timeout or time.time() - t_log <= stall_timeout:
@@ -761,10 +826,10 @@ def _restart_stuck(commands, stall_timeout, t_log):
                          commands=[str(c[0]) for c in commands])
             return ("Altium has stopped responding. I did not close it, because it may hold your own unsaved work: save and close "
                     "it yourself, then run the step again.")
-        before = _x2_pids() or set()
-        subprocess.run(["taskkill", "/F", "/IM", "X2.EXE"], capture_output=True, timeout=30)
-        _ALTIUM.update(pids=set(), copies_only=False)
-        runlog.event("altium-restart", done=True, pids=sorted(before), commands=[str(c[0]) for c in commands])
+        mine = sorted(_x2_pids() or set())               # allowed means: every running X2.EXE is one the advisor started
+        subprocess.run(["taskkill", "/F"] + [a for p in mine for a in ("/PID", str(p))], capture_output=True, timeout=30)   # by process id, never by image name
+        _ALTIUM.update(pids=set(), copies_only=False, names=set())
+        runlog.event("altium-restart", done=True, pids=mine, commands=[str(c[0]) for c in commands])
         return "Altium had stopped responding, so I closed it (only copies were open); the next step opens it again."
     except Exception:      # noqa: BLE001 - the last resort never turns the error it comes from into another one
         return ""
@@ -817,7 +882,9 @@ def _run_commands(commands, start_timeout=45, stall_timeout=60, total_timeout=30
         try:
             if not cold:
                 released = preflight(strict=True)     # a run left paused by an earlier error would swallow this one
-            before = _x2_pids()         # None when the process list cannot be read: the checks that need it are skipped, never failed
+            before = _x2_pids()         # None when the process list cannot be read: the checks that need it are skipped, never failed ...
+            if before is None:
+                _note_unreadable(commands)      # ... but said, in the run log and to the student
             if not cold:
                 _note_altium(commands, False, before)
             launcher = None
@@ -896,8 +963,9 @@ def _run_commands(commands, start_timeout=45, stall_timeout=60, total_timeout=30
                 log = _log_when_still()                     # read only once the script is stopped (a log that still moves is not opened)
                 restarted = _restart_stuck(commands, stall_timeout, t_log)
                 flag_path("start").unlink(missing_ok=True)  # a run we gave up on is not "in progress" any more
+                last_line = log[-1] if log else ("a step I could not read: the log was still changing" if log is None else "nothing")
                 raise BridgeError("Altium stopped in the middle of the script, after: "
-                                  f"{log[-1] if log else 'nothing'}. I released the script executor."
+                                  f"{last_line}. I released the script executor."
                                   + (f" Dialogs: {' | '.join(shown)}" if shown else "") + (" " + restarted if restarted else ""))
             time.sleep(0.5)
         if watch is not None:           # the run is over: the launcher that was left alive is judged by exiting, within the stall limit

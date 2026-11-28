@@ -1229,16 +1229,19 @@ def _width_report(nets, plan_w, routed):
     return out
 
 
-STALL_WORK = 8_000_000      # expansions without a net closed after which a routing is stalled (more than one greedy plan may spend: those end by their own cell budget first; see Clock)
+STALL_WORK = 8_000_000      # the least number of expansions without progress after which a search that has no budget of its own is stalled (see Clock.track)
 
 
 class Clock:
     """The routing deadline. With a `ceiling` longer than `seconds` (a segment) nothing is decided by the wall clock but the ceiling,
-    the one hard end (a runaway): the routing stops EARLIER only on a stall, which is a count of WORK, not of seconds: STALL_WORK
-    search expansions spent since a net last closed (or a rip-up last left fewer nets open). A slow machine therefore does the same
-    work, and ends with the same board, as a fast one. The work is added up from the router that `track()` names (the searches ask
-    expired() every few thousand expansions, and it reads the router's counter) and from note(work=). While the work is not
-    known there is no stall: the routing goes on up to the ceiling. `segment` only counts how many `seconds` have passed, for the
+    the one hard end (a runaway): the routing stops EARLIER only on a stall, which is a count of WORK, not of seconds: more search
+    expansions than the search's own budget of cells (its `cap`, never less than STALL_WORK) spent since a net last closed (or a
+    rip-up last left fewer nets open). Raw work is not progress: a negotiated search spends millions of expansions in rounds that
+    do not yet beat the best, and ends by its own rule (STALL rounds without fewer overlaps, or its cap), so the clock never ends it
+    earlier than that. A slow machine does the same work, and ends with the same board, as a fast one. The work is added up from the
+    router that `track()` names (the searches ask expired() every few thousand expansions, and it reads the router's counter) and
+    from note(work=). While the work is not known there is no stall: the routing goes on up to the ceiling. A stall ends one
+    attempt (attempt_begin starts the next with its own count). `segment` only counts how many `seconds` have passed, for the
     words on the screen. Without a longer ceiling `seconds` is the plain cap that it always was.
     The engines report what they have routed with note() and the clock passes that on, at least every 2 s, to `progress` (a callable
     that takes one dict, see snapshot()), the first time at once. expired() is the question the searches ask; it is cheap."""
@@ -1257,6 +1260,7 @@ class Clock:
         self.work = self.work_prog = self._w_last = 0       # expansions spent in all, and when the best last improved
         self.work_known = False
         self._src = None
+        self.stall_work = STALL_WORK
         self.cb = progress
         self._sent = 0.0
         self._emit(True)
@@ -1265,12 +1269,16 @@ class Clock:
         """The router (anything with a `spent` counter of expansions) whose work this clock adds up from now on. A new router counts from 0."""
         self._poll()
         self._src, self._w_last = router, int(getattr(router, "spent", 0) or 0)
+        self.stall_work = max(STALL_WORK, int(getattr(router, "cap", 0) or 0))     # a search with a budget of its own ends by it, not earlier
         self.work_known = True
 
     def attempt_begin(self, phase):
-        """A new plan starts from nothing: what it closes is progress of its own, measured from here."""
+        """A new plan starts from nothing: what it closes is progress of its own, measured from here. A stall ended the plan before,
+        not the ones that follow (only the ceiling ends them all)."""
         self.phase = phase
         self.best, self.work_prog = None, self.work
+        if self.stop == "stall":
+            self.stop = ""
 
     def _add_work(self, w):
         self.work += w - self._w_last if w >= self._w_last else w       # another router (the next attempt) starts again from 0
@@ -1313,8 +1321,8 @@ class Clock:
                 self._emit(True)
         if now >= self.ceiling:
             self.stop = "ceiling"
-        elif self.extendable() and self.work_known and self.work - self.work_prog >= STALL_WORK:
-            self.stop = "stall"                                    # no net closed for STALL_WORK expansions, however long that took
+        elif self.extendable() and self.work_known and self.work - self.work_prog >= self.stall_work:
+            self.stop = "stall"                                    # no progress for a whole budget of expansions, however long that took
         if self.stop:
             self._emit(True)
             return True
@@ -1334,7 +1342,7 @@ class Clock:
     def detail(self):
         """Why the routing stopped, in words (only when the time was extendable: the plain cap keeps its old, short words)."""
         if self.stop == "stall":
-            return (f"no net was closed in the last {STALL_WORK:,} steps of the search, however long that took, so the search stopped")
+            return (f"no net was closed in the last {self.stall_work:,} steps of the search, however long that took, so the search stopped")
         return (f"the longest routing time, {self.ceiling_s:g} s, was reached while the search was still making progress; "
                 "run the route again to continue, or move parts to give it room")
 

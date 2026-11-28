@@ -277,15 +277,16 @@ def test_the_script_consumes_the_request_and_names_its_flags_with_the_token():
 
 
 def test_the_layer_stack_makes_every_check_before_its_first_change():
-    """Every refusal that can be known comes before InsertInStackBelow: layer count, the room for two more signal layers, the first
-    inner layer. The second layer exists only once the first is in, so its check is the capacity one made first."""
+    """Every refusal that can be known comes before InsertInStackBelow: the layer count (exactly 2, which leaves room for the two inner
+    layers of at most 32), the first inner layer. The second layer exists only once the first is in, so its nil check stays after."""
     import pathlib
     pas = (pathlib.Path(bridge.__file__).parent / "bridge" / "AdvisorBridge.pas").read_text(encoding="utf-8", errors="replace")
     body = pas[pas.index("procedure PcbStack"):pas.index("procedure DispatchStep")]
     first = body.index("InsertInStackBelow(Top, M1)")
-    for check in ("ERR the board has no top or bottom layer in its stack", "ERR the stack has no room for two more signal layers",
+    for check in ("only a 2 layer board gets its inner layers added", "ERR the board has no top or bottom layer in its stack",
                   "ERR the stack has no free signal layer for the first inner layer", "if (M1 = nil) then"):
         assert body.index(check) < first, check
+    assert "no room for two more" not in body, "a check that can never fire is not kept"
     assert body.count("InsertInStackBelow(") == 2 and body.index("if (M2 = nil) then") > first
     assert "close it WITHOUT saving" in body
 
@@ -389,7 +390,20 @@ def test_a_script_that_stops_logging_is_stopped_at_the_stall_and_the_error_says_
         bridge.run_commands([("PING",)], start_timeout=0.5, stall_timeout=1, total_timeout=60)
 
 
-def test_the_last_resort_closes_a_stuck_altium_that_the_advisor_started_for_copies_and_says_so_in_one_line(world, monkeypatch, tmp_path):
+@pytest.fixture(autouse=True)
+def _fresh_ownership(monkeypatch):
+    monkeypatch.setattr(bridge, "_ALTIUM", {"pids": set(), "copies_only": False, "names": set()})
+
+
+@pytest.fixture
+def on_windows(monkeypatch):
+    """The last resort is a Windows step (taskkill, window titles): the tests say what Windows would answer, so they run anywhere."""
+    monkeypatch.setattr(bridge, "_windows", lambda: True)
+    monkeypatch.setattr(bridge, "_x2_titles", lambda pids: [])
+    monkeypatch.setattr(bridge, "_script_state", lambda: {"boxes": [], "foreign": [], "windows": []})
+
+
+def test_the_last_resort_closes_a_stuck_altium_that_the_advisor_started_for_copies_and_says_so_in_one_line(world, monkeypatch, tmp_path, on_windows):
     a = world(hang=True, cold=True)          # the advisor started this Altium (no X2.EXE before the launch) and gave it only copies
     ran = []
     monkeypatch.setattr(bridge.subprocess, "run", lambda cmd, *x, **k: ran.append(cmd) or type("R", (), {"stdout": "", "returncode": 0})())
@@ -397,13 +411,14 @@ def test_the_last_resort_closes_a_stuck_altium_that_the_advisor_started_for_copi
     monkeypatch.setattr(bridge.runlog, "event", lambda kind, **kw: events.append((kind, kw)))
     with pytest.raises(bridge.BridgeError) as e:
         bridge.run_commands([("PROJECT", str(tmp_path / "copy.PrjPcb")), ("PING",)], start_timeout=0.5, stall_timeout=1, total_timeout=60)
-    assert ["taskkill", "/F", "/IM", "X2.EXE"] in ran
+    kills = [c for c in ran if c[0] == "taskkill"]
+    assert kills and all("/IM" not in c and "/PID" in c for c in kills), "by the process id the advisor recorded, never by image name"
     assert "I closed it (only copies were open)" in str(e.value) and str(e.value).count("\n") == 0
     assert any(k == "altium-restart" and kw["done"] for k, kw in events), "logged"
     assert a.runs
 
 
-def test_the_last_resort_leaves_altium_alone_when_the_student_s_own_project_may_be_open(world, monkeypatch):
+def test_the_last_resort_leaves_altium_alone_when_the_student_s_own_project_may_be_open(world, monkeypatch, on_windows):
     world(hang=True, cold=True)
     ran = []
     monkeypatch.setattr(bridge.subprocess, "run", lambda cmd, *x, **k: ran.append(cmd) or type("R", (), {"stdout": "", "returncode": 0})())
@@ -416,7 +431,7 @@ def test_the_last_resort_leaves_altium_alone_when_the_student_s_own_project_may_
     assert any(k == "altium-restart" and not kw["done"] for k, kw in events), "the refusal is logged as well"
 
 
-def test_the_last_resort_never_closes_an_altium_the_student_started_even_when_the_batch_names_only_copies(world, monkeypatch, tmp_path):
+def test_the_last_resort_never_closes_an_altium_the_student_started_even_when_the_batch_names_only_copies(world, monkeypatch, tmp_path, on_windows):
     """capabilities() sends FPBATCH/SAVELIB on a %TEMP% library inside the student's live Altium: the paths are copies, the Altium is not ours."""
     world(hang=True)                                   # Altium was running before the launch: the student's
     ran = []
@@ -426,7 +441,7 @@ def test_the_last_resort_never_closes_an_altium_the_student_started_even_when_th
     assert not [c for c in ran if c[0] == "taskkill"] and "may hold your own unsaved work" in str(e.value)
 
 
-def test_an_advisor_started_altium_that_was_ever_given_a_project_of_the_student_is_never_closed(monkeypatch, tmp_path):
+def test_an_advisor_started_altium_that_was_ever_given_a_project_of_the_student_is_never_closed(monkeypatch, tmp_path, on_windows):
     monkeypatch.setattr(bridge, "_x2_pids", lambda: {100})
     copy, mine = [("PROJECT", str(tmp_path / "c.PrjPcb"))], [("PROJECT", r"D:\Students\Dana\Board.PrjPcb")]
     bridge._note_altium(copy, True, set(), {100})
@@ -440,11 +455,11 @@ def test_an_advisor_started_altium_that_was_ever_given_a_project_of_the_student_
     assert bridge._restart_allowed(copy) is False
 
 
-def test_the_last_resort_needs_a_start_flag_older_than_the_stall_limit_and_a_silent_log(tmp_path, monkeypatch):
+def test_the_last_resort_needs_a_start_flag_older_than_the_stall_limit_and_a_silent_log(tmp_path, monkeypatch, on_windows):
     monkeypatch.setattr(bridge, "EXCHANGE", tmp_path)
     monkeypatch.setattr(bridge, "_RUN", {"token": "t", "cold": False, "evidence": False})
     monkeypatch.setattr(bridge, "_x2_pids", lambda: {100})
-    monkeypatch.setattr(bridge, "_ALTIUM", {"pids": {100}, "copies_only": True})
+    monkeypatch.setattr(bridge, "_ALTIUM", {"pids": {100}, "copies_only": True, "names": {"copy.prjpcb"}})
     ran = []
     monkeypatch.setattr(bridge.subprocess, "run", lambda cmd, *x, **k: ran.append(cmd) or type("R", (), {"stdout": "", "returncode": 0})())
     cmds = [("PROJECT", str(tmp_path / "copy.PrjPcb"))]
@@ -456,6 +471,44 @@ def test_the_last_resort_needs_a_start_flag_older_than_the_stall_limit_and_a_sil
     assert bridge._restart_stuck(cmds, 60, time.time() - 5) == "", "the log moved a moment ago: it is alive"
     assert not ran
     assert "closed it" in bridge._restart_stuck(cmds, 60, time.time() - 100) and ran
+    assert ["taskkill", "/F", "/PID", "100"] in ran
+
+
+def test_an_advisor_started_altium_the_student_has_opened_their_own_work_in_is_the_students_and_is_never_closed(monkeypatch, tmp_path, on_windows):
+    """The advisor started it for the capabilities probe on a %TEMP% copy; then the student opened their own project in it."""
+    monkeypatch.setattr(bridge, "_x2_pids", lambda: {100})
+    copy = [("FPBATCH", str(tmp_path / "scratch.PcbLib"))]
+    bridge._note_altium(copy, True, set(), {100})
+    monkeypatch.setattr(bridge, "_x2_titles", lambda pids: ["Altium Designer - scratch.PcbLib"])
+    assert bridge._restart_allowed(copy) is True, "only its own copy is open"
+    monkeypatch.setattr(bridge, "_x2_titles", lambda pids: ["Altium Designer - scratch.PcbLib", "Altium Designer - Dana Board.PrjPcb"])
+    assert bridge._restart_allowed(copy) is False, "a document that is none of the copies"
+    monkeypatch.setattr(bridge, "_x2_titles", lambda pids: ["Altium Designer - scratch.PcbLib"])
+    monkeypatch.setattr(bridge, "_script_state", lambda: {"boxes": [], "foreign": ["[TMessageForm] Save changes?"], "windows": []})
+    assert bridge._restart_allowed(copy) is False, "a question box is open: there is unsaved work"
+    monkeypatch.setattr(bridge, "_script_state", lambda: {"boxes": [], "foreign": [], "windows": []})
+    monkeypatch.setattr(bridge, "_x2_titles", lambda pids: None)
+    assert bridge._restart_allowed(copy) is False, "what it holds cannot be read: unknown is a no"
+
+
+def test_an_unreadable_process_list_is_said_in_the_run_log_and_to_the_student_not_skipped_silently(world, monkeypatch):
+    world()
+    monkeypatch.setattr(bridge, "_x2_pids", lambda: None)
+    events = []
+    monkeypatch.setattr(bridge.runlog, "event", lambda kind, **kw: events.append((kind, kw)))
+    bridge.PREFLIGHT_NOTES.clear()
+    bridge.run_commands([("PING",)], start_timeout=0.5, stall_timeout=1, total_timeout=60)
+    assert any(k == "x2-process-list" and kw["readable"] is False for k, kw in events)
+    assert any("could not read the list of running programs" in n for _p, n in bridge.PREFLIGHT_NOTES)
+
+
+def test_a_log_that_still_moves_is_not_read_and_the_error_never_passes_it_off_as_the_last_step(tmp_path, monkeypatch):
+    monkeypatch.setattr(bridge, "EXCHANGE", tmp_path)
+    log = tmp_path / "log.txt"
+    log.write_text("step 1\nstep 2\n")
+    assert bridge._log_when_still() == ["step 1", "step 2"]
+    monkeypatch.setattr(bridge.time, "sleep", lambda s: log.write_text("step 1\nstep 2\nstep 3 half wri"))      # it moved while we looked
+    assert bridge._log_when_still() is None
 
 
 # ------------------------------------------------------------------ the ERC cleanup after a stall: the request DID reach Altium

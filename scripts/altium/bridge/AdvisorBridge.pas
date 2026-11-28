@@ -2798,15 +2798,10 @@ begin
         Exit;
     end;
     Log('stack step: top and bottom found');
-    { ALL the checks come before the first change to the stack. The first inner layer is fetched now (FirstAvailableSignalLayer names
-      it without changing anything). The second can be fetched only once the first is in (it then names another layer), so that
-      check is made on what decides it: a board has at most 32 signal layers (top, bottom, 30 mid layers) and two more must fit.
-      Past these checks nothing is expected to fail between the first insert and the second. }
-    if (LS.SignalLayerCount + 2 > 32) then
-    begin
-        Say('ERR the stack has no room for two more signal layers (' + IntToStr(LS.SignalLayerCount) + ' of at most 32 are in use); nothing was changed');
-        Exit;
-    end;
+    { ALL the checks come before the first change to the stack. The board is known to have exactly 2 signal layers here (any other
+      count was refused above), and a board has at most 32 (top, bottom, 30 mid layers), so there is room for the two inner layers.
+      The first inner layer is fetched now (FirstAvailableSignalLayer names it without changing anything). The second can be fetched
+      only once the first is in (it then names another layer), so its nil check below is the one thing not known in advance. }
     M1 := LS.FirstAvailableSignalLayer;
     if (M1 = nil) then
     begin

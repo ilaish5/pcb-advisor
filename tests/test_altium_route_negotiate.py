@@ -149,9 +149,10 @@ def test_a_dense_board_on_four_layers_routes_every_net():
     searches' own budget, not by the clock, so the result does not depend on the machine."""
     doc, box, r = dense_board.load()
     planes = route.plane_nets_for(doc)
-    res = route.plan_routes(doc, box, r, seconds=3600, planes=planes, layers=4)
+    res = route.plan_routes(doc, box, r, seconds=route.SEGMENT_S, max_seconds=route.SECONDS_MAX, planes=planes, layers=4)       # the production clock
     print(f"4 layers: {len(res['routed'])} routed, {len(res['failed'])} failed, {res['stats']}")
     assert res["failed"] == [], res["failed"]
+    assert res["stats"]["stopped"] == "", "the clock did not end it: raw work is not a stall"
     assert len(res["routed"]) == len([n for n, ps in route.Router(doc, box, r).pads.items() if len(ps) >= 2])
     assert route.violations(doc, res["items"], r, box) == []
     assert [n for n, _ in layout.unrouted(saved(doc, res)) if n not in planes] == []
@@ -160,11 +161,13 @@ def test_a_dense_board_on_four_layers_routes_every_net():
 
 def test_a_dense_board_on_two_layers_routes_nearly_every_net_and_says_why_not():
     doc, box, r = dense_board.load()
-    res = route.plan_routes(doc, box, r, seconds=3600, pour_net=route.pour_net_for(doc), layers=2, max_expansions=TWO_LAYER_BUDGET)
+    res = route.plan_routes(doc, box, r, seconds=route.SEGMENT_S, max_seconds=route.SECONDS_MAX, pour_net=route.pour_net_for(doc), layers=2,
+                           max_expansions=TWO_LAYER_BUDGET)           # the production clock: a segment, a ceiling, a stall by progress
     print(f"2 layers: {len(res['routed'])} routed, {len(res['failed'])} failed, {res['stats']}")
     for name, why in res["failed"]:
         print("   ", name, why)
     assert len(res["failed"]) <= TWO_LAYER_OPEN, res["failed"]
+    assert res["stats"]["stopped"] == "", res["stats"]       # the dense 2 layer board went through the production clock to the end of its own search
     assert all(why.strip() for _n, why in res["failed"])
     assert route.violations(doc, res["items"], r, box) == []
 

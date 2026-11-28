@@ -491,7 +491,7 @@ def _bridge_files(monkeypatch, tmp_path):
     monkeypatch.setattr(bridge, "_running", lambda: True)
     monkeypatch.setattr(bridge.time, "sleep", lambda s: None)
     monkeypatch.setattr(bridge, "PREFLIGHT_NOTES", [])
-    monkeypatch.setattr(bridge, "_x2_pids", lambda: None)      # the process list would go through the stubbed Popen
+    monkeypatch.setattr(bridge, "_x2_pids", lambda: set())       # the process list would go through the stubbed Popen: none seen
 
 
 def _finishing_script(tmp_path, order):
@@ -639,8 +639,7 @@ def test_the_altium_script_checks_before_it_reads_and_states_the_try_except_rule
     assert flat.count(chr(10) + "    Lib := SchServer.GetCurrentSchDocument;") == 5
     assert pas.count("if (Lib.ObjectID <> eSchLib) then") == 5 and pas.count("ERR no schematic library is open in Altium") == 5
     for guard in ("ERR the board has no layer stack", "ERR the board has no top or bottom layer in its stack",
-                  "ERR the stack has no free signal layer for the first inner layer",
-                  "ERR the stack has no room for two more signal layers"):
+                  "ERR the stack has no free signal layer for the first inner layer"):
         assert guard in pas
     docs = (pathlib.Path(bridge.__file__).parent.parent.parent / "docs" / "ARCHITECTURE.md").read_text(encoding="utf-8")
     assert "Never rely on try/except for a call that may fail" in docs
@@ -658,7 +657,7 @@ class Release:
         monkeypatch.setattr(bridge, "_exe", lambda: "x2.exe")
         monkeypatch.setattr(bridge, "_running", lambda: True)
         monkeypatch.setattr(bridge, "preflight", lambda strict=False, **kw: None)
-        monkeypatch.setattr(bridge, "_x2_pids", lambda: None)      # the process list would go through the stubbed Popen
+        monkeypatch.setattr(bridge, "_x2_pids", lambda: set())       # the process list would go through the stubbed Popen: none seen
         monkeypatch.setattr(bridge, "_dialog_boxes", lambda: _boxes(*self.boxes))
         monkeypatch.setattr(bridge, "_post_enter", lambda h: self.pressed.append(("enter", self.boxes[h - 1][1])))
         monkeypatch.setattr(bridge, "_post_close", lambda h: self.pressed.append(("close", self.boxes[h - 1][1])))
