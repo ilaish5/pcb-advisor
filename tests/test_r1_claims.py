@@ -54,7 +54,7 @@ def test_w8_the_27_11_sentence_is_corrected_to_the_bom_count():
 def test_w8_closing_lines_carry_the_state_correction(empty):
     _approve(empty, "R3", {"mpn": "X", "refs": ["R3", "R4", "R5"]}, new=True)
     facts = serve._bom_facts(empty)
-    assert facts == {"parts": 3, "lines": 1}
+    assert (facts["parts"], facts["lines"]) == (3, 1)
     lines = turn_truth.closing_lines("The BOM now has 51 parts.", [], [], [], facts=facts)
     assert len(lines) == 1 and "3 parts" in lines[0]
 
