@@ -158,6 +158,9 @@ def check_one(project, name, locator):
     except Exception as exc:                        # an unreadable file is not a fabricated quote, but it is not confirmed
         return {"status": "not_found", "reason": f"could not read {name}: {exc}"}
     quotes = [next(g for g in m if g) for m in QUOTED.findall(locator or "")]
+    pages = cited_pages(locator)
+    if pages:
+        return _check_page(project, name, locator, quotes, pages)
     long_found = False
     for q in quotes:
         res = sources.verify(name, q, project)
@@ -174,6 +177,44 @@ def check_one(project, name, locator):
 
 
 MIN_QUOTE_CHARS, MIN_QUOTE_WORDS, MIN_QUOTE_CJK = 20, 4, 12
+_PAGE = re.compile(r"(?<![\w])(?:pp?\.?|pages?|עמ(?:וד|['\u05f3]|\.)?)\s*(\d{1,4})(?:\s*[-\u2013]\s*(\d{1,4}))?", re.I)
+
+
+def cited_pages(locator):
+    """[page numbers] a locator names ("p. 2", "pp. 3-4", "page 7"), 1-based; [] when it names none."""
+    out = []
+    for m in _PAGE.finditer(locator or ""):
+        a = int(m.group(1))
+        b = int(m.group(2)) if m.group(2) else a
+        if a <= b <= a + 20:
+            out.extend(range(a, b + 1))
+    return out
+
+
+def _check_page(project, name, locator, quotes, pages):
+    """W16: a citation with a page is a source only when its quote is on that page of the file's text (whitespace normalised, a page break is
+    the \\f the extractor keeps). A page the extractor could not read (blank or scanned), a page past the end, a file whose text has no page
+    breaks, or no quote at all leaves it "file_only": the file exists, the page was not read, and the chat shows it as such."""
+    import sources
+    text = sources.text_of(name, folder=sources.folder_of(project))
+    if "\f" not in text:
+        return {"status": "file_only", "reason": f"file found, but its text has no page breaks, so page {pages[0]} was not read"}
+    chunks = text.split("\f")
+    blank = [p for p in pages if p > len(chunks) or not chunks[p - 1].strip()]
+    if blank:
+        why = f"page {blank[0]} has no readable text (a scan, or beyond the end of the file); the page was not read"
+        return {"status": "file_only", "reason": why}
+    if not quotes:
+        return {"status": "file_only", "reason": f"file found; page {pages[0]} was not compared to a quote"}
+    body = sources._norm(" ".join(chunks[p - 1] for p in pages))
+    long_found = False
+    for q in quotes:
+        if sources._norm(q) not in body:
+            return {"status": "not_found", "reason": f"the quote is not on page {pages[0]} of {name}"}
+        long_found = long_found or _long_enough(q)
+    if not long_found:
+        return {"status": "file_only", "reason": f"the quote is too short to confirm the claim (needs {MIN_QUOTE_CHARS}+ characters, {MIN_QUOTE_WORDS}+ words)"}
+    return {"status": "ok", "reason": f"quote found on page {pages[0]}"}
 
 
 def _long_enough(quote):

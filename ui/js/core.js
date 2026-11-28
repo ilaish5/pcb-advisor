@@ -159,7 +159,10 @@ function chip(name, where) {
   const known = srcByName(name), cs = citeState(name, where);
   const title = cs ? cs.tip : (known ? '' : 'Not in Sources');
   const broken = cs ? cs.cls === 'cite-bad' && !known : !known;     // the server read the file: its verdict wins
-  return `<button class="src ${broken ? 'broken' : ''}${cs ? ' ' + cs.cls : ''}" data-src="${esc(name)}" ${where ? `data-where="${esc(where)}"` : ''} title="${esc(title)}"><b>${esc(name)}</b>${where ? ' · ' + esc(where) : ''}` +
+  // W16: a page is shown as a source only when the server found the quote on that page; otherwise the chip says what is true of it
+  const pageUnconfirmed = !!(where && cs && cs.cls !== 'cite-ok' && cs.cls !== 'cite-checking' && /(?:^|[^\w])(?:pp?\.?|pages?)\s*\d/i.test(where));
+  const shown = pageUnconfirmed ? 'file only, not read' : where;
+  return `<button class="src ${broken ? 'broken' : ''}${cs ? ' ' + cs.cls : ''}" data-src="${esc(name)}" ${where ? `data-where="${esc(where)}"` : ''} title="${esc(title)}"><b>${esc(name)}</b>${shown ? ' · ' + esc(shown) : ''}` +
     (cs ? `<span class="cite-m" aria-hidden="true">${cs.mark}</span><span class="sr"> (${esc(cs.tip)})</span>` : '') + '</button>';
 }
 // chip() escapes again, and the check is keyed by the raw text: a quoted locator ("...") must match it.
