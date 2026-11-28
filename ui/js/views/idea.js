@@ -191,17 +191,18 @@ function draftMark(kind) {
 }
 function reqRowHTML(i, idx) {
   const proposed = i.status !== 'confirmed';
+  const unverified = i.status === 'unverified';       // R3 / W4: a part changed and this item's cite does not name the new part
   const mark = ((S.idea_draft || {}).marks || {}).items || {};
   const by = i.by === 'student' ? 'Written by you' : 'Suggested by the agent';
   const acts = proposed
-    ? btn('Accept', {size: 'sm', icon: 'check', act: 'confirm-req', title: 'Agree to this requirement'}) +
+    ? btn(unverified ? 'Still true' : 'Accept', {size: 'sm', icon: 'check', act: 'confirm-req', title: unverified ? 'You checked it against the new part: keep it' : 'Agree to this requirement'}) +
       btn('Dismiss', {size: 'sm', act: 'delete-req', title: 'Remove this proposal'})
     : btn('', {size: 'sm', icon: 'edit', act: 'edit-req', title: 'Edit requirement'}) +
       btn('', {size: 'sm', icon: 'trash', act: 'delete-req', title: 'Delete requirement'});
   return `<li class="req-row${proposed ? ' is-proposed' : ''}" tabindex="${idx === 0 ? 0 : -1}" data-index="${idx}" data-topic="${esc(i.topic)}" title="${esc(by)}">
       <span class="req-drag-handle" title="Drag to reorder" aria-label="Drag to reorder">${icon('grip')}</span>
       <div class="req-main">
-        <div class="req-view"><p class="req-line" dir="auto">${proposed ? tag('Proposed', 'warn') + ' ' : draftMark(mark[i.topic])}<b class="req-topic">${esc(i.topic)}</b> <span class="req-text" dir="auto">${esc(i.text)}</span></p></div>
+        <div class="req-view"><p class="req-line" dir="auto">${unverified ? tag('Unverified', 'warn', i.unverified_reason || 'A part changed: check this against the new part') + ' ' : proposed ? tag('Proposed', 'warn') + ' ' : draftMark(mark[i.topic])}<b class="req-topic">${esc(i.topic)}</b> <span class="req-text" dir="auto">${esc(i.text)}</span></p>${unverified && i.unverified_reason ? `<p class="why" dir="auto">${esc(i.unverified_reason)}</p>` : ''}</div>
         <div class="req-edit-form" hidden>
           <input type="text" class="in req-edit-topic" value="${esc(i.topic)}" maxlength="60" placeholder="Topic" aria-label="Topic">
           <textarea class="in req-edit-text" maxlength="1000" rows="3" placeholder="Requirement" aria-label="Requirement" title="Enter saves, Shift+Enter adds a line, Esc cancels" dir="auto">${esc(i.text)}</textarea>

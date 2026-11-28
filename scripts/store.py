@@ -1482,6 +1482,18 @@ def _lock_keeps_library(project, line, lock):
 _DECIDE_LOCKS, _DECIDE_LOCKS_GUARD = {}, threading.Lock()
 
 
+def _part_changed(project, before_line, changes):
+    """R3 / W4: a part's MPN changed: the agreed items that rested on the old part and whose cite does not mention the new one become "unverified"
+    (idea_cites.part_changed). A failure here never undoes the BOM change."""
+    try:
+        old, new = (before_line or {}).get("mpn"), (changes or {}).get("mpn")
+        if old and new and old != new:
+            import idea_cites
+            idea_cites.part_changed(project, old, new, (before_line or {}).get("refs") or ())
+    except Exception as exc:
+        print(f"idea cites after a part change: {exc}", file=sys.stderr)
+
+
 def decide(project, pid, decision, by="student"):
     """Approve or reject. Approving appends to bom-log.jsonl (and library-log.jsonl) - that is
     the only way an agent-proposed change reaches the BOM. `by` is "student" for a click and
@@ -1564,6 +1576,7 @@ def _decide(project, pid, decision, by):
                 "changes": changes,
                 "before": before, "reason": prop.get("reason"),
                 "sources": prop.get("sources"), "proposal": pid})
+            _part_changed(project, cur, changes)
             if fresh:           # an order-only swap: the library and the board stay as they are
                 try:
                     import partlib_order
@@ -1987,6 +2000,7 @@ def edit_bom(project, line, field, value):
     rec = append(project, "bom-log.jsonl", {
         "ts": now_ms(), "by": "student", "line": line, "changes": changes,
         "before": {k: existing[line].get(k) for k in changes}})
+    _part_changed(project, existing[line], changes)
     if lib:
         add_library(project, line, lib, by="student")
     return rec
@@ -2402,7 +2416,7 @@ def _extends(new, old):
     return bool(old) and re.search(r"(?:^|[.;]\s+)" + re.escape(old) + r"(?=$|[;,+]|\.(?:\s|$)|\s[(+])", new) is not None
 
 
-def propose_idea(project, topic, text, by="agent", replace=False, assumed=False):
+def propose_idea(project, topic, text, by="agent", replace=False, assumed=False, cites=None):
     """A requirement, written into the live draft at once (the student's Save is the gate). 'proposed' only
     survives in projects made before the draft existed; Accept all / Dismiss all clear those.
 
@@ -2413,6 +2427,10 @@ def propose_idea(project, topic, text, by="agent", replace=False, assumed=False)
     idea = load_idea_working(project)
     items = idea["agreed"]
     item = next((i for i in items if i["topic"] == topic), None)
+    kept_cites, cite_problems = (None, [])
+    if cites not in (None, "", []):                       # R3 / W4: a cite (file, page, quote) the checker found on that page is stored with the item
+        import idea_cites
+        kept_cites, cite_problems = idea_cites.validate(project, cites)
     # R2/W5: what the agent only assumed is a proposal until the student acts on that item; it carries the `assumed` field so every reader sees it
     # R2/W5: whatever the agent writes is a proposal until the student confirms it; only the student's own entry is a confirmed requirement
     assumed = by != "student" and (bool(assumed) or bool(_ASSUMED_RX.search(text)))
@@ -2437,15 +2455,27 @@ def propose_idea(project, topic, text, by="agent", replace=False, assumed=False)
             while (new_topic := f"{base[:60 - len(f' ({n})')].rstrip()} ({n})") in taken:
                 n += 1
             items.insert(items.index(family[-1]) + 1,
-                         {"topic": new_topic, "text": text, "by": by, "status": status, "assumed": assumed, "ts": now_ms()})
+                         _with_cites({"topic": new_topic, "text": text, "by": by, "status": status, "assumed": assumed, "ts": now_ms()}, kept_cites, cite_problems))
             return save_idea_draft(project, idea)
     if item:
         if by == "agent" and item.get("text") and item["text"] != text:
             item["prev_text"] = item["text"]
         item.update(text=text, by=by, status=status, assumed=assumed, ts=now_ms())
+        _with_cites(item, kept_cites, cite_problems)
     else:
-        idea["agreed"].append({"topic": topic, "text": text, "by": by, "status": status, "assumed": assumed, "ts": now_ms()})
+        idea["agreed"].append(_with_cites({"topic": topic, "text": text, "by": by, "status": status, "assumed": assumed, "ts": now_ms()}, kept_cites, cite_problems))
     return save_idea_draft(project, idea)
+
+
+def _with_cites(item, kept, problems):
+    """The item with its cites: the kept ones replace the earlier ones; a cite that was not found is not stored and `cite_problems` says why."""
+    if kept is not None:
+        item["cites"] = kept
+        if problems:
+            item["cite_problems"] = problems
+        else:
+            item.pop("cite_problems", None)
+    return item
 
 
 def update_idea_item(project, index=None, old_topic=None, topic=None, text=None):
@@ -2496,6 +2526,8 @@ def confirm_idea_item(project, index=None, topic=None):
     idea = load_idea_working(project)
     agreed = idea.get("agreed", [])
     if index is not None and isinstance(index, int) and 0 <= index < len(agreed):
+        if agreed[index].get("by") != "student":
+            agreed[index]["agent_origin"] = True            # R3 / W4: the student's Accept does not make the agent's claim the student's own
         agreed[index]["status"] = "confirmed"
         agreed[index]["by"] = "student"
         agreed[index]["ts"] = now_ms()
@@ -2503,6 +2535,8 @@ def confirm_idea_item(project, index=None, topic=None):
         item = next((it for it in agreed if it.get("topic") == topic), None)
         if not item:
             raise KeyError(f"no requirement with topic {topic!r}")
+        if item.get("by") != "student":
+            item["agent_origin"] = True
         item["status"] = "confirmed"
         item["by"] = "student"
         item["ts"] = now_ms()
