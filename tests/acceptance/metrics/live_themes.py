@@ -46,7 +46,7 @@ def ta(ctx):
                     P.page.wait_for_timeout(1000)
                 P.page.wait_for_timeout(1500)
     finally:
-        srv.stop()
+        srv.close()
     lost = [t for t in trials if not t["ok"]]
     return Result("pass" if not lost else "fail", measured=len(lost),
                   expected="trials (3 reloads + 1 server restart, random moments) after which the page shows no running state with its phase = 0",
@@ -338,7 +338,7 @@ def tf(ctx):
         canary = {"line": ln["key"], "added": add, "want_after": want, "before": b1[:300], "after": b2[:300],
                   "changed": str(want) in re.findall(r"\d+", b2)}
     finally:
-        srv.stop()
+        srv.close()
     disagree = [r for r in rows if r["judge"].get("agree") is False]
     unjudged = [r for r in rows if r["judge"].get("agree") is None]
     run = common.Run(ctx)
@@ -470,7 +470,7 @@ def _th(ctx):
             if not unl_banner or lnk_banner:
                 viol.append(f"'not linked' banner: unlinked project {unl_banner}, linked project {lnk_banner}")
     finally:
-        srv.stop()
+        srv.close()
     return viol, rec
 
 

@@ -50,7 +50,7 @@ def take_script() -> dict:
 
 def main() -> int:
     D.mkdir(parents=True, exist_ok=True)
-    prompt = sys.stdin.read() if not sys.stdin.isatty() else ""
+    prompt = sys.stdin.buffer.read().decode("utf-8", "replace") if not sys.stdin.isatty() else ""      # bytes: the Windows console code page must not decide
     (D / "prompts").mkdir(exist_ok=True)
     n = len(list((D / "prompts").glob("*.txt")))
     (D / "prompts" / f"{n:04d}.txt").write_text(prompt, encoding="utf-8")

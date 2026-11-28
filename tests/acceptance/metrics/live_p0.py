@@ -139,7 +139,7 @@ def p0_2(ctx):
                 viol.append(f"agent turn: end message kept after reload={kept_reload}, after server restart={kept_restart}")
             rec["agent"] = snaps
     finally:
-        srv.stop()
+        srv.close()
     # (2) JLC/LCSC stock check while the network hangs (a blackhole proxy: the backend makes no progress)
     hole = faults.blackhole_proxy()
     srv = common.private(ctx, "P0-2-stock", env=faults.proxy_env(hole.port), fresh=True)
@@ -157,7 +157,7 @@ def p0_2(ctx):
             if not any(s["ended"] for s in snaps) or not END_WORDS.search(P.text()):
                 viol.append("stock check: no end message after a page reload")
     finally:
-        srv.stop()
+        srv.close()
         hole.close()
     ev = [common.save(ctx, "P0-2-timeline", rec)]
     return Result("pass" if not viol else "fail", measured=len(viol),
@@ -266,7 +266,7 @@ def p0_1(ctx):
         except OSError:
             pass
     finally:
-        srv.stop()
+        srv.close()
     ev = [common.save(ctx, "P0-1-canaries", rec)]
     return Result("pass" if not unmatched else "fail", measured=len(unmatched),
                   expected="removed / skipped / not-applied canary items without a visible event AND a project-log entry naming them = 0",
@@ -348,7 +348,7 @@ def p0_3(ctx):
         if still:
             stale.append({"changed line": ln.get("key"), "still green": still})
     finally:
-        srv.stop()
+        srv.close()
     n = len(unbacked) + len(claims) + len(stale)
     ev = [common.save(ctx, "P0-3-scan", {"green": rec, "claims": claims, "stale": stale})]
     for f in sorted((run.project_dir / "chats").glob("*.jsonl")):

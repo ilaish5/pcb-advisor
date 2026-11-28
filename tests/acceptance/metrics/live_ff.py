@@ -69,7 +69,7 @@ def ff_a(ctx):
             P.page.wait_for_timeout(2500)
             src = P.eval("() => { const f = document.querySelector('dialog[open] iframe'); return f ? f.getAttribute('src') : null; }")
     finally:
-        srv.stop()
+        common.close_at_exit(srv)
     m = re.search(r"/api/source/([^?#]+).*#page=(\d+)", src or "")
     if not m:
         return Result("fail", measured=1, expected="the opened page is a pin-table page of the part's datasheet",
