@@ -253,13 +253,42 @@ def test_the_hebrew_confirm_has_the_object_marker():
     assert "להחליף את " in m["confirm"]["question"]
 
 
-def test_drop_announcements_removes_only_the_announcing_sentence():
-    r = serve.drop_announcements("I read the BOM. Replacing the placement now. The board has 12 parts.")
-    assert "Replacing" not in r and "12 parts" in r and "read the BOM" in r
-    he = serve.drop_announcements("אני מחליף את המיקום עכשיו.\nיש 12 רכיבים.")
-    assert "מחליף" not in he and "12" in he
-    assert serve.drop_announcements("Replacing the placement now.") == ""
-    assert "Shall I replace" in serve.drop_announcements("Shall I replace the placement? Replacing now.")      # a question stays
+def _da(text, kinds=("place", "route", "draw")):
+    return serve.drop_announcements(text, kinds)
+
+
+def test_an_announcement_becomes_one_correction_line_and_is_kept_for_the_record():
+    r, gone = _da("I read the BOM. Replacing the placement now. The board has 12 parts.")
+    assert "Replacing" not in r and "Not done yet: the placement waits for your Yes below." in r and "12 parts" in r and "read the BOM" in r
+    assert gone == ["Replacing the placement now."]
+    r, gone = _da("Then I'll replace the placement.")
+    assert r == "Not done yet: the placement waits for your Yes below." and gone
+    r, gone = _da("OK, replacing it now!\nHere is why: the crystal is far from U1.")
+    assert r.startswith("Not done yet:") and "crystal" in r
+    he, gone = _da("אני מחליף את המיקום עכשיו.\nיש 12 רכיבים.")
+    assert "מחליף" not in he and "עדיין לא בוצע: המיקום ממתין לאישור שלך למטה." in he and "12" in he and gone
+    r, gone = _da("Replacing the placement now.")
+    assert r and "Not done yet" in r                                                                  # never an empty reply
+
+
+ADVICE = ["Replacing C3 with 1 \u00b5F would lower ripple. I can propose that as a BOM change.",
+          "Placing the decaps close to U1 matters: the loop area sets the noise.",
+          "Routing the USB pair as a differential pair keeps the impedance right.",
+          "Drawing conclusions from the DRC: 3 clearances are on J3.",
+          "\u05de\u05d7\u05dc\u05d9\u05e4\u05d9\u05dd \u05d0\u05ea C3 \u05d1\u05e7\u05d1\u05dc 1uF \u05db\u05d3\u05d9 \u05dc\u05d4\u05d5\u05e8\u05d9\u05d3 \u05d0\u05d3\u05d5\u05ea.",
+          "Starting over would lose your manual edits. Shall I go ahead?", "If I replace the placement, your manual moves are lost."]
+
+
+@pytest.mark.parametrize("text", ADVICE)
+def test_advice_conditionals_and_other_parts_are_never_touched(text):
+    assert _da(text) == (text, [])
+
+
+def test_another_action_is_not_touched_by_this_actions_refusal():
+    t = "I'll draw the power sheet now."
+    assert _da(t, ("place",)) == (t, [])
+    r, gone = _da(t, ("draw",))
+    assert "Not done yet: the drawing" in r and gone == [t]
 
 
 def _turn(srv, project, say, reply, actions):
@@ -281,7 +310,8 @@ def test_a_confirm_turn_stores_no_announcement_and_the_yes_click_runs_the_action
         _turn(server, empty, "Please place the parts on the board for me.", Q, [{"type": "chat.ask", "options": ["yes", "no"]}])
         said = "yes, replace it, but keep J1"
         last = _turn(server, empty, said, "Replacing the placement now.", [{"type": "altium.place_pcb", "replace": True, "student_said": said}])
-        assert "Replacing the placement now" not in last["text"] and last.get("ask") and last["ask"].get("yes")
+        assert "Replacing the placement now" not in last["text"] and "Not done yet" in last["text"] and last.get("ask") and last["ask"].get("yes")
+        assert last.get("announce_removed") == ["Replacing the placement now."]
         assert any("not run" in str(x) for x in last.get("refused") or []) and not ran
         click = last["ask"]["yes"]
         after = _turn(server, empty, click, "Replacing the placement now.", [{"type": "altium.place_pcb", "replace": True, "student_said": click}])

@@ -1029,27 +1029,62 @@ def _parts_count(project):
         return 0
 
 
-_ANNOUNCE = re.compile(
-    r"^\W*(?:(?:ok(?:ay)?|sure|alright|great|right|so|now|and)\b[\W]*)*"
-    r"(?:(?:(?:i['’]?m|i am|i['’]?ll|i will|let me|let['’]s|we['’]?ll|we will|going to)\s+(?:now\s+|just\s+|then\s+)?"
-    r"(?:replac\w*|re-?plac\w*|redo\w*|redraw\w*|re-?draw\w*|reroute\w*|re-?rout\w*|wip\w*|overwrit\w*|plac\w*|rout\w*|draw\w*|rebuild\w*|rewrit\w*|start\w*\s+over|go\w*\s+ahead))"
-    r"|(?:replacing|re-?placing|redoing|redrawing|rerouting|re-?routing|wiping|overwriting|placing|routing|drawing|rebuilding|starting\s+over|doing\s+it)\b)", re.I)
-_ANNOUNCE_HE = re.compile(
-    r"^\W*(?:(?:אוקיי|אוקי|טוב|בסדר|עכשיו|אז)\W+)*(?:אני\s+)?(?:(?:עכשיו|כבר)\s+)?"
-    r"(?:מחליפ\w*|אחליף|מחליף|ממקמ\w*|אמקם|מנתב\w*|אנתב|משרטט\w*|אשרטט|מצייר\w*|אצייר|דורס\w*|אדרוס|מוחק\w*|אמחק|מתחיל\s+מחדש|מבצע)(?!\w)")
+# An announcement is a sentence that says the REFUSED action itself is being done now or next: first person or present progressive, that action's own
+# verb, and its own target. Advice ("Replacing C3 with 1 uF would ..."), conditionals, other parts and other actions are never touched.
+_FILL = r"(?:(?:the|all|of|your|this|that|these|those|whole|entire|current|existing|old|every|new)\s+){0,3}"
+_AN_VERBS = {
+    "place": r"replac\w*|re-?plac\w*|redo\w*|wip\w*|overwrit\w*|plac\w*|rebuild\w*|start\w*\s+over",
+    "route": r"replac\w*|re-?rout\w*|rout\w*|redo\w*|wip\w*|overwrit\w*|rebuild\w*|start\w*\s+over",
+    "draw": r"replac\w*|redraw\w*|re-?draw\w*|draw\w*|redo\w*|wip\w*|overwrit\w*|rebuild\w*|start\w*\s+over",
+}
+_AN_TARGETS = {
+    "place": r"placement|parts|components|board|layout|positions|it|everything|them",
+    "route": r"routing|routes|tracks|traces|copper|board|it|everything|them",
+    "draw": r"sheet|schematic|drawing|page|diagram|it|everything",
+}
+_AN_LEAD = r"^\W*(?:(?:ok(?:ay)?|sure|alright|great|right|so|and|then|now|next)\b\W*)*"
+_AN_FP = r"(?:(?:i['’]?m|i am|i['’]?ll|i will|we['’]?ll|we will|let me|going to|now|next|then)\s+)+(?:just\s+)?"
+_AN_EN = {k: re.compile(_AN_LEAD + r"(?:" + _AN_FP + r"(?:" + _AN_VERBS[k] + r")|(?:" + _AN_VERBS[k] + r")(?<=ing))\s+" + _FILL + (r"(?:[\w-]+\s+)?" if k == "draw" else "") + r"(?:" + _AN_TARGETS[k] + r")\b", re.I)       # a sheet has a name: "the power sheet"
+          for k in _AN_VERBS}
+_AN_COND = re.compile(r"\b(?:would|could|might|may|should|can|if|unless|whether|instead|rather|not|never|won['’]?t|don['’]?t|cannot)\b|(?<!\w)(?:אם|היה|כדאי|אפשר|יכול|לא)(?!\w)", re.I)
+_AN_HE_V = {"place": r"מחליף|אחליף|ממקם|אמקם|דורס|אדרוס|מוחק|אמחק", "route": r"מחליף|אחליף|מנתב|אנתב|דורס|אדרוס|מוחק|אמחק",
+            "draw": r"מחליף|אחליף|משרטט|אשרטט|מצייר|אצייר|דורס|אדרוס|מוחק|אמחק"}
+_AN_HE_T = {"place": r"המיקום|מיקום|הרכיבים|רכיבים|הלוח|הכל|אותו|אותם", "route": r"המסלולים|מסלולים|הניתוב|ניתוב|הנתיבים|הלוח|הכל|אותו",
+            "draw": r"הסכמה|סכמה|הגיליון|הציור|השרטוט|הכל|אותו|הדף"}
+_AN_HE = {k: re.compile(r"^\W*(?:(?:אוקיי|אוקי|טוב|בסדר|עכשיו|אז|ואז|אחר כך|בהמשך)\W+)*(?:אני\s+)?(?:(?:עכשיו|כבר)\s+)?(?:" + _AN_HE_V[k] + r")\s+(?:(?:את|כל|הזה|הזאת|הקיים|הנוכחי)\s+){0,3}(?:" + _AN_HE_T[k] + r")(?!\w)")
+          for k in _AN_HE_V}
+_AN_LABEL = {"place": ("the placement", "המיקום"), "route": ("the routing", "הניתוב"), "draw": ("the drawing", "השרטוט")}
 
 
-def drop_announcements(text):
-    """The reply of a turn whose replace action was refused or sent to confirm must not say it is being done (a claim before consent, the 27/11
-    C105 failure): the agent's sentences that announce the action are removed, the rest of the reply stays. A question is never removed."""
+def drop_announcements(text, kinds=("place", "route", "draw")):
+    """The reply of a turn whose action was refused or sent to confirm must not say it is being done (a claim before consent, the 27/11 C105 failure).
+    A sentence that announces the refused action itself becomes one line "Not done yet: <action> waits for your Yes below." (Hebrew in a Hebrew reply),
+    the rest of the reply stays, and the sentence is returned so the turn record can keep it. Returns (text, removed sentences)."""
     if not text:
-        return text
+        return text, []
+    removed, said = [], set()
     out = []
+    he_reply = len(_HE_LETTER.findall(str(text))) > len(re.findall(r"[A-Za-z]", str(text)))
     for line in str(text).split("\n"):
         parts = re.split(r"(?<=[.!])\s+", line) if line.strip() else [line]
-        kept = [p for p in parts if "?" in p or not (_ANNOUNCE.match(p) or _ANNOUNCE_HE.match(p))]
-        out.append(" ".join(kept) if len(kept) != len(parts) else line)
-    return re.sub(r"\n{3,}", "\n\n", "\n".join(out)).strip()
+        kept = []
+        for part in parts:
+            hit = None
+            if "?" not in part and not _AN_COND.search(part):
+                for k in kinds:
+                    if _AN_EN[k].match(part) or _AN_HE[k].match(part):
+                        hit = k
+                        break
+            if not hit:
+                kept.append(part)
+                continue
+            removed.append(part)
+            if hit not in said:
+                said.add(hit)
+                lab = _AN_LABEL[hit]
+                kept.append(f"עדיין לא בוצע: {lab[1]} ממתין לאישור שלך למטה." if he_reply else f"Not done yet: {lab[0]} waits for your Yes below.")
+        out.append(" ".join(kept) if kept != parts else line)
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(out)).strip(), removed
 
 
 def replace_confirm(kind, a, last_user, meta, project=None, prev_agent=""):
@@ -2348,7 +2383,7 @@ def _apply_actions(project, actions, sess=None, last_user="", meta=None, turn_st
                 if why:
                     refused.append(f"{kind}: not run. {why}")
                     if meta is not None:
-                        meta["consent_refused"] = True
+                        meta.setdefault("consent_refused", set()).add("draw")
                     replace_confirm("draw",a, last_user, meta, project, previous_agent_text(chat, last_user))
                     continue
                 try:
@@ -2367,7 +2402,7 @@ def _apply_actions(project, actions, sess=None, last_user="", meta=None, turn_st
                 if why:
                     refused.append(f"{kind}: not run. {why}")
                     if meta is not None:
-                        meta["consent_refused"] = True
+                        meta.setdefault("consent_refused", set()).add(step)
                     replace_confirm(step,a, last_user, meta, project, previous_agent_text(chat, last_user))       # an ambiguous yes gets a one-click confirm, not a silent refusal
                     continue
                 try:
@@ -4022,7 +4057,7 @@ class Handler(BaseHTTPRequestHandler):
                         on_step=lambda label, k=tkey: _turn_event(k, {"label": label}), cancel=turn["cancel"],
                         chat=m["chat"], fixables=fixables, allow_auto=not review, review=review)
                     if chat_meta.get("consent_refused") and res.get("reply"):
-                        res["reply"] = drop_announcements(res["reply"])      # no "Replacing it now" above a question or a refusal
+                        res["reply"], chat_meta["announce_removed"] = drop_announcements(res["reply"], tuple(chat_meta["consent_refused"]))      # no "Replacing it now" above a question or a refusal
             except BaseException as exc:
                 runlog.usage(proj, "answer", text="", chat=sess, ok=False, error=f"{type(exc).__name__}: {exc}", engine=_chat_info["engine"])
                 runlog.exception("chat", exc, phase="end", ok=False, seconds=round(time.time() - _chat_t0, 1), **_chat_info)
@@ -4088,6 +4123,8 @@ class Handler(BaseHTTPRequestHandler):
                     rec["ask"] = ask_of(res.get("actions")) or chat_meta["confirm"]
                 if res.get("error"):
                     rec["error"] = True       # the engine did not answer: the chat offers Retry instead of showing this as a reply
+                if chat_meta.get("announce_removed"):
+                    rec["announce_removed"] = chat_meta["announce_removed"]       # kept for audit: the sentence is not in the text
                 if chat_meta.get("diagram_touched"):
                     rec["diagram_touched"] = chat_meta["diagram_touched"]
                 if res.get("provider") and res.get("provider") != "external":      # which engine and model wrote this answer (shown in the chat)
