@@ -711,8 +711,35 @@ function schHTML(container) {
   const tabs = sheets.length > 1 ? `<div class="pv-tabs" role="tablist" aria-label="Sheets">${sheets.map(s =>
     `<button type="button" role="tab" class="pv-tab" aria-selected="${s.id === sheetId}" tabindex="${s.id === sheetId ? 0 : -1}" data-act="sch-sheet" data-sheet="${esc(s.id)}" title="${esc(pvSheetLabel(s) + (s.altium ? ' (read from Altium)' : ' (plan)'))}">${esc(pvTabLabel(s, sheets))}</button>`).join('')}</div>` : '';
   return `<div class="pv" data-pv="sch">` +
-    viewHeader({title: 'Schematic', meta: metaLine([{n: pvRealSheets(sheets), label: pvRealSheets(sheets) === 1 ? 'sheet' : 'sheets'}]), actions: pvStepBtn('draw') + pvStepBtn('erc')}) + pvDraftNote() + ercHTML() + (typeof outBlockNote === 'function' ? outBlockNote('sch') : '') + tabs +
+    viewHeader({title: 'Schematic', meta: metaLine([{n: pvRealSheets(sheets), label: pvRealSheets(sheets) === 1 ? 'sheet' : 'sheets'}]), actions: pvStepBtn('draw') + pvStepBtn('erc')}) + pvDraftNote() + ercHTML() + mcpChecksHTML() + (typeof outBlockNote === 'function' ? outBlockNote('sch') : '') + tabs +
     `<div class="pv-stage"><div class="pv-canvas sch-canvas" id="schwrap" tabindex="0" aria-label="Schematic sheet ${esc(sheetId)}. Scroll to zoom, drag to pan.">${inner}</div>${pvZoomHTML('sch')}${pvBarHTML('sch')}</div></div>`;
+}
+/* Offline second-opinion schematic checks (S.mcp_checks, ported from altium-mcp: drafting, hierarchy, netlist diff).
+   Information only, never blocking. A file that could not be read is listed as "not read" with the reason. */
+const MCP_CHECK_LABELS = {schematic_check: 'Drafting', hierarchy_check: 'Hierarchy', netlist_diff: 'Netlist diff'};
+function mcpChecksDetailsHTML(m) {
+  const rows = (m.findings || []).slice(0, ERC_MAX_ROWS);
+  if (!rows.length) return '';
+  const tbl = `<div class="tbl-wrap"><table class="tbl dense"><thead><tr><th>Check</th><th>Finding</th><th>Where</th></tr></thead><tbody>` +
+    rows.map(f => `<tr><td><span class="tag">${esc(MCP_CHECK_LABELS[f.check] || f.check || 'Offline')}</span></td>` +
+      `<td dir="auto">${esc(f.message)}</td><td>${esc(f.evidence || f.sheet || '')}</td></tr>`).join('') + `</tbody></table></div>`;
+  const total = (m.counts && m.counts.total) || rows.length;
+  const more = total > rows.length ? `<p class="muted">${esc(`${total - rows.length} more findings in the log.`)}</p>` : '';
+  return tbl + more;
+}
+function mcpChecksHTML() {
+  const m = S && S.mcp_checks;
+  if (!m) return '';
+  const c = m.counts || {};
+  const total = c.total || (m.findings || []).length;
+  const unread = c.not_read || (m.not_read || []).length;
+  const tagHtml = '<span class="tag" title="Independent offline check on the saved schematic files (information only, never blocking).">Offline check</span> ';
+  const title = !total && !unread
+    ? `Schematic offline check: no drafting or hierarchy findings (${plural((m.checked_sheets || []).length, 'sheet')})`
+    : `Schematic offline check: ${plural(total, 'finding')}${unread ? ` (${unread} not read)` : ''}`;
+  const tail = ' Information only (never blocks).';
+  const details = total ? `<details class="pv-more" data-pvk="sch:mcp"${pvMoreOpen['sch:mcp'] ? ' open' : ''}><summary>Details</summary>${mcpChecksDetailsHTML(m)}</details>` : '';
+  return `<div class="pv-note">${banner({tone: 'info', html: `${tagHtml}<b>${esc(title)}.</b>${esc(tail)}${details}`})}</div>`;
 }
 // a drawn sheet that holds placeholder parts (a rectangle with the netlist's pins, no library symbol yet): one line, the same words as the stage's
 const pvDraftNote = () => S && S.draft && S.draft.text ? banner({tone: 'warn', html: esc(S.draft.text) + '. Build the library, then draw again to replace them.'}) : '';

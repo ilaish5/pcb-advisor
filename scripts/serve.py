@@ -1610,11 +1610,18 @@ def fit_sheets_to_library(project, sheet=None):
 
 
 def _drawn(bridge, project, sheet, replace):
-    """The draw, after the stored sheets were fitted to the library; what was renumbered is said in the result's summary."""
+    """The draw, after the stored sheets were fitted to the library; what was renumbered is said in the result's summary.
+    Runs the offline MCP second-opinion checks on the saved SchDocs afterwards (information only, never blocking)."""
     fitted = fit_sheets_to_library(project, sheet)
     res = bridge.draw_schematic(project, sheet, replace=replace)
-    if fitted and isinstance(res, dict):
-        res["fitted"] = fitted
+    if isinstance(res, dict):
+        if fitted:
+            res["fitted"] = fitted
+        try:
+            from mcpcheck import runner as mcp_runner
+            res["mcp_checks"] = mcp_runner.record_after_draw(project, res.get("sheets") or [])
+        except Exception:  # noqa: BLE001 - offline second opinion never fails or blocks a draw
+            pass
     return res
 
 
