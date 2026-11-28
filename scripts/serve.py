@@ -3013,6 +3013,7 @@ def _run_followup(proj, sess, tkey, fturn, user_text, orig_rec, applied, refused
             rec["text"] += "\n\n" + turn_truth.msg("not_applied", lang, what="; ".join(f_refused))
         if dropped:                                 # its text must not pass as a claim that something ran
             rec["text"] += "\n\n" + turn_truth.msg("not_run", lang, what=turn_truth.msg("followup_no_actions", lang, what=", ".join(dict.fromkeys(dropped))))
+        rec["text"] += "".join("\n\n" + x for x in turn_truth.fact_lines(reply, _bom_facts(proj), lang))      # W8: a total the follow-up states is checked too
         for k in ("tools", "steps"):
             if res.get(k):
                 rec[k] = res[k]

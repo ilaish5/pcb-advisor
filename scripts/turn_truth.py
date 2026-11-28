@@ -51,28 +51,53 @@ def card_correction(reply, applied, proposals, lang="en"):
     return ""
 
 
-# W8: a number the reply states about the BOM itself ("The BOM now has 51 parts") is compared with the BOM as it reads now. A sentence about the BOM
-# (the word BOM or bill of materials) that says it has / holds / totals N parts or N lines, with no verb of this turn's work, is a statement of state.
-_STATE_BOM = re.compile(r"\bBOM\b|bill of materials|ה-?BOM|רשימת (?:ה)?חלקים", re.I)
+# W8: a number the reply states about the BOM itself ("The BOM now has 51 parts") is compared with the BOM as it reads now. Only a sentence about the
+# BOM TOTAL is checked: it names the BOM (the word BOM or bill of materials), a clause with no verb of this turn's work states the count of parts or
+# lines, and the count is not about a subset ("2 parts without a datasheet", "3 lines that need a code").
+_STATE_BOM = re.compile(r"\bBOM\b|bill of materials|ה-?BOM|רשימת (?:ה)?חלקים|\byou(?:'ve|\s+now|\s+currently|\s+already)?\s+have\s+\d", re.I)
 _STATE_VERB = re.compile(r"\b(?:has|have|had|holds?|contains?|totals?|totalling|lists?|now|currently|altogether|in total|consists? of|comes? to|is|are)\b"
                          r"|יש|כולל|מכיל|עומד|כעת|עכשיו", re.I)
-_STATE_PARTS = re.compile(r"(?<![\w.])(\d{1,4})\s+(?:different\s+|distinct\s+|physical\s+|total\s+)?(?:parts?|components?|pieces?|items?|חלקים|רכיבים|פריטים)(?!\w)", re.I)
-_STATE_LINES = re.compile(r"(?<![\w.])(\d{1,4})\s+(?:BOM\s+)?(?:lines?|rows?|שורות|שורה)(?!\w)", re.I)
+_NOUN_PARTS = r"(?:parts?|components?|pieces?|items?|חלקים|רכיבים|פריטים)"
+_NOUN_LINES = r"(?:BOM\s+)?(?:lines?|rows?|שורות|שורה)"
+_STATE_PARTS = re.compile(r"(?<![\w.])(\d{1,4})\s+(?:different\s+|distinct\s+|physical\s+|total\s+)?" + _NOUN_PARTS + r"(?!\w)", re.I)
+_STATE_LINES = re.compile(r"(?<![\w.])(\d{1,4})\s+" + _NOUN_LINES + r"(?!\w)", re.I)
+# "Total parts in the BOM: 51." / "Number of lines: 28": the noun first, the number after
+_STATE_TOTAL = re.compile(r"\b(?:total|count|number)\s+(?:of\s+)?(" + _NOUN_PARTS + "|" + _NOUN_LINES + r")\b[^.!?\n\d]{0,30}?:?\s*(?<![\w.])(\d{1,4})(?!\w|\.\d|\s*(?:%|mm|mil|v|k|m|uf|nf|pf)\b)", re.I)
+# a count about a SUBSET of the BOM, said right after the noun or before the number
+_SUBSET_AFTER = re.compile(r"^\s*(?:(?:that|which|who|still|not|without|with|missing|lacking|need|needs|waiting|pending|marked|flagged|have no|has no|"
+                           r"of which|from|on|in stock|out of stock|unmatched|unchecked|dnp|nobuy|per|for|where|whose|have|has|to|left|ready|placed|approved|(?:are|is|were)\s+(?:missing|without|not|still|waiting|pending|unmatched|out))\b|\()", re.I)
+_SUBSET_BEFORE = re.compile(r"\b(?:only|just|about|of the|of which|another|more|extra|new|additional|other|remaining|missing|unmatched|unchecked)\s+$", re.I)
+
+
+def _sentences(text):
+    return [x for x in re.split(r"(?<=[.!?])\s+|\n+", str(text or "")) if x.strip()]
 
 
 def bom_state_correction(reply, facts, lang="en"):
     """'' or one line: the reply states a part / line count of the BOM that differs from the BOM now. facts = {"parts": n, "lines": m}."""
     if not facts or "parts" not in facts:
         return ""
-    for sent in _SENT.findall(str(reply or "")):
-        for clause in re.split(r",|;|so|but|and|which|then|that", sent, flags=re.I):      # work done in one clause never hides a count in the next
-            if not _STATE_BOM.search(clause) or not _STATE_VERB.search(clause) or _VERB.search(clause):
+    for sent in _sentences(reply):
+        if not _STATE_BOM.search(sent):
+            continue
+        stateful = bool(_STATE_VERB.search(sent)) or ":" in sent or bool(re.search(r"\btotal\b", sent, re.I))
+        for clause in re.split(r";|,|\bso\b|\bbut\b|\band\b|\bthen\b", sent, flags=re.I):      # work done in one clause never hides a count in the next
+            if _VERB.search(clause):
                 continue
+            if not stateful:
+                continue
+            found = []
             for pat, key in ((_STATE_PARTS, "parts"), (_STATE_LINES, "lines")):
                 for m in pat.finditer(clause):
-                    said = int(m.group(1))
-                    if key in facts and said != facts[key]:
-                        return msg("fix_state", lang, parts=facts["parts"], lines=facts["lines"], said=said, what=key)
+                    if _SUBSET_AFTER.match(clause[m.end():]) or _SUBSET_BEFORE.search(clause[:m.start()]):
+                        continue
+                    found.append((key, int(m.group(1))))
+            for m in _STATE_TOTAL.finditer(clause):
+                key = "parts" if re.match(_NOUN_PARTS, m.group(1), re.I) else "lines"
+                found.append((key, int(m.group(2))))
+            for key, said in found:
+                if key in facts and said != facts[key]:
+                    return msg("fix_state", lang, parts=facts["parts"], lines=facts["lines"], said=said, what=key)
     return ""
 
 
@@ -224,6 +249,16 @@ def stopped_line(refused, applied=None, reply="", lang="en", proposals=None):
     return msg("stopped", lang, why=why[:200].rstrip())
 
 
+def fact_lines(reply, facts, lang="en"):
+    """The corrections of what a reply states about the project's own records (BOM totals, prices by break, a stale description): [] when it agrees.
+    A text-only follow-up reply gets these too; cards and promises are about a turn's actions and are not checked there."""
+    out = []
+    for fix in (bom_state_correction(reply, facts, lang), price_break_correction(reply, facts, lang), stale_correction(reply, facts, lang)):
+        if fix:
+            out.append(fix)
+    return out
+
+
 def closing_lines(reply, applied, proposals, refused, retry_follows=False, lang="en", facts=None):
     """The correction lines to append to a stored reply ([] when the text and the records agree). A promise is left alone while a
     retry round is about to do the work (its own record tells the outcome)."""
@@ -231,15 +266,7 @@ def closing_lines(reply, applied, proposals, refused, retry_follows=False, lang=
     fix = card_correction(reply, applied, proposals, lang)
     if fix:
         out.append(fix)
-    state = bom_state_correction(reply, facts, lang)
-    if state:
-        out.append(state)
-    brk = price_break_correction(reply, facts, lang)
-    if brk:
-        out.append(brk)
-    stale = stale_correction(reply, facts, lang)
-    if stale:
-        out.append(stale)
+    out += fact_lines(reply, facts, lang)
     if not retry_follows and promises_work(reply, applied, proposals):
         out.append(stopped_line(refused, applied, reply, lang, proposals))
     return out

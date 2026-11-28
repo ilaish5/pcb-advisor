@@ -84,10 +84,10 @@ def test_w9_a_built_library_is_named_as_not_updated(empty, monkeypatch):
 
 
 def test_w9_a_drawn_schematic_is_named_as_not_updated_only_when_the_field_reaches_it(empty, monkeypatch):
-    _decide_text(empty, "R5", {"mpn": "R-1", "refs": ["R5"], "supply": "a"}, new=True)
+    _decide_text(empty, "R5", {"mpn": "R-1", "refs": ["R5"], "lcsc": "C1"}, new=True)
     monkeypatch.setattr(store, "sheet_docs", lambda p: {"Main": "Main.SchDoc"})
     assert "Altium schematic still holds" in _decide_text(empty, "R5", {"value": "4k7"})
-    assert "schematic" not in _decide_text(empty, "R5", {"supply": "b"})
+    assert "schematic" not in _decide_text(empty, "R5", {"lcsc": "C2"})
 
 
 def test_w9_changed_but_unnamed_is_zero_the_fields_that_moved_are_listed(empty):
