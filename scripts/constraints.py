@@ -740,25 +740,34 @@ def _failing(project, item_id):
     return any(r.get("id") == item_id and r.get("status") == "violated" for r in rows)
 
 
+_ANY_NOUN = r"\b(?:requirements?|constraints?|rules?)\b|דריש|אילוץ|(?<!\w)ה?כלל(?!\w)"          # names a requirement of any kind
 _KIND_WORDS = {"keepout": r"keep[- ]?outs?\b|קיפ", "mounting_hole": r"\b(?:mounting )?holes?\b|חור"}
 
 
-def _own_words(item_id, items):
-    """The patterns that name this requirement and no other one: its id, the parts it is about, its note, and the word for its
-    kind when it is the only one of that kind."""
+def _names_it(item_id, items, text):
+    """The text names this requirement and no other one: its id, or a requirement noun (requirement, constraint, rule; keep-out or
+    hole for those kinds) together with what singles it out: the parts it is about, its note, or being the only one of its kind.
+    A part reference alone is not enough: "move J1" is about the part, not about its requirement."""
+    def found(w):
+        return re.search(r"(?<![a-z0-9_-])" + re.escape(w) + r"(?![a-z0-9_-])", text)
+
+    if found(item_id.lower()):
+        return True
     item = next((i for i in items if i.get("id") == item_id), {})
     others = [i for i in items if i.get("id") != item_id]
 
     def words(i):
         got = [i.get(k) for k in ("target", "a", "b", "note")] + list((i.get("names") or {}).values())
-        return {" ".join(str(w).lower().split()) for w in got if w and len(str(w)) >= 2}
+        out = {" ".join(str(w).lower().split()) for w in got if w and len(str(w)) >= 2}
+        generic = _ANY_NOUN + "|" + "|".join(_KIND_WORDS.values()) + r"|\bthe\b"
+        return {w for w in out if re.sub(generic, "", w).strip(" .-")}
 
     taken = set().union(*(words(i) for i in others)) if others else set()
-    out = [r"(?<![a-z0-9_-])" + re.escape(w) + r"(?![a-z0-9_-])" for w in sorted({item_id.lower()} | (words(item) - taken))]
     kind = item.get("kind")
-    if kind in _KIND_WORDS and not any(i.get("kind") == kind for i in others):
-        out.append(_KIND_WORDS[kind])
-    return "|".join(out)
+    kind_word = bool(kind in _KIND_WORDS and re.search(_KIND_WORDS[kind], text))
+    if not (kind_word or re.search(_ANY_NOUN, text)):
+        return False
+    return any(found(w) for w in words(item) - taken) or (kind_word and not any(i.get("kind") == kind for i in others))
 
 
 def _asked(op, item_id, said, last_user, items=()):
@@ -768,7 +777,7 @@ def _asked(op, item_id, said, last_user, items=()):
     if len(q) < 8 or q not in u:
         return False
     words = _REMOVE_WORDS if op == "remove" else _CHANGE_WORDS
-    return bool(re.search(words, q) and re.search(_own_words(item_id, list(items)), q) and not re.search(_NEGATED, u))
+    return bool(re.search(words, q) and _names_it(item_id, list(items), q) and not re.search(_NEGATED, u))
 
 
 def _keep_failing(project, op, item_id, said, last_user, items=()):

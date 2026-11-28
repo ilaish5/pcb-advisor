@@ -165,7 +165,7 @@ def findings(pcb):
             return holes + ["Distances to the board edge: not determined (the board outline could not be read)."]
         parts, copper = gaps(doc, pts)
     except Exception:       # noqa: BLE001 - said, never guessed
-        return ["Distances to the board edge: not determined (the board file could not be read)."]
+        return ["Distances to the board edge and copper at unplated holes: not determined (the board file could not be read)."]
 
     def natural(s):
         return [int(x) if x.isdigit() else x for x in re.split(r"(\d+)", s)]

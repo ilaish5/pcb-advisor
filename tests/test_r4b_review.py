@@ -133,9 +133,39 @@ ITEMS = [{"id": "ko_br", "kind": "keepout"}, {"id": "edge-1", "kind": "edge", "t
     ("remove the requirement", "ko_br", False), ("delete that constraint please", "edge-1", False), ("תמחק את הדרישה", "ko_br", False),
     ("delete the keep-out", "ko_br", False),          # there are two: which one is not said
     ("delete requirement ko_br", "ko_br", True), ("remove the J1 edge rule", "edge-1", True), ("תמחק את הדרישה של J1", "edge-1", True),
-    ("remove the J10 requirement", "edge-1", False), ("remove the distance between U1 and L1", "apart-1", True)])
+    ("remove the J10 requirement", "edge-1", False), ("remove the distance rule between U1 and L1", "apart-1", True)])
 def test_a_failing_requirement_is_named_by_id_or_its_own_words(said, item, ok):
     assert constraints._asked("remove", item, said, said, ITEMS) is ok
+
+
+@pytest.mark.parametrize("op", ["remove", "update"])
+@pytest.mark.parametrize("said", ["move J1 2 mm left", "remove the silk text on J1", "move J1 to the edge", "remove the keep-out near J1",
+                                  "תזיז את J1 שמאלה"])
+def test_talking_about_the_part_is_not_talking_about_its_requirement(op, said):
+    items = [dict(i, note="rule") if i["id"] == "edge-1" else i for i in ITEMS]
+    assert constraints._asked(op, "edge-1", said, said, items) is False
+
+
+def test_the_zip_check_reads_the_board_and_its_origin():
+    import io
+    import zipfile
+    import jlc_upload
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("B.GTS", "%FSLAX46Y46*%\n%MOMM*%\n%ADD10C,1.0*%\nD10*\nX1000000Y1000000D03*\nM02*\n")
+    skipped = []
+    with zipfile.ZipFile(buf) as z:
+        jlc_upload.geometry_problems(z, [{"name": "B.GTS", "group": "mask"}], skipped, pcb=FIXTURES / "finished-board.PcbDoc")
+    assert not any("PcbDoc could not be read" in s for s in skipped), skipped
+    assert any("could not be matched" in s for s in skipped), skipped
+
+
+def test_a_board_that_cannot_be_matched_names_no_opening_a_pad():
+    mask = "%FSLAX46Y46*%\n%MOMM*%\n%ADD11R,1.100X0.700*%\nD11*\nX10000000Y30000000D03*\nX11150000Y30000000D03*\nM02*\n"
+    msgs, skipped = gg.problems({"mask": [mask], "copper": [mask]}, {"vias": [], "pads": [pad(90.0, 90.0, 1, 1)], "mask_sides": [1]})
+    webs = [m for m in msgs if "mask web" in m]
+    assert webs and "not determined" in webs[0] and "a pad and a pad" not in webs[0]
+    assert any("could not be matched" in s for s in skipped)
 
 
 def test_a_corrupt_value_in_any_stack_family_is_not_altiums_default():
