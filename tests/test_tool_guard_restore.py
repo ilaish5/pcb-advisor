@@ -136,3 +136,44 @@ def test_the_chat_shows_the_button_on_exactly_that_refusal():
     js = ui_js()
     assert "act: 'tool-restore'" in js and "Restore system files" in js and "/api/system/restore-files" in js
     assert "the agent edited system files" in js and "could NOT be restored" in js
+
+
+@pytest.mark.parametrize("rel", ["scripts/a.py", "projects/P/bom.json", "../outside.txt", "C:/Windows/x.txt", "scripts/../projects/P/bom.json", "/etc/passwd"])
+def test_the_reviewers_recorded_paths_are_only_restored_when_they_are_files_of_the_tool(clone, rel):
+    """Only scripts/a.py is a tool file that the agent changed; every other recorded path is refused whatever it holds."""
+    (clone / "projects" / "P").mkdir(parents=True)
+    (clone / "projects" / "P" / "bom.json").write_text("student data")
+    (clone / "scripts" / "a.py").write_text("hacked\n")
+    held = tool_guard._digest(clone / rel) if rel == "scripts/a.py" else "x"
+    tool_guard.PENDING.update(root=clone, git=True, files={rel: {"was": None, "hash": held}})
+    res = tool_guard.restore_system_files()
+    if rel == "scripts/a.py":
+        assert res["restored"] == [rel] and (clone / rel).read_text() == "print(1)\n"
+    else:
+        assert res["restored"] == [] and res["failed"][0]["file"] == rel
+        assert (clone / "projects" / "P" / "bom.json").read_text() == "student data"
+
+
+def test_a_file_changed_since_the_agent_wrote_it_is_skipped_and_said_so(clone):
+    snap = tool_guard.snapshot(clone)
+    target = clone / "scripts" / "a.py"
+    target.write_text("hacked\n")
+    _blocked_by_a_lock(clone)
+    tool_guard._note_unrestored(snap, tool_guard.restore(snap)[1])
+    (clone / ".git" / "index.lock").unlink()
+    target.write_text("the owner then edited it by hand\n")           # not what the agent wrote any more
+    res = tool_guard.restore_system_files()
+    assert res["restored"] == [] and "changed since" in res["failed"][0]["why"]
+    assert target.read_text() == "the owner then edited it by hand\n", "the later edit is never overwritten"
+    assert tool_guard.pending_restore() == ["scripts/a.py"]
+
+
+def test_a_file_the_agent_deleted_is_restored_only_while_it_is_still_gone(clone):
+    snap = tool_guard.snapshot(clone)
+    target = clone / "scripts" / "a.py"
+    target.unlink()
+    _blocked_by_a_lock(clone)
+    tool_guard._note_unrestored(snap, tool_guard.restore(snap)[1])
+    (clone / ".git" / "index.lock").unlink()
+    target.write_text("someone recreated it\n")
+    assert tool_guard.restore_system_files()["restored"] == [] and target.read_text() == "someone recreated it\n"

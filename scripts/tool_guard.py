@@ -13,6 +13,7 @@ Off for developers: PCB_ADVISOR_DEV=1, or `agent.protect_tool_files: false` in c
 projects folder, whatever it is called), config.json, caches and logs are not the tool. A guard that cannot look (git
 fails) does nothing for that turn: it never restores from a bad snapshot.
 """
+import hashlib
 import os
 import pathlib
 import re
@@ -405,7 +406,18 @@ def _note_unrestored(snap, unrestored):
     PENDING.update(root=snap.get("root"), git=bool(snap.get("git")))
     state = snap.get("state") or {}
     for rel in unrestored:
-        PENDING["files"][rel] = state.get(rel) if snap.get("git") else None
+        # `hash` = what the file holds right now (the agent's version): the restore touches it only while it still holds exactly that
+        PENDING["files"][rel] = {"was": state.get(rel) if snap.get("git") else None, "hash": _digest(pathlib.Path(snap["root"]) / rel)}
+
+
+def _digest(path):
+    """sha256 of a file's bytes, "absent" when it is not there, None when it cannot be read."""
+    try:
+        if not path.exists():
+            return "absent"
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+    except OSError:
+        return None
 
 
 def pending_restore():
@@ -423,12 +435,15 @@ def restore_system_files():
     root = pathlib.Path(root)
     restored, failed = [], []
     git = _is_git(root)
-    for rel, was in sorted(files.items()):
+    for rel, rec in sorted(files.items()):
         p = pathlib.Path(rel)
-        if p.is_absolute() or ".." in p.parts or _skip(rel, _data_prefixes(root)):
+        was, held = (rec.get("was"), rec.get("hash")) if isinstance(rec, dict) else (rec, None)
+        if p.is_absolute() or p.drive or ".." in p.parts or _skip(rel, _data_prefixes(root)):
             failed.append({"file": rel, "why": "not a file of the tool"})          # never project data, config, caches or anything outside the install
         elif not git:
             failed.append({"file": rel, "why": "this copy has no version history to restore from (installed from a ZIP): install a fresh copy"})
+        elif held is None or _digest(root / rel) != held:
+            failed.append({"file": rel, "why": "it was changed since the agent wrote it, so I left it as it is"})        # never overwrite someone else's later edit
         elif _put_back(root, rel, was):
             restored.append(rel)
         else:
