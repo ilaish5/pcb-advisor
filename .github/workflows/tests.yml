@@ -5,10 +5,8 @@ name: tests
 # (docs/TESTING.md).
 
 on:
-  push:
-    branches: ["**"]
-  pull_request:
-    branches: ["**"]
+  # Owner, 28/11: CI runs once at the end, by hand (gh workflow run), not on every push.
+  workflow_dispatch:
 
 jobs:
   portable:

@@ -5,8 +5,8 @@ name: install
 # that doctor notices a missing engine and says how to install it.
 
 on:
-  push:
-  pull_request:
+  # Owner, 28/11: CI runs once at the end, by hand (gh workflow run), not on every push.
+  workflow_dispatch:
 
 jobs:
   install:
