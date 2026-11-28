@@ -774,6 +774,13 @@ def propose_bom(project, line, changes, reason="", sources=(), library=None, ses
            "library": library or None, "session": session, "status": "pending"}
     if lock_note:
         rec["lock_note"] = lock_note
+    try:                                   # R3 / W13: the datasheet-mandated checks (crystal gm_crit, regulator Tj) ride on the card; they inform, never refuse
+        import part_checks
+        pc = part_checks.check_card(project, line, changes, reason)
+        if pc["flags"] or pc["not_determined"] or pc["checked"]:
+            rec["checks"] = pc
+    except Exception:
+        pass
     cleared = offset_dropped(existing.get(line, {}), changes)
     if cleared is not None:
         rec["clears_offset"] = cleared          # the card says the approval clears it

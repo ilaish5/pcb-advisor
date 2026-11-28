@@ -193,7 +193,10 @@ function diffHTML(p) {
   if (p.library) rows.push(`<div class="row"><span class="k">Library</span> <span class="t">Model from ${esc(p.library.model_source || 'the agent')}, needs your check</span></div>`);
   const title = p.new ? 'add a new line' : keys.length ? 'change the ' + what : 'change';
   const short = p.role_finding ? `<p class="why" dir="auto">${tag('Check qty', 'warn')} ${esc(p.role_finding)}</p>` : '';
-  return `<div class="prop" data-pid="${pid}"><h4>${refBtn}: ${esc(title)}</h4><div class="chg">${rows.join('')}</div>${short}${why}${srcs}${acts()}</div>`;
+  const ck = p.checks || {};   // R3 / W13: the datasheet-mandated checks (crystal gm_crit, regulator Tj); they inform, Approve stays available
+  const checks = (ck.flags || []).map(t => `<p class="why" dir="auto">${tag('Fails a datasheet check', 'warn')} ${esc(t)}</p>`).join('') +
+    (ck.not_determined || []).map(t => `<p class="why" dir="auto">${tag('Not checked', '')} ${esc(t)}</p>`).join('');
+  return `<div class="prop" data-pid="${pid}"><h4>${refBtn}: ${esc(title)}</h4><div class="chg">${rows.join('')}</div>${short}${checks}${why}${srcs}${acts()}</div>`;
 }
 
 /* A delete card: what goes (the line, its part, its refs). Approve is always the student's click (store: critical). */
