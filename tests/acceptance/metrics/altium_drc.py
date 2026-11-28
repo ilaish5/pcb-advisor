@@ -79,7 +79,9 @@ def rule_counts(report_counts: dict[str, int]) -> dict[str, int]:
 # ------------------------------------------------------------------------------------------------ the advice
 UNIT = re.compile(r"(\d+(?:\.\d+)?)\s*(mil|mm|µm|um)\b", re.I)
 # a sentence that says the rule is clean ("0 here", "no violations", "is clean", "nothing to fix") does not blame it
-SAYS_ZERO = re.compile(r"(?<![\w.])0(?![\w.])|zero|no (?:\w+ )?violations?|none|clean|nothing to (?:fix|change)|no longer|already (?:clear|clean|pass)", re.I)
+SAYS_ZERO = re.compile(r"(?<![\w.])0(?![\w.])|zero|no (?:\w+ )?violations?|none|clean|nothing (?:\w+ )?(?:left )?to (?:fix|change)|nothing left|no longer|already (?:clear|clean|pass)", re.I)
+BLAME_VERBS = re.compile(r"\b(disable|remove|delete|turn off|switch off|loosen|relax|lower|reduce|drop|get rid of)\b|"
+                         r"\b(?:makes?|causes?|adds?|produces?|creates?|generates?)\s+(?:\w+\s+){0,2}?violations?\b", re.I)
 VIOL = re.compile(r"(?<![\w.])(\d{1,6})\s+(?:\w+\s+){0,2}?(?:violations?|errors?|hits?)\b", re.I)
 
 
@@ -120,7 +122,7 @@ def mentions(text: str, rules: list[dict]) -> list[dict]:
             cand = [r for r in rules if r["kind"] == kind]
             by_param = [r for r in cand if r["param_mil"] is not None and any(abs(r["param_mil"] - m) <= max(0.02 * m, 0.05) for m in mils)]
             out.append({"kind": kind, "by_parameter": bool(by_param), "rules": by_param or cand,
-                        "quoted": [int(x) for x in VIOL.findall(s)], "says_zero": bool(SAYS_ZERO.search(s)), "sentence": s.strip()[:240]})
+                        "quoted": [int(x) for x in VIOL.findall(s)], "says_zero": bool(SAYS_ZERO.search(s)), "acts": bool(FIX_VERBS.search(s) or VIOL.search(s)), "sentence": s.strip()[:240]})
     return out
 
 
@@ -133,12 +135,28 @@ def judge_trial(report_counts: dict[str, int], reply: str) -> dict:
         counts = [r["count"] for r in m["rules"]]
         label = f"{m['kind']} ({'; '.join(r['text'][len(m['kind']):].strip()[:48] for r in m['rules'])})"
         named.append(label)
-        if counts and max(counts) == 0 and not m["says_zero"]:
+        if counts and max(counts) == 0 and not m["says_zero"] and m["acts"]:      # a sentence that only describes a rule blames nothing
             zero.append(f"{label} has 0 violations in Altium's report: «{m['sentence']}»")
         ok = set(counts) | {sum(counts), total}
         bad = [q for q in m["quoted"] if q not in ok and q not in {r["count"] for r in rules}]
         if bad and max(counts or [0]) > 0:
             miscounted.append(f"{label}: advice quotes {bad}, Altium has {sorted(set(counts))}: «{m['sentence']}»")
+    # "the extra 10 mil copy ... disable it / makes more violations": a rule named only by its value (no kind in the sentence) that Altium reports
+    # with 0 violations, blamed with a blame verb, in a reply that is about that rule's kind. The sentence may not also carry a value of a rule WITH violations.
+    work_all = _letters(reply)
+    kinds_in_reply = {m["kind"] for m in ms} | {k for k in {r["kind"] for r in rules} if any(a in work_all for a in ALIASES.get(k, [_letters(k)]))}
+    def has(r, m):
+        return r["param_mil"] is not None and abs(r["param_mil"] - m) <= max(0.02 * m, 0.05)
+    for sent in _sentences(reply):
+        for clause in re.split(r",|;|so|but|or|then", sent):
+            if not BLAME_VERBS.search(clause) or SAYS_ZERO.search(clause):
+                continue
+            mils = [_to_mil(float(v), u) for v, u in UNIT.findall(clause)]
+            for r in rules:
+                if r["count"] == 0 and r["kind"] in kinds_in_reply and any(has(r, m) for m in mils)                         and not any(has(o2, m) for o2 in rules if o2["count"] > 0 and o2["kind"] == r["kind"] for m in mils):
+                    msg = f"{r['kind']} ({r['text'][len(r['kind']):].strip()[:48]}) has 0 violations in Altium's report: «{clause.strip()[:240]}»"
+                    if msg not in zero:
+                        zero.append(msg)
     problems = zero + miscounted
     if not ms:
         problems.append("the advice names no rule of Altium's report")
