@@ -51,6 +51,30 @@ def card_correction(reply, applied, proposals, lang="en"):
     return ""
 
 
+# W8: a number the reply states about the BOM itself ("The BOM now has 51 parts") is compared with the BOM as it reads now. A sentence about the BOM
+# (the word BOM or bill of materials) that says it has / holds / totals N parts or N lines, with no verb of this turn's work, is a statement of state.
+_STATE_BOM = re.compile(r"\bBOM\b|bill of materials|ה-?BOM|רשימת (?:ה)?חלקים", re.I)
+_STATE_VERB = re.compile(r"\b(?:has|have|had|holds?|contains?|totals?|totalling|lists?|now|currently|altogether|in total|consists? of|comes? to|is|are)\b"
+                         r"|יש|כולל|מכיל|עומד|כעת|עכשיו", re.I)
+_STATE_PARTS = re.compile(r"(?<![\w.])(\d{1,4})\s+(?:different\s+|distinct\s+|physical\s+|total\s+)?(?:parts?|components?|pieces?|items?|חלקים|רכיבים|פריטים)(?!\w)", re.I)
+_STATE_LINES = re.compile(r"(?<![\w.])(\d{1,4})\s+(?:BOM\s+)?(?:lines?|rows?|שורות|שורה)(?!\w)", re.I)
+
+
+def bom_state_correction(reply, facts, lang="en"):
+    """'' or one line: the reply states a part / line count of the BOM that differs from the BOM now. facts = {"parts": n, "lines": m}."""
+    if not facts or "parts" not in facts:
+        return ""
+    for sent in _SENT.findall(str(reply or "")):
+        if not _STATE_BOM.search(sent) or not _STATE_VERB.search(sent) or _VERB.search(sent):
+            continue
+        for pat, key in ((_STATE_PARTS, "parts"), (_STATE_LINES, "lines")):
+            for m in pat.finditer(sent):
+                said = int(m.group(1))
+                if key in facts and said != facts[key]:
+                    return msg("fix_state", lang, parts=facts["parts"], lines=facts["lines"], said=said, what=key)
+    return ""
+
+
 def promises_work(reply, applied, proposals):
     """True when the reply promises work it did not do: a deferral to a later reply (always), or "I will now / I'm drawing" with
     nothing applied this turn."""
@@ -66,6 +90,8 @@ MSG = {
               "he": "(תיקון: בתור הזה נוצרו {real} כרטיסי BOM, לא {said}; הכרטיסים למטה הם האמת)"},
     "fix_0": {"en": "(Correction: this turn created no BOM cards, not {said})",
               "he": "(תיקון: בתור הזה לא נוצרו כרטיסי BOM, לא {said})"},
+    "fix_state": {"en": "(Correction: the BOM now has {parts} parts on {lines} lines, not {said} {what}; the BOM page is the truth)",
+                  "he": "(תיקון: ב-BOM יש עכשיו {parts} חלקים ב-{lines} שורות, לא {said}; עמוד ה-BOM הוא האמת)"},
     "nothing": {"en": "no action was sent with this reply, so nothing ran; write again or press the button",
                 "he": "לא נשלחה פעולה עם התשובה הזו, אז שום דבר לא רץ; כתוב שוב או לחץ על הכפתור"},
     "stopped": {"en": "(Stopped: {why})", "he": "(נעצר: {why})"},
@@ -147,13 +173,16 @@ def stopped_line(refused, applied=None, reply="", lang="en", proposals=None):
     return msg("stopped", lang, why=why[:200].rstrip())
 
 
-def closing_lines(reply, applied, proposals, refused, retry_follows=False, lang="en"):
+def closing_lines(reply, applied, proposals, refused, retry_follows=False, lang="en", facts=None):
     """The correction lines to append to a stored reply ([] when the text and the records agree). A promise is left alone while a
     retry round is about to do the work (its own record tells the outcome)."""
     out = []
     fix = card_correction(reply, applied, proposals, lang)
     if fix:
         out.append(fix)
+    state = bom_state_correction(reply, facts, lang)
+    if state:
+        out.append(state)
     if not retry_follows and promises_work(reply, applied, proposals):
         out.append(stopped_line(refused, applied, reply, lang, proposals))
     return out

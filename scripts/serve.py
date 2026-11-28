@@ -433,6 +433,53 @@ def link_datasheets(project):
         print(f"(datasheet link failed: {exc})")
 
 
+# What an approved card can reach beyond the BOM line. The approval itself writes the BOM line (bom-log.jsonl) and nothing else: a drawn schematic
+# and a built library keep the old data until they are redrawn / rebuilt, so the text names those two only as NOT updated (W9).
+_SCH_FIELDS = {"mpn", "value", "footprint", "refs", "symbol", "description", "manufacturer"}
+_LIB_FIELDS = {"mpn", "footprint", "symbol", "step", "value", "model_source"}
+
+
+def _same_value(a, b):
+    if isinstance(a, (list, tuple)) or isinstance(b, (list, tuple)):
+        return [str(x).strip() for x in (a or [])] == [str(x).strip() for x in (b or [])]
+    return str(a if a is not None else "").strip() == str(b if b is not None else "").strip()
+
+
+def approval_text(project, prop, ref):
+    """The chat line for an approved BOM card, built from what the BOM reads back after the write (A10): the fields of this card's own log entry
+    that now hold the new value, said by name. A card that changed nothing says so. The schematic and the library are named only as
+    not updated, and only when one exists and the card touches data it holds."""
+    entry = next((e for e in reversed(store.read_jsonl(store.pdir(project) / "bom-log.jsonl")) if e.get("proposal") == prop["id"]), None)
+    line = next((l for l in store.bom_lines(project) if l["key"] == prop["line"]), None)
+    head = "{{ref:" + ref + "}}"
+    if entry is None or line is None:
+        return f"Approved, but the BOM has no record of this card: {head} was not changed. Check the BOM page."
+    eff = entry.get("changes") or {}
+    before = entry.get("before") or {}
+    stored = [k for k in eff if _same_value(line.get(k), eff[k])]
+    lost = [k for k in eff if k not in stored]
+    moved = [k for k in stored if not _same_value(before.get(k), eff[k])] if not prop.get("new") else stored
+    if lost:
+        return (f"Approved, but the BOM does not hold the new {', '.join(lost)} of {head} when read back; the BOM still shows the old value. "
+                "Nothing was written elsewhere.")
+    if not moved:
+        text = f"Approved. {head} already had these values, so nothing changed."
+    elif prop.get("new"):
+        text = f"Approved. {head} is added to the BOM."
+    else:
+        text = f"Approved. {head} is updated in the BOM ({', '.join(moved)})."
+    behind = []
+    if moved and store.sheet_docs(project) and (_SCH_FIELDS & set(moved)):
+        behind.append(("The Altium schematic", "redrawn"))
+    if moved and store.library_manifest(project).get(prop["line"]) and (_LIB_FIELDS & set(moved)):
+        behind.append(("The part library" if not behind else "the part library", "rebuilt"))
+    if behind:
+        names = " and ".join(n for n, _ in behind)
+        how = " and ".join(v for _, v in behind)
+        text += f" {names} still {'hold' if len(behind) > 1 else 'holds'} the old data until {'they are' if len(behind) > 1 else 'it is'} {how}."
+    return text
+
+
 def decide_and_note(project, sess, pid, decision, by="student", note=True, redraw_now=True):
     """Approve or reject one proposal and do what follows (supply re-check, sheet labels, a note the engine
     reads). The click, the batch endpoint and the autonomy setting all come through here, so the logs are
@@ -471,8 +518,7 @@ def decide_and_note(project, sess, pid, decision, by="student", note=True, redra
     else:
         ref = next((l["refs"][0] for l in store.bom_lines(project) if l["key"] == prop["line"] and l.get("refs")),
                    prop["line"])
-        what = "added to the BOM" if prop.get("new") else "updated in the BOM, on the schematic label and in the library"
-        say(project, sess, {"ts": now(), "role": "agent", "text": "Approved. {{ref:" + ref + "}} is " + what + ".", **decided})
+        say(project, sess, {"ts": now(), "role": "agent", "text": approval_text(project, prop, ref), **decided})
         board_fit_note(project, sess)
     return prop
 
@@ -2843,6 +2889,21 @@ def _followup_guard_note(proj, sess, notes):
                          "text": turn_truth.msg("not_applied", _lang_of(proj, sess), what="; ".join(notes))})
 
 
+def _bom_facts(project):
+    """The BOM as it reads now: {"parts": total parts (one per designator, a line without designators counts its qty or 1), "lines": lines}.
+    {} when it cannot be read: a count is then never corrected (W8)."""
+    try:
+        lines = store.bom_lines(project)
+        n = 0
+        for l in lines:
+            refs = l.get("refs") or []
+            q = l.get("qty")
+            n += len(refs) if refs else (int(q) if str(q).strip().isdigit() else 1)
+        return {"parts": n, "lines": len(lines)}
+    except Exception:
+        return {}
+
+
 def _guard_calls(res):
     """The engine's recorded tool calls of a turn ([] when none, also when the turn raised before it had a result): the guard reverts only files these calls wrote (W1)."""
     u = res.get("usage") if isinstance(res, dict) else None
@@ -2989,7 +3050,7 @@ def _run_retry(proj, sess, tkey, fturn, user_text, orig_rec, applied, refused, f
         if r_refused:
             text = (text + "\n\n" + turn_truth.msg("not_applied", lang, what="; ".join(r_refused))).strip()
         retry_next = bool(r_refused) and retry_expected({}, r_fix, fturn["cancel"].is_set(), rnd)
-        lines = turn_truth.closing_lines(reply, r_applied, r_proposals, r_refused, retry_follows=retry_next, lang=lang)
+        lines = turn_truth.closing_lines(reply, r_applied, r_proposals, r_refused, retry_follows=retry_next, lang=lang, facts=_bom_facts(proj))
         text = (text + "".join("\n\n" + x for x in lines)).strip() or "(Retry: nothing to report)"
         rec = {"ts": now(), "role": "agent", "followup": True, "retry": rnd, "text": text, "applied": r_applied}
         if res.get("provider") and res.get("provider") != "external":
@@ -4170,7 +4231,7 @@ class Handler(BaseHTTPRequestHandler):
                     reply += "\n\n" + turn_truth.msg("not_applied", lang, what="; ".join(refused))
                 if not partial and not res.get("error"):     # the text was written before the actions ran: the server's records win (ledger 31, 39)
                     will_retry = retry_expected({}, fixables, turn["cancel"].is_set(), 0)
-                    reply += "".join("\n\n" + x for x in turn_truth.closing_lines(res.get("reply"), applied, proposals, refused, will_retry, lang))
+                    reply += "".join("\n\n" + x for x in turn_truth.closing_lines(res.get("reply"), applied, proposals, refused, will_retry, lang, facts=_bom_facts(proj)))
                     reply, ledger_ids = ledger.annotate_reply(proj, reply)       # hand steps and stated limits get items; false limits are corrected
                 else:
                     ledger_ids = []
