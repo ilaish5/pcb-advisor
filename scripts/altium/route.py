@@ -1503,7 +1503,8 @@ def _plan_routes_once(doc, box, rules=None, pitch=0.1, seconds=120.0, only=None,
         last = None
         for w in width_for(n):
             # the wanted width first; then, when a pad cannot take it (a fine pitch pad), only the short stub at that pad narrower
-            for sw in [None] + (necks(w) if w > mn + 1e-9 else []):
+            no_neck = plan_w[n]["current_a"] is not None and not rules.get("allow_narrow")      # R3 / W28: a net with a current has no narrower stub either
+            for sw in [None] + (necks(w) if w > mn + 1e-9 and not no_neck else []):
                 paths, stubs, why_ = rt.route_net(n, w, deadline=deadline, margin=margin, stub_width=sw, pour_mask=mask)
                 if paths is not None:
                     rt.commit(n, paths, stubs, w)
@@ -1596,7 +1597,8 @@ def _plan_routes_once(doc, box, rules=None, pitch=0.1, seconds=120.0, only=None,
             paths, esc_stubs, reason = rt.route_net(n, rules["width"], relaxed=True, deadline=deadline,
                                                     pour_mask=(plane_mask if n in rt.planes else rt.pour_region(rt.netid[n])[0] if n == pour and pour_state["mode"] != "tracks" else None))
             if paths is None:
-                why[n] = reason + (": blocked by fixed copper (pads, board edge), not by other tracks" if not stopped() else "")
+                why[n] = reason + ((": crystal no-via rule (W31): a crystal net takes no via, so the MCU pins and the crystal pads must be reachable on one layer"
+                                    if rt.netid[n] in rt.no_via else ": blocked by fixed copper (pads, board edge), not by other tracks") if not stopped() else "")
                 if not stopped():
                     hard.add(n)
                 failed.append(n)
@@ -2113,7 +2115,7 @@ def violations(doc, items, rules, box):
     footprint copper, fills, regions, tracks, unplated holes, keep-out) and each other, by exact geometry. Strings; empty = the copper
     keeps the rules. Same net copper may touch."""
     out = [m for m, _ in _violations(fixed_shapes(doc, rules), items, rules, box)]
-    if rules.get("crystal_rules") is not False:
+    if rules.get("crystal_rules") is not False and not rules.get("crystal_as_finding"):
         from altium import crystal                                   # R3 / W31: the crystal layout rules, with their numbers
         out += crystal.violations(doc, items, rules)
     return out

@@ -5,14 +5,35 @@
   - the track from the MCU pin to the crystal pad is at most MAX_TRACK_MM long (general knowledge; AN2867 gives no number).
 
 `zones(doc, rules)` is what the two engines (route.Router, negotiate.Negotiator) keep foreign copper out of; `violations(doc, items, rules)`
-is the exact check of a finished route, which names the numbers. A crystal is a part whose ref is Y<n> (or named in rules["crystal_refs"]).
+is the exact check of a finished route, which names the numbers. A crystal is a part whose ref is Y<n> or X<n> (or named in rules["crystal_refs"], which the bridge fills from the BOM roles).
 Nothing here guesses: a path that cannot be followed is "not determined", not a pass."""
 import math
 import re
 
 MAX_TRACK_MM = 10.0          # general knowledge (OD-2); AN2867 gives no number
 COURTYARD_MM = 0.6           # pads' box grown by this (IPC-7351B excess 0.25 mm plus the body that overhangs the pads)
-_YREF = re.compile(r"^Y\d+$", re.I)
+_YREF = re.compile(r"^[YX]\d+$", re.I)          # the same refs schematic_review and the layout weights take for a crystal (Y and X)
+JOIN_MARGIN_MM = 0.15         # a track end counts as on a pad when it lies inside the pad shape grown by this (routers end tracks at the pad edge)
+
+
+def is_crystal_ref(ref):
+    """The one test every stage uses for "this reference is a crystal or oscillator": Y<n> or X<n>. (The BOM role "crystal" / "oscillator"
+    adds refs through rules["crystal_refs"], see refs_from_bom.)"""
+    return bool(_YREF.match(str(ref or "")))
+
+
+def refs_from_bom(lines):
+    """Refs of the BOM lines whose role names a crystal or an oscillator ("crystal", "xtal", "oscillator", "resonator"), whatever their designator."""
+    out = []
+    for ln in lines or ():
+        if not isinstance(ln, dict):
+            continue
+        txt = " ".join(str(ln.get(k) or "") for k in ("role", "value", "mpn", "description"))
+        if re.search(r"crystal|xtal|oscillator|resonator", txt, re.I) and not re.search(r"load cap|loading cap", str(ln.get("role") or ""), re.I):
+            out += [str(r) for r in ln.get("refs") or [] if re.match(r"^(?![CRLDQUJP]\d)[A-Za-z]+\d+$", str(r), re.I)]
+    return out
+
+
 _GND = re.compile(r"^(?:[ADPSEC]?GND\w*|VSS\w*|GROUND)$", re.I)
 
 
@@ -32,11 +53,11 @@ def zones(doc, rules=None):
     by = {}
     for p in (doc or {}).get("pads", []):
         ref = str(p.get("ref") or "")
-        if ref and "x_mm" in p and (_YREF.match(ref) or ref.upper() in refs):
+        if ref and "x_mm" in p and (is_crystal_ref(ref) or ref.upper() in refs):
             by.setdefault(ref, []).append(p)
     out = []
     for ref, pads in sorted(by.items()):
-        if len(pads) < 2:
+        if len(pads) < 2 or (len(pads) > 4 and ref.upper() not in refs):
             continue
         boxes = [_rect(p) for p in pads]
         rect = (min(b[0] for b in boxes) - COURTYARD_MM, min(b[1] for b in boxes) - COURTYARD_MM,
@@ -64,8 +85,15 @@ def _seg_hits_rect(x1, y1, x2, y2, half, rect):
     return False
 
 
-def _path_mm(tracks, a, b, tol=0.05):
-    """Length of the shortest chain of `tracks` from point a to point b (Dijkstra over the segment end points), or None when they are not joined."""
+def _on_pad(pt, pad, margin):
+    x0, y0, x1, y1 = _rect(pad)
+    return x0 - margin <= pt[0] <= x1 + margin and y0 - margin <= pt[1] <= y1 + margin
+
+
+def _path_mm(tracks, a, b, pad_a=None, pad_b=None, tol=0.05):
+    """Length of the shortest chain of `tracks` from pad a to pad b (points; pad_a, pad_b are the pad dicts), or None when they are not joined.
+    A track is joined to a pad when its end lies inside the pad shape plus JOIN_MARGIN_MM and the track half width (a router ends a track at the pad
+    edge, not at its centre); the stretch from that end to the pad centre counts in the length (centre to centre is what is judged)."""
     import heapq
     pts = []
 
@@ -77,12 +105,22 @@ def _path_mm(tracks, a, b, tol=0.05):
         return len(pts) - 1
 
     adj = {}
-    for t in tracks:
-        u, v = node((t["x1"], t["y1"])), node((t["x2"], t["y2"]))
-        w = math.hypot(t["x2"] - t["x1"], t["y2"] - t["y1"])
+
+    def link(u, v, w):
         adj.setdefault(u, []).append((v, w))
         adj.setdefault(v, []).append((u, w))
-    s, e = node(a), node(b)
+
+    ends = []
+    for t in tracks:
+        u, v = node((t["x1"], t["y1"])), node((t["x2"], t["y2"]))
+        link(u, v, math.hypot(t["x2"] - t["x1"], t["y2"] - t["y1"]))
+        ends += [(u, (t["x1"], t["y1"]), t["width"] / 2), (v, (t["x2"], t["y2"]), t["width"] / 2)]
+    s, e = len(pts), len(pts) + 1
+    pts += [a, b]
+    for k, pt, half in ends:
+        for centre, pad, idx in ((a, pad_a, s), (b, pad_b, e)):
+            if (pad is not None and _on_pad(pt, pad, JOIN_MARGIN_MM + half)) or (pad is None and math.hypot(pt[0] - centre[0], pt[1] - centre[1]) <= tol):
+                link(idx, k, math.hypot(pt[0] - centre[0], pt[1] - centre[1]))
     dist, heap = {s: 0.0}, [(0.0, s)]
     while heap:
         d, u = heapq.heappop(heap)
@@ -126,7 +164,7 @@ def violations(doc, items, rules=None, max_track_mm=MAX_TRACK_MM):
                 continue
             ic = max(others, key=lambda p: sum(1 for q in doc["pads"] if q.get("ref") == p.get("ref")))
             nt = [t for t in tracks if t["net"] == net]
-            got = [L for L in (_path_mm(nt, (ic["x_mm"], ic["y_mm"]), (q["x_mm"], q["y_mm"])) for q in mine) if L is not None]
+            got = [L for L in (_path_mm(nt, (ic["x_mm"], ic["y_mm"]), (q["x_mm"], q["y_mm"]), ic, q) for q in mine) if L is not None]
             if got and min(got) > max_track_mm:
                 out.append(f"{z['ref']}: {net} track is {min(got):.1f} mm from {ic.get('ref')} pin {ic.get('name')}, over the {max_track_mm:g} mm limit "
                            f"(general knowledge, AN2867 gives no number): place the crystal nearer the MCU pins and route again")

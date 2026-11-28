@@ -717,6 +717,8 @@ class Negotiator:
         net.paths, net.vias = [], []
         if self.status in ("time", "budget"):
             return why
+        if self.nid.get(net.name) in self.no_via:
+            return why + ": crystal no-via rule (W31): a crystal net takes no via, so the MCU pins and the crystal pads must be reachable on one layer"
         return why + ": blocked by fixed copper (pads, board edge, keep-out), not by other tracks"
 
     def _legalise(self, live, wides, best, rounds):

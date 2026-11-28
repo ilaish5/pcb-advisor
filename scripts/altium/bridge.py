@@ -2619,7 +2619,7 @@ def _partial_ok(problem, failed=()):
 
 
 def route_on(prj, pcb, replace=False, seconds=None, keep_partial=False, pitch=0.1, pour=True, currents=None, estimates=None, copper=None, names=None, stale_library=None,
-             keepout_fn=None, layers=2):
+             keepout_fn=None, layers=2, crystal_refs=None):
     """Route the placed PcbDoc with the agent's own router (scripts/altium/route.py; Altium's autorouter cannot be run from a
     script), draw the tracks and vias, save, then check the saved file two ways: our own unrouted() on the read-back file and
     Altium's batch design rule check (no new clearance / short / width / un-routed violations over the check made before routing).
@@ -2656,6 +2656,8 @@ def route_on(prj, pcb, replace=False, seconds=None, keep_partial=False, pitch=0.
                 "summary": "not routed, nothing was drawn: " + mismatch}
     rules = route.rules_from_doc(doc)
     rules.update(net_current=currents or {}, net_estimate=estimates or {}, allow_narrow=bool(keep_partial), **(copper or {}))      # widths by current (netcurrent.py)
+    rules["crystal_refs"] = list(crystal_refs or ())        # R3 / W31: crystals the BOM names by role (a Y or X ref is found by itself)
+    rules["crystal_as_finding"] = True                      # a crystal rule break is drawn and recorded as an open finding, never a reason to draw nothing
     cap_warn = []
     py_keepouts = []
     if keepout_fn:          # the keep-outs this program holds itself: obstacles of the router and cut-outs of the pour, whatever Altium keeps
@@ -2700,6 +2702,8 @@ def route_on(prj, pcb, replace=False, seconds=None, keep_partial=False, pitch=0.
     from altium import netcurrent as netcurrent_mod
     narrow = netcurrent_mod.width_problems(plan["widths"], names)      # only with keep_partial a net is drawn narrower than its current needs
     bad = route.violations(doc, plan["items"], rules, box)          # our own exact check of what we are about to draw
+    from altium import crystal as crystal_mod
+    res["crystal_open"] = crystal_mod.violations(doc, plan["items"], rules)      # R3 / W31: said with its numbers, kept open as a finding; the route is still drawn
     if bad:
         res["problems"] = ["the route would break the rules (nothing drawn): " + "; ".join(bad[:5])]
         res["summary"] = res["problems"][0]
@@ -3004,8 +3008,9 @@ def route_pcb(project, replace=False, keep_partial=False):
         stale = None
     caps = capabilities_cached()
     import project as projects_mod
+    from altium import crystal as crystal_mod
     res = route_on(prj, pcb, replace=replace, keep_partial=keep_partial, stale_library=stale, layers=projects_mod.layers(project), **net_current_inputs(project),
-                   keepout_fn=lambda box, doc: python_keepouts(project, doc, box))
+                   keepout_fn=lambda box, doc: python_keepouts(project, doc, box), crystal_refs=crystal_mod.refs_from_bom(store.bom_lines(project)))
     if caps is not None and not caps.get("keepout_layer", True) and res.get("keepouts_held"):
         res.setdefault("capability_warnings", []).append(keepout_notice(caps))
     from altium import netcurrent
@@ -3036,11 +3041,35 @@ def route_pcb(project, replace=False, keep_partial=False):
     res["warnings"] += [f"track width: {m}" for m in netcurrent.width_warnings(res["widths"])]
     res["warnings"] += [f"not in the route's pass criteria, got worse: {m}" for m in res.get("new_unwatched", [])]
     _record_board_facts(project, pcb, drc_total=res.get("drc_total"))
+    if res.get("crystal_open") and res["written"] and not res["restored"]:
+        _crystal_findings(project, res)
     if partial_kept:
         res["open_nets"] = open_nets
         res["summary"] += "; PARTIAL ROUTE, left open: " + ", ".join(f"{n} ({why[n]})" if n in why else n for n in open_nets)
         res["warnings"] = [f"open nets, not routed: {', '.join(open_nets)}"] + [f"route check: {m}" for m in res["problems"] if not m.startswith("not routed")] + res["warnings"]
     return res
+
+
+def _crystal_findings(project, res):
+    """R3 / W31: the crystal rules a drawn route breaks (a path over the limit, copper in the courtyard, a via on a crystal net) are open findings with their
+    numbers: in the findings ledger, in the step's open nets and in its warnings. The route stays drawn; the page offers Route again and Keep it."""
+    msgs = list(res["crystal_open"])
+    nets = []
+    for m in msgs:
+        mm = re.search(r"\b(?:on|of) (\S+?)(?: \(| runs)|(\S+) track is", m)
+        net = (mm.group(1) or mm.group(2)) if mm else ""
+        if net and net not in nets:
+            nets.append(net)
+    res["open_nets"] = list(dict.fromkeys(list(res.get("open_nets") or []) + nets))
+    res["warnings"] = [f"crystal rule, open finding: {m}" for m in msgs] + list(res.get("warnings") or [])
+    res["summary"] = f"{res.get('summary', '')}; OPEN FINDING (crystal): " + "; ".join(msgs[:3])
+    try:
+        import ledger
+        for m in msgs:
+            ledger.add(project, "crystal:" + re.sub(r"[^A-Za-z0-9]+", "-", m.split(":")[0] + " " + m[:60]).strip("-").lower(), "limit",
+                       "A crystal rule is broken on the routed board", m, page="pcb", source="route", severity="warn")
+    except Exception as exc:       # noqa: BLE001 - the finding is still in the answer and the warnings; the ledger line is a convenience
+        res["warnings"].append(f"the crystal finding could not be written to the findings list ({type(exc).__name__}): it stays in this answer")
 
 
 def run_drc(prj, pcb, report):
