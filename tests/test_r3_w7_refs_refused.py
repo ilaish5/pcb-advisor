@@ -28,14 +28,14 @@ CASES = [
 @pytest.mark.parametrize("role,reason,n", CASES, ids=[c[0] for c in CASES])
 def test_a_card_with_one_ref_is_refused_and_the_right_count_is_accepted(empty, role, reason, n):
     assert role_refs.implied_count(role, reason) == n
-    with pytest.raises(ValueError, match=rf"says {n} parts.*1 ref"):
-        store.propose_bom(empty, "R1", {"refs": ["R1"], "value": "10k", "role": role}, reason=reason, new=True)
-    assert store.proposals(empty) == []                                  # no card exists, so "Approve all" has nothing to apply
+    rec1 = store.propose_bom(empty, "R1", {"refs": ["R1"], "value": "10k", "role": role}, reason=reason, new=True)
+    assert f"suggests {n} parts" in rec1["count_warning"]                # round 2: a warning on the card, never a refusal
+    store.decide(empty, rec1["id"], "rejected")
     refs = [f"R{i}" for i in range(1, n + 1)]
     rec = store.propose_bom(empty, "R1", {"refs": refs, "value": "10k", "role": role}, reason=reason, new=True)
     assert rec["changes"]["refs"] == refs
-    with pytest.raises(ValueError, match="No new card|carries"):          # too many is a different number too
-        store.propose_bom(empty, "R30", {"refs": [f"R{i}" for i in range(30, 30 + n + 1)], "value": "10k", "role": role}, reason=reason, new=True)
+    store.decide(empty, rec["id"], "rejected")
+    store.propose_bom(empty, "R30", {"refs": [f"R{i}" for i in range(30, 30 + n + 1)], "value": "10k", "role": role}, reason=reason, new=True)
 
 
 def test_qty_counts_as_refs_and_a_turn_of_twin_lines_is_one_role(empty):
@@ -66,5 +66,4 @@ def test_a_line_that_does_not_touch_role_or_refs_is_not_judged_again(empty):
     store.decide(empty, store.proposals(empty)[-1]["id"], "approved")
     rec = store.propose_bom(empty, "R1", {"value": "5.1k"})
     assert rec["changes"] == {"value": "5.1k"}
-    with pytest.raises(ValueError, match="2 parts"):
-        store.propose_bom(empty, "R1", {"refs": ["R1"]})                           # cutting its refs below the role is judged
+    assert "2 parts" in store.propose_bom(empty, "R1", {"refs": ["R1"]})["count_warning"]   # cutting its refs below the role is warned
