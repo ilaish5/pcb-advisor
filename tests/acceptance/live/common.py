@@ -14,6 +14,7 @@ import datetime as dt
 import json
 import pathlib
 import re
+import sys
 import time
 from urllib.parse import urlencode, urlparse
 
@@ -73,13 +74,22 @@ def private(ctx, key: str = "fixture", engine: str = "fake", env: dict | None = 
     return srv
 
 
+_LATE: list = []
+
+
+def close_at_exit(srv) -> None:
+    """For a metric that still reads the server's project folder after its `finally`: the server is stopped there, the home goes at exit."""
+    srv.stop()
+    _LATE.append(srv)
+
+
 @atexit.register
 def _stop_all() -> None:
-    for s in _PRIVATE.values():
+    for s in list(_PRIVATE.values()) + _LATE:
         try:
-            s.stop()
-        except Exception:
-            pass
+            s.close()
+        except Exception as exc:                          # never silent: a server or a home left behind is a leak
+            print(f"(acceptance: closing a private server failed: {type(exc).__name__}: {exc})", file=sys.stderr)
 
 
 def save(ctx, name: str, obj) -> dict:

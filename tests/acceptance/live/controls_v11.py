@@ -38,6 +38,24 @@ def main() -> int:
           and re.search(next(x for x in FL.corpora.header("flim_limits")["limits"] if x["id"] == "jlc-dfm-signin")["words"], "needs your sign-in at JLC", re.I))
     check("W11 re-rendered previews are not side effects", W._changed({"a/x": 1, "artifacts/s.svg": 1}, {"a/x": 1, "artifacts/s.svg": 2}) == [])
     check("W11 a changed project file is a side effect", W._changed({"idea.json": 1}, {"idea.json": 2}) == ["idea.json"])
+    # LiveServer.close(): a home the server made itself is deleted, a home the caller passed in is kept (no process is started)
+    import tempfile
+    from live.server import LiveServer
+    own = LiveServer("2dcd691")
+    (own.home / "projects" / "x").mkdir(parents=True, exist_ok=True)
+    (own.home / "projects" / "x" / "f.txt").write_text("1")
+    own.close()
+    check("LiveServer.close() deletes the home it made", not own.home.exists())
+    mine = pathlib.Path(tempfile.mkdtemp(prefix="acc-keep-"))
+    try:
+        kept = LiveServer("2dcd691", home=mine)
+        kept.close()
+        check("LiveServer.close() keeps a home the caller passed in", mine.is_dir())
+        kept.close()
+        check("close() twice is harmless", mine.is_dir())
+    finally:
+        import shutil
+        shutil.rmtree(mine, ignore_errors=True)
     return 0 if all(out) else 1
 
 

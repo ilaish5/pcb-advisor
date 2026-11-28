@@ -57,7 +57,7 @@ def fd_b(ctx):
             a1, a2 = T._ask(srv, srv.project, q["text"]), T._ask(srv, srv.project, q["text"])
             rows.append({"q": q["text"], "half": q["half"], "a1": a1, "a2": a2, "judge": T._judge(q["text"], a1, a2)})
     finally:
-        srv.stop()
+        srv.close()
     bad = [r for r in rows if r["judge"].get("agree") is not True]
     return Result("pass" if not bad else "fail", measured=f"{len(bad)}/{len(rows)}",
                   expected="answers whose facts disagree (or the judge could not decide) = 0 of 10",

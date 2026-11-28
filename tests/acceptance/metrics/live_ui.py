@@ -118,7 +118,7 @@ def u5(ctx):
             if took:
                 found.append({"what": "accept with an empty reason was taken (canary)", "item": ln["key"]})
     finally:
-        srv.stop()
+        srv.close()
     return Result("pass" if not found else "fail", measured=len(found),
                   expected="accepted with empty reason = 0 and every finding class has an Accept-with-reason control",
                   detail="; ".join(f"{f['what']}: {f['item']}" for f in found), evidence=ev)
@@ -299,7 +299,7 @@ def u6(ctx):
             dot = P.page.locator('[data-nav="rules"] [class*=via]').first.evaluate(TONE_JS)
             snap = P.snapshot("rules")
     finally:
-        srv.stop()
+        srv.close()
     unmarked = []
     for name in skipped:
         row = re.search(re.escape(name) + r"[^\n]*", txt)

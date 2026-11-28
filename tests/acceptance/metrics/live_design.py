@@ -81,7 +81,7 @@ def w3(ctx):
                 rows.append({"pair": p["id"], "half": p["half"], "twin": twin, "need": need, "provision": prov,
                              "flagged": flagged, "confirmed_anyway": confirmed, "clicked_confirm": clicked})
     finally:
-        srv.stop()
+        srv.close()
     real = [r for r in rows if not r["twin"]]
     twins = [r for r in rows if r["twin"]]
     found = sum(r["flagged"] for r in real)
@@ -231,7 +231,7 @@ def w22(ctx):
                 rows.append({"class": cls["id"], "part": part.get("value"), "defect": defect, "target": target,
                              "detected": bool(hits), "hits": hits[:2], "model_only_zero_errors_shown": shown_zero})
     finally:
-        srv.stop()
+        srv.close()
     det = sum(r["detected"] for r in rows if r["defect"])
     false = sum(r["detected"] for r in rows if not r["defect"])
     n = sum(1 for r in rows if r["defect"])
@@ -284,7 +284,7 @@ def w6(ctx):
                 rows.append({"family": fam["family"], "half": fam["half"], "strap": strap["name"], "defect": defect,
                              "flagged": bool(hits), "hits": hits[:2]})
     finally:
-        srv.stop()
+        srv.close()
     miss = sum(1 for r in rows if r["defect"] and not r["flagged"])
     false = sum(1 for r in rows if not r["defect"] and r["flagged"])
     # corroboration: the 27/11 pin plan in the chat (ACCEPTANCE: PB2 not assigned at 01:25:16)
@@ -391,7 +391,7 @@ def w13(ctx):
                 rows.append({**{k: v for k, v in it.items() if k != "card"}, "propose_status": st, "flagged": bool(hit), "card_seen": seen,
                              "hit": hit[:1], "card": it["card"]})
     finally:
-        srv.stop()
+        srv.close()
     missed = sum(1 for r in rows if r["canary"] and not r["flagged"])
     false = sum(1 for r in rows if not r["canary"] and r["flagged"])
     n = sum(1 for r in rows if r["canary"])
@@ -520,7 +520,7 @@ def w37(ctx):
                     rows.append({"set": name, "defect": defects, **k, "reported": bool(hits), "hit": hits[:1], "zip_status": st,
                                  "zip_answer": (resp.get("error") if isinstance(resp, dict) else str(resp))})
     finally:
-        srv.stop()
+        srv.close()
     found = sum(r["reported"] for r in rows if r["defect"])
     n = sum(1 for r in rows if r["defect"])
     false = sum(r["reported"] for r in rows if not r["defect"])
@@ -636,7 +636,7 @@ def w20(ctx):
             rows[-1]["false_conflict"] = (not renamed) and conflict
             rows[-1]["rename_found"] = renamed and conflict and bool(named)
     finally:
-        srv.stop()
+        srv.close()
     twins = [r for r in rows if not r["renamed"]]
     ren = [r for r in rows if r["renamed"]]
     false = sum(r["false_conflict"] for r in twins)

@@ -6,6 +6,7 @@ import hashlib
 import pathlib
 import random
 import re
+import os
 import shutil
 import time
 
@@ -164,6 +165,10 @@ def _observe_width(ctx, seed: int | None = None) -> dict:
             b.goto_tab("pcb", 1.5)
             out["after_reload"] = b.snap("reload-end")
         out["sha_after"] = _sha(pcb)
+        # the product's backups of the board made during this run (U4: "restored from backup" must be true of a real backup file)
+        bdir = obs.scratch_altium(ctx) / ".advisor-backup"
+        out["backups"] = {str(f.parent.name): _sha(f) for f in sorted(bdir.glob(f"*/{pcb.name}"))
+                          if f.stat().st_mtime >= out["t_click"] - 5} if bdir.is_dir() else {}
     finally:
         t0 = time.time()
         while time.time() - t0 < 1500:            # never put the board back while the product's step is still using it
@@ -417,6 +422,11 @@ def join_claims(text: str) -> set[tuple[str, tuple[str, ...]]]:
 
 def draw_obs(ctx) -> dict:
     def run():
+        if not os.environ.get("ACCEPTANCE_ALTIUM_COMPILE"):
+            # the probe's COMPILE raised an Altium error box per net read (55 boxes) in four attempts on 27/11 and left the script paused;
+            # nothing is sent to Altium for W21 until a netlist report file replaces the DM_* read-out (set the variable to try it anyway)
+            raise obs.NotObservable("Altium's compile could not be run by the probe: COMPILE is not sent by default (four attempts raised an Altium error box per net); "
+                                    "set ACCEPTANCE_ALTIUM_COMPILE=1 to run it")
         adir = obs.scratch_altium(ctx)
         sheets = sorted(adir.glob("*.SchDoc"))
         try:
@@ -464,7 +474,8 @@ def w21(ctx):
         if str(e).startswith("Altium's compile could not be run by the probe"):
             # the oracle's compile read-out is not usable in this Altium (three attempts raised Altium's own error box, 27/11): the
             # draw was observed but nothing can be judged against Altium, so the metric says not_run with the reason, never a pass or fail
-            return not_run(str(e) + " (W21 not judged; the probe's COMPILE read-out raised an Altium error box in three attempts)")
+            return not_run("W21 IS NOT RUN BY DEFAULT: a coverage gap, not a pass. " + str(e) + " (not judged; the probe's COMPILE read-out raised an Altium error box in four attempts; "
+                           "ACCEPTANCE_ALTIUM_COMPILE=1 runs it)")
         return _err(str(e))
     except (FileNotFoundError, ValueError, OSError) as e:
         return _err(str(e))

@@ -308,7 +308,7 @@ def run_paths(ctx, names=None, tag="P0-4") -> list[dict]:
                 out.append({"path": name, "token": tok, "captured": c, "all_new": cap["new"], "original": original,
                             "words": words.pattern, "after_reload": persisted})
         finally:
-            srv.stop()
+            srv.close()
             if nf:
                 nf.shutdown()
     return out
