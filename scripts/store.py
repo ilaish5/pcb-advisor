@@ -4234,12 +4234,14 @@ def route_state(project):
         return out
     if d.get("complete") is False:
         out["why"] = "the last design rule check was not read in full, so the unrouted nets are not known"
+        out["unchecked"] = "not_read_in_full"     # Make anyway may pass it: the order then says "not checked", never "passed"
         return out
     rules = d.get("rules")
     if isinstance(rules, dict) and rules and not any(str(k).startswith("Un-Routed Net") for k in rules):
         # a DRC without the Un-Routed Net rule (disabled, or not in the batch) says nothing about the copper: a board with no
         # tracks would read as complete (review 24/11/2026)
         out["why"] = "the last design rule check did not run the Un-Routed Net rule, so it cannot tell whether every net is routed"
+        out["unchecked"] = "rule_not_run"
         return out
     if out["unrouted"] or out["open_nets"]:
         nets = out["open_nets"]
@@ -4266,6 +4268,8 @@ def manufacturing_block(project):
         import readiness
         if board and route_state(project).get("unrouted_only") and readiness.override_current(project):
             board = ""             # Make anyway was pressed for exactly this check (this PcbDoc, this count): unrouted nets are among the rejects it names
+        elif board and route_state(project).get("unchecked") and readiness.unchecked_override_current(project):
+            board = ""             # Make anyway was pressed for this very unchecked state (this PcbDoc): the files are made, and every record says "not checked"
         if not board:
             board = readiness.reject_block(project)      # a JLC-reject DRC item open on this very PcbDoc: refused unless Make anyway was pressed for it
     except Exception:       # noqa: BLE001 - a gate that cannot be worked out never invents a refusal

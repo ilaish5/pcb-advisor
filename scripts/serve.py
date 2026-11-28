@@ -5251,9 +5251,11 @@ class Handler(BaseHTTPRequestHandler):
             # the student's one-run decision to make the files with JLC-reject DRC items open: it covers this check on this PcbDoc only
             import readiness
             drc = readiness.drc_open(proj)
-            if drc["state"] != "checked" or not drc["by_class"]["JLC-reject"]:
-                return self._send(409, {"error": "nothing to make anyway: no JLC-reject item is open on a complete, current board check"})
-            return self._send(200, {"ok": True, "decision": readiness.make_anyway(proj)})
+            has_reject = drc["state"] == "checked" and bool(drc["by_class"]["JLC-reject"])
+            unchecked = readiness.make_anyway_unchecked(proj)       # a check that cannot say whether every net is routed: made anyway, recorded as "not checked"
+            if not has_reject and not unchecked:
+                return self._send(409, {"error": "nothing to make anyway: no JLC-reject item is open on a complete, current board check, and nothing is unchecked"})
+            return self._send(200, {"ok": True, "decision": readiness.make_anyway(proj) if has_reject else unchecked, "unchecked": unchecked})
 
         if path == "/api/outjob/generate":
             import outjob

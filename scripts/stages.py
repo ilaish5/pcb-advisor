@@ -415,6 +415,13 @@ def outputs_stage(project, model):
         has_pins = bool(gaps["open"] or gaps["unlisted"] or gaps["pads"] or gaps["nopad"])
         page = "sch" if has_pins or store.draft_parts(project) else ("checks" if design else "pcb")
         gate = {"blocked": True, "why": why, "page": page, "quiet": False, "design": design, "board_started": started}
+        try:
+            import readiness
+            nc = readiness.unchecked_state(project)         # the check cannot say whether every net is routed: the page offers Make anyway (recorded as not checked)
+            if nc and not design:
+                gate["unchecked"] = {"code": nc["code"], "why": nc["why"]}
+        except Exception:       # noqa: BLE001 - no offer is better than a wrong one
+            pass
         if has_pins:
             gate["gaps"] = gaps
             gate["nc_proposal"] = store.nc_proposal(project)

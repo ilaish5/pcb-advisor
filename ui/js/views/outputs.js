@@ -90,17 +90,19 @@ function outReadyCard() {
     : `DRC: ${drc.total} violation${drc.total === 1 ? '' : 's'} open (JLC-reject ${bc['JLC-reject'] || 0}, unclassified ${bc.unclassified || 0}, cosmetic ${bc.cosmetic || 0}). ${esc(drc.scope || '')}`;
   const pins = item('unverified_parts'), conds = item('open_conditions');
   const row = (open, html, link) => `<li class="${open ? 'warn' : 'ok'}">${html} ${link}</li>`;
-  const anyway = bc['JLC-reject'] ? ' ' + btn('Make anyway', {kind: 'link', size: 'sm', act: 'out-make-anyway', title: 'Makes the files once with these items open and lists them in the order manifest'}) : '';
+  const unch = item('route_unchecked');       // the check cannot say whether every net is routed: never a pass; Make anyway is recorded as "not checked"
+  const anyway = bc['JLC-reject'] || (unch && !unch.made_anyway) ? ' ' + btn('Make anyway', {kind: 'link', size: 'sm', act: 'out-make-anyway', title: 'Makes the files once with these items open and lists them in the order manifest' + (unch ? '; routing stays "not checked" in every record' : '')}) : '';
   return `<section class="out-ready" data-ready="1"><h3>Before you order</h3><ul>` +
     (unknown ? row(true, `${esc(unknown.label || 'Readiness could not be worked out')}: ${esc(unknown.why || '')}`, btn('Open DFM', {kind: 'link', size: 'sm', page: 'checks'})) : '') +
-    row(!drc.state || !!(item('drc_state') || item('drc_reject') || item('drc_unclassified') || item('drc_cosmetic')), drcText, btn('Open Layout', {kind: 'link', size: 'sm', page: 'pcb'}) + anyway) +
+    row(!drc.state || !!(item('drc_state') || item('drc_reject') || item('drc_unclassified') || item('drc_cosmetic') || unch), drcText + (unch ? ` Not checked: ${esc(unch.why)}${unch.made_anyway ? ' (the files were made anyway)' : ''}.` : ''), btn('Open Layout', {kind: 'link', size: 'sm', page: 'pcb'}) + anyway) +
     row(!!pins || !!unknown, pins ? `${pins.count} unverified part${pins.count === 1 ? '' : 's'}: pins not checked against a datasheet (${esc(pins.why)}).` : unknown ? `Unverified parts: not checked. ${esc(unknown.why || '')}` : '0 unverified parts: every part is checked, accepted or has no pins to check.', btn('Open DFM', {kind: 'link', size: 'sm', page: 'checks'})) +
     row(!!conds || !!unknown, conds && conds.state === 'not_checked' ? `Open conditions not checked: ${esc(conds.why)}.` : conds ? `${conds.count} open condition${conds.count === 1 ? '' : 's'}: requirements not met or not measured on this board (${esc(conds.why)}).` : unknown ? `Open conditions: not checked. ${esc(unknown.why || '')}` : '0 open conditions: every confirmed requirement is met on the measured board.', btn('Open Layout', {kind: 'link', size: 'sm', page: 'pcb'})) +
     `</ul></section>`;
 }
 onAct('out-make-anyway', async () => {
   const r = await api('/api/outputs/make-anyway', {}, {soft: true});
-  toast(r && !r.error ? 'Make anyway recorded for this check: press Generate outputs now.' : ((r && r.error) || "Couldn't record it."), null, r && !r.error ? {} : {bad: true});
+  toast(r && !r.error ? 'Make anyway recorded for this check: press Generate outputs now.' + (r.unchecked ? ' Routing stays "not checked" in the order note and manifest.' : '') : ((r && r.error) || "Couldn't record it."), null, r && !r.error ? {} : {bad: true});
+  if (r && !r.error) { try { await refresh(true); } catch (err) { /* the toast already said it */ } }
 });
 function outBlockNote(where) {
   const g = outGate();
@@ -110,7 +112,7 @@ function outBlockNote(where) {
   const why = where === 'sch' && g.board_started === false ? g.design : g.why;      // on the Schematic page only the design's own blockers count, not the board that is not there yet
   if (!why) return '';
   const items = outGapItems(g), bulk = outBulkItems(g);
-  const acts = (bulk.length ? btn(`Mark all ${bulk.length} as NC`, {kind: 'line', size: 'sm', act: 'nc-mark-all', title: 'Marks these pins no-connect in the netlist (a No ERC cross when drawn). Shell, exposed and duplicate pads are not in it: decide each one. Connect any pin that is not meant to be NC first.'}) : '')
+  const acts = (g.unchecked ? btn('Make anyway', {kind: 'line', size: 'sm', act: 'out-make-anyway', title: 'Makes the files with routing marked "not checked: ' + g.unchecked.why + '" in the order note, the manifest and the readiness card'}) : '') + (bulk.length ? btn(`Mark all ${bulk.length} as NC`, {kind: 'line', size: 'sm', act: 'nc-mark-all', title: 'Marks these pins no-connect in the netlist (a No ERC cross when drawn). Shell, exposed and duplicate pads are not in it: decide each one. Connect any pin that is not meant to be NC first.'}) : '')
     + btn(OUT_GATE_PAGE[g.page] || OUT_GATE_PAGE.checks, {kind: 'link', page: OUT_GATE_PAGE[g.page] ? g.page : 'checks'});
   const list = items.length ? `<details class="pv-more"><summary>Show the ${items.length} ${items.length === 1 ? 'pin' : 'pins'}</summary><ul>${items.map(outGapRow).join('')}</ul></details>` : '';
   return `${outNcProposal(g)}${banner({tone: 'warn', html: `${esc(why)}${list}`, actions: acts})}`;

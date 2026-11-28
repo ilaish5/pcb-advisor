@@ -119,6 +119,10 @@ def summary(project, bom=None):
                       "why": "no measured size on record: nobody has said whether JLC accepts them"})
     if cos:
         items.append({"id": "drc_cosmetic", "label": f"{cos} cosmetic DRC violation(s)", "count": cos, "state": "open", "page": "pcb", "why": ""})
+    nc = unchecked_state(project)
+    if nc:
+        items.append({"id": "route_unchecked", "label": "Routing not checked: " + nc["why"], "count": 1, "state": "not_checked", "page": "pcb",
+                      "why": nc["why"], "made_anyway": nc["made_anyway"]})
     pins = unchecked_pin_lines(project, bom)
     if pins:
         items.append({"id": "unverified_parts", "label": f"{len(pins)} part(s) with pins not checked against a datasheet", "count": len(pins),
@@ -137,8 +141,11 @@ def manifest_block(project):
     """What the order manifest states about the open DRC items: the same numbers the Outputs page shows, for the PcbDoc sha256 they
     were counted on, with the scope. Class counts and the per-rule counts both sum to the total."""
     drc = drc_open(project)
+    nc = unchecked_state(project)
     return {"state": drc["state"], "pcb_sha256": drc["pcb_sha256"], "total": drc["total"], "scope": drc["scope"] or drc["why"],
-            "drc_open_by_rule": drc["by_rule"], "drc_by_class": drc["by_class"]}
+            "drc_open_by_rule": drc["by_rule"], "drc_by_class": drc["by_class"],
+            # what the check did NOT cover, in words, for the order note and the manifest: "not checked", never a pass
+            "not_checked": ([{"what": "routing completeness (Un-Routed Net rule)", "reason": nc["why"], "made_anyway": nc["made_anyway"]}] if nc else [])}
 
 
 # ---------------------------------------------------------------- "make anyway": a per-run decision that names what stays open
@@ -185,6 +192,51 @@ def make_anyway(project):
     rec = {"ts": store.now(), "pcb_sha256": drc["pcb_sha256"], "reject": drc["by_class"]["JLC-reject"],
            "open_by_rule": {k: v for k, v in drc["by_rule"].items() if drc_class(k) == "JLC-reject"}}
     store._write_text(_override_path(project), store.json.dumps(rec, indent=2))
+    return rec
+
+
+# The second Make anyway: the board check cannot say whether every net is routed (it did not run the Un-Routed Net rule, or its report was not
+# read in full). The student may make the files all the same; the decision covers this PcbDoc and this very reason, and every record the run
+# leaves (order note, manifest, readiness card) says "not checked: <reason>", never that the board passed. The rules import cannot re-enable
+# the Un-Routed Net rule (it writes only the kinds in bridge.RULE_PROPS), so Make anyway is the one way on besides routing and checking again.
+UNCHECKED_OVERRIDE = "outputs-unchecked-override.json"
+
+
+def _unchecked_path(project):
+    return store.pdir(project) / UNCHECKED_OVERRIDE
+
+
+def unchecked_state(project):
+    """{code, why, made_anyway} when the board check cannot tell whether every net is routed, else None."""
+    try:
+        st = store.route_state(project)
+    except Exception:       # noqa: BLE001 - a state that cannot be read offers nothing
+        return None
+    if not st.get("unchecked"):
+        return None
+    return {"code": st["unchecked"], "why": st["why"], "made_anyway": bool(unchecked_override_current(project))}
+
+
+def unchecked_override_current(project):
+    """The record when the student pressed Make anyway for this very unchecked state on this PcbDoc, else None."""
+    try:
+        st = store.route_state(project)
+        rec = store.json.loads(_unchecked_path(project).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if st.get("unchecked") and rec.get("code") == st["unchecked"] and rec.get("pcb_sha256") == drc_open(project)["pcb_sha256"]:
+        return rec
+    return None
+
+
+def make_anyway_unchecked(project):
+    """Record the decision for the unchecked state as it is now; None when nothing is unchecked."""
+    st = store.route_state(project)
+    if not st.get("unchecked"):
+        return None
+    rec = {"ts": store.now(), "code": st["unchecked"], "reason": st["why"], "pcb_sha256": drc_open(project)["pcb_sha256"],
+           "status": "not checked"}
+    store._write_text(_unchecked_path(project), store.json.dumps(rec, indent=2))
     return rec
 
 
