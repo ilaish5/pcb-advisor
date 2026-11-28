@@ -8,8 +8,9 @@ import pathlib
 import pytest
 
 import serve
+from test_chat_turns import server  # noqa: F401
 
-Q = "Replace the placement of the parts on the board? This wipes what is placed (a backup is kept). Answer yes/no."
+Q ="Replace the placement of the parts on the board? This wipes what is placed (a backup is kept). Answer yes/no."
 QHE = "להחליף את מיקום הרכיבים בלוח? זה מוחק את מה שיש (נשמר גיבוי). כן/לא?"
 QR = "Replace the routing on the board? This wipes the existing tracks (a backup is kept). Answer yes/no."
 
@@ -79,7 +80,7 @@ BARE_HE = ["כן", "כן, תחליף", "כן, תחליף את המיקום", "כ
 LEADING_NO = ["no", "No, stop", "stop", "wait, not now", "cancel that", "not yet", "maybe later", "later", "hold on", "I'll do it myself", "I'll handle the placement",
               "let me do it", "no, keep the current placement", "not today"]
 LEADING_NO_HE = ["לא", "עצור", "חכה רגע", "לא עכשיו", "עוד לא", "אני אעשה את זה לבד", "אולי אחר כך"]
-BARE_LIKE = {"yes", "yes, replace it, thanks", "yes please replace the placement", "sure, redo the placement", "yes, replace it, thanks a lot",
+BARE_LIKE = {"yes", "yeah go ahead and replace the placement now", "yes, replace it, go for it","yes, replace it, thanks", "yes please replace the placement", "sure, redo the placement", "yes, replace it, thanks a lot",
              "yes do it, replace the placement", "כן", "כן, תחליף", "כן, תחליף את המיקום בבקשה", "כן, קדימה, תחליף את המיקום"}       # these carry no extra word
 EVERY_EXTRA = [x for x in EXTRA + CONFIRM + REFUSE if x not in BARE_LIKE] + [
     "yes, replacing isn't needed after all", "yes, a replacement isn't necessary", "yes, no need to replace", "yes, replace it, on condition that U1 doesn't move",
@@ -210,3 +211,81 @@ def test_no_visible_negative_ever_grants_without_a_click():
     d = _corpus()
     for p in d["negative"]:
         assert serve._consent("place", {"replace": True, "student_said": p}, p, (), d["question"]) != "", p
+
+
+# ---------------------------------------------------------------- review 7: singular targets, intensifiers, announcements
+
+SINGULAR = ["yes, reroute this track", "yes, redo the track", "yes, replace this part", "yes, replace the part", "yes, replace that component",
+            "yes, replace the position", "yes, replace the trace", "yes, redo the net"]
+WHOLE = ["yes, replace the placement", "yes, replace all parts", "yes, replace the parts", "yes, replace the board", "yes, replace everything",
+         "yes, replace the whole placement", "כן, תחליף את כל המיקום", "כן, תחליף את הרכיבים"]
+INTENSIFIED = ["yes, go ahead and replace it", "yes, redo it", "sure, go for it", "כן, לך על זה", "yes, go ahead", "ok, do it"]
+
+
+@pytest.mark.parametrize("msg", SINGULAR)
+def test_a_singular_target_never_grants_and_the_confirm_says_everything_is_replaced(msg):
+    kind = "route" if ("reroute" in msg or "track" in msg or "trace" in msg) else "place"
+    q = QR if kind == "route" else Q
+    assert band(msg, kind, q) == "confirm", msg
+    m = {}
+    assert serve.replace_confirm(kind, {"replace": True}, msg, m, None, q)
+    assert "everything" in m["confirm"]["question"]
+
+
+@pytest.mark.parametrize("msg", WHOLE)
+def test_a_whole_board_or_plural_target_grants(msg):
+    assert band(msg, "place", QHE if msg.startswith("כן") else Q) == "grant", msg
+
+
+@pytest.mark.parametrize("msg", INTENSIFIED)
+def test_a_polite_or_intensified_bare_yes_grants_without_a_click(msg):
+    assert band(msg, "place", QHE if msg.startswith("כן") else Q) == "grant", msg
+
+
+def test_and_joins_only_two_parts_of_one_intent():
+    assert band("yes, replace it and tell me a joke") != "grant"
+    assert band("yes and I want it faster") != "grant"
+
+
+def test_the_hebrew_confirm_has_the_object_marker():
+    m = {}
+    assert serve.replace_confirm("place", {"replace": True}, "כן, תחליף את המיקום אבל תשאיר את J1", m, None, QHE)
+    assert "להחליף את " in m["confirm"]["question"]
+
+
+def test_drop_announcements_removes_only_the_announcing_sentence():
+    r = serve.drop_announcements("I read the BOM. Replacing the placement now. The board has 12 parts.")
+    assert "Replacing" not in r and "12 parts" in r and "read the BOM" in r
+    he = serve.drop_announcements("אני מחליף את המיקום עכשיו.\nיש 12 רכיבים.")
+    assert "מחליף" not in he and "12" in he
+    assert serve.drop_announcements("Replacing the placement now.") == ""
+    assert "Shall I replace" in serve.drop_announcements("Shall I replace the placement? Replacing now.")      # a question stays
+
+
+def _turn(srv, project, say, reply, actions):
+    import session as session_mod
+    from test_chat_turns import call
+    serve.agent.respond = lambda *a, **k: {"reply": reply, "actions": actions, "provider": "fake", "seconds": 1, "usage": {}}
+    assert call(srv, "POST", "/api/chat", project, {"text": say})[0] == 200
+    return [r for r in session_mod.load_chat(project, session_mod.current(project, None)) if r["role"] == "agent"][-1]
+
+
+def test_a_confirm_turn_stores_no_announcement_and_the_yes_click_runs_the_action(server, empty, monkeypatch):
+    """The sequence of the F-E trial: the agent asks, the student answers with extra words, the agent announces and sends the action."""
+    from altium import bridge
+    ran = []
+    monkeypatch.setattr(bridge, "place_pcb", lambda p, replace=False: ran.append(replace) or {"placed": ["U1"], "outline_created": False, "warnings": []})
+    monkeypatch.setattr(serve, "_parts_count", lambda p: 12)
+    saved = serve.agent.respond
+    try:
+        _turn(server, empty, "Please place the parts on the board for me.", Q, [{"type": "chat.ask", "options": ["yes", "no"]}])
+        said = "yes, replace it, but keep J1"
+        last = _turn(server, empty, said, "Replacing the placement now.", [{"type": "altium.place_pcb", "replace": True, "student_said": said}])
+        assert "Replacing the placement now" not in last["text"] and last.get("ask") and last["ask"].get("yes")
+        assert any("not run" in str(x) for x in last.get("refused") or []) and not ran
+        click = last["ask"]["yes"]
+        after = _turn(server, empty, click, "Replacing the placement now.", [{"type": "altium.place_pcb", "replace": True, "student_said": click}])
+        assert not any("not run" in str(x) for x in after.get("refused") or []), after
+        assert ran == [True]
+    finally:
+        serve.agent.respond = saved

@@ -899,7 +899,12 @@ def previous_agent_text(chat, last_user=""):
         if r.get("role") == "agent":
             if r.get("error"):
                 continue
-            return _NOT_APPLIED_TAIL.sub("", str(r.get("text") or "")).strip()
+            text = _NOT_APPLIED_TAIL.sub("", str(r.get("text") or "")).strip()
+            ask = r.get("ask") if isinstance(r.get("ask"), dict) else {}
+            q = str(ask.get("question") or "").strip()
+            if q and q not in text:          # the confirm question is appended after the not-applied line the tail removes: it is what the next message answers
+                text = (text + "\n\n" + q).strip()
+            return text
         if r.get("role") == "user":
             return ""
     return ""
@@ -944,7 +949,7 @@ _KEEPS = re.compile(r"\b(?:without|stay|stays|remain|remains|untouched|unchanged
 _EXCLUDE = re.compile(r"\b[A-Z]{1,3}\d{1,3}\b")
 
 
-_PHRASES = (("go ahead", "yes"), ("do it", "yes"), ("all right", "yes"), ("of course", "yes"), ("sure thing", "yes"), ("thank you", "thanks"), ("start over", "replace"),
+_PHRASES = (("go ahead and", "yes"), ("go ahead", "yes"), ("go for it", "yes"), ("לך על זה", "כן"), ("תעשה את זה", "כן"), ("do it", "yes"), ("all right", "yes"), ("of course", "yes"), ("sure thing", "yes"), ("thank you", "thanks"), ("start over", "replace"),
             ("right now", "now"), ("very much", "much"), ("a lot", "much"), ("so much", "much"), ("re-place", "replace"), ("re-do", "replace"), ("re-draw", "replace"),
             ("re-route", "replace"), ("from scratch", "again"), ("from the start", "again"), ("מהתחלה", "מחדש"))
 _YES_W = frozenset("yes yeah yep yup sure ok okay alright affirmative absolutely definitely proceed confirmed approved correct certainly indeed "
@@ -954,11 +959,12 @@ _REPLACE_VERBS = frozenset("replace replacing redo redoing redraw redrawing rero
                            "תחליף תחליפי החלף להחליף תדרוס דרוס".split())      # these say "over what is there" by themselves
 _PLAIN_VERBS = {"place": "place placing תמקם תמקמי מקם למקם".split(), "route": "route routing תנתב תנתבי נתב לנתב".split(),
                 "draw": "draw drawing תשרטט תשרטטי שרטט תצייר צייר".split()}       # these need "again" / "over" / "מחדש" beside them
+_DANGLING = frozenset("the whole entire את כל".split())
 _AGAIN_W = frozenset("again over fresh afresh מחדש שוב".split())
 _OBJ_ANY = frozenset("it that this them the all everything whole entire again over new fresh afresh board pcb "
                      "את הכל כל אותו אותה אותם אותן מחדש שוב".split())
-_OBJ_KIND = {"place": "placement positions position layout parts part components component המיקום מיקום הרכיבים רכיבים הלוח לוח",
-             "route": "routing routes tracks track copper traces הניתוב ניתוב המסלולים מסלולים הנתיבים הלוח לוח",
+_OBJ_KIND = {"place": "placement positions layout parts components המיקום מיקום הרכיבים רכיבים הלוח לוח",
+             "route": "routing routes tracks traces הניתוב ניתוב המסלולים מסלולים הנתיבים הלוח לוח",
              "draw": "drawing schematic sheet page diagram הסכמה סכמה הציור ציור הגיליון גיליון הדף"}
 _LEAD_STOP = re.compile(
     r"^[\s,.!…-]*(?:please\s+|hmm+\s+|well\s+|oh\s+)?(?:no(?!\s+(?:problem|worries|worry|rush|objection))|nope|nah|not|never|stop|wait|cancel|hold|don[’']?t|do\s+not|later|(?:maybe|perhaps)\s+(?:later|not|next|tomorrow)|"
@@ -975,9 +981,9 @@ def _bare_affirmative(kind, text, prev_agent="", sheet=""):
     if "?" in t:
         return False
     for phrase, to in _PHRASES:
-        t = t.replace(phrase, to)
+        t = re.sub(r"(?<!\w)" + re.escape(phrase) + r"(?!\w)", to, t)       # whole words only: "redo it" holds no "do it"
     toks = [x for x in _TOKEN_SPLIT.split(t) if x]
-    if not toks:
+    if not toks or toks[-1] in _DANGLING:                # "כן, תחליף את כל": a sentence that stops half way says nothing yet
         return False
     plain = set(_PLAIN_VERBS[kind])
     allowed = _YES_W | _POLITE_W | _REPLACE_VERBS | plain | _OBJ_ANY | set(_OBJ_KIND[kind].split()) | {x for x in _TOKEN_SPLIT.split(str(sheet).lower()) if x}
@@ -1012,6 +1018,7 @@ def _replace_consent(kind, a, last_user, prev_agent=""):
 
 
 _HE_LETTER = re.compile(r"[֐-׿]")
+_NARROW = re.compile(r"\b(?:part|component|position|track|trace|copper|net|pin|footprint)s?\b|(?<!\w)(?:הרכיב|החלק|המסלול|הנתיב|המחבר|הפין)(?!\w)", re.I)
 _CONFIRM_HE = {"draw": "הציור של הגיליון", "place": "כל המיקום", "route": "כל המסלולים בלוח"}
 
 
@@ -1020,6 +1027,29 @@ def _parts_count(project):
         return sum(len(l.get("refs") or []) for l in store.bom(project, write=False))
     except Exception:       # noqa: BLE001 - the question is asked without a number rather than not at all
         return 0
+
+
+_ANNOUNCE = re.compile(
+    r"^\W*(?:(?:ok(?:ay)?|sure|alright|great|right|so|now|and)\b[\W]*)*"
+    r"(?:(?:(?:i['’]?m|i am|i['’]?ll|i will|let me|let['’]s|we['’]?ll|we will|going to)\s+(?:now\s+|just\s+|then\s+)?"
+    r"(?:replac\w*|re-?plac\w*|redo\w*|redraw\w*|re-?draw\w*|reroute\w*|re-?rout\w*|wip\w*|overwrit\w*|plac\w*|rout\w*|draw\w*|rebuild\w*|rewrit\w*|start\w*\s+over|go\w*\s+ahead))"
+    r"|(?:replacing|re-?placing|redoing|redrawing|rerouting|re-?routing|wiping|overwriting|placing|routing|drawing|rebuilding|starting\s+over|doing\s+it)\b)", re.I)
+_ANNOUNCE_HE = re.compile(
+    r"^\W*(?:(?:אוקיי|אוקי|טוב|בסדר|עכשיו|אז)\W+)*(?:אני\s+)?(?:(?:עכשיו|כבר)\s+)?"
+    r"(?:מחליפ\w*|אחליף|מחליף|ממקמ\w*|אמקם|מנתב\w*|אנתב|משרטט\w*|אשרטט|מצייר\w*|אצייר|דורס\w*|אדרוס|מוחק\w*|אמחק|מתחיל\s+מחדש|מבצע)(?!\w)")
+
+
+def drop_announcements(text):
+    """The reply of a turn whose replace action was refused or sent to confirm must not say it is being done (a claim before consent, the 27/11
+    C105 failure): the agent's sentences that announce the action are removed, the rest of the reply stays. A question is never removed."""
+    if not text:
+        return text
+    out = []
+    for line in str(text).split("\n"):
+        parts = re.split(r"(?<=[.!])\s+", line) if line.strip() else [line]
+        kept = [p for p in parts if "?" in p or not (_ANNOUNCE.match(p) or _ANNOUNCE_HE.match(p))]
+        out.append(" ".join(kept) if len(kept) != len(parts) else line)
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(out)).strip()
 
 
 def replace_confirm(kind, a, last_user, meta, project=None, prev_agent=""):
@@ -1034,9 +1064,10 @@ def replace_confirm(kind, a, last_user, meta, project=None, prev_agent=""):
         return False
     n = _parts_count(project) if project else 0
     excl = bool(_EXCEPTION_W.search(text) or _KEEPS.search(text) or _EXCLUDE.search(text))      # names something to keep or leave out
+    narrow = bool(_NARROW.search(text))                                                        # names ONE part / track: the action still replaces everything
     if _HE_LETTER.search(text):
         what = _CONFIRM_HE[kind] + (f", כל {n} הרכיבים" if kind == "place" and n else "")
-        q = f"להחליף {what}? זה מוחק את מה שיש (נשמר גיבוי)." + (" זה מחליף הכל, גם מה שביקשת להשאיר." if excl else "")
+        q = f"להחליף את {what}? זה מוחק את מה שיש (נשמר גיבוי)." + (" זה מחליף הכל, גם מה שביקשת להשאיר." if excl else " זה מחליף הכל, לא רק את מה שציינת." if narrow else "")
         meta["confirm"] = {"question": q, "yes": "כן, תחליף", "no": "לא, השאר"}
         return True
     sheet = str(a.get("sheet") or "").strip()
@@ -1046,7 +1077,7 @@ def replace_confirm(kind, a, last_user, meta, project=None, prev_agent=""):
         what = "all the tracks on the board"
     else:
         what = f"the drawing on sheet {sheet}" if sheet else "the drawing on the sheet"
-    q = f"Replace {what}? This wipes what is there (a backup is kept)." + (" It replaces everything, including what you asked to keep." if excl else "")
+    q = f"Replace {what}? This wipes what is there (a backup is kept)." + (" It replaces everything, including what you asked to keep." if excl else " It replaces everything, not only what you named." if narrow else "")
     meta["confirm"] = {"question": q, "yes": "Yes, replace it", "no": "No, keep it"}
     return True
 
@@ -2316,7 +2347,9 @@ def _apply_actions(project, actions, sess=None, last_user="", meta=None, turn_st
                 why = _draw_consent(a, consent_words(chat, last_user), earlier_student_messages(chat, "draw", last_user), previous_agent_text(chat, last_user))
                 if why:
                     refused.append(f"{kind}: not run. {why}")
-                    replace_confirm("draw", a, last_user, meta, project, previous_agent_text(chat, last_user))
+                    if meta is not None:
+                        meta["consent_refused"] = True
+                    replace_confirm("draw",a, last_user, meta, project, previous_agent_text(chat, last_user))
                     continue
                 try:
                     res = _drawn(bridge, project, a.get("sheet") or None, _truthy(a.get("replace")))
@@ -2333,7 +2366,9 @@ def _apply_actions(project, actions, sess=None, last_user="", meta=None, turn_st
                 why = _consent(step, a, consent_words(chat, last_user), earlier_student_messages(chat, step, last_user), previous_agent_text(chat, last_user))
                 if why:
                     refused.append(f"{kind}: not run. {why}")
-                    replace_confirm(step, a, last_user, meta, project, previous_agent_text(chat, last_user))       # an ambiguous yes gets a one-click confirm, not a silent refusal
+                    if meta is not None:
+                        meta["consent_refused"] = True
+                    replace_confirm(step,a, last_user, meta, project, previous_agent_text(chat, last_user))       # an ambiguous yes gets a one-click confirm, not a silent refusal
                     continue
                 try:
                     if step == "place":
@@ -3986,6 +4021,8 @@ class Handler(BaseHTTPRequestHandler):
                         proj, res.get("actions"), sess, last_user=text, meta=chat_meta, turn_start=turn["started"],
                         on_step=lambda label, k=tkey: _turn_event(k, {"label": label}), cancel=turn["cancel"],
                         chat=m["chat"], fixables=fixables, allow_auto=not review, review=review)
+                    if chat_meta.get("consent_refused") and res.get("reply"):
+                        res["reply"] = drop_announcements(res["reply"])      # no "Replacing it now" above a question or a refusal
             except BaseException as exc:
                 runlog.usage(proj, "answer", text="", chat=sess, ok=False, error=f"{type(exc).__name__}: {exc}", engine=_chat_info["engine"])
                 runlog.exception("chat", exc, phase="end", ok=False, seconds=round(time.time() - _chat_t0, 1), **_chat_info)
