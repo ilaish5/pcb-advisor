@@ -23,7 +23,7 @@ MAX_GAP = 10                    # lines of wrapped description / page footer all
 HEADING_REACH = 14              # lines between a heading and the first row (figure text, column headings)
 
 _DASHES = {"-", "—", "–", "--", "---", "n/a", "na"}
-_NUMBER = r"(?:[A-Za-z]{1,2}[1-9]\d{0,2}|[1-9]\d{0,2}|0)"
+_NUMBER = r"(?:[A-Za-z]{1,2}[1-9]\d{0,2}(?:[A-Za-z]{1,2}[1-9]\d{0,2})?|[1-9]\d{0,2}|0)"      # a connector pin may be two joined contacts: A4B9
 _CELL = re.compile(rf"^{_NUMBER}(?:,{_NUMBER})*$")
 _RANGE = re.compile(r"^([1-9]\d{0,2})[-–]([1-9]\d{0,2})$")
 _ANNOT = re.compile(r"^\(\w{1,4}\)$")
@@ -684,6 +684,7 @@ def _evaluate(col, pins, pads):
     # EP pin top+1, or split into top+1 .. top+k: a few pads past a real pin list, never most of the part's pins past a 1- or
     # 2-row "table"
     ep_split = bool(beyond) and beyond == list(range(top + 1, top + 1 + len(beyond))) and len(beyond) <= top // 2
+    matched: set[str] = set()
     for num, name in pins:
         hits = [r for r in col["rows"] if num.upper() in {n.upper() for n in r["nums"][col["index"]]}]
         if not hits:
@@ -695,6 +696,7 @@ def _evaluate(col, pins, pads):
                     out["absent"].append(f"pin {num} {name}: no pin of the table, and neither the table nor the footprint shows an exposed pad")
                 elif _ep_ok(name, ep_rows, ep_lines):
                     out["notes"].append(f"pin {num} {name}: taken for the exposed pad of the datasheet")
+                    matched.add(num)          # the datasheet confirms this pin as the exposed pad: it was compared, with its note as the row
                 elif not ep_rows and not ep_lines:
                     out["absent"].append(f"pin {num} {name}: exposed pad: the datasheet's table does not say its net")
                 else:
@@ -709,7 +711,8 @@ def _evaluate(col, pins, pads):
             else:
                 out["absent"].append(f"pin {num} {name}")
             continue
-        good = [r for r in hits if name_matches(name, r["name"], names) or (_is_ep_row(r) and _ep_ok(name, [r], ep_lines))]
+        number_only = name.strip().upper() == num.strip().upper()          # a symbol pin named by its number: the table's row is its only evidence
+        good = [r for r in hits if number_only or name_matches(name, r["name"], names) or (_is_ep_row(r) and _ep_ok(name, [r], ep_lines))]
         if not good:
             unclear = [r for r in hits if polarity_unclear(name, r["name"], names)]
             swallowed = [r for r in hits if not r.get("isolated", True) and _name_forms(name, table_names=names) & _words_of(r.get("rest", ""))]
@@ -743,6 +746,12 @@ def _evaluate(col, pins, pads):
         note = _type_note(name, good[0]["type"])
         if note:
             out["notes"].append(f"pin {num}: {note}")
+        if all(str(r.get("name") or "").strip() for r in good):          # a row with its number AND its name: the evidence the pin was compared
+            matched.add(num)
+    flagged = {m.group(1) for e in out["conflict"] + out["absent"] for m in [re.match(r"pin (\S+) ", e)] if m}
+    # R2/F-F: a pin is "compared" when it matched a table row (its number and the row's name) or the datasheet confirms it as the exposed pad
+    # in a note (the note stands as its row); a no-connect pin with no row and a pin the table does not list are not
+    out["examined"] = sum(1 for num, _name in pins if num in matched and num not in flagged)
     if complete:
         out["count"] = len(set(nums))
         if pads is not None:
@@ -811,7 +820,47 @@ def _known(col, pins):
                or any(_name_forms(a, table_names=names) & names for a in _alternatives(name)))
 
 
-def check(texts, pins, package="", pads=None):
+_ORDER_NOTE = re.compile(r"(?:ordering\s+(?:code|option|number)|part\s+number|orderable|variant)s?\s*[:\s]\s*([A-Za-z0-9][A-Za-z0-9._\-]{3,})[^.\n]{0,40}?\bpin\s+"
+                         r"([A-Za-z]{0,2}\d{1,3})\s+(?:is|=|becomes|functions\s+as|acts\s+as)\s+([^\s.;,][^\n.;]*)", re.I)
+
+
+def ordering_notes(texts, mpn):
+    """{pin number: name} the datasheet's own notes give for THIS ordering code ("Note 1: for the ordering code W25Q128JVSIQ, pin 5 is
+    DI (IO0)"): the table shows a default function and the note says what the pin is for the part that was ordered. Only a note whose
+    code is this part's (or its family: one is the other with an ordering suffix cut off) counts; a note for another code is no evidence."""
+    key = _squash(mpn or "")
+    out = {}
+    if len(key) < 4:
+        return out
+    for text in texts:
+        for m in _ORDER_NOTE.finditer(text or ""):
+            code = _squash(m.group(1))
+            if len(code) >= 4 and (code == key or key.startswith(code) or code.startswith(key)):
+                out[m.group(2)] = m.group(3).strip()
+        if out:
+            break
+    return out
+
+
+def _apply_ordering_notes(results, notes, pins):
+    """A conflict at a pin the ordering-code note speaks about is dropped when the note's name is the symbol's name (the note, not the
+    table's default cell, is what this part's datasheet says); the note is kept as a result note. A note naming another function stays
+    a conflict. Returns the results."""
+    sym = {str(n): nm for n, nm in pins}
+    for r in results:
+        keep = []
+        for c in r["conflict"]:
+            m = re.match(r"pin (\S+) ", c)
+            n = m.group(1) if m else None
+            if n in notes and n in sym and (_squash(sym[n]) == _squash(notes[n]) or name_matches(sym[n], notes[n])):
+                r["notes"] = list(r["notes"]) + [f"pin {n} is {notes[n]} for this ordering code (datasheet note), the table shows its default function"]
+            else:
+                keep.append(c)
+        r["conflict"] = keep
+    return results
+
+
+def check(texts, pins, package="", pads=None, mpn=""):
     """texts: the document's text, best layout first ([layout, plain]); pins: [(number, name)]. Answer:
     {"verify": "pass"|"mismatch"|"unchecked", "issues": [...], "notes": [...], "evidence": str}."""
     # The first text (layout, then plain) with a table that can be this part's decides. A table that names fewer than half of
@@ -841,11 +890,14 @@ def check(texts, pins, package="", pads=None):
                 "issues": [reasons[0] if reasons else
                            "no pin table found in the datasheet text (a pin diagram or prose alone is not compared)"]}
     results = [_evaluate(u, pins, pads) for u in units]
+    notes = ordering_notes(texts, mpn)
+    if notes:
+        results = _apply_ordering_notes(results, notes, pins)
     clean = [r for r in results if not r["conflict"] and not r["absent"]]
     bad = [r for r in results if r["conflict"]]
     if len(clean) == len(results):
         names = sorted({u["label"] or "" for u in results if u["label"]})
-        return {"verify": "pass", "issues": [], "notes": sorted({n for r in results for n in r["notes"]}),
+        return {"verify": "pass", "issues": [], "compared": min(r["examined"] for r in results), "notes": sorted({n for r in results for n in r["notes"]}),
                 "evidence": f"pin table of the datasheet ({len(pins)} pins matched by number and name"
                             + (f", {', '.join(names)}" if names else "") + ")"}
     if len(bad) == len(results):

@@ -444,6 +444,7 @@ def _bom(project, write):
         l["library_entry"] = ui_entry(entry)
         l["pins_status"], l["pins_issues"] = pins_status(l, entry, project, wired=wired)
         l["pins_basis"] = pins_basis(project, l, entry, l["pins_status"])
+        l["pins_evidence"] = (pins_evidence(project, l, entry)[0] if l["pins_status"] == "verified" and l["pins_basis"] == "datasheet" else None)
         l["pin_decision"] = _decision_view(project, l, entry) if l["pins_status"] == "accepted" else None
         l["on_sheet"] = sorted({sheets[r][0] + ":" + (sheets[r][1] or "") for r in l.get("refs", []) if r in sheets})
         # refs no netlist sheet places, while sheets exist: an orphan line shows "not on any sheet" with Delete at hand
@@ -1478,6 +1479,11 @@ def _decide(project, pid, decision, by):
         elif delete_spec(prop) is not None:
             _apply_bom_delete(project, prop, delete_spec(prop), by)
         else:
+            new_refs = (prop.get("changes") or {}).get("refs")
+            dup = _duplicate_refs(project, prop["line"], new_refs) if new_refs else []
+            if dup:        # W10: refused before anything is written, both line keys named
+                raise ValueError("Refused: " + ", ".join(f"{r} is already on line {k}" for r, k in dup) +
+                                 f" (the card is for line {prop['line']}); a designator is on one line only. Move it off the other line first")
             append(project, "proposals.jsonl", {"id": pid, "ts": now_ms(), "status": decision, "by": by})
             changes, note, fresh = dict(prop["changes"]), "", False
             if changes.get("footprint_lock"):       # proven again now: the library may have changed since the proposal
@@ -1489,6 +1495,9 @@ def _decide(project, pid, decision, by):
             changes = _drop_stale_lcsc(project, prop["line"], changes)
             before = prop.get("before")
             cur = next((l for l in bom_lines(project) if l["key"] == prop["line"]), {})
+            changes, rebind_lib = _rebind_datasheet(project, cur, changes)
+            if "datasheet" in changes and "datasheet" not in (before or {}):
+                before = {**(before or {}), "datasheet": cur.get("datasheet")}
             cleared = offset_dropped(cur, changes)
             if cleared is not None:         # kept in `before` so an undo puts the offset back
                 before = {**(before or {}), "cpl_rotation": cleared}
@@ -1510,6 +1519,8 @@ def _decide(project, pid, decision, by):
                 append(project, "library-log.jsonl", {
                     "ts": now_ms(), "by": "agent-approved", "line": prop["line"],
                     "changes": prop["library"], "proposal": pid})
+            if rebind_lib:
+                add_library(project, prop["line"], rebind_lib, by="agent-approved")
     else:
         append(project, "proposals.jsonl", {"id": pid, "ts": now_ms(), "status": decision, "by": by})
     return prop
@@ -1848,6 +1859,47 @@ def _drop_stale_lcsc(project, line, changes):
     return changes
 
 
+def _names_part(project, doc, mpn):
+    """Does the document name this part number (its file name or its text, case and punctuation ignored)?"""
+    import sources
+    key = sources._key(mpn)
+    if len(key) < 4:
+        return False
+    if key in sources._key(doc):
+        return True
+    try:
+        return key in sources._key(sources.text_of(doc, sources.folder_of(project)))
+    except (OSError, ValueError):
+        return False
+
+
+def _rebind_datasheet(project, cur, changes):
+    """R2/W12: in the same write that changes the MPN, the datasheet follows. A bound document that does not name the new MPN is
+    rebound to the project's document that does (find_for), or unbound; either way the pins are not checked against it any more
+    (library verify "unchecked", evidence dropped) and the reason says so. Returns (changes, library changes or None)."""
+    if not cur or "datasheet" in changes:
+        return changes, None
+    new_mpn = changes.get("mpn")
+    if not new_mpn or new_mpn == cur.get("mpn") or not cur.get("datasheet"):
+        return changes, None
+    if _names_part(project, cur["datasheet"], new_mpn):
+        return changes, None
+    import sources
+    new = sources.find_for(project, new_mpn) or ""
+    changes["datasheet"] = new
+    why = (f"the MPN changed to {new_mpn}: datasheet {cur['datasheet']} was not for it" +
+           (f", rebound to {new}, pins not compared with it yet" if new else ", unbound, no datasheet for the new part"))
+    return changes, {"verify": "unchecked", "issues": why, "pins_evidence": None, "verified_at": now()}
+
+
+def _duplicate_refs(project, line, refs):
+    """[(ref, other line key)] of the designators in `refs` that another BOM line already holds (W10: refs are unique across lines)."""
+    if isinstance(refs, str):                       # "C1, C2" or "C1 C2": a string is a list of designators, never a set of its characters
+        refs = [r for r in re.split(r"[\s,;]+", refs) if r]
+    mine = set(refs or [])
+    return [(r, l["key"]) for l in bom_lines(project) if l["key"] != line for r in (l.get("refs") or []) if r in mine]
+
+
 def edit_bom(project, line, field, value):
     """The student edits a cell. Allowed fields only; recorded as by=student."""
     if field not in BOM_FIELDS:
@@ -1865,9 +1917,17 @@ def edit_bom(project, line, field, value):
     if field == "mpn":
         changes["manufacturer"] = "—"      # unknown until a check answers for the new MPN
         _drop_stale_lcsc(project, line, changes)
-    return append(project, "bom-log.jsonl", {
+    if field == "refs":
+        dup = _duplicate_refs(project, line, value)
+        if dup:
+            raise ValueError("Refused: " + ", ".join(f"{r} is already on line {k}" for r, k in dup) + f" (this is line {line}); a designator is on one line only")
+    changes, lib = _rebind_datasheet(project, existing[line], changes)
+    rec = append(project, "bom-log.jsonl", {
         "ts": now_ms(), "by": "student", "line": line, "changes": changes,
-        "before": {field: existing[line].get(field)}})
+        "before": {k: existing[line].get(k) for k in changes}})
+    if lib:
+        add_library(project, line, lib, by="student")
+    return rec
 
 
 def add_supply(project, line, supplier, stock, unit_price, mpn, qty_break=10, source="skill",
@@ -2128,8 +2188,10 @@ def save_idea_from_draft(project, by="student"):
     changes = idea_changes(saved, draft)
     if not idea_versions(project) and idea_exists(project):
         _push_idea_version(project, saved, "before first save", "the idea as it was before drafts")
-    keep = {k: saved[k] for k in ("confirmed", "confirmed_at") if k in saved}
+    keep = {k: saved[k] for k in ("confirmed", "confirmed_at", "changed_since_confirm") if k in saved}
     draft.update(keep)
+    if saved.get("confirmed") and _agreed_sig(saved) != _agreed_sig(draft):
+        draft["changed_since_confirm"] = True       # W5(b): an agreed item changed after confirmed_at; a no-op save leaves it alone
     import constraints            # noqa: PLC0415
     constraints.confirm_all(draft)          # the Save is the one confirmation of what the agent proposed
     board_from_text(draft)
@@ -2160,6 +2222,19 @@ def restore_idea_version(project, n):
     return load_idea_working(project)
 
 
+_ASSUMED_RX = re.compile(r"\(\s*assumed\s*\)|\[\s*assumed\s*\]|\bassum(?:e[sd]?|ing|ption|ptions)\b", re.I)
+
+
+def is_assumed(item):
+    """An agreed item the agent marked as an assumption (the `assumed` field, status "assumed", or the "(assumed)" marker in its text).
+    Such an item is confirmed only by the student acting on that item (confirm_idea_item), never by a bulk Accept, Save or Confirm."""
+    return bool(item.get("assumed")) or item.get("status") == "assumed" or bool(_ASSUMED_RX.search(str(item.get("text") or "")))
+
+
+def _agreed_sig(idea):
+    return {(i.get("topic"), i.get("text")) for i in (idea or {}).get("agreed", [])}
+
+
 def accept_all_proposed(project, accept=True):
     """Accept (or dismiss) every proposed requirement and description in the working idea."""
     idea = load_idea_working(project)
@@ -2172,7 +2247,7 @@ def accept_all_proposed(project, accept=True):
                     it["status"] = "confirmed"
                 else:
                     continue
-            else:
+            elif not is_assumed(it):          # an assumption waits for the student's click on that item
                 it["status"] = "confirmed"
                 it["ts"] = now_ms()
         kept.append(it)
@@ -2265,7 +2340,7 @@ def _extends(new, old):
     return bool(old) and re.search(r"(?:^|[.;]\s+)" + re.escape(old) + r"(?=$|[;,+]|\.(?:\s|$)|\s[(+])", new) is not None
 
 
-def propose_idea(project, topic, text, by="agent", replace=False):
+def propose_idea(project, topic, text, by="agent", replace=False, assumed=False):
     """A requirement, written into the live draft at once (the student's Save is the gate). 'proposed' only
     survives in projects made before the draft existed; Accept all / Dismiss all clear those.
 
@@ -2276,7 +2351,11 @@ def propose_idea(project, topic, text, by="agent", replace=False):
     idea = load_idea_working(project)
     items = idea["agreed"]
     item = next((i for i in items if i["topic"] == topic), None)
-    status = "confirmed"
+    # R2/W5: what the agent only assumed is a proposal until the student acts on that item; it carries the `assumed` field so every reader sees it
+    # R2/W5: whatever the agent writes is a proposal until the student confirms it; only the student's own entry is a confirmed requirement
+    assumed = by != "student" and (bool(assumed) or bool(_ASSUMED_RX.search(text)))
+    # (a replace is the student's own change, quoted from what they wrote: it stays confirmed unless the text says it is an assumption)
+    status = "proposed" if assumed or (by != "student" and not replace) else "confirmed"
     if by == "agent" and item and not replace:
         base = re.sub(r" \(\d+\)$", "", topic)
         row = re.compile(re.escape(base) + r"(?: \(\d+\))?")
@@ -2296,14 +2375,14 @@ def propose_idea(project, topic, text, by="agent", replace=False):
             while (new_topic := f"{base[:60 - len(f' ({n})')].rstrip()} ({n})") in taken:
                 n += 1
             items.insert(items.index(family[-1]) + 1,
-                         {"topic": new_topic, "text": text, "by": by, "status": status, "ts": now_ms()})
+                         {"topic": new_topic, "text": text, "by": by, "status": status, "assumed": assumed, "ts": now_ms()})
             return save_idea_draft(project, idea)
     if item:
         if by == "agent" and item.get("text") and item["text"] != text:
             item["prev_text"] = item["text"]
-        item.update(text=text, by=by, status=status, ts=now_ms())
+        item.update(text=text, by=by, status=status, assumed=assumed, ts=now_ms())
     else:
-        idea["agreed"].append({"topic": topic, "text": text, "by": by, "status": status, "ts": now_ms()})
+        idea["agreed"].append({"topic": topic, "text": text, "by": by, "status": status, "assumed": assumed, "ts": now_ms()})
     return save_idea_draft(project, idea)
 
 
@@ -2356,16 +2435,18 @@ def confirm_idea_item(project, index=None, topic=None):
     agreed = idea.get("agreed", [])
     if index is not None and isinstance(index, int) and 0 <= index < len(agreed):
         agreed[index]["status"] = "confirmed"
+        agreed[index]["by"] = "student"
         agreed[index]["ts"] = now_ms()
     elif topic:
         item = next((it for it in agreed if it.get("topic") == topic), None)
         if not item:
             raise KeyError(f"no requirement with topic {topic!r}")
         item["status"] = "confirmed"
+        item["by"] = "student"
         item["ts"] = now_ms()
     else:
         for it in agreed:
-            if it.get("status") == "proposed":
+            if it.get("status") == "proposed" and not is_assumed(it):
                 it["status"] = "confirmed"
                 it["ts"] = now_ms()
     save_idea_draft(project, idea)
@@ -2427,7 +2508,7 @@ def confirm_idea(project):
     """Confirm the idea: the draft (if any) is saved first, then the saved idea is marked confirmed."""
     idea = load_idea_working(project)
     for i in idea["agreed"]:
-        if i["status"] == "proposed":
+        if i["status"] == "proposed" and not is_assumed(i):
             i["status"] = "confirmed"
     if idea.get("goal_status") == "proposed":
         idea["goal_status"] = "confirmed"
@@ -2438,6 +2519,7 @@ def confirm_idea(project):
         idea = load_idea(project)
     idea["confirmed"] = True
     idea["confirmed_at"] = now()
+    idea.pop("changed_since_confirm", None)          # confirmed again: the agreed items are the ones the student confirmed
     board_from_text(idea)
     sync_layers_from_idea(project, idea)
     return save_idea(project, idea)
@@ -3400,12 +3482,76 @@ def pins_status(line, entry, project=None, wired=None, check_wired=True):
     to the caller (the sheet marking, which has the parts being saved in hand while the disk still has the old ones)."""
     import pin_decisions
     if check_wired and project and line.get("refs") and not (set(line["refs"]) & (wired_refs(project) if wired is None else wired)):
-        return "", ""
+        return _silent_pins(line, unwired=True)
     acc, note = pin_decisions.state(project, line, entry)
     st, why = _pins_status(line, entry, project, bool(acc))
     if note and st in ("unverified", "mismatch"):
         why = f"{note}: {why}" if why else note
+    if not st:
+        return _silent_pins(line)
+    if st == "verified" and not _model_basis(line, entry):
+        # green needs a read-back (A10/A11): the datasheet file as it is on disk now, the page, and every pin of the symbol compared
+        ev, why_ev = pins_evidence(project, line, entry)
+        if ev is None:
+            return "unverified", why_ev
     return st, why
+
+
+_PASSIVE_PREFIXES = ("R", "C", "L", "FB")
+_NO_SIGNAL_PREFIXES = ("TP", "MH", "FID", "H")
+_POLARISED_WORDS = re.compile(r"electrolytic|tantalum|polari[sz]ed|E-?cap", re.I)
+
+
+def _silent_pins(line, unwired=False):
+    """What used to be the empty status: never an empty string. 'not_applicable' only for an unpolarised two-terminal passive or a
+    part with no signal pin (test point, fiducial, mounting hole); everything else is 'not_checked', with the reason."""
+    refs = line.get("refs") or []
+    prefixes = {_prefix_of(r) for r in refs}
+    text = " ".join(str(line.get(k) or "") for k in ("value", "mpn", "description", "role", "footprint", "package"))
+    if refs and prefixes <= set(_NO_SIGNAL_PREFIXES):
+        return "not_applicable", ""
+    if refs and prefixes <= set(_PASSIVE_PREFIXES) and not _POLARISED_WORDS.search(text):
+        return "not_applicable", ""
+    if not refs:
+        return "not_checked", "this line has no designator, so no pins can be checked"
+    if unwired:
+        return "not_checked", "no pin of this part is wired on a sheet yet: its pins were not checked"
+    if prefixes <= set(_PASSIVE_PREFIXES):
+        return "not_checked", "a polarised part: its orientation was not checked against a datasheet"
+    return "not_checked", "no datasheet pin check exists for this kind of part: confirm its pins yourself or accept them"
+
+
+def _model_basis(line, entry):
+    """True when a 'verified' stands on the library model only (pin_model), not on a datasheet pin table."""
+    return all(is_simple_ref(r) for r in line.get("refs") or [""]) and not passed_by_table(entry)
+
+
+def _datasheet_file(project, name):
+    import sources
+    return sources.document_path(project, name) if project and name else None
+
+
+def pins_evidence(project, line, entry):
+    """(record, why). The record {doc, sha256, page, pins_compared, symbol_pins, checked_at} that verify_part wrote with a pin-table
+    pass, re-read against the datasheet as it is on disk NOW. None, with the reason, when it is missing (a check from before records
+    existed), when the file changed or went missing since, or when fewer pins were compared than the symbol has."""
+    rec = (entry or {}).get("pins_evidence")
+    if not isinstance(rec, dict):
+        return None, "checked before evidence records existed: press Re-check datasheets to verify the pins again"
+    f = _datasheet_file(project, rec.get("doc"))
+    if f is None:
+        return None, f"the datasheet {rec.get('doc') or ''} the pins were checked against is no longer in the project: verify them again"
+    import sources
+    if sources.file_sha256(f) != rec.get("sha256"):
+        return None, f"{rec.get('doc')} changed since the pins were checked against it: verify them again"
+    n, sym = rec.get("pins_compared"), rec.get("symbol_pins")
+    if not isinstance(rec.get("page"), int) or not isinstance(n, int) or n != sym or n < 1:
+        if isinstance(n, int) and isinstance(sym, int) and n < sym:
+            # checking again cannot change this: the other pins have no row in the datasheet's table (no-connect, not listed); the student decides
+            return None, (f"{n} of {sym} pins matched a row of the datasheet's pin table; the other {sym - n} have no row to compare with "
+                          "(a no-connect or unlisted pin), so checking again will not change it: look at them and accept the part, or fix the symbol")
+        return None, "the evidence record is incomplete: press Re-check datasheets to write it again"
+    return rec, ""
 
 
 def _pins_status(line, entry, project, acc):
@@ -3419,8 +3565,12 @@ def _pins_status(line, entry, project, acc):
     if all(is_simple_ref(r) for r in refs):
         kinds = {_prefix_of(r) for r in refs}
         conn, pol = kinds & set(CONNECTOR_PREFIXES), kinds & set(POLARISED_PREFIXES)
-        if not (conn or pol) or passed_by_table(entry) or (entry.get("accepted") and entry.get("verify") == "pass"):
+        if not (conn or pol):
             return "", ""
+        if passed_by_table(entry):
+            return "verified", ""
+        if entry.get("accepted") and entry.get("verify") == "pass":
+            return "accepted", ""
         if acc:                      # the student's decision stands on no datasheet table: an accepted risk, never "verified"
             return "accepted", ""
         if entry.get("verify") == "mismatch":
@@ -4066,6 +4216,7 @@ def route_state(project):
         nets = out["open_nets"]
         shown = f"; open nets: {', '.join(nets[:6])}{' ...' if len(nets) > 6 else ''}" if nets else ""
         out["why"] = (f"the board has unrouted nets (DRC Un-Routed {out['unrouted']}" + (f", {len(nets)} open" if nets else "") + ")" + shown)
+        out["unrouted_only"] = True            # the one refusal Make anyway may pass: a complete, current check that counts unrouted nets
         return out
     out["ready"] = True
     return out
@@ -4082,6 +4233,14 @@ def manufacturing_block(project):
     design's own refusal (manufacturing_warning) and the board's (route_block), in one text; "" when both are clear. Pins are a
     warning only (pins_warning), never a block."""
     design, board = manufacturing_warning(project), route_block(project)
+    try:
+        import readiness
+        if board and route_state(project).get("unrouted_only") and readiness.override_current(project):
+            board = ""             # Make anyway was pressed for exactly this check (this PcbDoc, this count): unrouted nets are among the rejects it names
+        if not board:
+            board = readiness.reject_block(project)      # a JLC-reject DRC item open on this very PcbDoc: refused unless Make anyway was pressed for it
+    except Exception:       # noqa: BLE001 - a gate that cannot be worked out never invents a refusal
+        pass
     if design and board:
         return design + " Also: " + board[len("Not made yet: "):]
     return design or board
@@ -4125,8 +4284,9 @@ def attach_datasheet(project, line_or_ref, doc_name, by="student"):
     res = {"ok": True, "line": line["key"], "refs": line.get("refs", []), "name": name, **_verify_line(project, line["key"])}
     if res["status"] != "verified":           # the reason as pins_status says it, so the toast and the DFM list read the same
         fresh = _line_of(project, line["key"])
-        why = pins_status(fresh, library_parts(project).get(fresh["key"]), project)[1]
-        res["issues"] = why or res["issues"]
+        st2, why = pins_status(fresh, library_parts(project).get(fresh["key"]), project)
+        if not (res["status"] == "mismatch" and st2 != "mismatch"):      # a conflict the datasheet check found is never replaced by "no check exists"
+            res["issues"] = why or res["issues"]
     return res
 
 
