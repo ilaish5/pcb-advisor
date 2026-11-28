@@ -82,11 +82,14 @@ def grow_stream(path, name: str, new: bytes) -> None:
     def refuse(why):
         raise AltiumReadError(str(p), why)
 
-    with olefile.OleFileIO(str(p)) as o:
-        sid = o._find(name.split("/"))
-        ent = o.direntries[sid]
-        old_size, start = ent.size, ent.isectStart
-        cutoff, nb_sect, first_dir, fat, sector = o.minisectorcutoff, o.nb_sect, o.first_dir_sector, list(o.fat), o.sector_size
+    try:
+        with olefile.OleFileIO(str(p)) as o:
+            sid = o._find(name.split("/"))
+            ent = o.direntries[sid]
+            old_size, start = ent.size, ent.isectStart
+            cutoff, nb_sect, first_dir, fat, sector = o.minisectorcutoff, o.nb_sect, o.first_dir_sector, list(o.fat), o.sector_size
+    except Exception as exc:       # noqa: BLE001 - a corrupt DIFAT, FAT or directory: refused, nothing written
+        refuse(f"the file cannot be read as an OLE document ({exc})")
     if sector != 512:
         refuse("only 512-byte-sector files are handled")
     if old_size < cutoff or len(new) < cutoff:
@@ -110,8 +113,11 @@ def grow_stream(path, name: str, new: bytes) -> None:
         fsecs = list(struct.unpack("<109I", header[76:512]))
         s = dif_start
         for _ in range(n_dif):
-            f.seek((s + 1) * sector)
-            blk = struct.unpack("<128I", f.read(sector))
+            try:
+                f.seek((s + 1) * sector)
+                blk = struct.unpack("<128I", f.read(sector))
+            except (struct.error, OSError, ValueError, OverflowError):
+                refuse("a corrupt DIFAT chain")
             fsecs += blk[:127]
             s = blk[127]
         fsecs = [x for x in fsecs if x < 0xFFFFFFFA][:n_fat]

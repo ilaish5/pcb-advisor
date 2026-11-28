@@ -802,17 +802,20 @@ def stack_diffs(got: dict, profile: dict) -> list[str]:
 
 
 def stack_is_altium_default(got: dict) -> bool:
-    """True when the authoritative family (V9) holds only the values Altium gives a new layer: nobody chose them, so they may be replaced."""
+    """True when every key family holds only the values Altium gives a new layer: nobody chose them, so they may be replaced."""
     d = stack_data()["altium_default"]
     cu, di = round(d["copper_mil"] * 0.0254, 4), round(d["dielectric_mil"] * 0.0254, 4)
-    for r in got.get("v9", []):
-        if r["kind"] == "copper":
-            if r["copper_mm"] is None or abs(r["copper_mm"] - cu) > STACK_TOL_MM:
-                return False
-        elif (r["dielectric_mm"] is None or abs(r["dielectric_mm"] - di) > STACK_TOL_MM or r["er"] is None
-              or abs(r["er"] - d["er"]) > STACK_ER_TOL or r["type"] != d["type"] or r["material"] != d["material"]):
+    for fam in ("v9", "v8", "cache", "legacy"):
+        if not got.get(fam):
             return False
-    return bool(got.get("v9"))
+        for r in got[fam]:
+            if r["kind"] == "copper":
+                if r["copper_mm"] is None or abs(r["copper_mm"] - cu) > STACK_TOL_MM:
+                    return False
+            elif (r["dielectric_mm"] is None or abs(r["dielectric_mm"] - di) > STACK_TOL_MM or r["er"] is None
+                  or abs(r["er"] - d["er"]) > STACK_ER_TOL or r["type"] != d["type"] or r["material"] != d["material"]):
+                return False
+    return True
 
 
 def _stack_values(path, text: str, profile: dict) -> dict[str, str]:

@@ -933,6 +933,7 @@ begin
                 Arc.EndAngle := SFloat(PField(Line, 5));
                 Arc.LineWidth := MilsToCoord(SFloat(PField(Line, 6)));
                 Arc.Layer := LayerOf(Trim(PField(Line, 7)));
+                if (Arc.Layer = eKeepOutLayer) then Arc.IsKeepout := True;
                 LibComp.AddPCBObject(Arc);
                 PCBServer.SendMessageToRobots(Arc.I_ObjectAddress, c_Broadcast, PCBM_BoardRegisteration, c_NoEventData);
             end
@@ -961,6 +962,7 @@ begin
                 Region.SetOutlineContour(Contour);
                 Region.Layer := LayerOf(Trim(PField(Line, 1)));
                 Region.Kind := StrToInt(Trim(PField(Line, 2)));
+                if (Region.Layer = eKeepOutLayer) then Region.IsKeepout := True;
                 LibComp.AddPCBObject(Region);
                 PCBServer.SendMessageToRobots(Region.I_ObjectAddress, c_Broadcast, PCBM_BoardRegisteration, c_NoEventData);
             end

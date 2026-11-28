@@ -254,7 +254,10 @@ def build_attributes(rule: dict) -> dict:
 
 def record_for(rule: dict) -> dict | None:
     """The .RUL record of a stored extra rule. Rules saved before the kinds were checked had only a GAP key; they are
-    rebuilt from their kind and value when that is possible, else their stored attributes are used as they are."""
+    rebuilt from their kind and value when that is possible, else their stored attributes are used as they are. A kind this
+    tool does not know is never written, whatever the stored rule carries."""
+    if rule.get("kind") not in KINDS:
+        return None
     try:
         return validate_rule(rule)["attributes"]
     except (ValueError, KeyError, TypeError):

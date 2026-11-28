@@ -356,7 +356,10 @@ def geometry_problems(z: zipfile.ZipFile, entries: list[dict], skipped: list[str
         try:
             from altium.pcbdoc import read_pcbdoc
             doc = read_pcbdoc(str(pcb), geometry=True)
-            board = {"vias": doc.get("vias") or [], "pads": doc.get("pads") or [], "mask_sides": mask_sides}
+            from altium import pcbdoc
+            b6 = dict(pcbdoc._pairs(pcbdoc._board6_text(pcb)))
+            board = {"vias": doc.get("vias") or [], "pads": doc.get("pads") or [], "mask_sides": mask_sides,
+                     "origin": (pcbdoc.mil_to_mm(b6.get("ORIGINX") or "0mil"), pcbdoc.mil_to_mm(b6.get("ORIGINY") or "0mil"))}
         except Exception:       # noqa: BLE001 - without the PcbDoc the pair and the bare vias are "not determined"
             skipped.append("the PcbDoc could not be read: vias are not told apart from pads in the mask check")
     msgs, skip = gerber_geometry.problems(files, board)

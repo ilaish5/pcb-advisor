@@ -740,19 +740,39 @@ def _failing(project, item_id):
     return any(r.get("id") == item_id and r.get("status") == "violated" for r in rows)
 
 
-def _asked(op, item_id, said, last_user):
+_KIND_WORDS = {"keepout": r"keep[- ]?outs?\b|קיפ", "mounting_hole": r"\b(?:mounting )?holes?\b|חור"}
+
+
+def _own_words(item_id, items):
+    """The patterns that name this requirement and no other one: its id, the parts it is about, its note, and the word for its
+    kind when it is the only one of that kind."""
+    item = next((i for i in items if i.get("id") == item_id), {})
+    others = [i for i in items if i.get("id") != item_id]
+
+    def words(i):
+        got = [i.get(k) for k in ("target", "a", "b", "note")] + list((i.get("names") or {}).values())
+        return {" ".join(str(w).lower().split()) for w in got if w and len(str(w)) >= 2}
+
+    taken = set().union(*(words(i) for i in others)) if others else set()
+    out = [r"(?<![a-z0-9_-])" + re.escape(w) + r"(?![a-z0-9_-])" for w in sorted({item_id.lower()} | (words(item) - taken))]
+    kind = item.get("kind")
+    if kind in _KIND_WORDS and not any(i.get("kind") == kind for i in others):
+        out.append(_KIND_WORDS[kind])
+    return "|".join(out)
+
+
+def _asked(op, item_id, said, last_user, items=()):
     """The student's own message of this turn tells to remove (or change) this requirement, and `said` quotes it."""
     norm = lambda t: " ".join(str(t or "").lower().replace("’", "'").split()).strip(" .!?,;:\"'")
     q, u = norm(said), norm(last_user)
     if len(q) < 8 or q not in u:
         return False
     words = _REMOVE_WORDS if op == "remove" else _CHANGE_WORDS
-    subject = re.escape(item_id.lower()) + r"|keep[- ]?outs?\b|requirement|constraint|דריש|אילוץ|קיפ"
-    return bool(re.search(words, q) and re.search(subject, q) and not re.search(_NEGATED, u))
+    return bool(re.search(words, q) and re.search(_own_words(item_id, list(items)), q) and not re.search(_NEGATED, u))
 
 
-def _keep_failing(project, op, item_id, said, last_user):
-    if _failing(project, item_id) and not _asked(op, item_id, said, last_user):
+def _keep_failing(project, op, item_id, said, last_user, items=()):
+    if _failing(project, item_id) and not _asked(op, item_id, said, last_user, items):
         raise ValueError(f"requirement {item_id} is failing its check on the board, so it is not {'removed' if op == 'remove' else 'changed'}: "
                          f"fix the board instead. Only the student can decide otherwise: when their message says so (for example "
                          f"\"{'remove' if op == 'remove' else 'change'} requirement {item_id}\"), send those words as student_said.")
@@ -771,7 +791,7 @@ def _idea_constrain(project, action, ctx):
         raise ValueError("idea.constrain needs op (add, update or remove) and item {kind, ...}")
     cur = validate(store.load_idea_working(project).get("constraints"))["items"]
     if op in ("remove", "update") and any(i["id"] == item.get("id") for i in cur):
-        _keep_failing(project, op, str(item.get("id")), action.get("student_said"), (ctx or {}).get("last_user"))
+        _keep_failing(project, op, str(item.get("id")), action.get("student_said"), (ctx or {}).get("last_user"), cur)
     if op == "remove":
         keep = [i for i in cur if i["id"] != item.get("id")]
         if len(keep) == len(cur):

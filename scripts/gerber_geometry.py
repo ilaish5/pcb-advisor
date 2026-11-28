@@ -350,6 +350,35 @@ def vias_aligned(vias, copper_shapes):
     return hit >= min(3, len(vias)) and hit >= 0.9 * len(vias)
 
 
+def hole_only(p):
+    """An unplated pad no larger than its hole: it has no copper."""
+    return not p.get("plated", True) and (p.get("hole_mm") or 0) >= max(p.get("sx_mm") or 0, p.get("sy_mm") or 0) - 0.001
+
+
+def pad_distance(p, x, y):
+    """From (x, y) to the pad's rectangle, turned by the pad's rotation."""
+    a = math.radians(p.get("rot") or 0.0)
+    dx, dy = x - p["x_mm"], y - p["y_mm"]
+    u, v = dx * math.cos(a) + dy * math.sin(a), dy * math.cos(a) - dx * math.sin(a)
+    return math.hypot(max(abs(u) - (p.get("sx_mm") or 0) / 2, 0.0), max(abs(v) - (p.get("sy_mm") or 0) / 2, 0.0))
+
+
+def board_in_gerber_coords(board, copper_shapes):
+    """(vias, pads) of the PcbDoc in the Gerber files' coordinates, or None when no offset is shown to be right. Altium writes the
+    Gerbers from the board's relative origin; an export from the absolute origin is accepted too, but only when it shows in the files.
+    The vias show it; a board with none shows it by its pads."""
+    vias, pads = board.get("vias") or [], board.get("pads") or []
+    for ox, oy in dict.fromkeys([tuple(board.get("origin") or (0.0, 0.0)), (0.0, 0.0)]):
+        def moved(items):
+            return [dict(i, x_mm=i["x_mm"] - ox, y_mm=i["y_mm"] - oy) if "x_mm" in i else i for i in items]
+
+        v, p = moved(vias), moved(pads)
+        marks = v or [i for i in p if "x_mm" in i and not hole_only(i)]
+        if vias_aligned(marks, copper_shapes):
+            return v, p
+    return None
+
+
 def opening_kind(shape, vias):
     """"via" when the mask opening is centred on a via and no larger than one with its expansion, else "pad"; None when vias are unknown."""
     if vias is None:
@@ -373,10 +402,9 @@ def bare_vias(mask_shapes, vias, pads, side, limit=BARE_VIA_TO_EXPOSED_MM):
     for k, v in enumerate(open_vias):
         x, y, r = v["x_mm"], v["y_mm"], v["dia_mm"] / 2
         for p in pads:
-            if p.get("layer") not in (side, 74) or "x_mm" not in p or (v.get("net") and p.get("net") == v.get("net")):
+            if p.get("layer") not in (side, 74) or "x_mm" not in p or hole_only(p) or (v.get("net") and p.get("net") == v.get("net")):
                 continue
-            hx, hy = p.get("sx_mm", 0) / 2, p.get("sy_mm", 0) / 2
-            d = math.hypot(max(abs(x - p["x_mm"]) - hx, 0.0), max(abs(y - p["y_mm"]) - hy, 0.0)) - r
+            d = pad_distance(p, x, y) - r
             if d < limit - 1e-4:
                 out.append((max(d, 0.0), (x, y), f"pad {p.get('ref') or '?'}-{p.get('name') or '?'}"))
         for w in open_vias[k + 1:]:
@@ -502,15 +530,14 @@ def problems(files, board=None):
             msgs.append(f"{label}: {len(rows) - MAX_REPORT} more places of the same kind, not listed")
 
     cu = parsed("copper")
-    vias = None
-    if board and board.get("vias"):
-        if vias_aligned(board["vias"], [s for p in cu for s in p["shapes"]]):
-            vias = board["vias"]
+    vias, pads = None, []
+    if board is not None:
+        found = board_in_gerber_coords(board, [s for p in cu for s in p["shapes"]])
+        if found:
+            vias, pads = found
         else:
             skipped.append("the Gerber files and the PcbDoc could not be matched, so which mask opening is a via is not determined "
                            "and bare vias are not checked")
-    elif board is not None:
-        vias = []
     sides = (board or {}).get("mask_sides") or []
     sides = sides if len(sides) == len(files.get("mask", [])) else [None] * len(files.get("mask", []))
     webs, bare = [], []
@@ -532,7 +559,7 @@ def problems(files, board=None):
             if side is None:
                 skipped.append("a mask file's side is not known: bare vias are not checked on it")
             else:
-                bare += [r + (side,) for r in bare_vias(p["shapes"], vias, board.get("pads") or [], side)]
+                bare += [r + (side,) for r in bare_vias(p["shapes"], vias, pads, side)]
     for side in sorted({w[3] for w in webs}, key=str):                 # every web is listed (W29): none is folded into "N more"
         for r in _dedupe([w for w in webs if w[3] == side], tol=0.05):
             msgs.append(f"JLC reject: solder mask web of {r[0]:.3f} mm between {r[2]} at X {r[1][0]:.2f} mm, Y {r[1][1]:.2f} mm"

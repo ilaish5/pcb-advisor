@@ -77,6 +77,22 @@ def _poly_rect_hit(poly, r, holes=()):
     return any(_segs_cross(poly[i], poly[(i + 1) % len(poly)], e0, e1) for i in range(len(poly)) for e0, e1 in edges)
 
 
+def _turned(cx, cy, sx, sy, rot):
+    """The corners of an sx x sy rectangle at (cx, cy) turned by rot degrees."""
+    a = math.radians(rot or 0.0)
+    c, s = math.cos(a), math.sin(a)
+    return [(cx + u * c - v * s, cy + u * s + v * c) for u, v in
+            ((-sx / 2, -sy / 2), (sx / 2, -sy / 2), (sx / 2, sy / 2), (-sx / 2, sy / 2))]
+
+
+def _turned_hit(cx, cy, sx, sy, rot, rect):
+    if (rot or 0.0) % 90 == 0:
+        if (rot or 0.0) % 180 == 90:
+            sx, sy = sy, sx
+        return _rect_hit([cx - sx / 2, cy - sy / 2, cx + sx / 2, cy + sy / 2], rect)
+    return _poly_rect_hit(_turned(cx, cy, sx, sy, rot), rect)
+
+
 def copper_in(doc, rect, ignore_refs=()):
     """What copper lies inside `rect` on any copper layer, whoever owns it (a footprint's own copper counts, W25): ["track", "via",
     "pad J2-3", "pour", ...] (one entry per object). A keep-out object (Keep-Out layer or flagged) is not copper."""
@@ -96,8 +112,8 @@ def copper_in(doc, rect, ignore_refs=()):
             found.append("via")
     for f in doc.get("fills", []):
         if f.get("layer") in COPPER_LAYERS:
-            box = [min(f["x1_mm"], f["x2_mm"]), min(f["y1_mm"], f["y2_mm"]), max(f["x1_mm"], f["x2_mm"]), max(f["y1_mm"], f["y2_mm"])]
-            if _rect_hit(box, rect):
+            if _turned_hit((f["x1_mm"] + f["x2_mm"]) / 2, (f["y1_mm"] + f["y2_mm"]) / 2, abs(f["x2_mm"] - f["x1_mm"]),
+                           abs(f["y2_mm"] - f["y1_mm"]), f.get("rot"), rect):
                 found.append("fill")
     for g in doc.get("regions", []):
         if g.get("layer") in COPPER_LAYERS and not g.get("keepout") and g.get("kind", 0) == 0 and g.get("points_mm"):
@@ -109,8 +125,7 @@ def copper_in(doc, rect, ignore_refs=()):
     for p in doc.get("pads", []):
         if "x_mm" not in p or p.get("ref") in ignore_refs or _mech(p.get("ref")):
             continue
-        sx, sy = p.get("sx_mm", 0) / 2, p.get("sy_mm", 0) / 2
-        if _rect_hit([p["x_mm"] - sx, p["y_mm"] - sy, p["x_mm"] + sx, p["y_mm"] + sy], rect):
+        if _turned_hit(p["x_mm"], p["y_mm"], p.get("sx_mm", 0), p.get("sy_mm", 0), p.get("rot"), rect):
             found.append(f"pad {p.get('ref')}-{p.get('name')}")
     return found
 
@@ -124,24 +139,37 @@ def _arc_points(a):
 
 
 def keepout_objects_cover(doc, rect, tol=0.1):
-    """True when keep-out objects (tracks or arcs on the Keep-Out layer, keep-out regions) span the whole of `rect` (the box of all
-    those that overlap it): without them nothing in Altium keeps copper out."""
-    pts = []
+    """True when keep-out objects (tracks or arcs on the Keep-Out layer, keep-out regions) cover the whole outline of `rect`: every
+    point of it (each 0.2 mm) lies on such a track or arc, or in or on such a region. Four edge tracks do; two objects at opposite
+    corners, whose common box merely spans the area, do not. Without them nothing in Altium keeps copper out."""
+    lines, polys = [], []
     for t in doc.get("tracks", []):
         if t.get("layer") == KEEPOUT_LAYER:
-            pts.append([(t["x1_mm"], t["y1_mm"]), (t["x2_mm"], t["y2_mm"])])
+            lines.append(((t["x1_mm"], t["y1_mm"]), (t["x2_mm"], t["y2_mm"]), (t.get("width_mm") or 0) / 2))
     for a in doc.get("arcs", []):
         if a.get("layer") == KEEPOUT_LAYER:
-            pts.append(_arc_points(a))
+            pts = _arc_points(a)
+            lines += [(p, q, (a.get("width_mm") or 0) / 2) for p, q in zip(pts, pts[1:])]
     for g in doc.get("regions", []):
-        if (g.get("keepout") or g.get("layer") == KEEPOUT_LAYER) and g.get("points_mm"):
-            pts.append(g["points_mm"])
-    box = None
-    for p in pts:
-        b = [min(x for x, _ in p), min(y for _, y in p), max(x for x, _ in p), max(y for _, y in p)]
-        if b[0] < rect[2] - tol and b[2] > rect[0] + tol and b[1] < rect[3] - tol and b[3] > rect[1] + tol:
-            box = b if box is None else [min(box[0], b[0]), min(box[1], b[1]), max(box[2], b[2]), max(box[3], b[3])]
-    return bool(box) and box[0] <= rect[0] + tol and box[1] <= rect[1] + tol and box[2] >= rect[2] - tol and box[3] >= rect[3] - tol
+        if (g.get("keepout") or g.get("layer") == KEEPOUT_LAYER) and len(g.get("points_mm") or []) > 2:
+            polys.append([tuple(p[:2]) for p in g["points_mm"]])
+            lines += [(polys[-1][i - 1], polys[-1][i], 0.0) for i in range(len(polys[-1]))]
+
+    def near(x, y, p, q, hw):
+        dx, dy = q[0] - p[0], q[1] - p[1]
+        n = dx * dx + dy * dy
+        t = 0.0 if n == 0 else max(0.0, min(1.0, ((x - p[0]) * dx + (y - p[1]) * dy) / n))
+        return math.hypot(x - p[0] - t * dx, y - p[1] - t * dy) <= hw + tol
+
+    corners = [(rect[0], rect[1]), (rect[2], rect[1]), (rect[2], rect[3]), (rect[0], rect[3])]
+    for i in range(4):
+        (x0, y0), (x1, y1) = corners[i], corners[(i + 1) % 4]
+        n = max(1, int(math.hypot(x1 - x0, y1 - y0) / 0.2) + 1)
+        for k in range(n + 1):
+            x, y = x0 + (x1 - x0) * k / n, y0 + (y1 - y0) * k / n
+            if not (any(_in_poly((x, y), p) for p in polys) or any(near(x, y, *line) for line in lines)):
+                return False
+    return True
 
 
 def component_keepouts(doc):

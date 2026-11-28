@@ -8,6 +8,7 @@ import math
 import pathlib
 import re
 
+import gerber_geometry
 from altium import pcbdoc
 
 COPPER_EDGE_MM = 0.2
@@ -62,6 +63,12 @@ def _pad_rect(p):
     return (p["x_mm"] - w / 2, p["y_mm"] - h / 2, p["x_mm"] + w / 2, p["y_mm"] + h / 2)
 
 
+def _arc_ring(a):
+    start, sweep = a["a1"], (a["a2"] - a["a1"]) % 360 or 360.0
+    return [(a["cx_mm"] + a["r_mm"] * math.cos(math.radians(start + sweep * k / 72)),
+             a["cy_mm"] + a["r_mm"] * math.sin(math.radians(start + sweep * k / 72))) for k in range(73)]
+
+
 def gaps(doc, pts):
     """({part ref: gap mm}, {net or "": copper gap mm}): the smallest gap to the outline of each."""
     edges = [(pts[i], pts[(i + 1) % len(pts)]) for i in range(len(pts))]
@@ -87,9 +94,7 @@ def gaps(doc, pts):
         keep(copper, v.get("net") or "", min(_pt_seg(v["x_mm"], v["y_mm"], a, b) for a, b in edges) - v["dia_mm"] / 2)
     for a in doc.get("arcs", []):
         if a.get("layer") in _COPPER:
-            start, sweep = a["a1"], (a["a2"] - a["a1"]) % 360 or 360.0
-            ring = [(a["cx_mm"] + a["r_mm"] * math.cos(math.radians(start + sweep * k / 72)),
-                     a["cy_mm"] + a["r_mm"] * math.sin(math.radians(start + sweep * k / 72))) for k in range(73)]
+            ring = _arc_ring(a)
             for p, q in zip(ring, ring[1:]):
                 keep(copper, a.get("net") or "", _seg_edge(p, q, edges) - a.get("width_mm", 0.0) / 2)
     for g in doc.get("regions", []):
@@ -105,12 +110,59 @@ def gaps(doc, pts):
     return parts, copper
 
 
+def npth_gaps(doc):
+    """[(gap_mm, pad)] per unplated hole of the board (any footprint's): how near any copper comes to the hole's wall."""
+    out = []
+    for h in doc.get("pads", []):
+        if h.get("plated", True) or not (h.get("hole_mm") or 0) > 0 or "x_mm" not in h:
+            continue
+        x, y, r = h["x_mm"], h["y_mm"], h["hole_mm"] / 2
+        best = math.inf
+        for t in doc.get("tracks", []):
+            if t.get("layer") in _COPPER:
+                best = min(best, _pt_seg(x, y, (t["x1_mm"], t["y1_mm"]), (t["x2_mm"], t["y2_mm"])) - t["width_mm"] / 2 - r)
+        for v in doc.get("vias", []):
+            best = min(best, math.hypot(x - v["x_mm"], y - v["y_mm"]) - v["dia_mm"] / 2 - r)
+        for a in doc.get("arcs", []):
+            if a.get("layer") in _COPPER:
+                ring = _arc_ring(a)
+                best = min(best, min(_pt_seg(x, y, p, q) for p, q in zip(ring, ring[1:])) - a.get("width_mm", 0.0) / 2 - r)
+        for p in doc.get("pads", []):
+            if p is not h and "x_mm" in p and p.get("layer") in _COPPER and not gerber_geometry.hole_only(p):
+                best = min(best, gerber_geometry.pad_distance(p, x, y) - r)
+        for f in doc.get("fills", []):
+            if f.get("layer") in _COPPER and "x1_mm" in f:
+                best = min(best, gerber_geometry.pad_distance(
+                    {"x_mm": (f["x1_mm"] + f["x2_mm"]) / 2, "y_mm": (f["y1_mm"] + f["y2_mm"]) / 2,
+                     "sx_mm": abs(f["x2_mm"] - f["x1_mm"]), "sy_mm": abs(f["y2_mm"] - f["y1_mm"]), "rot": f.get("rot")}, x, y) - r)
+        for g in doc.get("regions", []):
+            ring = [tuple(p[:2]) for p in g.get("points_mm") or []]
+            if g.get("layer") not in _COPPER or g.get("keepout") or g.get("kind") or len(ring) < 3:
+                continue
+            holes = [[tuple(p[:2]) for p in c] for c in g.get("holes") or () if len(c) > 2]
+            cut = [c for c in holes if gerber_geometry._inside(c, x, y)]
+            if not cut and gerber_geometry._inside(ring, x, y):
+                best = min(best, -r)
+                continue
+            for c in cut or [ring]:
+                best = min(best, min(_pt_seg(x, y, c[i], c[(i + 1) % len(c)]) for i in range(len(c))) - r)
+        out.append((best, h))
+    return out
+
+
+def npth_findings(doc):
+    return [f"Copper is {max(0.0, gap):.2f} mm from the unplated hole at X {p['x_mm']:.2f} mm, Y {p['y_mm']:.2f} mm"
+            f"{' (' + p['ref'] + ')' if p.get('ref') else ''}; JLC asks at least {COPPER_EDGE_MM:g} mm."
+            for gap, p in npth_gaps(doc) if gap < COPPER_EDGE_MM - TOL_MM]
+
+
 def findings(pcb):
     try:
         pts = outline(pathlib.Path(pcb))
-        if len(pts) < 3:
-            return ["Distances to the board edge: not determined (the board outline could not be read)."]
         doc = pcbdoc.read_pcbdoc(pcb, geometry=True)
+        holes = npth_findings(doc)
+        if len(pts) < 3:
+            return holes + ["Distances to the board edge: not determined (the board outline could not be read)."]
         parts, copper = gaps(doc, pts)
     except Exception:       # noqa: BLE001 - said, never guessed
         return ["Distances to the board edge: not determined (the board file could not be read)."]
@@ -122,4 +174,4 @@ def findings(pcb):
            for ref, gap in sorted(parts.items(), key=lambda kv: natural(kv[0])) if gap <= PART_EDGE_MM + TOL_MM]
     out += [f"{net or 'Copper with no net'}: copper is {gap:.2f} mm from the board edge; JLC asks at least {COPPER_EDGE_MM:g} mm."
             for net, gap in sorted(copper.items()) if gap < COPPER_EDGE_MM - TOL_MM]
-    return out
+    return out + holes
