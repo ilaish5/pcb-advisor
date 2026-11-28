@@ -48,6 +48,29 @@ def test_a_re_placement_that_is_worse_names_the_record(old, new, named):
         assert f"{new:.1f} mm from U1 pin 22" in out[0] and f"{old:.1f} mm" in out[0]
 
 
+def _rename(doc, old, new):
+    return {"pads": [dict(p, ref=new) if p["ref"] == old else p for p in doc["pads"]]}
+
+
+@pytest.mark.parametrize("xref", ["Y1", "X1", "X2", "Y3"])
+def test_x_designated_crystals_are_recorded(xref):
+    parts = [dict(p, ref=xref) if p["ref"] == "Y1" else p for p in _parts()]
+    rec = layout.constraint_records(_rename(_doc(11.5, 24.0, 6.0), "Y1", xref), parts)
+    assert rec[xref]["kind"] == "crystal" and rec[xref]["mm"] > 0
+
+
+@pytest.mark.parametrize("cref", ["CB1", "CB12"])
+def test_a_cb_bypass_cap_with_a_capacitance_value_is_recorded(cref):
+    parts = [dict(p, ref=cref) if p["ref"] == "C1" else p for p in _parts()]
+    rec = layout.constraint_records(_rename(_doc(11.5, 24.0), "C1", cref), parts)
+    assert rec[cref]["kind"] == "decap"
+
+
+def test_a_two_pin_con_part_between_a_rail_and_ground_is_not_a_cap():
+    parts = [dict(p, ref="CON1", value="DC jack") if p["ref"] == "C1" else p for p in _parts()]
+    assert "CON1" not in layout.constraint_records(_rename(_doc(11.5, 24.0), "C1", "CON1"), parts)
+
+
 def test_the_warning_has_the_form_the_place_flags_are_read_in():
     w = layout.regression_warnings({"C10": {"mm": 2.0, "ic": "U1", "pin": "22"}}, {"C10": {"mm": 15.7, "ic": "U1", "pin": "22"}})[0]
     assert re.match(r"^[A-Z]+\d+ is [\d.]+ mm from [A-Z]+\d+ pin \w+", w)

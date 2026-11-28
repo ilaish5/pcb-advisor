@@ -1718,8 +1718,10 @@ _OUT_PIN = re.compile(r"^(?:V?OUT\d*|VO|VOUT\w*|OUTPUT|TAB)$", re.I)
 def _cap_pad(part):
     """(rail, pin number) of a decoupling cap (a 2-pin C between a supply rail and ground), else (None, None)."""
     pins = part.get("pins", [])
-    if not re.match(r"^C\d", part["ref"], re.I) or len(pins) != 2 or not any(is_gnd(_net(q)) for q in pins):
+    if not re.match(r"^C[BDP]?\d", part["ref"], re.I) or len(pins) != 2 or not any(is_gnd(_net(q)) for q in pins):
         return None, None
+    if not re.match(r"^C\d", part["ref"], re.I) and cap_farads(part_value(part)) is None:
+        return None, None            # CB1, CD1: a bypass cap by its designator only when its value reads as a capacitance (CON1, CP1 may be anything)
     return next(((_net(q), _num(q)) for q in pins if is_rail(_net(q))), (None, None))
 
 
@@ -2192,7 +2194,7 @@ def constraint_records(doc, plan_parts):
         d, ic, num = min(((math.hypot(xy[0] - q[2][0], xy[1] - q[2][1]), q[0], q[1]) for q in pins[rail]), key=lambda t: t[0])
         out[part["ref"]] = {"kind": "decap", "mm": round(d, 2), "ic": ic, "pin": num}
     for part in plan_parts:
-        if not re.match(r"^Y\d+$", str(part["ref"]), re.I):
+        if not is_crystal(part, len(part.get("pins", []))):        # Y and X designators and the BOM text, as the placement itself finds them
             continue
         far = None
         for pin in part.get("pins", []):

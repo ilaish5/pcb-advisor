@@ -2500,8 +2500,8 @@ def place_on(prj, pcb, pcblib, parts, size=None, clearance_mm=0.0, replace=False
         warnings += layout.regression_warnings(before_rec, now_rec)
         if not problems:
             rec_file.write_text(json.dumps(now_rec, indent=1), encoding="utf-8")
-    except (OSError, ValueError, KeyError, TypeError):
-        pass                                                    # not read: the placement stands without the comparison
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        warnings.append(f"decoupling and crystal distances were not compared with the previous placement (the record could not be read or written: {type(exc).__name__}); the placement stands")
     drawing = layout.outline_drawing_problems(saved, outline)      # a closed drawing of the board shape on the outline layer
     if had_drawing:                                      # the student's own drawing stays; a mismatch is theirs to look at
         warnings += drawing
