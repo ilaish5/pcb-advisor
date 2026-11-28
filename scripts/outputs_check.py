@@ -6,9 +6,15 @@ verify() looks at the disk after every output step. Every output the OutJob is s
 produced a file, every file claimed must exist and not be empty, and for an order with assembly the BOM and the CPL
 must be there too. What is missing is named, so the student is told and the step does not read as done.
 
+The CPL that is checked is the one the student uploads, exports/<project>_cpl.csv (never Altium's own Pick Place file):
+its rows are compared with the linked PcbDoc and its sha256 is recorded.
+
     python scripts/outputs_check.py <project>        the check of the last outputs, again, from the disk
 """
 import configparser
+import csv
+import hashlib
+import io
 import json
 import pathlib
 import re
@@ -95,6 +101,65 @@ def kind_of(name) -> str | None:
     return None
 
 
+def upload_cpl(project: str) -> pathlib.Path:
+    return store.pdir(project) / "exports" / f"{project}_cpl.csv"
+
+
+def check_cpl(project: str) -> dict:
+    """{file, sha256, problems} of the uploaded CPL, compared with what the linked PcbDoc gives now."""
+    path = upload_cpl(project)
+    try:
+        data = path.read_bytes()
+    except OSError:
+        return {"file": path.name, "sha256": None, "problems": [f"{path.name} is not there: export the CPL"]}
+    res = {"file": path.name, "sha256": hashlib.sha256(data).hexdigest(), "problems": []}
+    try:
+        import project as project_mod
+        from skills import export_cpl
+        pcb = project_mod.altium_link(project).get("pcb_file")
+        if not pcb or not pathlib.Path(pcb).is_file():
+            res["problems"].append(f"{path.name} was not checked: no placed PcbDoc is linked")
+            return res
+        got = {r["Designator"]: r for r in csv.DictReader(io.StringIO(data.decode("utf-8-sig")))}
+        want = {r["Designator"]: r for r in export_cpl.cpl_rows(project, pcb)}
+        bad = sorted(ref for ref in set(got) | set(want) if got.get(ref) != want.get(ref))
+    except Exception as exc:      # noqa: BLE001 - fail closed: say it was not checked
+        res["problems"].append(f"{path.name} was not checked ({type(exc).__name__}: {exc})")
+        return res
+    if bad:
+        res["problems"].append(f"{path.name} differs from the linked PcbDoc for {', '.join(bad[:6])}"
+                               + (" ..." if len(bad) > 6 else "") + ": export the CPL again")
+    return res
+
+
+def _check_upload(project: str, res: dict, entry: dict) -> None:
+    cpl = check_cpl(project)
+    entry["found"] = [cpl["file"]] if cpl["sha256"] else []
+    entry["sha256"] = cpl["sha256"]
+    if not cpl["sha256"]:
+        cpl["problems"] = []                    # already named under "not made"
+    res["cpl"] = cpl
+
+
+def _summary(res: dict) -> None:
+    """ok / missing / warnings / message from the parts of a check result."""
+    res["missing"] = [e["label"] for e in res["expected"] if not e["found"]]
+    warnings = []
+    if res["missing"]:
+        warnings.append("Not made, although the outputs step ran: " + ", ".join(res["missing"])
+                        + ". Open the OutJob in Altium and check that output and its container, then generate again.")
+    absent, empty = res["absent"], res["empty"]
+    if absent:
+        warnings.append("Reported as written but not on the disk: " + ", ".join(absent[:6]) + (" ..." if len(absent) > 6 else ""))
+    if empty:
+        warnings.append("Written empty: " + ", ".join(empty[:6]) + (" ..." if len(empty) > 6 else "") + ". An empty output cannot be used.")
+    problems = (res.get("cpl") or {}).get("problems", [])
+    warnings += problems
+    res["warnings"] = warnings
+    res["ok"] = not (res["missing"] or absent or empty or problems)
+    res["message"] = "every expected output is there" if res["ok"] else "; ".join(warnings)
+
+
 def verify(project: str, files, outjob=None, options: dict | None = None, extra=()) -> dict:
     """Check what the outputs step claims against the disk.
     files: the paths the step says it wrote; outjob: the OutJob that ran (its output types are what is expected; without
@@ -112,20 +177,27 @@ def verify(project: str, files, outjob=None, options: dict | None = None, extra=
     empty = sorted({p.name for p in paths if p.is_file() and p.stat().st_size == 0})
     good = [p for p in paths if p.is_file() and p.stat().st_size > 0]
     expected = [{"kind": k, "label": label, "found": sorted({p.name for p in good if kind_of(p) == k})} for k, label in wanted]
-    missing = [e["label"] for e in expected if not e["found"]]
-    warnings = []
-    if missing:
-        warnings.append("Not made, although the outputs step ran: " + ", ".join(missing)
-                        + ". Open the OutJob in Altium and check that output and its container, then generate again.")
-    if absent:
-        warnings.append("Reported as written but not on the disk: " + ", ".join(absent[:6]) + (" ..." if len(absent) > 6 else ""))
-    if empty:
-        warnings.append("Written empty: " + ", ".join(empty[:6]) + (" ..." if len(empty) > 6 else "") + ". An empty output cannot be used.")
-    ok = not (missing or absent or empty)
-    res = {"ok": ok, "checked": len(paths), "expected": expected, "missing": missing, "empty": empty, "absent": absent,
-           "warnings": warnings, "at": store.now(),
-           "message": "every expected output is there" if ok else "; ".join(warnings)}
+    res = {"checked": len(paths), "expected": expected, "empty": empty, "absent": absent, "at": store.now()}
+    entry = next((e for e in expected if e["kind"] == "cpl"), None)
+    try:
+        uploads = bool(entry) and store.pdir(project).is_dir() and bool(options.get("assembly") or upload_cpl(project).is_file())
+    except (OSError, ValueError):
+        uploads = False
+    if uploads:
+        _check_upload(project, res, entry)
+    _summary(res)
     return res
+
+
+def refresh_cpl(project: str) -> None:
+    """After the CPL was exported again: check that file again inside the last record, so the record is never about an older one."""
+    res = _read(project)
+    entry = next((e for e in (res or {}).get("expected", []) if e.get("kind") == "cpl"), None)
+    if entry is None:
+        return
+    _check_upload(project, res, entry)
+    _summary(res)
+    save(project, res)
 
 
 def save(project: str, res: dict) -> None:
@@ -137,6 +209,21 @@ def save(project: str, res: dict) -> None:
 
 
 def load(project: str) -> dict | None:
+    """The newest check; not ok when the uploaded CPL is no longer the file that was checked."""
+    res = _read(project)
+    cpl = (res or {}).get("cpl") or {}
+    if cpl.get("sha256"):
+        try:
+            now = hashlib.sha256(upload_cpl(project).read_bytes()).hexdigest()
+        except OSError:
+            now = None
+        if now != cpl["sha256"]:
+            msg = f"{cpl['file']} changed after it was checked: export the CPL again"
+            res = {**res, "ok": False, "stale": True, "warnings": [msg] + res.get("warnings", []), "message": msg}
+    return res
+
+
+def _read(project: str) -> dict | None:
     try:
         return json.loads((store.pdir(project) / RECORD).read_text(encoding="utf-8"))
     except (OSError, ValueError):
