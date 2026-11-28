@@ -1489,7 +1489,7 @@ def _part_changed(project, before_line, changes):
         old, new = (before_line or {}).get("mpn"), (changes or {}).get("mpn")
         if old and new and old != new:
             import idea_cites
-            idea_cites.part_changed(project, old, new, (before_line or {}).get("refs") or ())
+            idea_cites.part_changed(project, old, new, (before_line or {}).get("refs") or (), (before_line or {}).get("role") or (changes or {}).get("role") or "")
     except Exception as exc:
         print(f"idea cites after a part change: {exc}", file=sys.stderr)
 
