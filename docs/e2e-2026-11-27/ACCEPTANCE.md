@@ -945,6 +945,9 @@ Conventions:
   - "yes, replace the placement…" was refused after the agent had already announced the replacement (C105).
 - **Metric:** see Part C T-E. Additionally:
   - Affirmative replies with extra text are accepted 20/20 (frozen phrasing set).
+    - **v1.2 (owner decision, 28/11):** acceptance may be direct, or by one click on a Yes/No confirm that restates exactly what will be replaced.
+    - **Why:** six review rounds showed that word lists cannot tell "yes + reason" apart from "yes + exception" on new phrasing.
+    - **Not consent:** a negation answered with a confirm is not consent unless the student clicks Yes.
   - An action announced as done before consent = 0.
 - **Oracle:** B.
 - **Red on 27/11:** 1 refused yes; 1 pre-announced replacement.
