@@ -1,4 +1,173 @@
 {
-  "_about": "Decoupling requirements per part family (R2 / W22). General source: it names families, never a board or a project. An entry is allowed only when its cited file is in the general sources (shared/reference) and the file's text confirms EVERY value of the entry: 'cite' = {file: path under shared/reference, page: number (1-based; a .pdf page, or a form-feed page of a text file), figure: 'Figure N' as printed (optional), confirm: [one regex per value that must match the text of that page]}. tests/test_decap_families.py opens each cited file and checks the page and every confirm pattern. A pin whose part matches no entry is read from a strict one-line power-supply row of its own datasheet text, otherwise it is NOT CHECKED with the reason. Entry: {id, match: regex on the part number, groups: [{pin: regex on a pin-name token, schemes: [{per_pin: [slot], per_device: [slot], cite}]}]}; slot = {role: 'hf' (a ceramic of 0.8x to 3x the value; a leftover ceramic up to 10x larger fills an empty slot only as a value warning) | 'bulk' (a minimum: 0.5x and up), farads}. per_pin slots are asked once for every pin of the group, per_device once for the part; schemes are alternatives the source allows. No entry yet: no ST datasheet, reference manual or application note with a confirmable decoupling figure is in the general sources.",
-  "families": []
+  "_about": "Decoupling requirements per part family (R2 / W22). General source: it names families, never a board or a project. An entry is allowed only when its cited file is in the general sources (shared/reference) and the file's text confirms EVERY value of the entry: 'cite' = {file: path under shared/reference, page: number (1-based; a .pdf page, or a form-feed page of a text file), figure: 'Figure N' as printed (optional), confirm: [one regex per value that must match the text of that page]}. tests/test_decap_families.py opens each cited file and checks the page and every confirm pattern. A pin whose part matches no entry is read from a strict one-line power-supply row of its own datasheet text, otherwise it is NOT CHECKED with the reason. Entry: {id, match: regex on the part number, groups: [{pin: regex on a pin-name token, schemes: [{per_pin: [slot], per_device: [slot], cite}]}]}; slot = {role: 'hf' (a ceramic of 0.8x to 3x the value; a leftover ceramic up to 10x larger fills an empty slot only as a value warning) | 'bulk' (a minimum: 0.5x and up), farads}. per_pin slots are asked once for every pin of the group, per_device once for the part; schemes are alternatives the source allows. Entries so far: STM32G0 (AN5096 Rev 4), STM32F4 (AN4488 Rev 7). Other ST families have no entry until a note with a confirmable decoupling figure is in the general sources.",
+  "families": [
+    {
+      "id": "stm32g0",
+      "match": "^STM32G0",
+      "groups": [
+        {
+          "pin": "^VDD(_\\d+)?$",
+          "schemes": [
+            {
+              "per_pin": [
+                {
+                  "role": "hf",
+                  "farads": 1e-07
+                }
+              ],
+              "per_device": [
+                {
+                  "role": "bulk",
+                  "farads": 4.7e-06
+                }
+              ],
+              "cite": {
+                "file": "appnotes/st-an5096-power-decoupling.en.md",
+                "page": 3,
+                "figure": "Figure 1",
+                "confirm": [
+                  "1 x 100 nF",
+                  "4\\.7 uF"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "pin": "^VDDIO2$",
+          "schemes": [
+            {
+              "per_pin": [
+                {
+                  "role": "hf",
+                  "farads": 1e-07
+                }
+              ],
+              "cite": {
+                "file": "appnotes/st-an5096-power-decoupling.en.md",
+                "page": 4,
+                "figure": "Figure 2",
+                "confirm": [
+                  "100 nF capacitor on VDDIO2"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "stm32f4",
+      "match": "^STM32F4",
+      "groups": [
+        {
+          "pin": "^VDD(_\\d+)?$",
+          "schemes": [
+            {
+              "per_pin": [
+                {
+                  "role": "hf",
+                  "farads": 1e-07
+                }
+              ],
+              "per_device": [
+                {
+                  "role": "bulk",
+                  "farads": 4.7e-06
+                }
+              ],
+              "cite": {
+                "file": "appnotes/st-an4488-power-decoupling.en.md",
+                "page": 9,
+                "confirm": [
+                  "100 nF ceramic capacitor on each VDD pin",
+                  "at least 4\\.7 uF"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "pin": "^VDDA$",
+          "schemes": [
+            {
+              "per_pin": [
+                {
+                  "role": "hf",
+                  "farads": 1e-07
+                },
+                {
+                  "role": "hf",
+                  "farads": 1e-06
+                }
+              ],
+              "cite": {
+                "file": "appnotes/st-an4488-power-decoupling.en.md",
+                "page": 9,
+                "confirm": [
+                  "VDDA pin: two capacitors, 100 nF ceramic",
+            "ceramic and 1 uF"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "pin": "^VCAP_?1$",
+          "schemes": [
+            {
+              "per_pin": [
+                {
+                  "role": "hf",
+                  "farads": 2.2e-06
+                }
+              ],
+              "cite": {
+                "file": "appnotes/st-an4488-power-decoupling.en.md",
+                "page": 9,
+                "confirm": [
+                  "2 x 2\\.2 uF low-ESR"
+                ]
+              }
+            },
+            {
+              "per_pin": [
+                {
+                  "role": "hf",
+                  "farads": 4.7e-06
+                }
+              ],
+              "cite": {
+                "file": "appnotes/st-an4488-power-decoupling.en.md",
+                "page": 9,
+                "confirm": [
+                  "only VCAP1, a single 4\\.7 uF low-ESR"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "pin": "^VCAP_?2$",
+          "schemes": [
+            {
+              "per_pin": [
+                {
+                  "role": "hf",
+                  "farads": 2.2e-06
+                }
+              ],
+              "cite": {
+                "file": "appnotes/st-an4488-power-decoupling.en.md",
+                "page": 9,
+                "confirm": [
+                  "2 x 2\\.2 uF low-ESR"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
 }
