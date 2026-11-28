@@ -108,6 +108,12 @@ def build(project, facts=None):
     import ledger
     import pin_decisions
     facts = facts if facts is not None else board_facts(project)
+    if "stack" not in facts:
+        try:
+            import stack_check
+            facts = {**facts, "stack": stack_check.line(stack_check.for_project(project))}
+        except Exception as exc:        # noqa: BLE001
+            facts = {**facts, "stack": f"not read ({exc})"}
     L = [f"# Order note: {project}", "", "Generated from the project files; every line below is read from a file or a record.", "", "## Board"]
     L.append(f"- Copper layers: {facts['layers'] if facts.get('layers') else 'not read'}")
     L.append("- " + _tent_line(facts.get("tenting"), facts.get("vias")))

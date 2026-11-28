@@ -2,6 +2,7 @@
 import collections
 import math
 import pathlib
+import re
 import struct
 
 from .ole import AltiumReadError, open_doc, stream, text_records
@@ -290,6 +291,40 @@ def copper_layer_count(path) -> int | None:
         except ValueError:
             return None
     return n if 1 < n < 40 else None
+
+
+_STACK_KEY = re.compile(r"^V9_STACK_LAYER(\d+)_?(NAME|DIELTYPE|DIELHEIGHT|DIELCONST|COPTHICK|DIELMATERIAL)$", re.I)
+
+
+def parse_stack(rec: dict) -> list[dict]:
+    """The layer stack of a Board6 text record (its V9_STACK_LAYERn... keys), top to bottom:
+    [{"n", "name", "copper_mm", "dielectric_mm", "er", "material"}]; a value the record does not hold is None. [] when it has no stack keys."""
+    by: dict[int, dict] = {}
+    for k, v in rec.items():
+        m = _STACK_KEY.match(k)
+        if m:
+            by.setdefault(int(m.group(1)), {})[m.group(2).upper()] = v
+
+    def mm(v):
+        try:
+            return mil_to_mm(v) if v not in (None, "") else None
+        except ValueError:
+            return None
+
+    def num(v):
+        try:
+            return float(v)
+        except (TypeError, ValueError):
+            return None
+    return [{"n": n, "name": d.get("NAME"), "copper_mm": mm(d.get("COPTHICK")), "dielectric_mm": mm(d.get("DIELHEIGHT")),
+             "er": num(d.get("DIELCONST")), "material": d.get("DIELMATERIAL")} for n, d in sorted(by.items())]
+
+
+def stack_layers(path) -> list[dict]:
+    """parse_stack of the PcbDoc's Board6 stream ([] when it holds none)."""
+    with open_doc(pathlib.Path(path)) as ole:
+        recs = text_records(_optional_stream(ole, "Board6/Data"), prefix=0)
+    return parse_stack(recs[0]) if recs else []
 
 
 def set_board_shape(path, box):
