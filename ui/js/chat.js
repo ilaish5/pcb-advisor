@@ -645,7 +645,8 @@ function msgHTML(m, undoTs) {
       ? chatWarnHTML(a.split(/[:( ]/)[0], warned[a])
       : chatActChip(a, 'ok', a))
       .concat((m.refused || []).map(a => chatRefusedHTML(a) +
-        (/^(altium|library)\./.test(a) && live ? btn('Retry', {kind: 'link', size: 'sm', act: 'suggest', answer: '1', text: 'Run this again: ' + String(a).slice(0, 300)}) : '')));
+        (/^(altium|library)\./.test(a) && live ? btn('Retry', {kind: 'link', size: 'sm', act: 'suggest', answer: '1', text: 'Run this again: ' + String(a).slice(0, 300)}) : '') +
+        (/the agent edited system files/.test(a) && /could NOT be restored|the rest could NOT be/.test(a) ? btn('Restore system files', {kind: 'pri', size: 'sm', act: 'tool-restore', title: 'Puts the tool\'s own files that the agent changed back to the installed version. Your projects are not touched.'}) : '')));
     const acts = done.length ? `<div class="acts">${done.join('')}</div>` : '';
     // the stored text ends with "(Not applied: ...)" for older readers; the red chips say it here
     if ((m.refused || []).length && m.text) m = {...m, text: m.text.replace(/\n*\((?:Not applied|\u05dc\u05d0 \u05d4\u05d5\u05d7\u05dc): [\s\S]*\)\s*$/, '')};
@@ -1118,6 +1119,12 @@ onAct('rename', async (el, d, e) => {
 });
 // A starter question only asks (the server answers or proposes, it runs nothing). The answer buttons of a question the agent asked (Yes / No) and Retry are
 // the student's own instruction: they act (data-answer).
+onAct('tool-restore', async el => {       // one click: the files the agent changed in the tool itself, back from the installed version
+  if (el.disabled) return;
+  const r = await api('/api/system/restore-files', {}, {soft: true});
+  if (!r) { toast("Couldn't restore the system files.", null, {bad: true}); return; }
+  toast(r.message || r.error || 'Done.', null, r.error ? {bad: true} : {});
+});
 onAct('suggest', async (el, d, e) => { send(d.text, d.answer ? {} : {chip: true}); });
 onAct('retry', async (el, d, e) => {
   let err = chatCurrentError();

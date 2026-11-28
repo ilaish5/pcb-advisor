@@ -796,7 +796,7 @@ def _valid_replace_quote(kind, said, last_user, earlier):
 def _consent(kind, a, last_user, earlier=(), prev_agent=""):
     """The action's consent (`_consent_base`); then, for replace, `_replace_consent`: only a short, unambiguous replace or yes of the
     CURRENT message grants it (never a longer message, never an earlier one)."""
-    why = _consent_base(kind, a, last_user, earlier)
+    why = _consent_base(kind, a, last_user, earlier, prev_agent)
     if not _truthy(a.get("replace")):
         return why
     if why:
@@ -808,14 +808,14 @@ def _consent(kind, a, last_user, earlier=(), prev_agent=""):
     return _replace_consent(kind, a, last_user, prev_agent)
 
 
-def _consent_base(kind, a, last_user, earlier=()):
+def _consent_base(kind, a, last_user, earlier=(), prev_agent=""):
     """'' when a student message really asked the agent to do `kind` ("draw" the schematic, "place" the parts, "route" the board) or,
     for replace, to do it over what is there, else why not. The quote is checked against the last message first, then against
     `earlier` (the student's messages of this conversation since `kind` last ran, newest first): a clear instruction given one
     turn before (a library build in between) still counts, but such a message must be an instruction to the agent for this action
     (no question, an imperative, the right object). The current message, and every message newer than the quote, cancels with a
     do-it-myself (about this action) or a no / wait / stop."""
-    why = _consent_one(kind, a, last_user, False)
+    why = _consent_one(kind, a, last_user, False, prev_agent)
     if not why:
         return ""
     if why.startswith(SELF_START):
@@ -840,7 +840,7 @@ def _consent_base(kind, a, last_user, earlier=()):
     return why
 
 
-def _consent_one(kind, a, last_user, earlier_turn):
+def _consent_one(kind, a, last_user, earlier_turn, prev_agent=""):
     self_re, replace_re, ask, wipes, verb, need = CONSENT[kind]
     if earlier_turn:
         need = need or EARLIER_NEED[kind]
@@ -852,7 +852,9 @@ def _consent_one(kind, a, last_user, earlier_turn):
         return ask + (" The quote was too short (it must be most of their message): re-send this action with student_said = the student's "
                       "WHOLE message, copied verbatim, not only the sentence that tells you to " + verb.split()[0] + ".")
     if need is not None and not need.search(u):        # "yes" to the schematic question is not a yes to placing or routing
-        return ask
+        # ... but a bare yes to the agent's own question about exactly this action ("Shall I place the parts?") is: the question is the instruction
+        if earlier_turn or not _bare_yes_to_action(kind, last_user, prev_agent):
+            return ask
     if earlier_turn and not _instruction(kind, last_user):
         return ask
     word = need or _ACTION_ANY[kind]
@@ -988,6 +990,67 @@ def _asked_replace(kind, prev_agent):
             continue
         return True
     return False
+
+
+_ASK_VERB = {"place": r"place", "route": r"route"}
+_ASK_VERB_HE = {"place": r"(?:א|ל)מקם", "route": r"(?:א|ל)נתב"}
+_ASK_OBJ = (r"(?:the\s+|all\s+(?:of\s+)?(?:the\s+)?|your\s+)?(?:parts|components|footprints|board|pcb|layout|tracks|traces|routes|nets|connections"
+            r"|everything|it|them|these|those)")
+_ASK_TAIL = r"(?:\s+on\s+the\s+(?:board|pcb)|\s+now|\s+next|\s+for\s+you)*"
+_ASK_OBJ_HE = r"(?:את\s+)?(?:ה?(?:רכיבים|לוח|חלקים|מסלולים|פוטפרינטים)|הכל|אותם|אותו)"
+_ASK_TAIL_HE = r"(?:\s+על\s+הלוח|\s+עכשיו)*"
+# Words that make even a permission-shaped question something else (a negation, a wait, an explanation, a question about done work or the student's side).
+_ASK_REJECT = re.compile(
+    r"\b(?:not|n[’']t|skip|wait|hold\s+off|before|after|explain|how|via|vias|already|finished|finish|done|ok|okay|looks?\s+good|yet|instead|rather"
+    r"|your\s+side|yourself)\b|(?<!\w)(?:לא|אל|בלי|ללא|חכה|לפני|איך|הסבר|כבר|סיים|סיימת|נראה|טוב|בסדר)(?!\w)", re.I)
+
+
+def _asked_action(kind, prev_agent):
+    """True only when the question the student is answering (the LAST question sentence of the agent's message) is, as a whole, a plain request for
+    permission to do exactly this action (place / route) on the board's parts or tracks: "Shall I place the parts?", "Do you want me to route the
+    board?", "Want me to place them?", "שאמקם את הרכיבים?". Anything else (a negation, a wait, "before", an explanation, a via, a question about work
+    that is done or about the student's side, two actions) is not: the one-click confirm card then asks instead."""
+    if kind not in ("place", "route"):
+        return False
+    qs = [x for x in _SENT.findall(_URL_RE.sub("", str(prev_agent or ""))) if "?" in x]
+    if not qs:
+        return False
+    q = re.sub(r"\s+", " ", re.sub(r"[*_`>#]+", " ", qs[-1].replace("’", "'"))).strip().lower()
+    if not q.endswith("?") or q.count("?") != 1 or _ASK_REJECT.search(q):
+        return False
+    v, vh = _ASK_VERB[kind], _ASK_VERB_HE[kind]
+    en = (rf"(?:(?:shall|should|may|can|could|would|will)\s+i|(?:do\s+you\s+want|would\s+you\s+like)\s+me\s+to|want\s+me\s+to)"
+          rf"\s+(?:go\s+ahead\s+and\s+)?{v}\s+{_ASK_OBJ}{_ASK_TAIL}\s*\?")
+    he = rf"(?:האם\s+)?(?:(?:(?:אתה|את)\s+)?רוצה\s+)?(?:ש)?{vh}\s+{_ASK_OBJ_HE}{_ASK_TAIL_HE}\s*\?"
+    return bool(re.fullmatch(en, q) or re.fullmatch(he, q))
+
+
+def _bare_yes_to_action(kind, text, prev_agent):
+    """True for a message that is only a yes (a yes-word, politeness, the action restated) answering a question about exactly `kind`. Any other
+    word, a question, a negation, a wait / later / "I'll do it" leaves it false: the usual rule then applies."""
+    return _asked_action(kind, prev_agent) and _bare_yes_text(kind, text)
+
+
+def _action_confirm(kind, a, last_user, meta):
+    """The way on when a bare yes answers a question that is not a plain permission request for this action (so nothing is granted): one click on
+    a Yes / No that says what will be done. The click is itself a bare yes that names the action, which the usual rule accepts. Returns True when set."""
+    if meta is None or kind not in ("place", "route") or _truthy(a.get("replace")) or meta.get("confirm") or not _bare_yes_text(kind, last_user):
+        return False
+    meta["confirm"] = {"question": "Place the parts on the board now?" if kind == "place" else "Route the board now?",
+                       "yes": "Yes, place the parts" if kind == "place" else "Yes, route the board", "no": "No, not now"}
+    return True
+
+
+def _bare_yes_text(kind, text):
+    raw = str(text or "").replace("’", "'")
+    if "?" in raw or _LEAD_STOP.match(raw) or _STOP_ANY.search(raw):
+        return False
+    t = raw.lower()
+    for phrase, to in _PHRASES:
+        t = re.sub(r"(?<!\w)" + re.escape(phrase) + r"(?!\w)", to, t)
+    toks = [x for x in _TOKEN_SPLIT.split(t) if x]
+    allowed = _YES_W | _POLITE_W | set(_PLAIN_VERBS[kind]) | _OBJ_ANY | set(_OBJ_KIND[kind].split())
+    return bool(toks) and all(x in allowed for x in toks) and any(x in _YES_W for x in toks) and toks[-1] not in _DANGLING
 
 
 # F-E (ACCEPTANCE.md v1.2): consent to a replace is a deterministic rule with NO word lists for extra text.
@@ -1778,10 +1841,13 @@ def _with_pins_warning(project, res):
         warn = store.pins_warning(project)
     except Exception:       # noqa: BLE001 - a warning that cannot be worked out never stops the files
         warn = ""
-    anyway = drc_words = None
+    anyway = drc_words = not_checked = None
     try:
         import readiness
         anyway = readiness.consume_override(project)            # a one-run Make anyway: its record travels with the manifest
+        nc = readiness.unchecked_state(project)
+        if nc:       # made anyway, but the files must say what stands unchecked, next to the result
+            not_checked = f"Not checked: routing completeness (Un-Routed Net rule): {nc['why']}"
         drc = readiness.drc_open(project)
         bc = drc["by_class"]
         drc_words = (f"Open design rule check items: {drc['total']} on the PcbDoc as checked (the fab would stop on {bc['JLC-reject']}, unclassified "
@@ -1798,6 +1864,9 @@ def _with_pins_warning(project, res):
     if drc_words:
         res["drc_open"] = drc_words
         res["warnings"] = [*(res.get("warnings") or []), drc_words]
+    if not_checked:
+        res["not_checked"] = not_checked
+        res["warnings"] = [*(res.get("warnings") or []), not_checked]
     if warn:
         res["pins_warning"] = warn
         res["warnings"] = [warn, *[w for w in (res.get("warnings") or []) if w != warn]]
@@ -2029,6 +2098,9 @@ def _step_failed(project, sess, step, done, current, exc, unexpected):
             reason = out["message"].rstrip(". ")
     if final and not unexpected and step == "route" and getattr(exc, "open_nets", None):
         body["partial_offer"] = list(exc.open_nets)       # nets the router could not do: the page offers a partial route (the click is the consent)
+    offer = None if unexpected else getattr(exc, "close_offer", None)
+    if offer:
+        body["close_offer"] = offer         # a stuck Altium the guard did not close: the page offers "Close Altium and retry" (the click is the consent)
     if final and not unexpected and needs_replace(exc):
         body["needs_replace"] = True       # the caller drops it when replace was on
     _run_mark(project, current, "failed", reason)
@@ -2069,7 +2141,23 @@ def run_step_button(project, sess, step, data):
     try:
         try:
             with runlog.for_project(project), bridge.progress_to(lambda info: _run_progress(project, info)):
-                code, body = _run_step(project, sess, step, data, bridge)
+                closed, code, body = None, 200, {}
+                if _truthy(data.get("close_altium")):       # the student's click on "Close Altium and retry" (confirmed on the page): close the stuck one, then run as usual
+                    try:
+                        closed = bridge.close_stuck_altium()
+                    except bridge.BridgeError as exc:
+                        code, body = 400, {"error": str(exc), "close_offer": bridge.stuck_offer()}
+                if code == 200:
+                    code, body = _run_step(project, sess, step, data, bridge)
+                    if closed and isinstance(body, dict):
+                        if closed.get("closed"):
+                            say = "Altium was stuck, so I closed it at your request (anything unsaved in it was discarded) and opened it again for this step."
+                        else:       # a stale button, a process that is gone or one that recovered: nothing was closed, and the page is told so
+                            say = f"Close Altium and retry: {closed.get('note') or 'nothing was closed'}."
+                        if body.get("error"):
+                            body["error"] = f"{body['error']} ({say})"
+                        else:
+                            body["warnings"] = [*(body.get("warnings") or []), say]
                 notes = bridge.take_preflight_notes(project)
                 if notes and isinstance(body, dict):      # a paused script was stopped first: said under the result, amber
                     if body.get("error"):
@@ -2543,7 +2631,8 @@ def _apply_actions(project, actions, sess=None, last_user="", meta=None, turn_st
                     refused.append(f"{kind}: not run. {why}")
                     if meta is not None:
                         meta.setdefault("consent_refused", set()).add(step)
-                    replace_confirm(step,a, last_user, meta, project, previous_agent_text(chat, last_user))       # an ambiguous yes gets a one-click confirm, not a silent refusal
+                    if not replace_confirm(step, a, last_user, meta, project, previous_agent_text(chat, last_user)):       # an ambiguous yes gets a one-click confirm, not a silent refusal
+                        _action_confirm(step, a, last_user, meta)
                     continue
                 try:
                     if step == "place":
@@ -4970,6 +5059,13 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(409, {"error": "no button run is going on"})
             return self._send(200, {"ok": True})
 
+        if path == "/api/system/restore-files":     # the click on "Restore system files": the files the tool guard could not put back, from the installed version
+            if BUSY["chat"]:
+                return self._send(409, {"error": "The agent is answering. Press Restore system files again when it is done."})
+            res = tool_guard.restore_system_files()
+            runlog.event("tool-guard", phase="restore-click", restored=res["restored"], failed=[f["file"] for f in res["failed"]])
+            return self._send(200 if not res["failed"] else 409, {**res, **({"error": res["message"]} if res["failed"] else {})})
+
         if path == "/api/update":
             code, res = apply_update()
             return self._send(code, res)
@@ -5209,9 +5305,18 @@ class Handler(BaseHTTPRequestHandler):
             # the student's one-run decision to make the files with JLC-reject DRC items open: it covers this check on this PcbDoc only
             import readiness
             drc = readiness.drc_open(proj)
-            if drc["state"] != "checked" or not drc["by_class"]["JLC-reject"]:
-                return self._send(409, {"error": "nothing to make anyway: no JLC-reject item is open on a complete, current board check"})
-            return self._send(200, {"ok": True, "decision": readiness.make_anyway(proj)})
+            has_reject = drc["state"] in ("checked", "partial") and bool(drc["by_class"]["JLC-reject"])
+            kind = str(data.get("kind") or "reject").strip().lower()       # only the decision the student clicked for is recorded
+            if kind not in ("reject", "unchecked"):
+                return self._send(400, {"error": "kind must be reject or unchecked"})
+            if kind == "unchecked":
+                unchecked = readiness.make_anyway_unchecked(proj)       # a check that cannot say whether every net is routed: recorded as "not checked"
+                if not unchecked:
+                    return self._send(409, {"error": "nothing is unchecked on the board check, so there is nothing to make anyway"})
+                return self._send(200, {"ok": True, "decision": unchecked, "unchecked": unchecked})
+            if not has_reject:
+                return self._send(409, {"error": "nothing to make anyway: no JLC-reject item is open on a current board check"})
+            return self._send(200, {"ok": True, "decision": readiness.make_anyway(proj), "unchecked": None})
 
         if path == "/api/outjob/generate":
             import outjob

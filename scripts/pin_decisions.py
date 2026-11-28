@@ -591,7 +591,7 @@ def write_manifest(project, made_anyway=None):
         stack = stack_check.for_project(project)         # W27: what the PcbDoc's Board6 really holds, against the JLC stack code
     except Exception:       # noqa: BLE001
         stack = None
-    open_drc = bool(drc and (drc["state"] != "not_checked") and (drc["total"] or drc["state"] != "checked"))
+    open_drc = bool(drc and ((drc["state"] != "not_checked") and (drc["total"] or drc["state"] != "checked") or drc.get("not_checked")))
     if not (acc or unv or lib or findings or path.exists() or open_drc):
         return None
     try:

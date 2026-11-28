@@ -13,6 +13,7 @@ Off for developers: PCB_ADVISOR_DEV=1, or `agent.protect_tool_files: false` in c
 projects folder, whatever it is called), config.json, caches and logs are not the tool. A guard that cannot look (git
 fails) does nothing for that turn: it never restores from a bad snapshot.
 """
+import hashlib
 import os
 import pathlib
 import re
@@ -229,6 +230,29 @@ def attribute(calls, rels, root):
     return out
 
 
+def _put_back(root, rel, was):
+    """Put one file of the install back to what it was before the turn (`was` = its (status, bytes) from _git_state, None when it was clean):
+    the bytes it had when the owner had already edited it, else the commit's version, or gone when the commit never had it. True when it is
+    done; False when git or the file system refused (nothing is claimed)."""
+    path = pathlib.Path(root) / rel
+    try:
+        if was is not None:                     # already edited (or present) before the turn: back to those bytes
+            if was[1] is None:
+                path.unlink(missing_ok=True)
+            else:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(was[1])
+            return True
+        if _git(root, "cat-file", "-e", f"HEAD:{rel}").returncode == 0:      # clean before: back to the commit, or gone when new
+            _git(root, "reset", "-q", "HEAD", "--", rel)
+            return _git(root, "checkout", "--", rel).returncode == 0
+        _git(root, "rm", "-f", "-q", "--cached", "--", rel)
+        path.unlink(missing_ok=True)
+        return not path.exists()
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
 def _restore(snap, calls=None, foreign=None):
     if not snap or snap.get("state") is None:
         return [], []
@@ -264,21 +288,10 @@ def _restore(snap, calls=None, foreign=None):
         for rel in changed:
             if not own(rel):
                 continue
-            path, was = root / rel, before.get(rel)
-            if was is not None:                 # already edited (or present) before the turn: back to those bytes
-                if was[1] is None:
-                    path.unlink(missing_ok=True)
-                else:
-                    path.parent.mkdir(parents=True, exist_ok=True)
-                    path.write_bytes(was[1])
-            else:                               # clean before: back to the commit, or gone when new
-                if _git(root, "cat-file", "-e", f"HEAD:{rel}").returncode == 0:
-                    _git(root, "reset", "-q", "HEAD", "--", rel)
-                    _git(root, "checkout", "--", rel)
-                else:
-                    _git(root, "rm", "-f", "-q", "--cached", "--", rel)
-                    path.unlink(missing_ok=True)
-            restored.append(rel)
+            if _put_back(root, rel, before.get(rel)):
+                restored.append(rel)
+            else:
+                unrestored.append(rel)          # git or the file system refused: named, and the page offers "Restore system files" (restore_system_files)
         return restored, unrestored
     after = _zip_state(root, snap["extra"])
     changed = []
@@ -368,6 +381,7 @@ def end_report(watched, calls=None):
         mode = (snap or {}).get("no_record")
         known = None if mode == "legacy" else UNKNOWN if mode == UNKNOWN else recs
         out["restored"], out["unrestored"] = restore(snap, known, foreign)
+        _note_unrestored(snap, out["unrestored"])
         out["foreign"] = foreign
         out["unknown"] = list((snap or {}).get("unknown") or [])
         out["writers"] = dict((snap or {}).get("writers") or {})
@@ -377,6 +391,69 @@ def end_report(watched, calls=None):
 
 def snap_is(snap):
     return isinstance(snap, dict)
+
+
+# The files the guard could NOT put back (only files the agent's own calls wrote), kept for the one-click "Restore system files" on the page:
+# {rel: the (status, bytes) the file had before the turn, or None when it was clean}, and the install they belong to. Nothing else is ever in it.
+PENDING = {"root": None, "git": False, "files": {}}
+
+
+def _note_unrestored(snap, unrestored):
+    if not unrestored or not snap_is(snap):
+        return
+    if PENDING["root"] != snap.get("root"):
+        PENDING["files"] = {}
+    PENDING.update(root=snap.get("root"), git=bool(snap.get("git")))
+    state = snap.get("state") or {}
+    for rel in unrestored:
+        # `hash` = what the file holds right now (the agent's version): the restore touches it only while it still holds exactly that
+        PENDING["files"][rel] = {"was": state.get(rel) if snap.get("git") else None, "hash": _digest(pathlib.Path(snap["root"]) / rel)}
+
+
+def _digest(path):
+    """sha256 of a file's bytes, "absent" when it is not there, None when it cannot be read."""
+    try:
+        if not path.exists():
+            return "absent"
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+    except OSError:
+        return None
+
+
+def pending_restore():
+    """The relative paths waiting for Restore system files."""
+    return sorted(PENDING["files"])
+
+
+def restore_system_files():
+    """The student's click on "Restore system files": put back the files the guard could not, from the installed version (git, in the tool's own
+    install), and say what was restored and what was not and why. Only the files the guard recorded (written by the agent's own calls) are
+    touched; project data and every other file are never. Returns {restored, failed: [{file, why}], message}."""
+    files, root = dict(PENDING["files"]), PENDING["root"]
+    if not files or root is None:
+        return {"restored": [], "failed": [], "message": "Nothing is waiting to be restored."}
+    root = pathlib.Path(root)
+    restored, failed = [], []
+    git = _is_git(root)
+    for rel, rec in sorted(files.items()):
+        p = pathlib.Path(rel)
+        was, held = (rec.get("was"), rec.get("hash")) if isinstance(rec, dict) else (rec, None)
+        if p.is_absolute() or p.drive or ".." in p.parts or _skip(rel, _data_prefixes(root)):
+            failed.append({"file": rel, "why": "not a file of the tool"})          # never project data, config, caches or anything outside the install
+        elif not git:
+            failed.append({"file": rel, "why": "this copy has no version history to restore from (installed from a ZIP): install a fresh copy"})
+        elif held is None or _digest(root / rel) != held:
+            failed.append({"file": rel, "why": "it was changed since the agent wrote it, so I left it as it is"})        # never overwrite someone else's later edit
+        elif _put_back(root, rel, was):
+            restored.append(rel)
+        else:
+            failed.append({"file": rel, "why": "git could not put it back (is it open in another program?)"})
+    for rel in restored:
+        PENDING["files"].pop(rel, None)
+    msg = (f"Restored {len(restored)} system file(s): {', '.join(restored)}." if restored else "No system file was restored.")
+    if failed:
+        msg += " Not restored: " + "; ".join(f"{f['file']} ({f['why']})" for f in failed) + "."
+    return {"restored": restored, "failed": failed, "message": msg}
 
 
 def refusal(restored, unrestored=(), foreign=(), writers=None, unknown=()):
@@ -390,7 +467,7 @@ def refusal(restored, unrestored=(), foreign=(), writers=None, unknown=()):
         if unrestored and restored:
             how = "; some were restored, the rest could NOT be"
         elif unrestored:
-            how = "; they could NOT be restored (install a fresh copy)"
+            how = "; they could NOT be restored. Press Restore system files under this message to put them back from the installed version"
         else:
             how = "; they were restored"
         parts.append(f"the agent edited system files: {files}{how}. System bugs go to the student as a report, not a patch")

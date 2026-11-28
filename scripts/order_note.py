@@ -161,6 +161,8 @@ def build(project, facts=None):
             L.append("- DRC not checked on this board file")
         else:
             L.append(f"- {d['total']} open ({d['scope']}); by rule: " + (", ".join(f"{k} {v}" for k, v in (d["drc_open_by_rule"] or {}).items()) or "none"))
+        for n in d.get("not_checked") or []:
+            L.append(f"- not checked: {n['what']}: {n['reason']}" + (" (the files were made anyway, on the student's decision)" if n.get("made_anyway") else ""))
     except Exception as exc:        # noqa: BLE001
         L.append(f"- the DRC state could not be read: {exc}")
     return "\n".join(L) + "\n"
