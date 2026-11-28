@@ -148,6 +148,16 @@ def citations_in(text):
 
 
 def check_one(project, name, locator):
+    """_check_one plus `page`: True when the locator names a page in ANY form (known or not). The chip never shows a page as read unless the
+    server says ok; the UI runs no page regex of its own (W16)."""
+    res = dict(_check_one(project, name, locator))
+    res["page"] = page_like(locator)
+    if res["page"] and not cited_pages(locator) and res.get("status") == "ok":
+        res = {"status": "file_only", "reason": "the page reference is in a form the checker does not know, so the page was not read; the file exists", "page": True}
+    return res
+
+
+def _check_one(project, name, locator):
     """One citation: the file must exist; a quoted sentence in the locator must be in it. A locator without a
     quote ("p. 2, Pin configuration") names a place: the file existing is all that can be checked."""
     import sources
@@ -178,6 +188,17 @@ def check_one(project, name, locator):
 
 MIN_QUOTE_CHARS, MIN_QUOTE_WORDS, MIN_QUOTE_CJK = 20, 4, 12
 _PAGE = re.compile(r"(?<![\w])(?:pp?\.?|pages?|עמ(?:וד|['\u05f3]|\.)?)\s*(\d{1,4})(?:\s*[-\u2013]\s*(\d{1,4}))?", re.I)
+
+
+_NUMWORD = r"(?:one|two|three|four|five|six|seven|eight|nine|ten)"
+_PAGE_LIKE = re.compile(r"(?<![\w])(?:pg|pag|pagina|pages?|sheet|sh|seite|s|pp?|\u05e2\u05de\S{0,4})\.?\s*#?\s*(?:\d|" + _NUMWORD + r"\b)|#page=\d|[?&]page=\d", re.I)
+
+
+def page_like(locator):
+    """True when the locator (outside its quotation marks) looks like a page reference in any form: p. 2, pg. 2, S. 2, #page=2, pag. 2, sheet 2,
+    Hebrew forms, "page two". Whether the server can read the form is cited_pages(); a form it cannot read is never shown as a read page."""
+    loc = QUOTED.sub(" ", str(locator or ""))
+    return bool(_PAGE_LIKE.search(loc) or _PAGE.search(loc))
 
 
 def cited_pages(locator):
