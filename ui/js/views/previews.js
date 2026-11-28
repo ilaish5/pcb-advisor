@@ -486,6 +486,8 @@ function pvStepNote(page, busyOnly, slim) {       // under the header: Altium is
   const acts = (n.partial ? btn('Route the rest and leave ' + n.partial.join(', ') + ' open', {size: 'sm', kind: 'line', act: 'altium-step', step: 'route', partial: '1', disabled: pvBusy ? true : undefined,
       title: 'Routes every net that can be routed, keeps those tracks, and leaves ' + n.partial.join(', ') + ' unrouted for you to finish in Altium'}) : '') +
     (n.replace ? btn(PV_STEPS[n.replace].again, {size: 'sm', kind: 'line', act: 'altium-step', step: n.replace, replace: '1', disabled: pvBusy ? true : undefined}) : '') +
+    (n.closeOffer && n.step ? btn('Close Altium and retry', {size: 'sm', kind: 'pri', act: 'altium-close-retry', step: n.step, docs: (n.closeOffer.docs || []).join('|'), pid: n.closeOffer.pid || '', known: n.closeOffer.docs_known ? '1' : '', disabled: pvBusy ? true : undefined,
+      title: 'Closes the stuck Altium (anything unsaved in it is lost), opens it again and runs this step again'}) : '') +
     btn(n.replace ? 'Keep it' : 'Dismiss', {size: 'sm', kind: n.replace ? 'pri' : 'line', act: 'altium-step-dismiss', page});
   if (n.outcome) return pvOutcomeHTML(page, n, acts);       // a rejected route: title, what was restored, what to do (U4)
   const c = pvCompact(n.text, n.from === 999 ? [] : n.warnings || []);
@@ -567,7 +569,7 @@ function pvCompact(text, warnings) {
   const sp = t.lastIndexOf(' ', max);
   return {head: t.slice(0, sp) + ' ...', rest: t.slice(sp).trim(), warnings: warns, alerts};
 }
-async function pvRunStep(step, replace, partial) {
+async function pvRunStep(step, replace, partial, closeAltium) {
   const c = PV_STEPS[step];
   if (pvBusy) return;
   pvBusy = step;
@@ -576,7 +578,7 @@ async function pvRunStep(step, replace, partial) {
   renderCenter(true);
   pvPollStart(false);
   let r = null, lost = false;
-  try { r = await api(c.url, partial ? {replace: !!replace, keep_partial: true} : {replace: !!replace}, {soft: true}); } catch (err) { lost = true; }
+  try { r = await api(c.url, {replace: !!replace, ...(partial ? {keep_partial: true} : {}), ...(closeAltium ? {close_altium: true} : {})}, {soft: true}); } catch (err) { lost = true; }
   pvPollStop();
   await pvFinish(step, r, lost);
 }
@@ -607,7 +609,7 @@ async function pvFinish(step, r, lost) {       // the answer of a step (from its
     else if (r && r.gone) pvNote[c.page] = {kind: 'warn', text: 'The step ended while this page was loading, and its answer went to the page that started it. Look at the board in Altium, and at the chat, before starting it again.'};       // ended, not "succeeded": this page never saw the answer
     else if (r && r.stopped) pvNote[c.page] = {kind: 'warn', stopped: true, text: (pvPrepNames(r) ? 'Altium ' + pvPrepNames(r) + '. ' : '') + r.message};       // Stop: "Stopped after <step>; nothing after it ran."
     else if (r && r.outcome && r.outcome.rejected) pvNote[c.page] = {kind: 'warn', text: first + (r.error || r.summary || r.outcome.message || ''), outcome: r.outcome, raw: r.summary_raw || r.error || '', warnings: r.warnings || [], from: 0};       // a rejected route always raises: its outcome is shown, with the error text inside it (U4)
-    else if (!r || r.error) pvNote[c.page] = {kind: 'bad', text: first + ((r && r.error) || 'no answer from the server'), partial: r && Array.isArray(r.partial_offer) && r.partial_offer.length ? r.partial_offer : undefined};
+    else if (!r || r.error) pvNote[c.page] = {kind: 'bad', text: first + ((r && r.error) || 'no answer from the server'), partial: r && Array.isArray(r.partial_offer) && r.partial_offer.length ? r.partial_offer : undefined, closeOffer: r && r.close_offer ? r.close_offer : undefined};
     else pvNote[c.page] = {kind: pvResultTone(step, r), text: 'Altium: ' + (pvPrepNames(r) ? pvPrepNames(r) + ', then: ' : '') + (r.summary || 'done.'), warnings: r.warnings || [], from: c.page === 'outputs' ? 0 : c.page === 'rules' ? 999 : undefined};       // outputs: all warnings are listed; rules: the summary already says each one, so the list adds none
     if (pvNote[c.page]) { pvNote[c.page].step = step; pvNote[c.page].at = at0; }       // lets a later success (by button or chat) retire a failure note
     // a step that failed may still have changed a file (a drawing that does not match the netlist stays on disk): always read again
@@ -633,6 +635,16 @@ async function pvResume() {       // once per page load: a step started before a
 onAct('altium-step', async (el, d, e) => {
   if (el.disabled || !PV_STEPS[d.step]) return;
   await pvRunStep(d.step, d.replace === '1', d.partial === '1');
+});
+onAct('altium-close-retry', async (el, d, e) => {       // the click is the consent, after a plain warning: unsaved work in Altium is lost
+  if (el.disabled || pvBusy || !PV_STEPS[d.step]) return;
+  const docs = String(d.docs || '').split('|').filter(Boolean);
+  const which = 'Altium process ' + (d.pid || '?');
+  const pick = await askChoice({title: 'Close Altium and retry?', no: false, yes: 'Yes, close Altium and retry',
+    list: [which + (docs.length ? ' - open now: ' + docs.join(', ') : (d.known === '1' ? ' - no document is open in it' : ' - could not read which documents are open'))],
+    text: 'Altium is not responding. Closing it loses any work in it that you have not saved. Altium is then opened again and this step runs again.'});
+  if (pick !== true) return;
+  await pvRunStep(d.step, false, false, true);
 });
 onAct('altium-step-stop', async (el, d, e) => {       // the run ends before its next step; the answer arrives through the same path as any run
   if (!pvBusy || pvStopping) return;
