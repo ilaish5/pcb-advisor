@@ -657,9 +657,10 @@ def _fmt_field(v):
     return ", ".join(map(str, v)) if isinstance(v, (list, tuple)) else str(v)
 
 
-def propose_bom(project, line, changes, reason="", sources=(), library=None, session=None, new=False, reserved=()):
+def propose_bom(project, line, changes, reason="", sources=(), library=None, session=None, new=False, reserved=(), batch_rows=()):
     """Record a proposal. Nothing about the BOM changes until the student approves.
     `reserved`: refs other proposals of the same turn use (kept free when refs are added for a qty).
+    `batch_rows`: [{key, role, refs}] the other cards of the same turn (their parts count toward a role that names several, W7).
     changes {"deleted": true} deletes the line, {"remove": ["R3"]} takes refs off it (propose_bom_delete)."""
     if isinstance(changes, dict) and changes.get("remove") and not changes.get("deleted"):
         pend = [p for p in proposals(project) if p.get("kind") == "bom" and p.get("status") == "pending"
@@ -741,6 +742,23 @@ def propose_bom(project, line, changes, reason="", sources=(), library=None, ses
             before = {**before, "refs": existing.get(line, {}).get("refs") if line in existing else None}
         if line in existing:
             changes = {k: v for k, v in changes.items() if k != "qty"}      # not a stored field: the refs are the quantity
+    if line not in existing or {"role", "refs", "qty"} & set(changes):
+        # W7: a role or reason that implies N parts with a card that carries another number is refused here, not warned and approved later
+        eff_role = changes["role"] if "role" in changes else existing.get(line, {}).get("role")
+        eff_refs = changes["refs"] if isinstance(changes.get("refs"), list) and "refs" in changes else existing.get(line, {}).get("refs") or []
+        if not (eff_refs == [] and line not in existing):
+            rows = {k: (o.get("role"), o.get("refs")) for k, o in existing.items() if k != line}       # one row per line: the BOM, then what waits, then this turn
+            for q in proposals(project):
+                if (q.get("kind") or "bom") == "bom" and q.get("status") == "pending" and q.get("line") not in (None, line) and not delete_spec(q):
+                    ch = q.get("changes") or {}
+                    old = rows.get(q["line"], (None, None))
+                    rows[q["line"]] = (ch.get("role", old[0]), ch.get("refs", old[1]))
+            for r in batch_rows or []:
+                if r.get("key") != line:
+                    rows.setdefault(r["key"], (r.get("role"), r.get("refs")))
+            why = role_refs.refusal(line, eff_role, reason, eff_refs, list(rows.values()))
+            if why:
+                raise ValueError(why)
     if line in existing and all(_cards_equal(existing[line].get(k), v) for k, v in changes.items()):
         # W8: a card that would change nothing (every field already holds that value, or the only field was a quantity the line already has) is no card
         shown = ", ".join(f"{k} = {_fmt_field(v)}" for k, v in (asked_changes or changes).items()) or "no field"

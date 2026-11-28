@@ -96,3 +96,75 @@ def finding(line, lines=()):
         return ""
     return (f'{line.get("key")}: the role "{role}" names {want} parts but there {"is" if held == 1 else "are"} {held} '
             f'({", ".join(map(str, refs))}): add the missing refs or change the role')
+
+
+# ---- W7: the count a card's role or reason IMPLIES, for any kind of part. A card whose refs differ from it is refused when it is proposed.
+_RANGE = re.compile(r"(?<![A-Za-z0-9])([A-Z]{1,2})(\d{1,3})\s*(?:-|–|\.\.|\bto\b|\bthrough\b)\s*(?:\1)?(\d{1,3})(?![A-Za-z0-9])")
+_MULT = (re.compile(r"(?<![\w.])(\d{1,2})\s*[x×]\s*\("), re.compile(r"\(\s*[x×]\s*(\d{1,2})\s*\)"),
+         re.compile(r"(?<![\w.])[x×]\s?(\d{1,2})(?![\w.])(?=\s*(?:\)|,|;|$|\s(?:for|per|each|on|with)\b))"),
+         re.compile(r"(?<![\w.\-])(\d{1,2})\s*[x×]\s+(?=(?:[A-Za-z]{2,}\s*){1,3}(?:resistors?|caps?|capacitors?|leds?|diodes?|buttons?|switches|"
+                    r"pull[- ]?(?:up|down)s?|inductors?|ferrites?|connectors?|headers?|fuses?|test ?points?|transistors?|mosfets?))"))
+_SLASH_LIST = re.compile(r"((?:[A-Za-z][A-Za-z0-9_+]*)(?:\s*/\s*[A-Za-z][A-Za-z0-9_+]*)+)\s+(?:pull-?ups?|pull-?downs?|resistors?|caps?|capacitors?|buttons?|leds?|diodes?)\b", re.I)
+_NUMWORDS = {"two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10, "twelve": 12}
+_PER = re.compile(r"\bper\s+(?:each\s+|every\s+)?([A-Za-z][A-Za-z-]+?)s?\b(?![A-Za-z])", re.I)
+
+
+def _per_count(text):
+    """"series resistor per LED" with "4 LEDs" / "LEDs x4" / "four LEDs" in the same text: 4. None when the number of the noun is not stated."""
+    out = set()
+    for m in _PER.finditer(text):
+        noun = m.group(1)
+        pl = re.escape(noun)
+        for rx in (rf"(?<![\w.])(\d{{1,2}})\s*(?:x\s*)?{pl}s?\b", rf"\b{pl}s?\s*[x×]\s*(\d{{1,2}})\b", rf"\b(two|three|four|five|six|seven|eight|nine|ten|twelve)\s+{pl}s?\b"):
+            for g in re.finditer(rx, text, re.I):
+                v = g.group(1)
+                out.add(int(v) if v.isdigit() else _NUMWORDS[v.lower()])
+    return out
+
+
+def implied_count(role, reason=""):
+    """How many parts the role/reason text says a card holds ("2 x (", "(x2)", "pull-ups CC1/CC2", "C1-C4", "R1/R2", "per LED" with the LED count
+    stated), or None when no form applies or the forms disagree: an unclear text never refuses a card."""
+    found = set()
+    for text in (str(role or ""), str(reason or "")):
+        for rx in _MULT:
+            for m in rx.finditer(text):
+                n = int(m.group(1))
+                if n > 1 and not _RATIO.search(text):
+                    found.add(n)
+        for m in _SLASH_LIST.finditer(text):
+            items = re.split(r"\s*/\s*", m.group(1))
+            n = 0
+            for it in items:
+                rm = re.fullmatch(r"([A-Za-z]+)(\d+)-\1?(\d+)", it.strip())
+                n += (int(rm.group(3)) - int(rm.group(2)) + 1) if rm else 1
+            if n > 1 and any(_different_nets(a, b) for a in items for b in items):
+                found.add(n)
+        for m in _RANGE.finditer(text):
+            a, b = int(m.group(2)), int(m.group(3))
+            if 1 < b - a + 1 <= 60 and b > a:
+                found.add(b - a + 1)
+    found |= {n for n in _per_count(f"{role}. {reason}") if n > 1}          # "per LED" in the role, "4 LEDs" in the reason
+    n = parts_named(role)
+    if n > 1:
+        found.add(n)
+    return found.pop() if len(found) == 1 else None
+
+
+def refusal(line, role, reason, refs, others=()):
+    """"" or the sentence that refuses a card: its role/reason implies N parts and the card carries a different number, counting the parts of the same
+    role that other lines of the BOM, the cards waiting and the rest of this turn already hold (`others`: [(role, refs)]), and the designators the
+    role names that another line holds. Nothing is refused when the text implies no single number."""
+    n = implied_count(role, reason)
+    if not n or n < 2:
+        return ""
+    same = _key(role)
+    held_elsewhere = {str(r).upper() for _, rs in others for r in rs or []}
+    n -= len((designators(role) | designators(reason)) & held_elsewhere - {str(r).upper() for r in refs or []})
+    have = len(refs or []) + sum(len(rs or []) for ro, rs in others if _key(ro) == same and same)
+    if n < 2 and have >= 1:
+        return ""
+    if have == n:
+        return ""
+    return (f'No card: {line}: the {"role" if implied_count(role, "") else "reason"} says {n} parts but the card carries {have} ref(s) '
+            f'({", ".join(map(str, refs or [])) or "none"}). Send it again with all {n} refs (changes.refs, or qty {n}); no card was created')

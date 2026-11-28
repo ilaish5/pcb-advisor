@@ -2413,7 +2413,7 @@ def _apply_actions(project, actions, sess=None, last_user="", meta=None, turn_st
             elif kind == "bom.propose" and a.get("line") and isinstance(a.get("changes"), dict):
                 rec = store.propose_bom(project, a["line"], a["changes"], a.get("reason", ""),
                                         a.get("sources", []), _agent_may_set_library(a.get("library")) or None,
-                                        sess, new=bool(a.get("new")), reserved=reserved)
+                                        sess, new=bool(a.get("new")), reserved=reserved, batch_rows=batch_rows)
                 proposals.append(rec["id"])
                 short = store.proposal_role_finding(project, rec["id"], batch_rows)
                 applied.append(f"bom.propose:{a['line']}" + _warnings_suffix(bom_value_warning(project, a), short))
