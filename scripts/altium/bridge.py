@@ -4342,27 +4342,43 @@ def _restore_library(project, lp, backup):
         run_commands([("LIBCLOSE", str(lp["libpkg"]), str(lp["schlib"]), str(lp["pcblib"]), str(lp["intlib"]))])
     except BridgeError:
         pass
+    failed = []            # B1(d): every file that could not be put back, with the system's own error (WinError 1224 and the like)
     try:
         for step in (lp["d3"].glob("*.step") if lp["d3"].is_dir() else []):
-            step.unlink()
+            try:
+                step.unlink()
+            except OSError as exc:
+                failed.append(f"{step.name}: {exc}")
         if not backup:
             for k in ("schlib", "pcblib", "libpkg", "intlib"):
-                lp[k].unlink(missing_ok=True)
+                try:
+                    lp[k].unlink(missing_ok=True)
+                except OSError as exc:
+                    failed.append(f"{lp[k].name}: {exc}")
+            if failed:
+                _log(project, "build-library", restore_failed=failed)
+                return "There was no earlier library; these half-made files could NOT be removed: " + "; ".join(failed) + "."
             return "There was no earlier library, so the half-made files were removed."
         for f in pathlib.Path(backup).iterdir():
             dest = {".schlib": lp["schlib"], ".pcblib": lp["pcblib"], ".libpkg": lp["libpkg"], ".intlib": lp["intlib"]}.get(f.suffix.lower())
             if f.suffix.lower() == ".step":
                 dest = lp["d3"] / f.name
             if dest is not None:
-                dest.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(f, dest)
+                try:
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(f, dest)
+                except OSError as exc:
+                    failed.append(f"{dest.name}: {exc}")
     except OSError as exc:
-        return f"The earlier library could not be put back ({exc}); it is in {backup}."
+        failed.append(str(exc))
+    if failed:
+        _log(project, "build-library", restore_failed=failed, backup=str(backup))
+        return "The earlier library could NOT be fully put back: " + "; ".join(failed) + f". Close the library in Altium; the earlier files are in {backup}."
     if (pathlib.Path(backup) / lp["intlib"].name).is_file():
         try:
             run_commands([("INSTALL", str(lp["intlib"]))])
             return "The earlier library was put back and installed again."
-        except BridgeError as exc:
+        except (BridgeError, AltiumReadError) as exc:
             return f"The earlier library files were put back but its IntLib is NOT installed in Altium ({exc})."
     return "The earlier library files were put back."
 

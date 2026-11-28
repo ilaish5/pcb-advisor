@@ -2036,6 +2036,24 @@ def _step_failed(project, sess, step, done, current, exc, unexpected):
     return (500 if unexpected else 400), body
 
 
+def _ops_begin(project, kind):
+    try:
+        import ops
+        ops.begin(project, kind)
+    except Exception as exc:        # noqa: BLE001 - the estimate is a convenience; the step must still run
+        print(f"(ops: begin failed: {exc})", file=sys.stderr)
+
+
+def _ops_end(project, kind, t0, ok, only_if_running=False):
+    try:
+        import ops
+        if only_if_running and not (ops.view(project).get(kind) or {}).get("running"):
+            return
+        ops.end(project, kind, time.time() - t0, ok)
+    except Exception as exc:        # noqa: BLE001
+        print(f"(ops: end failed: {exc})", file=sys.stderr)
+
+
 def run_step_button(project, sess, step, data):
     """The Draw / Place / Route buttons: the click is the consent, so no wording check. Runs by itself what the step needs first
     (step_plan), all under one hold of STEP_LOCK. Returns (status, body, run id for step_ack)."""
@@ -2045,6 +2063,7 @@ def run_step_button(project, sess, step, data):
     if busy:
         return 409, {"error": busy}, ""
     t0 = time.time()
+    _ops_begin(project, step)
     runlog.event("op", op=f"step.{step}", phase="begin", project=project)
     runlog.usage(project, "step", op=step, phase="begin", ok=True)
     try:
@@ -2062,9 +2081,11 @@ def run_step_button(project, sess, step, data):
             _run_end(project, **body)
             runlog.exception("exception", exc, where=f"step.{step}", project=project)
         _log_step_end(project, step, code, body, t0)
+        _ops_end(project, step, t0, code == 200 and not body.get("stopped") and not body.get("error"))
         _record_board(project, step, body if code == 200 and not body.get("stopped") else None, code, body)
         return code, body, _run_id(project)
     finally:
+        _ops_end(project, step, t0, False, only_if_running=True)      # an exception above: the record never says "running" after the run
         with RUNS_LOCK:               # whatever happened above, no record is left saying "running" once the lock is free
             run = STEP_RUNS.get(project)
             if run and run.get("running"):
@@ -4613,14 +4634,19 @@ class Handler(BaseHTTPRequestHandler):
             busy = altium_start(proj)
             if busy:
                 return self._send(409, {"error": busy})
+            t_lib = time.time()
+            _ops_begin(proj, "library")
+            lib_ok = False
             try:
                 with runlog.span("library.build", project=proj):
                     res = bridge.build_library(proj)
+                lib_ok = True
             except (bridge.BridgeError, bridge.AltiumReadError) as exc:
                 return self._send(400, {"error": str(exc)})
             except OSError as exc:
                 return self._send(500, {"error": f"the library build failed: {exc}"})
             finally:
+                _ops_end(proj, "library", t_lib, lib_ok)
                 STEP_LOCK.release()
             return self._send(200, {**res, "issues_lines": library_issue_count(proj)})
 

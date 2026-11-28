@@ -119,7 +119,7 @@ function bomHeader(t) {
   const lib = S.library || [];
   const check = btn(bomChecking ? 'Checking…' : 'Check stock', {kind: 'line', act: 'check-all', disabled: bomChecking || !t.lines, title: 'Look up stock and prices for every line'});
   // an empty BOM has nothing to build: both stay (disabled, outlined) and the empty state's own button is the one filled button
-  const build = btn(libBusy === 'build' ? 'Building…' : 'Build library', {kind: t.lines ? 'pri' : 'line', act: 'libbuild', disabled: !!libBusy || !t.lines,
+  const build = btn(libBusyNow() === 'build' ? 'Building…' : 'Build library', {kind: t.lines ? 'pri' : 'line', act: 'libbuild', disabled: !!libBusyNow() || !t.lines,
     title: 'Download, convert and generate the models, compile the IntLib in Altium and install it'});
   if (!t.lines) return viewHeader({title: 'BOM', actions: check, primary: build});
   const fee = t.extended_fee || 0, cost = t.cost_per_board ?? t.cost ?? 0;
@@ -139,17 +139,18 @@ function bomHeader(t) {
       {label: BOM_EXPORTS.jlc, act: 'export', attrs: {fmt: 'jlc'}},
       {label: BOM_EXPORTS.generic, act: 'export', attrs: {fmt: 'generic'}},
       'sep',
-      {label: 'Library package', act: 'libexport', disabled: !!libBusy || !lib.length, title: 'Write a package of the library files to compile yourself'}]) +
+      {label: 'Library package', act: 'libexport', disabled: !!libBusyNow() || !lib.length, title: 'Write a package of the library files to compile yourself'}]) +
     menu({icon: 'more', title: 'More'}, [
       {label: 'Compare prices', act: 'compare'},
       bomLinked() && {label: 'Import from Altium', act: 'imp-open'},
-      {label: 'Prepare library only', act: 'libprepare', disabled: !!libBusy, title: 'Get and convert the models without touching Altium'}]) +
+      {label: 'Prepare library only', act: 'libprepare', disabled: !!libBusyNow(), title: 'Get and convert the models without touching Altium'}]) +
     check;
   return viewHeader({title: 'BOM', meta, actions, primary: build});
 }
 /* what the Library page said above its table: the build's note, the pins waiting for a decision, the export's install steps, the icon legend */
 function bomLibNote() {
-  if (libBusy === 'build') return banner({tone: 'info', text: 'Building in Altium. It can take a few minutes and Altium may flash while it works.'});
+  if (libBusyNow() === 'build') return banner({tone: 'info', text: 'Building in Altium. ' + (opsSay('library') ? opsSay('library').replace(/^./, c => c.toUpperCase()) + '. ' : '') + 'Altium may flash while it works.'});
+  if ((((S && S.ops) || {}).library || {}).interrupted && !libBusyNow()) return banner({tone: 'warn', text: 'The last library build was interrupted when the app restarted. Altium may hold a half-built library: build again.'});
   if (!libNote) return '';
   return banner({tone: libNote.tone, text: libNote.text, actions: /No Altium project is linked/.test(libNote.text)
     ? btn('Create an Altium project', {size: 'sm', act: 'altium-create', title: 'Altium makes the project, an empty PCB and one sheet per planned sheet, with no components'}) + btn('Link a project', {size: 'sm', act: 'pv-link'}) : ''});
