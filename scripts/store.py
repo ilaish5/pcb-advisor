@@ -764,9 +764,7 @@ def propose_bom(project, line, changes, reason="", sources=(), library=None, ses
             for r in batch_rows or []:
                 if r.get("key") != line:
                     rows.setdefault(r["key"], (r.get("role"), r.get("refs")))
-            why = role_refs.refusal(line, eff_role, reason, eff_refs, list(rows.values()))
-            if why:
-                raise ValueError(why)
+            count_note = role_refs.count_warning(line, eff_role, reason, eff_refs, list(rows.values()))      # R3 round 2: a warning on the card, never a refusal
     if line in existing and all(_cards_equal(existing[line].get(k), v) for k, v in changes.items()):
         # W8: a card that would change nothing (every field already holds that value, or the only field was a quantity the line already has) is no card
         shown = ", ".join(f"{k} = {_fmt_field(v)}" for k, v in (asked_changes or changes).items()) or "no field"
@@ -782,6 +780,8 @@ def propose_bom(project, line, changes, reason="", sources=(), library=None, ses
            "library": library or None, "session": session, "status": "pending"}
     if lock_note:
         rec["lock_note"] = lock_note
+    if locals().get("count_note"):
+        rec["count_warning"] = count_note
     try:                                   # R3 / W13: the datasheet-mandated checks (crystal gm_crit, regulator Tj) ride on the card; they inform, never refuse
         import part_checks
         pc = part_checks.check_card(project, line, changes, reason)

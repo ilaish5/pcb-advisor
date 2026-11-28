@@ -122,6 +122,23 @@ def _per_count(text):
     return out
 
 
+_NOUNS = r"(?:resistors?|caps?|capacitors?|leds?|diodes?|buttons?|switches|inductors?|ferrites?|connectors?|headers?|fuses?|test ?points?|transistors?|mosfets?)"
+_COUNT_NOUN = re.compile(rf"(?<![\w.])(\d{{1,2}}|two|three|four|five|six|seven|eight|nine|ten|twelve)\s+(?:[\w.\-]+\s+){{0,2}}?{_NOUNS}\b"
+                         rf"(?=[^.;]{{0,30}}(?:\(|\beach\b|\bper\b|\bone\b))", re.I)
+
+
+def _noun_counts(text):
+    """"three resistors (R, G, B)", "two buttons, one cap each", "four 100 nF caps, one per VDD pin": the number before a part noun that the text then
+    spreads over something (a bracket, each, per, one ...)."""
+    out = set()
+    for m in _COUNT_NOUN.finditer(text):
+        v = m.group(1).lower()
+        n = int(v) if v.isdigit() else _NUMWORDS.get(v)
+        if n and n > 1:
+            out.add(n)
+    return out
+
+
 def implied_count(role, reason=""):
     """How many parts the role/reason text says a card holds ("2 x (", "(x2)", "pull-ups CC1/CC2", "C1-C4", "R1/R2", "per LED" with the LED count
     stated), or None when no form applies or the forms disagree: an unclear text never refuses a card."""
@@ -144,11 +161,27 @@ def implied_count(role, reason=""):
             a, b = int(m.group(2)), int(m.group(3))
             if 1 < b - a + 1 <= 60 and b > a:
                 found.add(b - a + 1)
+    found |= _noun_counts(f"{role}. {reason}")
     found |= {n for n in _per_count(f"{role}. {reason}") if n > 1}          # "per LED" in the role, "4 LEDs" in the reason
     n = parts_named(role)
     if n > 1:
         found.add(n)
     return found.pop() if len(found) == 1 else None
+
+
+def count_warning(line, role, reason, refs, others=()):
+    """"" or a WARNING for a card: the role or reason suggests N parts and the card carries fewer. Only a shortfall is said: more refs than the text
+    suggests is a sub-count ("3x VDD" among other caps), not a total, and an unclear text says nothing. A warning never refuses the card."""
+    n = implied_count(role, reason)
+    if not n or n < 2:
+        return ""
+    same = _key(role)
+    held_elsewhere = {str(r).upper() for _, rs in others for r in rs or []}
+    n -= len((designators(role) | designators(reason)) & held_elsewhere - {str(r).upper() for r in refs or []})
+    have = len(refs or []) + sum(len(rs or []) for ro, rs in others if _key(ro) == same and same)
+    if n < 2 or have >= n:
+        return ""
+    return f"role suggests {n} parts, card has {have} ref(s) ({', '.join(map(str, refs or [])) or 'none'}): check the refs; the card is not blocked"
 
 
 def refusal(line, role, reason, refs, others=()):

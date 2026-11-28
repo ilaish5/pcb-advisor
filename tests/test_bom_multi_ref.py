@@ -46,9 +46,10 @@ def test_a_short_card_is_refused_when_it_is_proposed_not_warned_and_applied_late
     # R3 / W7: the role says 2 parts and the card carries 1 ref: no card exists, so no Approve can apply it
     monkeypatch.setattr(store, "autonomy", lambda: "auto")
     applied, proposals, refused = serve.apply_actions(empty, [act("R1", ["R1"], "CC1/CC2 pull-downs")])
-    assert not applied and not proposals and len(refused) == 1
-    assert "role says 2 parts" in refused[0] and "1 ref" in refused[0] and "no card was created" in refused[0]
-    assert store.proposals(empty) == [] and store.bom(empty, write=False) == []
+    # round 2: a count mismatch is a WARNING on the card (one click Approve stays), never a refusal
+    assert applied and not refused and len(proposals) == 1
+    w = store.proposals(empty)[-1]["count_warning"]
+    assert "role suggests 2 parts" in w and "card has 1 ref" in w
 
 
 def test_a_corrected_line_has_no_finding(empty):
@@ -121,8 +122,8 @@ def test_roles_naming_designators_count_them_anywhere(empty):
         store.propose_bom(empty, key, {"refs": [key], "value": "10k", "role": f"Feedback divider resistors R1/R2 ({part})"}, new=True, batch_rows=batch)
         store.decide(empty, store.proposals(empty)[-1]["id"], "approved")
     assert not any(l["role_finding"] for l in store.bom(empty, write=False))
-    with pytest.raises(ValueError, match="2 parts"):
-        store.propose_bom(empty, "R5", {"refs": ["R5"], "value": "10k", "role": "Divider resistors R5/R6"}, new=True)
+    rec = store.propose_bom(empty, "R5", {"refs": ["R5"], "value": "10k", "role": "Divider resistors R5/R6"}, new=True)
+    assert "2 parts" in rec["count_warning"]
 
 
 def test_a_ref_drawn_on_a_sheet_is_not_free_for_a_qty_bump(empty):
