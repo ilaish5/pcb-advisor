@@ -8,6 +8,7 @@ import pathlib
 import pytest
 
 import board_results
+import serve
 import order_note
 import pin_decisions
 import readiness
@@ -99,23 +100,86 @@ def test_unrouted_nets_are_still_a_different_block_and_the_unchecked_click_does_
     assert "unrouted nets" in store.manufacturing_block(empty)
 
 
-def test_the_endpoint_records_the_decision_and_refuses_when_there_is_nothing_to_pass(server, empty):
+def test_the_endpoint_records_only_the_decision_the_student_clicked_for(server, empty):
     record(empty, {"Un-Routed Net Constraint (All)": 0, "Clearance Constraint (Gap=0.1mm) (All),(All)": 0})
-    code, body = call(server, "POST", "/api/outputs/make-anyway", empty, {})
-    assert code == 409 and "nothing to make anyway" in body["error"]
+    for kind in ("reject", "unchecked", None):
+        code, body = call(server, "POST", "/api/outputs/make-anyway", empty, {"kind": kind} if kind else {})
+        assert code == 409 and "nothing" in body["error"]
+    assert call(server, "POST", "/api/outputs/make-anyway", empty, {"kind": "bogus"})[0] == 400
     record(empty, NOT_RUN)
-    code, body = call(server, "POST", "/api/outputs/make-anyway", empty, {})
+    code, body = call(server, "POST", "/api/outputs/make-anyway", empty, {"kind": "unchecked"})
     assert code == 200 and body["unchecked"]["status"] == "not checked" and store.manufacturing_block(empty) == ""
 
 
-def test_with_shorts_and_an_unchecked_rule_one_click_covers_both(server, empty):
+def test_one_click_never_covers_both_a_reject_and_an_unchecked_rule(server, empty):
     record(empty, {"Short-Circuit Constraint (Allowed=No) (All),(All)": 1, "Clearance Constraint (Gap=0.1mm) (All),(All)": 0})
-    code, body = call(server, "POST", "/api/outputs/make-anyway", empty, {})
-    assert code == 200 and body["decision"]["reject"] == 1 and body["unchecked"]["code"] == "rule_not_run"
+    code, body = call(server, "POST", "/api/outputs/make-anyway", empty, {"kind": "unchecked"})
+    assert code == 200 and body["decision"]["code"] == "rule_not_run"
+    block = store.manufacturing_block(empty)
+    assert block and "JLC would reject" in block, "the reject was not passed by the unchecked click"
+    code, body = call(server, "POST", "/api/outputs/make-anyway", empty, {"kind": "reject"})
+    assert code == 200 and body["decision"]["reject"] == 1 and body["unchecked"] is None
     assert store.manufacturing_block(empty) == ""
+
+
+def test_a_reject_click_alone_does_not_pass_an_unchecked_rule(server, empty):
+    record(empty, {"Short-Circuit Constraint (Allowed=No) (All),(All)": 1, "Clearance Constraint (Gap=0.1mm) (All),(All)": 0})
+    assert call(server, "POST", "/api/outputs/make-anyway", empty, {"kind": "reject"})[0] == 200
+    assert "did not run the Un-Routed Net rule" in store.manufacturing_block(empty)
+
+
+def test_rejects_already_listed_in_a_report_not_read_in_full_are_named_and_have_a_button(empty):
+    record(empty, {"Short-Circuit Constraint (Allowed=No) (All),(All)": 2, "Un-Routed Net Constraint (All)": 0}, complete=False)
+    block = store.manufacturing_block(empty)
+    assert "not read in full" in block and "2 violation(s) JLC would reject" in block
+    gate = stages.outputs_stage(empty, {"bom": []})["gate"]
+    assert gate["unchecked"]["code"] == "not_read_in_full" and gate["reject"] == 2
+    js = ui_js()
+    assert "g.reject" in js and "JLC-reject)`" in js
+
+
+def test_the_board_stage_never_says_clean_when_the_rule_did_not_run(empty):
+    record(empty, NOT_RUN)
+    st = stages.pcb_stage(empty, {"altium_ok": {"place-pcb": 1, "route-pcb": 1}}, board_results.latest(empty))
+    assert st["reason"] == "Board check: routing completeness not checked" and st["severity"] == "warn" and st["state"] != "clean"
+
+
+def test_the_manifest_state_is_partly_checked_next_to_a_not_checked_list(empty):
+    record(empty, NOT_RUN)
+    m = readiness.manifest_block(empty)
+    assert m["state"] == "partly checked" and m["not_checked"]
+    record(empty, {"Un-Routed Net Constraint (All)": 0, "Clearance Constraint (Gap=0.1mm) (All),(All)": 0})
+    assert readiness.manifest_block(empty)["state"] == "checked"
+
+
+def test_the_outputs_result_carries_the_not_checked_warning(empty):
+    record(empty, NOT_RUN)
+    res = serve._with_pins_warning(empty, {"warnings": []})
+    assert "Not checked: routing completeness" in res["not_checked"] and res["not_checked"] in res["warnings"]
+
+
+def _append_check(project, rules, ts, sha=""):
+    drc = {"rules": rules, "total": sum(rules.values()), "unrouted": 0, "clean": False, "complete": True, "violations": []}
+    rec = {"ts": ts, "op": "drc", "ok": True, "pcb": "x.PcbDoc", "pcb_sha256": sha, "drc": drc}
+    with (store.pdir(project) / "board-log.jsonl").open("a", encoding="utf-8") as f:
+        f.write(json.dumps(rec) + "\n")
+
+
+@pytest.mark.parametrize("kind", ["unchecked", "reject"])
+def test_a_decision_on_a_check_without_a_hash_does_not_carry_to_another_check(empty, kind):
+    """The reviewer's probe: two checks that both recorded no PcbDoc hash used to share one decision."""
+    bad = {"Short-Circuit Constraint (Allowed=No) (All),(All)": 1, "Clearance Constraint (Gap=0.1mm) (All),(All)": 0}
+    rules = NOT_RUN if kind == "unchecked" else {**bad, "Un-Routed Net Constraint (All)": 0}
+    (store.pdir(empty) / "board-log.jsonl").write_text("", encoding="utf-8")
+    _append_check(empty, rules, ts=10)
+    (readiness.make_anyway_unchecked if kind == "unchecked" else readiness.make_anyway)(empty)
+    assert store.manufacturing_block(empty) == ""
+    _append_check(empty, rules, ts=20)                                              # a new check, again without a hash
+    assert store.manufacturing_block(empty) != "", "asked again for the new check"
 
 
 def test_the_page_offers_a_labelled_make_anyway_on_the_block_and_on_the_card_and_says_not_checked():
     js = ui_js()
     assert "g.unchecked ? btn('Make anyway'" in js and "item('route_unchecked')" in js
     assert "Not checked: ${esc(unch.why)}" in js and "stays \"not checked\"" in js
+    assert "what: 'unchecked'" in js and "what: 'reject'" in js and "kind: (d && d.what) || 'reject'" in js

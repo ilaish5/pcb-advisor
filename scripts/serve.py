@@ -1841,10 +1841,13 @@ def _with_pins_warning(project, res):
         warn = store.pins_warning(project)
     except Exception:       # noqa: BLE001 - a warning that cannot be worked out never stops the files
         warn = ""
-    anyway = drc_words = None
+    anyway = drc_words = not_checked = None
     try:
         import readiness
         anyway = readiness.consume_override(project)            # a one-run Make anyway: its record travels with the manifest
+        nc = readiness.unchecked_state(project)
+        if nc:       # made anyway, but the files must say what stands unchecked, next to the result
+            not_checked = f"Not checked: routing completeness (Un-Routed Net rule): {nc['why']}"
         drc = readiness.drc_open(project)
         bc = drc["by_class"]
         drc_words = (f"Open design rule check items: {drc['total']} on the PcbDoc as checked (the fab would stop on {bc['JLC-reject']}, unclassified "
@@ -1861,6 +1864,9 @@ def _with_pins_warning(project, res):
     if drc_words:
         res["drc_open"] = drc_words
         res["warnings"] = [*(res.get("warnings") or []), drc_words]
+    if not_checked:
+        res["not_checked"] = not_checked
+        res["warnings"] = [*(res.get("warnings") or []), not_checked]
     if warn:
         res["pins_warning"] = warn
         res["warnings"] = [warn, *[w for w in (res.get("warnings") or []) if w != warn]]
@@ -5299,11 +5305,18 @@ class Handler(BaseHTTPRequestHandler):
             # the student's one-run decision to make the files with JLC-reject DRC items open: it covers this check on this PcbDoc only
             import readiness
             drc = readiness.drc_open(proj)
-            has_reject = drc["state"] == "checked" and bool(drc["by_class"]["JLC-reject"])
-            unchecked = readiness.make_anyway_unchecked(proj)       # a check that cannot say whether every net is routed: made anyway, recorded as "not checked"
-            if not has_reject and not unchecked:
-                return self._send(409, {"error": "nothing to make anyway: no JLC-reject item is open on a complete, current board check, and nothing is unchecked"})
-            return self._send(200, {"ok": True, "decision": readiness.make_anyway(proj) if has_reject else unchecked, "unchecked": unchecked})
+            has_reject = drc["state"] in ("checked", "partial") and bool(drc["by_class"]["JLC-reject"])
+            kind = str(data.get("kind") or "reject").strip().lower()       # only the decision the student clicked for is recorded
+            if kind not in ("reject", "unchecked"):
+                return self._send(400, {"error": "kind must be reject or unchecked"})
+            if kind == "unchecked":
+                unchecked = readiness.make_anyway_unchecked(proj)       # a check that cannot say whether every net is routed: recorded as "not checked"
+                if not unchecked:
+                    return self._send(409, {"error": "nothing is unchecked on the board check, so there is nothing to make anyway"})
+                return self._send(200, {"ok": True, "decision": unchecked, "unchecked": unchecked})
+            if not has_reject:
+                return self._send(409, {"error": "nothing to make anyway: no JLC-reject item is open on a current board check"})
+            return self._send(200, {"ok": True, "decision": readiness.make_anyway(proj), "unchecked": None})
 
         if path == "/api/outjob/generate":
             import outjob

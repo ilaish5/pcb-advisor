@@ -4272,6 +4272,10 @@ def manufacturing_block(project):
             board = ""             # Make anyway was pressed for this very unchecked state (this PcbDoc): the files are made, and every record says "not checked"
         if not board:
             board = readiness.reject_block(project)      # a JLC-reject DRC item open on this very PcbDoc: refused unless Make anyway was pressed for it
+        elif route_state(project).get("unchecked"):
+            rb = readiness.reject_block(project)         # a report not read in full may already list rejects: they are named too, never hidden behind "not read"
+            if rb:
+                board += " Also: " + rb[len("Not made yet: "):]
     except Exception:       # noqa: BLE001 - a gate that cannot be worked out never invents a refusal
         pass
     if design and board:

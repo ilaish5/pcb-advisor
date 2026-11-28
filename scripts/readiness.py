@@ -75,6 +75,19 @@ def drc_open(project):
     return out
 
 
+def check_id(project):
+    """What a Make anyway decision is tied to: the PcbDoc sha256 of the latest board check, or - when the check recorded none - the time of that
+    check and how many checks the log holds, so a decision never carries over to another check just because both lack a hash."""
+    try:
+        import board_results
+        recs = board_results.records(project)
+        chk = (board_results.latest(project) or {}).get("board_check") or {}
+        n = sum(1 for r in recs if r.get("ok") and r.get("drc") and r["drc"].get("total") is not None)
+        return chk.get("pcb_sha256") or f"ts:{chk.get('ts')}/{n}"
+    except Exception:       # noqa: BLE001
+        return ""
+
+
 def unchecked_pin_lines(project, bom=None):
     """BOM lines (buyable, on the board) whose pins no datasheet pin table checked and no student accepted: evidence record absent,
     stale or partial. A part with nothing to check (an unpolarised two-terminal passive) is not counted."""
@@ -142,7 +155,8 @@ def manifest_block(project):
     were counted on, with the scope. Class counts and the per-rule counts both sum to the total."""
     drc = drc_open(project)
     nc = unchecked_state(project)
-    return {"state": drc["state"], "pcb_sha256": drc["pcb_sha256"], "total": drc["total"], "scope": drc["scope"] or drc["why"],
+    state = "partly checked" if nc and drc["state"] == "checked" else drc["state"]       # never "checked" next to a list of what was not checked
+    return {"state": state, "pcb_sha256": drc["pcb_sha256"], "total": drc["total"], "scope": drc["scope"] or drc["why"],
             "drc_open_by_rule": drc["by_rule"], "drc_by_class": drc["by_class"],
             # what the check did NOT cover, in words, for the order note and the manifest: "not checked", never a pass
             "not_checked": ([{"what": "routing completeness (Un-Routed Net rule)", "reason": nc["why"], "made_anyway": nc["made_anyway"]}] if nc else [])}
@@ -161,13 +175,13 @@ def override_current(project):
     up by a run: Generate outputs and the Gerber zip both read it, so the zip step is not refused after the files were made. A new
     PcbDoc or a different count ends it, and the student is asked again."""
     drc = drc_open(project)
-    if drc["state"] != "checked" or not drc["by_class"]["JLC-reject"]:
+    if drc["state"] not in ("checked", "partial") or not drc["by_class"]["JLC-reject"]:
         return None
     try:
         rec = store.json.loads(_override_path(project).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
-    if rec.get("pcb_sha256") == drc["pcb_sha256"] and rec.get("reject") == drc["by_class"]["JLC-reject"]:
+    if rec.get("check_id") == check_id(project) and rec.get("reject") == drc["by_class"]["JLC-reject"]:
         return rec
     return None
 
@@ -176,20 +190,21 @@ def reject_block(project):
     """"" when no JLC-reject DRC item is open on the current PcbDoc, or the student pressed Make anyway for exactly this check; else
     the refusal, with the count and the way past it. (Unrouted nets are route_block's: this adds the other rejects, e.g. shorts.)"""
     drc = drc_open(project)
-    n = drc["by_class"]["JLC-reject"] if drc["state"] == "checked" else 0
+    n = drc["by_class"]["JLC-reject"] if drc["state"] in ("checked", "partial") else 0       # listed rejects count whatever the read of the report
     if not n:
         return ""
     if override_current(project):
         return ""
     rules = ", ".join(f"{k} {v}" for k, v in drc["by_rule"].items() if drc_class(k) == "JLC-reject")
-    return (f"Not made yet: the board check has {n} violation(s) JLC would reject ({rules}). Fix them on the Layout page, "
+    part = " (the report was not read in full, so there may be more)" if drc["state"] == "partial" else ""
+    return (f"Not made yet: the board check has {n} violation(s) JLC would reject ({rules}){part}. Fix them on the Layout page, "
             "or press Make anyway: the files are made once and the order manifest lists these open items.")
 
 
 def make_anyway(project):
     """The student's one-run decision: remember which check (PcbDoc sha256, reject count) it covers and which items stay open."""
     drc = drc_open(project)
-    rec = {"ts": store.now(), "pcb_sha256": drc["pcb_sha256"], "reject": drc["by_class"]["JLC-reject"],
+    rec = {"ts": store.now(), "pcb_sha256": drc["pcb_sha256"], "check_id": check_id(project), "reject": drc["by_class"]["JLC-reject"],
            "open_by_rule": {k: v for k, v in drc["by_rule"].items() if drc_class(k) == "JLC-reject"}}
     store._write_text(_override_path(project), store.json.dumps(rec, indent=2))
     return rec
@@ -224,7 +239,7 @@ def unchecked_override_current(project):
         rec = store.json.loads(_unchecked_path(project).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
-    if st.get("unchecked") and rec.get("code") == st["unchecked"] and rec.get("pcb_sha256") == drc_open(project)["pcb_sha256"]:
+    if st.get("unchecked") and rec.get("code") == st["unchecked"] and rec.get("check_id") == check_id(project):
         return rec
     return None
 
@@ -234,7 +249,7 @@ def make_anyway_unchecked(project):
     st = store.route_state(project)
     if not st.get("unchecked"):
         return None
-    rec = {"ts": store.now(), "code": st["unchecked"], "reason": st["why"], "pcb_sha256": drc_open(project)["pcb_sha256"],
+    rec = {"ts": store.now(), "code": st["unchecked"], "reason": st["why"], "pcb_sha256": drc_open(project)["pcb_sha256"], "check_id": check_id(project),
            "status": "not checked"}
     store._write_text(_unchecked_path(project), store.json.dumps(rec, indent=2))
     return rec

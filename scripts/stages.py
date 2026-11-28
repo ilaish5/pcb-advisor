@@ -224,6 +224,13 @@ def pcb_stage(project, model, lt):
         return _stage("pcb", "issues", "Board check: " + _drc_words(chk) + extra, "bad", chk["total"], next_={"label": "Fix the board", "act": "go:pcb"})
     if chk["stale"]:
         return _stage("pcb", "issues", "The board changed since the last check: check it again", "warn", 1, next_={"label": "Check the board", "act": "go:pcb"})
+    try:
+        import readiness
+        nc = readiness.unchecked_state(project)
+    except Exception:       # noqa: BLE001 - not known is handled as "not checked" by the gate, not invented here
+        nc = None
+    if nc:       # the check did not run the Un-Routed Net rule: "clean" would say the copper is complete, which nothing on record says
+        return _stage("pcb", "issues", "Board check: routing completeness not checked", "warn", 1, next_={"label": "Check the board", "act": "go:pcb"})
     return _stage("pcb", "clean", "Board check clean", next_=_go("rules", "Next: Rules"))
 
 
@@ -420,6 +427,8 @@ def outputs_stage(project, model):
             nc = readiness.unchecked_state(project)         # the check cannot say whether every net is routed: the page offers Make anyway (recorded as not checked)
             if nc and not design:
                 gate["unchecked"] = {"code": nc["code"], "why": nc["why"]}
+                if readiness.reject_block(project):         # rejects already listed in a report not read in full are still named, with their own button
+                    gate["reject"] = readiness.drc_open(project)["by_class"]["JLC-reject"]
         except Exception:       # noqa: BLE001 - no offer is better than a wrong one
             pass
         if has_pins:
