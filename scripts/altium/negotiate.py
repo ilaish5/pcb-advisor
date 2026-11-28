@@ -998,7 +998,8 @@ def plan(doc, box, rules=None, pitch=0.1, seconds=600.0, only=None, pour_net=Non
             ws += [x for x in (rules["width"], floor) if floor - 1e-9 <= x < ws[-1] - 1e-9]
         necks = [x for x in (rules["width"], floor) if x < w - 1e-9 and x >= floor - 1e-9]
         if plan_w[n]["current_a"] is not None and not rules.get("allow_narrow"):
-            necks = []                  # R3 / W28: a net with a current is never drawn narrower than its width, not even in a neck
+            base = min(max(rules["width"], R.POWER_WIDTH), rules["width_max"]) if R._RAIL.match(n) else rules["width"]
+            necks = [x for x in necks if x >= max(floor, base) - 1e-9]      # R3 / W28: a neck on a net with a current is no narrower than its no-current planned width
         opts = [(w, None)] + [(w, x) for x in dict.fromkeys(necks)]
         for x in ws[1:]:
             opts.append((x, None))

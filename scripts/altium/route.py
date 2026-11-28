@@ -1499,12 +1499,18 @@ def _plan_routes_once(doc, box, rules=None, pitch=0.1, seconds=120.0, only=None,
             return r
         return _try_widths(n, margin, None)
 
+    def nc_floor(n):
+        if plan_w[n]["current_a"] is None or rules.get("allow_narrow"):
+            return 0.0
+        base = min(max(rules["width"], POWER_WIDTH), rules["width_max"]) if _RAIL.match(n) else rules["width"]
+        return max(mn, base)
+
     def _try_widths(n, margin, mask):
         last = None
         for w in width_for(n):
             # the wanted width first; then, when a pad cannot take it (a fine pitch pad), only the short stub at that pad narrower
-            no_neck = plan_w[n]["current_a"] is not None and not rules.get("allow_narrow")      # R3 / W28: a net with a current has no narrower stub either
-            for sw in [None] + (necks(w) if w > mn + 1e-9 and not no_neck else []):
+            nfloor = nc_floor(n)         # R3 / W28: a net with a current is necked at a pad no narrower than its no-current planned width
+            for sw in [None] + ([x for x in necks(w) if x >= nfloor - 1e-9] if w > mn + 1e-9 else []):
                 paths, stubs, why_ = rt.route_net(n, w, deadline=deadline, margin=margin, stub_width=sw, pour_mask=mask)
                 if paths is not None:
                     rt.commit(n, paths, stubs, w)
