@@ -310,7 +310,7 @@ def _skipped_rules(project):
     try:
         import rule_kinds
         rows = json.loads((store.pdir(project) / "rules.json").read_text(encoding="utf-8"))
-        return [r.get("name") for r in rule_kinds.mark_skipped(rows if isinstance(rows, list) else []) if isinstance(r, dict) and r.get("skipped")]
+        return [r.get("name") for r in rule_kinds.mark_skipped(rows if isinstance(rows, list) else [], board=True) if isinstance(r, dict) and r.get("skipped")]
     except (OSError, ValueError, ImportError):
         return []
 
@@ -320,7 +320,7 @@ def rules_stage(project):
     nxt = _go("outputs", "Next: Outputs")
     left = _skipped_rules(project)
     if left:
-        return _stage("rules", "issues", _plural(len(left), "extra rule") + " skipped (unsupported kind): " + ", ".join(left[:5]), "warn", len(left),
+        return _stage("rules", "issues", _plural(len(left), "extra rule") + " skipped (not written to the board): " + ", ".join(left[:5]), "warn", len(left),
                       next_={"label": "Rules", "act": "go:rules"})
     if rs is None:
         return _stage("rules", "not_started", "", next_={"label": "Rules", "act": "go:rules"})

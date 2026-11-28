@@ -151,7 +151,8 @@ def read_rul_bytes(raw):
 
 def test_api_kinds_preview_apply_export_delete(server, lte):
     code, res = get(server, "/api/rules", lte)
-    assert code == 200 and {k["kind"] for k in res["kinds"]} == set(rule_kinds.KINDS)
+    offered, refused = {k["kind"] for k in res["kinds"]}, {k["kind"] for k in res["refused_kinds"]}
+    assert code == 200 and offered and offered | refused == set(rule_kinds.KINDS) and not offered & refused      # W32: only writable kinds are offered
     assert {s["id"] for s in res["standards"]["standards"]} == {"ipc2221b", "ipc_class"}
 
     code, pre = get(server, "/api/rules/standard?standard=ipc2221b&volts=60&location=B2&scope=InNetClass('HV')", lte)
