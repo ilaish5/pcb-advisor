@@ -65,6 +65,26 @@ def family_of(mpn):
     return None
 
 
+_GPIO_PIN = re.compile(r"^(?:GPIO\d+|IO\d+|P[A-K]\d+|P\d+\.\d+|PIO\d+|GP\d+)", re.I)
+_MCU_MPN = re.compile(r"^(?:RP2|ESP|STM|SAM|AT(?:MEGA|TINY|XMEGA)|PIC\d|NRF|MSP|CH32|GD32|LPC|MK\d|EFM|XMC|PY32|W7|TMS|ADUC)", re.I)
+
+
+def unchecked(parts):
+    """[(ref, name)] of the microcontrollers (an IC with GPIO-style pins, or an MCU part number) whose family is NOT in the boot table: their boot and
+    strap pins were not looked at, and the review says so (never "checked")."""
+    out = []
+    for p in parts or []:
+        if not isinstance(p, dict) or not p.get("ref") or _pref(p["ref"]) not in ("U", "IC", "M", "MCU", "MOD"):
+            continue
+        name = str(p.get("mpn") or p.get("value") or "")
+        if family_of(p.get("mpn")) or family_of(p.get("value")):
+            continue
+        gpio = sum(1 for q in p.get("pins") or [] if _GPIO_PIN.match(str(q.get("name") or "").strip()))
+        if gpio >= 2 or _MCU_MPN.match(name.strip()):
+            out.append((p["ref"], name or "unnamed part"))
+    return out
+
+
 def _tied(net, ref, pnum, nets, by_ref):
     """True when something sets the level of this net: it is a rail or ground, has a resistor or a switch to one, or another IC / transistor drives it."""
     if _is_gnd(net) or _is_rail(net):

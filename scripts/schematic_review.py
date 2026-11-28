@@ -318,6 +318,8 @@ def review(project, parts=None, datasheets=None):
     scope = (f"Scope: the tool checked {len(by_ref)} part(s) of the netlist for {len(CLASSES)} rule classes: "
              + "; ".join(CLASSES.values()) + ". Not checked: component values against their datasheets, any other electrical rule, the board"
              + (f"; crystals it could not read: {', '.join(skipped)}" if skipped else "")
+             + ("; boot/strap pins: not checked for " + ", ".join(f"{r} ({n})" for r, n in boot_straps.unchecked(parts)) + " (its family is not in the boot table)"
+                if boot_straps.unchecked(parts) else "")
              + (f"; decoupling not checked ({len(not_checked)}): {'; '.join(not_checked[:8])}" + (f"; and {len(not_checked) - 8} more (all of them are listed under the answer)" if len(not_checked) > 8 else "") if not_checked else "") + ".")
     if findings:
         text = (f"The tool's check of this sheet found {len(findings)} thing(s) to look at:\n" + "\n".join("- " + f["text"] for f in findings)
@@ -325,7 +327,7 @@ def review(project, parts=None, datasheets=None):
     else:
         text = "The tool's check of this sheet found nothing in these rule classes (this is not a statement that the sheet is correct).\n\n" + scope
     return {"findings": findings, "classes": list(CLASSES), "not_checked": not_checked, "scope": scope, "text": text, "sheets": len(store.sheet_ids(project)) if parts is None else 1,
-            "parts": len(by_ref)}
+            "parts": len(by_ref), "boot_not_checked": [r for r, _ in boot_straps.unchecked(parts)]}
 
 
 _ASKS = re.compile(r"^\s*(?:please\s+)?(?:review|check)\s+(?:this|the|my)\s+(?:schematic\s+)?(?:sheet|schematic)\b", re.I)
