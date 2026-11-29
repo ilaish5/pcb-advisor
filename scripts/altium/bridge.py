@@ -2467,20 +2467,34 @@ def _write_stack_values(prj, pcb, added):
 
 
 def stack_altium_check(prj, pcb):
-    """What Altium itself holds for the dielectrics of the board (STACKDIEL, read only) against the profile: a list of differences,
-    [] when Altium reports the profile. Not run by ensure_stack until it has been seen to work live."""
+    """What Altium itself holds for the stack of the board (STACKDIEL, read only) against the profile: a list of differences, []
+    when Altium reports the profile. A value Altium did not report is a difference, never a match. A live probe: not run by
+    ensure_stack until it has been seen to work live."""
     from altium import pcbdoc
     profile = pcbdoc.stack_profile(layers=4)
-    lines = [l for l in run_commands([("PROJECT", str(prj)), ("STACKDIEL", str(pcb))]) if l.startswith("stackdiel ")]
-    rows = [dict(part.split("=", 1) for part in l.split("|")[1:]) for l in lines]
-    want = profile["dielectrics"]
-    if len(rows) < len(want):
-        return [f"Altium reported {len(rows)} dielectric rows, {profile['code']} has {len(want)}"]
+    code, copper, diel = profile["code"], profile["copper_mil"], profile["dielectrics"]
+    lines = [l[len("stackdiel "):] for l in run_commands([("PROJECT", str(prj)), ("STACKDIEL", str(pcb))]) if l.startswith("stackdiel ")]
+    if len(lines) != len(copper):
+        return [f"Altium reported {len(lines)} copper layers, {code} has {len(copper)}"]
     out = []
-    for i, (r, w) in enumerate(zip(rows, want)):      # the layers top down; the bottom layer's own (unused) dielectric comes after
-        h, er, t = float(r["height_mil"].replace(",", ".")) * 0.0254, float(r["er"].replace(",", ".")), int(r["type"])
-        if abs(h - w["height_mm"]) > pcbdoc.STACK_TOL_MM or abs(er - w["er"]) > pcbdoc.STACK_ER_TOL or t != w["type"]:
-            out.append(f"dielectric L{i + 1}-L{i + 2}: Altium has {h:.4f} mm Er {er} type {t}, {profile['code']} has "
+    for i, line in enumerate(lines):          # top down; the bottom layer's own dielectric (if any) is not part of the stack
+        row = dict(part.split("=", 1) for part in line.split("|")[1:] if "=" in part)
+
+        def num(key):
+            try:
+                return float(row[key].replace(",", "."))
+            except (KeyError, ValueError):
+                return None
+        t = num("copper_mil")
+        if t is None or abs(t - copper[i]) * 0.0254 > pcbdoc.STACK_TOL_MM:
+            out.append(f"copper L{i + 1}: Altium has {'not read' if t is None else f'{t:g} mil'}, {code} has {copper[i]} mil")
+        if i == len(diel):
+            break
+        w, h, er, kind = diel[i], num("height_mil"), num("er"), num("type")
+        if h is None or er is None or kind is None:
+            out.append(f"dielectric L{i + 1}-L{i + 2}: not read")
+        elif abs(h * 0.0254 - w["height_mm"]) > pcbdoc.STACK_TOL_MM or abs(er - w["er"]) > pcbdoc.STACK_ER_TOL or kind != w["type"]:
+            out.append(f"dielectric L{i + 1}-L{i + 2}: Altium has {h * 0.0254:.4f} mm Er {er} type {kind:.0f}, {code} has "
                        f"{w['height_mm']} mm Er {w['er']} type {w['type']}")
     return out
 

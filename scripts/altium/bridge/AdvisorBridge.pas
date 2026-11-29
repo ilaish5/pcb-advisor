@@ -2845,12 +2845,17 @@ begin
     StackWalk(B.LayerStack_V7);
 end;
 
-{ STACKDIEL path: what Altium itself holds for the dielectric below each layer (read only). Dielectric properties only: reading the
-  copper thickness (CopThickness) through this API raises an Altium error dialog (docs/next-tasks/stack-write-spike.md, 5b). }
+{ STACKDIEL path: what Altium itself holds for each electrical layer, top down: the copper thickness and the dielectric below it (read
+  only). The layer objects are declared with their types: the copper thickness read through the untyped V7 objects raises an Altium
+  error dialog (docs/next-tasks/stack-write-spike.md, 5b).
+  Ported from altium-mcp (MIT), server/AltiumScript/pcb_utils.pas GetPCBLayerStackup, commit c0f86da. }
 procedure PcbStackDiel(Path: String);
 var
-    B, LS, L, D : IDispatch;
-    n : Integer;
+    B    : IPCB_Board;
+    It   : IPCB_LayerObjectIterator;
+    L    : IPCB_LayerObject;
+    n    : Integer;
+    Line : String;
 begin
     B := BoardOf(Path);
     if (B = nil) then
@@ -2858,23 +2863,19 @@ begin
         Say('ERR could not open ' + Path);
         Exit;
     end;
-    LS := B.LayerStack_V7;
-    if (LS = nil) then
-    begin
-        Say('ERR the board has no layer stack');
-        Exit;
-    end;
-    L := LS.FirstLayer;
+    It := B.ElectricalLayerIterator;
     n := 0;
-    while (L <> nil) and (n < 40) do
+    while It.Next and (n < 40) do
     begin
-        D := L.Dielectric;
-        if (D <> nil) then
-            Log('stackdiel ' + L.Name + '|type=' + IntToStr(D.DielectricType) + '|height_mil=' + FloatToStr(CoordToMils(D.DielectricHeight)) +
-                '|er=' + FloatToStr(D.DielectricConstant));
-        L := LS.NextLayer(L);
+        L := It.LayerObject;
+        Line := 'stackdiel ' + L.Name + '|copper_mil=' + FloatToStr(CoordToMils(L.CopperThickness));
+        if (L.Dielectric.DielectricType <> eNoDielectric) then
+            Line := Line + '|type=' + IntToStr(L.Dielectric.DielectricType) + '|height_mil=' +
+                    FloatToStr(CoordToMils(L.Dielectric.DielectricHeight)) + '|er=' + FloatToStr(L.Dielectric.DielectricConstant);
+        Log(Line);
         n := n + 1;
     end;
+    if (n = 0) then Say('ERR the board has no electrical layers');
 end;
 
 { Sets what the stack-up of the JLC 4 layer board says about one layer: its name, the copper thickness and the dielectric below it
