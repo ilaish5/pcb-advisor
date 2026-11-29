@@ -148,16 +148,19 @@ var
     i, j   : Integer;
     Want   : String;
 begin
+    Result := nil;
+    Want := SamePathText(Path);
+    if (Want = '') then Exit;       { no path names no document: an unsaved one has an empty FileName and must not be taken for it }
     Result := Client.GetDocumentByPath(Path);
     if (Result <> nil) then Exit;
-    Want := SamePathText(Path);
     for i := 0 to Client.Count - 1 do
     begin
         Module := Client.ServerModule[i];
         if (Module <> nil) then
             for j := 0 to Module.DocumentCount - 1 do
                 if (Result = nil) then
-                    if (SamePathText(Module.Documents[j].FileName) = Want) then Result := Module.Documents[j];
+                    if (Module.Documents[j] <> nil) then
+                        if (SamePathText(Module.Documents[j].FileName) = Want) then Result := Module.Documents[j];
     end;
 end;
 
@@ -2854,6 +2857,7 @@ var
     B    : IPCB_Board;
     It   : IPCB_LayerObjectIterator;
     L    : IPCB_LayerObject;
+    D    : IDispatch;
     n    : Integer;
     Line : String;
 begin
@@ -2864,15 +2868,25 @@ begin
         Exit;
     end;
     It := B.ElectricalLayerIterator;
+    if (It = nil) then
+    begin
+        Say('ERR the board has no electrical layers');
+        Exit;
+    end;
     n := 0;
     while It.Next and (n < 40) do
     begin
         L := It.LayerObject;
-        Line := 'stackdiel ' + L.Name + '|copper_mil=' + FloatToStr(CoordToMils(L.CopperThickness));
-        if (L.Dielectric.DielectricType <> eNoDielectric) then
-            Line := Line + '|type=' + IntToStr(L.Dielectric.DielectricType) + '|height_mil=' +
-                    FloatToStr(CoordToMils(L.Dielectric.DielectricHeight)) + '|er=' + FloatToStr(L.Dielectric.DielectricConstant);
-        Log(Line);
+        if (L <> nil) then
+        begin
+            Line := 'stackdiel ' + L.Name + '|copper_mil=' + FloatToStr(CoordToMils(L.CopperThickness));
+            D := L.Dielectric;
+            if (D <> nil) then
+                if (D.DielectricType <> eNoDielectric) then
+                    Line := Line + '|type=' + IntToStr(D.DielectricType) + '|height_mil=' +
+                            FloatToStr(CoordToMils(D.DielectricHeight)) + '|er=' + FloatToStr(D.DielectricConstant);
+            Log(Line);
+        end;
         n := n + 1;
     end;
     if (n = 0) then Say('ERR the board has no electrical layers');

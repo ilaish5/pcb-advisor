@@ -46,6 +46,14 @@ class Guard:
         self._front, self._pid_of, self._altium_pids, self._give_back = front, pid_of, altium_pids, give_back
         self.timeout, self.linger, self.poll = timeout, linger, poll
         self.previous, self.decider, self.thread, self.given_back = 0, None, None, 0
+        self._end, self._stopped = 0.0, threading.Event()
+
+    def stop(self, grace=0.0):
+        """End the watch now, or after `grace` seconds more."""
+        if grace <= 0:
+            self._stopped.set()
+        else:
+            self._end = min(self._end, time.monotonic() + grace)
 
     def start(self):
         try:
@@ -54,6 +62,7 @@ class Guard:
         except Exception:       # noqa: BLE001 - a guard that cannot start changes nothing
             return self
         if self.decider.active:
+            self._end = time.monotonic() + self.timeout
             self.thread = threading.Thread(target=self._run, name="foreground-guard", daemon=True)
             self.thread.start()
         return self
@@ -63,13 +72,12 @@ class Guard:
             self.thread.join(timeout)
 
     def _run(self):
-        end = time.monotonic() + self.timeout
-        while time.monotonic() < end:
+        while time.monotonic() < self._end and not self._stopped.is_set():
             try:
                 action = self.decider.step(self._pid_of(self._front() or 0))
             except Exception:       # noqa: BLE001
                 action = WAIT
-            if action == STOP:
+            if action == STOP or self._stopped.is_set():
                 break
             if action == GIVE_BACK:
                 try:
@@ -77,7 +85,7 @@ class Guard:
                     self.given_back += 1
                 except Exception:       # noqa: BLE001
                     pass
-                end = min(end, time.monotonic() + self.linger)
+                self._end = min(self._end, time.monotonic() + self.linger)
             time.sleep(self.poll)
 
 
@@ -113,12 +121,25 @@ def _win32():
     return (lambda: user32.GetForegroundWindow() or 0), (lambda hwnd: thread_pid(hwnd)[1]), bring
 
 
+_current = None         # one guard at a time: an older launch's guard would pull the window back after the step it guarded is over
+
+
+def stop(grace=0.0):
+    """End the guard of the last launch, if any (see Guard.stop)."""
+    if _current is not None:
+        _current.stop(grace)
+
+
 def watch(altium_pids):
-    """Start a guard for the launch about to be made; None where there is nothing to guard (not Windows, or it cannot start)."""
+    """Start a guard for the launch about to be made, ending the one before it; None where there is nothing to guard (not Windows,
+    or it cannot start)."""
+    global _current
+    stop()
     if sys.platform != "win32":
         return None
     try:
         front, pid_of, bring = _win32()
-        return Guard(front, pid_of, altium_pids, bring).start()
+        _current = Guard(front, pid_of, altium_pids, bring).start()
+        return _current
     except Exception:       # noqa: BLE001 - never part of whether the command runs
         return None

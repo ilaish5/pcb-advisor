@@ -549,7 +549,8 @@ def take_preflight_notes(project=""):
 def _editscript(command):
     """Send one -REditScript:<command> to the running Altium (the script editor's own commands: RunMacro = F9, Stop = Ctrl+F3)."""
     try:
-        foreground.watch(_x2_pids)
+        if command != "Stop":       # after a Stop the student may be told to go to Altium: no guard pulls them back
+            foreground.watch(_x2_pids)
         subprocess.Popen(f'"{_exe()}" -REditScript:{command}')
     except OSError:
         pass
@@ -1216,16 +1217,13 @@ def run_commands(commands, start_timeout=45, stall_timeout=60, total_timeout=300
     project = getattr(runlog.ctx, "project", "") or ""
     try:
         with macro_budget():           # at most two RunMacro for this batch, its cleanup included
-            try:
-                log = _run_commands(commands, start_timeout, stall_timeout, total_timeout)
-            except BridgeError:
-                if _running():
-                    preflight(pause_context=not _RUN["cold"])      # leave Altium clean for the next command, not only for the one after a timeout
-                raise
+            log = _run_commands(commands, start_timeout, stall_timeout, total_timeout)
     except BaseException as exc:
+        foreground.stop()              # the student may now be told to go to Altium: nothing pulls the window back
         runlog.event("altium", commands=names, args=_cmd_args(commands), project=project, seconds=round(time.time() - t0, 1), ok=False,
                      error=f"{type(exc).__name__}: {exc}", dialogs=DIALOG_LOG[-10:])
         raise
+    foreground.stop(grace=1.0)         # Altium may still be coming to the front from the last launch
     runlog.event("altium", commands=names, args=_cmd_args(commands), project=project, seconds=round(time.time() - t0, 1), ok=True,
                  result=[str(x)[:300] for x in (log or [])[-15:]] if isinstance(log, (list, tuple)) else "")
     return log
@@ -1241,126 +1239,139 @@ def _run_commands(commands, start_timeout=45, stall_timeout=60, total_timeout=30
     exe = _exe()
     script = stage_script()            # a changed script is a new project path: Altium loads it fresh
     with _lock, _ExchangeLock():
-        EXCHANGE.mkdir(parents=True, exist_ok=True)
-        _prune_flags()
-        for name in ("response.txt", "log.txt"):
-            (EXCHANGE / name).unlink(missing_ok=True)
-        tok = uuid.uuid4().hex[:12]
-        _RUN.update(token=tok, cold=False, evidence=False, reached=False, before=frozenset())
-        body = "TOKEN\t" + tok + "\r\n" + "\r\n".join("\t".join(_field(f) for f in c) for c in commands) + "\r\n"
-        (EXCHANGE / "request.txt").write_bytes(body.encode("ascii"))     # bytes: text mode would double the CR on Windows
-        cold = not _running()          # Altium has to start first: that takes a while
-        _RUN["cold"] = cold
-        released = None
+        sent = False        # whether this run launched anything into Altium
         try:
-            if not cold:
-                running = _x2_pids()
-                _wait_until_answering(commands, running, max(stall_timeout, 60))
-                _warn_near_limits(running)
-                released = preflight(strict=True)     # a run left paused by an earlier error would swallow this one
-            before = _x2_pids()         # None when the process list cannot be read: the checks that need it are skipped, never failed ...
-            if before is None:
-                _note_unreadable(commands)      # ... but said, in the run log and to the student
-            if not cold:
-                _note_altium(commands, False, before)
-            _RUN["before"] = frozenset(b["hwnd"] for b in _dialog_boxes()) if before and not cold else frozenset()      # the owner's
-            launcher = None
-            for attempt in (1, 2):
-                if attempt == 1 or not flag_path("start").exists():     # a start that came late needs no second RunScript
-                    foreground.watch(_x2_pids)         # Altium comes to the front for this: the student's window gets it back
-                    launcher = subprocess.Popen(f'"{exe}" -RScriptingSystem:RunScript(ProjectName="{script}"|ProcName="AdvisorBridge>Run")')
-                t0 = time.time()
-                started = False
-                while time.time() - t0 < start_timeout * (8 if cold else 1):
-                    if flag_path("start").exists():
-                        started = True
-                        _RUN["reached"] = True
+            EXCHANGE.mkdir(parents=True, exist_ok=True)
+            _prune_flags()
+            for name in ("request.txt", "response.txt", "log.txt"):      # a request left by a process that died is nobody's to run
+                (EXCHANGE / name).unlink(missing_ok=True)
+            tok = uuid.uuid4().hex[:12]
+            _RUN.update(token=tok, cold=False, evidence=False, reached=False, before=frozenset())
+            body = "TOKEN\t" + tok + "\r\n" + "\r\n".join("\t".join(_field(f) for f in c) for c in commands) + "\r\n"
+            cold = not _running()          # Altium has to start first: that takes a while
+            _RUN["cold"] = cold
+            released = None
+            try:
+                if not cold:
+                    running = _x2_pids()
+                    _wait_until_answering(commands, running, max(stall_timeout, 60))
+                    _warn_near_limits(running)
+                    released = preflight(strict=True)     # a run left paused by an earlier error would swallow this one
+                before = _x2_pids()         # None when the process list cannot be read: the checks that need it are skipped, never failed ...
+                if before is None:
+                    _note_unreadable(commands)      # ... but said, in the run log and to the student
+                elif not cold and not before:       # it was closed while we waited: this launch starts it, with a cold start's patience
+                    cold = _RUN["cold"] = True
+                if not cold:
+                    _note_altium(commands, False, before)
+                _RUN["before"] = frozenset(b["hwnd"] for b in _dialog_boxes()) if before and not cold else frozenset()      # the owner's
+                # written only now: while Altium was waited for or cleaned up (RunMacro runs AdvisorBridge>Run) there was nothing to run,
+                # so a refused step cannot run later
+                (EXCHANGE / "request.txt").write_bytes(body.encode("ascii"))     # bytes: text mode would double the CR on Windows
+                launcher = None
+                for attempt in (1, 2):
+                    if attempt == 1 or not flag_path("start").exists():     # a start that came late needs no second RunScript
+                        sent = True
+                        foreground.watch(_x2_pids)         # Altium comes to the front for this: the student's window gets it back
+                        launcher = subprocess.Popen(f'"{exe}" -RScriptingSystem:RunScript(ProjectName="{script}"|ProcName="AdvisorBridge>Run")')
+                    t0 = time.time()
+                    started = False
+                    while time.time() - t0 < start_timeout * (8 if cold else 1):
+                        if flag_path("start").exists():
+                            started = True
+                            _RUN["reached"] = True
+                            break
+                        time.sleep(0.5)
+                    extra = _new_x2(before, None if cold else launcher)       # a cold start's launcher IS the Altium that starts
+                    if cold and started:
+                        _note_altium(commands, True, before, _x2_pids())
+                    if len(extra) > (1 if cold else 0):    # a new Altium beyond the one a cold start makes: its answer is not trusted
+                        raise BridgeError(SECOND_ALTIUM + f" (X2.EXE process {', '.join(map(str, extra))})." + SECOND_ALTIUM_TAIL)
+                    if started:
+                        if released:
+                            _note_release(released)         # the run that was paused is gone: this script started
                         break
-                    time.sleep(0.5)
-                extra = _new_x2(before, None if cold else launcher)       # a cold start's launcher IS the Altium that starts
-                if cold and started:
-                    _note_altium(commands, True, before, _x2_pids())
-                if len(extra) > (1 if cold else 0):    # a new Altium beyond the one a cold start makes: its answer is not trusted
-                    raise BridgeError(SECOND_ALTIUM + f" (X2.EXE process {', '.join(map(str, extra))})." + SECOND_ALTIUM_TAIL)
-                if started:
-                    if released:
-                        _note_release(released)         # the run that was paused is gone: this script started
-                    break
-                # a paused executor ignores new scripts: release it and try once more. Only an OK-only error box on a running Altium
-                # (not a cold start: there it is a sign-in or licence box) counts as a pause.
-                shown = release_executor(pause_context=not cold, final=(attempt == 2))
-                if flag_path("start").exists():
-                    _RUN["reached"] = True                 # it came late, after the wait: the request was consumed all the same
-                if attempt == 2 and not flag_path("start").exists():
-                    if _RUN["evidence"]:
-                        raise BridgeError(BLOCKED + " Altium did not start the script (a script error or a dialog box was blocking it"
-                                          + (f": {' | '.join(shown)}" if shown else "") + "). "
-                                          "I released the script executor and closed dialogs once and tried again.")
-                    raise BridgeError(NOT_STARTED + (" Dialog: " + " | ".join(shown) if shown else "") +
-                                      " (Altium's own message boxes cannot be read from here.)")
-        except BaseException:
-            if not flag_path("start").exists():
-                (EXCHANGE / "request.txt").unlink(missing_ok=True)       # nothing consumed it: nobody may run it now
-            raise
-        # a warm launch's process must hand its request to the running Altium and exit; one that stays alive IS another Altium (judged below,
-        # when the run has ended, by the process and not by a timer)
-        watch = launcher if (not cold and before is not None and launcher is not None and getattr(launcher, "poll", None)
-                             and launcher.poll() is None) else None
-        t_log, last, t0 = time.time(), _stat(EXCHANGE / "log.txt"), time.time()
-        t_look, t_rep = t_log, 0.0
-        hard = total_timeout * LONG_RUN_FACTOR      # the cap of a script that is still logging: only a runaway reaches it (see below)
-        while not flag_path("end").exists():
-            now = _stat(EXCHANGE / "log.txt")
-            if now != last:
-                last, t_log = now, time.time()
-            if progress_fn() and time.time() - t_rep >= PROGRESS_EVERY:       # the step's line says that Altium works, and for how long
-                t_rep = time.time()                                          # from the file's stat only: the log is never opened while it runs
-                quiet = round(t_rep - t_log, 1)
-                report_progress({"text": "Altium is working" + (f" (no news from it for {int(quiet)} s)" if quiet >= 10 else ""),
-                                "elapsed": round(t_rep - t0, 1), "quiet_s": quiet})
-            boxed = False
-            if time.time() - t_log > MODAL_AFTER and time.time() - t_look > MODAL_AFTER / 3:
-                # a script that stops logging while an Altium error box is open will not go on: do not wait out the stall timeout
-                t_look = time.time()
-                boxed = any(d.startswith("[TMessageForm]") for d in _close_dialogs(only_look=True))
-            # A script that goes on logging is alive and is never cut off for taking long (a wall clock cap on a valid operation is a
-            # failure that is no one's fault): it is cut off when it stops logging (stall_timeout) or an error box is open. total_timeout
-            # is what the operation is expected to take; only LONG_RUN_FACTOR times it, still going, is taken for a runaway.
-            runaway = time.time() - t0 > hard
-            if boxed or time.time() - t_log > stall_timeout or runaway:
-                shown = release_executor(pause_context=True)
-                if flag_path("end").exists():
-                    break                                   # resumed with RunMacro and ran to its end: read its answer as usual
-                if _stat(EXCHANGE / "log.txt") != last and not runaway:
-                    last, t_log, t_look = _stat(EXCHANGE / "log.txt"), time.time(), time.time()      # the release let it go on: it is working
-                    continue
-                if runaway:                                 # still logging at the end of its longest time: stopped, not left running
-                    _editscript("Stop")
-                    time.sleep(2)
-                    shown += _close_dialogs()
-                log = _log_when_still()                     # read only once the script is stopped (a log that still moves is not opened)
-                restarted = _restart_stuck(commands, stall_timeout, t_log)
-                flag_path("start").unlink(missing_ok=True)  # a run we gave up on is not "in progress" any more
-                last_line = log[-1] if log else ("a step I could not read: the log was still changing" if log is None else "nothing")
-                err = BridgeError("Altium stopped in the middle of the script, after: "
-                                  f"{last_line}. I released the script executor."
-                                  + (f" Dialogs: {' | '.join(shown)}" if shown else "") + (" " + restarted if restarted else ""))
-                err.close_offer = stuck_offer()        # set only when the guard refused a close: the page then offers the one-click way
-                raise err
-            time.sleep(0.5)
-        if watch is not None:           # the run is over: the launcher that was left alive is judged by exiting, within the stall limit
-            t_w = time.time()
-            while watch.poll() is None and time.time() - t_w < stall_timeout:
+                    # a paused executor ignores new scripts: release it and try once more. Only an OK-only error box on a running Altium
+                    # (not a cold start: there it is a sign-in or licence box) counts as a pause.
+                    shown = release_executor(pause_context=not cold, final=(attempt == 2))
+                    if flag_path("start").exists():
+                        _RUN["reached"] = True                 # it came late, after the wait: the request was consumed all the same
+                    if attempt == 2 and not flag_path("start").exists():
+                        if _RUN["evidence"]:
+                            raise BridgeError(BLOCKED + " Altium did not start the script (a script error or a dialog box was blocking it"
+                                              + (f": {' | '.join(shown)}" if shown else "") + "). "
+                                              "I released the script executor and closed dialogs once and tried again.")
+                        raise BridgeError(NOT_STARTED + (" Dialog: " + " | ".join(shown) if shown else "") +
+                                          " (Altium's own message boxes cannot be read from here.)")
+            except BaseException:
+                if not flag_path("start").exists():
+                    (EXCHANGE / "request.txt").unlink(missing_ok=True)       # nothing consumed it: nobody may run it now
+                raise
+            # a warm launch's process must hand its request to the running Altium and exit; one that stays alive IS another Altium (judged below,
+            # when the run has ended, by the process and not by a timer)
+            watch = launcher if (not cold and before is not None and launcher is not None and getattr(launcher, "poll", None)
+                                 and launcher.poll() is None) else None
+            t_log, last, t0 = time.time(), _stat(EXCHANGE / "log.txt"), time.time()
+            t_look, t_rep = t_log, 0.0
+            hard = total_timeout * LONG_RUN_FACTOR      # the cap of a script that is still logging: only a runaway reaches it (see below)
+            while not flag_path("end").exists():
+                now = _stat(EXCHANGE / "log.txt")
+                if now != last:
+                    last, t_log = now, time.time()
+                if progress_fn() and time.time() - t_rep >= PROGRESS_EVERY:       # the step's line says that Altium works, and for how long
+                    t_rep = time.time()                                          # from the file's stat only: the log is never opened while it runs
+                    quiet = round(t_rep - t_log, 1)
+                    report_progress({"text": "Altium is working" + (f" (no news from it for {int(quiet)} s)" if quiet >= 10 else ""),
+                                    "elapsed": round(t_rep - t0, 1), "quiet_s": quiet})
+                boxed = False
+                if time.time() - t_log > MODAL_AFTER and time.time() - t_look > MODAL_AFTER / 3:
+                    # a script that stops logging while an Altium error box is open will not go on: do not wait out the stall timeout
+                    t_look = time.time()
+                    boxed = any(d.startswith("[TMessageForm]") for d in _close_dialogs(only_look=True))
+                # A script that goes on logging is alive and is never cut off for taking long (a wall clock cap on a valid operation is a
+                # failure that is no one's fault): it is cut off when it stops logging (stall_timeout) or an error box is open. total_timeout
+                # is what the operation is expected to take; only LONG_RUN_FACTOR times it, still going, is taken for a runaway.
+                runaway = time.time() - t0 > hard
+                if boxed or time.time() - t_log > stall_timeout or runaway:
+                    shown = release_executor(pause_context=True)
+                    if flag_path("end").exists():
+                        break                                   # resumed with RunMacro and ran to its end: read its answer as usual
+                    if _stat(EXCHANGE / "log.txt") != last and not runaway:
+                        last, t_log, t_look = _stat(EXCHANGE / "log.txt"), time.time(), time.time()      # the release let it go on: it is working
+                        continue
+                    if runaway:                                 # still logging at the end of its longest time: stopped, not left running
+                        _editscript("Stop")
+                        time.sleep(2)
+                        shown += _close_dialogs()
+                    log = _log_when_still()                     # read only once the script is stopped (a log that still moves is not opened)
+                    restarted = _restart_stuck(commands, stall_timeout, t_log)
+                    flag_path("start").unlink(missing_ok=True)  # a run we gave up on is not "in progress" any more
+                    last_line = log[-1] if log else ("a step I could not read: the log was still changing" if log is None else "nothing")
+                    err = BridgeError("Altium stopped in the middle of the script, after: "
+                                      f"{last_line}. I released the script executor."
+                                      + (f" Dialogs: {' | '.join(shown)}" if shown else "") + (" " + restarted if restarted else ""))
+                    err.close_offer = stuck_offer()        # set only when the guard refused a close: the page then offers the one-click way
+                    raise err
                 time.sleep(0.5)
-            if watch.poll() is None:
-                raise BridgeError(SECOND_ALTIUM + f" (X2.EXE process {getattr(watch, 'pid', '?')})." + SECOND_ALTIUM_TAIL)
-        resp, log = _read(EXCHANGE / "response.txt"), _read(EXCHANGE / "log.txt")
-        errs = [r for r in resp if r.startswith("ERR")]
-        if errs:
-            raise BridgeError("Altium refused a step: " + "; ".join(e[4:] for e in errs) + f" (last step: {log[-1] if log else '-'})")
-        if "DONE" not in resp:
-            raise BridgeError(f"Altium ended the script without finishing it, after: {log[-1] if log else 'nothing'}.")
-        return log
+            if watch is not None:           # the run is over: the launcher that was left alive is judged by exiting, within the stall limit
+                t_w = time.time()
+                while watch.poll() is None and time.time() - t_w < stall_timeout:
+                    time.sleep(0.5)
+                if watch.poll() is None:
+                    raise BridgeError(SECOND_ALTIUM + f" (X2.EXE process {getattr(watch, 'pid', '?')})." + SECOND_ALTIUM_TAIL)
+            resp, log = _read(EXCHANGE / "response.txt"), _read(EXCHANGE / "log.txt")
+            errs = [r for r in resp if r.startswith("ERR")]
+            if errs:
+                raise BridgeError("Altium refused a step: " + "; ".join(e[4:] for e in errs) + f" (last step: {log[-1] if log else '-'})")
+            if "DONE" not in resp:
+                raise BridgeError(f"Altium ended the script without finishing it, after: {log[-1] if log else 'nothing'}.")
+            return log
+        except BridgeError:
+            # leave Altium clean for the next command, still under the lock (no other program's run is under way). Only after a launch of
+            # our own: after a refusal before it (busy, a foreign box, writes not allowed) nothing may be pressed or sent
+            if sent and _running():
+                preflight(pause_context=not _RUN["cold"])
+            raise
 
 
 def status():
@@ -2499,9 +2510,10 @@ def stack_altium_check(prj, pcb):
 
         def num(key):
             try:
-                return float(row[key].replace(",", "."))
+                value = float(row[key].replace(",", "."))
             except (KeyError, ValueError):
                 return None
+            return value if math.isfinite(value) else None       # NaN compares as "within tolerance": it is not read
         t = num("copper_mil")
         if t is None or abs(t - copper[i]) * 0.0254 > pcbdoc.STACK_TOL_MM:
             out.append(f"copper L{i + 1}: Altium has {'not read' if t is None else f'{t:g} mil'}, {code} has {copper[i]} mil")
