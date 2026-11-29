@@ -826,7 +826,9 @@ end;
     FPLIB|path (ignored here: the path is the command's field)  FOOTPRINT|name|description
     PAD|name|x|y|rot|layer|plated|hole|hole_type|hole_w|hole_rot|xsize|ysize|shape[|corner_pct[|mode|...]]
     TRACK|x1|y1|x2|y2|width|layer   ARC|cx|cy|r|start|end|width|layer   FILL|x1|y1|x2|y2|rot|layer
-    REGION|layer|kind|x1|y1|x2|y2|...   TEXT|x|y|size|width|rot|layer|mirror|ttf|text }
+    REGION|layer|kind|x1|y1|x2|y2|...   TEXT|x|y|size|width|rot|layer|mirror|ttf|text
+    PASTE|expansion_mil (a manual paste mask expansion, negative = smaller opening, of the PAD line right before it;
+    read together with that PAD line) }
 procedure LibFootprintsBatch(LibPath: String; SpecPath: String);
 var
     PcbLib  : IPCB_Library;
@@ -839,6 +841,7 @@ var
     Text    : IPCB_Text;
     Region  : IPCB_Region;
     Contour : IPCB_Contour;
+    PadCache : TPadCache;
     Line, Kind, FieldValue : String;
     Created, Errors, i, V : Integer;
 begin
@@ -906,6 +909,18 @@ begin
                     Pad.BotShape := StrToInt(Trim(PField(Line, 21)));
                 end;
                 Pad.Rotation := SFloat(PField(Line, 4));
+                { DelphiScript evaluates both sides of "and": the index test is its own if }
+                if (i < Lines.Count - 1) then
+                    if (UpperCase(Trim(PField(Lines[i + 1], 0))) = 'PASTE') then
+                    try
+                        PadCache := Pad.GetState_Cache;
+                        PadCache.PasteMaskExpansionValid := eCacheManual;
+                        PadCache.PasteMaskExpansion := MilsToCoord(SFloat(PField(Lines[i + 1], 1)));
+                        Pad.SetState_Cache := PadCache;
+                    except
+                        Errors := Errors + 1;
+                        Log('paste opening refused on line ' + IntToStr(i + 2));
+                    end;
                 LibComp.AddPCBObject(Pad);
                 PCBServer.SendMessageToRobots(Pad.I_ObjectAddress, c_Broadcast, PCBM_BoardRegisteration, c_NoEventData);
             end

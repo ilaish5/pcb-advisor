@@ -115,12 +115,16 @@ function libLegendHTML() {
 function libBuildTag(r) {
   if (r.build_status === 'missing') return ['Missing', 'bad'];
   if (r.build_status === 'error') return ['Error', 'bad'];
+  if ((r.findings || []).length) return [r.built ? 'Built, check placement' : 'Check placement', 'warn'];
   if (r.built) return r.build_status === 'warn' ? ['Built, check', 'warn'] : ['Built', 'ok'];
   return r.build_status === 'warn' ? ['To check', 'warn'] : ['Ready to build', ''];
 }
 function libIssues(r) {
-  const list = r.issue_list || (r.issues ? [r.issues] : []);
-  return list.map(t => `<div class="lib-issue">${mdInline(t)}</div>`).join('');
+  const found = (r.findings || []).map(f => f.text);
+  const list = (r.issue_list || (r.issues ? [r.issues] : [])).filter(t => !found.includes(t));
+  return found.map(t => `<div class="lib-issue">${tag('DFM', 'warn', 'A production finding: it moves the pick-and-place point')} ${mdInline(t)}</div>`).join('') +
+    list.map(t => `<div class="lib-issue">${mdInline(t)}</div>`).join('') +
+    (r.paste && r.paste.text ? `<div class="lib-issue muted">${esc(r.paste.text)}</div>` : '');
 }
 /* One quiet action: Verify until the part has passed, then Accept. A part with no symbol has nothing to verify. */
 function libAction(r) {

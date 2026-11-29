@@ -548,7 +548,7 @@ def test_footprint_match_applies_the_ratings(built, monkeypatch):
 
 def test_the_ordering_code_is_not_part_of_the_converter_fingerprint():
     mods = set(partlib.CONVERTER_MODULES)
-    assert mods == {"partlib.py", "partlib_convert.py", "partlib_generate.py", "partlib_kicad.py"}   # what prepare's output depends on
+    assert mods == {"partlib.py", "partlib_convert.py", "partlib_generate.py", "partlib_kicad.py", "partlib_land.py"}   # what prepare's output depends on
     assert not {"partlib_order.py", "partlib_match.py"} & mods
     assert all((pathlib.Path(partlib.__file__).parent / n).is_file() for n in mods)
 

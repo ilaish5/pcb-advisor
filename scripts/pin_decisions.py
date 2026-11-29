@@ -591,8 +591,14 @@ def write_manifest(project, made_anyway=None):
         stack = stack_check.for_project(project)         # W27: what the PcbDoc's Board6 really holds, against the JLC stack code
     except Exception:       # noqa: BLE001
         stack = None
+    try:
+        from skills import export_cpl
+        cpl = export_cpl.manifest_block(project)         # W34: the CPL reference-point rule and the parts to check in JLC's preview
+    except Exception:       # noqa: BLE001
+        cpl = None
+    cpl_findings = [f["text"] for f in cpl["findings"]] if cpl else []
     open_drc = bool(drc and ((drc["state"] != "not_checked") and (drc["total"] or drc["state"] != "checked") or drc.get("not_checked")))
-    if not (acc or unv or lib or findings or path.exists() or open_drc):
+    if not (acc or unv or lib or findings or path.exists() or open_drc or cpl):
         return None
     try:
         import board_results             # stream A's record of the last Altium check; absent or empty, the manifest says null
@@ -606,13 +612,14 @@ def write_manifest(project, made_anyway=None):
         same = (old.get("made_anyway") == made_anyway and old.get("accepted_risks") == acc and old.get("accepted_findings", []) == findings and old.get("unverified") == unv
                 and old.get("verified_by_library_model", []) == lib and old.get("board_check") == json.loads(json.dumps(board, default=str)) and old.get("warning", "") == warn
                 and old.get("drc_open") == json.loads(json.dumps(drc, default=str))
-                and old.get("stack") == json.loads(json.dumps(stack, default=str)))
+                and old.get("stack") == json.loads(json.dumps(stack, default=str))
+                and old.get("cpl") == cpl)
     except (OSError, ValueError):
         same = False
     if not same:
         path.parent.mkdir(parents=True, exist_ok=True)
         doc = {"warning": warn, "accepted_risks": acc, "accepted_findings": findings, "unverified": unv, "verified_by_library_model": lib, "board_check": board,
-               "drc_open": drc, "stack": stack, "made_anyway": made_anyway, "generated": store.now()}
+               "drc_open": drc, "stack": stack, "cpl": cpl, "cpl_findings": cpl_findings, "made_anyway": made_anyway, "generated": store.now()}
         store._write_text(path, json.dumps(doc, ensure_ascii=False, indent=2, default=str))
     return str(path)
 

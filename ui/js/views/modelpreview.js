@@ -88,16 +88,20 @@ function mpFootprintSVG(d) {
   // Mask opening and paste are not in the part file: they are drawn from the pad with the stated default (mask: the pad plus
   // MP_MASK_EXP on each side; paste: the SMD pad itself, none on a hole), and say so beside the toggles.
   const mask = d.pads.map(p => `<g transform="translate(${p.x} ${-p.y}) rotate(${-p.rot})"><rect class="fp-mask" x="${-(p.w / 2 + MP_MASK_EXP)}" y="${-(p.h / 2 + MP_MASK_EXP)}" width="${p.w + 2 * MP_MASK_EXP}" height="${p.h + 2 * MP_MASK_EXP}"/></g>`).join('');
-  const paste = d.pads.filter(p => !p.thru).map(p => `<g transform="translate(${p.x} ${-p.y}) rotate(${-p.rot})"><rect class="fp-paste" x="${-p.w / 2}" y="${-p.h / 2}" width="${p.w}" height="${p.h}"/></g>`).join('');
+  const paste = d.pads.filter(p => !p.thru).map(p => { const w = p.paste_w || p.w, h = p.paste_h || p.h; return `<g transform="translate(${p.x} ${-p.y}) rotate(${-p.rot})"><rect class="fp-paste" x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}"/></g>`; }).join('');
   return `<svg class="mp-svg" data-vb="${mpNum(x0)} ${mpNum(y0)} ${mpNum(w)} ${mpNum(h)}" viewBox="${mpNum(x0)} ${mpNum(y0)} ${mpNum(w)} ${mpNum(h)}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Footprint ${esc(d.name)}, ${d.pads.length} pads, pin 1 marked">` +
     `<g class="fp-lyr-mask" hidden>${mask}</g>` + mpFpArt(d.fab, 'fp-fab') + mpFpArt(d.courtyard, 'fp-court') + mpFpArt(d.silk, 'fp-silk') + pads + `<g class="fp-lyr-paste" hidden>${paste}</g>` +
     `<g class="fp-scale"><line x1="${b[0]}" y1="${by}" x2="${b[0] + bar}" y2="${by}"/><text x="${b[0] + bar + fs * 0.4}" y="${by + fs * 0.35}" font-size="${fs}">${bar} mm</text></g></svg>`;
 }
 function mpFootprintFacts(d) {
   const f = [pgPl(d.pads.length, 'pad')];
-  if (d.pitch) f.push(`pitch ${d.pitch} mm`);
+  if (d.pitch) f.push(`pitch ${d.pitch} mm` + (d.pitches && d.pitches.length > 1 ? ` (also ${d.pitches.slice(1).join(', ')} mm)` : ''));
+  const o = d.offsets, xy = v => `x ${v[0].toFixed(2)}, y ${v[1].toFixed(2)} mm`;
+  if (o) f.push(`pad centre from origin ${xy(o.origin_to_pad_centre_mm)}`,
+    o.body_to_pad_centre_mm ? `body centre from pad centre ${xy(o.body_to_pad_centre_mm)}` : 'body centre not read');
+  if (d.paste_note) f.push(d.paste_note);            // the caller escapes the whole caption
   f.push(`pads span ${d.pad_extent[0]} × ${d.pad_extent[1]} mm`);
-  f.push(d.courtyard_size ? `courtyard ${d.courtyard_size[0]} × ${d.courtyard_size[1]} mm` : 'no courtyard in the file');
+  f.push(d.courtyard_size ? `courtyard ${d.courtyard_size[0]} × ${d.courtyard_size[1]} mm` : 'no courtyard yet (build the library)');
   return f.join(' · ');
 }
 
@@ -162,7 +166,7 @@ async function mpPaint(line, kind) {
       return set(`<div class="mp-tools" role="group" aria-label="Footprint view"><button type="button" class="btn sm" data-mp-zoom="in" aria-label="Zoom in">+</button> <button type="button" class="btn sm" data-mp-zoom="out" aria-label="Zoom out">−</button> <button type="button" class="btn sm" data-mp-zoom="fit">Fit</button> ` +
         `<label><input type="checkbox" data-mp-layer="mask"> Mask opening</label> <label><input type="checkbox" data-mp-layer="paste"> Paste</label></div>` +
         `<div class="mp-fig">${mpFootprintSVG(d)}</div><p class="mp-cap">${esc(d.name)} · ${esc(mpFootprintFacts(d))}</p>` +
-        `<p class="muted mp-src"><span class="mp-key p1"></span> pin 1 &nbsp; <span class="mp-key court"></span> courtyard &nbsp; <span class="mp-key silk"></span> silkscreen. Mask opening is the pad plus ${MP_MASK_EXP} mm each side and paste is the SMD pad: defaults, not the board's rules. ` +
+        `<p class="muted mp-src"><span class="mp-key p1"></span> pin 1 &nbsp; <span class="mp-key court"></span> courtyard &nbsp; <span class="mp-key silk"></span> silkscreen. Mask opening is the pad plus ${MP_MASK_EXP} mm each side and paste is the SMD pad (an exposed pad: its reduced opening): defaults, not the board's rules. ` +
         `${d.source === 'kicad_mod' ? 'Drawn from the KiCad footprint file of the part.' : 'Drawn from the footprint the build made for Altium.'}</p>${errs}`);
     }
     const info = await get('model');

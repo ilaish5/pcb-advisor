@@ -175,6 +175,9 @@ def _footprint_objects(d):
                             "rotation": round(struct.unpack("<d", geo[52:60])[0], 3)})
                 if len(geo) > 60:
                     pad["plated"] = bool(geo[60])
+                if len(geo) > 101:                      # paste mask expansion (mil) and its mode: 2 = set on the pad
+                    pad["paste_expansion"] = struct.unpack("<i", geo[86:90])[0] / MIL
+                    pad["paste_mode"] = geo[101]
             res["pads"].append(pad)
         elif kind in (1, 3, 4, 6, 11, 12):
             (blk,), i = _blocks(d, i, 1)

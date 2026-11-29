@@ -3,11 +3,11 @@
 Generic: nothing here knows a project or a board. Everything is read from the project's library/ folder and its
 manifest.json entry (see partlib.prepare); the client sends only a line key, never a path.
 
-Where the geometry comes from, in this order:
-  1. the part's own KiCad files (easyeda/<C..>/lib.kicad_sym and lib.pretty/*.kicad_mod, a vendor zip's files, KiCad's
-     official footprint under kicad/<lib>/): the source geometry, with the courtyard and fab drawing kept;
-  2. the build spec (library/build/symbols_spec.txt, footprints_spec.txt): what Altium was given. Generated parts and the
-     KiCad passives have their symbol only here (their symbol is drawn from the netlist, there is no kicad_sym).
+Where the geometry comes from:
+  a symbol from the part's own KiCad file, else from the build spec (generated parts and the KiCad passives have their symbol
+  only there: it is drawn from the netlist);
+  a footprint from the build spec (library/build/footprints_spec.txt: what Altium was given, with the built courtyard and paste
+  openings), else, before a build, from the part's own .kicad_mod (whose EasyEDA "courtyard" is only a body outline).
 `source` in the answer says which one was used. Both are parsed into the same shape, so one drawing serves both.
 
 Units in the answers: a symbol in mil (y up, a pin's `x`,`y` is its body end and `cx`,`cy` its connection end), a footprint in
@@ -19,6 +19,7 @@ import pathlib
 import re
 
 import partlib_convert as pc
+import partlib_land as land
 
 MM_PER_MIL = 0.0254
 MAX_MODEL_BYTES = 40 * 1024 * 1024
@@ -219,6 +220,8 @@ def _pad(f):
         shape = "oval"
     d = {"num": f[1], "x": _mm(f[2]), "y": _mm(f[3]), "rot": _num(f[4]) % 360, "w": w, "h": h, "shape": shape,
          "thru": f[5] == "Multi-Layer" or _num(f[7]) > 0, "hole": _mm(f[7])}
+    if f[6] == "0" and _num(f[7]) > 0:                     # an unplated hole: a peg, no pin
+        d["npth"] = True
     if shape == "roundrect":
         d["radius"] = round(min(w, h) * (float(f[14]) / 200 if len(f) > 14 and f[14] else 0.25), 4)
     if int(float(f[8] or 0)) == 2:                         # a slot: its length and angle
@@ -233,19 +236,62 @@ def _pad_extent(p):
     return p["x"] - hw, p["y"] - hh, p["x"] + hw, p["y"] + hh
 
 
-STANDARD_PITCHES = (0.35, 0.4, 0.5, 0.65, 0.8, 0.95, 1.0, 1.016, 1.27, 1.5, 1.778, 2.0, 2.54, 3.5, 3.81, 5.0, 5.08)
+PITCH_TOL = 0.005                     # mm: pads this close in y (x) are in one row (column)
+GAP_TOL = 0.0151                      # mm: gaps this close are one pitch (sources round to 0.01: 1.27, 1.26, 1.27)
 
 
-def _pitch(centres):
-    """The usual centre-to-centre distance of neighbouring pads, in mm: the commonest nearest-neighbour distance, snapped to a
-    standard pitch when within 0.02 mm (a source's own rounding is 1.26 for 1.27), else to 0.01. None for one pad."""
-    if len(centres) < 2:
-        return None
-    near = [min(math.hypot(a[0] - b[0], a[1] - b[1]) for b in centres if b is not a) for a in centres]
-    near.sort()
-    mid = near[len(near) // 2]
-    std = min(STANDARD_PITCHES, key=lambda s: abs(s - mid))
-    return std if abs(std - mid) <= 0.02 else round(mid, 2)
+def _inside(a, b):
+    """Pad extent a lies wholly inside the larger pad extent b (a split paste land or a via pad on a thermal pad)."""
+    return a != b and a[0] >= b[0] - 1e-6 and a[1] >= b[1] - 1e-6 and a[2] <= b[2] + 1e-6 and a[3] <= b[3] + 1e-6
+
+
+def _runs(pads):
+    """[(pads in the run, pitch, axis)]: the maximal equally spaced runs in every row (axis 0 = along x) of equal pads."""
+    out = []
+    kinds = {}
+    for p, e in pads:
+        kinds.setdefault((p["shape"], round(e[2] - e[0], 2), round(e[3] - e[1], 2)), []).append((p["x"], p["y"]))
+    for centres in kinds.values():
+        for axis in (0, 1):
+            rows = []                                           # [row coordinate, [positions along the axis]]
+            for c in sorted(centres, key=lambda c: c[1 - axis]):
+                if not rows or c[1 - axis] - rows[-1][0] > PITCH_TOL:
+                    rows.append([c[1 - axis], []])
+                rows[-1][1].append(c[axis])
+            for _, along in rows:
+                pos = []
+                for v in sorted(along):
+                    if not pos or v - pos[-1] > PITCH_TOL:
+                        pos.append(v)
+                gaps = [b - a for a, b in zip(pos, pos[1:])]
+                i = 0
+                while i < len(gaps):
+                    j = i + 1
+                    while j < len(gaps) and abs(gaps[j] - gaps[i]) <= GAP_TOL:
+                        j += 1
+                    exact = max(gaps[i:j]) - min(gaps[i:j]) <= PITCH_TOL
+                    out.append((j - i + 1, round((pos[j] - pos[i]) / (j - i), 3 if exact else 2), axis))
+                    i = j
+    return out
+
+
+def _pitches(pads):
+    """Every distinct pitch of a footprint, in mm, the main one first: the centre spacing of the largest row of equal, equally
+    spaced pads (a shield tab, an exposed pad, a peg or a lone pin does not change it). A further pitch needs a row of 3 or more
+    and is no multiple of the main one (a missing pin is no pitch). [] when no two equal pads share a row."""
+    ext = [(p, _pad_extent(p)) for p in pads if not p.get("npth")]
+    runs = _runs([(p, e) for p, e in ext if not any(_inside(e, o) for _, o in ext)])
+    if not runs:
+        return []
+    main = min(runs, key=lambda r: (-r[0], r[1]))[1]
+    out = [main]
+    for g in sorted(g for n, g, _ in runs if n >= 3):
+        times = round(g / main) if main else 0
+        if times >= 2 and abs(g - times * main) <= GAP_TOL * times:
+            continue
+        if all(abs(g - have) > GAP_TOL for have in out):
+            out.append(g)
+    return out
 
 
 def footprint_from_lines(name, lines, source):
@@ -255,6 +301,9 @@ def footprint_from_lines(name, lines, source):
         try:
             if f[0] == "PAD" and len(f) >= 14:
                 pads.append(_pad(f))
+            elif f[0] == "PASTE" and pads:                  # the paste opening of the pad before it
+                p, e = pads[-1], _mm(f[1])
+                p["paste_w"], p["paste_h"] = round(p["w"] + 2 * e, 4), round(p["h"] + 2 * e, 4)
             elif f[0] == "TRACK" and LAYER_KIND.get(f[6]):
                 art[LAYER_KIND[f[6]]].append({"k": "line", "x1": _mm(f[1]), "y1": _mm(f[2]), "x2": _mm(f[3]), "y2": _mm(f[4]), "w": _mm(f[5])})
             elif f[0] == "ARC" and LAYER_KIND.get(f[7]):
@@ -269,8 +318,7 @@ def footprint_from_lines(name, lines, source):
     ext = [_pad_extent(p) for p in pads]
     box = [min(e[0] for e in ext), min(e[1] for e in ext), max(e[2] for e in ext), max(e[3] for e in ext)]
     pin1 = next((p["num"] for p in pads if p["num"] in ("1", "A1")), pads[0]["num"])
-    centres = sorted({(p["x"], p["y"]) for p in pads})
-    pitch = _pitch(centres)
+    pitches = _pitches(pads)
     cy = art["courtyard"]
     cy_box = None
     if cy:
@@ -280,30 +328,50 @@ def footprint_from_lines(name, lines, source):
     allx = [box[0], box[2]] + [v for i in art["silk"] if i["k"] == "line" for v in (i["x1"], i["x2"])]
     ally = [box[1], box[3]] + [v for i in art["silk"] if i["k"] == "line" for v in (i["y1"], i["y2"])]
     return {"name": name, "source": source, "unit": "mm", "pads": pads, "silk": art["silk"], "courtyard": art["courtyard"], "fab": art["fab"],
-            "pin1": pin1, "pitch": pitch, "pad_extent": [round(box[2] - box[0], 3), round(box[3] - box[1], 3)],
+            "pin1": pin1, "pitch": pitches[0] if pitches else None, "pitches": pitches, "pad_extent": [round(box[2] - box[0], 3), round(box[3] - box[1], 3)],
             "courtyard_size": cy_box, "bounds": [min(allx), min(ally), max(allx), max(ally)]}
+
+
+def _outline_is_not_a_courtyard(d, entry):
+    """An EasyEDA or vendor "courtyard" is the source's body outline: drawn as fab, never called a courtyard."""
+    if entry.get("source") in ("easyeda", "vendor"):
+        d["fab"], d["courtyard"], d["courtyard_size"] = d["fab"] + d["courtyard"], [], None
 
 
 def footprint_preview(lib, entry):
     files = part_files(lib, entry)
     name = entry.get("footprint") or ""
     notes = []
-    if files["mod"] is not None:
+    lines = spec_footprint(lib, name) if name else None
+    d = None
+    if lines:
+        try:
+            d = footprint_from_lines(name, lines, "build spec")
+            if land.MARK not in lines:                       # built before the courtyard step: what is on Mech 15 may be a body outline
+                _outline_is_not_a_courtyard(d, entry)
+        except PreviewError:
+            if files["mod"] is None:
+                raise
+    if d is None and files["mod"] is not None:
         try:
             fp = pc.convert_footprint(files["mod"].read_text(encoding="utf-8", errors="replace"))
-            d = footprint_from_lines(str(fp["name"]).split(":")[-1], fp["lines"], "kicad_mod")
+            lines = fp["lines"]
+            d = footprint_from_lines(str(fp["name"]).split(":")[-1], lines, "kicad_mod")
             d["errors"] = fp.get("errors", [])
-            return d
+            _outline_is_not_a_courtyard(d, entry)
         except PreviewError:
             raise
         except (ValueError, KeyError, IndexError, TypeError, OSError, UnicodeError, RecursionError):
-            notes.append("The footprint file could not be read, so the build's copy is shown.")
-    lines = spec_footprint(lib, name) if name else None
-    if lines:
-        d = footprint_from_lines(name, lines, "build spec")
-        d["notes"] = notes
-        return d
-    raise PreviewError("There is no footprint to draw yet. Build the library." if not name else "The footprint could not be read. Build the library again.")
+            notes.append("The footprint file could not be read.")
+    if d is None:
+        raise PreviewError("There is no footprint to draw yet. Build the library." if not name else "The footprint could not be read. Build the library again.")
+    d["notes"] = notes
+    d["paste_note"] = land.PASTE_NOTE if any("paste_w" in p for p in d["pads"]) else None
+    try:
+        d["offsets"] = entry.get("offsets") or land.offsets(lines, None)
+    except (ValueError, IndexError):
+        d["offsets"] = None
+    return d
 
 
 # ------------------------------------------------------------------ 3D
