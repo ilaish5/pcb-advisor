@@ -117,7 +117,9 @@ def test_the_sheet_shows_the_description_above_the_requirements():
     assert ".desc-edit-form:not([hidden])" in IDEA_JS
     # a proposed description holds back "Confirm idea" like a proposed requirement does
     head = IDEA_JS[IDEA_JS.index("function ideaHeaderHTML"):IDEA_JS.index("function reqRowHTML")]
-    assert "descProposed()" in head
+    assert "ideaOpenCount()" in head          # UX 4: one count of every open proposal (requirements, description, constraints) drives the header
+    count = IDEA_JS[IDEA_JS.index("function ideaOpenCount"):IDEA_JS.index("function ideaHeaderHTML")]
+    assert "descProposed()" in count
 
 
 def test_the_agent_is_told_the_description_is_the_context_for_every_answer():

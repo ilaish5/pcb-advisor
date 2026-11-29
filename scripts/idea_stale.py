@@ -71,6 +71,27 @@ def _gone_part(tok, gone, now):
     return next((g for g in gone if g == tok or g.startswith(tok)), None)
 
 
+_EITHER = re.compile(r"(?<![A-Z0-9])([A-Z0-9][A-Z0-9._+-]*[A-Z0-9])\s+OR\s+([A-Z0-9][A-Z0-9._+-]*[A-Z0-9])(?![A-Z0-9])")
+
+
+def _is_part_token(t):
+    return len(t) >= MIN_FAMILY and bool(re.search(r"\d", t)) and bool(re.search(r"[A-Z]", t))
+
+
+def _chosen_alternatives(goal, idea):
+    """[(said, chosen)]: the description offers two parts ("A or B") but the requirements name only one of them: the choice was made after the description was written."""
+    reqs = " | ".join(str(i.get("text") or "") for i in (idea.get("agreed") or []) if isinstance(i, dict)).upper()
+    out = []
+    for m in _EITHER.finditer(goal.upper()):
+        a, b = m.group(1), m.group(2)
+        if not (_is_part_token(a) and _is_part_token(b)):
+            continue
+        in_a, in_b = a in reqs, b in reqs
+        if in_a != in_b:
+            out.append((f"{a} or {b}", a if in_a else b))
+    return out
+
+
 def stored_layers(project):
     import project as project_mod
     n = (project_mod.load_meta(project).get("board") or {}).get("layers")
@@ -87,6 +108,9 @@ def marks(project, idea=None):
     ever, now = _mpn_history(project)
     gone = sorted(ever - now, key=len, reverse=True)
     for field, text in texts(idea):
+        if field == "goal":
+            for said, chosen in _chosen_alternatives(text, idea):
+                out.append({"field": field, "kind": "choice made", "said": said, "now": f"the requirements say {chosen}"})
         if want_size:
             for m in SIZE.finditer(text):
                 if _size_mm(m) != want_size:
