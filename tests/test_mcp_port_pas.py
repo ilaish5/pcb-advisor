@@ -44,3 +44,10 @@ def test_open_documents_are_found_whatever_the_spelling_before_anything_is_opene
     assert "Client.GetDocumentByPath(" not in after
     for opener in ("Client.OpenDocument('PCB', Path)", "Client.OpenDocument('SCH', Path)"):
         assert "OpenDocOf(Path)" in CODE[CODE.index(opener) - 120:CODE.index(opener)]
+
+
+def test_the_global_lists_are_made_by_run_and_never_tested_against_nil():
+    # seen live: `Touched <> nil` was true before anything was assigned, and the run stopped in the debugger on its first step
+    run = CODE[CODE.index("procedure Run;"):]
+    assert "Touched := TStringList.Create;" in run[:run.index("Say('START')")]
+    assert "Touched = nil" not in CODE and "Touched <> nil" not in CODE

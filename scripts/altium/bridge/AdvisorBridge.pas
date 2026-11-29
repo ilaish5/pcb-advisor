@@ -2210,7 +2210,6 @@ end;
   Ported from altium-mcp (MIT), server/AltiumScript/pcb_layout.pas (AnalyzeNet after placed copper), commit c0f86da. }
 procedure Touch(Path: String; NetName: String);
 begin
-    if (Touched = nil) then Touched := TStringList.Create;
     if (Touched.IndexOf(Path + #9 + NetName) < 0) then Touched.Add(Path + #9 + NetName);
 end;
 
@@ -2219,7 +2218,6 @@ var
     B, N : IDispatch;
     i    : Integer;
 begin
-    if (Touched = nil) then Exit;
     for i := 0 to Touched.Count - 1 do
     begin
         { a board the run has closed again (REVERT) is not opened for this }
@@ -3180,6 +3178,7 @@ begin
     if (not FileExists(Dir + 'request.txt')) then Exit;
     LogLines := TStringList.Create;
     Resp := TStringList.Create;
+    Touched := TStringList.Create;      { the nets given copper; made per run: an unassigned global is not nil here }
     Req := TStringList.Create;
     try
         Req.LoadFromFile(Dir + 'request.txt');
@@ -3192,7 +3191,6 @@ begin
                 Req.Delete(0);
             end;
         Say('START');
-        if (Touched <> nil) then Touched.Clear;       { a stopped run's list is not this run's }
         Flag(FlagName('start'));
         Failed := False;
         i := 0;
