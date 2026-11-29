@@ -70,7 +70,7 @@ import rules as rules_mod  # noqa: E402
 import runlog  # noqa: E402
 import store  # noqa: E402
 import workspace  # noqa: E402
-from altium import AltiumReadError, registry, winproc  # noqa: E402
+from altium import AltiumReadError, foreground, registry, winproc  # noqa: E402
 from altium.lib import read_pcblib, read_schlib  # noqa: E402
 from altium.prjpcb import read_prjpcb as _read_prjpcb  # noqa: E402
 from altium.schdoc import read_schdoc  # noqa: E402
@@ -549,6 +549,7 @@ def take_preflight_notes(project=""):
 def _editscript(command):
     """Send one -REditScript:<command> to the running Altium (the script editor's own commands: RunMacro = F9, Stop = Ctrl+F3)."""
     try:
+        foreground.watch(_x2_pids)
         subprocess.Popen(f'"{_exe()}" -REditScript:{command}')
     except OSError:
         pass
@@ -1247,6 +1248,7 @@ def _run_commands(commands, start_timeout=45, stall_timeout=60, total_timeout=30
             launcher = None
             for attempt in (1, 2):
                 if attempt == 1 or not flag_path("start").exists():     # a start that came late needs no second RunScript
+                    foreground.watch(_x2_pids)         # Altium comes to the front for this: the student's window gets it back
                     launcher = subprocess.Popen(f'"{exe}" -RScriptingSystem:RunScript(ProjectName="{script}"|ProcName="AdvisorBridge>Run")')
                 t0 = time.time()
                 started = False
