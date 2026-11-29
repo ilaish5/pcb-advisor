@@ -492,13 +492,34 @@ def approval_text(project, prop, ref, before=None):
     return text
 
 
+def _unverified_topics(project):
+    """The topics of the Idea requirements that wait for a re-check (a part changed under them), in what the student sees."""
+    try:
+        return {i.get("topic") for i in store.load_idea_working(project).get("agreed", []) if i.get("status") == "unverified"}
+    except Exception:          # noqa: BLE001 - a note about the Idea must never undo or fail an approval
+        return set()
+
+
+def _say_idea_recheck(project, sess, before):
+    """C48: a part swap un-verified Idea requirements tied to that part: say so in the chat (the sidebar dot alone is easy to miss)."""
+    new = sorted(t for t in _unverified_topics(project) - before if t)
+    if new and sess:
+        n = len(new)
+        say(project, sess, {"ts": now(), "role": "agent",
+                            "text": f"{n} Idea {'requirement needs' if n == 1 else 'requirements need'} re-checking after this part change: {', '.join(new)}. "
+                                    "Open Idea: if it still holds click Still true, or change it."})
+
+
 def decide_and_note(project, sess, pid, decision, by="student", note=True, redraw_now=True):
     """Approve or reject one proposal and do what follows (supply re-check, sheet labels, a note the engine
     reads). The click, the batch endpoint and the autonomy setting all come through here, so the logs are
     the same whoever decided; only `by` differs."""
     pre = next((p for p in store.proposals(project) if p["id"] == pid), None)
     pre_state = approval_state(project, pre["line"]) if pre and pre.get("kind", "bom") == "bom" else None
+    idea_unv = _unverified_topics(project) if decision == "approved" else set()
     decided_now = store.decide(project, pid, decision, by=by)
+    if decision == "approved" and not decided_now.get("already"):
+        _say_idea_recheck(project, sess, idea_unv)
     if decided_now.get("already"):
         return {**next(p for p in store.proposals(project) if p["id"] == pid), "already": True}      # decided that way before: nothing more to do
     project_mod.touch(project)
@@ -4732,7 +4753,7 @@ class Handler(BaseHTTPRequestHandler):
                 rec = store.propose_bom(proj, line_key, changes, reason=reason, sources=sources_list, session=sess)
                 import background
                 background.proposal_lcsc_async(proj)
-                if store.may_auto_apply(rec):
+                if store.may_auto_apply(rec) and not store.proposal_role_finding(proj, rec["id"]):     # C44: fewer parts than the role names: it waits for the student
                     decide_and_note(proj, sess, rec["id"], "approved", by="auto")
                 say(proj, sess, {
                     "ts": now(), "role": "agent",

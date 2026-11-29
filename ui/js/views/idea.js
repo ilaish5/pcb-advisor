@@ -136,10 +136,12 @@ function ideaOpenCount() {
 function ideaHeaderHTML() {
   const I = (S && S.idea) || {}, items = ideaItems();
   const proposed = ideaOpenCount();
+  const unverifiedN = items.filter(i => i.status === 'unverified').length;     // C48: a part changed under it: not "proposed"
   const when = ideaDate(I.confirmed_at);
   const meta = metaLine([
     {n: items.length, label: items.length === 1 ? 'requirement' : 'requirements'},
-    {n: proposed, label: 'proposed', tone: 'warn', title: 'The agent proposed these. Accept all, or one by one.'},
+    {n: proposed - unverifiedN, label: 'proposed', tone: 'warn', title: 'The agent proposed these. Accept all, or one by one.'},
+    {n: unverifiedN, label: 'unverified', tone: 'warn', title: 'A part changed. Check each against the new part, then click Still true.'},
     I.confirmed ? (I.changed_since_confirm ? 'changed since confirm' : 'confirmed') + (when ? ' ' + when : '') : ''
   ]);
   let primary = '', next = '';
