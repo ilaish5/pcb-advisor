@@ -8,7 +8,8 @@ from test_unverified_pins import _add
 
 
 def _sheet(empty):
-    _add(empty, "U1", "ABCD1234")
+    if not any(l["key"] == "U1" for l in store.bom_lines(empty)):  # W8 (c30fa5f): a no-op BOM card is refused
+        _add(empty, "U1", "ABCD1234")
     store.write_sheet(empty, "01", {"sections": [{"id": "A", "title": "T"}], "parts": [
         {"ref": "U1", "section": "A", "pins": [{"num": "1", "name": "VCC", "net": "+3V3"}, {"num": "2", "name": "EN", "net": ""},
                                                 {"num": "3", "name": "IO", "net": ""}]}]})
