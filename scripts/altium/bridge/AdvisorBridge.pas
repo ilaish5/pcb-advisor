@@ -12,7 +12,8 @@
   RULE: never rely on try/except for a call that may fail. Altium's script debugger stops at a runtime exception even when
   it is raised inside a try block (seen live: a script paused on a line inside try, and neither -REditScript:Stop nor Run
   from outside released it; only Run (F9) in the script editor did). So CHECK FIRST (nil, count, object kind) and answer
-  with Say('ERR ...') and Exit, so that no exception is ever raised. Remaining try blocks, none of them avoidable by a check:
+  with Say('ERR ...') and Exit, so that no exception is ever raised. Every PreProcess has its PostProcess in a finally (a stopped step must not leave
+  Altium's undo open), Run reports an escaped error, and otherwise the remaining try blocks, none avoidable by a check:
   SaveRetry (a file that is locked), LibFootprintsBatch (one primitive line Altium refuses) and StackLayerProps (a property
   this Altium build does not take; it is not called at present).
   The first line of request.txt is TOKEN<TAB>x. The script CONSUMES request.txt when it starts (a RunScript that Altium
@@ -473,33 +474,36 @@ begin
         i := i + 1;
     end;
     PCBServer.PreProcess;
-    if Old then
-    begin
-        PCBServer.SendMessageToRobots(R.I_ObjectAddress, c_Broadcast, PCBM_BeginModify, c_NoEventData);
-        R.BeginModify;
+    try
+        if Old then
+        begin
+            PCBServer.SendMessageToRobots(R.I_ObjectAddress, c_Broadcast, PCBM_BeginModify, c_NoEventData);
+            R.BeginModify;
+        end;
+        R.Name := Field(Line, 3);
+        R.Scope1Expression := Field(Line, 4);
+        R.Scope2Expression := Field(Line, 5);
+        i := 7;
+        while (Field(Line, i) <> '') do
+        begin
+            Item := Field(Line, i);
+            p := Pos('=', Item);
+            SetProp(R, Copy(Item, 1, p - 1), StrToInt(Copy(Item, p + 1, Length(Item))));
+            i := i + 1;
+        end;
+        if Old then
+        begin
+            R.EndModify;
+            PCBServer.SendMessageToRobots(R.I_ObjectAddress, c_Broadcast, PCBM_EndModify, c_NoEventData);
+        end
+        else
+        begin
+            B.AddPCBObject(R);
+            PCBServer.SendMessageToRobots(B.I_ObjectAddress, c_Broadcast, PCBM_BoardRegisteration, R.I_ObjectAddress);
+        end;
+    finally
+        PCBServer.PostProcess;
     end;
-    R.Name := Field(Line, 3);
-    R.Scope1Expression := Field(Line, 4);
-    R.Scope2Expression := Field(Line, 5);
-    i := 7;
-    while (Field(Line, i) <> '') do
-    begin
-        Item := Field(Line, i);
-        p := Pos('=', Item);
-        SetProp(R, Copy(Item, 1, p - 1), StrToInt(Copy(Item, p + 1, Length(Item))));
-        i := i + 1;
-    end;
-    if Old then
-    begin
-        R.EndModify;
-        PCBServer.SendMessageToRobots(R.I_ObjectAddress, c_Broadcast, PCBM_EndModify, c_NoEventData);
-    end
-    else
-    begin
-        B.AddPCBObject(R);
-        PCBServer.SendMessageToRobots(B.I_ObjectAddress, c_Broadcast, PCBM_BoardRegisteration, R.I_ObjectAddress);
-    end;
-    PCBServer.PostProcess;
     Log('rule ' + Field(Line, 3));
 end;
 
@@ -1097,9 +1101,12 @@ begin
             { a new body sits at absolute 0,0; the footprint origin is the board origin }
             Body.MoveByXY(X0 + MilsToCoord(SFloat(PField(Line, 6))), Y0 + MilsToCoord(SFloat(PField(Line, 7))));
             PCBServer.PreProcess;
-            PcbLib.Board.AddPCBObject(Body);
-            PCBServer.SendMessageToRobots(PcbLib.Board.I_ObjectAddress, c_Broadcast, PCBM_BoardRegisteration, Body.I_ObjectAddress);
-            PCBServer.PostProcess;
+            try
+                PcbLib.Board.AddPCBObject(Body);
+                PCBServer.SendMessageToRobots(PcbLib.Board.I_ObjectAddress, c_Broadcast, PCBM_BoardRegisteration, Body.I_ObjectAddress);
+            finally
+                PCBServer.PostProcess;
+            end;
             PcbLib.Board.ViewManager_FullUpdate;
             R := Body.BoundingRectangle;
             Log('  body x[' + FloatToStr(CoordToMils(R.Left - X0)) + '..' + FloatToStr(CoordToMils(R.Right - X0)) +
@@ -2054,12 +2061,15 @@ begin
     end;
     B.BoardIterator_Destroy(It);
     PCBServer.PreProcess;
-    for i := 0 to L.Count - 1 do
-    begin
-        O := L.Items[i];
-        B.RemovePCBObject(O);
+    try
+        for i := 0 to L.Count - 1 do
+        begin
+            O := L.Items[i];
+            B.RemovePCBObject(O);
+        end;
+    finally
+        PCBServer.PostProcess;
     end;
-    PCBServer.PostProcess;
     L.Free;
 end;
 
@@ -2210,21 +2220,24 @@ begin
     end;
     N := NetOf(B, NetName);
     PCBServer.PreProcess;
-    T := PCBServer.PCBObjectFactory(eTrackObject, eNoDimension, eCreate_Default);
-    T.X1 := MmCoord(X1);
-    T.Y1 := MmCoord(Y1);
-    T.X2 := MmCoord(X2);
-    T.Y2 := MmCoord(Y2);
-    T.Width := MmCoord(W);
-    if (Layer = 'bottom') then T.Layer := eBottomLayer
-    else if (Layer = 'mid1') then T.Layer := eMidLayer1
-    else if (Layer = 'mid2') then T.Layer := eMidLayer2
-    else T.Layer := eTopLayer;
-    B.AddPCBObject(T);
-    T.Net := N;
-    N.AddPCBObject(T);
-    PCBServer.SendMessageToRobots(B.I_ObjectAddress, c_Broadcast, PCBM_BoardRegisteration, T.I_ObjectAddress);
-    PCBServer.PostProcess;
+    try
+        T := PCBServer.PCBObjectFactory(eTrackObject, eNoDimension, eCreate_Default);
+        T.X1 := MmCoord(X1);
+        T.Y1 := MmCoord(Y1);
+        T.X2 := MmCoord(X2);
+        T.Y2 := MmCoord(Y2);
+        T.Width := MmCoord(W);
+        if (Layer = 'bottom') then T.Layer := eBottomLayer
+        else if (Layer = 'mid1') then T.Layer := eMidLayer1
+        else if (Layer = 'mid2') then T.Layer := eMidLayer2
+        else T.Layer := eTopLayer;
+        B.AddPCBObject(T);
+        T.Net := N;
+        N.AddPCBObject(T);
+        PCBServer.SendMessageToRobots(B.I_ObjectAddress, c_Broadcast, PCBM_BoardRegisteration, T.I_ObjectAddress);
+    finally
+        PCBServer.PostProcess;
+    end;
 end;
 
 { VIA path x y diameter hole net: a through via, top to bottom }
@@ -2240,21 +2253,24 @@ begin
     end;
     N := NetOf(B, NetName);
     PCBServer.PreProcess;
-    V := PCBServer.PCBObjectFactory(eViaObject, eNoDimension, eCreate_Default);
-    V.X := MmCoord(X);
-    V.Y := MmCoord(Y);
-    V.Size := MmCoord(Dia);
-    V.HoleSize := MmCoord(Hole);
-    V.LowLayer := eTopLayer;
-    V.HighLayer := eBottomLayer;
-    { W29: tented on both sides (no mask opening): a bare via on HASL needs 0.2 mm to every other opening and makes mask webs }
-    V.IsTenting_Top := True;
-    V.IsTenting_Bottom := True;
-    B.AddPCBObject(V);
-    V.Net := N;
-    N.AddPCBObject(V);
-    PCBServer.SendMessageToRobots(B.I_ObjectAddress, c_Broadcast, PCBM_BoardRegisteration, V.I_ObjectAddress);
-    PCBServer.PostProcess;
+    try
+        V := PCBServer.PCBObjectFactory(eViaObject, eNoDimension, eCreate_Default);
+        V.X := MmCoord(X);
+        V.Y := MmCoord(Y);
+        V.Size := MmCoord(Dia);
+        V.HoleSize := MmCoord(Hole);
+        V.LowLayer := eTopLayer;
+        V.HighLayer := eBottomLayer;
+        { W29: tented on both sides (no mask opening): a bare via on HASL needs 0.2 mm to every other opening and makes mask webs }
+        V.IsTenting_Top := True;
+        V.IsTenting_Bottom := True;
+        B.AddPCBObject(V);
+        V.Net := N;
+        N.AddPCBObject(V);
+        PCBServer.SendMessageToRobots(B.I_ObjectAddress, c_Broadcast, PCBM_BoardRegisteration, V.I_ObjectAddress);
+    finally
+        PCBServer.PostProcess;
+    end;
 end;
 
 { POLY path layer net x0 y0 x1 y1: a solid copper pour of the net on the layer (top, bottom, mid1 or mid2) over the box, poured over the same net only, dead copper
@@ -2272,29 +2288,32 @@ begin
     end;
     N := NetOf(B, NetName);
     PCBServer.PreProcess;
-    P := PCBServer.PCBObjectFactory(ePolyObject, eNoDimension, eCreate_Default);
-    P.PolyHatchStyle := ePolySolid;
-    P.PourOver := ePolygonPourOver_SameNet;
-    P.RemoveDead := True;
-    if (Layer = 'bottom') then P.Layer := eBottomLayer
-    else if (Layer = 'mid1') then P.Layer := eMidLayer1
-    else if (Layer = 'mid2') then P.Layer := eMidLayer2
-    else P.Layer := eTopLayer;
-    P.PointCount := 4;
-    for i := 0 to 3 do
-    begin
-        S := P.Segments[i];
-        S.Kind := ePolySegmentLine;
-        if (i = 0) or (i = 3) then S.vx := MmCoord(X0) else S.vx := MmCoord(X1);
-        if (i = 0) or (i = 1) then S.vy := MmCoord(Y0) else S.vy := MmCoord(Y1);
-        P.Segments[i] := S;
+    try
+        P := PCBServer.PCBObjectFactory(ePolyObject, eNoDimension, eCreate_Default);
+        P.PolyHatchStyle := ePolySolid;
+        P.PourOver := ePolygonPourOver_SameNet;
+        P.RemoveDead := True;
+        if (Layer = 'bottom') then P.Layer := eBottomLayer
+        else if (Layer = 'mid1') then P.Layer := eMidLayer1
+        else if (Layer = 'mid2') then P.Layer := eMidLayer2
+        else P.Layer := eTopLayer;
+        P.PointCount := 4;
+        for i := 0 to 3 do
+        begin
+            S := P.Segments[i];
+            S.Kind := ePolySegmentLine;
+            if (i = 0) or (i = 3) then S.vx := MmCoord(X0) else S.vx := MmCoord(X1);
+            if (i = 0) or (i = 1) then S.vy := MmCoord(Y0) else S.vy := MmCoord(Y1);
+            P.Segments[i] := S;
+        end;
+        B.AddPCBObject(P);
+        P.Net := N;
+        N.AddPCBObject(P);
+        PCBServer.SendMessageToRobots(B.I_ObjectAddress, c_Broadcast, PCBM_BoardRegisteration, P.I_ObjectAddress);
+        P.Rebuild;
+    finally
+        PCBServer.PostProcess;
     end;
-    B.AddPCBObject(P);
-    P.Net := N;
-    N.AddPCBObject(P);
-    PCBServer.SendMessageToRobots(B.I_ObjectAddress, c_Broadcast, PCBM_BoardRegisteration, P.I_ObjectAddress);
-    P.Rebuild;
-    PCBServer.PostProcess;
     Log('poly ' + NetName + ' ' + Layer + ' ' + X0 + ' ' + Y0 + ' ' + X1 + ' ' + Y1);
 end;
 
@@ -2372,17 +2391,20 @@ begin
         Exit;
     end;
     PCBServer.PreProcess;
-    O.Invalidate;
-    for i := 0 to 3 do
-    begin
-        S := O.Segments[i];
-        if (i = 0) or (i = 3) then S.vx := MmCoord(X0) else S.vx := MmCoord(X1);
-        if (i = 0) or (i = 1) then S.vy := MmCoord(Y0) else S.vy := MmCoord(Y1);
-        O.Segments[i] := S;
+    try
+        O.Invalidate;
+        for i := 0 to 3 do
+        begin
+            S := O.Segments[i];
+            if (i = 0) or (i = 3) then S.vx := MmCoord(X0) else S.vx := MmCoord(X1);
+            if (i = 0) or (i = 1) then S.vy := MmCoord(Y0) else S.vy := MmCoord(Y1);
+            O.Segments[i] := S;
+        end;
+        O.Rebuild;
+        O.Validate;
+    finally
+        PCBServer.PostProcess;
     end;
-    O.Rebuild;
-    O.Validate;
-    PCBServer.PostProcess;
     Log('outline ' + X0 + ' ' + Y0 + ' ' + X1 + ' ' + Y1);
 end;
 
@@ -2431,23 +2453,26 @@ begin
         Exit;
     end;
     PCBServer.PreProcess;
-    for i := 0 to 3 do
-    begin
-        if (i = 0) then begin ax := MmCoord(X0); ay := MmCoord(Y0); bx := MmCoord(X1); by := MmCoord(Y0); end;
-        if (i = 1) then begin ax := MmCoord(X1); ay := MmCoord(Y0); bx := MmCoord(X1); by := MmCoord(Y1); end;
-        if (i = 2) then begin ax := MmCoord(X1); ay := MmCoord(Y1); bx := MmCoord(X0); by := MmCoord(Y1); end;
-        if (i = 3) then begin ax := MmCoord(X0); ay := MmCoord(Y1); bx := MmCoord(X0); by := MmCoord(Y0); end;
-        T := PCBServer.PCBObjectFactory(eTrackObject, eNoDimension, eCreate_Default);
-        T.X1 := ax;
-        T.Y1 := ay;
-        T.X2 := bx;
-        T.Y2 := by;
-        T.Width := MmCoord(W);
-        T.Layer := eMechanical1;
-        B.AddPCBObject(T);
-        PCBServer.SendMessageToRobots(B.I_ObjectAddress, c_Broadcast, PCBM_BoardRegisteration, T.I_ObjectAddress);
+    try
+        for i := 0 to 3 do
+        begin
+            if (i = 0) then begin ax := MmCoord(X0); ay := MmCoord(Y0); bx := MmCoord(X1); by := MmCoord(Y0); end;
+            if (i = 1) then begin ax := MmCoord(X1); ay := MmCoord(Y0); bx := MmCoord(X1); by := MmCoord(Y1); end;
+            if (i = 2) then begin ax := MmCoord(X1); ay := MmCoord(Y1); bx := MmCoord(X0); by := MmCoord(Y1); end;
+            if (i = 3) then begin ax := MmCoord(X0); ay := MmCoord(Y1); bx := MmCoord(X0); by := MmCoord(Y0); end;
+            T := PCBServer.PCBObjectFactory(eTrackObject, eNoDimension, eCreate_Default);
+            T.X1 := ax;
+            T.Y1 := ay;
+            T.X2 := bx;
+            T.Y2 := by;
+            T.Width := MmCoord(W);
+            T.Layer := eMechanical1;
+            B.AddPCBObject(T);
+            PCBServer.SendMessageToRobots(B.I_ObjectAddress, c_Broadcast, PCBM_BoardRegisteration, T.I_ObjectAddress);
+        end;
+    finally
+        PCBServer.PostProcess;
     end;
-    PCBServer.PostProcess;
     Log('outlinedraw drawn=4 existing=0');
 end;
 
@@ -2520,12 +2545,15 @@ begin
     else if (n = 4) and (L.Count = 4) and (k = 4) then
     begin
         PCBServer.PreProcess;
-        for i := 0 to L.Count - 1 do
-        begin
-            O := L.Items[i];
-            B.RemovePCBObject(O);
+        try
+            for i := 0 to L.Count - 1 do
+            begin
+                O := L.Items[i];
+                B.RemovePCBObject(O);
+            end;
+        finally
+            PCBServer.PostProcess;
         end;
-        PCBServer.PostProcess;
         PcbOutlineDraw(Path, X0, Y0, X1, Y1, W);
     end
     else
@@ -2558,43 +2586,46 @@ begin
         Exit;
     end;
     PCBServer.PreProcess;
-    C := PCBServer.PCBObjectFactory(eComponentObject, eNoDimension, eCreate_Default);
-    C.Pattern := Pattern;
-    C.Name.Text := Ref;
-    C.Layer := eTopLayer;
-    n := 0;
-    It := Lib.GroupIterator_Create;
-    P := It.FirstPCBObject;
-    while (P <> nil) do
-    begin
-        C.AddPCBObject(P.Replicate);
-        n := n + 1;
-        P := It.NextPCBObject;
+    try
+        C := PCBServer.PCBObjectFactory(eComponentObject, eNoDimension, eCreate_Default);
+        C.Pattern := Pattern;
+        C.Name.Text := Ref;
+        C.Layer := eTopLayer;
+        n := 0;
+        It := Lib.GroupIterator_Create;
+        P := It.FirstPCBObject;
+        while (P <> nil) do
+        begin
+            C.AddPCBObject(P.Replicate);
+            n := n + 1;
+            P := It.NextPCBObject;
+        end;
+        Lib.GroupIterator_Destroy(It);
+        B.AddPCBObject(C);
+        C.SourceDesignator := Ref;
+        C.SourceLibReference := LibRef;
+        C.SourceFootprintLibrary := ExtractFileName(PcbLib);
+        if (SrcId <> '') then C.SourceUniqueId := SrcId;
+        if (SrcPath <> '') then C.SourceHierarchicalPath := SrcPath;
+        C.MoveToXY(MmCoord(X), MmCoord(Y));
+        C.Rotation := SFloat(Rot);
+        if (Value <> '') then C.Comment.Text := Value;
+        C.CommentOn := False;
+        C.NameOn := True;
+        if (LH <> '') then
+        begin
+            C.Name.UseTTFonts := False;
+            if (LRot = '') then LRot := '0';
+            C.Name.Rotation := SFloat(LRot);        { 0 or 90 only: a part at 180 must not carry its designator upside down }
+            C.Name.Size := MmCoord(LH);
+            C.Name.Width := MmCoord(LLine);
+            C.Name.XLocation := MmCoord(LX) - MmCoord(FloatToStr(Length(Ref) * 0.6 * SFloat(LH) / 2));
+            C.Name.YLocation := MmCoord(LY) - MmCoord(FloatToStr(SFloat(LH) / 2));
+        end;
+        PCBServer.SendMessageToRobots(B.I_ObjectAddress, c_Broadcast, PCBM_BoardRegisteration, C.I_ObjectAddress);
+    finally
+        PCBServer.PostProcess;
     end;
-    Lib.GroupIterator_Destroy(It);
-    B.AddPCBObject(C);
-    C.SourceDesignator := Ref;
-    C.SourceLibReference := LibRef;
-    C.SourceFootprintLibrary := ExtractFileName(PcbLib);
-    if (SrcId <> '') then C.SourceUniqueId := SrcId;
-    if (SrcPath <> '') then C.SourceHierarchicalPath := SrcPath;
-    C.MoveToXY(MmCoord(X), MmCoord(Y));
-    C.Rotation := SFloat(Rot);
-    if (Value <> '') then C.Comment.Text := Value;
-    C.CommentOn := False;
-    C.NameOn := True;
-    if (LH <> '') then
-    begin
-        C.Name.UseTTFonts := False;
-        if (LRot = '') then LRot := '0';
-        C.Name.Rotation := SFloat(LRot);        { 0 or 90 only: a part at 180 must not carry its designator upside down }
-        C.Name.Size := MmCoord(LH);
-        C.Name.Width := MmCoord(LLine);
-        C.Name.XLocation := MmCoord(LX) - MmCoord(FloatToStr(Length(Ref) * 0.6 * SFloat(LH) / 2));
-        C.Name.YLocation := MmCoord(LY) - MmCoord(FloatToStr(SFloat(LH) / 2));
-    end;
-    PCBServer.SendMessageToRobots(B.I_ObjectAddress, c_Broadcast, PCBM_BoardRegisteration, C.I_ObjectAddress);
-    PCBServer.PostProcess;
     Log('placed ' + Ref + ' ' + Pattern + ' primitives=' + IntToStr(n));
 end;
 
@@ -2617,22 +2648,25 @@ begin
     end;
     k := 0;
     PCBServer.PreProcess;
-    N := NetOf(B, NetName);
-    It := C.GroupIterator_Create;
-    It.AddFilter_ObjectSet(MkSet(ePadObject));
-    P := It.FirstPCBObject;
-    while (P <> nil) do
-    begin
-        if (P.Name = PadName) then
+    try
+        N := NetOf(B, NetName);
+        It := C.GroupIterator_Create;
+        It.AddFilter_ObjectSet(MkSet(ePadObject));
+        P := It.FirstPCBObject;
+        while (P <> nil) do
         begin
-            P.Net := N;
-            N.AddPCBObject(P);          { without this the pad shows the net in Altium but the saved file has none }
-            k := k + 1;
+            if (P.Name = PadName) then
+            begin
+                P.Net := N;
+                N.AddPCBObject(P);          { without this the pad shows the net in Altium but the saved file has none }
+                k := k + 1;
+            end;
+            P := It.NextPCBObject;
         end;
-        P := It.NextPCBObject;
+        C.GroupIterator_Destroy(It);
+    finally
+        PCBServer.PostProcess;
     end;
-    C.GroupIterator_Destroy(It);
-    PCBServer.PostProcess;
     if (k = 0) then Say('ERR ' + Ref + ': the footprint ' + C.Pattern + ' has no pad ' + PadName)
     else Log('padnet ' + Ref + '-' + PadName + ' ' + NetName + ' x' + IntToStr(k));
 end;
@@ -2990,6 +3024,72 @@ begin
     end;
 end;
 
+{ A script that stopped in the debugger can leave its own script project focused, and project-level calls then act on it. The last
+  design project is remembered, and brought back to the front only when a script project is the focused one.
+  Ported from altium-mcp (MIT), server/AltiumScript/Altium_API.pas EnsureDesignProjectFocused, commit c0f86da. }
+function IsDesignProject(P: IProject): Boolean;
+begin
+    Result := False;
+    if (P <> nil) then Result := (UpperCase(ExtractFileExt(P.DM_ProjectFullPath)) = '.PRJPCB');
+end;
+
+procedure EnsureDesignProjectFocused;
+var
+    Project, Candidate : IProject;
+    Doc                : IDocument;
+    ServerDoc          : IServerDocument;
+    LastPath           : String;
+    Store              : TStringList;
+    P, i               : Integer;
+    Shown              : Boolean;
+begin
+    if (GetWorkspace = nil) then Exit;
+    Project := GetWorkspace.DM_FocusedProject;
+    if (Project = nil) then Exit;
+    Store := TStringList.Create;
+    try
+        if IsDesignProject(Project) then
+        begin
+            Store.Add(Project.DM_ProjectFullPath);
+            SaveRetry(Store, Dir + 'last_project.txt');
+        end
+        else if (UpperCase(ExtractFileExt(Project.DM_ProjectFullPath)) = '.PRJSCR') then
+        begin
+            LastPath := '';
+            if FileExists(Dir + 'last_project.txt') then
+            begin
+                Store.LoadFromFile(Dir + 'last_project.txt');
+                if (Store.Count > 0) then LastPath := UpperCase(Trim(Store[0]));
+            end;
+            { the remembered project if it is still open, else the first design project }
+            Candidate := nil;
+            for P := 0 to GetWorkspace.DM_ProjectCount - 1 do
+            begin
+                Project := GetWorkspace.DM_Projects(P);
+                if IsDesignProject(Project) then
+                    if (Candidate = nil) or (UpperCase(Project.DM_ProjectFullPath) = LastPath) then Candidate := Project;
+            end;
+            { showing one of its already open documents makes it the focused project; nothing is opened for this }
+            Shown := False;
+            if (Candidate <> nil) then
+                for i := 0 to Candidate.DM_LogicalDocumentCount - 1 do
+                    if (not Shown) then
+                    begin
+                        Doc := Candidate.DM_LogicalDocuments(i);
+                        ServerDoc := Client.GetDocumentByPath(Doc.DM_FullPath);
+                        if (ServerDoc <> nil) then
+                        begin
+                            Client.ShowDocument(ServerDoc);
+                            Shown := True;
+                            Log('refocused ' + Candidate.DM_ProjectFullPath);
+                        end;
+                    end;
+        end;
+    finally
+        Store.Free;
+    end;
+end;
+
 procedure Run;
 var
     Req : TStringList;
@@ -3015,14 +3115,20 @@ begin
         Flag(FlagName('start'));
         Failed := False;
         i := 0;
-        while (i < Req.Count) and (not Failed) do      { a refused step ends the run: later steps would work on its mess }
-        begin
-            if (Trim(Req[i]) <> '') then
+        try
+            EnsureDesignProjectFocused;
+            while (i < Req.Count) and (not Failed) do      { a refused step ends the run: later steps would work on its mess }
             begin
-                Dispatch(Req[i]);
-                if (not Failed) then Say('OK ' + IntToStr(i));
+                if (Trim(Req[i]) <> '') then
+                begin
+                    Dispatch(Req[i]);
+                    if (not Failed) then Say('OK ' + IntToStr(i));
+                end;
+                i := i + 1;
             end;
-            i := i + 1;
+        except
+            { the debugger still stops first on most errors; what reaches here is reported with Altium's own text instead of silence }
+            Say('ERR script exception at step ' + IntToStr(i) + ': ' + ExceptionMessage);
         end;
         if (not Failed) then Say('DONE');
         Flag(FlagName('end'));
