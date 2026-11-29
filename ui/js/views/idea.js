@@ -169,6 +169,43 @@ function ideaConflictsHTML() {
     cs.map(c => `<p class="idea-conflict">${tag('Conflict', 'warn')} ${esc(c.message)}</p>`).join('') + '</div>';
 }
 
+/* The agent's open questions (its chat.ask, up to 3), answered in place: pick an answer per question, then one "Send answers" click puts them in the chat
+   as one message. A question can also be answered by writing in the chat. Shown while the agent's newest chat message is the unanswered one. */
+let ideaPicks = {};      // {message ts: {question index: chosen answer}}
+function ideaOpenAsks() {
+  const last = ((S && S.chat) || []).at(-1);
+  if (!last || last.role !== 'agent') return null;
+  const qs = Array.isArray(last.asks) && last.asks.length ? last.asks : [];
+  return qs.length ? {ts: String(last.ts), qs} : null;
+}
+function ideaQuestionsHTML() {
+  const o = ideaOpenAsks();
+  if (!o) return '';
+  const picks = ideaPicks[o.ts] || {};
+  const rows = o.qs.map((q, i) => `<div class="idea-q"><span class="idea-q-text">${esc(q.question)}</span>
+    <span class="acts">${(q.options || []).map(a => btn(a, {size: 'sm', kind: 'line', cls: picks[i] === a ? 'is-picked' : '', act: 'idea-q-pick', ts: o.ts, q: String(i), a, 'aria-pressed': picks[i] === a ? 'true' : 'false'})).join('')}</span></div>`).join('');
+  const n = Object.keys(picks).length;
+  return `<div class="idea-questions" role="group" aria-label="Open questions"><p class="idea-q-head">${o.qs.length} ${o.qs.length === 1 ? 'question' : 'questions'} from the agent. Pick an answer, or write in the chat.</p>${rows}
+    <div class="acts">${btn(n ? `Send ${n === 1 ? 'answer' : n + ' answers'}` : 'Send answers', {size: 'sm', kind: 'pri', act: 'idea-q-send', ts: o.ts, disabled: !n, title: 'Pick an answer first'})}</div></div>`;
+}
+/* The next step in words: what is still open on this page, before Save and Confirm idea. */
+function ideaNextHTML() {
+  const I = (S && S.idea) || {};
+  if (I.confirmed && !I.changed_since_confirm) return '';
+  const items = ideaItems();
+  if (!items.length && !ideaOpenAsks()) return '';
+  const open = items.filter(i => i.status !== 'confirmed').length + (descProposed() ? 1 : 0);
+  const o = ideaOpenAsks();
+  const parts = [];
+  if (o) parts.push(`${o.qs.length} ${o.qs.length === 1 ? 'question' : 'questions'} to answer`);
+  if (open) parts.push(`${open} proposed ${open === 1 ? 'item' : 'items'} to accept`);
+  const D = (S && S.idea_draft) || {};
+  if (D.active && (D.changes || 0) > 0) parts.push('then Save');
+  parts.push('then Confirm idea');
+  return `<p class="idea-nextstep" role="status"><strong>Next:</strong> ${esc(parts.join(', '))}.</p>`;
+}
+const ideaTopHTML = () => ideaNextHTML() + ideaQuestionsHTML() + draftBarHTML() + diagStaleHTML();
+
 function draftBarHTML() {
   const D = (S && S.idea_draft) || {};
   if (D.active && (D.changes || 0) > 0) {        // a draft that differs from nothing is no draft: no bar (it appeared as "Draft · 0/1 change" while the agent worked)
@@ -327,7 +364,7 @@ function markIdeaCapped(container) {
 /* ---------- the shell hooks ---------- */
 function ideaHTML(container) {
   if (container) releaseIdeaEditors(container);   // the canvas below replaces the old one
-  const head = ideaHeaderHTML(), reqs = requirementsHTML(), draft = draftBarHTML() + diagStaleHTML();
+  const head = ideaHeaderHTML(), reqs = requirementsHTML(), draft = ideaTopHTML();
   if (container) container._ideaSig = {head, reqs, draft};
   // the placeholder svg is what a test (and a slow script load) sees until DiagramEditor.mount() builds the editor in its place
   return `<div class="idea-view">
@@ -355,7 +392,7 @@ function updateIdeaContent(container) {
     const vh = container.querySelector('.idea-view > .vh');
     if (vh) vh.outerHTML = head;
   }
-  const draft = draftBarHTML() + diagStaleHTML();
+  const draft = ideaTopHTML();
   if (draft !== sig.draft) {
     sig.draft = draft;
     const wrap = container.querySelector('.idea-draftwrap');
@@ -713,6 +750,20 @@ onAct('confirmidea', async () => {
     const n = (((S && S.idea_conflicts) || {}).items || []).length;      // W3: confirmed, and the conflicts stay on the page
     if (n) toast(`Idea confirmed. ${n} possible ${n === 1 ? 'conflict' : 'conflicts'} between requirements are listed above the diagram`);
   }
+});
+onAct('idea-q-pick', (el, d) => {
+  const p = ideaPicks[d.ts] || (ideaPicks[d.ts] = {});
+  if (p[d.q] === d.a) delete p[d.q]; else p[d.q] = d.a;
+  ideaRedraw();
+});
+onAct('idea-q-send', async (el, d) => {
+  const o = ideaOpenAsks();
+  const p = ideaPicks[d.ts] || {};
+  if (!o || o.ts !== d.ts || !Object.keys(p).length) return;
+  const text = o.qs.map((q, i) => p[i] ? `${q.question} ${p[i]}` : '').filter(Boolean).join('
+');
+  delete ideaPicks[d.ts];
+  await send(text, {});
 });
 onAct('draft-save', async () => {
   if (await ideaPost('/api/idea/draft/save', {})) { ideaRedraw(); toast('Saved'); }

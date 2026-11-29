@@ -741,7 +741,8 @@ function chatSuggestionItems() {
   const items = [];
   const last = S.chat.at(-1);
   if (last && last.role === 'agent' && last.ask && last.ask.question) {
-    items.push({text: last.ask.yes || 'Yes', quick: true}, {text: last.ask.no || 'No', quick: true});
+    const ch = Array.isArray(last.ask.options) && last.ask.options.length ? last.ask.options : [last.ask.yes || 'Yes', last.ask.no || 'No'];
+    ch.forEach(text => items.push({text, quick: true}));
   }
   if (currentRow().anchor) {
     items.push(...['Why did we pick this part?', 'Find an in-stock alternative', 'What should I check in the datasheet?'].map(text => ({text})));

@@ -2385,8 +2385,40 @@ def ask_of(actions):
         if isinstance(a, dict) and a.get("type") == "chat.ask" and str(a.get("question") or "").strip():
             def clip(v, d):
                 return str(v).strip()[:80] if isinstance(v, str) and v.strip() else d
-            return {"question": str(a["question"]).strip()[:300], "yes": clip(a.get("yes"), "Yes"), "no": clip(a.get("no"), "No")}
+            r = {"question": str(a["question"]).strip()[:300], "yes": clip(a.get("yes"), "Yes"), "no": clip(a.get("no"), "No")}
+            if _ask_options(a):
+                r["options"] = _ask_options(a)
+            return r
     return None
+
+
+def _ask_label(v, d):
+    return str(v).strip()[:80] if isinstance(v, str) and v.strip() else d
+
+
+def _ask_options(a):
+    """The answer choices of one chat.ask action (<= 4, each <= 60 chars), [] when it names none."""
+    opts = []
+    for o in (a.get("options") if isinstance(a.get("options"), list) else []):
+        if isinstance(o, str) and o.strip() and o.strip()[:60] not in opts:
+            opts.append(o.strip()[:60])
+    return opts[:4]
+
+
+def asks_of(actions):
+    """Every question the agent put this turn (at most 3), from its chat.ask actions: [{question, options: [...]}]. A question with no `options` is
+    yes/no (its `yes` / `no` labels). The Idea page lists them to answer in place; the chat shows the first one's answers as quick replies."""
+    out = []
+    for a in actions or []:
+        if not (isinstance(a, dict) and a.get("type") == "chat.ask" and str(a.get("question") or "").strip()):
+            continue
+        opts = _ask_options(a)
+        if not opts:
+            opts = [_ask_label(a.get("yes"), "Yes"), _ask_label(a.get("no"), "No")]
+        out.append({"question": str(a["question"]).strip()[:300], "options": opts[:4]})
+        if len(out) == 3:
+            break
+    return out
 
 
 def apply_actions(project, actions, sess=None, last_user="", meta=None, turn_start=None, on_step=None, cancel=None, chat=None, allow_auto=True,
@@ -4407,6 +4439,9 @@ class Handler(BaseHTTPRequestHandler):
                     rec["refused"] = refused
                 if not partial and not res.get("error") and (ask_of(res.get("actions")) or chat_meta.get("confirm")):
                     rec["ask"] = ask_of(res.get("actions")) or chat_meta["confirm"]
+                    _qs = asks_of(res.get("actions"))
+                    if len(_qs) > 1 or (_qs and rec["ask"].get("options")):
+                        rec["asks"] = _qs          # several questions, or one with its own answer choices: the Idea page answers them in place
                 if res.get("error"):
                     rec["error"] = True       # the engine did not answer: the chat offers Retry instead of showing this as a reply
                 if chat_meta.get("announce_removed"):
