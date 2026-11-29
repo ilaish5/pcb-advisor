@@ -2119,7 +2119,7 @@ def real_boxes(doc, footprints=None):
 def _designators(doc):
     """{ref: [x0, y0, x1, y1]} the drawn designators of a saved board (the text origin is its lower left corner)."""
     out = {}
-    for t in doc.get("texts", []):
+    for t in doc.get("texts") or []:
         if t.get("kind") != "designator":
             continue
         h = t.get("height_mm") or 0
@@ -2286,7 +2286,7 @@ def verify_layout(doc, plan_parts, outline=None, clearance_mm=0.0, places=None, 
             if d < edge_copper_mm - 0.01:
                 problems.append(f"{p['ref']}-{p['name']} is {d:.2f} mm from the board edge (copper must keep {edge_copper_mm:g} mm)")
     labels = {r: b for r, b in _designators(doc).items() if r not in skip}
-    for ref in [p["ref"] for p in plan_parts if p["ref"] not in skip] if "texts" in doc else []:
+    for ref in [p["ref"] for p in plan_parts if p["ref"] not in skip] if doc.get("texts") is not None else []:
         if ref in comps and ref not in labels:
             problems.append(f"{ref}: designator is not shown on the board")
     pad_boxes = [(f"{p['ref']}-{p['name']}", _abs_pad_rect(p)) for p in doc.get("pads", []) if "x_mm" in p and p.get("ref")]
@@ -2302,7 +2302,7 @@ def verify_layout(doc, plan_parts, outline=None, clearance_mm=0.0, places=None, 
         for b in range(a + 1, len(lrefs)):
             if _hit(labels[lrefs[a]], labels[lrefs[b]], -1e-6):
                 problems.append(f"designators {lrefs[a]} and {lrefs[b]} overlap")
-    for t in doc.get("texts", []):
+    for t in doc.get("texts") or []:
         if t.get("kind") == "designator" and (t.get("height_mm") or 0) > LABEL_H * 1.6:
             problems.append(f"designator {t['text']} is {t['height_mm']:g} mm high (more than {LABEL_H * 1.6:g} mm)")
     for pl in places or []:

@@ -255,11 +255,16 @@ def test_lavad_is_not_a_negation(drawn, spy):
 
 
 def test_replace_needs_a_short_clear_replace_message(drawn, spy):
+    # Per commit 13cd9c3 (F-E v1.2 bare-affirmative rule), only a bare affirmative grants replace at once;
+    # any extra words (such as "draw it and replace the old one") ask a yes/no confirm instead.
     project = drawn[0]
-    said = "draw it and replace the old one"                      # 7 words, a replace word, nothing negated: granted
+    said = "yes, replace the schematic"                           # bare affirmative naming replace: granted
     applied, _, refused = _run(project, {"student_said": said, "replace": True}, said)
     assert spy == [True] and applied and not refused
     spy.clear()
+    said = "draw it and replace the old one"                      # extra tokens ("and", "old", "one"): confirm, not silent grant
+    _, _, refused = _run(project, {"student_said": said, "replace": True}, said)
+    assert not spy and refused and "yes/no" in refused[0]
     said = "draw it and don't replace the old one"
     _, _, refused = _run(project, {"student_said": said, "replace": True}, said)
     assert not spy and refused                                        # negated

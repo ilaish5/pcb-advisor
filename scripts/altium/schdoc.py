@@ -115,8 +115,11 @@ def read_schdoc(path) -> dict:
     with open_doc(p) as ole:
         blob = stream(ole, "FileHeader")
 
-    recs = text_records(blob, prefix=0)
-    if not recs:
+    # Index-preserving binary record handling ported from altium-mcp (MIT),
+    # server/schdoc_reader.py (commit c0f86da): binary records remain None so
+    # enumerate(body) matches Altium's OWNERINDEX numbering.
+    recs = text_records(blob, prefix=0, keep_binary=True, encoding="cp1252")
+    if not recs or recs[0] is None:
         raise AltiumReadError(str(p), "empty or unreadable FileHeader stream")
 
     # First record is the sheet header; records after it form the body
@@ -125,6 +128,8 @@ def read_schdoc(path) -> dict:
     # Index children by their string OWNERINDEX
     children_by_owner: dict[str, list[tuple[int, dict[str, str]]]] = collections.defaultdict(list)
     for idx, r in enumerate(body):
+        if r is None:
+            continue
         owner = r.get("OWNERINDEX")
         if owner is not None:
             children_by_owner[owner].append((idx, r))
@@ -138,6 +143,8 @@ def read_schdoc(path) -> dict:
     no_erc = []
 
     for idx, r in enumerate(body):
+        if r is None:
+            continue
         rec_kind = r.get("RECORD")
         if rec_kind == "1":
             # Component
@@ -269,7 +276,9 @@ def read_schdoc(path) -> dict:
                 "symbol": r.get("SYMBOL", ""),
             })
 
-    record_counts = {k: v for k, v in collections.Counter(r.get("RECORD") for r in body).items() if k is not None}
+    record_counts = {k: v for k, v in collections.Counter(r.get("RECORD") for r in body if r is not None).items() if k is not None}
+    sheet = next((r for r in body if r is not None and r.get("RECORD") == "31"),
+                 body[0] if body and body[0] is not None else {})
 
     return {
         "file": p.name,
@@ -280,10 +289,10 @@ def read_schdoc(path) -> dict:
         "ports": ports,
         "junctions": junctions,
         "no_erc": no_erc,
-        "fonts": _fonts(recs[1]) if len(recs) > 1 else {},
-        "system_font": int(recs[1].get("SYSTEMFONT", "1")) if len(recs) > 1 else 1,
-        "sheet_style": int(recs[1].get("SHEETSTYLE", "0")) if len(recs) > 1 else 0,
-        "text_frames": [r.get("TEXT", "") for r in body if r.get("RECORD") == "28"],
+        "fonts": _fonts(sheet),
+        "system_font": int(sheet.get("SYSTEMFONT", "1")),
+        "sheet_style": int(sheet.get("SHEETSTYLE", "0")),
+        "text_frames": [r.get("TEXT", "") for r in body if r is not None and r.get("RECORD") == "28"],
         "record_counts": record_counts,
     }
 
@@ -291,14 +300,15 @@ def read_schdoc(path) -> dict:
 
 def is_blank_sheet(path) -> bool:
     """True only when the SchDoc holds nothing of a design: no part, wire, label, port, power port, junction, NC cross, and no other
-    object than the text frames and parameters the tool's own skeleton puts on a sheet. An unreadable file is not blank."""
+    object than the text frames and parameters the tool's own skeleton puts on a sheet. An unreadable file or one with binary records
+    is not blank."""
     p = pathlib.Path(path)
     try:
         with open_doc(p) as ole:
             blob = stream(ole, "FileHeader")
-        recs = text_records(blob, prefix=0)
+        recs = text_records(blob, prefix=0, keep_binary=True, encoding="cp1252")
     except (AltiumReadError, OSError):
         return False
-    if not recs:
+    if not recs or recs[0] is None:
         return False
-    return all(r.get("RECORD") in ("28", "31", "41") for r in recs[1:])
+    return all(r is not None and r.get("RECORD") in ("28", "31", "41") for r in recs[1:])
