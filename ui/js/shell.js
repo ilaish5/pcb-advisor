@@ -107,8 +107,19 @@ function stageStatus(id) {
 }
 // The stage record of the server, and a page's Next button from stage.next ({label, act: 'go:<stage>'}); the primary stage's button is the filled one.
 const stageOf = id => (S && Array.isArray(S.stages) ? S.stages.find(x => x && x.id === id) : null) || null;
+// UX 14 (C22, C45): the BOM's Next waits for parts, then for the library; every other stage keeps the server's next step
+function bomLibraryOpen() {
+  return (S && Array.isArray(S.bom) ? S.bom : []).some(l => l && !l.dnp && !l.nobuy && l.library === 'missing');
+}
+function bomNextBtn() {
+  const lines = S && S.totals ? S.totals.lines : null;
+  if (lines === 0) return btn('Next: Schematic', {kind: 'line', act: 'stage-next', stage: 'bom', to: 'sch', disabled: true, title: 'Add parts to the BOM first.'});
+  if (bomLibraryOpen()) return btn('Next: Build library', {kind: 'line', act: 'libbuild', title: 'The parts have no symbols or footprints yet. Build the library, then draw the schematic.'});
+  return null;
+}
 function stageNextBtn(id) {
   const st = stageOf(id), n = st && st.next;
+  if (id === 'bom') { const b = bomNextBtn(); if (b) return b; }
   // the server's own next step when it leads to another page; when it is on this very page (draw, place, route, review...) or empty, the
   // page still offers the following stage as an outlined "Next: <stage>" so every stage page has one (the last stage, DFM, has none)
   if (n && n.label && /^go:/.test(n.act || '') && n.act !== 'go:' + id) return btn(n.label, {kind: st.primary ? 'pri' : 'line', act: 'stage-next', stage: id, to: n.act.slice(3)});
