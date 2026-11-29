@@ -168,7 +168,7 @@ def board_check_of(lt):
     d = chk.get("drc") or {}
     rules = {k: n for k, n in (d.get("rules") or {}).items() if n}
     return {"op": chk.get("op"), "ts": chk.get("ts"), "total": d.get("total"), "unrouted": d.get("unrouted") or 0, "clean": bool(d.get("clean")),
-            "complete": d.get("complete", True), "stale": bool(chk.get("stale")), "rules": rules, "violations": len(d.get("violations") or [])}
+            "complete": d.get("complete", True), "stopped": bool(d.get("stopped")), "stale": bool(chk.get("stale")), "rules": rules, "violations": len(d.get("violations") or [])}
 
 
 def _drc_words(chk):
@@ -218,7 +218,7 @@ def pcb_stage(project, model, lt):
     if not chk:
         return _stage("pcb", "in_progress", "Routed, board check not run", next_={"label": "Check the board", "act": "go:pcb"})
     if not chk["complete"]:
-        return _stage("pcb", "in_progress", "The board check report was incomplete: run it again", "warn", 0, next_={"label": "Check the board", "act": "go:pcb"})
+        return _stage("pcb", "in_progress", "The board check stopped at Altium's violation limit: fix some, check again" if chk.get("stopped") else "The board check report was incomplete: run it again", "warn", 0, next_={"label": "Check the board", "act": "go:pcb"})
     if chk["total"]:
         extra = "; the board changed since" if chk["stale"] else ""
         return _stage("pcb", "issues", "Board check: " + _drc_words(chk) + extra, "bad", chk["total"], next_={"label": "Fix the board", "act": "go:pcb"})

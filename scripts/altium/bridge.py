@@ -70,7 +70,7 @@ import rules as rules_mod  # noqa: E402
 import runlog  # noqa: E402
 import store  # noqa: E402
 import workspace  # noqa: E402
-from altium import AltiumReadError, registry  # noqa: E402
+from altium import AltiumReadError, foreground, registry, winproc  # noqa: E402
 from altium.lib import read_pcblib, read_schlib  # noqa: E402
 from altium.prjpcb import read_prjpcb as _read_prjpcb  # noqa: E402
 from altium.schdoc import read_schdoc  # noqa: E402
@@ -89,6 +89,54 @@ _lock = threading.Lock()
 
 class BridgeError(ValueError):      # a ValueError, so apply_actions reports it as a refused action
     pass
+
+
+LOCK_WAIT = 1800        # the longest wait for another program's Altium step (its own limits end it long before)
+
+
+class _ExchangeLock:
+    """One advisor process at a time on the exchange folder (the server, the command line and an agent all write the same
+    request.txt). A byte lock on <exchange>\\bridge.lock: Windows releases it when its process ends, so a crashed one never leaves
+    it held. Where there is no msvcrt (no Altium either) it locks nothing. Ported from altium-mcp (MIT), server/exchange_lock.py,
+    commit c0f86da."""
+
+    def __enter__(self):
+        self._file = None
+        try:
+            import msvcrt
+        except ImportError:
+            return self
+        EXCHANGE.mkdir(parents=True, exist_ok=True)
+        f = open(EXCHANGE / "bridge.lock", "a+b")
+        t0 = None
+        while True:
+            try:
+                f.seek(0)
+                msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+                break
+            except OSError:
+                t0 = t0 or time.time()
+                waited = time.time() - t0
+                if waited >= LOCK_WAIT:
+                    f.close()
+                    raise BridgeError("**Another advisor program is still using Altium** - nothing was sent. Let it finish (or close it), "
+                                      "then run the step again.")
+                report_progress({"text": "Waiting for another advisor step in Altium to finish", "elapsed": round(waited, 1), "quiet_s": 0})
+                time.sleep(0.5)
+        self._file = f
+        return self
+
+    def __exit__(self, *exc):
+        f, self._file = self._file, None
+        if f is not None:
+            try:
+                import msvcrt
+                f.seek(0)
+                msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
+            except OSError:
+                pass
+            f.close()
+        return False
 
 
 # The refusals a retry may fix without asking again (W3): the server assigns the code where it raises, never infers it from the
@@ -173,22 +221,15 @@ def stage_script(src_dir=None, root=None, keep=STAGE_KEEP):
 
 
 def _running():
-    try:
-        out = subprocess.run(["tasklist", "/FI", "IMAGENAME eq X2.EXE", "/FO", "CSV", "/NH"], capture_output=True,
-                             text=True, timeout=15).stdout
-        return "X2.EXE" in out.upper()
-    except (OSError, subprocess.SubprocessError):
-        return False
+    return bool(_x2_pids())
 
 
 def _x2_pids():
     """The process ids of the running X2.EXE (a set); None when the process list cannot be read."""
     try:
-        out = subprocess.run(["tasklist", "/FI", "IMAGENAME eq X2.EXE", "/FO", "CSV", "/NH"], capture_output=True,
-                             text=True, timeout=15).stdout
+        return winproc.pids_by_name("X2.EXE")
     except Exception:        # noqa: BLE001 - an unreadable process list is "not known", never an error of its own
         return None
-    return {int(m) for m in re.findall(r'"X2\.EXE","(\d+)"', out, re.I)}
 
 
 def _note_unreadable(commands):
@@ -224,9 +265,7 @@ def _dialog_boxes():
     try:
         import ctypes
         from ctypes import wintypes
-        out = subprocess.run(["tasklist", "/FI", "IMAGENAME eq X2.EXE", "/FO", "CSV", "/NH"], capture_output=True,
-                             text=True, timeout=15).stdout
-        pids = {int(m) for m in re.findall(r'"X2\.EXE","(\d+)"', out, re.I)}
+        pids = _x2_pids() or set()
         user32 = ctypes.windll.user32
         found = []
 
@@ -345,8 +384,19 @@ def _decline_one(wait):
 
 
 def _post_close(hwnd):
+    """IDCANCEL to a #32770 box, as its own Cancel button sends it (a box with no close button ignores WM_CLOSE).
+    Ported from altium-mcp (MIT), server/sandbox.py, commit c0f86da."""
     import ctypes
-    ctypes.windll.user32.PostMessageW(hwnd, 0x0010, 0, 0)         # WM_CLOSE (a #32770 box answers it as Cancel)
+    ctypes.windll.user32.PostMessageW(hwnd, 0x0111, 2, 0)         # WM_COMMAND, IDCANCEL
+
+
+def _with_text(box):
+    """The box's line plus the message it shows, when the window is there and its text can be read."""
+    try:
+        text = _box_text(box["hwnd"]) if _box_open(box["hwnd"]) else ""
+    except Exception:       # noqa: BLE001 - the line without the text still says there is a box
+        text = ""
+    return box["line"] + (f" | says: {text[:300]}" if text else "")
 
 
 def _post_enter(hwnd):
@@ -356,7 +406,8 @@ def _post_enter(hwnd):
 
 
 def _close_dialogs(only_look=False):
-    """Close the dialog boxes Altium left open, so the next script can run. A #32770 box gets WM_CLOSE (Cancel). A TMessageForm gets
+    """Close the dialog boxes Altium left open, so the next script can run. A box that was already open when this run was launched
+    (_RUN["before"]) is the owner's and is left alone, except a script error box (our own paused script). A #32770 box gets IDCANCEL. A TMessageForm gets
     Enter ONLY when OK is its only button (a script error box): a box that asks something (Save changes? Yes/No/Cancel) is
     never pressed, it is listed as "(left open, not pressed) ...". Returns one "[class] title: texts" line per box, each logged
     first, so a stall can be explained. only_look=True presses and logs nothing: it reports every box that is open."""
@@ -368,14 +419,18 @@ def _close_dialogs(only_look=False):
             return [b["line"] for b in boxes]
         closed = []
         for b in boxes:
+            line = _with_text(b)                    # read before the box is answered
+            if b["hwnd"] in _RUN["before"] and not _script_error_box(b):
+                closed.append("(open before this step, not pressed) " + line)
+                continue
             if b["cls"] == "#32770":
                 _post_close(b["hwnd"])
             elif b["ok_only"]:
                 _post_enter(b["hwnd"])
             else:
-                closed.append("(left open, not pressed) " + b["line"])
+                closed.append("(left open, not pressed) " + line)
                 continue
-            closed.append(b["line"])
+            closed.append(line)
         for line in closed:
             DIALOG_LOG.append(line)
         return closed
@@ -413,9 +468,7 @@ def _script_state():
             return out              # the titles are logging for a release only: nothing to look up when nothing is released
         import ctypes
         from ctypes import wintypes
-        tl = subprocess.run(["tasklist", "/FI", "IMAGENAME eq X2.EXE", "/FO", "CSV", "/NH"], capture_output=True,
-                            text=True, timeout=15).stdout
-        pids = {int(m) for m in re.findall(r'"X2\.EXE","(\d+)"', tl, re.I)}
+        pids = _x2_pids() or set()
         user32 = ctypes.windll.user32
 
         @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
@@ -454,8 +507,9 @@ def preflight(strict=False, pause_context=True):
     if state["foreign"]:
         if strict:
             runlog.event("altium-preflight", project=project, blocked_by=state["foreign"])
+            said = [_with_text(b) for b in _dialog_boxes() if b["line"] in state["foreign"]] or state["foreign"]
             raise BridgeError("**A message box is open in Altium** - answer it in Altium, then try again. Nothing was pressed or sent. "
-                              "Details: " + " | ".join(state["foreign"])[:400])
+                              "Details: " + " | ".join(said)[:600])
         return None
     if not state["boxes"]:
         return None
@@ -495,6 +549,8 @@ def take_preflight_notes(project=""):
 def _editscript(command):
     """Send one -REditScript:<command> to the running Altium (the script editor's own commands: RunMacro = F9, Stop = Ctrl+F3)."""
     try:
+        if command != "Stop":       # after a Stop the student may be told to go to Altium: no guard pulls them back
+            foreground.watch(_x2_pids)
         subprocess.Popen(f'"{_exe()}" -REditScript:{command}')
     except OSError:
         pass
@@ -503,7 +559,7 @@ def _editscript(command):
 # One request, one token. The token is the first line of request.txt (TOKEN<TAB>x). The script names its flags with it (start-x.flag,
 # end-x.flag) and CONSUMES request.txt when it starts: so the flag of an earlier run (the paused one a RunMacro resumed) is never taken
 # for ours, and a RunScript that Altium starts late finds no request and does nothing. A request runs at most once.
-_RUN = {"token": "", "cold": False, "evidence": False, "reached": False}
+_RUN = {"token": "", "cold": False, "evidence": False, "reached": False, "before": frozenset()}
 
 
 def request_reached():
@@ -714,6 +770,25 @@ def release_executor(pause_context=False, final=True):
 
 
 _PATH_FIELD = re.compile(r"^(?:[A-Za-z]:[\\/]|\\\\)")
+
+
+def long_path(text):
+    """A path as Altium names the documents it opens: backslashes, and 8.3 short names (ABCDEF~1) expanded; given another spelling it
+    opens a second copy of a document that is open. Links and mapped drives stay as written. A path that is not there only gets
+    backslashes. Ported from altium-mcp (MIT), server/altium_files.py long_path, commit c0f86da."""
+    if sys.platform != "win32":
+        return text
+    import ctypes
+    text = os.path.normpath(text)
+    buf = ctypes.create_unicode_buffer(32768)
+    n = ctypes.windll.kernel32.GetLongPathNameW(text, buf, len(buf))
+    return buf.value if 0 < n < len(buf) else text
+
+
+def _field(value):
+    """One request field: a path in Altium's own spelling, then made readable for the script (_ascii)."""
+    value = str(value)
+    return _ascii(long_path(value) if _PATH_FIELD.match(value) else value)
 
 
 def _ascii(text):
@@ -1102,6 +1177,38 @@ def _restart_stuck(commands, stall_timeout, t_log):
         return ""
 
 
+BUSY = ("**Altium is not answering** - nothing was sent to it. Wait until it responds (a long job of its own may be running), then "
+        "run the step again.")
+
+
+def _wait_until_answering(commands, pids, limit):
+    """Before a script is sent to a running Altium: one whose window Windows calls hung would only queue it and the start would time
+    out. Waits up to `limit` seconds for it (saying so on the step's line), then fails with nothing sent and offers the one-click
+    close. Ported from altium-mcp (MIT), server/sandbox.py altium_hung, commit c0f86da."""
+    t0 = time.time()
+    while pids and _hung_pids(pids):
+        if time.time() - t0 >= limit:
+            _offer_close(commands)
+            err = BridgeError(BUSY)
+            err.close_offer = stuck_offer()
+            runlog.event("altium-preflight", project=getattr(runlog.ctx, "project", "") or "", hung=True, waited=round(time.time() - t0, 1))
+            raise err
+        report_progress({"text": "Altium is busy; waiting for it to answer", "elapsed": round(time.time() - t0, 1), "quiet_s": 0})
+        time.sleep(1)
+
+
+def _warn_near_limits(pids):
+    """One line for the student when Altium is close to the handle or memory limit at which it crashes. Only a warning."""
+    for pid in sorted(pids or ()):
+        text = winproc.limit_warning(winproc.resources(pid))
+        if text:
+            note = (getattr(runlog.ctx, "project", "") or "", text)
+            if not any(n[0] == note[0] and n[1].split("**")[1:2] == text.split("**")[1:2] for n in PREFLIGHT_NOTES):
+                PREFLIGHT_NOTES.append(note)
+                del PREFLIGHT_NOTES[:-50]
+            runlog.event("altium-limit", project=note[0], pid=pid, text=text)
+
+
 def run_commands(commands, start_timeout=45, stall_timeout=60, total_timeout=300):
     """_run_commands, with one run-log record per batch: the commands with their fields, seconds, ok or the full error (it carries the dialog
     texts), the script's last log lines, and the project it ran for (when the server set one)."""
@@ -1110,16 +1217,13 @@ def run_commands(commands, start_timeout=45, stall_timeout=60, total_timeout=300
     project = getattr(runlog.ctx, "project", "") or ""
     try:
         with macro_budget():           # at most two RunMacro for this batch, its cleanup included
-            try:
-                log = _run_commands(commands, start_timeout, stall_timeout, total_timeout)
-            except BridgeError:
-                if _running():
-                    preflight(pause_context=not _RUN["cold"])      # leave Altium clean for the next command, not only for the one after a timeout
-                raise
+            log = _run_commands(commands, start_timeout, stall_timeout, total_timeout)
     except BaseException as exc:
+        foreground.stop()              # the student may now be told to go to Altium: nothing pulls the window back
         runlog.event("altium", commands=names, args=_cmd_args(commands), project=project, seconds=round(time.time() - t0, 1), ok=False,
                      error=f"{type(exc).__name__}: {exc}", dialogs=DIALOG_LOG[-10:])
         raise
+    foreground.stop(grace=1.0)         # Altium may still be coming to the front from the last launch
     runlog.event("altium", commands=names, args=_cmd_args(commands), project=project, seconds=round(time.time() - t0, 1), ok=True,
                  result=[str(x)[:300] for x in (log or [])[-15:]] if isinstance(log, (list, tuple)) else "")
     return log
@@ -1134,122 +1238,140 @@ def _run_commands(commands, start_timeout=45, stall_timeout=60, total_timeout=30
     _check_writes_allowed(commands)
     exe = _exe()
     script = stage_script()            # a changed script is a new project path: Altium loads it fresh
-    with _lock:
-        EXCHANGE.mkdir(parents=True, exist_ok=True)
-        _prune_flags()
-        for name in ("response.txt", "log.txt"):
-            (EXCHANGE / name).unlink(missing_ok=True)
-        tok = uuid.uuid4().hex[:12]
-        _RUN.update(token=tok, cold=False, evidence=False, reached=False)
-        body = "TOKEN\t" + tok + "\r\n" + "\r\n".join("\t".join(_ascii(f) for f in c) for c in commands) + "\r\n"
-        (EXCHANGE / "request.txt").write_bytes(body.encode("ascii"))     # bytes: text mode would double the CR on Windows
-        cold = not _running()          # Altium has to start first: that takes a while
-        _RUN["cold"] = cold
-        released = None
+    with _lock, _ExchangeLock():
+        sent = False        # whether this run launched anything into Altium
         try:
-            if not cold:
-                released = preflight(strict=True)     # a run left paused by an earlier error would swallow this one
-            before = _x2_pids()         # None when the process list cannot be read: the checks that need it are skipped, never failed ...
-            if before is None:
-                _note_unreadable(commands)      # ... but said, in the run log and to the student
-            if not cold:
-                _note_altium(commands, False, before)
-            launcher = None
-            for attempt in (1, 2):
-                if attempt == 1 or not flag_path("start").exists():     # a start that came late needs no second RunScript
-                    launcher = subprocess.Popen(f'"{exe}" -RScriptingSystem:RunScript(ProjectName="{script}"|ProcName="AdvisorBridge>Run")')
-                t0 = time.time()
-                started = False
-                while time.time() - t0 < start_timeout * (8 if cold else 1):
-                    if flag_path("start").exists():
-                        started = True
-                        _RUN["reached"] = True
+            EXCHANGE.mkdir(parents=True, exist_ok=True)
+            _prune_flags()
+            for name in ("request.txt", "response.txt", "log.txt"):      # a request left by a process that died is nobody's to run
+                (EXCHANGE / name).unlink(missing_ok=True)
+            tok = uuid.uuid4().hex[:12]
+            _RUN.update(token=tok, cold=False, evidence=False, reached=False, before=frozenset())
+            body = "TOKEN\t" + tok + "\r\n" + "\r\n".join("\t".join(_field(f) for f in c) for c in commands) + "\r\n"
+            cold = not _running()          # Altium has to start first: that takes a while
+            _RUN["cold"] = cold
+            released = None
+            try:
+                if not cold:
+                    running = _x2_pids()
+                    _wait_until_answering(commands, running, max(stall_timeout, 60))
+                    _warn_near_limits(running)
+                    released = preflight(strict=True)     # a run left paused by an earlier error would swallow this one
+                before = _x2_pids()         # None when the process list cannot be read: the checks that need it are skipped, never failed ...
+                if before is None:
+                    _note_unreadable(commands)      # ... but said, in the run log and to the student
+                elif not cold and not before and not _running():       # it was closed while we waited: this launch starts it, with a cold start's patience
+                    cold = _RUN["cold"] = True
+                if not cold:
+                    _note_altium(commands, False, before)
+                _RUN["before"] = frozenset(b["hwnd"] for b in _dialog_boxes()) if before and not cold else frozenset()      # the owner's
+                # written only now: while Altium was waited for or cleaned up (RunMacro runs AdvisorBridge>Run) there was nothing to run,
+                # so a refused step cannot run later
+                (EXCHANGE / "request.txt").write_bytes(body.encode("ascii"))     # bytes: text mode would double the CR on Windows
+                launcher = None
+                for attempt in (1, 2):
+                    if attempt == 1 or not flag_path("start").exists():     # a start that came late needs no second RunScript
+                        sent = True
+                        foreground.watch(_x2_pids)         # Altium comes to the front for this: the student's window gets it back
+                        launcher = subprocess.Popen(f'"{exe}" -RScriptingSystem:RunScript(ProjectName="{script}"|ProcName="AdvisorBridge>Run")')
+                    t0 = time.time()
+                    started = False
+                    while time.time() - t0 < start_timeout * (8 if cold else 1):
+                        if flag_path("start").exists():
+                            started = True
+                            _RUN["reached"] = True
+                            break
+                        time.sleep(0.5)
+                    extra = _new_x2(before, None if cold else launcher)       # a cold start's launcher IS the Altium that starts
+                    if cold and started:
+                        _note_altium(commands, True, before, _x2_pids())
+                    if len(extra) > (1 if cold else 0):    # a new Altium beyond the one a cold start makes: its answer is not trusted
+                        raise BridgeError(SECOND_ALTIUM + f" (X2.EXE process {', '.join(map(str, extra))})." + SECOND_ALTIUM_TAIL)
+                    if started:
+                        if released:
+                            _note_release(released)         # the run that was paused is gone: this script started
                         break
-                    time.sleep(0.5)
-                extra = _new_x2(before, None if cold else launcher)       # a cold start's launcher IS the Altium that starts
-                if cold and started:
-                    _note_altium(commands, True, before, _x2_pids())
-                if len(extra) > (1 if cold else 0):    # a new Altium beyond the one a cold start makes: its answer is not trusted
-                    raise BridgeError(SECOND_ALTIUM + f" (X2.EXE process {', '.join(map(str, extra))})." + SECOND_ALTIUM_TAIL)
-                if started:
-                    if released:
-                        _note_release(released)         # the run that was paused is gone: this script started
-                    break
-                # a paused executor ignores new scripts: release it and try once more. Only an OK-only error box on a running Altium
-                # (not a cold start: there it is a sign-in or licence box) counts as a pause.
-                shown = release_executor(pause_context=not cold, final=(attempt == 2))
-                if flag_path("start").exists():
-                    _RUN["reached"] = True                 # it came late, after the wait: the request was consumed all the same
-                if attempt == 2 and not flag_path("start").exists():
-                    if _RUN["evidence"]:
-                        raise BridgeError(BLOCKED + " Altium did not start the script (a script error or a dialog box was blocking it"
-                                          + (f": {' | '.join(shown)}" if shown else "") + "). "
-                                          "I released the script executor and closed dialogs once and tried again.")
-                    raise BridgeError(NOT_STARTED + (" Dialog: " + " | ".join(shown) if shown else "") +
-                                      " (Altium's own message boxes cannot be read from here.)")
-        except BaseException:
-            if not flag_path("start").exists():
-                (EXCHANGE / "request.txt").unlink(missing_ok=True)       # nothing consumed it: nobody may run it now
-            raise
-        # a warm launch's process must hand its request to the running Altium and exit; one that stays alive IS another Altium (judged below,
-        # when the run has ended, by the process and not by a timer)
-        watch = launcher if (not cold and before is not None and launcher is not None and getattr(launcher, "poll", None)
-                             and launcher.poll() is None) else None
-        t_log, last, t0 = time.time(), _stat(EXCHANGE / "log.txt"), time.time()
-        t_look, t_rep = t_log, 0.0
-        hard = total_timeout * LONG_RUN_FACTOR      # the cap of a script that is still logging: only a runaway reaches it (see below)
-        while not flag_path("end").exists():
-            now = _stat(EXCHANGE / "log.txt")
-            if now != last:
-                last, t_log = now, time.time()
-            if progress_fn() and time.time() - t_rep >= PROGRESS_EVERY:       # the step's line says that Altium works, and for how long
-                t_rep = time.time()                                          # from the file's stat only: the log is never opened while it runs
-                quiet = round(t_rep - t_log, 1)
-                report_progress({"text": "Altium is working" + (f" (no news from it for {int(quiet)} s)" if quiet >= 10 else ""),
-                                "elapsed": round(t_rep - t0, 1), "quiet_s": quiet})
-            boxed = False
-            if time.time() - t_log > MODAL_AFTER and time.time() - t_look > MODAL_AFTER / 3:
-                # a script that stops logging while an Altium error box is open will not go on: do not wait out the stall timeout
-                t_look = time.time()
-                boxed = any(d.startswith("[TMessageForm]") for d in _close_dialogs(only_look=True))
-            # A script that goes on logging is alive and is never cut off for taking long (a wall clock cap on a valid operation is a
-            # failure that is no one's fault): it is cut off when it stops logging (stall_timeout) or an error box is open. total_timeout
-            # is what the operation is expected to take; only LONG_RUN_FACTOR times it, still going, is taken for a runaway.
-            runaway = time.time() - t0 > hard
-            if boxed or time.time() - t_log > stall_timeout or runaway:
-                shown = release_executor(pause_context=True)
-                if flag_path("end").exists():
-                    break                                   # resumed with RunMacro and ran to its end: read its answer as usual
-                if _stat(EXCHANGE / "log.txt") != last and not runaway:
-                    last, t_log, t_look = _stat(EXCHANGE / "log.txt"), time.time(), time.time()      # the release let it go on: it is working
-                    continue
-                if runaway:                                 # still logging at the end of its longest time: stopped, not left running
-                    _editscript("Stop")
-                    time.sleep(2)
-                    shown += _close_dialogs()
-                log = _log_when_still()                     # read only once the script is stopped (a log that still moves is not opened)
-                restarted = _restart_stuck(commands, stall_timeout, t_log)
-                flag_path("start").unlink(missing_ok=True)  # a run we gave up on is not "in progress" any more
-                last_line = log[-1] if log else ("a step I could not read: the log was still changing" if log is None else "nothing")
-                err = BridgeError("Altium stopped in the middle of the script, after: "
-                                  f"{last_line}. I released the script executor."
-                                  + (f" Dialogs: {' | '.join(shown)}" if shown else "") + (" " + restarted if restarted else ""))
-                err.close_offer = stuck_offer()        # set only when the guard refused a close: the page then offers the one-click way
-                raise err
-            time.sleep(0.5)
-        if watch is not None:           # the run is over: the launcher that was left alive is judged by exiting, within the stall limit
-            t_w = time.time()
-            while watch.poll() is None and time.time() - t_w < stall_timeout:
+                    # a paused executor ignores new scripts: release it and try once more. Only an OK-only error box on a running Altium
+                    # (not a cold start: there it is a sign-in or licence box) counts as a pause.
+                    shown = release_executor(pause_context=not cold, final=(attempt == 2))
+                    if flag_path("start").exists():
+                        _RUN["reached"] = True                 # it came late, after the wait: the request was consumed all the same
+                    if attempt == 2 and not flag_path("start").exists():
+                        if _RUN["evidence"]:
+                            raise BridgeError(BLOCKED + " Altium did not start the script (a script error or a dialog box was blocking it"
+                                              + (f": {' | '.join(shown)}" if shown else "") + "). "
+                                              "I released the script executor and closed dialogs once and tried again.")
+                        raise BridgeError(NOT_STARTED + (" Dialog: " + " | ".join(shown) if shown else "") +
+                                          " (Altium's own message boxes cannot be read from here.)")
+            except BaseException:
+                if not flag_path("start").exists():
+                    (EXCHANGE / "request.txt").unlink(missing_ok=True)       # nothing consumed it: nobody may run it now
+                raise
+            # a warm launch's process must hand its request to the running Altium and exit; one that stays alive IS another Altium (judged below,
+            # when the run has ended, by the process and not by a timer)
+            watch = launcher if (not cold and before is not None and launcher is not None and getattr(launcher, "poll", None)
+                                 and launcher.poll() is None) else None
+            t_log, last, t0 = time.time(), _stat(EXCHANGE / "log.txt"), time.time()
+            t_look, t_rep = t_log, 0.0
+            hard = total_timeout * LONG_RUN_FACTOR      # the cap of a script that is still logging: only a runaway reaches it (see below)
+            while not flag_path("end").exists():
+                now = _stat(EXCHANGE / "log.txt")
+                if now != last:
+                    last, t_log = now, time.time()
+                if progress_fn() and time.time() - t_rep >= PROGRESS_EVERY:       # the step's line says that Altium works, and for how long
+                    t_rep = time.time()                                          # from the file's stat only: the log is never opened while it runs
+                    quiet = round(t_rep - t_log, 1)
+                    report_progress({"text": "Altium is working" + (f" (no news from it for {int(quiet)} s)" if quiet >= 10 else ""),
+                                    "elapsed": round(t_rep - t0, 1), "quiet_s": quiet})
+                boxed = False
+                if time.time() - t_log > MODAL_AFTER and time.time() - t_look > MODAL_AFTER / 3:
+                    # a script that stops logging while an Altium error box is open will not go on: do not wait out the stall timeout
+                    t_look = time.time()
+                    boxed = any(d.startswith("[TMessageForm]") for d in _close_dialogs(only_look=True))
+                # A script that goes on logging is alive and is never cut off for taking long (a wall clock cap on a valid operation is a
+                # failure that is no one's fault): it is cut off when it stops logging (stall_timeout) or an error box is open. total_timeout
+                # is what the operation is expected to take; only LONG_RUN_FACTOR times it, still going, is taken for a runaway.
+                runaway = time.time() - t0 > hard
+                if boxed or time.time() - t_log > stall_timeout or runaway:
+                    shown = release_executor(pause_context=True)
+                    if flag_path("end").exists():
+                        break                                   # resumed with RunMacro and ran to its end: read its answer as usual
+                    if _stat(EXCHANGE / "log.txt") != last and not runaway:
+                        last, t_log, t_look = _stat(EXCHANGE / "log.txt"), time.time(), time.time()      # the release let it go on: it is working
+                        continue
+                    if runaway:                                 # still logging at the end of its longest time: stopped, not left running
+                        _editscript("Stop")
+                        time.sleep(2)
+                        shown += _close_dialogs()
+                    log = _log_when_still()                     # read only once the script is stopped (a log that still moves is not opened)
+                    restarted = _restart_stuck(commands, stall_timeout, t_log)
+                    flag_path("start").unlink(missing_ok=True)  # a run we gave up on is not "in progress" any more
+                    last_line = log[-1] if log else ("a step I could not read: the log was still changing" if log is None else "nothing")
+                    err = BridgeError("Altium stopped in the middle of the script, after: "
+                                      f"{last_line}. I released the script executor."
+                                      + (f" Dialogs: {' | '.join(shown)}" if shown else "") + (" " + restarted if restarted else ""))
+                    err.close_offer = stuck_offer()        # set only when the guard refused a close: the page then offers the one-click way
+                    raise err
                 time.sleep(0.5)
-            if watch.poll() is None:
-                raise BridgeError(SECOND_ALTIUM + f" (X2.EXE process {getattr(watch, 'pid', '?')})." + SECOND_ALTIUM_TAIL)
-        resp, log = _read(EXCHANGE / "response.txt"), _read(EXCHANGE / "log.txt")
-        errs = [r for r in resp if r.startswith("ERR")]
-        if errs:
-            raise BridgeError("Altium refused a step: " + "; ".join(e[4:] for e in errs) + f" (last step: {log[-1] if log else '-'})")
-        if "DONE" not in resp:
-            raise BridgeError(f"Altium ended the script without finishing it, after: {log[-1] if log else 'nothing'}.")
-        return log
+            if watch is not None:           # the run is over: the launcher that was left alive is judged by exiting, within the stall limit
+                t_w = time.time()
+                while watch.poll() is None and time.time() - t_w < stall_timeout:
+                    time.sleep(0.5)
+                if watch.poll() is None:
+                    raise BridgeError(SECOND_ALTIUM + f" (X2.EXE process {getattr(watch, 'pid', '?')})." + SECOND_ALTIUM_TAIL)
+            resp, log = _read(EXCHANGE / "response.txt"), _read(EXCHANGE / "log.txt")
+            errs = [r for r in resp if r.startswith("ERR")]
+            if errs:
+                raise BridgeError("Altium refused a step: " + "; ".join(e[4:] for e in errs) + f" (last step: {log[-1] if log else '-'})")
+            if "DONE" not in resp:
+                raise BridgeError(f"Altium ended the script without finishing it, after: {log[-1] if log else 'nothing'}.")
+            return log
+        except BridgeError:
+            # leave Altium clean for the next command, still under the lock (no other program's run is under way). Only after a launch of
+            # our own: after a refusal before it (busy, a foreign box, writes not allowed) nothing may be pressed or sent
+            if sent and _running():
+                preflight(pause_context=not _RUN["cold"])
+            raise
 
 
 def status():
@@ -2134,9 +2256,15 @@ def _pcbcheck_info(log):
     return None
 
 
+DRC_LIMIT = 500         # Altium's default "stop when N violations found": a total this high is a cut-off list, not a full one
+_DRC_ERROR = re.compile(r"^ERROR\s*[:|]", re.I)          # any error line of the report: it was not made in full
+
+
 def parse_drc(path):
     """The batch design rule check text report: {"rules": {rule text: count}, "violations": [message], "unrouted": n, "total": n,
-    "complete": bool, "clean": bool}. The "Rule Violations|Total|N" line is not a rule: it is the report's own total. total is the sum
+    "complete": bool, "clean": bool, "stopped": bool}. stopped: Altium ended the check at its violation limit (its "ERROR : ... DRC was
+    stopped" line, or a total of DRC_LIMIT or more), so the counts are lower bounds and the report is never complete or clean (the stop
+    flag is ported from altium-mcp (MIT), server/drc.py parse_report, commit c0f86da). The "Rule Violations|Total|N" line is not a rule: it is the report's own total. total is the sum
     of the rules; complete is True only when that Total line exists AND equals the sum (a truncated report fails this), at least one
     rule line was read, every "Rule Violations" line has a whole-number count, no rule is listed twice with different counts, and
     details do not appear under a zero total. clean = complete and total == 0: anything else is unchecked."""
@@ -2147,7 +2275,11 @@ def parse_drc(path):
     rules, violations = {}, []
     complete = True
     stated = None
+    stopped = False
     for line in text.splitlines():
+        if _DRC_ERROR.match(line.strip()):
+            complete = False
+            stopped = stopped or "stopped" in line.lower()
         parts = line.split("|")
         if parts[0].startswith("Rule Violations"):
             if len(parts) == 3 and parts[1].strip() and parts[2].strip().isdigit():
@@ -2167,9 +2299,14 @@ def parse_drc(path):
     total = sum(rules.values())
     if not rules or stated is None or stated != total or (violations and total == 0):
         complete = False
+    stopped = stopped or max(total, stated or 0) >= DRC_LIMIT
+    complete = complete and not stopped
     unrouted = sum(v for k, v in rules.items() if k.startswith("Un-Routed Net"))
     return {"rules": rules, "violations": violations, "unrouted": unrouted, "total": total,
-            "complete": complete, "clean": bool(complete and total == 0)}
+            "complete": complete, "clean": bool(complete and total == 0), "stopped": stopped}
+
+
+DRC_STOPPED = "Altium stopped the check at its violation limit, so the list is cut off: fix some violations and check again"
 
 
 def drc_clean(res):
@@ -2191,6 +2328,8 @@ def drc_line(res):
     for k, v in res["rules"].items():
         shown[_drc_short(k)] = shown.get(_drc_short(k), 0) + v
     body = ", ".join(f"{k} {v}" for k, v in shown.items())
+    if res.get("stopped"):
+        return f"unchecked ({DRC_STOPPED}; read so far: {body}, total {res.get('total', 0)})"
     if not res.get("complete"):
         return f"unchecked (the report was not read in full; read so far: {body}, total {res.get('total', 0)})"
     return f"{body}, total {res['total']}" + (" (clean)" if drc_clean(res) else "")
@@ -2356,20 +2495,35 @@ def _write_stack_values(prj, pcb, added):
 
 
 def stack_altium_check(prj, pcb):
-    """What Altium itself holds for the dielectrics of the board (STACKDIEL, read only) against the profile: a list of differences,
-    [] when Altium reports the profile. Not run by ensure_stack until it has been seen to work live."""
+    """What Altium itself holds for the stack of the board (STACKDIEL, read only) against the profile: a list of differences, []
+    when Altium reports the profile. A value Altium did not report is a difference, never a match. A live probe: not run by
+    ensure_stack until it has been seen to work live."""
     from altium import pcbdoc
     profile = pcbdoc.stack_profile(layers=4)
-    lines = [l for l in run_commands([("PROJECT", str(prj)), ("STACKDIEL", str(pcb))]) if l.startswith("stackdiel ")]
-    rows = [dict(part.split("=", 1) for part in l.split("|")[1:]) for l in lines]
-    want = profile["dielectrics"]
-    if len(rows) < len(want):
-        return [f"Altium reported {len(rows)} dielectric rows, {profile['code']} has {len(want)}"]
+    code, copper, diel = profile["code"], profile["copper_mil"], profile["dielectrics"]
+    lines = [l[len("stackdiel "):] for l in run_commands([("PROJECT", str(prj)), ("STACKDIEL", str(pcb))]) if l.startswith("stackdiel ")]
+    if len(lines) != len(copper):
+        return [f"Altium reported {len(lines)} copper layers, {code} has {len(copper)}"]
     out = []
-    for i, (r, w) in enumerate(zip(rows, want)):      # the layers top down; the bottom layer's own (unused) dielectric comes after
-        h, er, t = float(r["height_mil"].replace(",", ".")) * 0.0254, float(r["er"].replace(",", ".")), int(r["type"])
-        if abs(h - w["height_mm"]) > pcbdoc.STACK_TOL_MM or abs(er - w["er"]) > pcbdoc.STACK_ER_TOL or t != w["type"]:
-            out.append(f"dielectric L{i + 1}-L{i + 2}: Altium has {h:.4f} mm Er {er} type {t}, {profile['code']} has "
+    for i, line in enumerate(lines):          # top down; the bottom layer's own dielectric (if any) is not part of the stack
+        row = dict(part.split("=", 1) for part in line.split("|")[1:] if "=" in part)
+
+        def num(key):
+            try:
+                value = float(row[key].replace(",", "."))
+            except (KeyError, ValueError):
+                return None
+            return value if math.isfinite(value) else None       # NaN compares as "within tolerance": it is not read
+        t = num("copper_mil")
+        if t is None or abs(t - copper[i]) * 0.0254 > pcbdoc.STACK_TOL_MM:
+            out.append(f"copper L{i + 1}: Altium has {'not read' if t is None else f'{t:g} mil'}, {code} has {copper[i]} mil")
+        if i == len(diel):
+            break
+        w, h, er, kind = diel[i], num("height_mil"), num("er"), num("type")
+        if h is None or er is None or kind is None:
+            out.append(f"dielectric L{i + 1}-L{i + 2}: not read")
+        elif abs(h * 0.0254 - w["height_mm"]) > pcbdoc.STACK_TOL_MM or abs(er - w["er"]) > pcbdoc.STACK_ER_TOL or kind != w["type"]:
+            out.append(f"dielectric L{i + 1}-L{i + 2}: Altium has {h * 0.0254:.4f} mm Er {er} type {kind:.0f}, {code} has "
                        f"{w['height_mm']} mm Er {w['er']} type {w['type']}")
     return out
 
@@ -3131,13 +3285,15 @@ def route_on(prj, pcb, replace=False, seconds=None, keep_partial=False, pitch=0.
                                            + ("" if pour_dep else "All GND pads are connected by tracks; ")
                                            + "add a pour in Altium (Place > Polygon Pour) if you want a ground plane")
     res["drc_after"] = after
-    res.update(drc_rules=dict(drc.get("rules") or {}), drc_total=drc.get("total"), drc_clean=drc_clean(drc), drc_complete=bool(drc.get("complete")), drc_line=drc_line(drc),
+    res.update(drc_rules=dict(drc.get("rules") or {}), drc_total=drc.get("total"), drc_clean=drc_clean(drc), drc_complete=bool(drc.get("complete")), drc_stopped=bool(drc.get("stopped")), drc_line=drc_line(drc),
                drc_violations=list(drc.get("violations") or [])[:3000], drc_violations_before=list(drc_before_full.get("violations") or [])[:3000])
     res.update(_drc_explained(drc_before_full, drc, saved))
-    if not drc.get("complete"):
+    if drc.get("stopped"):
+        probs.append(f"the board is unchecked (not clean): {DRC_STOPPED}")
+    elif not drc.get("complete"):
         probs.append("Altium's design rule check report could not be read in full, so the board is unchecked (not clean): "
                      "run the design rule check in Altium (Tools > Design Rule Check) and look at the list")
-    elif not drc_before_full.get("complete"):
+    elif not drc_before_full.get("complete") and not drc_before_full.get("stopped"):
         probs.append("the design rule check made before routing could not be read in full, so new violations cannot be told from old ones: unchecked")
     probs += new_probs
     if pour_net:       # Altium can accept the polygon and still leave it empty: look for copper in the saved file

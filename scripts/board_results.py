@@ -33,11 +33,13 @@ def _drc_of(op, res):
         if not isinstance(res, dict) or "total" not in res:
             return None
         return {"rules": dict(res.get("rules") or {}), "total": _int(res.get("total")), "unrouted": _int(res.get("unrouted")) or 0,
-                "clean": bool(res.get("clean")), "complete": bool(res.get("complete")), "violations": list(res.get("violations") or [])}
+                "clean": bool(res.get("clean")), "complete": bool(res.get("complete")), "stopped": bool(res.get("stopped")),
+                "violations": list(res.get("violations") or [])}
     if op == "route" and isinstance(res, dict) and res.get("drc_total") is not None:
         rules = dict(res.get("drc_rules") or {})
         return {"rules": rules, "total": _int(res.get("drc_total")), "unrouted": sum(n for k, n in rules.items() if k.startswith("Un-Routed Net")),
-                "clean": bool(res.get("drc_clean")), "complete": bool(res.get("drc_complete")), "violations": list(res.get("drc_violations") or [])}
+                "clean": bool(res.get("drc_clean")), "complete": bool(res.get("drc_complete")),
+                "stopped": bool(res.get("drc_stopped")), "violations": list(res.get("drc_violations") or [])}
     return None
 
 
@@ -156,7 +158,8 @@ def run_drc(project, bridge):
         res["usual_board"] = readiness.usual_board(project)
     except Exception:       # noqa: BLE001
         pass
-    res["warnings"] = [] if res.get("complete") else ["the design rule check report is incomplete, so the board is not counted as checked"]
+    why = bridge.DRC_STOPPED if res.get("stopped") else "the design rule check report is incomplete"
+    res["warnings"] = [] if res.get("complete") else [f"{why}, so the board is not counted as checked"]
     from checks import edge, routing
     res["warnings"] += edge.findings(pcb)
     res["warnings"] += routing.notices(pcb)

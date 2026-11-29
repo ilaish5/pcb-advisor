@@ -196,9 +196,21 @@ def test_the_manifest_facts_name_the_code(board):
 
 
 def test_the_altium_side_check_compares_what_altium_reports(monkeypatch):
-    lines = ["stackdiel Top Layer|type=2|height_mil=8.284|er=4.4", "stackdiel Mid-Layer 1|type=1|height_mil=41.929|er=4,6",
-             "stackdiel Mid-Layer 2|type=2|height_mil=8.284|er=4.4", "stackdiel Bottom Layer|type=0|height_mil=12.6|er=4.8"]
+    lines = ["stackdiel Top Layer|copper_mil=1.6|type=2|height_mil=8.284|er=4.4",
+             "stackdiel Mid-Layer 1|copper_mil=0,6|type=1|height_mil=41.929|er=4,6",
+             "stackdiel Mid-Layer 2|copper_mil=0.6|type=2|height_mil=8.284|er=4.4", "stackdiel Bottom Layer|copper_mil=1.6"]
     monkeypatch.setattr(bridge, "run_commands", lambda c, **kw: lines)
     assert bridge.stack_altium_check("p", "b") == []
-    lines[1] = "stackdiel Mid-Layer 1|type=0|height_mil=12.6|er=4.8"
+    lines[1] = "stackdiel Mid-Layer 1|copper_mil=0.6|type=0|height_mil=12.6|er=4.8"
     assert "L2-L3" in bridge.stack_altium_check("p", "b")[0]
+    lines[1] = "stackdiel Mid-Layer 1|copper_mil=1.4"           # another copper weight, no dielectric reported
+    found = bridge.stack_altium_check("p", "b")
+    assert "copper L2" in found[0] and "not read" in found[1]
+    del lines[2]
+    assert "3 copper layers" in bridge.stack_altium_check("p", "b")[0]
+
+
+def test_the_stack_is_read_through_typed_layer_objects():
+    pas = (pathlib.Path(bridge.__file__).parent / "bridge" / "AdvisorBridge.pas").read_text(encoding="ascii")
+    body = pas[pas.index("procedure PcbStackDiel("):pas.index("procedure StackLayerProps(")]
+    assert "L    : IPCB_LayerObject;" in body and "B.ElectricalLayerIterator" in body and "L.CopperThickness" in body
