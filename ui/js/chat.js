@@ -170,9 +170,9 @@ function diffHTML(p) {
   if (p.status === 'approved' || p.status === 'rejected' || p.status === 'undone') {
     const ok = p.status === 'approved', undone = p.status === 'undone';
     const subj = diagram ? 'diagram changes' : `${refBtn} ${esc(p.new ? 'new line' : propLower(labels.join(', ')) || 'change')}`;
-    const word = undone ? 'Undone' : ok ? (p.decided_by === 'auto' ? 'Done' : 'Approved') : 'Rejected';
+    const word = undone ? 'Undone' : ok ? (p.decided_by === 'auto' ? 'Done' : 'Approved') : p.decided_by === 'superseded' ? 'Replaced' : 'Rejected';
     const undo = ok ? btn('Undo', {kind: 'link', size: 'sm', icon: 'undo', act: 'undo-change', pid: p.id, title: 'Put it back how it was'}) : '';
-    return `<div class="prop-done ${ok ? 'ok' : 'no'}"><span class="${ok ? 'ok-t' : ''}">${icon(ok ? 'check' : 'x', 's')}</span><span>${word}: ${subj}</span>${undo}</div>`;
+    return `<div class="prop-done ${ok ? 'ok' : 'no'}"><span class="${ok ? 'ok-t' : ''}">${icon(ok ? 'check' : p.decided_by === 'superseded' ? 'minus' : 'x', 's')}</span><span>${word}: ${subj}</span>${undo}</div>`;
   }
   const pid = esc(p.id);
   const why = p.reason ? `<p class="why" dir="auto">${esc(p.reason)}</p>` : '';
@@ -207,7 +207,7 @@ function propDeleteHTML(p, del) {
     const ok = p.status === 'approved', undone = p.status === 'undone';
     const word = undone ? 'Undone' : ok ? 'Approved' : 'Rejected';
     const undo = ok ? btn('Undo', {kind: 'link', size: 'sm', icon: 'undo', act: 'undo-change', pid: p.id, title: 'Put the line back'}) : '';
-    return `<div class="prop-done ${ok ? 'ok' : 'no'}"><span class="${ok ? 'ok-t' : ''}">${icon(ok ? 'check' : 'x', 's')}</span><span>${word}: ${esc(text)}</span>${undo}</div>`;
+    return `<div class="prop-done ${ok ? 'ok' : 'no'}"><span class="${ok ? 'ok-t' : ''}">${icon(ok ? 'check' : p.decided_by === 'superseded' ? 'minus' : 'x', 's')}</span><span>${word}: ${esc(text)}</span>${undo}</div>`;
   }
   const b = p.before || {}, name = [b.value || b.description, b.mpn].filter(v => v && !/^[-–—\s]+$/.test(v)).join(' · ');
   const why = p.reason ? `<p class="why" dir="auto">${esc(p.reason)}</p>` : '';
@@ -303,6 +303,7 @@ onAct('prop-decide', async (el, d) => {
   }
   const r = await api('/api/proposals/batch', {ids, decision: d.decision});
   setState(r); render(true);
+  if (d.decision === 'approved' && typeof bomAutoCheckAfterApproval === 'function') bomAutoCheckAfterApproval();
   const bad = (r.results || []).filter(x => !x.ok);
   const real = bad.filter(x => !PROP_ALREADY.test(x.error || ''));
   if (real.length) toast(`${real.length} not applied: ${real[0].error}`, null, {bad: true});
@@ -328,11 +329,13 @@ function propsHTML(ids) {
   const ps = ids.map(id => (S.proposals || []).find(p => p.id === id)).filter(Boolean);
   const pending = ps.filter(p => p.status === 'pending');
   const done = ps.filter(p => p.status === 'approved' || p.status === 'undone');
-  const other = ps.filter(p => p.status === 'rejected');
+  const other = ps.filter(p => p.status === 'rejected' && p.decided_by !== 'superseded');
+  const gone = ps.filter(p => p.status === 'rejected' && p.decided_by === 'superseded');       // UX 10: a newer card took their place; the student rejected nothing
+  const goneLine = gone.length ? `<div class="prop-done no"><span>${icon('minus', 's')}</span><span>Replaced: ${gone.length} older ${gone.length === 1 ? 'change' : 'changes'} (a newer one took ${gone.length === 1 ? 'its' : 'their'} place)</span></div>` : '';
   // a delete is never part of Approve all: each pending delete is its own card (Delete / Keep), the rest is the group card
   const pendDel = pending.filter(p => propDelete(p)), pendRest = pending.filter(p => !propDelete(p));
   return (done.length > 1 ? propGroupHTML(done, false) : done.map(diffHTML).join('')) +
-    other.map(diffHTML).join('') + (pendRest.length > 1 ? propGroupHTML(pendRest, true) : pendRest.map(diffHTML).join('')) + pendDel.map(diffHTML).join('');
+    other.map(diffHTML).join('') + goneLine + (pendRest.length > 1 ? propGroupHTML(pendRest, true) : pendRest.map(diffHTML).join('')) + pendDel.map(diffHTML).join('');
 }
 
 /* ---------- partial turns, denials, queue ---------- */
@@ -755,7 +758,8 @@ function chatSuggestionItems() {
   if (here && here.state === 'issues') items.push({text: `What is wrong in ${name}${here.open ? ` (${here.open} open)` : ''}, and how do I fix it?`});
   const nxt = chatNextText(here && here.next);
   if (nxt) items.push({text: `Help me with the next step: ${nxt}`});
-  items.push(...(CHAT_PROMPTS[chatStage()] || CHAT_PROMPTS.checks).map(text => ({text})));
+  const stocked = !!(S.totals && S.totals.buy > 0 && S.totals.checking === 0);       // UX 10: stock was checked for every line: the chip would repeat it
+  items.push(...(CHAT_PROMPTS[chatStage()] || CHAT_PROMPTS.checks).filter(text => !(stocked && text === 'Check stock for the whole BOM')).map(text => ({text})));
   const seen = new Set();
   return items.filter(i => !seen.has(i.text) && seen.add(i.text)).slice(0, items.some(i => i.quick) ? 4 : 3);
 }

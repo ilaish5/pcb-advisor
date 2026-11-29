@@ -155,7 +155,8 @@ def test_the_footer_goes_amber_when_the_prices_are_a_day_old():
 def test_check_stock_is_one_action_for_the_button_and_the_palette():
     assert ALL.count("onAct('check-all'") == 1
     assert "onAct('check'" not in ALL and "data-act=\"check\"" not in ALL
-    handler = _handler("check-all")
+    assert "bomCheckStock()" in _handler("check-all")      # UX 10: the work moved into one function that the button and the approval both call
+    handler = BOM[BOM.index("async function bomCheckStock"):BOM.index("onAct('check-all'")]
     assert "'/api/skill', {name: 'check'}" in handler      # the path that reports each supplier's answer
     assert "if (bomChecking) return;" in handler           # a second press while one runs does nothing
     assert "setState(r.state)" in handler
