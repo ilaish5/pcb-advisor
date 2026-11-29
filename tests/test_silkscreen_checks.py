@@ -9,7 +9,9 @@ import sys
 REPO = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "scripts"))
 
-from altium.pcbdoc import read_pcbdoc  # noqa: E402
+from altium.ole import AltiumReadError, open_doc, stream  # noqa: E402
+from altium import pcbdoc  # noqa: E402
+from altium.pcbdoc import parse_texts, read_pcbdoc  # noqa: E402
 from checks import board  # noqa: E402
 from checks.silkscreen import check_silkscreen, ink_box, text_ink_box  # noqa: E402
 
@@ -214,15 +216,55 @@ def test_untented_and_undetermined_vias_under_silk():
 # ---- Fail-closed & board integration ----------------------------------------------------------
 
 def test_fail_closed_on_unreadable_texts_or_missing_dimensions():
-    # texts=None -> explicit "not read" notice
-    got_none = check_silkscreen({"texts": None})
-    assert len(got_none) == 1 and got_none[0]["id"] == "silk_not_read" and "not read" in got_none[0]["message"]
+    # missing key, explicit None, or non-list -> explicit "not read" notice
+    for bad_doc in ({}, {"texts": None}, {"texts": "corrupt"}, {"texts": [123]}):
+        got = check_silkscreen(bad_doc)
+        assert len(got) == 1 and got[0]["id"] == "silk_not_read" and "not read" in got[0]["message"], bad_doc
 
     # Text missing height/box and rotation -> explicit "not determined" notices
     got_bad = check_silkscreen({"texts": [{"layer": 33, "text": "R1", "kind": "designator", "x_mm": 5.0, "y_mm": 5.0}]})
     ids_found = {f["id"] for f in got_bad}
     assert ids_found == {"silk_rotation_not_determined", "silk_box_not_determined"}
     assert all(f["severity"] == "info" and "not determined" in f["message"] for f in got_bad)
+
+
+def test_parse_texts_strict_and_read_pcbdoc_fail_closed_on_missing_empty_truncated_or_corrupt(monkeypatch):
+    with open_doc(FIXTURES / "finished-board.PcbDoc") as ole:
+        valid_blob = stream(ole, "Texts6/Data")
+
+    # Strict mode rejects missing, empty, garbage, partial/truncated, and trailing-byte streams
+    assert parse_texts(None, strict=True) is None
+    assert parse_texts(b"", strict=True) is None
+    assert parse_texts(b"\x01\x02\x03\x04\x05corrupt", strict=True) is None
+    assert parse_texts(valid_blob[: len(valid_blob) // 2], strict=True) is None
+    assert parse_texts(valid_blob + b"\x05\x01", strict=True) is None
+    assert parse_texts(valid_blob + b"\x09\x00\x00\x00\x00", strict=True) is None
+
+    # Empty Texts6/Data on a real PcbDoc fixture -> texts is None -> silk_not_read
+    fresh_doc = read_pcbdoc(FIXTURES / "fresh-4layer.PcbDoc")
+    assert fresh_doc["texts"] is None
+    fresh_res = check_silkscreen(fresh_doc)
+    assert len(fresh_res) == 1 and fresh_res[0]["id"] == "silk_not_read"
+
+    # Missing, truncated, or corrupt Texts6/Data through read_pcbdoc -> texts is None -> silk_not_read
+    real_stream = pcbdoc.stream
+    for mode in ("missing", "empty", "truncated", "corrupt"):
+        def fake_stream(ole, name, _mode=mode):
+            if name == "Texts6/Data":
+                if _mode == "missing":
+                    raise AltiumReadError("test.PcbDoc", "missing stream Texts6/Data")
+                if _mode == "empty":
+                    return b""
+                if _mode == "truncated":
+                    return valid_blob[:500]
+                return valid_blob + b"\xff\xfe\xfd"
+            return real_stream(ole, name)
+
+        monkeypatch.setattr(pcbdoc, "stream", fake_stream)
+        doc = read_pcbdoc(FIXTURES / "finished-board.PcbDoc")
+        assert doc["texts"] is None, mode
+        got = check_silkscreen(doc)
+        assert len(got) == 1 and got[0]["id"] == "silk_not_read" and "not read" in got[0]["message"], mode
 
 
 def test_real_pcbdoc_parses_stroke_and_surfaces_silk_notices_only():

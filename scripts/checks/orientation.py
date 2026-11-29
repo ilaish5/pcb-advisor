@@ -96,9 +96,13 @@ def advise_passive_orientations(
       not_read (list of reasons), not_determined (list of {ref, reason}), suggestions.
     """
     not_read: list[str] = []
-    if doc.get("components") is None:
+    comps_raw = doc.get("components") if isinstance(doc, dict) else None
+    pads_raw = doc.get("pads") if isinstance(doc, dict) else None
+    if (not isinstance(doc, dict) or "components" not in doc
+            or not isinstance(comps_raw, list) or any(not isinstance(c, dict) for c in comps_raw)):
         not_read.append("components not read")
-    if doc.get("pads") is None:
+    if (not isinstance(doc, dict) or "pads" not in doc
+            or not isinstance(pads_raw, list) or any(not isinstance(p, dict) for p in pads_raw)):
         not_read.append("pads not read")
     if not_read:
         return {
@@ -111,8 +115,8 @@ def advise_passive_orientations(
             "suggestions": [],
         }
 
-    comps = doc.get("components") or []
-    pads = doc.get("pads") or []
+    comps = comps_raw
+    pads = pads_raw
     target_set = set(designators) if designators is not None else None
 
     pads_by_ref: dict[str, list[dict[str, Any]]] = {}
@@ -255,9 +259,6 @@ def check_passive_orientation(
     Fails closed with explicit 'not read' / 'not determined' notices when inputs
     cannot be read or evaluated.
     """
-    explicit_none = ("components" in doc and doc["components"] is None) or ("pads" in doc and doc["pads"] is None)
-    if not explicit_none and ("components" not in doc or "pads" not in doc):
-        return []
     res = advise_passive_orientations(doc, designators=designators, min_improvement_mm=min_improvement_mm)
     findings: list[dict[str, Any]] = []
 

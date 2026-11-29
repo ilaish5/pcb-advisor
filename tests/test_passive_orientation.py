@@ -170,12 +170,21 @@ def test_connectors_and_multi_pad_ics_are_skipped_by_default():
 
 
 def test_fail_closed_on_unreadable_or_missing_coords():
-    # Explicit None -> "not read" notice
-    got_none = check_passive_orientation({"components": None, "pads": []})
-    assert len(got_none) == 1
-    assert got_none[0]["id"] == "passive_orientation_not_read"
-    assert got_none[0]["severity"] == "info"
-    assert "not read" in got_none[0]["message"]
+    # Absent keys, explicit None, or unreadable (non-list / non-dict entries) -> "not read" notice
+    for bad_doc in (
+        {},
+        {"components": []},
+        {"pads": []},
+        {"components": None, "pads": []},
+        {"components": [], "pads": None},
+        {"components": "unreadable", "pads": []},
+        {"components": [], "pads": [123]},
+    ):
+        got = check_passive_orientation(bad_doc)
+        assert len(got) == 1, bad_doc
+        assert got[0]["id"] == "passive_orientation_not_read", bad_doc
+        assert got[0]["severity"] == "info", bad_doc
+        assert "not read" in got[0]["message"], bad_doc
 
     # 2-pad passive on external nets with missing rotation -> "not determined" notice
     doc_bad = {

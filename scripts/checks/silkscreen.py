@@ -305,16 +305,22 @@ def check_silkscreen(doc: dict[str, Any]) -> list[dict[str, Any]]:
     board check finding schema. Fails closed when text records, ink boxes, or
     via tenting states cannot be read/determined.
     """
-    if "texts" not in doc:
-        return []
-    texts = doc["texts"]
-    if texts is None:
+    if not isinstance(doc, dict) or "texts" not in doc:
         return [{
             "id": "silk_not_read",
             "severity": "info",
             "refs": [],
             "message": "Silkscreen readability checks: not read (no text records available).",
-            "evidence": "doc['texts'] is None",
+            "evidence": "doc['texts'] is missing",
+        }]
+    texts = doc["texts"]
+    if not isinstance(texts, list) or any(not isinstance(t, dict) for t in texts):
+        return [{
+            "id": "silk_not_read",
+            "severity": "info",
+            "refs": [],
+            "message": "Silkscreen readability checks: not read (no text records available).",
+            "evidence": "doc['texts'] is None" if texts is None else "doc['texts'] is unreadable",
         }]
 
     comps = _build_comp_info(doc)
