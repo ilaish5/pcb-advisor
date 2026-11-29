@@ -71,12 +71,17 @@ def test_live_board_routes_all_18_nets_with_the_ground_pour(clearance):
     assert res["pour"]["net"] == POUR_NET and res["pour"]["mode"] in ("drops", "tracks")
 
 
-def test_live_board_with_a_rail_current_routes_all_18_nets():
-    """The +3V3 rail with a current set (1.5 A: 0.5 mm wide) as the student can: more copper round the MCU."""
+def test_live_board_with_a_rail_current_names_the_rail_that_cannot_fit():
+    """The +3V3 rail with a current set (1.5 A: 0.525 mm wide) as the student can. Since 00a29fa (R3 W28) a net with a current is never
+    necked below its current width at a fine-pitch pad, so +3V3 cannot reach U1-24 on this board: it is left open and named with the width
+    it needs and the pad, and the other 17 nets still route with no violation."""
     doc = _board()
     res, rules, cpu = _route(doc, 0.2, amps=1.5)
     _report("clearance 0.2, +3V3 1.5 A", res, cpu)
-    assert res["failed"] == [], res["failed"]
+    assert [n for n, _ in res["failed"]] == ["+3V3"], res["failed"]
+    why = res["failed"][0][1]
+    assert "1.5 A" in why and "0.525" in why and "U1-" in why, why
+    assert len(res["routed"]) == 17
     assert route.violations(doc, res["items"], rules, fx.OUTLINE) == []
 
 

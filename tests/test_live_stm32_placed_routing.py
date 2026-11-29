@@ -33,7 +33,11 @@ def test_the_placed_live_board_routes_all_18_nets_with_no_violation(pour):
     print(f"\npour {pour}: {len(res['routed'])}/18, plans {res['stats']['attempts']}, cpu {cpu:.1f}s, pour {res['pour']}")
     assert res["failed"] == [], res["failed"]
     assert len(res["routed"]) == 18
-    assert route.violations(doc, res["items"], rules, box) == []
+    assert route.violations(doc, res["items"], rules | {"crystal_rules": False}, box) == []
+    # Since R3 (W31) the crystal layout rules are part of violations(): this placed fixture has Y1 about 19 mm from U1, so the 10 mm rule
+    # may be named for the crystal (the tracks differ with and without the pour model), and nothing else may be
+    crystal = route.violations(doc, res["items"], rules, box)
+    assert all(v.startswith("Y1:") and "10 mm limit" in v for v in crystal), crystal
     assert cpu < CPU_BUDGET_S
     if pour:
         assert res["pour"]["net"] == "GND" and res["pour"]["mode"] in ("drops", "tracks")
