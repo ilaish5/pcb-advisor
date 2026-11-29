@@ -134,11 +134,38 @@ begin
 end;
 
 { Writes the file for sure: the document is marked modified first, a plain save of an unmodified new document does nothing }
+{ The open document of a file, or nil. Compared case-insensitively with the separators the same: a path spelled differently was not
+  found and the file was opened a second time (or reloaded over unsaved edits). Short 8.3 names are expanded by the Python side.
+  Ported from altium-mcp (MIT), server/AltiumScript/other_utils.pas FindOpenDocument, commit c0f86da. }
+function SamePathText(Path: String): String;
+begin
+    Result := LowerCase(StringReplace(Trim(Path), '/', '\', REPLACEALL));
+end;
+
+function OpenDocOf(Path: String): IServerDocument;
+var
+    Module : IServerModule;
+    i, j   : Integer;
+    Want   : String;
+begin
+    Result := Client.GetDocumentByPath(Path);
+    if (Result <> nil) then Exit;
+    Want := SamePathText(Path);
+    for i := 0 to Client.Count - 1 do
+    begin
+        Module := Client.ServerModule[i];
+        if (Module <> nil) then
+            for j := 0 to Module.DocumentCount - 1 do
+                if (Result = nil) then
+                    if (SamePathText(Module.Documents[j].FileName) = Want) then Result := Module.Documents[j];
+    end;
+end;
+
 procedure SaveByPath(Path: String);
 var
     D : IDispatch;
 begin
-    D := Client.GetDocumentByPath(Path);
+    D := OpenDocOf(Path);
     if (D = nil) then
     begin
         Say('ERR not open in Altium: ' + Path);
@@ -217,7 +244,8 @@ begin
     Result := SchServer.GetSchDocumentByPath(Path);
     if (Result = nil) then
     begin
-        Client.OpenDocument('SCH', Path);
+        if (OpenDocOf(Path) = nil) then Client.OpenDocument('SCH', Path)
+        else Path := OpenDocOf(Path).FileName;
         Result := SchServer.GetSchDocumentByPath(Path);
     end;
 end;
@@ -357,7 +385,9 @@ begin
         Result := PCBServer.GetPCBBoardByPath(Path);
     if (Result = nil) then
     begin
-        D := Client.OpenDocument('PCB', Path);
+        D := OpenDocOf(Path);
+        if (D = nil) then D := Client.OpenDocument('PCB', Path)
+        else Path := D.FileName;
         if (D <> nil) then D.Focus;
         if (PCBServer <> nil) then
             Result := PCBServer.GetPCBBoardByPath(Path);
@@ -610,7 +640,7 @@ var
     N : Integer;
 begin
     Result := False;
-    D := Client.GetDocumentByPath(Path);
+    D := OpenDocOf(Path);
     if (D = nil) then D := Client.OpenDocument(Kind, Path);
     if (D = nil) then
     begin
@@ -700,7 +730,7 @@ procedure Unmark(Path: String);
 var
     D : IDispatch;
 begin
-    D := Client.GetDocumentByPath(Path);
+    D := OpenDocOf(Path);
     if (D = nil) then Exit;
     if (IntToStr(D.Modified) <> '0') then
     begin
@@ -713,7 +743,7 @@ procedure SaveLib(Path: String; Kind: String);
 var
     D : IDispatch;
 begin
-    D := Client.GetDocumentByPath(Path);
+    D := OpenDocOf(Path);
     if (D = nil) then
     begin
         Say('ERR not open in Altium: ' + Path);
@@ -732,13 +762,13 @@ var
     n : Integer;
 begin
     n := 0;
-    D := Client.GetDocumentByPath(Path);
+    D := OpenDocOf(Path);
     while (D <> nil) and (n < 5) do
     begin
         D.SetModified(False);
         Client.CloseDocument(D);
         n := n + 1;
-        D := Client.GetDocumentByPath(Path);
+        D := OpenDocOf(Path);
     end;
     if (n > 0) then Log('closed ' + Path);
 end;
@@ -1719,7 +1749,7 @@ begin
     Dirty := 0;
     for i := 0 to Prj.DM_LogicalDocumentCount - 1 do
     begin
-        Doc := Client.GetDocumentByPath(Prj.DM_LogicalDocuments(i).DM_FullPath);
+        Doc := OpenDocOf(Prj.DM_LogicalDocuments(i).DM_FullPath);
         if (Doc <> nil) then
             if Doc.Modified then
             begin
@@ -1829,7 +1859,7 @@ var
     Sch, D : IDispatch;
     n      : Integer;
 begin
-    D := Client.GetDocumentByPath(Path);
+    D := OpenDocOf(Path);
     if (D <> nil) then
         if (IntToStr(D.Modified) <> '0') then      { 'if D.Modified' reads a true value as false here }
         begin
@@ -2089,7 +2119,7 @@ var
     straight           : Integer;
     bx0, bx1, by0, by1 : Integer;
 begin
-    D := Client.GetDocumentByPath(Path);
+    D := OpenDocOf(Path);
     if (D <> nil) then
         if (IntToStr(D.Modified) <> '0') then
         begin
@@ -2764,7 +2794,7 @@ var
     D : IDispatch;
 begin
     Result := 0;
-    D := Client.GetDocumentByPath(Path);
+    D := OpenDocOf(Path);
     if (D <> nil) then
         if (IntToStr(D.Modified) <> '0') then Result := 1;
 end;
@@ -2774,7 +2804,7 @@ procedure DocState(Path: String);
 var
     D : IDispatch;
 begin
-    D := Client.GetDocumentByPath(Path);
+    D := OpenDocOf(Path);
     if (D = nil) then Log('docstate closed')
     else Log('docstate open modified=' + IntToStr(DocDirty(Path)));
 end;
@@ -3061,7 +3091,7 @@ begin
     DispatchStep(Line);
     if (Was = 1) and (not Failed) then
     begin
-        D := Client.GetDocumentByPath(Field(Line, 1));
+        D := OpenDocOf(Field(Line, 1));
         if (D <> nil) then
             if (IntToStr(D.Modified) <> '0') then
             begin
@@ -3123,7 +3153,7 @@ begin
                     if (not Shown) then
                     begin
                         Doc := Candidate.DM_LogicalDocuments(i);
-                        ServerDoc := Client.GetDocumentByPath(Doc.DM_FullPath);
+                        ServerDoc := OpenDocOf(Doc.DM_FullPath);
                         if (ServerDoc <> nil) then
                         begin
                             Client.ShowDocument(ServerDoc);

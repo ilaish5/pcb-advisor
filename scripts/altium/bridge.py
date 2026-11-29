@@ -771,6 +771,25 @@ def release_executor(pause_context=False, final=True):
 _PATH_FIELD = re.compile(r"^(?:[A-Za-z]:[\\/]|\\\\)")
 
 
+def long_path(text):
+    """A path as Altium names the documents it opens: backslashes, and 8.3 short names (ABCDEF~1) expanded; given another spelling it
+    opens a second copy of a document that is open. Links and mapped drives stay as written. A path that is not there only gets
+    backslashes. Ported from altium-mcp (MIT), server/altium_files.py long_path, commit c0f86da."""
+    if sys.platform != "win32":
+        return text
+    import ctypes
+    text = os.path.normpath(text)
+    buf = ctypes.create_unicode_buffer(32768)
+    n = ctypes.windll.kernel32.GetLongPathNameW(text, buf, len(buf))
+    return buf.value if 0 < n < len(buf) else text
+
+
+def _field(value):
+    """One request field: a path in Altium's own spelling, then made readable for the script (_ascii)."""
+    value = str(value)
+    return _ascii(long_path(value) if _PATH_FIELD.match(value) else value)
+
+
 def _ascii(text):
     """The script reads the request as ANSI text: keep it plain ASCII. Text that is shown (a title, a label) is transliterated
     (draw.transliterate: Hebrew letters by a table, accents dropped, anything else '_'), never '?'. A file path with a character
@@ -1228,7 +1247,7 @@ def _run_commands(commands, start_timeout=45, stall_timeout=60, total_timeout=30
             (EXCHANGE / name).unlink(missing_ok=True)
         tok = uuid.uuid4().hex[:12]
         _RUN.update(token=tok, cold=False, evidence=False, reached=False, before=frozenset())
-        body = "TOKEN\t" + tok + "\r\n" + "\r\n".join("\t".join(_ascii(f) for f in c) for c in commands) + "\r\n"
+        body = "TOKEN\t" + tok + "\r\n" + "\r\n".join("\t".join(_field(f) for f in c) for c in commands) + "\r\n"
         (EXCHANGE / "request.txt").write_bytes(body.encode("ascii"))     # bytes: text mode would double the CR on Windows
         cold = not _running()          # Altium has to start first: that takes a while
         _RUN["cold"] = cold

@@ -36,3 +36,11 @@ def test_a_moved_designator_keeps_its_place_and_its_stroke_cache_is_rebuilt_afte
     body = CODE[CODE.index("procedure PcbPlace("):CODE.index("procedure PcbPadNet(")]
     assert "C.NameAutoPosition := eAutoPos_Manual;" in body
     assert body.index("PCBServer.PostProcess;") < body.index("Txt.SetState_XSizeYSize;") < body.index("Txt.GraphicallyInvalidate;")
+
+
+def test_open_documents_are_found_whatever_the_spelling_before_anything_is_opened():
+    assert CODE.index("function OpenDocOf(") < CODE.index("procedure SaveByPath(")
+    after = CODE[CODE.index("procedure SaveByPath("):]
+    assert "Client.GetDocumentByPath(" not in after
+    for opener in ("Client.OpenDocument('PCB', Path)", "Client.OpenDocument('SCH', Path)"):
+        assert "OpenDocOf(Path)" in CODE[CODE.index(opener) - 120:CODE.index(opener)]
