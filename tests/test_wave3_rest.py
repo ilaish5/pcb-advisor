@@ -32,7 +32,7 @@ def run_node(js):
 
 def _chips(state):
     start = CHAT_JS.index("const CHAT_PROMPTS")
-    end = CHAT_JS.index("function chatAnnounce")
+    end = CHAT_JS.index("function chatAnnounce(")
     stub = ("const S = " + json.dumps(state) + "; const currentRow = () => ({}); const chatStage = () => " + json.dumps(state.get("stage", "bom")) + ";\n")
     return run_node(stub + CHAT_JS[start:end] + "\nconsole.log(JSON.stringify(chatSuggestionItems()));")
 

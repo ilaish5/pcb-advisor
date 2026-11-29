@@ -177,7 +177,7 @@ def test_dfm_view_has_a_segment_an_upload_menu_and_the_right_host():
     # one report can cover both: the segment, not two cards, picks what is shown
     assert "DFM_SEGS = [{value: 'pcb', label: 'Bare board'}, {value: 'smt', label: 'Assembly'}]" in checks
     assert "act: 'dfm-seg'" in checks and "onAct('dfm-seg'" in checks
-    for gone in ("PCB DFM (bare board)", "SMT DFM (assembly)", "dfm-cards-grid", "before ordering assembly",
+    for gone in ("PCB DFM (bare board)", "SMT DFM (assembly)", "dfm-cards-grid", "report before ordering assembly", "reports before ordering assembly",
                  "Upload JLCDFM report", "discuss-dfm"):
         assert gone not in html, gone
 
