@@ -145,7 +145,10 @@ def read_pcbdoc(path, geometry: bool = False) -> dict:
         via_blob = _optional_stream(ole, "Vias6/Data")
         track_blob = _optional_stream(ole, "Tracks6/Data")
         arc_blob = _optional_stream(ole, "Arcs6/Data")
-        text_blob = _optional_stream(ole, "Texts6/Data")
+        try:
+            text_blob = stream(ole, "Texts6/Data")
+        except AltiumReadError:
+            text_blob = None
         region_blob = _optional_stream(ole, "Regions6/Data")
         fill_blob = _optional_stream(ole, "Fills6/Data")
         polygon_blob = _optional_stream(ole, "Polygons6/Data")
@@ -243,7 +246,7 @@ def read_pcbdoc(path, geometry: bool = False) -> dict:
         "drilled_pads": parse_drilled_pads(pad_blob, components),
         "tracks": parse_tracks(track_blob, nets),
         "arcs": parse_arcs(arc_blob, nets),
-        "texts": parse_texts(text_blob, raw_comps),
+        "texts": parse_texts(text_blob, raw_comps, strict=True),
         "polygons": polygons,
         "regions": parse_regions(region_blob, nets, polygons),
         "fills": parse_fills(fill_blob, nets),
@@ -612,35 +615,42 @@ def parse_regions(blob: bytes, nets: list[str], polygons: list | None = None) ->
     return out
 
 
-def parse_texts(blob: bytes, raw_comps: list[dict] | None = None) -> list[dict]:
+def parse_texts(blob: bytes | None, raw_comps: list[dict] | None = None, *, strict: bool = False) -> list[dict] | None:
     """Read-only list of visible silkscreen texts from the Texts6 stream: layer, text, position and height in mm.
 
     A component's designator and comment are ordinary text records flagged by two bytes (40 = comment,
     41 = designator); the component's NAMEON / COMMENTON switch says whether Altium draws them, so hidden
     ones are skipped (the comment of most parts is hidden). Each text also carries its kind
-    ('designator', 'comment' or 'text'), its component index and the mirrored flag (bottom-side text)."""
+    ('designator', 'comment' or 'text'), its component index and the mirrored flag (bottom-side text).
+
+    When strict=True (used by read_pcbdoc), missing, empty, truncated, or corrupt streams return None
+    instead of [] or a partial list so downstream checks fail closed."""
     out = []
     if not blob:
-        return out
+        return None if strict else out
     try:
         i = 0
-        while i + 5 <= len(blob):
+        while i < len(blob):
+            if i + 5 > len(blob):
+                return None if strict else out
             rec_type = blob[i]
             if rec_type != 5:
-                break
+                return None if strict else out
             fl = struct.unpack("<I", blob[i + 1:i + 5])[0]
             if i + 5 + fl > len(blob):
-                break
+                return None if strict else out
             fd = blob[i + 5:i + 5 + fl]
             pos = i + 5 + fl
             if pos + 4 > len(blob):
-                break
+                return None if strict else out
             sl = struct.unpack("<I", blob[pos:pos + 4])[0]
             if pos + 4 + sl > len(blob):
-                break
+                return None if strict else out
             raw_str = blob[pos + 4:pos + 4 + sl]
             i = pos + 4 + sl
             if len(fd) < 25:
+                if strict:
+                    return None
                 continue
             layer = fd[0]
             if layer not in _SILK_LAYERS:
@@ -651,22 +661,43 @@ def parse_texts(blob: bytes, raw_comps: list[dict] | None = None) -> list[dict]:
                 text = raw_str.decode("latin-1", "replace")
             x, y, h = struct.unpack("<3i", fd[13:25])
             rot = struct.unpack("<d", fd[27:35])[0] if len(fd) >= 35 else 0.0
+            if not math.isfinite(rot):
+                if strict:
+                    return None
+                rot = 0.0
             mirrored = len(fd) > 35 and fd[35] != 0
+            stroke_mm = round(struct.unpack("<i", fd[36:40])[0] * _MIL4_TO_MM, 4) if len(fd) >= 40 else None
+            truetype = len(fd) > 43 and fd[43] != 0
+            box_w_mm = None
+            box_h_mm = None
+            if len(fd) >= 132:
+                bw, bh = struct.unpack("<2i", fd[124:132])
+                if bw > 0 and bh > 0:
+                    box_w_mm = round(bw * _MIL4_TO_MM, 4)
+                    box_h_mm = round(bh * _MIL4_TO_MM, 4)
             kind = "comment" if len(fd) > 41 and fd[40] else "designator" if len(fd) > 41 and fd[41] else "text"
             comp_idx = struct.unpack("<H", fd[7:9])[0]
-            if raw_comps and kind != "text" and comp_idx < len(raw_comps):
-                switch = raw_comps[comp_idx].get("COMMENTON" if kind == "comment" else "NAMEON", "TRUE")
-                if switch.strip().upper() == "FALSE":
-                    continue
+            ref = None
+            if raw_comps and comp_idx < len(raw_comps):
+                ref = raw_comps[comp_idx].get("SOURCEDESIGNATOR") or raw_comps[comp_idx].get("DESIGNATOR") or None
+                if kind != "text":
+                    switch = raw_comps[comp_idx].get("COMMENTON" if kind == "comment" else "NAMEON", "TRUE")
+                    if switch.strip().upper() == "FALSE":
+                        continue
             x_mm = round(x * _MIL4_TO_MM, 4)
             y_mm = round(y * _MIL4_TO_MM, 4)
             h_mm = round(h * _MIL4_TO_MM, 4)
             out.append({
                 "layer": layer,
                 "text": text,
+                "ref": ref,
                 "x_mm": x_mm,
                 "y_mm": y_mm,
                 "height_mm": h_mm,
+                "stroke_mm": stroke_mm,
+                "truetype": truetype,
+                "box_w_mm": box_w_mm,
+                "box_h_mm": box_h_mm,
                 "x": x_mm,
                 "y": y_mm,
                 "height": h_mm,
@@ -675,7 +706,7 @@ def parse_texts(blob: bytes, raw_comps: list[dict] | None = None) -> list[dict]:
                 "kind": kind,
             })
     except Exception:
-        pass
+        return None if strict else out
     return out
 
 

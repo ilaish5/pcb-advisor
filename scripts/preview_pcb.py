@@ -238,7 +238,7 @@ def render_pcbdoc(doc_or_path, plan: dict = None, active_layer: str = "all",
     vias = doc.get("vias", [])
     tracks = doc.get("tracks", [])
     arcs = doc.get("arcs", [])
-    texts = doc.get("texts", [])
+    texts = doc.get("texts") or []
     # A designator Altium draws on the silkscreen is the label: the box's own synthetic label is only for a part whose
     # designator is not drawn (hidden), so the reference is never twice on the board.
     drawn_refs = {str(t.get("text", "")).strip() for t in texts
