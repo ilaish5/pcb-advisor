@@ -451,9 +451,10 @@ function toolMark(t) {
 function toolsHTML(items) {
   if (!items || !items.length) return '';
   const mark = toolMark(items.find(t => t.st === 'bad') || items.find(t => t.st === 'warn') || items.find(t => t.st !== 'skip') || items[0]);
+  const fail = chatToolsFailLine(items);
   const tip = items.every(t => t.s === 'claimed') ? ` title="${CLAIMED_TIP}"` : '';
   const step = t => `<li${t.s === 'claimed' ? ` title="${CLAIMED_TIP}"` : ''}>${toolMark(t)}<span>${esc(t.t)}${t.d ? ` <span class="d">${esc(t.d)}</span>` : ''}${t.raw ? ` <span class="d raw">${esc(t.raw)}</span>` : ''}</span></li>`;
-  return `<details class="runs"${tip}><summary>${mark}<span>Worked: ${items.length} step${items.length > 1 ? 's' : ''}</span></summary><ul>${items.map(step).join('')}</ul></details>`;
+  return `<details class="runs"${tip}><summary>${mark}<span>Worked: ${items.length} step${items.length > 1 ? 's' : ''}${fail ? ` <span class="d bad-t">· ${esc(fail)}</span>` : ''}</span></summary><ul>${items.map(step).join('')}</ul></details>`;
 }
 /* The chip under an agent reply, in words: "bom.propose:R1" is "BOM proposal: R1". The server's text after the kind
    (counts, file names) is kept as the detail; an unknown kind is its name, humanised. */
@@ -525,6 +526,28 @@ function chatActLabel(a) {
     return ({add: 'Constraint added', update: 'Constraint changed', remove: 'Constraint removed'}[(op || '').toLowerCase()] || 'Constraint proposed') + ' (Save to confirm)';
   }
   return rest ? `${name}${name.endsWith(':') || /sheet$/.test(name) ? ' ' : ': '}${rest.length > 120 ? rest.slice(0, 120) + '…' : rest}` : name;
+}
+/* A notice about files that changed outside the project while the agent worked is not a failed step: it is told once, in neutral words,
+   and the file list opens on a click. A notice that also says the agent edited system files stays a failure (it has a Restore button). */
+const CHAT_FILE_NOTICE = /^changed while the agent worked/i;
+function chatRefusedSplit(refused) {
+  const notices = [], fails = [];
+  for (const a of refused || []) (CHAT_FILE_NOTICE.test(String(a).trim()) && !/edited system files/i.test(String(a)) ? notices : fails).push(a);
+  return {notices, fails};
+}
+function chatNoticeHTML(a) {
+  const s = String(a), i = s.indexOf(':', s.indexOf('unknown')), files = i >= 0 ? s.slice(i + 1).replace(/;\s*left exactly[\s\S]*$/i, '').trim() : '';
+  const head = 'Other files changed while the agent worked (not part of your board). Nothing was changed back or deleted.';
+  return files ? `<details class="chat-act" title="Not part of your board"><summary>${esc(head)}</summary>${esc(files)}</details>`
+    : `<span class="chat-act" title="Not part of your board">${esc(head)}</span>`;
+}
+/* The red mark on "Worked: N steps" says in one line what failed: how many, and which step (and file, if one is named). */
+function chatToolsFailLine(items) {
+  const bad = (items || []).filter(t => t.st === 'bad');
+  if (!bad.length) return '';
+  const f = bad[0], file = (/([\w.\-]+\.(?:pdf|json|csv|txt|md|brd|pcbdoc|schdoc))/i.exec(f.raw || f.d || '') || [])[1];
+  const what = String(f.t || 'a step').replace(/^./, c => c.toLowerCase());
+  return `${bad.length} step${bad.length > 1 ? 's' : ''} failed: ${what}${file ? ' (' + file + ')' : ''}`;
 }
 /* A refused action: what failed and why, short. Altium's own text (a DRC list runs to 600 characters) opens on a click, so
    nothing is hidden and nothing has to be read to find the reason. */
@@ -676,17 +699,18 @@ function msgHTML(m, undoTs) {
       ? `<div class="undo">${btn('Confirm idea', {size: 'sm', kind: 'line', icon: 'check', act: 'chat-confirm-idea', disabled: !((S.idea.agreed || []).length), title: 'Save the draft and mark the idea as agreed'})}</div>` : '';
     // an applied result that carries a warning is amber and shows it in full: "done" must never hide what Altium or a check flagged
     const warned = m.warned || {};
+    const {notices: chatNotices, fails} = chatRefusedSplit(m.refused);
     const done = chatActsGrouped((m.applied || []).filter(a => a !== 'idea.ready'), warned).map(g => warned[g.a]
-      ? chatWarnHTML(g.a.split(/[:( ]/)[0], warned[g.a])
+      ? chatWarnHTML(chatActLabel(g.a.split(/[:( ]/)[0]), warned[g.a])
       : chatActGroupChip(g))
-      .concat((m.refused || []).map(a => chatRefusedHTML(a) +
+      .concat(chatNotices.map(chatNoticeHTML), fails.map(a => chatRefusedHTML(a) +
         (/^(altium|library)\./.test(a) && live ? btn('Retry', {kind: 'link', size: 'sm', act: 'suggest', answer: '1', text: 'Run this again: ' + String(a).slice(0, 300)}) : '') +
         (/the agent edited system files/.test(a) && /could NOT be restored|the rest could NOT be/.test(a) ? btn('Restore system files', {kind: 'pri', size: 'sm', act: 'tool-restore', title: 'Puts the tool\'s own files that the agent changed back to the installed version. Your projects are not touched.'}) : '')));
     const acts = done.length ? `<div class="acts">${done.join('')}</div>` : '';
     // the stored text ends with "(Not applied: ...)" for older readers; the red chips say it here
     if ((m.refused || []).length && m.text) m = {...m, text: m.text.replace(/\n*\((?:Not applied|\u05dc\u05d0 \u05d4\u05d5\u05d7\u05dc): [\s\S]*\)\s*$/, '')};
     // the engine writes its text before the actions run, so "placed" may stand above a red chip: say so before the text
-    const nRef = (m.refused || []).length;
+    const nRef = fails.length;
     const after = m.followup ? '<div class="chat-followup" role="note">After the results</div>' : '';     // the server's own second turn, written once the actions had answered
     const head = after + (nRef && m.text ? `<div class="acts"><span class="chat-act bad" role="note">Not all of this happened: ${nRef} step${nRef > 1 ? 's' : ''} failed (red, below)</span></div>` : '');
     return toolsHTML(m.tools) + (m.text ? `<div class="msg agent">${head}<div class="txt" dir="auto">${chatDir(fmt(chatScrub(m.text), m.cites))}</div>${chatNotChecked(m)}${chatAnnounceNote(m)}${acts}${undo}${ready}${chatEngineFoot(m)}</div>` : '') + props + chatDeniedHTML(m, live);

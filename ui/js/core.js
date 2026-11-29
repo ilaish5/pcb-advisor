@@ -162,7 +162,7 @@ function chip(name, where) {
   const broken = cs ? cs.cls === 'cite-bad' && !known : !known;     // the server read the file: its verdict wins
   // W16: the server says whether the locator is a page reference (cs.page) and whether it read the page (status ok); this code runs no regex of its own.
   // Unchecked or still checking: nothing is claimed. A page the server did not confirm reads "file only, not read".
-  const shown = !where ? '' : !cs ? 'not checked' : cs.cls === 'cite-checking' ? 'checking' : (cs.page && cs.cls !== 'cite-ok') ? 'file only, not read' : where;
+  const shown = !where ? '' : !cs ? 'not checked' : cs.cls === 'cite-checking' ? 'checking' : (cs.page && cs.cls === 'cite-bad') ? where + ' · quote not found' : (cs.page && cs.cls !== 'cite-ok') ? 'file only, not read' : where;
   return `<button class="src ${broken ? 'broken' : ''}${cs ? ' ' + cs.cls : ''}" data-src="${esc(name)}" ${where ? `data-where="${esc(where)}"` : ''} title="${esc(title)}"><b>${esc(name)}</b>${shown ? ' · ' + esc(shown) : ''}` +
     (cs ? `<span class="cite-m" aria-hidden="true">${cs.mark}</span><span class="sr"> (${esc(cs.tip)})</span>` : '') + '</button>';
 }
