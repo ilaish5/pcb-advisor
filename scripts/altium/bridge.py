@@ -1260,7 +1260,7 @@ def _run_commands(commands, start_timeout=45, stall_timeout=60, total_timeout=30
                 before = _x2_pids()         # None when the process list cannot be read: the checks that need it are skipped, never failed ...
                 if before is None:
                     _note_unreadable(commands)      # ... but said, in the run log and to the student
-                elif not cold and not before:       # it was closed while we waited: this launch starts it, with a cold start's patience
+                elif not cold and not before and not _running():       # it was closed while we waited: this launch starts it, with a cold start's patience
                     cold = _RUN["cold"] = True
                 if not cold:
                     _note_altium(commands, False, before)

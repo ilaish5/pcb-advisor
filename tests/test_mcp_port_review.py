@@ -1,6 +1,5 @@
 """The review fix round of the MCP port: what a refused or failed step may and may not still do in Altium."""
 import pathlib
-import threading
 import time
 
 import pytest
@@ -80,8 +79,10 @@ def test_a_write_refused_before_the_lock_touches_nothing(altium, monkeypatch):
 
 
 def test_altium_closed_while_waited_for_is_a_cold_start(altium, monkeypatch):
-    pids = iter([{7}])
-    monkeypatch.setattr(bridge, "_x2_pids", lambda: next(pids, set()))
+    open_ = [True]
+    monkeypatch.setattr(bridge, "_running", lambda: open_[0])
+    monkeypatch.setattr(bridge, "_x2_pids", lambda: {7} if open_[0] else set())
+    monkeypatch.setattr(bridge, "_wait_until_answering", lambda *a: open_.__setitem__(0, False))      # closed during the wait
     cold = []
     monkeypatch.setattr(bridge, "release_executor", lambda pause_context=True, final=True: cold.append(not pause_context) or [])
     with pytest.raises(bridge.BridgeError):
