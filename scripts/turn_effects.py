@@ -48,6 +48,7 @@ _WORDS = {
     "idea.propose": "added a requirement", "idea.describe": "changed the description", "idea.confirm": "confirmed the idea",
     "bom.propose": "proposed a BOM change", "net.set_current": "proposed a net current", "idea.diagram": "proposed a diagram change",
     "idea.diagram.edit": "edited the diagram", "outjob.generate": "added the OutJob", "ledger.track": "added a step to your list",
+    "idea.constrain": "proposed a constraint",
 }
 _WORDS_HE = {
     "library.build": "נבנתה הספרייה", "altium.create_project": "נוצר פרויקט Altium", "altium.draw_schematic": "נשרטטה הסכמה",
@@ -62,7 +63,8 @@ _NOT_RUN = {"altium.route_pcb": "routing the board", "altium.place_pcb": "placin
             "altium.add_pcb": "adding the PcbDoc", "netlist.write": "writing the netlist", "altium.import_rules": "importing the rules",
             "idea.propose": "adding a requirement", "idea.describe": "changing the description", "idea.confirm": "confirming the idea",
             "bom.propose": "proposing a BOM change", "net.set_current": "proposing a net current", "idea.diagram": "proposing a diagram change",
-            "idea.diagram.edit": "editing the diagram", "outjob.generate": "adding the OutJob", "ledger.track": "adding a step to your list"}
+            "idea.diagram.edit": "editing the diagram", "outjob.generate": "adding the OutJob", "ledger.track": "adding a step to your list",
+            "idea.constrain": "proposing a constraint"}
 
 
 _NOT_RUN_HE = {"altium.route_pcb": "ניתוב הלוח", "altium.place_pcb": "מיקום החלקים", "altium.draw_schematic": "שרטוט הסכמה",
@@ -71,7 +73,7 @@ _NOT_RUN_HE = {"altium.route_pcb": "ניתוב הלוח", "altium.place_pcb": "�
                "altium.add_pcb": "הוספת קובץ הלוח", "netlist.write": "כתיבת רשימת החיבורים", "altium.import_rules": "ייבוא הכללים",
                "idea.propose": "הוספת דרישה", "idea.describe": "שינוי התיאור", "idea.confirm": "אישור הרעיון", "bom.propose": "הצעת שינוי ב-BOM",
                "net.set_current": "הצעת זרם לרשת", "idea.diagram": "הצעת שינוי בדיאגרמה", "idea.diagram.edit": "עריכת הדיאגרמה",
-               "outjob.generate": "הוספת ה-OutJob", "ledger.track": "הוספת צעד לרשימה שלך"}
+               "outjob.generate": "הוספת ה-OutJob", "ledger.track": "הוספת צעד לרשימה שלך", "idea.constrain": "הצעת אילוץ"}
 
 
 def _not_run(kind, lang):
@@ -91,7 +93,7 @@ def _why(rest):
 def _label(kind, lang):
     if lang == "he" and kind in _WORDS_HE:
         return _WORDS_HE[kind]
-    return _WORDS.get(kind, kind)
+    return _WORDS.get(kind) or re.sub(r"[._]+", " ", str(kind)).strip()      # an unknown kind is its name in words, never "idea.constrain"
 
 
 def items(applied):
@@ -106,13 +108,24 @@ def items(applied):
     return out
 
 
+def _grouped(did, lang):
+    """One phrase per distinct change: the same change 13 times is "added a requirement (x13)", never 13 copies of the phrase."""
+    order, count = [], {}
+    for k, d in did:
+        ph = _label(k, lang) + (f" ({d.split(chr(10))[0][:60]})" if d and k.startswith("bom.propose") else "")
+        if ph not in count:
+            order.append(ph)
+        count[ph] = count.get(ph, 0) + 1
+    return [ph + (f" (x{count[ph]})" if count[ph] > 1 else "") for ph in order]
+
+
 def text(applied, refused, lang="en", stopped=False, review=False):
     """The end line of a turn: every change by name, every action that did not run by name and reason. "" when nothing was done and
     nothing refused (a plain answer needs no such line)."""
     did = items(applied)
     parts = []
     if did:
-        names = "; ".join(f"{_label(k, lang)}" + (f" ({d.split(chr(10))[0][:60]})" if d and k.startswith("bom.propose") else "") for k, d in did)
+        names = "; ".join(_grouped(did, lang))
         parts.append(("Changed in this turn: " if lang != "he" else "השתנה בתור הזה: ") + names + ".")
     elif stopped or review or refused:
         parts.append("Nothing was changed in this turn." if lang != "he" else "לא השתנה דבר בתור הזה.")

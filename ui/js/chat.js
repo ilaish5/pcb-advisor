@@ -456,7 +456,24 @@ const CHAT_ACT_LABELS = {
   'idea.diagram.edit': 'Diagram changed', 'altium.draw_schematic': 'Altium: schematic drawn', 'altium.place_pcb': 'Altium: place parts',
   'altium.route_pcb': 'Altium: route', 'altium.skeleton': 'Altium: project skeleton', 'altium.add_sheet': 'Altium: sheet added',
   'jlc.gerber_zip': 'Gerber zip made', 'jlc.pickup': 'JLC report picked up', 'order.check': 'Order check', 'dfm.triage': 'DFM findings sorted',
+  'idea.constrain': 'Constraint proposed', 'altium.create_project': 'Altium: project created', 'altium.add_pcb': 'Altium: board file added',
+  'altium.import_rules': 'Altium: rules imported', 'altium.run_outjob': 'Altium: outputs generated', 'altium.run_drc': 'Altium: board checked',
+  'net.set_current': 'Net current proposed', 'outjob.generate': 'OutJob added', 'ledger.track': 'Step added to your list',
 };
+/* Several chips of one kind are one chip with a count: "13 requirements proposed", never 13 green copies. */
+const CHAT_ACT_MANY = {
+  'idea.propose': n => `${n} requirements proposed`, 'idea.constrain': n => `${n} constraints proposed (Save to confirm)`,
+  'bom.propose': n => `${n} BOM proposals`, 'net.set_current': n => `${n} net currents proposed`,
+};
+function chatActsGrouped(list, warned) {
+  const out = [], at = {};
+  for (const a of list) {
+    const kind = String(a).split(/[:( ]/)[0];
+    if (warned[a] || kind === 'bom.propose') { out.push({a}); continue; }      // a warning and a part button stay single
+    if (kind in at) { at[kind].n++; at[kind].all.push(a); } else { at[kind] = {a, n: 1, all: [a]}; out.push(at[kind]); }
+  }
+  return out;
+}
 /* A chip that names a part ("BOM proposal: R1") is a button: it opens the part, or the card that waits for it. Other chips stay text. */
 const CHAT_ACT_REF = /^bom\.propose\s*:\s*([A-Za-z]+\d+[A-Za-z0-9_]*)/i;
 function chatActChip(a, cls, tip) {
@@ -464,6 +481,12 @@ function chatActChip(a, cls, tip) {
   const label = esc(chatActLabel(a));
   return m ? `<button type="button" class="chat-act ${cls}" data-act="chat-act-open" data-ref="${esc(m[1])}" title="${esc(tip || 'Show it')}">${label}</button>`
     : `<span class="chat-act ${cls}" title="${esc(tip || a)}">${label}</span>`;
+}
+function chatActGroupChip(g) {
+  if (!g.n || g.n < 2) return chatActChip(g.a, 'ok', g.a);
+  const kind = String(g.a).split(/[:( ]/)[0], many = CHAT_ACT_MANY[kind];
+  const label = many ? many(g.n) : `${chatActLabel(kind)} ×${g.n}`;
+  return `<span class="chat-act ok" title="${esc(g.all.map(chatActLabel).join('\n'))}">${esc(label)}</span>`;
 }
 onAct('chat-act-open', async (el, d) => {
   const ref = d.ref, l = lineOfRef(ref);
@@ -489,6 +512,10 @@ function chatActLabel(a) {
   if (!m) return s.length > 120 ? s.slice(0, 120) + '…' : s;
   const name = CHAT_ACT_LABELS[m[1]] || (m[1].replace(/[._]+/g, ' ').replace(/^./, c => c.toUpperCase()));
   const rest = (m[2] || '').trim();
+  if (m[1] === 'idea.constrain') {         // "add h1 (proposed; the student confirms with Save)": the id is the tool's, the student reads what was done
+    const op = (/^(add|update|remove)(?![a-z])/i.exec(rest) || [])[1];
+    return ({add: 'Constraint added', update: 'Constraint changed', remove: 'Constraint removed'}[(op || '').toLowerCase()] || 'Constraint proposed') + ' (Save to confirm)';
+  }
   return rest ? `${name}${name.endsWith(':') || /sheet$/.test(name) ? ' ' : ': '}${rest.length > 120 ? rest.slice(0, 120) + '…' : rest}` : name;
 }
 /* A refused action: what failed and why, short. Altium's own text (a DRC list runs to 600 characters) opens on a click, so
@@ -628,9 +655,9 @@ function msgHTML(m, undoTs) {
     if (chatIsPartial(m)) return toolsHTML(m.tools) + chatPartialHTML(m, live) + propsHTML(m.proposals || (m.proposal ? [m.proposal] : [])) + chatDeniedHTML(m, live);
     if (m.error || m.decision) return '';      // a failed reply becomes Retry under the box; a decision is the proposal card's own state
     if (m.by === 'button') {                    // the note the server wrote for the agent after a button step: its text is not for the student, the chips are
-      const chips = (m.applied || []).map(a => (m.warned || {})[a]
-        ? chatWarnHTML(chatActLabel(a.split(/[:( ]/)[0]), m.warned[a])
-        : chatActChip(a, 'ok', a)).join('');
+      const chips = chatActsGrouped(m.applied || [], m.warned || {}).map(g => (m.warned || {})[g.a]
+        ? chatWarnHTML(chatActLabel(g.a.split(/[:( ]/)[0]), m.warned[g.a])
+        : chatActGroupChip(g)).join('');
       return chips ? `<div class="msg agent note"><div class="acts">${chips}</div></div>` : '';
     }
     const props = propsHTML(m.proposals || (m.proposal ? [m.proposal] : []));
@@ -641,9 +668,9 @@ function msgHTML(m, undoTs) {
       ? `<div class="undo">${btn('Confirm idea', {size: 'sm', kind: 'line', icon: 'check', act: 'chat-confirm-idea', disabled: !((S.idea.agreed || []).length), title: 'Save the draft and mark the idea as agreed'})}</div>` : '';
     // an applied result that carries a warning is amber and shows it in full: "done" must never hide what Altium or a check flagged
     const warned = m.warned || {};
-    const done = (m.applied || []).filter(a => a !== 'idea.ready').map(a => warned[a]
-      ? chatWarnHTML(a.split(/[:( ]/)[0], warned[a])
-      : chatActChip(a, 'ok', a))
+    const done = chatActsGrouped((m.applied || []).filter(a => a !== 'idea.ready'), warned).map(g => warned[g.a]
+      ? chatWarnHTML(g.a.split(/[:( ]/)[0], warned[g.a])
+      : chatActGroupChip(g))
       .concat((m.refused || []).map(a => chatRefusedHTML(a) +
         (/^(altium|library)\./.test(a) && live ? btn('Retry', {kind: 'link', size: 'sm', act: 'suggest', answer: '1', text: 'Run this again: ' + String(a).slice(0, 300)}) : '') +
         (/the agent edited system files/.test(a) && /could NOT be restored|the rest could NOT be/.test(a) ? btn('Restore system files', {kind: 'pri', size: 'sm', act: 'tool-restore', title: 'Puts the tool\'s own files that the agent changed back to the installed version. Your projects are not touched.'}) : '')));
@@ -737,11 +764,27 @@ function chatAnnounce(text) {
   live.textContent = '';
   setTimeout(() => { live.textContent = text; }, 40);
 }
+/* Where the thread rests at its end: the bottom, except when the newest agent answer is taller than the window: then its first line,
+   so the question it asks is never above the view with only its log lines and chips in it. */
+function chatFollowTarget(sc) {
+  const bottom = sc.scrollHeight - sc.clientHeight;
+  const agents = sc.querySelectorAll ? sc.querySelectorAll('.msg.agent:not(.note)') : [];
+  const last = agents.length ? agents[agents.length - 1] : null;
+  if (!last || !last.getBoundingClientRect) return bottom;
+  const users = sc.querySelectorAll('.msg.user');
+  const lu = users.length ? users[users.length - 1] : null;
+  if (lu && (lu.compareDocumentPosition(last) & 4) === 0) return bottom;      // the student's own words are the newest: show them
+  const top = last.getBoundingClientRect().top - sc.getBoundingClientRect().top + sc.scrollTop - 8;
+  return sc.scrollHeight - top > sc.clientHeight + 4 ? Math.max(0, Math.min(top, bottom)) : bottom;
+}
 /* The thread follows its end only while the student is there. Scrolled up, they keep their place and "Jump to latest" shows. */
 function chatFollow() {
   const sc = $('#msgs');
   if (!sc) return;
-  if (chatAtEnd && sc.scrollHeight - sc.scrollTop - sc.clientHeight > 1) sc.scrollTop = sc.scrollHeight;
+  if (chatAtEnd) {
+    const to = chatFollowTarget(sc);
+    if (Math.abs(sc.scrollTop - to) > 1) sc.scrollTop = to;
+  }
   const j = $('#chat-jump');
   if (j && j.hidden !== chatAtEnd) j.hidden = chatAtEnd;
 }
