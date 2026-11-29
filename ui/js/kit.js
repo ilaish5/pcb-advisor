@@ -175,9 +175,9 @@ function kv(pairs) {
    A row: {id, ref, isNew, mpn, manufacturer, package, lcsc, value, role, reason, checked, unverified, short, struck, action}.
    action = html for the last cell of a decided row (Undo). Pending rows get a tick; an unverified row is flagged. */
 const PTBL_COLS = [['mpn', 'MPN', 'c-mpn'], ['manufacturer', 'Manufacturer', 'c-mfr'], ['package', 'Package', 'c-pkg'],
-  ['lcsc', 'LCSC', 'c-lcsc'], ['value', 'Value', 'c-val'], ['role', 'Role', 'c-role']];
+  ['lcsc', 'LCSC', 'c-lcsc'], ['value', 'Value', 'c-val'], ['qty', 'Qty', 'c-qty'], ['role', 'Role', 'c-role']];
 function proposalRow(r, decided) {
-  const cells = PTBL_COLS.map(([k, , c]) => `<td class="${c}" dir="auto">${r[k] ? `<span class="${k === 'mpn' || k === 'lcsc' ? 'm' : ''}">${kesc(r[k])}</span>` : '<span class="muted">·</span>'}</td>`).join('');
+  const cells = PTBL_COLS.map(([k, , c]) => `<td class="${c}" dir="auto">${r[k] || r[k] === 0 ? `<span class="${k === 'mpn' || k === 'lcsc' ? 'm' : ''}">${kesc(r[k])}</span>` : '<span class="muted">·</span>'}</td>`).join('');
   const flag = r.unverified ? '<span class="tag warn ptr-flag" title="The agent could not confirm this part number. Check it before you approve.">Unverified</span>' : '';
   const short = r.short ? `<span class="tag warn ptr-flag" title="${kesc(r.short)}">Check qty</span>` : '';
   const tick = decided ? '' : `<td class="c-tick"><input type="checkbox" data-ptick="${kesc(r.id)}"${r.checked ? ' checked' : ''} aria-label="Include ${kesc(r.ref)}"></td>`;
@@ -190,7 +190,9 @@ function proposalTable(rows, o) {
   o = o || {};
   const head = (o.decided ? '' : '<th class="c-tick"><span class="sr">Include</span></th>') + '<th class="c-ref">Ref</th>' +
     PTBL_COLS.map(([, label, c]) => `<th class="${c}">${label}</th>`).join('') + '<th class="c-why">Why</th>' + (o.decided ? '<th class="c-act"><span class="sr">Actions</span></th>' : '');
-  return `<div class="ptbl-wrap${o.cls ? ' ' + kesc(o.cls) : ''}" tabindex="0" role="region" aria-label="Proposed parts"><table class="tbl ptbl"><thead><tr>${head}</tr></thead>` +
+  const total = rows.reduce((n, r) => n + (r.qty || 0), 0);
+  const sum = total ? `<p class="ptbl-total muted">${total} ${total === 1 ? 'part' : 'parts'} in ${rows.length} ${rows.length === 1 ? 'line' : 'lines'}</p>` : '';
+  return `${sum}<div class="ptbl-wrap${o.cls ? ' ' + kesc(o.cls) : ''}" tabindex="0" role="region" aria-label="Proposed parts"><table class="tbl ptbl"><thead><tr>${head}</tr></thead>` +
     `<tbody>${rows.map(r => proposalRow(r, o.decided)).join('')}</tbody></table></div>`;
 }
 

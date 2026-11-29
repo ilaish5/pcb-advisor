@@ -255,13 +255,17 @@ function propRowOf(p, extra) {
   const c = p.changes || {}, f = k => (c[k] === undefined || c[k] === null ? '' : propShow(c[k], k));
   if (p.kind === 'idea_diagram') return {id: p.id, ref: 'Diagram', role: 'Diagram changes', reason: p.reason, checked: propTicked(p.id), ...extra};
   const del = propDelete(p);
-  if (del) return {id: p.id, ref: del.refs[0] || p.line, role: propDeleteText(p, del), reason: p.reason, checked: propTicked(p.id), ...extra};
-  const ref = (Array.isArray(c.refs) && c.refs[0]) || ((lineByKey(p.line) || {}).refs || [p.line])[0];
+  if (del) return {id: p.id, ref: refsLabel(del.refs) || p.line, role: propDeleteText(p, del), reason: p.reason, checked: propTicked(p.id), ...extra};
+  const refs = (Array.isArray(c.refs) && c.refs.length ? c.refs : null) || (lineByKey(p.line) || {}).refs || [p.line];
+  const ref = refs[0];
   // the LCSC code the proposal does not carry is the one the line already has, or the code the stock check found (the export has it too)
   const known = lineByKey(p.line) || lineOfRef(ref) || {};
   const lcsc = f('lcsc') || propKnownLcsc(c, known) || p.lcsc_match || '';
-  return {id: p.id, ref, isNew: !!p.new, mpn: f('mpn'), manufacturer: f('manufacturer'), package: f('package'), lcsc, value: f('value'),
-    role: f('role'), reason: p.reason, short: p.role_finding, unverified: propIsUnverified(p), checked: propTicked(p.id), ...extra};
+  // an edit names only what changes: the rest reads from the current line (unless the part number itself changes)
+  const same = !p.new && (!c.mpn || c.mpn === known.mpn);
+  const g = k => (c[k] === undefined && same && known[k] != null ? propShow(known[k], k) : f(k));
+  return {id: p.id, ref: refsLabel(refs), qty: refs.length, isNew: !!p.new, mpn: g('mpn'), manufacturer: g('manufacturer'), package: g('package'), lcsc, value: g('value'),
+    role: g('role'), reason: p.reason, short: p.role_finding, unverified: propIsUnverified(p), checked: propTicked(p.id), ...extra};
 }
 /* pending list: one row per proposal, with its tick */
 function propListHTML(ps, cls) { return proposalTable(ps.map(p => propRowOf(p)), {cls}); }
