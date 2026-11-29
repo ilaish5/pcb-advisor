@@ -858,10 +858,16 @@ function pcbLayerList(svgText, plan) {
   if (plan) active.push({value: 'plan', label: 'Plan'});
   return active;
 }
+function pcbRoutingNoticeHTML() {
+  const n = S && S.routing_audit && Array.isArray(S.routing_audit.notices) ? S.routing_audit.notices : [];
+  if (!n.length) return '';
+  return `<div class="pv-note" data-notice="routing-audit">${banner({tone: 'info', html: n.map(x => esc(x)).join('<br>')})}</div>`;
+}
 function pcbHTML(container) {
   const text = pcbSvgCache.text;
   const fix = typeof constraintFixHTML === 'function' ? constraintFixHTML() : '';
   const fixNote = fix ? `<div class="pv-note">${fix}</div>` : '';
+  const routeNotice = pcbRoutingNoticeHTML();
   if (pvNoPcb(text)) return `<div class="pv pv-empty" data-pv="pcb">${viewHeader({title: 'Layout', actions: pvStepBtn('place')})}${pvStepNote('pcb')}${fixNote}<div class="pv-stage" id="pcbwrap">${formatPcbPreview(text)}</div></div>`;
   const plan = pvPlan(), b = S.board || {}, cnt = k => plan && Array.isArray(plan[k]) ? plan[k].length : 0;
   const size = Array.isArray(b.size_mm) && b.size_mm.length === 2 ? b.size_mm.map(v => Math.round(v * 10) / 10).join(' × ') + ' mm' : '';
@@ -872,7 +878,7 @@ function pcbHTML(container) {
   const inner = pvPcbErr ? `<div class="pv-note">${errorLine('draw the layout', pvPcbErr, btn('Try again', {size: 'sm', act: 'pcb-retry'}))}</div>` : formatPcbPreview(text);
   const zoom = text || pvPcbErr ? pvZoomHTML('pcb') : '';
   return `<div class="pv" data-pv="pcb">` +
-    viewHeader({title: 'Layout', meta, actions: pvStepBtn('place') + pvStepBtn('route') + pvStepBtn('drc')}) + fixNote +
+    viewHeader({title: 'Layout', meta, actions: pvStepBtn('place') + pvStepBtn('route') + pvStepBtn('drc')}) + fixNote + routeNotice +
     `<div class="pv-stage"><div class="pv-canvas pcb-canvas" id="pcbwrap" tabindex="0" aria-label="PCB layout. Scroll to zoom, drag to pan.">${inner}</div>${zoom}${pvBarHTML('pcb', pvLayersHTML(layers))}</div>${typeof ledgerCardHTML === 'function' ? ledgerCardHTML('pcb') : ''}</div>`;
 }
 async function loadPcb(container) {

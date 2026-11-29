@@ -160,8 +160,9 @@ def run_drc(project, bridge):
         pass
     why = bridge.DRC_STOPPED if res.get("stopped") else "the design rule check report is incomplete"
     res["warnings"] = [] if res.get("complete") else [f"{why}, so the board is not counted as checked"]
-    from checks import edge
+    from checks import edge, routing
     res["warnings"] += edge.findings(pcb)
+    res["warnings"] += routing.notices(pcb)
     return res
 
 
