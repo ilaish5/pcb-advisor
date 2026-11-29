@@ -703,13 +703,15 @@ def build_netlist_sheets_netlist(sheets: list[dict]) -> dict[str, Any]:
             "power_ports_by_net": {}, "objects": [], "unannotated": [], "hierarchical": False}
 
 
-def check_schematic(source: Any, board: Any = None) -> dict[str, Any]:
+def check_schematic(source: Any, board: Any = None, *, include_mcp: bool = False) -> dict[str, Any]:
     """
     Run schematic review checks on SchDoc(s) or PcbDoc.
     Source can be a path to .SchDoc/.PcbDoc/.PrjPcb or a folder, a list of paths/dicts,
     or a parsed dict. The tool's own netlist sheets work too: a project name, its netlist folder,
     a sheet .json or a sheet dict with "parts" (a pin with net "" is open, net "NC" is a No ERC pin). board (a PcbDoc path or read_pcbdoc dict) also compares the schematic
     connectivity with the pad nets of that board: board_mismatches and board_netlist_mismatch errors.
+    When include_mcp is True and source names saved SchDoc / PrjPcb files, the ported offline
+    altium-mcp verifiers (schematic_check, hierarchy_check) also run and append info-only findings.
     """
     findings: list[dict[str, Any]] = []
     netlist: dict[str, list[str]] = {}
@@ -719,6 +721,8 @@ def check_schematic(source: Any, board: Any = None) -> dict[str, Any]:
 
     # 1. Determine source type and extract netlist
     sheet_docs: list[dict[str, Any]] = []
+    mcp_sheets: list[pathlib.Path] = []
+    mcp_prj: "pathlib.Path | None" = None
     prj = None
     project = None
     from_netlist = _netlist_sources(source)
@@ -733,6 +737,9 @@ def check_schematic(source: Any, board: Any = None) -> dict[str, Any]:
         p = pathlib.Path(source)
         if p.is_dir():
             paths, prj = _sheet_paths(p)
+            mcp_sheets = list(paths)
+            prjs = sorted(p.glob("*.PrjPcb"))
+            mcp_prj = prjs[0] if prjs else None
             if paths:
                 sheet_docs = [read_schdoc(f) for f in paths]
             else:
@@ -742,15 +749,19 @@ def check_schematic(source: Any, board: Any = None) -> dict[str, Any]:
                     netlist = pad_net_map(doc)
                     pin_details = _pcb_details(doc)
         elif p.suffix.lower() == ".prjpcb":
+            mcp_prj = p
             paths, prj = _prjpcb_sheets(p)
+            mcp_sheets = list(paths)
             sheet_docs = [read_schdoc(f) for f in paths]
         elif p.suffix.lower() == ".pcbdoc":
             doc = read_pcbdoc(p)
             netlist = pad_net_map(doc)
             pin_details = _pcb_details(doc)
         elif p.suffix.lower() == ".schdoc":
+            mcp_sheets = [p]
             sheet_docs = [read_schdoc(p)]
     elif isinstance(source, list):
+        mcp_sheets = [pathlib.Path(f) for f in source if isinstance(f, (str, pathlib.Path))]
         sheet_docs = [read_schdoc(f) if isinstance(f, (str, pathlib.Path)) else f for f in source]
     elif isinstance(source, dict):
         if "pads" in source and "components" in source:  # PcbDoc dict
@@ -927,7 +938,13 @@ def check_schematic(source: Any, board: Any = None) -> dict[str, Any]:
                 "evidence": _max_list(missing),
             })
 
-    return {
+    mcp_report = None
+    if include_mcp and (mcp_sheets or mcp_prj is not None):
+        from mcpcheck import runner as mcp_runner
+        mcp_report = mcp_runner.run_offline_checks(sheets=mcp_sheets, prjpcb=mcp_prj)
+        findings.extend(mcp_report["findings"])
+
+    out = {
         "findings": findings,
         "net_count": len(netlist),
         "pin_count": len(pin_details),
@@ -938,6 +955,9 @@ def check_schematic(source: Any, board: Any = None) -> dict[str, Any]:
         "board_mismatches": board_cmp["mismatches"] if board_cmp else [],
         "board_compare": ({k: v for k, v in board_cmp.items() if k != "mismatches"} if board_cmp else None),
     }
+    if mcp_report is not None:
+        out["mcp_checks"] = mcp_report
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -1304,10 +1324,11 @@ def main(argv=None):
     ap.add_argument("source", help="Path to .SchDoc/.PcbDoc/.PrjPcb or a folder of SchDocs; or the tool's own netlist: "
                                    "a project name, its netlist folder or a sheet .json")
     ap.add_argument("--board", help="PcbDoc made from these sheets: compare its pad nets with the schematic")
+    ap.add_argument("--mcp", action="store_true", help="Also run offline altium-mcp drafting/hierarchy checks (info only)")
     ap.add_argument("--json", action="store_true", help="Print JSON findings")
     args = ap.parse_args(argv)
 
-    res = check_schematic(args.source, board=args.board)
+    res = check_schematic(args.source, board=args.board, include_mcp=args.mcp)
     print(json.dumps(res, ensure_ascii=False, indent=2))
 
 

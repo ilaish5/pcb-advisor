@@ -34,6 +34,11 @@ def read_prjpcb(path) -> dict:
             k, v = line.split("=", 1)
             sec_data[k.strip().upper()] = v.strip()
 
+    has_design = any(n.lower() == "design" for n, _ in doc_sections)
+    has_doc = any(re.match(r"^Document\d+$", n, re.IGNORECASE) for n, _ in doc_sections)
+    if not has_design and not has_doc:
+        raise AltiumReadError(str(path), "not a valid Altium .PrjPcb file (missing [Design] or [Document] section)")
+
     documents = []
     for sec_name, data in doc_sections:
         m = re.match(r"^Document\d+$", sec_name, re.IGNORECASE)

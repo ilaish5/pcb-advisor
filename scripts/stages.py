@@ -525,11 +525,21 @@ def _erc(project):
         return None
 
 
+def _mcp_checks(project):
+    """Offline MCP second-opinion findings from the last draw-schematic run (information only, never blocking), or None."""
+    try:
+        from mcpcheck import runner as mcp_runner
+        return mcp_runner.public(project)
+    except Exception:       # noqa: BLE001 - never blocks model build
+        return None
+
+
 @ext.register("model")
 def _model(project, model):
     stages, chk = derive(project, model)
     return {"rev": rev(project), "stages": stages, "stage_sheets": sheets_counts(model), "board_check": chk,
-            "nc_proposal": store.nc_proposal(project), "draft": draft_summary(project), "erc": _erc(project)}
+            "nc_proposal": store.nc_proposal(project), "draft": draft_summary(project), "erc": _erc(project),
+            "mcp_checks": _mcp_checks(project)}
 
 
 @ext.register("post")
