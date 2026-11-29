@@ -226,12 +226,16 @@ def run_offline_checks(sheets=(), prjpcb=None, snapshot_dir=None, project_key=No
         snap_root = Path(snapshot_dir)
         key = str(project_key or (prj if prj is not None else sheet_paths[0].parent))
         snap_file = netlist_diff.snapshot_path(snap_root, key, "last")
-        nl_source = prj if (prj is not None and prj.is_file() and not sheet_paths) else sheet_paths
+        nl_source = prj if (prj is not None and prj.is_file()) else sheet_paths
         current_nl = None
         try:
             current_nl = netlist_diff.from_schdoc(nl_source)
         except Exception as exc:  # noqa: BLE001
-            label = prj.name if prj is not None else (sheet_paths[0].name if sheet_paths else "schematic")
+            exc_path = getattr(exc, "path", None) or getattr(exc, "filename", None)
+            if exc_path:
+                label = Path(exc_path).name or str(exc_path)
+            else:
+                label = prj.name if prj is not None else (sheet_paths[0].name if sheet_paths else "schematic")
             not_read.append({"check": "netlist_diff", "file": label, "reason": str(exc)})
             findings.append(_not_read_finding("netlist_diff", label, str(exc)))
 
@@ -239,7 +243,7 @@ def run_offline_checks(sheets=(), prjpcb=None, snapshot_dir=None, project_key=No
             prev = None
             try:
                 prev = netlist_diff.load(snap_file, project_path=key)
-            except ValueError as exc:
+            except (OSError, ValueError) as exc:
                 not_read.append({"check": "netlist_diff", "file": snap_file.name, "reason": str(exc)})
                 findings.append(_not_read_finding("netlist_diff", snap_file.name, str(exc)))
             if prev is not None:
@@ -254,6 +258,9 @@ def run_offline_checks(sheets=(), prjpcb=None, snapshot_dir=None, project_key=No
                 netlist_diff.prune(snap_root, key)
             except OSError:
                 pass
+
+    # Keep `not read` entries ahead of drafting findings so truncation never drops them
+    findings.sort(key=lambda f: 0 if f.get("id") == "mcp_not_read" else 1)
 
     return {
         "ok": True,

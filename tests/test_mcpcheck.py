@@ -431,3 +431,259 @@ def test_install_ps1_and_agent_doc_include_optional_altium_mcp_step():
     assert "Fail " not in mcp_block
     assert "install.ps1" in bat
     assert "altium-mcp" in doc and "PCB_ALTIUM_MCP_DIR" in doc and "claude mcp add" in doc
+
+
+# ---------------------------------------------------------------- review fix-round regression tests (findings 1-7)
+
+def test_finding1_empty_or_corrupt_fileheader_in_ole_fails_closed(tmp_path, monkeypatch):
+    import shutil
+    import olefile
+
+    # Truncated record length in parse_records must raise ValueError
+    with pytest.raises(ValueError, match="truncated"):
+        schdoc_reader.parse_records(b"\xff\xff\x00\x00garbage")
+
+    # Corrupt FileHeader stream inside a real OLE container must raise AltiumReadError and report not_read
+    corrupt_sch = tmp_path / "CorruptHdr.SchDoc"
+    shutil.copyfile(PROJECT / "CAN_Interface.SchDoc", corrupt_sch)
+    with olefile.OleFileIO(str(corrupt_sch), write_mode=True) as ole:
+        orig_len = len(ole.openstream("FileHeader").read())
+        payload = b"\xff\xff\xff\x00garbage" + b"\x00" * (orig_len - 11)
+        ole.write_stream("FileHeader", payload)
+
+    with pytest.raises(AltiumReadError, match="corrupt FileHeader"):
+        schdoc_reader.read_schdoc_streams(corrupt_sch)
+
+    rep = runner.run_offline_checks(sheets=[corrupt_sch])
+    assert rep["checked_sheets"] == []
+    assert any(u["file"] == "CorruptHdr.SchDoc" for u in rep["not_read"])
+    assert any("CorruptHdr.SchDoc" in f["message"] and "not read" in f["message"] for f in rep["findings"])
+
+    # Valid-length non-record garbage inside FileHeader must also fail closed
+    garbage_sch = tmp_path / "GarbageHdr.SchDoc"
+    shutil.copyfile(PROJECT / "CAN_Interface.SchDoc", garbage_sch)
+    with olefile.OleFileIO(str(garbage_sch), write_mode=True) as ole:
+        orig_len = len(ole.openstream("FileHeader").read())
+        body = b"garbage" + b"\x00" * (orig_len - 11)
+        ole.write_stream("FileHeader", struct.pack("<I", len(body)) + body)
+    with pytest.raises(AltiumReadError, match="empty or unreadable FileHeader"):
+        schdoc_reader.read_schdoc_streams(garbage_sch)
+
+    # Empty FileHeader stream (b"") inside a valid OLE container must fail closed
+    monkeypatch.setattr(schdoc_reader, "stream", lambda ole, name: b"" if name == "FileHeader" else b"")
+    with pytest.raises(AltiumReadError, match="empty FileHeader"):
+        schdoc_reader.read_schdoc_streams(PROJECT / "CAN_Interface.SchDoc")
+
+
+def test_finding2_single_sheet_redraw_uses_project_netlist_and_labels_bad_sheet(tmp_path):
+    import shutil
+
+    # Part (a): two-sheet project; single-sheet redraw must diff the full project and not clobber snapshot
+    sh1 = tmp_path / "CAN_Interface.SchDoc"
+    sh2 = tmp_path / "Digital_IO.SchDoc"
+    shutil.copyfile(PROJECT / "CAN_Interface.SchDoc", sh1)
+    shutil.copyfile(PROJECT / "Digital_IO.SchDoc", sh2)
+    prj = tmp_path / "TwoSheet.PrjPcb"
+    prj.write_text(
+        "[Design]\nVersion=1.0\n"
+        "[Document1]\nDocumentPath=CAN_Interface.SchDoc\n"
+        "[Document2]\nDocumentPath=Digital_IO.SchDoc\n",
+        encoding="utf-8",
+    )
+    snap_dir = tmp_path / "snaps"
+
+    r_full = runner.run_offline_checks(sheets=[sh1, sh2], prjpcb=prj, snapshot_dir=snap_dir)
+    assert r_full["counts"]["netlist_diff"] == 0
+
+    # Single-sheet redraw passes sheets=[sh1] with prjpcb=prj: must compare full project, 0 diff, no clobber
+    r_one = runner.run_offline_checks(sheets=[sh1], prjpcb=prj, snapshot_dir=snap_dir)
+    assert r_one["counts"]["netlist_diff"] == 0
+    assert not r_one["netlist_diff"]
+
+    # Subsequent full-project check still sees 0 diff (snapshot was not clobbered by single sheet)
+    r_again = runner.run_offline_checks(sheets=[sh1, sh2], prjpcb=prj, snapshot_dir=snap_dir)
+    assert r_again["counts"]["netlist_diff"] == 0
+
+    # Part (b): prj=None with [good, bad] reports bad.SchDoc as not read, not good.SchDoc
+    bad = tmp_path / "BadSecond.SchDoc"
+    bad.write_bytes(b"corrupt")
+    r_bad = runner.run_offline_checks(sheets=[sh1, bad], prjpcb=None, snapshot_dir=tmp_path / "snaps2")
+    nl_unread = [u for u in r_bad["not_read"] if u["check"] == "netlist_diff"]
+    assert nl_unread and nl_unread[0]["file"] == "BadSecond.SchDoc"
+
+
+def test_finding3_unreadable_child_sheet_outside_prjpcb_reported_not_read(tmp_path):
+    prj = tmp_path / "Demo.PrjPcb"
+    prj.write_text("[Design]\nHierarchyMode=0\n[Document1]\nDocumentPath=Top.SchDoc\n", encoding="utf-8")
+
+    # Sibling child and managed child exist on disk but are corrupt
+    (tmp_path / "Child.SchDoc").write_bytes(b"corrupt not ole")
+    managed_dir = tmp_path / "Managed" / "Sheets" / "REV1"
+    managed_dir.mkdir(parents=True)
+    (managed_dir / "Dev.SchDoc").write_bytes(b"corrupt managed sheet")
+
+    top_recs = [
+        {"HEADER": "Protel"},
+        _sheet_header(),
+        # Two sheet symbols pointing to the same unreadable sibling Child.SchDoc (verifies deduplication)
+        {"RECORD": "15", "LOCATION.X": "100", "LOCATION.Y": "200", "XSIZE": "100", "YSIZE": "100"},
+        {"RECORD": "32", "OWNERINDEX": "1", "TEXT": "U_CHILD1"},
+        {"RECORD": "33", "OWNERINDEX": "1", "TEXT": "Child.SchDoc"},
+        {"RECORD": "15", "LOCATION.X": "250", "LOCATION.Y": "200", "XSIZE": "100", "YSIZE": "100"},
+        {"RECORD": "32", "OWNERINDEX": "4", "TEXT": "U_CHILD2"},
+        {"RECORD": "33", "OWNERINDEX": "4", "TEXT": "Child.SchDoc"},
+        # Managed device sheet symbol pointing to unreadable Managed/Sheets/REV1/Dev.SchDoc
+        {
+            "RECORD": "15", "LOCATION.X": "400", "LOCATION.Y": "200", "XSIZE": "100", "YSIZE": "100",
+            "SYMBOLTYPE": "Managed Sheet", "DESIGNITEMID": "DevItem", "REVISIONGUID": "REV1",
+        },
+        {"RECORD": "32", "OWNERINDEX": "7", "TEXT": "U_DEV"},
+        {"RECORD": "33", "OWNERINDEX": "7", "TEXT": "Dev.SchDoc"},
+    ]
+    top_sheet = hierarchy_check.sheet_from_records(top_recs, path=tmp_path / "Top.SchDoc")
+
+    def reader(p):
+        if p.name == "Top.SchDoc":
+            return top_sheet
+        return hierarchy_check.read_sheet(p)
+
+    res = hierarchy_check.check_hierarchy(prj, reader=reader)
+    unread_names = [u["sheet"] for u in res["unreadable"]]
+    assert unread_names.count("Child.SchDoc") == 1
+    assert unread_names.count("Dev.SchDoc") == 1
+    issue_types = {i["type"] for i in res["issues"]}
+    assert "child_sheet_unreadable" in issue_types
+    assert "child_sheet_missing" not in issue_types
+    assert "device_sheet_not_local" not in issue_types
+
+
+def test_finding4_corrupt_prjpcb_not_read_and_not_read_never_truncated(tmp_path, monkeypatch):
+    # Part (a): corrupt binary .PrjPcb must report not_read, never 0 findings
+    corrupt_prj = tmp_path / "Corrupt.PrjPcb"
+    corrupt_prj.write_bytes(b"\x00\x01\x02not a project file\xff\xfe")
+    rep = runner.run_offline_checks(prjpcb=corrupt_prj, snapshot_dir=tmp_path / "snaps")
+    assert rep["checked_sheets"] == []
+    assert rep["counts"]["not_read"] >= 1
+    assert any(u["file"] == "Corrupt.PrjPcb" for u in rep["not_read"])
+    assert any("Corrupt.PrjPcb" in f["message"] and "not read" in f["message"] for f in rep["findings"])
+
+    # Part (b): > MAX_FINDINGS drafting issues plus a late not_read entry must keep not_read first (never truncated)
+    fake_good = tmp_path / "BigSheet.SchDoc"
+    fake_good.write_bytes(b"placeholder")
+    fake_bad = tmp_path / "BrokenLate.SchDoc"
+    fake_bad.write_bytes(b"corrupt")
+
+    many_issues = [
+        {"type": "dangling_wire", "at": (10 * i, 10), "message": f"dangling wire #{i}"}
+        for i in range(runner.MAX_FINDINGS + 25)
+    ]
+
+    def fake_check_sheet(p):
+        if Path(p).name == "BigSheet.SchDoc":
+            return {"components": 1, "issues": many_issues}
+        raise AltiumReadError(str(p), "not an OLE compound document")
+
+    from pathlib import Path
+    monkeypatch.setattr(schematic_check, "check_sheet", fake_check_sheet)
+    rep_big = runner.run_offline_checks(sheets=[fake_good, fake_bad])
+    assert rep_big["counts"]["schematic"] == runner.MAX_FINDINGS + 25
+    assert rep_big["counts"]["not_read"] >= 1
+    truncated = rep_big["findings"][:runner.MAX_FINDINGS]
+    assert truncated[0]["id"] == "mcp_not_read"
+    assert "BrokenLate.SchDoc" in truncated[0]["message"]
+
+    # UI renders m.not_read explicitly and opens Details when total || unread
+    js = ui_js()
+    assert "(m.not_read || [])" in js
+    assert "(total || unread)" in js
+
+
+def test_finding5_unreadable_harness_and_permission_error_snapshot(tmp_path, monkeypatch):
+    # Part (a): unreadable .Harness file must not abort hierarchy_check or lose earlier issues
+    prj = tmp_path / "HProj.PrjPcb"
+    prj.write_text("[Design]\nHierarchyMode=0\n[Document1]\nDocumentPath=Top.SchDoc\n", encoding="utf-8")
+    # Create a directory named Top.Harness so exists() is True and read_text raises PermissionError/IsADirectoryError
+    (tmp_path / "Top.Harness").mkdir()
+
+    top_recs = [
+        {"HEADER": "Protel"},
+        _sheet_header(),
+        {"RECORD": "15", "LOCATION.X": "100", "LOCATION.Y": "200", "XSIZE": "100", "YSIZE": "100"},
+        {"RECORD": "32", "OWNERINDEX": "1", "TEXT": "U_MISS"},
+        {"RECORD": "33", "OWNERINDEX": "1", "TEXT": "Missing.SchDoc"},
+    ]
+    top_sheet = hierarchy_check.sheet_from_records(top_recs, path=tmp_path / "Top.SchDoc")
+    hres = hierarchy_check.check_hierarchy(prj, reader=lambda p: top_sheet)
+    assert any(u["sheet"] == "Top.Harness" for u in hres["unreadable"])
+    assert any(i["type"] == "child_sheet_missing" for i in hres["issues"])
+
+    # Via runner: reports Top.Harness (not HProj.PrjPcb) as not read
+    monkeypatch.setattr(hierarchy_check, "read_schdoc_streams", lambda p: (top_recs, ()))
+    rep_h = runner.run_offline_checks(sheets=[], prjpcb=prj)
+    hier_unread = [u for u in rep_h["not_read"] if u["check"] == "hierarchy_check"]
+    assert any(u["file"] == "Top.Harness" for u in hier_unread)
+    assert not any(u["file"] == "HProj.PrjPcb" for u in hier_unread)
+
+    # Part (b): PermissionError/IsADirectoryError on snapshot must propagate from load() and report not_read in runner
+    snap_dir = tmp_path / "snaps"
+    key = "perm-demo"
+    snap_file = netlist_diff.snapshot_path(snap_dir, key, "last")
+    snap_file.mkdir(parents=True)  # directory at snapshot file path triggers PermissionError / IsADirectoryError
+
+    with pytest.raises(OSError):
+        netlist_diff.load(snap_file, project_path=key)
+
+    rep_s = runner.run_offline_checks(
+        sheets=[PROJECT / "CAN_Interface.SchDoc"],
+        snapshot_dir=snap_dir,
+        project_key=key,
+    )
+    snap_unread = [u for u in rep_s["not_read"] if u["check"] == "netlist_diff"]
+    assert snap_unread and snap_unread[0]["file"] == snap_file.name
+    assert any(snap_file.name in f["message"] and "not read" in f["message"] for f in rep_s["findings"])
+
+
+def test_finding6_sheet_handles_empty_fontidcount_and_fractional_font_size():
+    from altium.schdoc import _fonts
+
+    # Empty FONTIDCOUNT must not raise ValueError
+    recs_empty = [{"HEADER": "Protel"}, {"RECORD": "31", "FONTIDCOUNT": ""}]
+    sh_empty = schematic_check.Sheet(recs_empty)
+    assert sh_empty.fonts == {}
+    assert _fonts(recs_empty[1]) == {}
+
+    # Fractional SIZE1 must parse as float without crashing; integer SIZE2 stays int in _fonts
+    recs_frac = [
+        {"HEADER": "Protel"},
+        {
+            "RECORD": "31",
+            "FONTIDCOUNT": "2",
+            "FONTNAME1": "Arial",
+            "SIZE1": "9.5",
+            "FONTNAME2": "Times New Roman",
+            "SIZE2": "10",
+        },
+    ]
+    sh_frac = schematic_check.Sheet(recs_frac)
+    assert sh_frac.fonts[1][0] == "Arial" and sh_frac.fonts[1][1] == pytest.approx(9.5)
+    assert sh_frac.fonts[2][1] == pytest.approx(10.0)
+    parsed_fonts = _fonts(recs_frac[1])
+    assert parsed_fonts[1]["size"] == pytest.approx(9.5)
+    assert parsed_fonts[2]["size"] == 10 and isinstance(parsed_fonts[2]["size"], int)
+
+
+def test_finding7_install_ps1_quotes_double_dash_and_uses_literalpath():
+    import re
+
+    ps1 = (REPO / "install.ps1").read_text(encoding="utf-8")
+    mcp_block = ps1[ps1.index("# ---- 4b. Optional: altium-mcp"):ps1.index("# ---- 5. doctor")]
+
+    # '--' must be quoted so PowerShell does not consume it before Pcb-Run sees $args
+    assert "Pcb-Run $claudeCli mcp add -s user altium '--' $mcpVenvPy $mcpMain" in mcp_block
+    assert "altium -- $mcpVenvPy" not in mcp_block
+
+    # Every Remove-Item in step 4b must pass -LiteralPath
+    remove_lines = re.findall(r"Remove-Item[^\n]*", mcp_block)
+    assert len(remove_lines) >= 2
+    for line in remove_lines:
+        assert "-LiteralPath" in line, line

@@ -381,9 +381,9 @@ function Install-PcbAdvisorCore {
                 $mcpVenvPy = Join-Path $mcpDir '.venv\Scripts\python.exe'
                 if (Test-Path -LiteralPath $mcpVenvPy) {
                     & $mcpVenvPy -m pip --version 2>$null | Out-Null
-                    if ($LASTEXITCODE -ne 0) { Remove-Item -Recurse -Force (Join-Path $mcpDir '.venv') -ErrorAction SilentlyContinue }
+                    if ($LASTEXITCODE -ne 0) { Remove-Item -LiteralPath (Join-Path $mcpDir '.venv') -Recurse -Force -ErrorAction SilentlyContinue }
                 }
-                elseif (Test-Path -LiteralPath (Join-Path $mcpDir '.venv')) { Remove-Item -Recurse -Force (Join-Path $mcpDir '.venv') -ErrorAction SilentlyContinue }
+                elseif (Test-Path -LiteralPath (Join-Path $mcpDir '.venv')) { Remove-Item -LiteralPath (Join-Path $mcpDir '.venv') -Recurse -Force -ErrorAction SilentlyContinue }
                 $mcpReady = $true
                 if (-not (Test-Path -LiteralPath $mcpVenvPy)) {
                     Write-Host 'Creating a private Python environment for altium-mcp...'
@@ -420,7 +420,7 @@ function Install-PcbAdvisorCore {
                         }
                         else {
                             Write-Host 'Registering altium-mcp with Claude Code...'
-                            Pcb-Run $claudeCli mcp add -s user altium -- $mcpVenvPy $mcpMain
+                            Pcb-Run $claudeCli mcp add -s user altium '--' $mcpVenvPy $mcpMain
                             if ($LASTEXITCODE -eq 0) { Say 'altium-mcp registered with Claude Code.' }
                             else { Say 'WARNING: could not register altium-mcp with Claude Code; continuing.' }
                         }

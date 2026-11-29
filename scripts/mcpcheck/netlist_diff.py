@@ -220,7 +220,7 @@ def load(path: Path, project_path: Optional[str] = None) -> Optional[dict]:
     are not a {pin: net} object of strings."""
     try:
         text = path.read_text(encoding="utf-8")
-    except OSError:
+    except FileNotFoundError:
         return None
     try:
         data = json.loads(text)

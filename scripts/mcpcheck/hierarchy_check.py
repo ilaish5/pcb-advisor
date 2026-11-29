@@ -266,11 +266,13 @@ class HierarchyChecker:
         self.sheets = {}
         self.issues = []
         self.unreadable = []
+        self._unreadable_paths = set()
+        self._unreadable_keys = set()
         for p in self.sheet_paths:
             try:
                 self.sheets[p] = self.reader(p)
             except Exception as e:  # missing or locked file
-                self.unreadable.append({"sheet": p.name, "error": str(e)})
+                self._record_unreadable(p, e)
         # file name (and name without extension) -> every sheet of that name;
         # two folders may each hold one, managed sheets in particular
         self.by_name = defaultdict(list)
@@ -278,6 +280,14 @@ class HierarchyChecker:
             for k in {p.name.casefold(), p.stem.casefold()}:
                 self.by_name[k].append(p)
         self.links = []   # (parent sheet, symbol, child path or None)
+
+    def _record_unreadable(self, path, exc):
+        p = Path(path)
+        self._unreadable_paths.add(os.path.normcase(os.path.normpath(str(p))))
+        key = (p.name.casefold(), str(exc))
+        if key not in self._unreadable_keys:
+            self._unreadable_keys.add(key)
+            self.unreadable.append({"sheet": p.name, "error": str(exc)})
 
     @staticmethod
     def at(base):
@@ -296,15 +306,20 @@ class HierarchyChecker:
     # -- hierarchy
     def _load(self, path):
         """A sheet outside the project, read once; None if unreadable."""
-        if path not in self.sheets:
+        p = Path(path)
+        norm = os.path.normcase(os.path.normpath(str(p)))
+        if norm in self._unreadable_paths:
+            return None
+        if p not in self.sheets:
             try:
-                self.sheets[path] = self.reader(path)
-            except Exception:
+                self.sheets[p] = self.reader(p)
+            except Exception as e:
+                self._record_unreadable(p, e)
                 return None
-        return path
+        return p
 
     def resolve_child(self, parent, file_text, sym):
-        """(child path or None, in project, candidates when ambiguous)."""
+        """(child path or None, in project, candidates when ambiguous, unreadable path or None)."""
         text = file_text.strip()
         if not text.lower().endswith(".schdoc"):
             text += ".SchDoc"
@@ -315,26 +330,26 @@ class HierarchyChecker:
             cand = Path(os.path.normpath(self.prj.parent / "Managed" / "Sheets" / sym["revision"] / name))
             if cand in self.sheets or cand.exists():
                 got = self._load(cand)
-                return got, got in in_project, []
+                return got, got in in_project, [], (cand if got is None else None)
         # a path given on the symbol, relative to the parent sheet
         if Path(text).parent != Path("."):
             cand = Path(os.path.normpath(parent.parent / text))
             if cand in self.sheets or cand.exists():
                 got = self._load(cand)
-                return got, got in in_project, []
+                return got, got in in_project, [], (cand if got is None else None)
         cands = self.by_name.get(name.casefold()) or self.by_name.get(Path(name).stem.casefold()) or []
         if len(cands) == 1:
-            return cands[0], True, []
+            return cands[0], True, [], None
         if len(cands) > 1:
             here = [c for c in cands if c.parent == parent.parent]
             if len(here) == 1:
-                return here[0], True, []
-            return None, True, sorted(cands)
+                return here[0], True, [], None
+            return None, True, sorted(cands), None
         cand = parent.parent / text
         if cand.exists():
             got = self._load(cand)
-            return got, False, []
-        return None, False, []
+            return got, cand in in_project, [], (cand if got is None else None)
+        return None, False, [], None
 
     def build_links(self):
         for path, sh in list(self.sheets.items()):
@@ -346,7 +361,7 @@ class HierarchyChecker:
                              sheet=path.name, sheet_symbol=sym["designator"], at=sym["at"])
                 design_item = sym.get("type", "Normal") != "Normal"
                 for f in files:
-                    child, in_project, ambiguous = self.resolve_child(path, f, sym)
+                    child, in_project, ambiguous, unreadable_child = self.resolve_child(path, f, sym)
                     if ambiguous:
                         rel = [os.path.relpath(c, self.prj.parent) for c in ambiguous]
                         self.add("warning", "child_sheet_ambiguous",
@@ -354,6 +369,12 @@ class HierarchyChecker:
                                  f"project has more than one sheet of that name ({', '.join(rel)}); its "
                                  "entries are not checked",
                                  sheet=path.name, sheet_symbol=sym["designator"], child=f, candidates=rel,
+                                 at=sym["at"])
+                    elif unreadable_child is not None:
+                        self.add("error", "child_sheet_unreadable",
+                                 f"sheet symbol {sym['designator']!r} on {path.name} points to {unreadable_child.name!r}, "
+                                 "which exists on disk but could not be read; its entries are not checked",
+                                 sheet=path.name, sheet_symbol=sym["designator"], child=unreadable_child.name,
                                  at=sym["at"])
                     elif child is None and design_item:
                         self.add("info", "device_sheet_not_local",
@@ -645,7 +666,11 @@ class HierarchyChecker:
                              f"{path.name} has harness connectors ({', '.join(sorted(want))}) but no {hf.name}; "
                              "Altium writes it on save/compile", sheet=path.name)
                 continue
-            have = read_harness_file(hf)
+            try:
+                have = read_harness_file(hf)
+            except OSError as exc:
+                self._record_unreadable(hf, exc)
+                continue
             diff = {}
             for t in sorted(set(want) | set(have)):
                 if t not in have:

@@ -718,7 +718,15 @@ function schHTML(container) {
    Information only, never blocking. A file that could not be read is listed as "not read" with the reason. */
 const MCP_CHECK_LABELS = {schematic_check: 'Drafting', hierarchy_check: 'Hierarchy', netlist_diff: 'Netlist diff'};
 function mcpChecksDetailsHTML(m) {
-  const rows = (m.findings || []).slice(0, ERC_MAX_ROWS);
+  const unreadRows = (m.not_read || []).map(u => ({
+    check: u.check || 'Offline',
+    message: `${u.file || 'file'}: not read (${u.reason || 'unreadable file'})`,
+    evidence: u.file || '',
+  }));
+  const otherRows = (m.findings || []).filter(f => f.id !== 'mcp_not_read');
+  const rows = unreadRows.length
+    ? unreadRows.concat(otherRows).slice(0, Math.max(ERC_MAX_ROWS, unreadRows.length))
+    : (m.findings || []).slice(0, ERC_MAX_ROWS);
   if (!rows.length) return '';
   const tbl = `<div class="tbl-wrap"><table class="tbl dense"><thead><tr><th>Check</th><th>Finding</th><th>Where</th></tr></thead><tbody>` +
     rows.map(f => `<tr><td><span class="tag">${esc(MCP_CHECK_LABELS[f.check] || f.check || 'Offline')}</span></td>` +
@@ -738,7 +746,7 @@ function mcpChecksHTML() {
     ? `Schematic offline check: no drafting or hierarchy findings (${plural((m.checked_sheets || []).length, 'sheet')})`
     : `Schematic offline check: ${plural(total, 'finding')}${unread ? ` (${unread} not read)` : ''}`;
   const tail = ' Information only (never blocks).';
-  const details = total ? `<details class="pv-more" data-pvk="sch:mcp"${pvMoreOpen['sch:mcp'] ? ' open' : ''}><summary>Details</summary>${mcpChecksDetailsHTML(m)}</details>` : '';
+  const details = (total || unread) ? `<details class="pv-more" data-pvk="sch:mcp"${pvMoreOpen['sch:mcp'] ? ' open' : ''}><summary>Details</summary>${mcpChecksDetailsHTML(m)}</details>` : '';
   return `<div class="pv-note">${banner({tone: 'info', html: `${tagHtml}<b>${esc(title)}.</b>${esc(tail)}${details}`})}</div>`;
 }
 // a drawn sheet that holds placeholder parts (a rectangle with the netlist's pins, no library symbol yet): one line, the same words as the stage's

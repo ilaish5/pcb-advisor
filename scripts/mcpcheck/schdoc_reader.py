@@ -44,6 +44,11 @@ def parse_records(blob: bytes) -> list:
     while off + 4 <= len(blob):
         header = struct.unpack_from("<I", blob, off)[0]
         length, kind = header & 0xFFFFFF, header >> 24
+        if off + 4 + length > len(blob):
+            raise ValueError(
+                f"truncated record at offset {off}: declared {length} bytes, "
+                f"only {len(blob) - off - 4} remaining"
+            )
         body = blob[off + 4:off + 4 + length]
         off += 4 + length
         if kind != 0:
@@ -69,11 +74,22 @@ def read_schdoc_streams(path) -> tuple:
     file has no such stream."""
     with open_doc(path) as ole:
         header_blob = stream(ole, "FileHeader")
+        if not header_blob:
+            raise AltiumReadError(str(path), "empty FileHeader stream")
+        try:
+            header_records = parse_records(header_blob)
+        except ValueError as exc:
+            raise AltiumReadError(str(path), f"corrupt FileHeader stream: {exc}") from exc
+        if not any(isinstance(r, dict) and ("HEADER" in r or "RECORD" in r) for r in header_records):
+            raise AltiumReadError(str(path), "empty or unreadable FileHeader stream")
         if ole.exists("Additional"):
-            additional = parse_records(stream(ole, "Additional"))
+            try:
+                additional = parse_records(stream(ole, "Additional"))
+            except ValueError as exc:
+                raise AltiumReadError(str(path), f"corrupt Additional stream: {exc}") from exc
         else:
             additional = []
-    return parse_records(header_blob), additional
+    return header_records, additional
 
 
 def read_schdoc(path) -> list:
