@@ -354,6 +354,47 @@ def _gate_gaps(project):
 
 
 _PCB_MEMO = {}
+_ROUTING_MEMO = {}
+
+
+def routing_audit(project, routed=False):
+    """Offline routing angle/acute-corner audit of the linked PcbDoc, memoised on stat.
+    Returns None when no PcbDoc is linked. Strictly a notice (never alters stage state or gate).
+    Fails closed with a 'not read' notice when a routed board's PcbDoc cannot be read."""
+    pcb = _linked_pcb(project)
+    if not pcb:
+        return None
+    key = (str(pcb), _stat(pcb))
+    hit = _ROUTING_MEMO.get(project)
+    if hit and hit[0] == key:
+        raw = hit[1]
+    else:
+        try:
+            from checks import routing
+            raw = routing.audit_pcb(pcb)
+        except Exception as exc:       # noqa: BLE001 - fail closed
+            raw = {"read": False, "why": str(exc), "segments": 0, "acute_corners": [], "off_angle": [],
+                   "notices": ["Routing angle audit: not read (the board file could not be read)."]}
+        _ROUTING_MEMO[project] = (key, raw)
+    if not raw.get("read"):
+        notices = list(raw.get("notices") or []) if routed else []
+        return {"read": False, "segments": 0, "acute": 0, "off_angle": 0, "notices": notices}
+    return {
+        "read": True,
+        "segments": int(raw.get("segments") or 0),
+        "acute": len(raw.get("acute_corners") or []),
+        "off_angle": len(raw.get("off_angle") or []),
+        "notices": list(raw.get("notices") or []),
+    }
+
+
+def _pcb_routed(model, lt):
+    ok_log = model.get("altium_ok") or {}
+    place, route = (lt or {}).get("place"), (lt or {}).get("route")
+    routed = bool((route and route.get("ok")) or ok_log.get("route-pcb"))
+    if routed and place and place.get("ok") and route and place.get("seq", -1) > route.get("seq", -1):
+        routed = False
+    return routed
 
 
 def _pcb_content(project):
@@ -481,7 +522,11 @@ def derive(project, model):
     """The stages of the project from the model dict built so far (+ the board log and the gate)."""
     import board_results
     lt = board_results.latest(project)
-    stages = [idea_stage(model), bom_stage(model), sch_stage(project, model), pcb_stage(project, model, lt), rules_stage(project),
+    pcb_st = pcb_stage(project, model, lt)
+    ra = routing_audit(project, routed=_pcb_routed(model, lt))
+    if ra and ra.get("notices"):
+        pcb_st["notices"] = list(ra["notices"])
+    stages = [idea_stage(model), bom_stage(model), sch_stage(project, model), pcb_st, rules_stage(project),
               outputs_stage(project, model), checks_stage(model)]
     for s in stages:
         if s["state"] != "clean":
@@ -525,11 +570,23 @@ def _erc(project):
         return None
 
 
+def _mcp_checks(project):
+    """Offline MCP second-opinion findings from the last draw-schematic run (information only, never blocking), or None."""
+    try:
+        from mcpcheck import runner as mcp_runner
+        return mcp_runner.public(project)
+    except Exception:       # noqa: BLE001 - never blocks model build
+        return None
+
+
 @ext.register("model")
 def _model(project, model):
+    import board_results
     stages, chk = derive(project, model)
+    ra = routing_audit(project, routed=_pcb_routed(model, board_results.latest(project)))
     return {"rev": rev(project), "stages": stages, "stage_sheets": sheets_counts(model), "board_check": chk,
-            "nc_proposal": store.nc_proposal(project), "draft": draft_summary(project), "erc": _erc(project)}
+            "routing_audit": ra, "nc_proposal": store.nc_proposal(project), "draft": draft_summary(project), "erc": _erc(project),
+            "mcp_checks": _mcp_checks(project)}
 
 
 @ext.register("post")

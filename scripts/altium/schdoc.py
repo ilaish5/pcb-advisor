@@ -93,8 +93,18 @@ def _graphic(r: dict):
 def _fonts(sheet: dict) -> dict:
     """The sheet header's font table: id -> size, name, bold, italic."""
     out = {}
-    for i in range(1, int(sheet.get("FONTIDCOUNT", "0")) + 1):
-        out[i] = {"size": int(sheet.get(f"SIZE{i}", "10")), "name": sheet.get(f"FONTNAME{i}", ""),
+    try:
+        count = int(sheet.get("FONTIDCOUNT") or 0)
+    except ValueError:
+        count = 0
+    for i in range(1, count + 1):
+        raw_size = sheet.get(f"SIZE{i}")
+        try:
+            fsize = float(raw_size) if raw_size not in (None, "") else 10.0
+            size = int(fsize) if fsize.is_integer() else fsize
+        except ValueError:
+            size = 10
+        out[i] = {"size": size, "name": sheet.get(f"FONTNAME{i}", ""),
                   "bold": _flag(sheet, f"BOLD{i}"), "italic": _flag(sheet, f"ITALIC{i}")}
     return out
 

@@ -711,8 +711,43 @@ function schHTML(container) {
   const tabs = sheets.length > 1 ? `<div class="pv-tabs" role="tablist" aria-label="Sheets">${sheets.map(s =>
     `<button type="button" role="tab" class="pv-tab" aria-selected="${s.id === sheetId}" tabindex="${s.id === sheetId ? 0 : -1}" data-act="sch-sheet" data-sheet="${esc(s.id)}" title="${esc(pvSheetLabel(s) + (s.altium ? ' (read from Altium)' : ' (plan)'))}">${esc(pvTabLabel(s, sheets))}</button>`).join('')}</div>` : '';
   return `<div class="pv" data-pv="sch">` +
-    viewHeader({title: 'Schematic', meta: metaLine([{n: pvRealSheets(sheets), label: pvRealSheets(sheets) === 1 ? 'sheet' : 'sheets'}]), actions: pvStepBtn('draw') + pvStepBtn('erc')}) + pvDraftNote() + ercHTML() + (typeof outBlockNote === 'function' ? outBlockNote('sch') : '') + tabs +
+    viewHeader({title: 'Schematic', meta: metaLine([{n: pvRealSheets(sheets), label: pvRealSheets(sheets) === 1 ? 'sheet' : 'sheets'}]), actions: pvStepBtn('draw') + pvStepBtn('erc')}) + pvDraftNote() + ercHTML() + mcpChecksHTML() + (typeof outBlockNote === 'function' ? outBlockNote('sch') : '') + tabs +
     `<div class="pv-stage"><div class="pv-canvas sch-canvas" id="schwrap" tabindex="0" aria-label="Schematic sheet ${esc(sheetId)}. Scroll to zoom, drag to pan.">${inner}</div>${pvZoomHTML('sch')}${pvBarHTML('sch')}</div></div>`;
+}
+/* Offline second-opinion schematic checks (S.mcp_checks, ported from altium-mcp: drafting, hierarchy, netlist diff).
+   Information only, never blocking. A file that could not be read is listed as "not read" with the reason. */
+const MCP_CHECK_LABELS = {schematic_check: 'Drafting', hierarchy_check: 'Hierarchy', netlist_diff: 'Netlist diff'};
+function mcpChecksDetailsHTML(m) {
+  const unreadRows = (m.not_read || []).map(u => ({
+    check: u.check || 'Offline',
+    message: `${u.file || 'file'}: not read (${u.reason || 'unreadable file'})`,
+    evidence: u.file || '',
+  }));
+  const otherRows = (m.findings || []).filter(f => f.id !== 'mcp_not_read');
+  const rows = unreadRows.length
+    ? unreadRows.concat(otherRows).slice(0, Math.max(ERC_MAX_ROWS, unreadRows.length))
+    : (m.findings || []).slice(0, ERC_MAX_ROWS);
+  if (!rows.length) return '';
+  const tbl = `<div class="tbl-wrap"><table class="tbl dense"><thead><tr><th>Check</th><th>Finding</th><th>Where</th></tr></thead><tbody>` +
+    rows.map(f => `<tr><td><span class="tag">${esc(MCP_CHECK_LABELS[f.check] || f.check || 'Offline')}</span></td>` +
+      `<td dir="auto">${esc(f.message)}</td><td>${esc(f.evidence || f.sheet || '')}</td></tr>`).join('') + `</tbody></table></div>`;
+  const total = (m.counts && m.counts.total) || rows.length;
+  const more = total > rows.length ? `<p class="muted">${esc(`${total - rows.length} more findings in the log.`)}</p>` : '';
+  return tbl + more;
+}
+function mcpChecksHTML() {
+  const m = S && S.mcp_checks;
+  if (!m) return '';
+  const c = m.counts || {};
+  const total = c.total || (m.findings || []).length;
+  const unread = c.not_read || (m.not_read || []).length;
+  const tagHtml = '<span class="tag" title="Independent offline check on the saved schematic files (information only, never blocking).">Offline check</span> ';
+  const title = !total && !unread
+    ? `Schematic offline check: no drafting or hierarchy findings (${plural((m.checked_sheets || []).length, 'sheet')})`
+    : `Schematic offline check: ${plural(total, 'finding')}${unread ? ` (${unread} not read)` : ''}`;
+  const tail = ' Information only (never blocks).';
+  const details = (total || unread) ? `<details class="pv-more" data-pvk="sch:mcp"${pvMoreOpen['sch:mcp'] ? ' open' : ''}><summary>Details</summary>${mcpChecksDetailsHTML(m)}</details>` : '';
+  return `<div class="pv-note">${banner({tone: 'info', html: `${tagHtml}<b>${esc(title)}.</b>${esc(tail)}${details}`})}</div>`;
 }
 // a drawn sheet that holds placeholder parts (a rectangle with the netlist's pins, no library symbol yet): one line, the same words as the stage's
 const pvDraftNote = () => S && S.draft && S.draft.text ? banner({tone: 'warn', html: esc(S.draft.text) + '. Build the library, then draw again to replace them.'}) : '';
@@ -823,10 +858,16 @@ function pcbLayerList(svgText, plan) {
   if (plan) active.push({value: 'plan', label: 'Plan'});
   return active;
 }
+function pcbRoutingNoticeHTML() {
+  const n = S && S.routing_audit && Array.isArray(S.routing_audit.notices) ? S.routing_audit.notices : [];
+  if (!n.length) return '';
+  return `<div class="pv-note" data-notice="routing-audit">${banner({tone: 'info', html: n.map(x => esc(x)).join('<br>')})}</div>`;
+}
 function pcbHTML(container) {
   const text = pcbSvgCache.text;
   const fix = typeof constraintFixHTML === 'function' ? constraintFixHTML() : '';
   const fixNote = fix ? `<div class="pv-note">${fix}</div>` : '';
+  const routeNotice = pcbRoutingNoticeHTML();
   if (pvNoPcb(text)) return `<div class="pv pv-empty" data-pv="pcb">${viewHeader({title: 'Layout', actions: pvStepBtn('place')})}${pvStepNote('pcb')}${fixNote}<div class="pv-stage" id="pcbwrap">${formatPcbPreview(text)}</div></div>`;
   const plan = pvPlan(), b = S.board || {}, cnt = k => plan && Array.isArray(plan[k]) ? plan[k].length : 0;
   const size = Array.isArray(b.size_mm) && b.size_mm.length === 2 ? b.size_mm.map(v => Math.round(v * 10) / 10).join(' × ') + ' mm' : '';
@@ -837,7 +878,7 @@ function pcbHTML(container) {
   const inner = pvPcbErr ? `<div class="pv-note">${errorLine('draw the layout', pvPcbErr, btn('Try again', {size: 'sm', act: 'pcb-retry'}))}</div>` : formatPcbPreview(text);
   const zoom = text || pvPcbErr ? pvZoomHTML('pcb') : '';
   return `<div class="pv" data-pv="pcb">` +
-    viewHeader({title: 'Layout', meta, actions: pvStepBtn('place') + pvStepBtn('route') + pvStepBtn('drc')}) + fixNote +
+    viewHeader({title: 'Layout', meta, actions: pvStepBtn('place') + pvStepBtn('route') + pvStepBtn('drc')}) + fixNote + routeNotice +
     `<div class="pv-stage"><div class="pv-canvas pcb-canvas" id="pcbwrap" tabindex="0" aria-label="PCB layout. Scroll to zoom, drag to pan.">${inner}</div>${zoom}${pvBarHTML('pcb', pvLayersHTML(layers))}</div>${typeof ledgerCardHTML === 'function' ? ledgerCardHTML('pcb') : ''}</div>`;
 }
 async function loadPcb(container) {

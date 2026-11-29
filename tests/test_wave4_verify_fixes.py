@@ -1,10 +1,14 @@
 """Fixes from the 23/11 browser verification: Next on every page, no phantom idea draft, Revert restores the canvas, the elapsed clock on
 every Altium step, Restore of an archived project while the group is collapsed."""
+import importlib.util
 import json
+import os
 import pathlib
 import re
 import shutil
 import subprocess
+
+import pytest
 
 import constraints
 import store
@@ -79,9 +83,24 @@ def _const(text, name):
     return text[i:text.index(";\n", i) + 2]
 
 
+def _node_bin():
+    node = shutil.which("node")
+    if node:
+        return node
+    spec = importlib.util.find_spec("playwright")
+    if spec and spec.origin:
+        cand = pathlib.Path(spec.origin).parent / "driver" / ("node.exe" if os.name == "nt" else "node")
+        if cand.is_file():
+            return str(cand)
+    return None
+
+
 def _run(script, tmp_path):
+    node = _node_bin()
+    if not node:
+        pytest.skip("node is not installed")
     (tmp_path / "t.js").write_text(script, encoding="utf-8")
-    r = subprocess.run([shutil.which("node"), str(tmp_path / "t.js")], capture_output=True, text=True, encoding="utf-8")
+    r = subprocess.run([node, str(tmp_path / "t.js")], capture_output=True, text=True, encoding="utf-8")
     assert r.returncode == 0, r.stderr
     return json.loads(r.stdout)
 

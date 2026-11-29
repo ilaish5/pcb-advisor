@@ -236,16 +236,18 @@ def _dialog_boxes():
             return buf.value.strip()
 
         def describe(hwnd, cls):
-            parts = []
+            parts, buttons = [], {}
 
             @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
             def child(h, _):
                 t = text_of(h)
                 if t:
                     parts.append(t)
+                    buttons[t] = h
                 return True
             user32.EnumChildWindows(hwnd, child, 0)
-            return {"hwnd": hwnd, "cls": cls, "line": f"[{cls}] {text_of(hwnd)}: " + " / ".join(parts), "ok_only": _ok_only(parts)}
+            return {"hwnd": hwnd, "cls": cls, "line": f"[{cls}] {text_of(hwnd)}: " + " / ".join(parts), "ok_only": _ok_only(parts),
+                    "title": text_of(hwnd), "buttons": buttons}
 
         @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
         def each(hwnd, _):
@@ -262,6 +264,84 @@ def _dialog_boxes():
         return found
     except Exception:
         return []
+
+
+# Altium's own offers to install updates are Yes / No boxes that come up by themselves some seconds after it starts and hold every
+# later step (seen live 29/11, one after the other: "There is an update 26.12.2.9 available for Altium Designer. Would like to review
+# and install it?" and "There are new versions of extensions available. Would like to review and install them?"). They are the only
+# questions answered for the student, with No (nothing is installed), and only when the box's text was read and says one of them.
+_UPDATE_OFFER = re.compile(r"there is an update\b.{0,30}\bavailable for altium designer\b.{0,40}\breview and install it"
+                           r"|there are new versions of extensions available\b.{0,40}\breview and install them", re.I)
+UPDATE_DECLINED = ("Altium offered to install updates; I answered **No** so the step could go on. Nothing was installed - update from "
+                   "Altium when you like.")
+
+
+def _box_text(hwnd):
+    """The text painted in a window, read by Windows' OCR (bridge/read_box.ps1); "" when it cannot be read. Looks only."""
+    try:
+        got = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File",
+                              str(BRIDGE_DIR / "read_box.ps1"), "-Handle", str(int(hwnd))], capture_output=True, text=True, errors="replace",
+                             timeout=60, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        return " ".join(got.stdout.split()) if got.returncode == 0 else ""
+    except Exception:       # noqa: BLE001 - unreadable text answers nothing
+        return ""
+
+
+def _click(hwnd):
+    """A left click posted to that button's own middle (Altium's themed button ignores BM_CLICK, seen live 29/11); never Enter,
+    which would press the box's default, Yes."""
+    import ctypes
+    from ctypes import wintypes
+    user32 = ctypes.windll.user32
+    r = wintypes.RECT()
+    user32.GetClientRect(hwnd, ctypes.byref(r))
+    at = ((r.bottom // 2) << 16) | (r.right // 2)
+    user32.PostMessageW(hwnd, 0x0201, 1, at)          # WM_LBUTTONDOWN
+    user32.PostMessageW(hwnd, 0x0202, 0, at)          # WM_LBUTTONUP
+
+
+def _box_open(hwnd):
+    import ctypes
+    return bool(ctypes.windll.user32.IsWindowVisible(hwnd))
+
+
+def decline_update_offer(wait=5.0, follow=3.0):
+    """Press No on Altium's update offers while one is open (a second one comes up when the first closes). Any other box, and one whose text is not read, is left alone.
+    True when an offer was declined and its box closed."""
+    done = False
+    try:
+        for _ in range(4):
+            if not _decline_one(wait):
+                break
+            done = True
+            time.sleep(follow)
+    except Exception:       # noqa: BLE001 - the box then stays and is reported as before
+        pass
+    return done
+
+
+def _decline_one(wait):
+    for b in _dialog_boxes():
+        buttons = {k.replace("&", "").lower(): v for k, v in (b.get("buttons") or {}).items() if k.startswith("&")}
+        if b["cls"] != "TMessageForm" or b.get("title") != "Confirm" or set(buttons) != {"yes", "no"}:
+            continue
+        text = _box_text(b["hwnd"])
+        if not _UPDATE_OFFER.search(text):
+            continue
+        _click(buttons["no"])
+        end = time.time() + wait
+        while _box_open(b["hwnd"]) and time.time() < end:
+            time.sleep(0.2)
+        if _box_open(b["hwnd"]):
+            continue
+        DIALOG_LOG.append("(answered No) " + text[:200])
+        project = getattr(runlog.ctx, "project", "") or ""
+        runlog.event("altium-update-offer", project=project, answered="No", text=text[:200])
+        if (project, UPDATE_DECLINED) not in PREFLIGHT_NOTES:
+            PREFLIGHT_NOTES.append((project, UPDATE_DECLINED))
+            del PREFLIGHT_NOTES[:-50]
+        return True
+    return False
 
 
 def _post_close(hwnd):
@@ -282,6 +362,8 @@ def _close_dialogs(only_look=False):
     first, so a stall can be explained. only_look=True presses and logs nothing: it reports every box that is open."""
     try:
         boxes = _dialog_boxes()
+        if not only_look and any(b.get("title") == "Confirm" for b in boxes) and decline_update_offer():
+            boxes = _dialog_boxes()
         if only_look:
             return [b["line"] for b in boxes]
         closed = []
@@ -361,9 +443,11 @@ def preflight(strict=False, pause_context=True):
     with the project. If any OTHER box is open (a question for the owner: Save changes?), nothing is pressed or closed: strict raises
     a BridgeError that says to answer it first, otherwise it just returns None. Nothing in the owner's open documents is touched.
     Keeps NO student line itself: _note_release(rec) writes it once a script has really started. Returns the record, or None when
-    there was nothing to do."""
+    there was nothing to do. Altium's update offer alone is answered No first (decline_update_offer)."""
     try:
         state = _script_state()
+        if any(str(line).startswith("[TMessageForm] Confirm:") for line in state["foreign"]) and decline_update_offer():
+            state = _script_state()
     except Exception:
         return None
     project = getattr(runlog.ctx, "project", "") or ""

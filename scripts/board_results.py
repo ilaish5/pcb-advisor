@@ -157,8 +157,9 @@ def run_drc(project, bridge):
     except Exception:       # noqa: BLE001
         pass
     res["warnings"] = [] if res.get("complete") else ["the design rule check report is incomplete, so the board is not counted as checked"]
-    from checks import edge
+    from checks import edge, routing
     res["warnings"] += edge.findings(pcb)
+    res["warnings"] += routing.notices(pcb)
     return res
 
 
