@@ -2597,7 +2597,7 @@ end;
   links it (designator, source designator, library reference, footprint library) so that a later Update PCB matches it }
 procedure PcbPlace(Path: String; Ref: String; Pattern: String; PcbLib: String; X, Y, Rot, LibRef, Value, LX, LY, LH, LLine, SrcId, SrcPath, LRot: String);
 var
-    B, Lib, C, It, P : IDispatch;
+    B, Lib, C, It, P, Txt : IDispatch;
     n                : Integer;
 begin
     B := BoardOf(Path);
@@ -2653,10 +2653,21 @@ begin
             C.Name.Width := MmCoord(LLine);
             C.Name.XLocation := MmCoord(LX) - MmCoord(FloatToStr(Length(Ref) * 0.6 * SFloat(LH) / 2));
             C.Name.YLocation := MmCoord(LY) - MmCoord(FloatToStr(SFloat(LH) / 2));
+            C.NameAutoPosition := eAutoPos_Manual;      { or Altium snaps the label back on the next move }
         end;
         PCBServer.SendMessageToRobots(B.I_ObjectAddress, c_Broadcast, PCBM_BoardRegisteration, C.I_ObjectAddress);
     finally
         PCBServer.PostProcess;
+    end;
+    { the DRC checks a cached copy of a text's strokes that a scripted move leaves stale; rebuilt after the undo group closes (inside it
+      the rebuild does not stick). Ported from altium-mcp (MIT), server/AltiumScript/pcb_utils.pas, commit c0f86da. }
+    if (LH <> '') then
+    begin
+        Txt := C.Name;
+        Txt.BeginModify;
+        Txt.SetState_XSizeYSize;
+        Txt.EndModify;
+        Txt.GraphicallyInvalidate;
     end;
     Log('placed ' + Ref + ' ' + Pattern + ' primitives=' + IntToStr(n));
 end;

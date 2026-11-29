@@ -30,3 +30,9 @@ def test_scripted_copper_updates_the_ratsnest_before_the_save_and_at_the_end():
     assert re.search(r"'PCBSAVE'\) then\s+begin\s+AnalyzeTouched;\s+SaveByPath", CODE) and "B.AnalyzeNet(N);" in CODE
     assert "if (not Failed) then AnalyzeTouched;" in CODE[CODE.index("procedure Run;"):]
     assert CODE.index("function NetOf(") < CODE.index("procedure AnalyzeTouched;") < CODE.index("procedure Dispatch")
+
+
+def test_a_moved_designator_keeps_its_place_and_its_stroke_cache_is_rebuilt_after_the_undo_group():
+    body = CODE[CODE.index("procedure PcbPlace("):CODE.index("procedure PcbPadNet(")]
+    assert "C.NameAutoPosition := eAutoPos_Manual;" in body
+    assert body.index("PCBServer.PostProcess;") < body.index("Txt.SetState_XSizeYSize;") < body.index("Txt.GraphicallyInvalidate;")
