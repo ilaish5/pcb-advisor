@@ -5066,6 +5066,22 @@ class Handler(BaseHTTPRequestHandler):
             project_mod.set_altium_link(proj, project_file=str(prj_file), pcb_file=selected_pcb, outputs_dir=selected_outputs)
             return self._send(200, _altium_state(proj))
 
+        if path == "/api/altium/open-project":
+            # Only opens the linked .PrjPcb through the Windows file association (the running Altium takes it, or one is started).
+            prj = project_mod.altium_link(proj).get("project_file") or ""
+            if not prj:
+                return self._send(400, {"error": "No Altium project linked yet - link it in Settings"})
+            if not pathlib.Path(prj).is_file():
+                return self._send(400, {"error": f"The linked Altium project file is gone: {prj}"})
+            opener = getattr(os, "startfile", None)
+            if opener is None:
+                return self._send(400, {"error": "Opening Altium from here works on Windows only"})
+            try:
+                opener(prj)
+            except OSError as exc:
+                return self._send(400, {"error": f"Could not open the project in Altium: {exc}"})
+            return self._send(200, {"ok": True, "project_file": prj})
+
         if path == "/api/altium/unlink":
             project_mod.set_altium_link(proj, project_file="")
             return self._send(200, _altium_state(proj))
