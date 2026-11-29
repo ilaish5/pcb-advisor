@@ -42,7 +42,7 @@ def _run(body):
     """kit.js, the helpers of core.js the table needs, the library pieces of pages.js and the table functions of bom.js, then body."""
     core = "".join(_line(CORE, s) for s in ("const SUPS =", "const esc =", "const num =", "const qty =")) + "".join(
         _fn(CORE, n) for n in ("money", "best", "refRuns", "refsLabel"))
-    pages = "".join(_line(PAGES, s) for s in ("const PG_LIB =", "const PG_SOURCE =", "const MIC_ICON =", "const MIC_WORD =", "const MIC_NAME =")) + "".join(
+    pages = "".join(_line(PAGES, s) for s in ("const PG_LIB =", "const PG_SOURCE =", "const MIC_ICON =", "const MIC_WORD =", "const MIC_NAME =", "const libBusyNow =")) + "".join(
         _fn(PAGES, n) for n in ("libRowOf", "libPinsState", "libModelStates", "libIconsHTML", "libBuildTag"))
     bom = "".join(_line(BOM, s) for s in ("const CODE_RISK =", "const BOM_EXPORTS =", "const BOM_SWAP =", "const bomLibType =", "const bomExt =", "const bomLibRow =")) + "".join(
         _fn(BOM, n) for n in ("bomSupply", "bomStatus", "bomModels", "bomOrphan", "bomRow", "bomHeader", "bomSupCardHTML"))
