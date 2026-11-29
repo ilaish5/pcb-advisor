@@ -18,9 +18,10 @@ function constraintRowHTML(i) {
   const prop = i.status !== 'confirmed';
   return `<li class="cons-row" data-cid="${esc(i.id)}">
       <span class="cons-text">${esc(constraintText(i))}</span>
-      ${prop ? tag('proposed', 'warn', 'Saved with the idea when you Save') : ''}
+      ${prop ? tag('Proposed', 'warn') : ''}
       ${i.note ? `<span class="muted cons-note">${esc(i.note)}</span>` : ''}
-      ${btn('', {size: 'sm', icon: 'x', act: 'cons-remove', 'data-cid': i.id, title: 'Remove this constraint'})}
+      ${prop ? btn('Accept', {size: 'sm', icon: 'check', act: 'cons-accept', 'data-cid': i.id, title: 'Agree to this constraint'}) + btn('Dismiss', {size: 'sm', act: 'cons-remove', 'data-cid': i.id, title: 'Remove this proposal'})
+             : btn('', {size: 'sm', icon: 'x', act: 'cons-remove', 'data-cid': i.id, title: 'Remove this constraint'})}
     </li>`;
 }
 
@@ -89,6 +90,10 @@ onAct('cons-add-holes', async (el) => {
   const dia = Number(row.querySelector('.cons-dia').value), inset = Number(row.querySelector('.cons-inset').value);
   if (!(dia > 0) || !(inset > 0)) { toast('Give the hole size and its distance from the corners in mm'); return; }
   if (await consPost(constraintItems().concat([{kind: 'mounting_hole', id: 'holes', diameter_mm: dia, inset_mm: inset, by: 'student', status: 'proposed'}]))) toast('Holes added: Save the idea to keep them');
+});
+onAct('cons-accept', async (el) => {
+  const id = el.closest('.cons-row').getAttribute('data-cid');
+  await consPost(constraintItems().map(i => i.id === id ? Object.assign({}, i, {status: 'confirmed'}) : i));
 });
 onAct('cons-remove', async (el) => {
   const id = el.closest('.cons-row').getAttribute('data-cid');

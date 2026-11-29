@@ -2311,8 +2311,9 @@ def _agreed_sig(idea):
     return {(i.get("topic"), i.get("text")) for i in (idea or {}).get("agreed", [])}
 
 
-def accept_all_proposed(project, accept=True):
-    """Accept (or dismiss) every proposed requirement and description in the working idea."""
+def accept_all_proposed(project, accept=True, include_assumed=False):
+    """Accept (or dismiss) every proposed requirement, description and constraint in the working idea. An assumption is accepted only when
+    the caller says so (the UI's Accept all button does: one explicit click on the whole list); the default stays fail closed."""
     idea = load_idea_working(project)
     kept = []
     for it in idea.get("agreed", []):
@@ -2323,7 +2324,7 @@ def accept_all_proposed(project, accept=True):
                     it["status"] = "confirmed"
                 else:
                     continue
-            elif not is_assumed(it):          # an assumption waits for the student's click on that item
+            elif include_assumed or not is_assumed(it):          # an assumption waits for the student's click unless the bulk Accept names it
                 it["status"] = "confirmed"
                 it["ts"] = now_ms()
         kept.append(it)
@@ -2335,6 +2336,9 @@ def accept_all_proposed(project, accept=True):
             idea["goal_by"] = prev.get("by", "student")
         idea["goal_status"] = "confirmed"
         idea["goal_ts"] = now()
+    if accept:
+        import constraints            # noqa: PLC0415  (constraints imports store)
+        constraints.confirm_all(idea)
     save_idea_draft(project, idea)
     return idea
 

@@ -4899,7 +4899,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, state())
 
         if path in ("/api/idea/items/accept-all", "/api/idea/items/dismiss-all"):
-            store.accept_all_proposed(proj, accept=path.endswith("/accept-all"))
+            store.accept_all_proposed(proj, accept=path.endswith("/accept-all"), include_assumed=bool((data or {}).get("include_assumed")))
             return self._send(200, state())
 
         if path == "/api/idea/item":

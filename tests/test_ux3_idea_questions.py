@@ -39,8 +39,8 @@ def test_server_lists_up_to_three_questions_with_their_choices():
 
 def _harness():
     return ("const esc = s => String(s), btn = (l, o) => `[${l}|${o.act}|${o.cls || ''}${o.disabled ? '|off' : ''}]`;\n"
-            "let S = {}; const ideaItems = () => S.idea.agreed || []; const descProposed = () => false;\n"
-            + _cut(IDEA, "let ideaPicks", "function draftBarHTML") + "\n")
+            "let S = {}; const constraintItems = () => (S.idea.constraints || {}).items || []; const ideaItems = () => S.idea.agreed || []; const descProposed = () => false;\n"
+            + _cut(IDEA, "function ideaOpenCount", "function ideaHeaderHTML") + _cut(IDEA, "let ideaPicks", "function draftBarHTML") + "\n")
 
 
 def test_questions_show_choices_and_the_next_step_names_what_is_open(tmp_path):
@@ -56,9 +56,9 @@ console.log(JSON.stringify({a, n, b, after}));
 """
     o = _run(script, tmp_path)
     assert "Board size?" in o["a"] and "[50 x 50|idea-q-pick|]" in o["a"] and "|off]" in o["a"] and "2 questions" in o["a"]
-    assert "2 questions to answer, 2 proposed items to accept, then Save, then Confirm idea" in o["n"]
+    assert "2 questions to answer, Accept the 2 proposed items, then Confirm idea (it saves the draft too)" in o["n"]
     assert "is-picked" in o["b"] and "Send answer|idea-q-send" in o["b"] and "|off]" not in o["b"]
-    assert o["after"].startswith("|") and "questions" not in o["after"] and "2 proposed items to accept" in o["after"]
+    assert o["after"].startswith("|") and "questions" not in o["after"] and "Accept the 2 proposed items" in o["after"]
 
 
 def test_chat_quick_replies_use_the_question_choices():

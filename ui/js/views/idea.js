@@ -128,9 +128,14 @@ function mountDiagramEditor(container) {
 }
 
 /* ---------- pieces of the sheet ---------- */
+// Everything the agent proposed that still waits for the student's Accept: requirements, the description, board constraints (one count for header, bulk button, draft bar, next line).
+function ideaOpenCount() {
+  const cons = typeof constraintItems === 'function' ? constraintItems().filter(c => c.status !== 'confirmed').length : 0;
+  return ideaItems().filter(i => i.status !== 'confirmed').length + (descProposed() ? 1 : 0) + cons;
+}
 function ideaHeaderHTML() {
   const I = (S && S.idea) || {}, items = ideaItems();
-  const proposed = items.filter(i => i.status !== 'confirmed').length + (descProposed() ? 1 : 0);
+  const proposed = ideaOpenCount();
   const when = ideaDate(I.confirmed_at);
   const meta = metaLine([
     {n: items.length, label: items.length === 1 ? 'requirement' : 'requirements'},
@@ -139,14 +144,14 @@ function ideaHeaderHTML() {
   ]);
   let primary = '', next = '';
   if (I.confirmed && I.changed_since_confirm) {
-    primary = btn('Confirm again', {kind: 'pri', act: 'confirmidea', title: 'An agreed requirement changed after you confirmed the idea: confirm it again'});
+    primary = btn('Confirm again', {kind: proposed ? 'line' : 'pri', act: 'confirmidea', title: 'An agreed requirement changed after you confirmed the idea: confirm it again'});
     next = btn('Next: BOM', {kind: 'line', act: 'idea-next'});
   } else if (I.confirmed) {
     next = btn('Next: BOM', {kind: 'pri', act: 'idea-next'});       // in the header's Next slot, where every other page has its Next
   } else {
     const D = (S && S.idea_draft) || {};
     const why = !items.length ? 'Add a requirement first' : (D.active ? 'Saves the draft and marks the idea as agreed' : 'Mark the idea as agreed');
-    primary = btn('Confirm idea', {kind: 'pri', act: 'confirmidea', disabled: !items.length, title: why});
+    primary = btn('Confirm idea', {kind: proposed ? 'line' : 'pri', act: 'confirmidea', disabled: !items.length, title: why});
   }
   return viewHeader({title: 'Idea', meta, primary, next});
 }
@@ -194,14 +199,12 @@ function ideaNextHTML() {
   if (I.confirmed && !I.changed_since_confirm) return '';
   const items = ideaItems();
   if (!items.length && !ideaOpenAsks()) return '';
-  const open = items.filter(i => i.status !== 'confirmed').length + (descProposed() ? 1 : 0);
+  const open = ideaOpenCount();
   const o = ideaOpenAsks();
   const parts = [];
   if (o) parts.push(`${o.qs.length} ${o.qs.length === 1 ? 'question' : 'questions'} to answer`);
-  if (open) parts.push(`${open} proposed ${open === 1 ? 'item' : 'items'} to accept`);
-  const D = (S && S.idea_draft) || {};
-  if (D.active && (D.changes || 0) > 0) parts.push('then Save');
-  parts.push('then Confirm idea');
+  if (open) parts.push(`Accept the ${open} proposed ${open === 1 ? 'item' : 'items'}`);
+  parts.push((o || open ? 'then ' : '') + 'Confirm idea (it saves the draft too)');
   return `<p class="idea-nextstep" role="status"><strong>Next:</strong> ${esc(parts.join(', '))}.</p>`;
 }
 const ideaTopHTML = () => ideaNextHTML() + ideaQuestionsHTML() + draftBarHTML() + diagStaleHTML();
@@ -209,8 +212,8 @@ const ideaTopHTML = () => ideaNextHTML() + ideaQuestionsHTML() + draftBarHTML() 
 function draftBarHTML() {
   const D = (S && S.idea_draft) || {};
   if (D.active && (D.changes || 0) > 0) {        // a draft that differs from nothing is no draft: no bar (it appeared as "Draft · 0/1 change" while the agent worked)
-    const n = D.changes || 0;
-    const said = D.first ? `Not saved yet · ${n} ${n === 1 ? 'item' : 'items'} to keep` : `Draft · ${n} ${n === 1 ? 'change' : 'changes'} since your last save`;      // no saved idea to compare with: count what Save would keep
+    const open = ideaOpenCount();      // plain words: the proposals still to answer, never the internal count of every changed object
+    const said = (D.first ? 'Not saved yet' : 'Draft, not saved') + (open ? ` · ${open} ${open === 1 ? 'proposal' : 'proposals'} to accept` : ' · Save keeps it');
     return `<div class="idea-draft is-active" role="status">${dot('warn')}<span class="idea-draft-msg">${said}</span>
       <span class="acts">${btn('Save', {size: 'sm', kind: 'line', act: 'draft-save', title: 'Make the draft the idea'})}${btn('Revert', {size: 'sm', act: 'draft-revert', title: 'Throw the draft away and go back to the last saved version'})}</span></div>`;
   }
@@ -223,9 +226,12 @@ function draftBarHTML() {
 }
 
 // What the draft changed since the last Save: a quiet tag, so the student sees what Save would keep.
-function draftMark(kind) {
-  return kind ? tag(kind === 'new' ? 'New' : 'Changed', 'sig', 'Not saved yet: Save keeps it, Revert drops it') + ' ' : '';
+// An agent proposal the student accepted reads "Accepted" (not "New"); one the student wrote reads "Added".
+function draftMark(kind, accepted) {
+  return kind ? tag(accepted ? 'Accepted' : kind === 'new' ? 'Added' : 'Changed', 'sig', 'Not saved yet: Save keeps it, Revert drops it') + ' ' : '';
 }
+// "(assumed)" at the end of an item's text is the agent's marker; once the student accepted the item it is no longer an assumption.
+function reqTextShown(i) { return i.status === 'confirmed' ? String(i.text || '').replace(/\s*[(\[]\s*assumed\s*[)\]]\s*\.?\s*$/i, '') : i.text; }
 function reqRowHTML(i, idx) {
   const proposed = i.status !== 'confirmed';
   const unverified = i.status === 'unverified';       // R3 / W4: a part changed and this item's cite does not name the new part
@@ -239,7 +245,7 @@ function reqRowHTML(i, idx) {
   return `<li class="req-row${proposed ? ' is-proposed' : ''}" tabindex="${idx === 0 ? 0 : -1}" data-index="${idx}" data-topic="${esc(i.topic)}" title="${esc(by)}">
       <span class="req-drag-handle" title="Drag to reorder" aria-label="Drag to reorder">${icon('grip')}</span>
       <div class="req-main">
-        <div class="req-view"><p class="req-line" dir="auto">${unverified ? tag('Unverified', 'warn', i.unverified_reason || 'A part changed: check this against the new part') + ' ' : proposed ? tag('Proposed', 'warn') + ' ' : draftMark(mark[i.topic])}<b class="req-topic">${esc(i.topic)}</b> <span class="req-text" dir="auto">${esc(i.text)}</span></p>${unverified && i.unverified_reason ? `<p class="why" dir="auto">${esc(i.unverified_reason)}</p>` : ''}</div>
+        <div class="req-view"><p class="req-line" dir="auto">${unverified ? tag('Unverified', 'warn', i.unverified_reason || 'A part changed: check this against the new part') + ' ' : proposed ? tag('Proposed', 'warn') + ' ' : draftMark(mark[i.topic], !!(i.agent_origin || i.assumed))}<b class="req-topic">${esc(i.topic)}</b> <span class="req-text" dir="auto">${esc(reqTextShown(i))}</span></p>${unverified && i.unverified_reason ? `<p class="why" dir="auto">${esc(i.unverified_reason)}</p>` : ''}</div>
         <div class="req-edit-form" hidden>
           <input type="text" class="in req-edit-topic" value="${esc(i.topic)}" maxlength="60" placeholder="Topic" aria-label="Topic">
           <textarea class="in req-edit-text" maxlength="1000" rows="3" placeholder="Requirement" aria-label="Requirement" title="Enter saves, Shift+Enter adds a line, Esc cancels" dir="auto">${esc(i.text)}</textarea>
@@ -261,7 +267,7 @@ function descHTML() {
       btn('Dismiss', {size: 'sm', act: 'dismiss-desc', title: 'Remove this proposal'})
     : (goal ? btn('', {size: 'sm', icon: 'edit', act: 'edit-desc', title: 'Edit description'}) : '');
   const content = goal
-    ? `<p class="desc-text" dir="auto">${proposed ? tag('Proposed', 'warn') + ' ' : draftMark(((S.idea_draft || {}).marks || {}).goal)}<span dir="auto">${esc(goal)}</span></p>`
+    ? `<p class="desc-text" dir="auto">${proposed ? tag('Proposed', 'warn') + ' ' : draftMark(((S.idea_draft || {}).marks || {}).goal, I.goal_by === 'agent')}<span dir="auto">${esc(goal)}</span></p>`
     : `<button type="button" class="desc-empty" data-act="edit-desc">Describe the board in a few sentences</button>`;
   const stale = (((S.idea_stale || {}).marks) || []).filter(m => m.field === 'goal');
   const staleNote = stale.length
@@ -313,9 +319,9 @@ function requirementsHTML() {
   const split = items.length
     ? `<div class="idea-split" role="separator" aria-orientation="horizontal" aria-label="Resize the requirements list" tabindex="0" aria-valuemin="${IDEA_SPLIT_MIN}" aria-valuemax="${IDEA_SPLIT_MAX}" aria-valuenow="${cap || 30}" title="Drag to resize, double-click to reset"></div>`
     : '';
-  const waiting = items.filter(i => i.status !== 'confirmed').length + (descProposed() ? 1 : 0);
-  const bulk = waiting > 1
-    ? `<div class="req-bulk">${btn('Accept all', {size: 'sm', icon: 'check', act: 'accept-all', title: 'Agree to everything the agent proposed'})}${btn('Dismiss all', {size: 'sm', act: 'dismiss-all', title: 'Remove everything the agent proposed'})}</div>`
+  const waiting = ideaOpenCount();
+  const bulk = waiting > 0
+    ? `<div class="req-bulk">${btn(waiting > 1 ? `Accept all (${waiting})` : 'Accept', {size: 'sm', kind: 'pri', icon: 'check', act: 'accept-all', title: 'Agree to everything the agent proposed, including what it marked as an assumption'})}${btn('Dismiss all', {size: 'sm', act: 'dismiss-all', title: 'Remove everything the agent proposed'})}</div>`
     : '';
   return `<section class="idea-reqs"${cap ? ` style="max-height:${cap}%"` : ''} aria-label="Agreed requirements">
       <div class="req-scroll">${bulk}${desc}${boardSizeHTML()}${body}${typeof constraintsHTML === 'function' ? constraintsHTML() : ''}</div>
@@ -782,7 +788,7 @@ onAct('idea-restore', async (el, d) => {
   }
 });
 onAct('accept-all', async () => {
-  if (await ideaPost('/api/idea/items/accept-all', {})) ideaRedraw();
+  if (await ideaPost('/api/idea/items/accept-all', {include_assumed: true})) ideaRedraw();
 });
 onAct('dismiss-all', async () => {
   if (await ideaPost('/api/idea/items/dismiss-all', {})) ideaRedraw();

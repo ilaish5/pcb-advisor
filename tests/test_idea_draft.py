@@ -163,7 +163,7 @@ def test_the_ui_has_the_draft_bar_accept_all_and_the_chat_confirm_button():
     idea = (ui / "views" / "idea.js").read_text(encoding="utf-8")
     chat = (ui / "chat.js").read_text(encoding="utf-8")
     for needle in ("act: 'draft-save'", "act: 'draft-revert'", "act: 'accept-all'", "act: 'dismiss-all'",
-                   "/api/idea/draft/save", "/api/idea/draft/revert", "/api/idea/items/accept-all", "since your last save"):
+                   "/api/idea/draft/save", "/api/idea/draft/revert", "/api/idea/items/accept-all", "Draft, not saved"):
         assert needle in idea, needle
     assert "disabled: !items.length, title: why" in idea            # Confirm needs a requirement, not an empty proposals list
     assert "idea.ready" in chat and "chat-confirm-idea" in chat
