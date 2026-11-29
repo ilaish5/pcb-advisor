@@ -437,12 +437,13 @@ const CLAIMED_TIP = 'reported by the agent, not confirmed by the engine';
 function toolMark(t) {
   if (t.s === 'claimed') return `<span class="dim-t" title="${CLAIMED_TIP}">${icon('check', 's')}</span>`;
   if (t.st === 'bad') return `<span class="bad-t">${icon('x', 's')}</span>`;
+  if (t.st === 'skip') return `<span class="dim-t" title="Skipped: nothing was checked">${icon('minus', 's')}</span>`;      // ran, checked nothing: no tick
   return t.st === 'warn' ? `<span class="warn-t">${icon('alert', 's')}</span>` : `<span class="ok-t">${icon('check', 's')}</span>`;
 }
 /* "Worked: 3 steps", closed. Inside: each step in plain words; the command line (`raw`) is the last, muted detail. */
 function toolsHTML(items) {
   if (!items || !items.length) return '';
-  const mark = toolMark(items.find(t => t.st === 'bad') || items.find(t => t.st === 'warn') || items[0]);
+  const mark = toolMark(items.find(t => t.st === 'bad') || items.find(t => t.st === 'warn') || items.find(t => t.st !== 'skip') || items[0]);
   const tip = items.every(t => t.s === 'claimed') ? ` title="${CLAIMED_TIP}"` : '';
   const step = t => `<li${t.s === 'claimed' ? ` title="${CLAIMED_TIP}"` : ''}>${toolMark(t)}<span>${esc(t.t)}${t.d ? ` <span class="d">${esc(t.d)}</span>` : ''}${t.raw ? ` <span class="d raw">${esc(t.raw)}</span>` : ''}</span></li>`;
   return `<details class="runs"${tip}><summary>${mark}<span>Worked: ${items.length} step${items.length > 1 ? 's' : ''}</span></summary><ul>${items.map(step).join('')}</ul></details>`;

@@ -146,6 +146,9 @@ class _Turn:
                             call["failed"] = _result_failed(part)
                             call["error"] = bool(part.get("is_error"))      # the tool said it failed (a non-zero exit alone is not that)
                             call["result_ts"] = events.now_iso()
+                            for run in self.runs:
+                                if run["id"] == part.get("tool_use_id") and events.skipped_reason(run["label"], call["result"]):
+                                    run["skipped"] = events.skipped_reason(run["label"], call["result"])
                 if isinstance(part, dict) and part.get("type") == "tool_result" and _result_failed(part):
                     for run in self.runs:
                         if run["id"] == part.get("tool_use_id"):
@@ -191,7 +194,7 @@ class _Turn:
         if self.events:
             meta["stream"] = True      # the engine reports its steps: chips can be taken from them
         if self.runs:
-            meta["runs"] = [{"label": r["label"], "failed": r["failed"]} for r in self.runs]
+            meta["runs"] = [{"label": r["label"], "failed": r["failed"], **({"skipped": r["skipped"]} if r.get("skipped") else {})} for r in self.runs]
         if self.calls:
             meta["calls"] = [{k: v for k, v in c.items() if k != "id"} for c in self.calls]
             if self.calls_dropped:

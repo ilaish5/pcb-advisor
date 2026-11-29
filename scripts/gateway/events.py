@@ -180,6 +180,15 @@ def human(label):
     return lab
 
 
+def skipped_reason(label, result_text):
+    """A run of verify_part.py that could not check anything ("verify": "unchecked") is "Skipped (...)", never a done step: the plain
+    reason, or None when the run did check (pass or mismatch) or is another script."""
+    if "verify_part.py" not in str(label or "") or not re.search(r'"verify"\s*:\s*"unchecked"', str(result_text or "")):
+        return None
+    why = "no schematic yet" if "no pins of this part on a sheet" in str(result_text) else "could not check"
+    return f"Skipped ({why})"
+
+
 # an interpreter running code typed on the command line: never something to approve, never something to show
 ONE_LINER = re.compile(
     r"""(?:^|[\s;&|("'])(?:[^\s"']*[/\\])?(?:python[\d.]*|py|node|perl|ruby|pwsh|powershell|cmd|bash|sh)(?:\.exe)?["']?\s+"""
