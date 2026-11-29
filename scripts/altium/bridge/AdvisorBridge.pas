@@ -52,6 +52,7 @@ var
     CurPrj   : String;
     Failed   : Boolean;
     Token    : String;
+    Touched  : TStringList;
 
 { The other side (Python) only stats these files while the script runs and reads them after the end flag. The retries are a
   second line of defence: a save that finds the file locked would otherwise stop the whole script. }
@@ -2174,6 +2175,34 @@ begin
     end;
 end;
 
+{ The nets that got scripted copper: their ratsnest is brought up to date once, before the board is saved and when the run ends,
+  or the lines the copper now connects stay drawn and a routed net looks open.
+  Ported from altium-mcp (MIT), server/AltiumScript/pcb_layout.pas (AnalyzeNet after placed copper), commit c0f86da. }
+procedure Touch(Path: String; NetName: String);
+begin
+    if (Touched = nil) then Touched := TStringList.Create;
+    if (Touched.IndexOf(Path + #9 + NetName) < 0) then Touched.Add(Path + #9 + NetName);
+end;
+
+procedure AnalyzeTouched;
+var
+    B, N : IDispatch;
+    i    : Integer;
+begin
+    if (Touched = nil) then Exit;
+    for i := 0 to Touched.Count - 1 do
+    begin
+        B := BoardOf(Field(Touched[i], 0));
+        if (B <> nil) then
+        begin
+            N := NetOf(B, Field(Touched[i], 1));
+            B.AnalyzeNet(N);
+        end;
+    end;
+    if (Touched.Count > 0) then Log('ratsnest updated for ' + IntToStr(Touched.Count) + ' nets');
+    Touched.Clear;
+end;
+
 { ROUTEBEGIN path replace: with replace 1 the copper on signal layers (tracks, vias, arcs, pours, copper regions, fills) goes; parts stay }
 procedure PcbRouteBegin(Path: String; Replace: String);
 var
@@ -2235,6 +2264,7 @@ begin
         T.Net := N;
         N.AddPCBObject(T);
         PCBServer.SendMessageToRobots(B.I_ObjectAddress, c_Broadcast, PCBM_BoardRegisteration, T.I_ObjectAddress);
+        Touch(Path, NetName);
     finally
         PCBServer.PostProcess;
     end;
@@ -2268,6 +2298,7 @@ begin
         V.Net := N;
         N.AddPCBObject(V);
         PCBServer.SendMessageToRobots(B.I_ObjectAddress, c_Broadcast, PCBM_BoardRegisteration, V.I_ObjectAddress);
+        Touch(Path, NetName);
     finally
         PCBServer.PostProcess;
     end;
@@ -2311,6 +2342,7 @@ begin
         N.AddPCBObject(P);
         PCBServer.SendMessageToRobots(B.I_ObjectAddress, c_Broadcast, PCBM_BoardRegisteration, P.I_ObjectAddress);
         P.Rebuild;
+        Touch(Path, NetName);
     finally
         PCBServer.PostProcess;
     end;
@@ -2991,7 +3023,11 @@ begin
                  Field(Line, 9), Field(Line, 10), Field(Line, 11), Field(Line, 12), Field(Line, 13), Field(Line, 14), Field(Line, 15), Field(Line, 16))
     else if (Cmd = 'PCBEXTENT') then PcbExtent(Field(Line, 1), Field(Line, 2))
     else if (Cmd = 'PADNET') then PcbPadNet(Field(Line, 1), Field(Line, 2), Field(Line, 3), Field(Line, 4))
-    else if (Cmd = 'PCBSAVE') then SaveByPath(Field(Line, 1))
+    else if (Cmd = 'PCBSAVE') then
+    begin
+        AnalyzeTouched;
+        SaveByPath(Field(Line, 1));
+    end
     else if (Cmd = 'DRC') then PcbDrc(Field(Line, 1), Field(Line, 2))
     else if (Cmd = 'DOCSTATE') then DocState(Field(Line, 1))
     else if (Cmd = 'STACK') then PcbStack(Field(Line, 1), Field(Line, 2))
@@ -3112,6 +3148,7 @@ begin
                 Req.Delete(0);
             end;
         Say('START');
+        if (Touched <> nil) then Touched.Clear;       { a stopped run's list is not this run's }
         Flag(FlagName('start'));
         Failed := False;
         i := 0;
@@ -3126,6 +3163,7 @@ begin
                 end;
                 i := i + 1;
             end;
+            if (not Failed) then AnalyzeTouched;
         except
             { the debugger still stops first on most errors; what reaches here is reported with Altium's own text instead of silence }
             Say('ERR script exception at step ' + IntToStr(i) + ': ' + ExceptionMessage);

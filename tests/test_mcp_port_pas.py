@@ -21,3 +21,12 @@ def test_run_reports_an_escaped_error_and_refocuses_the_design_project():
     assert CODE.index("procedure EnsureDesignProjectFocused;") < CODE.index("procedure Run;")
     body = CODE[CODE.index("procedure EnsureDesignProjectFocused;"):CODE.index("procedure Run;")]
     assert "'.PRJSCR'" in body and "OpenDocument" not in body       # only a stuck script project is left, and nothing is opened
+
+
+def test_scripted_copper_updates_the_ratsnest_before_the_save_and_at_the_end():
+    for proc in ("procedure PcbTrack(", "procedure PcbVia(", "procedure PcbPoly("):
+        body = CODE[CODE.index(proc):]
+        assert "Touch(Path, NetName);" in body[:body.index("PCBServer.PostProcess")]
+    assert re.search(r"'PCBSAVE'\) then\s+begin\s+AnalyzeTouched;\s+SaveByPath", CODE) and "B.AnalyzeNet(N);" in CODE
+    assert "if (not Failed) then AnalyzeTouched;" in CODE[CODE.index("procedure Run;"):]
+    assert CODE.index("function NetOf(") < CODE.index("procedure AnalyzeTouched;") < CODE.index("procedure Dispatch")
