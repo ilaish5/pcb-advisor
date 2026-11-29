@@ -345,8 +345,19 @@ def _decline_one(wait):
 
 
 def _post_close(hwnd):
+    """IDCANCEL to a #32770 box, as its own Cancel button sends it (a box with no close button ignores WM_CLOSE).
+    Ported from altium-mcp (MIT), server/sandbox.py, commit c0f86da."""
     import ctypes
-    ctypes.windll.user32.PostMessageW(hwnd, 0x0010, 0, 0)         # WM_CLOSE (a #32770 box answers it as Cancel)
+    ctypes.windll.user32.PostMessageW(hwnd, 0x0111, 2, 0)         # WM_COMMAND, IDCANCEL
+
+
+def _with_text(box):
+    """The box's line plus the message it shows, when the window is there and its text can be read."""
+    try:
+        text = _box_text(box["hwnd"]) if _box_open(box["hwnd"]) else ""
+    except Exception:       # noqa: BLE001 - the line without the text still says there is a box
+        text = ""
+    return box["line"] + (f" | says: {text[:300]}" if text else "")
 
 
 def _post_enter(hwnd):
@@ -356,7 +367,8 @@ def _post_enter(hwnd):
 
 
 def _close_dialogs(only_look=False):
-    """Close the dialog boxes Altium left open, so the next script can run. A #32770 box gets WM_CLOSE (Cancel). A TMessageForm gets
+    """Close the dialog boxes Altium left open, so the next script can run. A box that was already open when this run was launched
+    (_RUN["before"]) is the owner's and is left alone, except a script error box (our own paused script). A #32770 box gets IDCANCEL. A TMessageForm gets
     Enter ONLY when OK is its only button (a script error box): a box that asks something (Save changes? Yes/No/Cancel) is
     never pressed, it is listed as "(left open, not pressed) ...". Returns one "[class] title: texts" line per box, each logged
     first, so a stall can be explained. only_look=True presses and logs nothing: it reports every box that is open."""
@@ -368,14 +380,18 @@ def _close_dialogs(only_look=False):
             return [b["line"] for b in boxes]
         closed = []
         for b in boxes:
+            line = _with_text(b)                    # read before the box is answered
+            if b["hwnd"] in _RUN["before"] and not _script_error_box(b):
+                closed.append("(open before this step, not pressed) " + line)
+                continue
             if b["cls"] == "#32770":
                 _post_close(b["hwnd"])
             elif b["ok_only"]:
                 _post_enter(b["hwnd"])
             else:
-                closed.append("(left open, not pressed) " + b["line"])
+                closed.append("(left open, not pressed) " + line)
                 continue
-            closed.append(b["line"])
+            closed.append(line)
         for line in closed:
             DIALOG_LOG.append(line)
         return closed
@@ -454,8 +470,9 @@ def preflight(strict=False, pause_context=True):
     if state["foreign"]:
         if strict:
             runlog.event("altium-preflight", project=project, blocked_by=state["foreign"])
+            said = [_with_text(b) for b in _dialog_boxes() if b["line"] in state["foreign"]] or state["foreign"]
             raise BridgeError("**A message box is open in Altium** - answer it in Altium, then try again. Nothing was pressed or sent. "
-                              "Details: " + " | ".join(state["foreign"])[:400])
+                              "Details: " + " | ".join(said)[:600])
         return None
     if not state["boxes"]:
         return None
@@ -503,7 +520,7 @@ def _editscript(command):
 # One request, one token. The token is the first line of request.txt (TOKEN<TAB>x). The script names its flags with it (start-x.flag,
 # end-x.flag) and CONSUMES request.txt when it starts: so the flag of an earlier run (the paused one a RunMacro resumed) is never taken
 # for ours, and a RunScript that Altium starts late finds no request and does nothing. A request runs at most once.
-_RUN = {"token": "", "cold": False, "evidence": False, "reached": False}
+_RUN = {"token": "", "cold": False, "evidence": False, "reached": False, "before": frozenset()}
 
 
 def request_reached():
@@ -1140,7 +1157,7 @@ def _run_commands(commands, start_timeout=45, stall_timeout=60, total_timeout=30
         for name in ("response.txt", "log.txt"):
             (EXCHANGE / name).unlink(missing_ok=True)
         tok = uuid.uuid4().hex[:12]
-        _RUN.update(token=tok, cold=False, evidence=False, reached=False)
+        _RUN.update(token=tok, cold=False, evidence=False, reached=False, before=frozenset())
         body = "TOKEN\t" + tok + "\r\n" + "\r\n".join("\t".join(_ascii(f) for f in c) for c in commands) + "\r\n"
         (EXCHANGE / "request.txt").write_bytes(body.encode("ascii"))     # bytes: text mode would double the CR on Windows
         cold = not _running()          # Altium has to start first: that takes a while
@@ -1154,6 +1171,7 @@ def _run_commands(commands, start_timeout=45, stall_timeout=60, total_timeout=30
                 _note_unreadable(commands)      # ... but said, in the run log and to the student
             if not cold:
                 _note_altium(commands, False, before)
+            _RUN["before"] = frozenset(b["hwnd"] for b in _dialog_boxes()) if before and not cold else frozenset()      # the owner's
             launcher = None
             for attempt in (1, 2):
                 if attempt == 1 or not flag_path("start").exists():     # a start that came late needs no second RunScript

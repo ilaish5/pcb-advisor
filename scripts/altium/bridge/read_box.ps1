@@ -1,5 +1,5 @@
-# Prints the text painted in a window, read by Windows' own OCR (a Delphi message box draws its message as a label: no window or
-# accessibility API holds it). Looks only. Usage: read_box.ps1 -Handle <hwnd>   or   read_box.ps1 -Image <png>
+# Prints a window's message text: UI Automation where it holds it, else Windows' own OCR of the painted window (a Delphi message box
+# draws its message as a label: no window or accessibility API holds it). Looks only. Usage: read_box.ps1 -Handle <hwnd>   or   read_box.ps1 -Image <png>
 param([long]$Handle = 0, [string]$Image = "")
 $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.Drawing, System.Runtime.WindowsRuntime
@@ -14,6 +14,20 @@ public class AdvisorWin { [StructLayout(LayoutKind.Sequential)] public struct R 
     [void][AdvisorWin]::SetProcessDPIAware()
     $r = New-Object AdvisorWin+R
     [void][AdvisorWin]::GetWindowRect([IntPtr]$Handle, [ref]$r)
+}
+# UI Automation first (exact text where the box has real text controls: a #32770 box). A Delphi box paints its message, so none is
+# found there and the OCR below reads it. Only Text elements count: the title bar and the buttons are not the message.
+# Ported from altium-mcp (MIT), dev/sandbox_runner.py read_dialog_text, commit c0f86da.
+if (-not $Image) {
+    try {
+        Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+        $el = [System.Windows.Automation.AutomationElement]::FromHandle([IntPtr]$Handle)
+        $isText = New-Object System.Windows.Automation.PropertyCondition(
+            [System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Text)
+        $names = @($el.FindAll([System.Windows.Automation.TreeScope]::Descendants, $isText) | ForEach-Object { $_.Current.Name } |
+                   Where-Object { $_ -and $_.Trim().Contains(" ") })
+        if ($names.Count) { $names -join " "; exit 0 }
+    } catch {}
 }
 $source = if ($Image) { [System.Drawing.Image]::FromFile($Image) } else {
     $b = New-Object System.Drawing.Bitmap(($r.Rr - $r.L), ($r.B - $r.T))
