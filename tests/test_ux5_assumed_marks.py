@@ -102,3 +102,19 @@ console.log(JSON.stringify({a, b, c, d, e, f}));
     assert "<Accepted · assumed>" in o["d"] and "[Confirm|cons-accept]" in o["d"]
     assert "assumed" not in o["e"] and "<Proposed · assumed>" in o["f"]
     assert "b.source === 'assumed'" in IDEA and "cur.source !== 'assumed'" in IDEA
+
+
+def test_constraint_text_plain_corners_and_no_altium_warning_on_idea(tmp_path):
+    script = ("const esc = s => String(s), btn = () => '', tag = () => '';\n"
+              "let S = {idea: {constraints: {items: [{id: 'h', kind: 'mounting_hole', diameter_mm: 3.2, inset_mm: 3.5, corners: ['BL','BR','TL','TR']}]}}};\n"
+              + _cut(CONS, "function constraintItems", "function constraintRowHTML") + "\n"
+              + _cut(CONS, "/* Shown on the Layout page", "function constraintsHTML") + """
+const two = constraintText({kind: 'mounting_hole', diameter_mm: 3, inset_mm: 4, corners: ['TL', 'TR']});
+console.log(JSON.stringify({all4: constraintText(S.idea.constraints.items[0]), two, note: constraintAltiumNoteHTML()}));
+""")
+    o = _run(script, tmp_path)
+    assert o["all4"] == "Mounting holes 3.2 mm (all 4 corners, 3.5 mm from the edges)"
+    assert "top left, top right corners" in o["two"]
+    assert "Update PCB" in o["note"]
+    cons_html = CONS[CONS.index("function constraintsHTML"):]
+    assert "Update PCB" not in cons_html.split("async function consPost")[0]
