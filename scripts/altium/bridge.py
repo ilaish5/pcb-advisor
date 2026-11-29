@@ -70,7 +70,7 @@ import rules as rules_mod  # noqa: E402
 import runlog  # noqa: E402
 import store  # noqa: E402
 import workspace  # noqa: E402
-from altium import AltiumReadError, registry  # noqa: E402
+from altium import AltiumReadError, registry, winproc  # noqa: E402
 from altium.lib import read_pcblib, read_schlib  # noqa: E402
 from altium.prjpcb import read_prjpcb as _read_prjpcb  # noqa: E402
 from altium.schdoc import read_schdoc  # noqa: E402
@@ -173,22 +173,15 @@ def stage_script(src_dir=None, root=None, keep=STAGE_KEEP):
 
 
 def _running():
-    try:
-        out = subprocess.run(["tasklist", "/FI", "IMAGENAME eq X2.EXE", "/FO", "CSV", "/NH"], capture_output=True,
-                             text=True, timeout=15).stdout
-        return "X2.EXE" in out.upper()
-    except (OSError, subprocess.SubprocessError):
-        return False
+    return bool(_x2_pids())
 
 
 def _x2_pids():
     """The process ids of the running X2.EXE (a set); None when the process list cannot be read."""
     try:
-        out = subprocess.run(["tasklist", "/FI", "IMAGENAME eq X2.EXE", "/FO", "CSV", "/NH"], capture_output=True,
-                             text=True, timeout=15).stdout
+        return winproc.pids_by_name("X2.EXE")
     except Exception:        # noqa: BLE001 - an unreadable process list is "not known", never an error of its own
         return None
-    return {int(m) for m in re.findall(r'"X2\.EXE","(\d+)"', out, re.I)}
 
 
 def _note_unreadable(commands):
@@ -224,9 +217,7 @@ def _dialog_boxes():
     try:
         import ctypes
         from ctypes import wintypes
-        out = subprocess.run(["tasklist", "/FI", "IMAGENAME eq X2.EXE", "/FO", "CSV", "/NH"], capture_output=True,
-                             text=True, timeout=15).stdout
-        pids = {int(m) for m in re.findall(r'"X2\.EXE","(\d+)"', out, re.I)}
+        pids = _x2_pids() or set()
         user32 = ctypes.windll.user32
         found = []
 
@@ -429,9 +420,7 @@ def _script_state():
             return out              # the titles are logging for a release only: nothing to look up when nothing is released
         import ctypes
         from ctypes import wintypes
-        tl = subprocess.run(["tasklist", "/FI", "IMAGENAME eq X2.EXE", "/FO", "CSV", "/NH"], capture_output=True,
-                            text=True, timeout=15).stdout
-        pids = {int(m) for m in re.findall(r'"X2\.EXE","(\d+)"', tl, re.I)}
+        pids = _x2_pids() or set()
         user32 = ctypes.windll.user32
 
         @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
@@ -1119,6 +1108,38 @@ def _restart_stuck(commands, stall_timeout, t_log):
         return ""
 
 
+BUSY = ("**Altium is not answering** - nothing was sent to it. Wait until it responds (a long job of its own may be running), then "
+        "run the step again.")
+
+
+def _wait_until_answering(commands, pids, limit):
+    """Before a script is sent to a running Altium: one whose window Windows calls hung would only queue it and the start would time
+    out. Waits up to `limit` seconds for it (saying so on the step's line), then fails with nothing sent and offers the one-click
+    close. Ported from altium-mcp (MIT), server/sandbox.py altium_hung, commit c0f86da."""
+    t0 = time.time()
+    while pids and _hung_pids(pids):
+        if time.time() - t0 >= limit:
+            _offer_close(commands)
+            err = BridgeError(BUSY)
+            err.close_offer = stuck_offer()
+            runlog.event("altium-preflight", project=getattr(runlog.ctx, "project", "") or "", hung=True, waited=round(time.time() - t0, 1))
+            raise err
+        report_progress({"text": "Altium is busy; waiting for it to answer", "elapsed": round(time.time() - t0, 1), "quiet_s": 0})
+        time.sleep(1)
+
+
+def _warn_near_limits(pids):
+    """One line for the student when Altium is close to the handle or memory limit at which it crashes. Only a warning."""
+    for pid in sorted(pids or ()):
+        text = winproc.limit_warning(winproc.resources(pid))
+        if text:
+            note = (getattr(runlog.ctx, "project", "") or "", text)
+            if not any(n[0] == note[0] and n[1].split("**")[1:2] == text.split("**")[1:2] for n in PREFLIGHT_NOTES):
+                PREFLIGHT_NOTES.append(note)
+                del PREFLIGHT_NOTES[:-50]
+            runlog.event("altium-limit", project=note[0], pid=pid, text=text)
+
+
 def run_commands(commands, start_timeout=45, stall_timeout=60, total_timeout=300):
     """_run_commands, with one run-log record per batch: the commands with their fields, seconds, ok or the full error (it carries the dialog
     texts), the script's last log lines, and the project it ran for (when the server set one)."""
@@ -1165,6 +1186,9 @@ def _run_commands(commands, start_timeout=45, stall_timeout=60, total_timeout=30
         released = None
         try:
             if not cold:
+                running = _x2_pids()
+                _wait_until_answering(commands, running, max(stall_timeout, 60))
+                _warn_near_limits(running)
                 released = preflight(strict=True)     # a run left paused by an earlier error would swallow this one
             before = _x2_pids()         # None when the process list cannot be read: the checks that need it are skipped, never failed ...
             if before is None:
