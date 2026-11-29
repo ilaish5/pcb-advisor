@@ -2,10 +2,17 @@
 
 What the library builder (bridge.build_library) checks after Altium has written the files: the files are read back
 here, not trusted from Altium's log. Units: schematic coordinates are returned in mils, PCB coordinates in mils.
+
+Locked .PcbLib temp-copy fallback and 31-char storage lookup ported in part from
+altium-mcp (MIT): server/pcblib_file.py (commit c0f86da).
 """
+import contextlib
+import os
 import pathlib
 import re
+import shutil
 import struct
+import tempfile
 
 from .ole import AltiumReadError, kv, open_doc, stream
 from .schdoc import _num, _points
@@ -223,22 +230,109 @@ def _footprint_objects(d):
     return res
 
 
-def read_pcblib(path):
-    """{"file", "footprints": [{name, description, pads, tracks, ..., bodies}], "models": [name]}"""
+@contextlib.contextmanager
+def _open_pcblib(path):
+    """Open a .PcbLib OLE container for reading. Altium may hold it open with a lock;
+    if direct open fails, read a temporary copy and always delete the temp copy in
+    finally.
+
+    Ported in part from altium-mcp (MIT): server/pcblib_file.py (commit c0f86da).
+    """
     p = pathlib.Path(path)
+    if not p.is_file():
+        raise AltiumReadError(str(p), "not read: file not found")
+    temp = None
+    stack = contextlib.ExitStack()
+    try:
+        try:
+            ole = stack.enter_context(open_doc(p))
+        except (OSError, AltiumReadError) as direct_exc:
+            if isinstance(direct_exc, AltiumReadError) and direct_exc.reason == "not an OLE compound document":
+                raise
+            fd, temp = tempfile.mkstemp(suffix=".PcbLib")
+            os.close(fd)
+            try:
+                shutil.copyfile(str(p), temp)
+            except OSError as copy_exc:
+                raise AltiumReadError(
+                    str(p), f"not read (locked or unreadable): {copy_exc}"
+                ) from copy_exc
+            try:
+                ole = stack.enter_context(open_doc(temp))
+            except (OSError, AltiumReadError) as temp_exc:
+                raise AltiumReadError(
+                    str(p), f"not read via temp copy: {temp_exc}"
+                ) from temp_exc
+            ole._altium_path = str(p)
+        yield ole
+    finally:
+        stack.close()
+        if temp:
+            try:
+                os.remove(temp)
+            except OSError:
+                pass
+
+
+def _parse_params(blob: bytes) -> dict[str, str]:
+    """Parse a footprint Parameters stream (4-byte length-prefixed or raw |KEY=VAL| text)."""
+    if len(blob) >= 4:
+        n = struct.unpack("<I", blob[:4])[0] & 0xFFFFFF
+        if 0 < n <= len(blob) - 4 and b"=" in blob[4:4 + n]:
+            blob = blob[4:4 + n]
+    return kv(blob.rstrip(b"\x00").decode("cp1252", "replace"))
+
+
+def _storage_order(storages: list[str], wanted_upper: set[str]) -> list[str]:
+    """Order top-level PcbLib storage names so 31-char truncated matches for
+    wanted_upper are checked first, followed by the remaining storages (the
+    PATTERN parameter inside Parameters decides the true match).
+
+    Ported from altium-mcp (MIT): server/pcblib_file.py (commit c0f86da).
+    """
+    likely = [
+        name for name in storages
+        if any(w.startswith(name.upper()) or w[:31] == name.upper() for w in wanted_upper)
+    ]
+    likely_set = set(likely)
+    return likely + [name for name in storages if name not in likely_set]
+
+
+def read_pcblib(path, footprints=None):
+    """{"file", "footprints": [{name, description, pads, tracks, ..., bodies}], "models": [name]}
+
+    When `footprints` is given (an iterable of footprint names), looks them up via
+    31-char storage name matching first and verifies the full PATTERN parameter
+    (stopping once all requested footprints are found).
+    """
+    p = pathlib.Path(path)
+    wanted = {str(name).upper() for name in footprints} if footprints is not None else None
     fps, models = [], []
-    with open_doc(p) as ole:
-        for entry in ole.listdir(streams=True, storages=False):
-            if len(entry) == 2 and entry[1] == "Parameters":
-                par = kv(stream(ole, "/".join(entry)).decode("cp1252", "replace"))
-                if "PATTERN" not in par:
+    seen_patterns: set[str] = set()
+    with _open_pcblib(p) as ole:
+        param_storages = [
+            entry[0]
+            for entry in ole.listdir(streams=True, storages=False)
+            if len(entry) == 2 and entry[1] == "Parameters"
+        ]
+        ordered = _storage_order(param_storages, wanted) if wanted is not None else param_storages
+        for storage_name in ordered:
+            if wanted is not None and len(seen_patterns) == len(wanted):
+                break
+            par = _parse_params(stream(ole, f"{storage_name}/Parameters"))
+            if "PATTERN" not in par:
+                continue
+            pat_upper = par["PATTERN"].upper()
+            if wanted is not None:
+                if pat_upper not in wanted or pat_upper in seen_patterns:
                     continue
-                data = stream(ole, f"{entry[0]}/Data") if ole.exists(f"{entry[0]}/Data") else b""
-                try:
-                    objs = _footprint_objects(data) if data else {}
-                except (struct.error, IndexError, AltiumReadError) as exc:
-                    raise AltiumReadError(str(p), f"footprint {par['PATTERN']} could not be read: {exc}") from exc
-                fps.append({"name": par["PATTERN"], "description": par.get("DESCRIPTION", ""), **objs})
+                seen_patterns.add(pat_upper)
+            data = stream(ole, f"{storage_name}/Data") if ole.exists(f"{storage_name}/Data") else b""
+            try:
+                objs = _footprint_objects(data) if data else {}
+            except (struct.error, IndexError, AltiumReadError) as exc:
+                raise AltiumReadError(str(p), f"footprint {par['PATTERN']} could not be read: {exc}") from exc
+            fps.append({"name": par["PATTERN"], "description": par.get("DESCRIPTION", ""), **objs})
         if ole.exists("Library/Models/Data"):
             blob = stream(ole, "Library/Models/Data")
             i = 0
@@ -248,3 +342,11 @@ def read_pcblib(path):
                 models.append(m.group(1) if m else "")
                 i += 4 + n
     return {"file": str(p), "footprints": sorted(fps, key=lambda f: f["name"]), "models": models}
+
+
+def find_footprint(path, name: str):
+    """Look up a single footprint by full name (case-insensitive) in a .PcbLib,
+    using the locked-file temp-copy fallback and 31-char storage name lookup.
+    Returns the footprint dict or None when absent."""
+    res = read_pcblib(path, footprints=[name])
+    return res["footprints"][0] if res["footprints"] else None

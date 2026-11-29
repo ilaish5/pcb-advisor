@@ -192,13 +192,41 @@ def build(project, res, pcb=None):
         return None
 
 
-def attach(project, res):
-    """Put the outcome on the step's result and make its message the summary (the raw summary stays as `summary_raw`)."""
-    o = build(project, res)
+def _attach_routing_audit(project, res, pcb=None):
+    """Run the offline routing acute-angle / off-45 audit on the linked PcbDoc and attach notices.
+    Strictly informational (never rejects or blocks a route); fails closed with a 'not read' notice
+    when a linked PcbDoc cannot be read."""
+    try:
+        if pcb is None:
+            import lineage
+            pcb = lineage.linked_pcb(project)
+        if not pcb:
+            return
+        from checks import routing
+        audit = routing.audit_pcb(pcb)
+        res["routing_audit"] = audit
+        if audit.get("notices"):
+            res["routing_notices"] = list(audit["notices"])
+            existing = list(res.get("warnings") or [])
+            for n in audit["notices"]:
+                if n not in existing:
+                    existing.append(n)
+            res["warnings"] = existing
+    except Exception:       # noqa: BLE001 - an audit notice must never break a completed route
+        pass
+
+
+def attach(project, res, pcb=None):
+    """Put the outcome on the step's result and make its message the summary (the raw summary stays as `summary_raw`).
+    For a non-rejected route, attach offline routing angle audit notices."""
+    o = build(project, res, pcb=pcb)
     if o:
         res["outcome"] = o
         res["summary_raw"] = res.get("summary", "")
         res["summary"] = o["message"]
+        return res
+    if isinstance(res, dict) and not res.get("restored"):
+        _attach_routing_audit(project, res, pcb=pcb)
     return res
 
 
