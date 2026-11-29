@@ -104,6 +104,15 @@ def test_text_records_keeps_binary_slots_when_requested():
     assert [r["RECORD"] for r in skipped] == ["31", "1"]
 
 
+def test_text_records_defaults_to_latin1_and_supports_cp1252():
+    """text_records keeps latin-1 as the default encoding; cp1252 is opt-in (used by SchDoc)."""
+    blob = _text_rec({"TEXT": b"bytes \x80 \x96"})
+    default_rec = text_records(blob)[0]
+    assert default_rec["TEXT"] == "bytes \x80 \x96"
+    cp1252_rec = text_records(blob, encoding="cp1252")[0]
+    assert cp1252_rec["TEXT"] == "bytes \u20ac \u2013"
+
+
 def test_schdoc_binary_records_keep_ownerindex_aligned(tmp_path):
     """A binary record before a component must not shift OWNERINDEX of its designator, pins, parameters or footprint."""
     # Body indices (after sheet header at recs[0]):

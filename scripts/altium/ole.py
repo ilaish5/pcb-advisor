@@ -18,14 +18,15 @@ class AltiumReadError(Exception):
 # from altium-mcp (MIT), server/schdoc_reader.py (commit c0f86da).
 
 
-def _kv_bytes(raw: bytes) -> dict[str, str]:
+def _kv_bytes(raw: bytes, encoding: str = "latin-1") -> dict[str, str]:
     """Parse raw pipe-delimited |KEY=VAL| bytes into an uppercase-key dict.
 
-    Normal values decode as cp1252. Altium stores UTF-8 copies of non-ASCII
-    fields in %UTF8%KEY shadow keys; those are decoded directly from the raw
-    bytes (avoiding cp1252 undefined-byte loss, e.g. 0x90 in Hebrew alef) and
-    replace KEY while dropping the shadow key. Invalid UTF-8 fails closed by
-    leaving KEY's cp1252 value untouched."""
+    Normal values decode using `encoding` (default latin-1; pass cp1252 for
+    SchDoc). Altium stores UTF-8 copies of non-ASCII fields in %UTF8%KEY shadow
+    keys; those are decoded directly from the raw bytes (avoiding cp1252
+    undefined-byte loss, e.g. 0x90 in Hebrew alef) and replace KEY while
+    dropping the shadow key. Invalid UTF-8 fails closed by leaving KEY's
+    decoded value untouched."""
     d: dict[str, str] = {}
     utf8: dict[str, bytes] = {}
     for part in raw.split(b"|"):
@@ -35,7 +36,7 @@ def _kv_bytes(raw: bytes) -> dict[str, str]:
             if k.startswith("%UTF8%"):
                 utf8[k[6:]] = raw_v
             else:
-                d[k] = raw_v.decode("cp1252", "replace")
+                d[k] = raw_v.decode(encoding, "replace")
     for base_k, raw_v in utf8.items():
         try:
             d[base_k] = raw_v.decode("utf-8")
@@ -72,12 +73,14 @@ def kv(text: str) -> dict[str, str]:
     return d
 
 
-def text_records(blob: bytes, prefix: int = 0, keep_binary: bool = False) -> list[dict[str, str] | None]:
+def text_records(blob: bytes, prefix: int = 0, keep_binary: bool = False, encoding: str = "latin-1") -> list[dict[str, str] | None]:
     """Parse length-prefixed text records.
 
-    When keep_binary is True, binary records (non-zero high byte in the 4-byte
-    length header) are kept as None so list indices stay aligned with SchDoc
-    OWNERINDEX numbering; otherwise binary records are skipped."""
+    Values decode as latin-1 by default (pass encoding="cp1252" where SchDoc
+    records need Windows-1252 decoding). When keep_binary is True, binary
+    records (non-zero high byte in the 4-byte length header) are kept as None
+    so list indices stay aligned with SchDoc OWNERINDEX numbering; otherwise
+    binary records are skipped."""
     out: list[dict[str, str] | None] = []
     i = 0
     while i + prefix + 4 <= len(blob):
@@ -91,7 +94,7 @@ def text_records(blob: bytes, prefix: int = 0, keep_binary: bool = False) -> lis
             if keep_binary:
                 out.append(None)
             continue
-        out.append(_kv_bytes(body.rstrip(b"\0")))
+        out.append(_kv_bytes(body.rstrip(b"\0"), encoding=encoding))
     return out
 
 

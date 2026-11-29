@@ -118,7 +118,7 @@ def read_schdoc(path) -> dict:
     # Index-preserving binary record handling ported from altium-mcp (MIT),
     # server/schdoc_reader.py (commit c0f86da): binary records remain None so
     # enumerate(body) matches Altium's OWNERINDEX numbering.
-    recs = text_records(blob, prefix=0, keep_binary=True)
+    recs = text_records(blob, prefix=0, keep_binary=True, encoding="cp1252")
     if not recs or recs[0] is None:
         raise AltiumReadError(str(p), "empty or unreadable FileHeader stream")
 
@@ -306,7 +306,7 @@ def is_blank_sheet(path) -> bool:
     try:
         with open_doc(p) as ole:
             blob = stream(ole, "FileHeader")
-        recs = text_records(blob, prefix=0, keep_binary=True)
+        recs = text_records(blob, prefix=0, keep_binary=True, encoding="cp1252")
     except (AltiumReadError, OSError):
         return False
     if not recs or recs[0] is None:
