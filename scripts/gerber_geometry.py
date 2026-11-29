@@ -13,6 +13,7 @@ MASK_WEB_MIN_MM = 0.10             # pcb-capabilities.en.md, Solder mask: bridge
 MASK_WEB_BLACK_WHITE = 0.13        # the same table for black and white mask; the colour is not known here
 NPTH_TO_COPPER_MM = 0.20
 EDGE_TO_COPPER_MM = 0.20
+BARE_VIA_TO_EXPOSED_MM = 0.20       # pcb-capabilities.en.md, Via covering options, Untented: with HASL
 MAX_REPORT = 6                      # per kind; the rest is counted
 
 
@@ -317,7 +318,7 @@ def _grid(shapes, cell=2.0):
 
 
 def mask_webs(shapes, limit=MASK_WEB_MIN_MM):
-    """[(gap_mm, (x, y))]: pairs of mask openings with a dam between them thinner than the limit (touching ones are one opening)."""
+    """[(gap_mm, (x, y), i, j)] (i, j: the two openings in `shapes`): pairs of mask openings with a dam between them thinner than the limit (touching ones are one opening)."""
     out, seen = [], set()
     g = _grid(shapes, 1.0)
     for cell, idx in g.items():
@@ -329,7 +330,89 @@ def mask_webs(shapes, limit=MASK_WEB_MIN_MM):
                     if 1e-6 < d < limit:
                         a, b = _bbox(shapes[i]), _bbox(shapes[j])
                         out.append((d, ((max(a[0], b[0]) + min(a[2], b[2])) / 2 if a[2] < b[0] or b[2] < a[0] else (a[0] + a[2] + b[0] + b[2]) / 4,
-                                        (a[1] + a[3] + b[1] + b[3]) / 4)))
+                                        (a[1] + a[3] + b[1] + b[3]) / 4), i, j))
+    return out
+
+
+def vias_aligned(vias, copper_shapes):
+    """True only when 90 % of the PcbDoc vias (at least 3, or all of fewer) have a copper flash centred on them: the Gerber files and the
+    PcbDoc then share an origin. Otherwise nothing is said about which Gerber object is a via."""
+    if not vias:
+        return False
+    g = {}
+    for s in copper_shapes:
+        x0, y0, x1, y1 = _bbox(s)
+        g[(round((x0 + x1) / 2, 1), round((y0 + y1) / 2, 1))] = True
+    hit = 0
+    for v in vias:
+        x, y = round(v["x_mm"], 1), round(v["y_mm"], 1)
+        hit += any((round(x + dx, 1), round(y + dy, 1)) in g for dx in (-0.1, 0, 0.1) for dy in (-0.1, 0, 0.1))
+    return hit >= min(3, len(vias)) and hit >= 0.9 * len(vias)
+
+
+def hole_only(p):
+    """An unplated pad no larger than its hole: it has no copper."""
+    return not p.get("plated", True) and (p.get("hole_mm") or 0) >= max(p.get("sx_mm") or 0, p.get("sy_mm") or 0) - 0.001
+
+
+def pad_distance(p, x, y):
+    """From (x, y) to the pad's rectangle, turned by the pad's rotation."""
+    a = math.radians(p.get("rot") or 0.0)
+    dx, dy = x - p["x_mm"], y - p["y_mm"]
+    u, v = dx * math.cos(a) + dy * math.sin(a), dy * math.cos(a) - dx * math.sin(a)
+    return math.hypot(max(abs(u) - (p.get("sx_mm") or 0) / 2, 0.0), max(abs(v) - (p.get("sy_mm") or 0) / 2, 0.0))
+
+
+def board_in_gerber_coords(board, copper_shapes):
+    """(vias, pads) of the PcbDoc in the Gerber files' coordinates, or None when no offset is shown to be right. Altium writes the
+    Gerbers from the board's relative origin; an export from the absolute origin is accepted too, but only when it shows in the files.
+    The vias show it; a board with none shows it by its pads."""
+    vias, pads = board.get("vias") or [], board.get("pads") or []
+    for ox, oy in dict.fromkeys([tuple(board.get("origin") or (0.0, 0.0)), (0.0, 0.0)]):
+        def moved(items):
+            return [dict(i, x_mm=i["x_mm"] - ox, y_mm=i["y_mm"] - oy) if "x_mm" in i else i for i in items]
+
+        v, p = moved(vias), moved(pads)
+        marks = v or [i for i in p if "x_mm" in i and not hole_only(i)]
+        if vias_aligned(marks, copper_shapes):
+            return v, p
+    return None
+
+
+def opening_kind(shape, vias):
+    """"via" when the mask opening is centred on a via and no larger than one with its expansion, else "pad"; None when vias are unknown."""
+    if vias is None:
+        return None
+    x0, y0, x1, y1 = _bbox(shape)
+    for v in vias:
+        if abs((x0 + x1) / 2 - v["x_mm"]) < 0.05 and abs((y0 + y1) / 2 - v["y_mm"]) < 0.05 and max(x1 - x0, y1 - y0) <= v["dia_mm"] + 0.3:
+            return "via"
+    return "pad"
+
+
+def bare_vias(mask_shapes, vias, pads, side, limit=BARE_VIA_TO_EXPOSED_MM):
+    """[(gap_mm, (x, y), other)]: a via open on this side (a mask opening covers its centre) whose copper is closer than the limit to a pad
+    of another net, or to another open via of another net. `side` is 1 (top) or 32 (bottom); multi-layer pads (74) are on both."""
+    def covered(v):
+        return any((_rect_pt(s, v["x_mm"], v["y_mm"])[0] if s[0] == "rect" else _seg_pt(*s[1:5], v["x_mm"], v["y_mm"])[0] - s[5]) <= 0.001
+                   for s in mask_shapes)
+
+    open_vias = [v for v in vias if covered(v)]
+    out = []
+    for k, v in enumerate(open_vias):
+        x, y, r = v["x_mm"], v["y_mm"], v["dia_mm"] / 2
+        for p in pads:
+            if p.get("layer") not in (side, 74) or "x_mm" not in p or hole_only(p) or (v.get("net") and p.get("net") == v.get("net")):
+                continue
+            d = pad_distance(p, x, y) - r
+            if d < limit - 1e-4:
+                out.append((max(d, 0.0), (x, y), f"pad {p.get('ref') or '?'}-{p.get('name') or '?'}"))
+        for w in open_vias[k + 1:]:
+            if v.get("net") and w.get("net") == v.get("net"):
+                continue
+            d = math.hypot(x - w["x_mm"], y - w["y_mm"]) - r - w["dia_mm"] / 2
+            if d < limit - 1e-4:
+                out.append((max(d, 0.0), (x, y), f"via at X {w['x_mm']:.2f} mm, Y {w['y_mm']:.2f} mm"))
     return out
 
 
@@ -417,10 +500,12 @@ def _dedupe(rows, tol=0.3):
     return kept
 
 
-def problems(files):
+def problems(files, board=None):
     """files: {"mask": [text], "copper": [text], "outline": [text], "npth": [text]} -> (messages, skipped).
     Each file is read on its own (a top and a bottom layer never meet). A message names the kind, the gap and the position;
-    `skipped` says what could not be checked, so no file ever turns out green by being unreadable."""
+    `skipped` says what could not be checked, so no file ever turns out green by being unreadable.
+    board (from the PcbDoc, optional): {"vias", "pads", "mask_sides": [1 | 32 | None per files["mask"] entry]}. With it each web names its
+    object pair and bare vias are checked; without it, or when the files and the board do not share an origin, both are "not determined"."""
     msgs, skipped = [], []
 
     def parsed(group):
@@ -444,17 +529,46 @@ def problems(files):
         if len(rows) > MAX_REPORT:
             msgs.append(f"{label}: {len(rows) - MAX_REPORT} more places of the same kind, not listed")
 
-    webs = []
-    for p in parsed("mask"):
-        webs += mask_webs(p["shapes"])
+    cu = parsed("copper")
+    vias, pads = None, []
+    if board is not None:
+        found = board_in_gerber_coords(board, [s for p in cu for s in p["shapes"]])
+        if found:
+            vias, pads = found
+        else:
+            skipped.append("the Gerber files and the PcbDoc could not be matched, so which mask opening is a via is not determined "
+                           "and bare vias are not checked")
+    sides = (board or {}).get("mask_sides") or []
+    sides = sides if len(sides) == len(files.get("mask", [])) else [None] * len(files.get("mask", []))
+    webs, bare = [], []
+    for text, side in zip(files.get("mask", []), sides):
+        p = parse_layer(text)
+        if p is None:
+            skipped.append("a mask file is not RS-274X: not checked")
+            continue
+        skipped.extend(f"mask: {u}; shapes using it are not checked" for u in p["unread"])
+        if not p["shapes"] and not p["polys"]:
+            skipped.append("a mask file has no readable shape: not checked")
+            continue
         if p["polys"]:
             skipped.append("mask: a region opening is not checked for webs")
-    if files.get("mask"):
-        emit("solder mask web", webs, lambda r: (
-            f"solder mask web of {r[0]:.3f} mm between two openings at X {r[1][0]:.2f} mm, Y {r[1][1]:.2f} mm is below the "
-            f"{MASK_WEB_MIN_MM:.2f} mm minimum for 1 oz copper, green mask ({MASK_WEB_BLACK_WHITE:.2f} mm for black or white): the dam is "
-            f"not made; widen the gap or merge the openings"))
-    cu = parsed("copper")
+        for gap_mm, at, i, j in mask_webs(p["shapes"]):
+            kinds = sorted((opening_kind(p["shapes"][i], vias) or "", opening_kind(p["shapes"][j], vias) or ""))
+            webs.append((gap_mm, at, f"a {kinds[0]} and a {kinds[1]}" if all(kinds) else "two openings (pad or via not determined)", side))
+        if vias:
+            if side is None:
+                skipped.append("a mask file's side is not known: bare vias are not checked on it")
+            else:
+                bare += [r + (side,) for r in bare_vias(p["shapes"], vias, pads, side)]
+    for side in sorted({w[3] for w in webs}, key=str):                 # every web is listed (W29): none is folded into "N more"
+        for r in _dedupe([w for w in webs if w[3] == side], tol=0.05):
+            msgs.append(f"JLC reject: solder mask web of {r[0]:.3f} mm between {r[2]} at X {r[1][0]:.2f} mm, Y {r[1][1]:.2f} mm"
+                        + {1: " (top)", 32: " (bottom)"}.get(side, "")
+                        + f" is below the {MASK_WEB_MIN_MM:.2f} mm minimum for 1 oz copper, green mask ({MASK_WEB_BLACK_WHITE:.2f} mm for "
+                          f"black or white): the dam is not made; widen the gap, tent the via, or merge the openings")
+    for r in sorted(bare, key=lambda r: r[0]):
+        msgs.append(f"JLC reject with HASL: bare via at X {r[1][0]:.2f} mm, Y {r[1][1]:.2f} mm ({'top' if r[3] == 1 else 'bottom'}) is "
+                    f"{r[0]:.2f} mm from {r[2]}, less than {BARE_VIA_TO_EXPOSED_MM:.2f} mm: tent the via, move it, or order ENIG")
     holes = [h for t in files.get("npth", []) for h in parse_npth(t)]
     if files.get("npth") and not holes:
         skipped.append("an NPTH drill file lists no hole that could be read: copper to NPTH not checked")

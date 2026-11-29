@@ -122,6 +122,16 @@ def kinds_info():
                         for f in s["fields"]]} for k, s in KINDS.items()]
 
 
+def form_kinds():
+    """The kinds the Extra rules form offers: only those Apply can write to the board (W32)."""
+    return [k for k in kinds_info() if k["writable"]]
+
+
+def refused_kinds():
+    """The kinds this tool knows but cannot write to the board, named at the form instead of offered."""
+    return [{"kind": k["kind"], "label": k["label"]} for k in kinds_info() if not k["writable"]]
+
+
 def parse_length(text, field):
     """Text -> mil text, or ValueError naming the field."""
     mm = rules_mod.to_mm(text)
@@ -244,7 +254,10 @@ def build_attributes(rule: dict) -> dict:
 
 def record_for(rule: dict) -> dict | None:
     """The .RUL record of a stored extra rule. Rules saved before the kinds were checked had only a GAP key; they are
-    rebuilt from their kind and value when that is possible, else their stored attributes are used as they are."""
+    rebuilt from their kind and value when that is possible, else their stored attributes are used as they are. A kind this
+    tool does not know is never written, whatever the stored rule carries."""
+    if rule.get("kind") not in KINDS:
+        return None
     try:
         return validate_rule(rule)["attributes"]
     except (ValueError, KeyError, TypeError):
@@ -259,11 +272,26 @@ def skip_reason(rule: dict) -> str:
             " (use Altium's own rule editor for it)")
 
 
-def mark_skipped(extras: list) -> list:
-    """The extra rules with a `skipped` reason on each one the export leaves out (copies: nothing stored changes)."""
+def writable_kinds() -> set:
+    """The kinds "Apply rules in Altium" can write to the board."""
+    from altium import bridge
+    return set(bridge.RULE_PROPS)
+
+
+def not_applied_reason(rule: dict) -> str:
+    """Why an enabled extra rule that is in the .RUL never reaches the board by itself ("" when Apply writes it)."""
+    if rule.get("enabled") is False or rule.get("kind") not in KINDS or rule.get("kind") in writable_kinds():
+        return ""
+    return (f"Skipped on the board: Apply rules in Altium cannot write the kind \"{rule.get('kind')}\"; it is only in the downloaded .RUL"
+            " (in Altium: Design, Rules, Import Rules)")
+
+
+def mark_skipped(extras: list, board: bool = False) -> list:
+    """The extra rules with a `skipped` reason on each one the export leaves out (copies: nothing stored changes). board=True also
+    marks the ones that are exported but that Apply cannot write to the board: no rule is dropped without saying so on its own row."""
     out = []
     for ex in extras or []:
-        why = skip_reason(ex) if isinstance(ex, dict) else ""
+        why = (skip_reason(ex) or (not_applied_reason(ex) if board else "")) if isinstance(ex, dict) else ""
         out.append({**ex, "skipped": why} if why else ex)
     return out
 

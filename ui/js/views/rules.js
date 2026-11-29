@@ -59,7 +59,7 @@ function rulesResult(d) {
 }
 /* {below, differ, rows}: below the JLC minimum, and the others that need a look. shell.js stageStatus('rules') may use it. */
 function rulesSummary(rd) {
-  const out = {below: 0, differ: 0, rows: 0, preset: ((rd && rd.preset && rd.preset.rules) || []).filter(r => !((rd.preset_off || []).includes(r.name))).length};
+  const out = {below: 0, differ: 0, rows: 0, preset: ((rd && rd.preset && rd.preset.rules) || []).length};      // the rows the preset table lists
   for (const d of (rd && rd.diff) || []) {
     const r = rulesResult(d);
     out.rows++;
@@ -128,6 +128,9 @@ function rulesDiffSection(rd) {
   else if (!shown.length) body = '<p class="muted">Every rule matches the JLC preset or is stricter.</p>';
   else body = `<table class="tbl rules-tbl rules-diff"><thead><tr><th>Rule</th><th>Your board</th><th>JLC preset</th><th>Result</th><th><span class="sr">Actions</span></th></tr></thead>
     <tbody>${shown.map(x => rulesDiffRow(x.d)).join('')}</tbody></table>`;
+  const listed = new Set(diff.map(d => d.rule || d.Rule || ''));
+  const unlisted = (rd.missing_in_pcb || []).filter(n => !listed.has(n));
+  if (unlisted.length) body += `<p class="muted">Also missing from the PcbDoc: ${unlisted.map(esc).join(', ')}.</p>`;
   return section('Your board vs JLC preset', body, {meta: `<span class="m">${esc(rd.linked_pcb)}</span>`, actions: toggle});
 }
 
@@ -187,7 +190,7 @@ function rulesExtraBody(rd) {
       ${kind.fields.map(f => rulesFieldHTML(f, dr)).join('')}
       ${btn('Add rule', {kind: 'line', act: 'add-extra-rule'})}
     </div>
-    ${kind.writable === false ? `<div class="pv-note" data-limit-refusal="L02">${banner({tone: 'warn', html: '<strong>Altium cannot take this kind from the tool.</strong><br>It goes into the downloaded .RUL file, but Apply rules in Altium does not write it to the board. Import the .RUL in Altium (Design, Rules, Import Rules) or add the rule there by hand.'})}</div>` : ''}
+    ${(rd.refused_kinds || []).length ? `<p class="muted" data-limit-refusal="L02">Not offered, because Apply rules in Altium cannot write them to the board: ${rd.refused_kinds.map(k => esc(k.label)).join(', ')}. Add such a rule in Altium (Design, Rules). ${btn('Keep as an open item', {kind: 'link', act: 'rules-limit'})}</p>` : ''}
     <p class="muted rules-hint">${esc(kind.hint)} Lengths in mil or mm (a bare number is mil). Scope blank means All.</p>`;
 }
 
@@ -454,6 +457,11 @@ onAct('add-extra-rule', async (el, d, e) => {
   for (const k of Object.keys(rulesDraft)) if (k !== 'std') delete rulesDraft[k];
   renderCenter(true);       // the new rule shows in the table
   rulesFocus('#er-name');
+});
+onAct('rules-limit', async () => {
+  await api('/api/limits/hit', {id: 'L02', context: 'asked at the Extra rules form'});
+  toast('Added to the open items.');
+  await refresh(true);
 });
 onAct('remove-extra-rule', async (el, d, e) => {
   const res = await api('/api/rules/extra/delete', {name: d.rule});

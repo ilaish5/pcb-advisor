@@ -810,12 +810,14 @@ begin
     end;
 end;
 
-{ A layer by its name. String2Layer gave 0 (no layer) for 'Multi-Layer', which left through-hole pads on no layer;
-  the constant is used for that one. }
+{ A layer by its name. String2Layer gave 0 (no layer) for 'Multi-Layer', which left through-hole pads on no layer, and it does not
+  take 'Keep-Out Layer' either: the keep-out regions came out as Top copper (W25). The constants are used for those two. }
 function LayerOf(Name: String): Integer;
 begin
     if (UpperCase(Name) = 'MULTI-LAYER') or (UpperCase(Name) = 'MULTI LAYER') then
         Result := eMultiLayer
+    else if (UpperCase(Name) = 'KEEP-OUT LAYER') or (UpperCase(Name) = 'KEEPOUT LAYER') or (UpperCase(Name) = 'KEEP OUT LAYER') then
+        Result := eKeepOutLayer
     else
         Result := String2Layer(Name);
 end;
@@ -946,6 +948,7 @@ begin
                 Arc.EndAngle := SFloat(PField(Line, 5));
                 Arc.LineWidth := MilsToCoord(SFloat(PField(Line, 6)));
                 Arc.Layer := LayerOf(Trim(PField(Line, 7)));
+                if (Arc.Layer = eKeepOutLayer) then Arc.IsKeepout := True;
                 LibComp.AddPCBObject(Arc);
                 PCBServer.SendMessageToRobots(Arc.I_ObjectAddress, c_Broadcast, PCBM_BoardRegisteration, c_NoEventData);
             end
@@ -974,6 +977,7 @@ begin
                 Region.SetOutlineContour(Contour);
                 Region.Layer := LayerOf(Trim(PField(Line, 1)));
                 Region.Kind := StrToInt(Trim(PField(Line, 2)));
+                if (Region.Layer = eKeepOutLayer) then Region.IsKeepout := True;
                 LibComp.AddPCBObject(Region);
                 PCBServer.SendMessageToRobots(Region.I_ObjectAddress, c_Broadcast, PCBM_BoardRegisteration, c_NoEventData);
             end
@@ -2243,6 +2247,9 @@ begin
     V.HoleSize := MmCoord(Hole);
     V.LowLayer := eTopLayer;
     V.HighLayer := eBottomLayer;
+    { W29: tented on both sides (no mask opening): a bare via on HASL needs 0.2 mm to every other opening and makes mask webs }
+    V.IsTenting_Top := True;
+    V.IsTenting_Bottom := True;
     B.AddPCBObject(V);
     V.Net := N;
     N.AddPCBObject(V);
@@ -2731,6 +2738,38 @@ begin
     StackWalk(B.LayerStack_V7);
 end;
 
+{ STACKDIEL path: what Altium itself holds for the dielectric below each layer (read only). Dielectric properties only: reading the
+  copper thickness (CopThickness) through this API raises an Altium error dialog (docs/next-tasks/stack-write-spike.md, 5b). }
+procedure PcbStackDiel(Path: String);
+var
+    B, LS, L, D : IDispatch;
+    n : Integer;
+begin
+    B := BoardOf(Path);
+    if (B = nil) then
+    begin
+        Say('ERR could not open ' + Path);
+        Exit;
+    end;
+    LS := B.LayerStack_V7;
+    if (LS = nil) then
+    begin
+        Say('ERR the board has no layer stack');
+        Exit;
+    end;
+    L := LS.FirstLayer;
+    n := 0;
+    while (L <> nil) and (n < 40) do
+    begin
+        D := L.Dielectric;
+        if (D <> nil) then
+            Log('stackdiel ' + L.Name + '|type=' + IntToStr(D.DielectricType) + '|height_mil=' + FloatToStr(CoordToMils(D.DielectricHeight)) +
+                '|er=' + FloatToStr(D.DielectricConstant));
+        L := LS.NextLayer(L);
+        n := n + 1;
+    end;
+end;
+
 { Sets what the stack-up of the JLC 4 layer board says about one layer: its name, the copper thickness and the dielectric below it
   (a failed property is logged, not fatal: the layer count is what the board needs, the thicknesses are a model for impedance). }
 procedure StackLayerProps(L: IDispatch; Name: String; CopMil, DielMil, Er: String; Material: String; Core: Boolean);
@@ -2923,6 +2962,7 @@ begin
     else if (Cmd = 'DOCSTATE') then DocState(Field(Line, 1))
     else if (Cmd = 'STACK') then PcbStack(Field(Line, 1), Field(Line, 2))
     else if (Cmd = 'STACKINFO') then PcbStackInfo(Field(Line, 1))
+    else if (Cmd = 'STACKDIEL') then PcbStackDiel(Field(Line, 1))
     else if (Cmd = 'PING') then Log('ping')
     else Say('ERR unknown command ' + Cmd);
 end;
@@ -2936,7 +2976,7 @@ begin
     Cmd := Field(Line, 0);
     Was := 0;
     { a read-only step must leave the document as it found it: the batch DRC and the read-backs can mark an unchanged document modified }
-    if (Cmd = 'DRC') or (Cmd = 'STACKINFO') or (Cmd = 'PCBEXTENT') or (Cmd = 'PCBCHECK') or (Cmd = 'FPINFO') or (Cmd = 'DRAWCHECK') or (Cmd = 'RULESIN') then Was := DocDirty(Field(Line, 1)) + 1;
+    if (Cmd = 'DRC') or (Cmd = 'STACKINFO') or (Cmd = 'STACKDIEL') or (Cmd = 'PCBEXTENT') or (Cmd = 'PCBCHECK') or (Cmd = 'FPINFO') or (Cmd = 'DRAWCHECK') or (Cmd = 'RULESIN') then Was := DocDirty(Field(Line, 1)) + 1;
     DispatchStep(Line);
     if (Was = 1) and (not Failed) then
     begin

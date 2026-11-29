@@ -1659,6 +1659,8 @@ def route_summary(res):
     s = str(res["summary"])
     if line and line not in s:
         s += f"; Altium DRC, every rule: {line}"
+    import board_results
+    s += board_results.class_note(res.get("drc_rules"), res.get("drc_violations"), res.get("drc_total"), res.get("layers"), res.get("usual_board", True))
     return s + _warn_tail(res)
 
 
@@ -1680,10 +1682,15 @@ def pad_note(project):
     return f" BLOCKS THE OUTPUTS until each has a net or NC: {said}." if said else ""
 
 
+def _skip_said(x):
+    """One skipped rule with its own reason."""
+    return f"{x['name']} ({x['why']})" if x.get("why") else str(x["name"])
+
+
 def import_rules_summary(res):
     """What altium.import_rules says it did (chat and button preparation)."""
     return (f"{len(res['created'])} added, {len(res['updated'])} updated"
-            + (f", {len(res['skipped'])} skipped ({', '.join(x['name'] for x in res['skipped'])})" if res["skipped"] else "")
+            + (f", {len(res['skipped'])} skipped ({'; '.join(_skip_said(x) for x in res['skipped'])})" if res["skipped"] else "")
             + (f", not confirmed: {', '.join(res['unconfirmed'])}" if res["unconfirmed"] else "")
             + (f". {res['message']}" if res.get("message") else ""))
 
@@ -1692,7 +1699,7 @@ def rules_warnings(res):
     """What an import_rules result says that the student must read (amber on the button's note)."""
     out = []
     if res.get("skipped"):
-        out.append(f"Skipped {len(res['skipped'])}: {', '.join(x['name'] for x in res['skipped'])} ({res['skipped'][0].get('why', '')}).")
+        out.append(f"Skipped {len(res['skipped'])}: {'; '.join(_skip_said(x) for x in res['skipped'])}.")
     if res.get("message"):
         out.append(res["message"])
     elif res.get("unconfirmed"):
@@ -3494,9 +3501,10 @@ def _extra_rules_load(rules_file):
 
 
 def _marked(extra):
-    """The extra rules with the reason on each one the .RUL export skips (R2/U6): the Rules page shows it on the rule's own row."""
+    """The extra rules with the reason on each one the .RUL export skips (R2/U6) or Apply cannot write (W32): the Rules page shows it
+    on the rule's own row."""
     import rule_kinds
-    return rule_kinds.mark_skipped(extra)
+    return rule_kinds.mark_skipped(extra, board=True)
 
 
 def _preset_off(proj):
@@ -4068,7 +4076,8 @@ class Handler(BaseHTTPRequestHandler):
                 "preset": preset,
                 "extra": _marked(extra),
                 "preset_off": off,
-                "kinds": rule_kinds.kinds_info(),
+                "kinds": rule_kinds.form_kinds(),
+                "refused_kinds": rule_kinds.refused_kinds(),
                 "standards": ipc_standards.info(),
                 "diff": diff,
                 "linked_pcb": linked_pcb,
@@ -4106,7 +4115,7 @@ class Handler(BaseHTTPRequestHandler):
             import rule_kinds
             records = rule_kinds.append_extra_records(records, _extra_rules_load(model.project_dir(proj) / "rules.json"))
             b = rules_mod.format_rul_bytes(records)
-            left = [r["name"] for r in _marked(_extra_rules_load(model.project_dir(proj) / "rules.json")) if r.get("skipped")]
+            left = [r["name"] for r in rule_kinds.mark_skipped(_extra_rules_load(model.project_dir(proj) / "rules.json")) if r.get("skipped")]
             hdr = {"Content-Disposition": f'attachment; filename="{proj}-rules{"-board" if board_aware else ""}.RUL"'}
             if left:
                 hdr["X-Rules-Skipped"] = ", ".join(left)[:500]          # the file cannot say it: the header and the Rules page do

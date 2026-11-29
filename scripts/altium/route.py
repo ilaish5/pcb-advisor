@@ -2163,6 +2163,35 @@ def _is_bga(pads):
     return interior >= 2
 
 
+def width_infeasible(doc, box, rules=None, pitch=0.1):
+    """[(net, why)]: pins no track of a net's own width rule minimum can leave, by the router's own test of a pad (a grid cell it may
+    use, or a straight escape along the pad), with its most lenient keep-off and no search. Only nets whose own rule asks for more than
+    the board's minimum are judged: at the board's minimum this test would refuse fine pitch parts the routing engines do reach."""
+    rules = rules or rules_from_doc(doc)
+    board_min = rules.get("width_min") or rules["width"]
+    own = {n: w for n, w in (rules.get("net_min") or {}).items() if w > board_min + 1e-6}
+    if not own:
+        return []
+    rt = Router(doc, box, rules, pitch, SAMPLING)
+    out = []
+    for net, width in sorted(own.items()):
+        pads = rt.pads.get(net) or []
+        if len(pads) < 2:
+            continue
+        nid = rt.netid[net]
+        stuck = []
+        for pad in pads:
+            if any(rt.usable(nid, l, c, width, 0.0, relaxed) for relaxed in (False, True) for l, cs in pad["cells"].items() for c in cs):
+                continue
+            if any(rt._escape(net, nid, pad, width, 0.0, relaxed) for relaxed in (False, True)):
+                continue
+            stuck.append(pad["tag"])
+        if stuck:
+            out.append((net, f"{'pad' if len(stuck) == 1 else 'pads'} {', '.join(stuck)}: too close to other copper for a "
+                             f"{round(width, 3):g} mm track, the minimum of its width rule"))
+    return out
+
+
 def capability_check(doc, rules=None, box=None, pitch=0.1, warnings=None, layers=2):
     """What the router cannot do on this board, said BEFORE routing: a list of plain texts (empty = nothing found that it cannot do;
     it never means the board is routable). Each text says what to do instead. Only what is certain from the file is refused:

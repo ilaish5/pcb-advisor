@@ -561,7 +561,7 @@ function pvCompact(text, warnings) {
   });
   const segs = pvSegments(t);
   if (segs.length > 1) {
-    const keep = (x, i) => i === 0 || /^own check|Altium DRC|^PARTIAL ROUTE/.test(x);
+    const keep = (x, i) => i === 0 || /^own check|Altium DRC|^JLC classes|^PARTIAL ROUTE/.test(x);
     return {head: segs.filter(keep).join('; '), rest: segs.filter((x, i) => !keep(x, i)).join('; '), warnings: warns, alerts};
   }
   const max = 220;

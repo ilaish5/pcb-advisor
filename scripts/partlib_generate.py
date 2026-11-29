@@ -396,6 +396,10 @@ def _dia_text(dia):
     return f"{dia:g}".replace(".", "p")
 
 
+NPTH_COPPER_MM = 0.2            # pcb-capabilities.en.md: copper (pours too) from an unplated hole's wall
+KEEPOUT_TRACK_MIL = 2
+
+
 def mounting_hole_name(dia):
     return f"{MECH_PREFIX}HOLE_{_dia_text(round(float(dia), 3))}"
 
@@ -407,9 +411,11 @@ def mounting_hole(dia=3.2):
     if not 0.5 <= dia <= 10:
         raise ValueError(f"mounting hole diameter {dia:g} mm is outside 0.5 to 10 mm")
     r = dia / 2
-    c = r + 0.25
+    c = r + NPTH_COPPER_MM + 0.05
+    ring = r + NPTH_COPPER_MM + KEEPOUT_TRACK_MIL * 0.0254 / 2          # the ring's inner edge is NPTH_COPPER_MM from the wall
     lines = [f"PAD||{_m(0)}|{_m(0)}|0|Multi-Layer|0|{_m(dia)}|0|0|0|{_m(dia)}|{_m(dia)}|{HOLE_PAD_SHAPE}|",
-             f"ARC|{_m(0)}|{_m(0)}|{_m(r)}|0|360|2|Mechanical Layer 13"]
+             f"ARC|{_m(0)}|{_m(0)}|{_m(r)}|0|360|2|Mechanical Layer 13",
+             f"ARC|{_m(0)}|{_m(0)}|{_m(ring)}|0|360|{KEEPOUT_TRACK_MIL}|{KEEPOUT_LAYER_NAME}"]
     lines += _rect(-c, -c, c, c, "Mechanical Layer 15", 2)
     return {"name": mounting_hole_name(dia), "desc": f"Mounting hole {dia:g} mm, unplated (generated)", "lines": lines,
             "w": 2 * c, "h": 2 * c}

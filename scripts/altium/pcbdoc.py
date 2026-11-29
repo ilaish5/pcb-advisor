@@ -1,11 +1,14 @@
 """Read Altium PcbDoc printed circuit board files."""
 import collections
+import json
 import math
+import os
 import pathlib
 import re
+import shutil
 import struct
 
-from .ole import AltiumReadError, open_doc, stream, text_records
+from .ole import AltiumReadError, grow_stream, open_doc, stream, text_records
 
 
 def mil_to_mm(val: str | float | int) -> float:
@@ -600,6 +603,7 @@ def parse_regions(blob: bytes, nets: list[str], polygons: list | None = None) ->
                 "polygon": poly_idx != 0xFFFF,
                 "in_component": struct.unpack("<H", rec[7:9])[0] != 0xFFFF,
                 "kind": int(props.get("KIND", "0") or 0),
+                "keepout": rec[0] == 56 or "TRUE" in (props.get("KEEPOUT", "").upper(), props.get("ISKEEPOUT", "").upper()),
                 "points_mm": pts,
                 "holes": holes,
             })
@@ -674,3 +678,217 @@ def parse_texts(blob: bytes, raw_comps: list[dict] | None = None) -> list[dict]:
         pass
     return out
 
+
+# ---- W27: the JLC stack-up, written into Board6/Data of a closed PcbDoc (docs/next-tasks/stack-write-spike.md) -------------------------
+STACKUPS = pathlib.Path(__file__).resolve().parents[2] / "shared" / "reference" / "jlc" / "stackups.json"   # the one place the numbers live
+STACK_TOL_MM = 0.001            # Altium stores 0.0001 mil; this covers mil rounding
+STACK_ER_TOL = 0.005
+# every key that holds a stack value belongs to one of these families; a key outside them is a format this writer does not know
+_STACK_FAMILIES = (r"V9_STACK_LAYER\d+_", r"LAYER_V8_\d+", r"V9_CACHE_LAYER\d+_", r"LAYER\d+", r"LAYERV7_\d+")
+
+
+class StackError(AltiumReadError):
+    """The stack could not be read or written safely; the file was not changed."""
+
+
+def stack_data() -> dict:
+    return json.loads(STACKUPS.read_text(encoding="utf-8"))
+
+
+def stack_profile(code: str | None = None, layers: int = 4) -> dict:
+    """The profile of a stack code (default: the one of the copper layer count), with its "code"."""
+    data = stack_data()
+    code = code or data["default"].get(str(layers))
+    if code not in data["stacks"]:
+        raise ValueError(f"no stack-up profile for {code or f'{layers} layers'}")
+    return dict(data["stacks"][code], code=code)
+
+
+def _board6_text(path) -> str:
+    """The one text record of Board6/Data."""
+    with open_doc(path) as ole:
+        blob = stream(ole, "Board6/Data")
+    if len(blob) < 5 or struct.unpack("<I", blob[:4])[0] != len(blob) - 4 or blob[-1:] != b"\0":
+        raise StackError(str(path), "Board6/Data is not one plain text record")
+    return blob[4:-1].decode("latin-1")
+
+
+def _pairs(text: str) -> list[list[str]]:
+    return [part.split("=", 1) for part in re.split(r"[|\r\n]", text) if "=" in part]
+
+
+def _stack_layout(path, rec: dict) -> dict:
+    """{family: [key prefix per stack row, top to bottom: copper, dielectric, copper ...]} for the layers between the first and the last
+    copper layer. "legacy" lists only the copper blocks (it holds each dielectric on the copper layer above it)."""
+    rows = parse_stack(rec)
+    if len(rows) % 2 != 1 or any(r["kind"] != ("copper" if i % 2 == 0 else "dielectric") for i, r in enumerate(rows)):
+        raise StackError(str(path), "the stack is not copper and dielectric layers in turn")
+    ids = [rec.get(f"V9_STACK_LAYER{r['n']}_LAYERID") for r in rows]
+    if None in ids or len(set(ids)) != len(ids):
+        raise StackError(str(path), "the stack layers have no distinct layer ids")
+    out = {"v9": [f"V9_STACK_LAYER{r['n']}_" for r in rows]}
+    for fam, pattern, prefix in (("v8", r"LAYER_V8_(\d+)LAYERID$", "LAYER_V8_{}"), ("cache", r"V9_CACHE_LAYER(\d+)_LAYERID$", "V9_CACHE_LAYER{}_")):
+        by_id: dict[str, list[str]] = {}
+        for k, v in rec.items():
+            m = re.match(pattern, k)
+            if m:
+                by_id.setdefault(v, []).append(prefix.format(m.group(1)))
+        if any(len(by_id.get(i, [])) != 1 for i in ids):
+            raise StackError(str(path), f"the {fam} copy of the stack does not name every layer exactly once")
+        out[fam] = [by_id[i][0] for i in ids]
+    chain, cur = [], "1"
+    while cur != "0" and len(chain) <= 40 and f"LAYER{cur}NAME" in rec:
+        chain.append(f"LAYER{cur}")
+        cur = rec.get(f"LAYER{cur}NEXT", "0")
+    if len(chain) != (len(rows) + 1) // 2:
+        raise StackError(str(path), "the legacy layer chain does not match the stack")
+    out["legacy"] = chain
+    return out
+
+
+def read_stack(path) -> dict[str, list[dict]]:
+    """The stack values every key family of Board6 holds, top to bottom:
+    {family: [{"kind", "copper_mm"} | {"kind", "dielectric_mm", "er", "type", "material"}]}; a value that is absent or unreadable is None."""
+    rec = dict(_pairs(_board6_text(path)))
+    layout = _stack_layout(path, rec)
+
+    def num(v, conv):
+        try:
+            return conv(v) if v not in (None, "") else None
+        except ValueError:
+            return None
+
+    def die(p):
+        return {"kind": "dielectric", "dielectric_mm": num(rec.get(p + "DIELHEIGHT"), mil_to_mm), "er": num(rec.get(p + "DIELCONST"), float),
+                "type": num(rec.get(p + "DIELTYPE"), int), "material": rec.get(p + "DIELMATERIAL")}
+
+    def cu(p):
+        return {"kind": "copper", "copper_mm": num(rec.get(p + "COPTHICK"), mil_to_mm)}
+
+    out = {fam: [cu(p) if i % 2 == 0 else die(p) for i, p in enumerate(layout[fam])] for fam in ("v9", "v8", "cache")}
+    legacy: list[dict] = []
+    for i, p in enumerate(layout["legacy"]):
+        legacy.append(cu(p))
+        if i < len(layout["legacy"]) - 1:
+            legacy.append(die(p))
+    out["legacy"] = legacy
+    return out
+
+
+def stack_diffs(got: dict, profile: dict) -> list[str]:
+    """Every difference between read_stack() and the profile, in words; [] only when every family holds every value."""
+    want_cu = [round(m * 0.0254, 4) for m in profile["copper_mil"]]
+    code, out = profile["code"], []
+    for fam, rows in got.items():
+        if len(rows) != 2 * len(want_cu) - 1:
+            out.append(f"{fam}: {(len(rows) + 1) // 2} copper layers, {code} has {len(want_cu)}")
+            continue
+        for i, r in enumerate(rows):
+            k = i // 2
+            if r["kind"] == "copper":
+                if r["copper_mm"] is None or abs(r["copper_mm"] - want_cu[k]) > STACK_TOL_MM:
+                    out.append(f"{fam}: L{k + 1} copper {r['copper_mm']} mm, {code} has {want_cu[k]} mm")
+                continue
+            w, gap = profile["dielectrics"][k], f"{fam}: dielectric L{k + 1}-L{k + 2}"
+            if r["dielectric_mm"] is None or abs(r["dielectric_mm"] - w["height_mm"]) > STACK_TOL_MM:
+                out.append(f"{gap} {r['dielectric_mm']} mm, {code} has {w['height_mm']} mm")
+            if r["er"] is None or abs(r["er"] - w["er"]) > STACK_ER_TOL:
+                out.append(f"{gap} Er {r['er']}, {code} has {w['er']}")
+            if r["type"] != w["type"]:
+                out.append(f"{gap} type {r['type']}, {code} has {w['type']}")
+            if r["material"] != w["material"]:
+                out.append(f"{gap} material {r['material']!r}, {code} has {w['material']!r}")
+    return out
+
+
+def stack_is_altium_default(got: dict) -> bool:
+    """True when every key family holds only the values Altium gives a new layer: nobody chose them, so they may be replaced."""
+    d = stack_data()["altium_default"]
+    cu, di = round(d["copper_mil"] * 0.0254, 4), round(d["dielectric_mil"] * 0.0254, 4)
+    for fam in ("v9", "v8", "cache", "legacy"):
+        if not got.get(fam):
+            return False
+        for r in got[fam]:
+            if r["kind"] == "copper":
+                if r["copper_mm"] is None or abs(r["copper_mm"] - cu) > STACK_TOL_MM:
+                    return False
+            elif (r["dielectric_mm"] is None or abs(r["dielectric_mm"] - di) > STACK_TOL_MM or r["er"] is None
+                  or abs(r["er"] - d["er"]) > STACK_ER_TOL or r["type"] != d["type"] or r["material"] != d["material"]):
+                return False
+    return True
+
+
+def _stack_values(path, text: str, profile: dict) -> dict[str, str]:
+    """{key: new value} of every key to write."""
+    rec = dict(_pairs(text))
+    for key in rec:
+        m = re.match(r"(.*?)(COPTHICK|DIELTYPE|DIELCONST|DIELHEIGHT|DIELMATERIAL)$", key)
+        if m and not any(re.fullmatch(f, m.group(1)) for f in _STACK_FAMILIES):
+            raise StackError(str(path), f"unknown stack key {key}: this file has a stack format the writer does not know")
+    layout = _stack_layout(path, rec)
+    n = len(profile["copper_mil"])
+    if len(layout["legacy"]) != n:
+        raise StackError(str(path), f"the board has {len(layout['legacy'])} copper layers, {profile['code']} is a {n} layer stack")
+
+    def mil(mm):
+        return f"{round(mm / 0.0254, 4):g}mil"
+
+    def die(p, w):
+        return {p + "DIELTYPE": str(w["type"]), p + "DIELCONST": f"{w['er']:.3f}", p + "DIELHEIGHT": mil(w["height_mm"]),
+                p + "DIELMATERIAL": w["material"]}
+
+    out: dict[str, str] = {}
+    for fam in ("v9", "v8", "cache"):
+        for i, p in enumerate(layout[fam]):
+            out.update({p + "COPTHICK": f"{profile['copper_mil'][i // 2]:g}mil"} if i % 2 == 0 else die(p, profile["dielectrics"][i // 2]))
+    for i, p in enumerate(layout["legacy"]):
+        out[p + "COPTHICK"] = f"{profile['copper_mil'][i]:g}mil"
+        if i < n - 1:
+            out.update(die(p, profile["dielectrics"][i]))
+    return out
+
+
+def _all_streams(path) -> dict[str, bytes]:
+    with open_doc(path) as ole:
+        return {"/".join(e): ole.openstream(e).read() for e in ole.listdir()}
+
+
+def set_stack(path, profile: dict) -> int:
+    """Write the profile's values into the PcbDoc at `path`, which must be closed in Altium. The work is done on `<path>.stack-tmp`,
+    read back in full (only Board6/Data differs, the same keys in the same order, only the intended values changed, every family equal
+    to the profile) and only then moved over the file. Returns the number of values changed. Raises StackError (or AltiumReadError),
+    with the file byte-identical, on anything unexpected."""
+    p = pathlib.Path(path)
+    tmp = p.with_name(p.name + ".stack-tmp")
+    text = _board6_text(p)
+    values = _stack_values(p, text, profile)
+    new, changed = text, 0
+    for key, value in values.items():
+        if any(c in value for c in "|=\r\n\0"):
+            raise StackError(str(p), f"a profile value holds a record separator: {value!r}")
+        m = re.search(r"(?<![^|\r\n])" + re.escape(key) + r"=([^|\r\n]*)", new)
+        if not m:
+            raise StackError(str(p), f"the stack key {key} is not in the file")
+        changed += m.group(1) != value
+        new = new[:m.start(1)] + value + new[m.end(1):]
+    body = new.encode("latin-1") + b"\0"
+    try:
+        shutil.copy2(p, tmp)
+        grow_stream(tmp, "Board6/Data", struct.pack("<I", len(body)) + body)
+        before, after = _all_streams(p), _all_streams(tmp)
+        if before.keys() != after.keys() or any(before[k] != after[k] for k in before if k != "Board6/Data"):
+            raise StackError(str(p), "the rewritten file differs outside the board record")
+        old_pairs, new_pairs = _pairs(text), _pairs(_board6_text(tmp))
+        if [k for k, _ in old_pairs] != [k for k, _ in new_pairs]:
+            raise StackError(str(p), "the rewritten board record does not hold the same keys")
+        if any(a != b and values.get(k) != b for (k, a), (_, b) in zip(old_pairs, new_pairs)):
+            raise StackError(str(p), "the rewritten board record changed a value it should not")
+        diffs = stack_diffs(read_stack(tmp), profile)
+        if diffs:
+            raise StackError(str(p), "the written stack does not read back as the profile: " + "; ".join(diffs[:4]))
+        os.replace(tmp, p)
+    except OSError as exc:
+        raise StackError(str(p), f"the file could not be written ({exc})") from exc
+    finally:
+        tmp.unlink(missing_ok=True)
+    return changed
