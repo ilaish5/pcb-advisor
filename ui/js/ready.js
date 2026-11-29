@@ -37,9 +37,16 @@ function readyRemember(keys) {
 }
 const readyOnceHidden = p => READY_ONCE_IDS.includes(p.id) && readySeenBefore().has(readyKey(p)) && !readyShownNow.has(readyKey(p));
 const READY_ALTIUM_IDS = ['altium', 'link'], READY_ALTIUM_VIEWS = ['sch', 'pcb', 'rules', 'outputs', 'checks', 'settings'];
-// The "not linked" banner is for the steps that draw or read in Altium; Settings is where the link is made, so it is not repeated there.
+// The "not linked" banner is for the stages that work with Altium (Schematic onward; the Library is part of the BOM and shows nothing here)
+// or after an Altium action was tried and failed on a page that is not Idea, BOM or Settings (the link is made in Settings, so not repeated there).
 const READY_LINK_VIEWS = ['sch', 'pcb', 'rules', 'outputs', 'checks'];
-const readyOnView = p => { const vs = [typeof mainView === 'function' ? mainView() : '', typeof sideView === 'function' ? sideView() : '']; return vs.some(v => (p.id === 'link' ? READY_LINK_VIEWS : READY_ALTIUM_VIEWS).includes(v)); };
+let readyTried = false;
+const readyNoLinkViews = ['idea', 'bom', 'settings'];
+const readyOnView = p => {
+  const vs = [typeof mainView === 'function' ? mainView() : '', typeof sideView === 'function' ? sideView() : ''];
+  if (p.id !== 'link') return vs.some(v => READY_ALTIUM_VIEWS.includes(v));
+  return vs.some(v => READY_LINK_VIEWS.includes(v)) || (readyTried && !vs.some(v => readyNoLinkViews.includes(v)));
+};
 let readyAll = [];
 let readyRev = null, readyBusy = false;
 function readyShow() {       // Altium problems show only on an Altium step (Schematic, Layout, Rules, Outputs); the others show wherever the user is

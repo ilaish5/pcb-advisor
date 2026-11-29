@@ -45,6 +45,7 @@ async function api(path, body, opts = {}) {
     try { setState(await api('/api/state')); render(true); } catch (e) { /* the toast already said it */ }
     throw new Error(data.error);
   }
+  if (!r.ok && /altium/i.test(String(data.error || '')) && typeof readyTried !== 'undefined') { readyTried = true; if (typeof readyShow === 'function') readyShow(); }       // an Altium action was tried: the not-linked banner may show
   if (!r.ok && !opts.soft) { toast(data.error || ('Error ' + r.status), null, {bad: true}); throw new Error(data.error || r.status); }
   return data;
 }
