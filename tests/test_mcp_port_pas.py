@@ -27,7 +27,7 @@ def test_scripted_copper_updates_the_ratsnest_before_the_save_and_at_the_end():
     for proc in ("procedure PcbTrack(", "procedure PcbVia(", "procedure PcbPoly("):
         body = CODE[CODE.index(proc):]
         assert "Touch(Path, NetName);" in body[:body.index("PCBServer.PostProcess")]
-    assert re.search(r"'PCBSAVE'\) then\s+begin\s+AnalyzeTouched;\s+SaveByPath", CODE) and "B.AnalyzeNet(N);" in CODE
+    assert re.search(r"'PCBSAVE'\) then\s+begin\s+AnalyzeTouched;\s+SaveByPath", CODE) and "if (N <> nil) then B.AnalyzeNet(N);" in CODE
     assert "if (not Failed) then AnalyzeTouched;" in CODE[CODE.index("procedure Run;"):]
     assert CODE.index("function NetOf(") < CODE.index("procedure AnalyzeTouched;") < CODE.index("procedure Dispatch")
 

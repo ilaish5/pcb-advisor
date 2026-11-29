@@ -2222,11 +2222,13 @@ begin
     if (Touched = nil) then Exit;
     for i := 0 to Touched.Count - 1 do
     begin
-        B := BoardOf(Field(Touched[i], 0));
+        { a board the run has closed again (REVERT) is not opened for this }
+        B := nil;
+        if (OpenDocOf(Field(Touched[i], 0)) <> nil) then B := BoardOf(Field(Touched[i], 0));
         if (B <> nil) then
         begin
             N := NetOf(B, Field(Touched[i], 1));
-            B.AnalyzeNet(N);
+            if (N <> nil) then B.AnalyzeNet(N);
         end;
     end;
     if (Touched.Count > 0) then Log('ratsnest updated for ' + IntToStr(Touched.Count) + ' nets');

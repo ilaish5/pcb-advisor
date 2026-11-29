@@ -25,3 +25,14 @@ def test_a_full_report_is_not_stopped_and_a_message_with_the_word_is_not_a_stop_
     n = random.SystemRandom().randrange(1, bridge.DRC_LIMIT)
     r = _report(tmp_path, n, "Clearance Constraint|||Net stopped_error: DRC was stopped\n")
     assert not r["stopped"] and r["complete"]
+
+
+def test_another_error_line_leaves_the_report_incomplete_without_calling_it_stopped(tmp_path):
+    r = _report(tmp_path, 0, "ERROR | something went wrong\n")
+    assert not r["complete"] and not r["clean"] and not r["stopped"]
+
+
+def test_the_route_record_keeps_the_stop_flag():
+    import board_results
+    res = {"drc_total": 500, "drc_rules": {}, "drc_stopped": True}
+    assert board_results._drc_of("route", res)["stopped"] is True

@@ -2246,7 +2246,7 @@ def _pcbcheck_info(log):
 
 
 DRC_LIMIT = 500         # Altium's default "stop when N violations found": a total this high is a cut-off list, not a full one
-_DRC_STOPPED = re.compile(r"^ERROR\s*:.*\bstopped\b", re.I)
+_DRC_ERROR = re.compile(r"^ERROR\s*[:|]", re.I)          # any error line of the report: it was not made in full
 
 
 def parse_drc(path):
@@ -2266,7 +2266,9 @@ def parse_drc(path):
     stated = None
     stopped = False
     for line in text.splitlines():
-        stopped = stopped or bool(_DRC_STOPPED.match(line.strip()))
+        if _DRC_ERROR.match(line.strip()):
+            complete = False
+            stopped = stopped or "stopped" in line.lower()
         parts = line.split("|")
         if parts[0].startswith("Rule Violations"):
             if len(parts) == 3 and parts[1].strip() and parts[2].strip().isdigit():
@@ -3271,7 +3273,7 @@ def route_on(prj, pcb, replace=False, seconds=None, keep_partial=False, pitch=0.
                                            + ("" if pour_dep else "All GND pads are connected by tracks; ")
                                            + "add a pour in Altium (Place > Polygon Pour) if you want a ground plane")
     res["drc_after"] = after
-    res.update(drc_rules=dict(drc.get("rules") or {}), drc_total=drc.get("total"), drc_clean=drc_clean(drc), drc_complete=bool(drc.get("complete")), drc_line=drc_line(drc),
+    res.update(drc_rules=dict(drc.get("rules") or {}), drc_total=drc.get("total"), drc_clean=drc_clean(drc), drc_complete=bool(drc.get("complete")), drc_stopped=bool(drc.get("stopped")), drc_line=drc_line(drc),
                drc_violations=list(drc.get("violations") or [])[:3000], drc_violations_before=list(drc_before_full.get("violations") or [])[:3000])
     res.update(_drc_explained(drc_before_full, drc, saved))
     if drc.get("stopped"):
