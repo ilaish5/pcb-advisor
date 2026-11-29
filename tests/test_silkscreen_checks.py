@@ -107,6 +107,15 @@ def test_bottom_and_top_text_rotations():
         got = _ids(check_silkscreen(doc), "silk_unreadable_rotation")
         assert len(got) == 1 and got[0]["severity"] == "info" and "0° or 270°" in got[0]["message"]
 
+    # Non-designator free text (e.g. pin numbers '1', '2', '39', '40') is never flagged for rotation
+    free_texts = [
+        _text(pin, (9.0 + i, 11.0, 9.6 + i, 11.8), side="T", rot=180.0, kind="text", ref="J4")
+        for i, pin in enumerate(("1", "2", "39", "40"))
+    ]
+    doc_free = {"components": [c_top], "pads": p_top, "texts": free_texts}
+    assert _ids(check_silkscreen(doc_free), "silk_unreadable_rotation") == []
+    assert _ids(check_silkscreen(doc_free), "silk_rotation_not_determined") == []
+
 
 # ---- Skeleton ambiguity -----------------------------------------------------------------------
 
@@ -151,6 +160,41 @@ def test_skeleton_ambiguity_elimination_and_alignment():
         "texts": [_text("R1", (9.5, 11.1, 10.5, 11.9), side="T", rot=0.0)],
     }
     assert _ids(check_silkscreen(doc_align), "silk_ambiguous_designator") == []
+
+    # Large part (11 x 18 mm) whose label sits 1 mm above its own edge next to a distant neighbour:
+    # skeleton distance to neighbour is smaller (7.3 vs 8.2 mm) only because the big IC's skeleton
+    # is deeply recessed, while actual boundary distance is clearly closer to UI1 (1.9 vs 2.8 mm) -> clean.
+    ui1 = {"ref": "UI1", "layer": "TOP", "x_mm": 95.7, "y_mm": 137.0, "outline_bbox_mm": [90.2, 127.9, 101.2, 146.2]}
+    rly1 = {"ref": "RLY1", "layer": "TOP", "x_mm": 85.0, "y_mm": 150.0, "outline_bbox_mm": [80.4, 137.1, 89.5, 163.6]}
+    doc_big = {
+        "components": [ui1, rly1],
+        "pads": [],
+        "texts": [_text("UI1", (90.5, 147.2, 94.1, 149.0), side="T", rot=0.0, stroke=0.0)],
+    }
+    assert _ids(check_silkscreen(doc_big), "silk_ambiguous_designator") == []
+
+    # When a same-type neighbour is eliminated by its own closer label, it must not fall through
+    # to the cross-type branch and fire anyway.
+    d1_c = {"ref": "DI1", "layer": "TOP", "x_mm": 208.0, "y_mm": 30.0, "outline_bbox_mm": [207.0, 26.0, 208.9, 34.6]}
+    d2_c = {"ref": "DI2", "layer": "TOP", "x_mm": 205.3, "y_mm": 30.0, "outline_bbox_mm": [204.4, 26.0, 206.3, 34.6]}
+    doc_no_fallthrough = {
+        "components": [d1_c, d2_c],
+        "pads": [],
+        "texts": [
+            _text("DI1", (207.1, 35.6, 209.1, 37.4), side="T", rot=0.0, stroke=0.0),
+            _text("DI2", (204.7, 35.6, 208.7, 37.4), side="T", rot=0.0, stroke=0.0),
+        ],
+    }
+    assert _ids(check_silkscreen(doc_no_fallthrough), "silk_ambiguous_designator") == []
+
+    # A label genuinely far from its own part and closer to another part IS flagged
+    doc_far = {
+        "components": [r1_c, {"ref": "C1", "layer": "TOP", "x_mm": 15.0, "y_mm": 10.0, "outline_bbox_mm": [14.2, 9.7, 15.8, 10.3]}],
+        "pads": r1_p,
+        "texts": [_text("R1", (14.2, 11.0, 15.8, 12.0), side="T", rot=0.0, stroke=0.0)],
+    }
+    got_far = _ids(check_silkscreen(doc_far), "silk_ambiguous_designator")
+    assert len(got_far) == 1 and got_far[0]["refs"] == ["R1", "C1"]
 
 
 # ---- Body overlap (>25%) & SOM exemption ------------------------------------------------------
@@ -201,10 +245,15 @@ def test_untented_and_undetermined_vias_under_silk():
     via_tented = {"x_mm": 10.0, "y_mm": 11.5, "dia_mm": 0.6, "from_layer": 1, "to_layer": 32, "tented_top": True}
     assert _ids(check_silkscreen({"components": [r1_c], "pads": r1_p, "texts": [lbl], "vias": [via_tented]}), "silk_over_open_via") == []
 
-    # 3. Fail closed: tenting state not read -> flagged with "not determined"
+    # 3. Undetermined tenting without a board rule confirming untented -> dropped (no noise)
     via_unknown = {"x_mm": 10.0, "y_mm": 11.5, "dia_mm": 0.6, "from_layer": 1, "to_layer": 32}
-    got_unk = _ids(check_silkscreen({"components": [r1_c], "pads": r1_p, "texts": [lbl], "vias": [via_unknown]}), "silk_over_open_via")
-    assert len(got_unk) == 1 and "not determined" in got_unk[0]["message"]
+    assert _ids(check_silkscreen({"components": [r1_c], "pads": r1_p, "texts": [lbl], "vias": [via_unknown]}), "silk_over_open_via") == []
+
+    # 3b. Board SolderMaskExpansion rule confirms untented vias on Top -> flagged (unless via is explicitly tented)
+    untented_rule = [{"RULEKIND": "SolderMaskExpansion", "ENABLED": "TRUE", "EXPANSION": "4mil", "ISTENTINGTOP": "FALSE"}]
+    got_rule = _ids(check_silkscreen({"components": [r1_c], "pads": r1_p, "texts": [lbl], "vias": [via_unknown], "rules": untented_rule}), "silk_over_open_via")
+    assert len(got_rule) == 1 and "open (untented) via" in got_rule[0]["message"]
+    assert _ids(check_silkscreen({"components": [r1_c], "pads": r1_p, "texts": [lbl], "vias": [via_tented], "rules": untented_rule}), "silk_over_open_via") == []
 
     # 4. Stroke ink_box trim prevents false positive when only the outer half-stroke margin touches a via:
     #    ink box top is 11.9; via of dia 0.4 (radius 0.2) at y=12.15 is 0.25 > 0.2 from ink box,
@@ -287,5 +336,15 @@ def test_real_pcbdoc_parses_stroke_and_surfaces_silk_notices_only():
     assert silk_findings
     # Every new silkscreen finding is strictly a non-blocking notice ("info")
     assert all(f["severity"] == "info" for f in silk_findings)
-    # Reg5 on finished-board.PcbDoc is rotated 270 deg on Top Overlay -> caught
-    assert any(f["id"] == "silk_unreadable_rotation" and "Reg5" in f["refs"] for f in silk_findings)
+    # Reg5, DI1, DI2 on finished-board.PcbDoc are rotated 270 deg on Top Overlay -> caught;
+    # non-designator pin-number free text ('1', '2', '39', '40') on J4 is NOT flagged.
+    rot_findings = _ids(silk_findings, "silk_unreadable_rotation")
+    assert {r for f in rot_findings for r in f["refs"]} == {"Reg5", "DI1", "DI2"}
+    # No undetermined-tenting open-via noise on finished-board.PcbDoc
+    assert _ids(silk_findings, "silk_over_open_via") == []
+    # Big-part skeleton artifacts (UI1 on finished-board; UI1/UC1/RLY2 on rules-board) are not flagged
+    ambig_fin = _ids(silk_findings, "silk_ambiguous_designator")
+    assert not any(f["refs"][0] == "UI1" for f in ambig_fin)
+    rules_doc = read_pcbdoc(FIXTURES / "rules-board.PcbDoc", geometry=True)
+    ambig_rules = _ids(check_silkscreen(rules_doc), "silk_ambiguous_designator")
+    assert not any(f["refs"][0] in ("UI1", "UC1", "RLY2", "DI2") for f in ambig_rules)

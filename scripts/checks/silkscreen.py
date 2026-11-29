@@ -8,16 +8,16 @@ Checks:
 - Stroke ink box: Altium's reported bounding box for stroke text runs half a
   stroke beyond its ink on every side; TrueType boxes are kept conservative.
 - Readable rotations: 0° / 90° on Top Overlay; 0° / 270° on Bottom Overlay
-  (bottom text is mirrored before rotating CCW).
+  (bottom text is mirrored before rotating CCW), checked on designator text only.
 - Designator ambiguity: distance from label centre to each component's long-axis
-  skeleton, with elimination (nearer same-type part's own label is closer) and
-  in-line alignment rules.
+  skeleton and outer extent, with elimination (nearer same-type part's own label
+  is closer) and in-line alignment rules.
 - Body overlap (>25% of text ink box): flags text hidden under its own part or
   over another part's body, with the SOM/module exemption (a part whose extent
   is >50% covered by a larger module body is not flagged for that module).
 - Untented vias under silk: flags silkscreen text overlapping via mask openings
-  on that side; fails closed when via tenting cannot be determined from the
-  PcbDoc (never assumes tented).
+  on sides known to have untented vias (via tenting flag False or SolderMaskExpansion
+  rule confirming untented).
 """
 import math
 import re
@@ -359,39 +359,40 @@ def check_silkscreen(doc: dict[str, Any]) -> list[dict[str, Any]]:
         who = f"designator {ref}" if kind == "designator" and ref else f"{kind} '{label_text or '?'}'"
         side_name = SIDE_LABELS[side]
 
-        # 1. Readable rotation (Top: 0/90, Bottom: 0/270)
-        raw_rot = t.get("rotation")
-        if raw_rot is None:
-            findings.append({
-                "id": "silk_rotation_not_determined",
-                "severity": "info",
-                "refs": refs,
-                "message": f"Silkscreen {who} on {side_name} Overlay: rotation not determined.",
-                "evidence": f"{side_name} Overlay text missing rotation field",
-            })
-        else:
-            try:
-                rot = float(raw_rot) % 360.0
-            except (TypeError, ValueError):
-                rot = float("nan")
-            if not math.isfinite(rot):
+        # 1. Readable rotation (designator text only; Top: 0/90, Bottom: 0/270)
+        if kind == "designator":
+            raw_rot = t.get("rotation")
+            if raw_rot is None:
                 findings.append({
                     "id": "silk_rotation_not_determined",
                     "severity": "info",
                     "refs": refs,
                     "message": f"Silkscreen {who} on {side_name} Overlay: rotation not determined.",
-                    "evidence": f"{side_name} Overlay text has non-numeric rotation {raw_rot!r}",
+                    "evidence": f"{side_name} Overlay text missing rotation field",
                 })
-            elif not _is_readable_rotation(rot, side):
-                readable = " or ".join(f"{r}°" for r in READABLE_ROTATIONS[side])
-                findings.append({
-                    "id": "silk_unreadable_rotation",
-                    "severity": "info",
-                    "refs": refs,
-                    "message": (f"Silkscreen {who} on {side_name} Overlay is rotated {rot:g}°, which reads upside down "
-                                f"or off-axis (use {readable} on {side_name})."),
-                    "evidence": f"{side_name} Overlay rotation {rot:g} deg (readable: {readable})",
-                })
+            else:
+                try:
+                    rot = float(raw_rot) % 360.0
+                except (TypeError, ValueError):
+                    rot = float("nan")
+                if not math.isfinite(rot):
+                    findings.append({
+                        "id": "silk_rotation_not_determined",
+                        "severity": "info",
+                        "refs": refs,
+                        "message": f"Silkscreen {who} on {side_name} Overlay: rotation not determined.",
+                        "evidence": f"{side_name} Overlay text has non-numeric rotation {raw_rot!r}",
+                    })
+                elif not _is_readable_rotation(rot, side):
+                    readable = " or ".join(f"{r}°" for r in READABLE_ROTATIONS[side])
+                    findings.append({
+                        "id": "silk_unreadable_rotation",
+                        "severity": "info",
+                        "refs": refs,
+                        "message": (f"Silkscreen {who} on {side_name} Overlay is rotated {rot:g}°, which reads upside down "
+                                    f"or off-axis (use {readable} on {side_name})."),
+                        "evidence": f"{side_name} Overlay rotation {rot:g} deg (readable: {readable})",
+                    })
 
         if rect is None:
             findings.append({
@@ -409,13 +410,14 @@ def check_silkscreen(doc: dict[str, Any]) -> list[dict[str, Any]]:
         # 2. Skeleton ambiguity (designators matched to a component with known extent)
         if kind == "designator" and owner is not None and owner.extent is not None and owner.skeleton is not None:
             gap = _rect_rect_dist(rect, owner.extent)
+            e_own = _point_rect_dist(cx, cy, owner.extent)
             d_own = _point_rect_dist(cx, cy, owner.skeleton)
             other: _CompInfo | None = None
             same: _CompInfo | None = None
             d_other = float("inf")
             d_same = float("inf")
             for o in by_side[side]:
-                if o is owner or o.skeleton is None:
+                if o is owner or o.skeleton is None or o.extent is None:
                     continue
                 d = _point_rect_dist(cx, cy, o.skeleton)
                 if d < d_other:
@@ -424,18 +426,32 @@ def check_silkscreen(doc: dict[str, Any]) -> list[dict[str, Any]]:
                     same, d_same = o, d
 
             band = ambiguity_band(d_own)
+            eliminated: set[str] = set()
             # Elimination rule: if the nearer same-type part already has its own
             # visible label even closer to it, readers pair by elimination.
             if same is not None and d_same < d_own + band and same.text_box is not None:
                 scx = (same.text_box[0] + same.text_box[2]) / 2.0
                 scy = (same.text_box[1] + same.text_box[3]) / 2.0
                 if _point_rect_dist(scx, scy, same.skeleton) < d_same:
+                    eliminated.add(same.ref)
                     same = None
 
             # In-line alignment rule: a label level with its own part reads as
             # belonging to it when the competitor is not level with it.
             if same is not None and same.extent is not None and _in_line(cx, cy, owner.extent) and not _in_line(cx, cy, same.extent):
+                eliminated.add(same.ref)
                 same = None
+
+            # Verify actual outer-extent proximity so large parts (deep skeletons)
+            # do not falsely match a smaller, more distant neighbour.
+            if same is not None and same.extent is not None:
+                e_same = _point_rect_dist(cx, cy, same.extent)
+                gap_same = _rect_rect_dist(rect, same.extent)
+                if e_same > e_own + ambiguity_band(e_own) or gap_same > gap + ambiguity_band(gap):
+                    same = None
+
+            if other is not None and other.ref in eliminated:
+                other = None
 
             inside = area > 0.0 and rect_overlap_area(rect, owner.extent) > 0.99 * area
             other_h = other.text_height if (other is not None and other.text_height > 0.0) else owner.text_height
@@ -455,17 +471,23 @@ def check_silkscreen(doc: dict[str, Any]) -> list[dict[str, Any]]:
                     "message": f"Designator {owner.ref} is ambiguous: {same.ref} is about as close ({d_same:.2f} mm vs {d_own:.2f} mm to {owner.ref}).",
                     "evidence": f"skeleton distance to {same.ref} {d_same:.3f} mm within own {d_own:.3f} mm + band {band:.3f} mm ({src} ink box)",
                 })
-            elif (not inside and gap > FAR_GAP_MM and other is not None
-                  and d_other < d_own - MISLEADING_TOL_MM
-                  and (other_h <= 0.0 or owner.text_height <= SIMILAR_LABEL * other_h)
-                  and not (other.extent is not None and _in_line(cx, cy, owner.extent) and not _in_line(cx, cy, other.extent))):
-                findings.append({
-                    "id": "silk_ambiguous_designator",
-                    "severity": "info",
-                    "refs": [owner.ref, other.ref],
-                    "message": f"Designator {owner.ref} sits {gap:.2f} mm away from its part and is closer to {other.ref} ({d_other:.2f} mm vs {d_own:.2f} mm).",
-                    "evidence": f"gap {gap:.3f} mm > {FAR_GAP_MM:.3f} mm; skeleton distance to {other.ref} {d_other:.3f} mm < own {d_own:.3f} mm ({src} ink box)",
-                })
+            elif other is not None and other.extent is not None:
+                e_other = _point_rect_dist(cx, cy, other.extent)
+                gap_other = _rect_rect_dist(rect, other.extent)
+                if (not inside and gap > FAR_GAP_MM
+                        and d_other < d_own - MISLEADING_TOL_MM
+                        and e_other < e_own - MISLEADING_TOL_MM
+                        and gap_other <= gap + AMBIGUITY_MARGIN_MM
+                        and (other_h <= 0.0 or owner.text_height <= SIMILAR_LABEL * other_h)
+                        and not (_in_line(cx, cy, owner.extent) and not _in_line(cx, cy, other.extent))):
+                    findings.append({
+                        "id": "silk_ambiguous_designator",
+                        "severity": "info",
+                        "refs": [owner.ref, other.ref],
+                        "message": f"Designator {owner.ref} sits {gap:.2f} mm away from its part and is closer to {other.ref} ({e_other:.2f} mm vs {e_own:.2f} mm).",
+                        "evidence": (f"gap {gap:.3f} mm vs {other.ref} {gap_other:.3f} mm; boundary distance {e_other:.3f} mm < own {e_own:.3f} mm; "
+                                     f"skeleton {d_other:.3f} mm < own {d_own:.3f} mm ({src} ink box)"),
+                    })
 
         # 3. >25% overlap with a component body (with SOM/module exemption)
         if area > 0.0:
@@ -494,9 +516,8 @@ def check_silkscreen(doc: dict[str, Any]) -> list[dict[str, Any]]:
                     continue
                 break
 
-        # 4. Untented vias under silk (fail closed when tenting is not determined)
+        # 4. Untented vias under silk (only when via or board rule confirms untented)
         open_vias = 0
-        unknown_vias = 0
         for v in vias:
             if side == "T" and v.get("from_layer") not in (1, None):
                 continue
@@ -507,24 +528,15 @@ def check_silkscreen(doc: dict[str, Any]) -> list[dict[str, Any]]:
                 tented = v.get("tented")
             if tented is True:
                 continue
+            if tented is not False and rule_tent[side] is not False:
+                continue
             radius = float(v.get("dia_mm") or 0.0) / 2.0 + mask_exp_mm
             if _point_rect_dist(float(v["x_mm"]), float(v["y_mm"]), rect) <= radius:
-                if tented is False or rule_tent[side] is False:
-                    open_vias += 1
-                else:
-                    unknown_vias += 1
+                open_vias += 1
 
-        if open_vias or unknown_vias:
-            total = open_vias + unknown_vias
-            if open_vias and not unknown_vias:
-                desc = f"{open_vias} open (untented) via{'s' if open_vias != 1 else ''}"
-                ev = f"ink box {[round(v, 3) for v in rect]} ({src}) intersects {open_vias} untented via mask opening(s)"
-            elif unknown_vias and not open_vias:
-                desc = f"{unknown_vias} via{'s' if unknown_vias != 1 else ''} (via tenting not determined from PcbDoc)"
-                ev = f"ink box {[round(v, 3) for v in rect]} ({src}) intersects {unknown_vias} via(s); tenting state not determined"
-            else:
-                desc = f"{total} vias ({open_vias} open, {unknown_vias} with tenting not determined)"
-                ev = f"ink box {[round(v, 3) for v in rect]} ({src}) intersects {open_vias} untented and {unknown_vias} undetermined via(s)"
+        if open_vias:
+            desc = f"{open_vias} open (untented) via{'s' if open_vias != 1 else ''}"
+            ev = f"ink box {[round(v, 3) for v in rect]} ({src}) intersects {open_vias} untented via mask opening(s)"
             findings.append({
                 "id": "silk_over_open_via",
                 "severity": "info",
