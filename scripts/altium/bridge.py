@@ -91,6 +91,54 @@ class BridgeError(ValueError):      # a ValueError, so apply_actions reports it 
     pass
 
 
+LOCK_WAIT = 1800        # the longest wait for another program's Altium step (its own limits end it long before)
+
+
+class _ExchangeLock:
+    """One advisor process at a time on the exchange folder (the server, the command line and an agent all write the same
+    request.txt). A byte lock on <exchange>\\bridge.lock: Windows releases it when its process ends, so a crashed one never leaves
+    it held. Where there is no msvcrt (no Altium either) it locks nothing. Ported from altium-mcp (MIT), server/exchange_lock.py,
+    commit c0f86da."""
+
+    def __enter__(self):
+        self._file = None
+        try:
+            import msvcrt
+        except ImportError:
+            return self
+        EXCHANGE.mkdir(parents=True, exist_ok=True)
+        f = open(EXCHANGE / "bridge.lock", "a+b")
+        t0 = None
+        while True:
+            try:
+                f.seek(0)
+                msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+                break
+            except OSError:
+                t0 = t0 or time.time()
+                waited = time.time() - t0
+                if waited >= LOCK_WAIT:
+                    f.close()
+                    raise BridgeError("**Another advisor program is still using Altium** - nothing was sent. Let it finish (or close it), "
+                                      "then run the step again.")
+                report_progress({"text": "Waiting for another advisor step in Altium to finish", "elapsed": round(waited, 1), "quiet_s": 0})
+                time.sleep(0.5)
+        self._file = f
+        return self
+
+    def __exit__(self, *exc):
+        f, self._file = self._file, None
+        if f is not None:
+            try:
+                import msvcrt
+                f.seek(0)
+                msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
+            except OSError:
+                pass
+            f.close()
+        return False
+
+
 # The refusals a retry may fix without asking again (W3): the server assigns the code where it raises, never infers it from the
 # wording. Frozen: a new code is a new consent decision (pinned by test_agent_retry).
 NEUTRAL_CODES = frozenset({"pins.unmapped", "sheet.too_big", "prereq.library_not_built", "prereq.no_project", "prereq.no_netlist",
@@ -1172,7 +1220,7 @@ def _run_commands(commands, start_timeout=45, stall_timeout=60, total_timeout=30
     _check_writes_allowed(commands)
     exe = _exe()
     script = stage_script()            # a changed script is a new project path: Altium loads it fresh
-    with _lock:
+    with _lock, _ExchangeLock():
         EXCHANGE.mkdir(parents=True, exist_ok=True)
         _prune_flags()
         for name in ("response.txt", "log.txt"):
