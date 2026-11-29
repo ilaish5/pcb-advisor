@@ -14,19 +14,71 @@ class AltiumReadError(Exception):
         self.reason = reason
 
 
-def kv(text: str) -> dict[str, str]:
-    """Parse pipe-delimited |KEY=VAL| text records into an uppercase-key dict."""
-    d = {}
-    for part in text.split("|"):
-        if "=" in part:
-            k, v = part.split("=", 1)
-            d[k.upper()] = v
+# %UTF8% shadow-key decoding and index-preserving binary record handling ported
+# from altium-mcp (MIT), server/schdoc_reader.py (commit c0f86da).
+
+
+def _kv_bytes(raw: bytes) -> dict[str, str]:
+    """Parse raw pipe-delimited |KEY=VAL| bytes into an uppercase-key dict.
+
+    Normal values decode as cp1252. Altium stores UTF-8 copies of non-ASCII
+    fields in %UTF8%KEY shadow keys; those are decoded directly from the raw
+    bytes (avoiding cp1252 undefined-byte loss, e.g. 0x90 in Hebrew alef) and
+    replace KEY while dropping the shadow key. Invalid UTF-8 fails closed by
+    leaving KEY's cp1252 value untouched."""
+    d: dict[str, str] = {}
+    utf8: dict[str, bytes] = {}
+    for part in raw.split(b"|"):
+        if b"=" in part:
+            raw_k, raw_v = part.split(b"=", 1)
+            k = raw_k.decode("latin-1").upper()
+            if k.startswith("%UTF8%"):
+                utf8[k[6:]] = raw_v
+            else:
+                d[k] = raw_v.decode("cp1252", "replace")
+    for base_k, raw_v in utf8.items():
+        try:
+            d[base_k] = raw_v.decode("utf-8")
+        except UnicodeDecodeError:
+            pass
     return d
 
 
-def text_records(blob: bytes, prefix: int = 0) -> list[dict[str, str]]:
-    """Parse length-prefixed text records; skip binary records (flag in high byte)."""
-    out = []
+def kv(text: str) -> dict[str, str]:
+    """Parse pipe-delimited |KEY=VAL| text records into an uppercase-key dict,
+    decoding any %UTF8% shadow keys."""
+    d: dict[str, str] = {}
+    utf8: dict[str, str] = {}
+    for part in text.split("|"):
+        if "=" in part:
+            k, v = part.split("=", 1)
+            ku = k.upper()
+            if ku.startswith("%UTF8%"):
+                utf8[ku[6:]] = v
+            else:
+                d[ku] = v
+    for base_k, v in utf8.items():
+        try:
+            raw_v = v.encode("cp1252")
+        except UnicodeEncodeError:
+            try:
+                raw_v = v.encode("latin-1")
+            except UnicodeEncodeError:
+                continue
+        try:
+            d[base_k] = raw_v.decode("utf-8")
+        except UnicodeDecodeError:
+            pass
+    return d
+
+
+def text_records(blob: bytes, prefix: int = 0, keep_binary: bool = False) -> list[dict[str, str] | None]:
+    """Parse length-prefixed text records.
+
+    When keep_binary is True, binary records (non-zero high byte in the 4-byte
+    length header) are kept as None so list indices stay aligned with SchDoc
+    OWNERINDEX numbering; otherwise binary records are skipped."""
+    out: list[dict[str, str] | None] = []
     i = 0
     while i + prefix + 4 <= len(blob):
         i += prefix
@@ -36,8 +88,10 @@ def text_records(blob: bytes, prefix: int = 0) -> list[dict[str, str]]:
         body = blob[i + 4:i + 4 + n]
         i += 4 + n
         if flag:
+            if keep_binary:
+                out.append(None)
             continue
-        out.append(kv(body.rstrip(b"\0").decode("latin-1", "replace")))
+        out.append(_kv_bytes(body.rstrip(b"\0")))
     return out
 
 
