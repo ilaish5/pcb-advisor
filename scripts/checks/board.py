@@ -33,8 +33,8 @@ REPO = pathlib.Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(REPO / "scripts"))
 import oscompat  # noqa: E402
 from altium.pcbdoc import read_pcbdoc  # noqa: E402
-from checks.orientation import advise_passive_orientations, check_passive_orientation  # noqa: E402
-from checks.silkscreen import check_silkscreen, ink_box  # noqa: E402
+from checks.orientation import check_passive_orientation  # noqa: E402
+from checks.silkscreen import check_silkscreen  # noqa: E402
 
 CONNECTOR_PATTERNS = re.compile(r"HDR|CONN|TERM|PHOENIX|MOLEX|USB|SMA|BARREL|JACK|HEADER|JST|WURTH", re.I)
 POLAR_PATTERNS = re.compile(r"SOT|SOIC|SOP|TSSOP|QFP|LQFP|QFN|DFN|SMA|SMB|SMC|SOD|DIODE|ELECTRO|TANT", re.I)
