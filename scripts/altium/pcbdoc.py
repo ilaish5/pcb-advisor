@@ -652,21 +652,38 @@ def parse_texts(blob: bytes, raw_comps: list[dict] | None = None) -> list[dict]:
             x, y, h = struct.unpack("<3i", fd[13:25])
             rot = struct.unpack("<d", fd[27:35])[0] if len(fd) >= 35 else 0.0
             mirrored = len(fd) > 35 and fd[35] != 0
+            stroke_mm = round(struct.unpack("<i", fd[36:40])[0] * _MIL4_TO_MM, 4) if len(fd) >= 40 else None
+            truetype = len(fd) > 43 and fd[43] != 0
+            box_w_mm = None
+            box_h_mm = None
+            if len(fd) >= 132:
+                bw, bh = struct.unpack("<2i", fd[124:132])
+                if bw > 0 and bh > 0:
+                    box_w_mm = round(bw * _MIL4_TO_MM, 4)
+                    box_h_mm = round(bh * _MIL4_TO_MM, 4)
             kind = "comment" if len(fd) > 41 and fd[40] else "designator" if len(fd) > 41 and fd[41] else "text"
             comp_idx = struct.unpack("<H", fd[7:9])[0]
-            if raw_comps and kind != "text" and comp_idx < len(raw_comps):
-                switch = raw_comps[comp_idx].get("COMMENTON" if kind == "comment" else "NAMEON", "TRUE")
-                if switch.strip().upper() == "FALSE":
-                    continue
+            ref = None
+            if raw_comps and comp_idx < len(raw_comps):
+                ref = raw_comps[comp_idx].get("SOURCEDESIGNATOR") or raw_comps[comp_idx].get("DESIGNATOR") or None
+                if kind != "text":
+                    switch = raw_comps[comp_idx].get("COMMENTON" if kind == "comment" else "NAMEON", "TRUE")
+                    if switch.strip().upper() == "FALSE":
+                        continue
             x_mm = round(x * _MIL4_TO_MM, 4)
             y_mm = round(y * _MIL4_TO_MM, 4)
             h_mm = round(h * _MIL4_TO_MM, 4)
             out.append({
                 "layer": layer,
                 "text": text,
+                "ref": ref,
                 "x_mm": x_mm,
                 "y_mm": y_mm,
                 "height_mm": h_mm,
+                "stroke_mm": stroke_mm,
+                "truetype": truetype,
+                "box_w_mm": box_w_mm,
+                "box_h_mm": box_h_mm,
                 "x": x_mm,
                 "y": y_mm,
                 "height": h_mm,
