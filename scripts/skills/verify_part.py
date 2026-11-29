@@ -47,6 +47,8 @@ def _judge(project, line, ds):
         text = sources.text_of(ds, folder)
     except FileNotFoundError:
         return {"verify": "unchecked", "issues": f"{ds} is not in the library; run scripts/sources.py restore"}
+    except sources.UnreadableDocument as exc:
+        return {"verify": "unchecked", "issues": f"{exc}: confirm the pins against the datasheet page"}
     if not text.strip():
         return {"verify": "unchecked", "issues": f"{ds} has no text to read (a scan?): confirm the pins against the page instead"}
     quality = sources.quality(text)

@@ -325,3 +325,44 @@ def test_cli_text_tells_no_match_from_no_text_and_keeps_other_errors(home, monke
         runpy.run_path(sources.__file__, run_name="__main__")
     err = capsys.readouterr().err
     assert "pdftotext" in err and "is not in project" not in err
+
+
+# UX 15 (engineer-S2 WRONG 5/6): a 1-2 page file with no text is not "good"; an encrypted PDF that cannot be read is
+# reported as unreadable, never as "not in the library".
+def test_quality_one_page_without_text_is_not_good():
+    import sources
+    q = sources.quality("\x0c".join(["Fig 1\n", ""]))
+    assert q["state"] == "poor" and "check by eye" in q["why"]
+    assert sources.quality("")["state"] == "none"
+    assert sources.quality("A real datasheet page. " * 20)["state"] == "good"
+
+
+def test_encrypted_pdf_unreadable_is_not_missing(tmp_path, monkeypatch):
+    import pypdf
+    import sources
+    from skills import verify_part
+
+    class _Enc:
+        is_encrypted = True
+        pages = []
+
+        def __init__(self, *a, **k):
+            pass
+
+        def decrypt(self, pw):
+            raise pypdf.errors.DependencyError("cryptography>=3.1 is required for AES algorithm")
+
+    (tmp_path / "sources").mkdir()
+    (tmp_path / "sources" / "BME280.pdf").write_bytes(b"%PDF-1.7 fake")
+    monkeypatch.setattr(pypdf, "PdfReader", _Enc)
+    import subprocess
+
+    def no_tool(*a, **k):
+        raise FileNotFoundError("[WinError 2] pdftotext")
+    monkeypatch.setattr(subprocess, "run", no_tool)       # no pdftotext either
+    with pytest.raises(sources.UnreadableDocument) as exc:
+        sources.text_of("BME280.pdf", tmp_path / "sources")
+    assert "encrypted" in str(exc.value) and not isinstance(exc.value, FileNotFoundError)
+    monkeypatch.setattr(verify_part.store, "pdir", lambda project: tmp_path)
+    out = verify_part._judge("p", {"key": "k", "mpn": "BME280"}, "BME280.pdf")
+    assert out["verify"] == "unchecked" and "encrypted" in out["issues"] and "not in the library" not in out["issues"]

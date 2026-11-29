@@ -33,6 +33,11 @@ import workspace  # noqa: E402
 UA = "Mozilla/5.0 (compatible; pcb-advisor/0.1; educational use)"
 
 
+class UnreadableDocument(OSError):
+    """The file is in the library but no extractor could read it (an encrypted PDF without a decryption package, a damaged
+    file). Not a FileNotFoundError: the document is there, so it must never be reported as missing."""
+
+
 class SourceError(Exception):
     """A document that cannot be added: the download failed, the server sent
     something other than what the name says, or the name is taken. The message
@@ -244,15 +249,32 @@ def text_of(name, folder=None):
         return txt_path.read_text(encoding="utf-8", errors="replace")
     text = ""
     if path.suffix.lower() == ".pdf":
+        encrypted = False
         try:
             import pypdf
             reader = pypdf.PdfReader(str(path))
-            text = "\f".join((p.extract_text() or "") for p in reader.pages)    # \f = page break (head_of), a space to every other reader
+            encrypted = bool(reader.is_encrypted)
+            if encrypted:
+                reader.decrypt("")      # most "encrypted" datasheets open with an empty password; AES needs cryptography or pycryptodome
+            text = "".join((p.extract_text() or "") for p in reader.pages)    #  = page break (head_of), a space to every other reader
         except Exception:
             import subprocess
-            text = subprocess.run(["pdftotext", str(path), "-"],
-                                  capture_output=True, encoding="utf-8",
-                                  errors="replace").stdout
+            tool_missing = False
+            try:
+                text = subprocess.run(["pdftotext", str(path), "-"], capture_output=True, encoding="utf-8",
+                                      errors="replace").stdout
+            except OSError:
+                tool_missing = True
+            if not encrypted:
+                try:
+                    import pypdf
+                    encrypted = bool(pypdf.PdfReader(str(path)).is_encrypted)
+                except Exception:
+                    pass
+            if encrypted and not text.strip():
+                raise UnreadableDocument(f"{name} is encrypted and could not be read") from None
+            if tool_missing:
+                raise UnreadableDocument(f"{name} could not be read (pypdf failed and pdftotext is not installed)") from None
     else:
         text = path.read_text(encoding="utf-8", errors="replace")
     if text.strip():                # an empty extraction is not cached: it would stay "no text" after a better extractor is installed
@@ -281,6 +303,8 @@ def quality(text):
         state, why = "poor", "the text is mostly Chinese/Japanese/Korean, so a pin table in it cannot be matched"
     elif cpp < 150 and pages >= 3:
         state, why = "poor", f"only about {cpp} characters a page could be read (a scan?)"
+    elif cpp < 150 and not _PIN_HEADING.search(text):   # a 1-2 page drawing or scan with a stamp or a line of text (10 and 42 characters a page seen), no pin heading
+        state, why = "poor", f"no text to read (about {cpp} characters a page): check by eye"
     return {"pages": pages, "chars_per_page": cpp, "cjk_ratio": round(cjk, 3), "lang": lang,
             "has_pin_heading": bool(_PIN_HEADING.search(text)), "state": state, "why": why,
             "score": 0 if state == "none" else (0.3 if state == "poor" else 1.0)}
@@ -414,7 +438,7 @@ def verify(name, quote, project=None):
     With a project, that project's sources/ is searched before the shared library."""
     try:
         body = _norm(text_of(name, folder=folder_of(project) if project else None))
-    except FileNotFoundError as exc:
+    except (FileNotFoundError, UnreadableDocument) as exc:
         return {"ok": False, "reason": str(exc)}
     q = _norm(quote)
     if not q:
@@ -633,7 +657,7 @@ if __name__ == "__main__":
             # <doc>.txt); with `find`, only the lines that contain it (case-insensitive), each with its line number
             try:
                 body = text_of(sys.argv[3], folder_of(sys.argv[2]))
-            except FileNotFoundError as exc:
+            except (FileNotFoundError, UnreadableDocument) as exc:
                 # only "not in the cache" means the document is missing; a missing pdftotext or a reference PDF
                 # ("its text is in the .md files beside it") keeps its own message
                 if "not in the cache" not in str(exc):
