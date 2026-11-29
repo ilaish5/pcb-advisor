@@ -65,4 +65,4 @@ console.log(JSON.stringify({a, n, open, b, m, k, j}));
     assert o["open"] == 2 and "37" not in o["a"] and "2 proposals to accept" in o["a"] and "Not saved yet" in o["a"]
     assert "Accept the 2 proposed items, then Confirm idea" in o["n"]
     assert "Save keeps it" in o["b"] and "to accept" not in o["b"]
-    assert o["m"] == "Li-ion cell" and "Accepted" in o["k"] and "Added" in o["j"] and "New" not in o["k"]
+    assert o["m"] == "Li-ion cell (assumed)" and "Accepted" in o["k"] and "Added" in o["j"] and "New" not in o["k"]

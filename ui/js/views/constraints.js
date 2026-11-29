@@ -18,10 +18,10 @@ function constraintRowHTML(i) {
   const prop = i.status !== 'confirmed';
   return `<li class="cons-row" data-cid="${esc(i.id)}">
       <span class="cons-text">${esc(constraintText(i))}</span>
-      ${prop ? tag('Proposed', 'warn') : ''}
+      ${prop ? tag(i.assumed ? 'Proposed · assumed' : 'Proposed', 'warn', i.assumed ? 'The agent guessed this value; you have not set it' : '') : i.assumed ? tag('Accepted · assumed', 'warn', 'The agent guessed this value; confirm it as yours') : ''}
       ${i.note ? `<span class="muted cons-note">${esc(i.note)}</span>` : ''}
       ${prop ? btn('Accept', {size: 'sm', icon: 'check', act: 'cons-accept', 'data-cid': i.id, title: 'Agree to this constraint'}) + btn('Dismiss', {size: 'sm', act: 'cons-remove', 'data-cid': i.id, title: 'Remove this proposal'})
-             : btn('', {size: 'sm', icon: 'x', act: 'cons-remove', 'data-cid': i.id, title: 'Remove this constraint'})}
+             : (i.assumed ? btn('Confirm', {size: 'sm', icon: 'check', act: 'cons-accept', 'data-cid': i.id, title: 'This value is a guess by the agent: confirm it as yours'}) : '') + btn('', {size: 'sm', icon: 'x', act: 'cons-remove', 'data-cid': i.id, title: 'Remove this constraint'})}
     </li>`;
 }
 
@@ -93,7 +93,7 @@ onAct('cons-add-holes', async (el) => {
 });
 onAct('cons-accept', async (el) => {
   const id = el.closest('.cons-row').getAttribute('data-cid');
-  await consPost(constraintItems().map(i => i.id === id ? Object.assign({}, i, {status: 'confirmed'}) : i));
+  await consPost(constraintItems().map(i => i.id === id ? Object.assign({}, i, {status: 'confirmed', assumed: false}) : i));
 });
 onAct('cons-remove', async (el) => {
   const id = el.closest('.cons-row').getAttribute('data-cid');

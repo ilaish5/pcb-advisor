@@ -230,22 +230,27 @@ function draftBarHTML() {
 function draftMark(kind, accepted) {
   return kind ? tag(accepted ? 'Accepted' : kind === 'new' ? 'Added' : 'Changed', 'sig', 'Not saved yet: Save keeps it, Revert drops it') + ' ' : '';
 }
-// "(assumed)" at the end of an item's text is the agent's marker; once the student accepted the item it is no longer an assumption.
-function reqTextShown(i) { return i.status === 'confirmed' ? String(i.text || '').replace(/\s*[(\[]\s*assumed\s*[)\]]\s*\.?\s*$/i, '') : i.text; }
+// An agent's assumption (the assumed field or "(assumed)" at the end of its text) stays marked, accepted or not, until the student edits
+// it or confirms that one item; Accept all alone does not make it theirs. The server drops the field and the mark on edit or confirm.
+function reqAssumed(i) { return i.assumed === true || /[(\[]\s*assumed\s*[)\]]\s*\.?\s*$/i.test(String(i.text || '')); }
+function reqTextShown(i) { return i.status === 'confirmed' && !reqAssumed(i) ? String(i.text || '').replace(/\s*[(\[]\s*assumed\s*[)\]]\s*\.?\s*$/i, '') : i.text; }
+const ASSUMED_TIP = 'The agent guessed this; you have not set it. Confirm it or edit it to make it yours';
 function reqRowHTML(i, idx) {
   const proposed = i.status !== 'confirmed';
   const unverified = i.status === 'unverified';       // R3 / W4: a part changed and this item's cite does not name the new part
   const mark = ((S.idea_draft || {}).marks || {}).items || {};
   const by = i.by === 'student' ? 'Written by you' : 'Suggested by the agent';
+  const assumed = !proposed && reqAssumed(i);       // accepted in bulk, still the agent's guess
   const acts = proposed
     ? btn(unverified ? 'Still true' : 'Accept', {size: 'sm', icon: 'check', act: 'confirm-req', title: unverified ? 'You checked it against the new part: keep it' : 'Agree to this requirement'}) +
       btn('Dismiss', {size: 'sm', act: 'delete-req', title: 'Remove this proposal'})
-    : btn('', {size: 'sm', icon: 'edit', act: 'edit-req', title: 'Edit requirement'}) +
+    : (assumed ? btn('Confirm', {size: 'sm', icon: 'check', act: 'confirm-req', title: 'This value is a guess by the agent: confirm it as yours'}) : '') +
+      btn('', {size: 'sm', icon: 'edit', act: 'edit-req', title: 'Edit requirement'}) +
       btn('', {size: 'sm', icon: 'trash', act: 'delete-req', title: 'Delete requirement'});
   return `<li class="req-row${proposed ? ' is-proposed' : ''}" tabindex="${idx === 0 ? 0 : -1}" data-index="${idx}" data-topic="${esc(i.topic)}" title="${esc(by)}">
       <span class="req-drag-handle" title="Drag to reorder" aria-label="Drag to reorder">${icon('grip')}</span>
       <div class="req-main">
-        <div class="req-view"><p class="req-line" dir="auto">${unverified ? tag('Unverified', 'warn', i.unverified_reason || 'A part changed: check this against the new part') + ' ' : proposed ? tag('Proposed', 'warn') + ' ' : draftMark(mark[i.topic], !!(i.agent_origin || i.assumed))}<b class="req-topic">${esc(i.topic)}</b> <span class="req-text" dir="auto">${esc(reqTextShown(i))}</span></p>${unverified && i.unverified_reason ? `<p class="why" dir="auto">${esc(i.unverified_reason)}</p>` : ''}</div>
+        <div class="req-view"><p class="req-line" dir="auto">${unverified ? tag('Unverified', 'warn', i.unverified_reason || 'A part changed: check this against the new part') + ' ' : proposed ? tag('Proposed', 'warn') + ' ' : assumed ? tag('Accepted · assumed', 'warn', ASSUMED_TIP) + ' ' : draftMark(mark[i.topic], !!i.agent_origin)}<b class="req-topic">${esc(i.topic)}</b> <span class="req-text" dir="auto">${esc(reqTextShown(i))}</span></p>${unverified && i.unverified_reason ? `<p class="why" dir="auto">${esc(i.unverified_reason)}</p>` : ''}</div>
         <div class="req-edit-form" hidden>
           <input type="text" class="in req-edit-topic" value="${esc(i.topic)}" maxlength="60" placeholder="Topic" aria-label="Topic">
           <textarea class="in req-edit-text" maxlength="1000" rows="3" placeholder="Requirement" aria-label="Requirement" title="Enter saves, Shift+Enter adds a line, Esc cancels" dir="auto">${esc(i.text)}</textarea>
@@ -302,6 +307,7 @@ function boardSizeHTML() {
       <input type="number" class="in board-h" min="10" max="500" step="any" inputmode="decimal" placeholder="e.g. 20" aria-label="Board height" title="e.g. 30 x 20 mm" value="${has ? esc(String(b.height_mm)) : ''}">
       <span class="board-size-unit">mm</span>
       ${has && b.source === 'text' ? '<span class="muted board-size-src" title="Read from the board size the idea states; Set with other numbers to choose your own">from the idea text</span>' : ''}
+      ${has && b.source === 'assumed' ? tag('Assumed', 'warn', 'The agent guessed this size; you have not set it. Press Set to make it yours') : ''}
       ${btn('Set', {size: 'sm', kind: 'line', act: 'set-board-size', title: 'Use this board size (10 to 500 mm per side); no need to confirm the idea first'})}
       <span class="board-size-label board-layers-label">Copper layers</span>
       <select class="in board-layers" aria-label="Copper layers" title="2: top and bottom. 4: signal, ground plane, power plane, signal (JLC 4-layer stack-up). Other counts are not built by this tool.">
@@ -726,7 +732,7 @@ onAct('set-board-size', async (el) => {
   const cur = ((S && S.idea) || {}).board || {};
   if (!w && !h && !(cur.width_mm || cur.height_mm)) return;       // nothing typed and nothing saved: nothing to clear, so nothing to announce
   // the same numbers again: nothing changes, and a size read from the idea text stays one (it follows the text)
-  if (w && cur.width_mm && cur.height_mm && Number(w) === Number(cur.width_mm) && Number(h) === Number(cur.height_mm)) {
+  if (w && cur.width_mm && cur.height_mm && Number(w) === Number(cur.width_mm) && Number(h) === Number(cur.height_mm) && cur.source !== 'assumed') {
     toast('Board size unchanged'); return;
   }
   try {
