@@ -2245,9 +2245,15 @@ def _pcbcheck_info(log):
     return None
 
 
+DRC_LIMIT = 500         # Altium's default "stop when N violations found": a total this high is a cut-off list, not a full one
+_DRC_STOPPED = re.compile(r"^ERROR\s*:.*\bstopped\b", re.I)
+
+
 def parse_drc(path):
     """The batch design rule check text report: {"rules": {rule text: count}, "violations": [message], "unrouted": n, "total": n,
-    "complete": bool, "clean": bool}. The "Rule Violations|Total|N" line is not a rule: it is the report's own total. total is the sum
+    "complete": bool, "clean": bool, "stopped": bool}. stopped: Altium ended the check at its violation limit (its "ERROR : ... DRC was
+    stopped" line, or a total of DRC_LIMIT or more), so the counts are lower bounds and the report is never complete or clean (the stop
+    flag is ported from altium-mcp (MIT), server/drc.py parse_report, commit c0f86da). The "Rule Violations|Total|N" line is not a rule: it is the report's own total. total is the sum
     of the rules; complete is True only when that Total line exists AND equals the sum (a truncated report fails this), at least one
     rule line was read, every "Rule Violations" line has a whole-number count, no rule is listed twice with different counts, and
     details do not appear under a zero total. clean = complete and total == 0: anything else is unchecked."""
@@ -2258,7 +2264,9 @@ def parse_drc(path):
     rules, violations = {}, []
     complete = True
     stated = None
+    stopped = False
     for line in text.splitlines():
+        stopped = stopped or bool(_DRC_STOPPED.match(line.strip()))
         parts = line.split("|")
         if parts[0].startswith("Rule Violations"):
             if len(parts) == 3 and parts[1].strip() and parts[2].strip().isdigit():
@@ -2278,9 +2286,14 @@ def parse_drc(path):
     total = sum(rules.values())
     if not rules or stated is None or stated != total or (violations and total == 0):
         complete = False
+    stopped = stopped or max(total, stated or 0) >= DRC_LIMIT
+    complete = complete and not stopped
     unrouted = sum(v for k, v in rules.items() if k.startswith("Un-Routed Net"))
     return {"rules": rules, "violations": violations, "unrouted": unrouted, "total": total,
-            "complete": complete, "clean": bool(complete and total == 0)}
+            "complete": complete, "clean": bool(complete and total == 0), "stopped": stopped}
+
+
+DRC_STOPPED = "Altium stopped the check at its violation limit, so the list is cut off: fix some violations and check again"
 
 
 def drc_clean(res):
@@ -2302,6 +2315,8 @@ def drc_line(res):
     for k, v in res["rules"].items():
         shown[_drc_short(k)] = shown.get(_drc_short(k), 0) + v
     body = ", ".join(f"{k} {v}" for k, v in shown.items())
+    if res.get("stopped"):
+        return f"unchecked ({DRC_STOPPED}; read so far: {body}, total {res.get('total', 0)})"
     if not res.get("complete"):
         return f"unchecked (the report was not read in full; read so far: {body}, total {res.get('total', 0)})"
     return f"{body}, total {res['total']}" + (" (clean)" if drc_clean(res) else "")
@@ -3259,10 +3274,12 @@ def route_on(prj, pcb, replace=False, seconds=None, keep_partial=False, pitch=0.
     res.update(drc_rules=dict(drc.get("rules") or {}), drc_total=drc.get("total"), drc_clean=drc_clean(drc), drc_complete=bool(drc.get("complete")), drc_line=drc_line(drc),
                drc_violations=list(drc.get("violations") or [])[:3000], drc_violations_before=list(drc_before_full.get("violations") or [])[:3000])
     res.update(_drc_explained(drc_before_full, drc, saved))
-    if not drc.get("complete"):
+    if drc.get("stopped"):
+        probs.append(f"the board is unchecked (not clean): {DRC_STOPPED}")
+    elif not drc.get("complete"):
         probs.append("Altium's design rule check report could not be read in full, so the board is unchecked (not clean): "
                      "run the design rule check in Altium (Tools > Design Rule Check) and look at the list")
-    elif not drc_before_full.get("complete"):
+    elif not drc_before_full.get("complete") and not drc_before_full.get("stopped"):
         probs.append("the design rule check made before routing could not be read in full, so new violations cannot be told from old ones: unchecked")
     probs += new_probs
     if pour_net:       # Altium can accept the polygon and still leave it empty: look for copper in the saved file
