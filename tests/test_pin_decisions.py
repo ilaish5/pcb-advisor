@@ -42,10 +42,10 @@ def _redraw(empty, name="VCC", net=None):
     store.write_sheet(empty, "01", sheet)
 
 
-def test_accept_records_basis_evidence_and_needs_no_reason(empty):
+def test_accept_records_basis_evidence_and_the_reason(empty):
     _sheet(empty)
-    r = pin_decisions.accept(empty, "U1")
-    assert r["changed"] and r["decision"]["basis"] == "blind" and r["decision"]["reason"] == ""
+    r = pin_decisions.accept(empty, "U1", reason="checked by hand in the test")
+    assert r["changed"] and r["decision"]["basis"] == "blind" and r["decision"]["reason"] == "checked by hand in the test"
     assert store.unverified_parts(empty) == [] and not store.manufacturing_warning(empty)
     assert store.bom(empty)[0]["pin_decision"]["basis"] == "blind" or any(l["pin_decision"] for l in store.bom(empty))
     pin_decisions.revoke(empty, "U1")
@@ -89,13 +89,13 @@ def test_real_evidence_is_accepted_with_the_reason_it_states(server, empty):
 
 def test_polarity_basis_for_a_diode_without_a_page(empty):
     _jd_sheet(empty)
-    assert pin_decisions.accept(empty, "D1")["decision"]["basis"] == "polarity"
+    assert pin_decisions.accept(empty, "D1", reason="checked by hand in the test")["decision"]["basis"] == "polarity"
 
 
 def test_double_accept_is_idempotent(empty):
     _sheet(empty)
-    pin_decisions.accept(empty, "U1")
-    again = pin_decisions.accept(empty, "U1")
+    pin_decisions.accept(empty, "U1", reason="checked by hand in the test")
+    again = pin_decisions.accept(empty, "U1", reason="checked by hand in the test")
     assert again["changed"] is False
     assert len(_decisions(empty)) == 1
 
@@ -105,7 +105,7 @@ def test_rewiring_or_marking_nc_keeps_the_decision(empty):
     sheet = store.load_sheet(empty, "01")
     sheet["parts"][0]["pins"].append({"num": "3", "name": "EN", "net": ""})   # an open pin
     store.write_sheet(empty, "01", sheet)
-    pin_decisions.accept(empty, "U1")
+    pin_decisions.accept(empty, "U1", reason="checked by hand in the test")
     _redraw(empty, net="+5V")                                                # moved to another net
     assert store.unverified_parts(empty) == []
     store.mark_pins_nc(empty)                                                # the open pin becomes NC
@@ -120,13 +120,13 @@ def test_rewiring_or_marking_nc_keeps_the_decision(empty):
 
 def test_a_changed_pin_or_mpn_ends_the_decision(empty):
     _sheet(empty)
-    pin_decisions.accept(empty, "U1")
+    pin_decisions.accept(empty, "U1", reason="checked by hand in the test")
     assert store.unverified_parts(empty) == []
     _redraw(empty, "VDD")
     row = store.unverified_parts(empty)[0]
     assert row["status"] == "unverified" and "accepted on" in row["issues"] and "pins changed since" in row["issues"]
     assert "U1" in store.pins_warning(empty)        # named in the warning; never a block
-    pin_decisions.accept(empty, "U1")                       # decided again against the new pins
+    pin_decisions.accept(empty, "U1", reason="checked by hand in the test")                       # decided again against the new pins
     assert store.unverified_parts(empty) == []
     store.propose_bom(empty, "U1", {"mpn": "OTHER9999"})
     store.decide(empty, store.proposals(empty)[-1]["id"], "approved")
@@ -135,7 +135,7 @@ def test_a_changed_pin_or_mpn_ends_the_decision(empty):
 
 def test_revoke_brings_the_warning_back_and_is_idempotent(empty):
     _sheet(empty)
-    pin_decisions.accept(empty, "U1")
+    pin_decisions.accept(empty, "U1", reason="checked by hand in the test")
     assert pin_decisions.revoke(empty, "U1")["changed"] is True
     assert pin_decisions.revoke(empty, "U1")["changed"] is False
     assert "U1" in store.pins_warning(empty) and not store.manufacturing_block(empty)
@@ -193,7 +193,7 @@ def test_accept_all_remaining_is_one_call_and_skips_conflicts(empty):
     store.unverified_parts(empty)                           # U1 now conflicts with its datasheet
     todo = {r["line"] for r in pin_decisions.remaining(empty)}
     assert todo == {"J1", "D1"}
-    assert set(pin_decisions.accept_all(empty)["accepted"]) == {"J1", "D1"}
+    assert set(pin_decisions.accept_all(empty, reason="checked by hand in the test")["accepted"]) == {"J1", "D1"}
     assert [u["line"] for u in store.unverified_parts(empty)] == ["U1"]
     assert pin_decisions.remaining(empty) == []
 
@@ -257,7 +257,7 @@ def test_the_model_lists_accepted_risks_and_what_remains(empty):
     import model
     _sheet(empty)
     assert [r["line"] for r in model.build(empty)["pin_decisions"]["remaining"]] == ["U1"]
-    pin_decisions.accept(empty, "U1")
+    pin_decisions.accept(empty, "U1", reason="checked by hand in the test")
     out = model.build(empty)["pin_decisions"]
     assert out["remaining"] == [] and out["accepted"][0]["line"] == "U1" and out["accepted"][0]["basis"] == "blind"
 
@@ -295,7 +295,7 @@ def test_an_empty_extraction_is_not_cached_and_the_list_says_not_read(empty, tmp
 
 def test_accepted_connector_and_led_show_as_accepted_risk_never_datasheet(empty):
     _jd_sheet(empty)
-    pin_decisions.accept_all(empty)
+    pin_decisions.accept_all(empty, reason="checked by hand in the test")
     lines = {l["key"]: l for l in store.bom(empty)}
     for k in ("J1", "D1"):
         assert lines[k]["pins_status"] == "accepted" and lines[k]["pin_decision"]
@@ -312,7 +312,7 @@ def test_order_manifest_follows_accept_revoke_and_the_board_check(empty, monkeyp
     _jd_sheet(empty)
     path = store.pdir(empty) / "exports" / "empty_order_manifest.json"
     read = lambda: json.loads(path.read_text(encoding="utf-8"))
-    pin_decisions.accept(empty, "J1")
+    pin_decisions.accept(empty, "J1", reason="checked by hand in the test")
     assert [r["line"] for r in read()["accepted_risks"]] == ["J1"] and [u["line"] for u in read()["unverified"]] == ["D1"]
     pin_decisions.revoke(empty, "J1")
     assert read()["accepted_risks"] == [] and {u["line"] for u in read()["unverified"]} == {"J1", "D1"}

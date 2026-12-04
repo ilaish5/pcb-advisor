@@ -193,7 +193,7 @@ def test_the_model_never_overrides_a_flagged_or_accepted_part(empty):
     _library(empty, {"D1": "C84256"})
     _bom(empty, "D1", "C84256")
     _draw(empty, {"D1": [("2", "+", "N1"), ("1", "-", "GND")]})
-    store.accept_pins(empty, "D1")
+    store.accept_pins(empty, "D1", reason="checked by hand in the test")
     line = {l["key"]: l for l in store.bom(empty)}["D1"]
     assert line["pins_status"] == "accepted" and line.get("pins_basis") != "library_model"     # the student's word stays the basis
 

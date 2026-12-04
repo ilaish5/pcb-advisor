@@ -81,6 +81,10 @@ def state(project, line, entry):
         return ({"status": "accepted", "basis": "legacy", "ts": "", "id": "legacy"}, "") if entry.get("pins_accepted") else (None, "")
     if dec.get("status") != "accepted":
         return None, ""
+    if dec.get("basis") != "legacy" and not str(dec.get("reason") or "").strip() and not dec.get("evidence"):
+        # an accept that says why neither in words nor with a datasheet page is no decision: it goes back to the list to be decided
+        # (a new one is refused at the door, U5; this is the old ones). A reason is never made up for it.
+        return None, f"accepted on {str(dec.get('ts') or '')[:10] or 'an earlier day'} with no reason and no datasheet page, so it does not stand"
     if project and dec.get("fingerprint") and dec["fingerprint"] != fingerprint(project, line, dec.get("fpv", 1)):
         return None, f"accepted on {str(dec.get('ts') or '')[:10] or 'an earlier day'}, pins changed since"
     return dec, ""

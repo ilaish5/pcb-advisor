@@ -48,7 +48,7 @@ def test_conflicting_datasheet_raises_a_finding_and_accept_resolves_it(empty):
     _datasheet(empty, ["1 VIN Supply", "2 GND Ground"])
     item = store.unverified_parts(empty)[0]
     assert item["status"] == "mismatch" and "VCC" in item["issues"]
-    store.accept_pins(empty, "U1")
+    store.accept_pins(empty, "U1", reason="checked by hand in the test")
     assert store.unverified_parts(empty) == []
     assert store.load_sheet(empty, "01")["parts"][0]["pins_source"] == "student"
 
@@ -57,7 +57,7 @@ def test_final_checks_list_unverified_parts(empty):
     _sheet(empty)
     out = store.unverified_parts(empty)
     assert [(u["line"], u["status"]) for u in out] == [("U1", "unverified")]
-    store.accept_pins(empty, "U1")
+    store.accept_pins(empty, "U1", reason="checked by hand in the test")
     assert store.unverified_parts(empty) == []
 
 
@@ -123,8 +123,8 @@ def test_led_with_plus_minus_pins_and_a_linked_datasheet(empty):
 
 def test_accepting_clears_connector_and_led(empty):
     _jd_sheet(empty)
-    store.accept_pins(empty, "J1")
-    store.accept_pins(empty, "D1")
+    store.accept_pins(empty, "J1", reason="checked by hand in the test")
+    store.accept_pins(empty, "D1", reason="checked by hand in the test")
     assert store.unverified_parts(empty) == []
 
 

@@ -62,7 +62,7 @@ def test_the_warning_goes_into_the_order_manifest(empty):
     path = pathlib.Path(pin_decisions.write_manifest(empty))
     doc = json.loads(path.read_text(encoding="utf-8"))
     assert "U1" in doc["warning"] and [r["line"] for r in doc["unverified"]] == ["U1"]
-    store.accept_pins(empty, "U1")
+    store.accept_pins(empty, "U1", reason="checked by hand in the test")
     assert json.loads(pathlib.Path(pin_decisions.write_manifest(empty)).read_text(encoding="utf-8"))["warning"] == ""
 
 

@@ -76,7 +76,7 @@ def test_a_mismatch_is_never_grouped_and_never_in_the_bulk(empty):
 
 def test_accepting_one_of_a_group_records_a_decision_for_each_with_its_own_fingerprint(empty):
     _leds(empty, {"D1": "N1", "D2": "N2", "D3": "N3"})
-    r = pin_decisions.accept(empty, "D1", group=True)
+    r = pin_decisions.accept(empty, "D1", reason="checked by hand in the test", group=True)
     assert r["ok"] and store.unverified_parts(empty) == []
     dec = _decisions(empty)
     assert set(dec) == {"D1", "D2", "D3"}
@@ -93,7 +93,7 @@ def test_accepting_one_of_a_group_records_a_decision_for_each_with_its_own_finge
 
 def test_accepting_without_group_decides_only_that_line(empty):
     _leds(empty, {"D1": "N1", "D2": "N2"})
-    pin_decisions.accept(empty, "D1")
+    pin_decisions.accept(empty, "D1", reason="checked by hand in the test")
     assert [u["line"] for u in store.unverified_parts(empty)] == ["D2"]
 
 
@@ -117,7 +117,7 @@ def test_waiting_summary_counts_groups_names_blind_ics_and_leaves_no_mismatch_in
 def test_confirm_all_settles_every_question_that_is_not_a_mismatch(empty):
     _leds(empty, {"D1": "N1", "D2": "N2"})
     w = pin_decisions.waiting(empty)
-    r = pin_decisions.accept_all(empty, w["bulk"])
+    r = pin_decisions.accept_all(empty, w["bulk"], reason="checked by hand in the test")
     assert sorted(r["accepted"]) == ["D1", "D2"] and store.unverified_parts(empty) == []
     assert pin_decisions.waiting(empty)["questions"] == 0
     assert set(_decisions(empty)) == {"D1", "D2"}
@@ -261,7 +261,7 @@ def test_only_empty_parts_leave_the_gate_open_and_nothing_to_confirm(empty):
 
 def test_an_empty_part_can_not_be_confirmed_and_wiring_it_later_asks_like_any_other(empty):
     _ics(empty, wired=True)
-    r = pin_decisions.accept(empty, "U7", group=True)
+    r = pin_decisions.accept(empty, "U7", reason="checked by hand in the test", group=True)
     assert r["ok"] is False and r["decision"] is None and "nothing to confirm" in r["why"]
     assert pin_decisions.accept(empty, "U8", wrong=["1"])["ok"] is False
     assert "U7" not in _decisions(empty) and "U8" not in _decisions(empty)
@@ -277,7 +277,7 @@ def test_an_empty_part_can_not_be_confirmed_and_wiring_it_later_asks_like_any_ot
 
 def test_a_decision_made_with_wired_pins_lapses_when_the_pins_change_and_an_unwired_part_is_not_a_risk(empty):
     _ics(empty, wired=True)
-    assert pin_decisions.accept(empty, "U1")["ok"]
+    assert pin_decisions.accept(empty, "U1", reason="checked by hand in the test")["ok"]
     assert [r["line"] for r in pin_decisions.risks(empty)] == ["U1"]
     sheet = store.load_sheet(empty, "01")
     sheet["parts"][0]["pins"] = [{"num": "1", "name": "P1", "net": ""}, {"num": "2", "name": "P2", "net": ""}]    # all unwired now

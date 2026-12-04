@@ -13,7 +13,7 @@ def _sheet(empty):
     store.write_sheet(empty, "01", {"sections": [{"id": "A", "title": "T"}], "parts": [
         {"ref": "U1", "section": "A", "pins": [{"num": "1", "name": "VCC", "net": "+3V3"}, {"num": "2", "name": "EN", "net": ""},
                                                 {"num": "3", "name": "IO", "net": ""}]}]})
-    pin_decisions.accept(empty, "U1")
+    pin_decisions.accept(empty, "U1", reason="checked by hand in the test")
 
 
 def _nc_data(extra_net="+5V"):

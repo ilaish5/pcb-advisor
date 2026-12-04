@@ -121,7 +121,7 @@ def test_open_pins_block_and_one_click_marks_them_all_nc(server, empty):
     store.write_sheet(empty, "01", {"sections": [{"id": "A", "title": "T"}], "parts": [
         {"ref": "U1", "section": "A", "pins": [{"num": "1", "name": "VCC", "net": "+3V3"}, {"num": "2", "name": "NC1", "net": ""}, {"num": "3", "name": "NC2", "net": ""}]},
         {"ref": "R1", "section": "A", "pins": [{"num": "1", "name": "1", "net": "+3V3"}, {"num": "2", "name": "2", "net": "X"}]}]})
-    store.accept_pins(empty, "U1")
+    store.accept_pins(empty, "U1", reason="checked by hand in the test")
     msg = store.manufacturing_warning(empty)
     assert "2 pins have no net and no NC mark: U1 pin 2 (NC1), U1 pin 3 (NC2)" in msg and "mark them all NC" in msg
     st = by_id(empty)[0]
@@ -148,7 +148,7 @@ def test_pins_of_the_built_symbol_missing_from_the_netlist_are_unlisted_and_bloc
     _add(empty, "U1", "ABCD1234")
     store.write_sheet(empty, "01", {"sections": [{"id": "A", "title": "T"}], "parts": [
         {"ref": "U1", "section": "A", "pins": [{"num": "1", "name": "VCC", "net": "+3V3"}]}]})
-    store.accept_pins(empty, "U1")
+    store.accept_pins(empty, "U1", reason="checked by hand in the test")
     assert store.manufacturing_warning(empty) == ""
     lib = store.pdir(empty) / "library"
     (lib / "build").mkdir(parents=True)
