@@ -8,7 +8,7 @@ import turn_truth as tt
 
 
 def lines(reply, applied, lang="en"):
-    return tt.closing_lines(reply, applied, [], [], False, lang)
+    return tt.closing_lines(reply, applied, [], [], False, lang, first_reply=True)
 
 
 def test_en_claim_with_nothing_applied_says_nothing_ran():
@@ -102,3 +102,65 @@ def test_real_frozen_chat_hits_are_all_work_stated_as_done():
     for _, sents in hits:
         for sn in sents:
             assert not tt._NOT_DONE.search(sn), sn
+
+
+def test_retry_and_follow_up_paths_never_add_the_line():
+    """closing_lines is called by a retry round without first_reply: the exchange already holds the turn's actions."""
+    assert tt.closing_lines("The parts are placed, with 4 warnings.", [], [], [], False, "en") == []
+    assert tt.closing_lines("The parts are placed, with 4 warnings.", [], [], [], False, "en", first_reply=True) == ["No action ran in this reply"]
+
+
+def _stand_in(monkeypatch, reply, actions):
+    import serve
+
+    def respond(model, message, history, backend=None, timeout=None, on_event=None, cancel=None, **_kw):
+        return {"reply": reply, "actions": actions, "steps": [], "provider": "fake", "seconds": 1, "usage": {}}
+
+    monkeypatch.setattr(serve.agent, "respond", respond)
+
+
+def _last_agent(project):
+    import session as session_mod
+    sess = session_mod.current(project, None)
+    return [r for r in session_mod.load_chat(project, sess) if r["role"] == "agent"][-1]
+
+
+from test_chat_turns import call, server  # noqa: E402,F401
+
+
+def test_route_a_fresh_false_done_reply_ends_with_the_line(server, empty, monkeypatch):
+    _stand_in(monkeypatch, "I drew the schematic and the board is routed.", [])
+    code, _ = call(server, "POST", "/api/chat", empty, {"text": "go on"})
+    assert code == 200 and _last_agent(empty)["text"].endswith("No action ran in this reply")
+
+
+def test_route_a_done_reply_after_an_applied_action_has_no_line(server, empty, monkeypatch):
+    _stand_in(monkeypatch, "The idea description is updated, and the schematic is ready to draw next time.",
+              [{"type": "idea.describe", "text": "A small sensor board"}])
+    code, _ = call(server, "POST", "/api/chat", empty, {"text": "describe it"})
+    rec = _last_agent(empty)
+    assert code == 200 and rec["applied"] and "No action ran" not in rec["text"]
+
+
+def test_frozen_chat_gets_no_line_when_evaluated_like_the_server():
+    """The server adds the line to the first reply of an exchange only, and only when the exchange applied nothing (skip decision
+    records and follow-ups). Skips unless the public frozen project's chat is fetched (tests/acceptance/fetch_fixture.py)."""
+    import json
+    f = Path(__file__).resolve().parents[1] / "local/acceptance-fixtures/final-e2e-4l-1127/project/chats/2026-11-27-0103.jsonl"
+    if not f.exists():
+        pytest.skip("the frozen project's chat is not fetched")
+    rows = [json.loads(x) for x in f.read_text(encoding="utf-8").splitlines() if x.strip()]
+    fired, exchange_applied, first = [], False, False
+    for r in rows:
+        if r.get("role") == "user":
+            exchange_applied, first = False, True
+            continue
+        if r.get("role") != "agent" or r.get("decision") or not r.get("text"):
+            continue
+        exchange_applied = exchange_applied or bool(r.get("applied"))
+        if r.get("followup") or r.get("by") == "button":
+            continue
+        if first and not exchange_applied and tt.actions_line(r["text"], r.get("applied"), "en"):
+            fired.append((r["ts"], r["text"][:80]))
+        first = False
+    assert fired == []

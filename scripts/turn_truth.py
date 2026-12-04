@@ -302,7 +302,7 @@ def fact_lines(reply, facts, lang="en"):
     return out
 
 
-def closing_lines(reply, applied, proposals, refused, retry_follows=False, lang="en", facts=None):
+def closing_lines(reply, applied, proposals, refused, retry_follows=False, lang="en", facts=None, first_reply=False):
     """The correction lines to append to a stored reply ([] when the text and the records agree). A promise is left alone while a
     retry round is about to do the work (its own record tells the outcome)."""
     out = []
@@ -312,7 +312,7 @@ def closing_lines(reply, applied, proposals, refused, retry_follows=False, lang=
     out += fact_lines(reply, facts, lang)
     if not retry_follows and promises_work(reply, applied, proposals):
         out.append(stopped_line(refused, applied, reply, lang, proposals))
-    elif not retry_follows:
+    elif first_reply and not retry_follows:       # only the first reply to a user message: a retry round or follow-up shares its exchange's actions
         line = actions_line(reply, applied, lang)
         if line:
             out.append(line)
