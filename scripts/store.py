@@ -3897,7 +3897,8 @@ def _pins_status(line, entry, project, acc):
         kinds = {_prefix_of(r) for r in refs}
         conn, pol = kinds & set(CONNECTOR_PREFIXES), kinds & set(POLARISED_PREFIXES)
         if not (conn or pol):
-            return "", ""
+            # a crystal, fuse, switch ... has no datasheet check (not_checked): the student's decision is the only way to settle it
+            return ("accepted", "") if acc and _silent_pins(line)[0] == "not_checked" else ("", "")
         if passed_by_table(entry):
             return "verified", ""
         if entry.get("accepted") and entry.get("verify") == "pass":
@@ -3987,13 +3988,45 @@ def _polarised_only(line):
     return bool(refs) and all(_prefix_of(r) in POLARISED_PREFIXES for r in refs)
 
 
+def pins_waiting_lines(project, lines=None):
+    """THE definition of a part waiting on its pins: the BOM tag, the Unverified list, its count, Confirm all and the gate's pin item
+    read this. Every BOM line with designators that has no student decision (accepted) and no datasheet evidence record (verified on a
+    pin table: sha256, page, every pin compared; ACCEPTANCE W14) and is not an unpolarised passive or a part with no signal pin
+    (not_applicable). No exception: a line off every sheet, or with nothing wired, is in it too, and says so in its issue."""
+    out = []
+    for l in (bom(project, write=False) if lines is None else lines):
+        if not l.get("refs"):
+            continue
+        st = l.get("pins_status")
+        if st in ("accepted", "not_applicable"):
+            continue
+        if st == "verified" and l.get("pins_basis") == "datasheet" and l.get("pins_evidence"):
+            continue
+        out.append(l)
+    return out
+
+
+def _waiting_issue(l):
+    """Why a waiting line is waiting, in plain words (its own pins_issues first)."""
+    why = l.get("pins_issues", "")
+    if l.get("pins_status") == "verified":
+        return LIBRARY_MODEL_ONLY
+    if not l.get("on_sheet"):
+        return ("not on a sheet yet: " + why) if why else "not on a sheet yet: its pins cannot be checked until it is drawn"
+    return why
+
+
+LIBRARY_MODEL_ONLY = ("the pins agree with the library model of the LCSC part, but no datasheet pin table was compared with them: "
+                      "check them yourself or accept them")
+
+
 def unverified_parts(project, verify_new=True, checked=None):
     """Every BOM line on a sheet whose pins are not verified or accepted. With verify_new, a datasheet that has
     appeared since is used first (verify_part), which clears the mark or raises the conflicting pins. `checked`, a list,
     receives one {line, refs, datasheet} per part checked again (what Re-check datasheets tells the student)."""
     if verify_new:
         auto_attach(project)           # a document that arrived by hand is matched to its part first
-    lines = [l for l in bom(project, write=False) if l.get("on_sheet") and l.get("pins_status") in ("unverified", "mismatch")]
+    lines = pins_waiting_lines(project)
     if verify_new:
         import sources
         import verify_part
@@ -4009,9 +4042,13 @@ def unverified_parts(project, verify_new=True, checked=None):
                                     "datasheet": l.get("datasheet") or sources.find_for(project, l.get("mpn")) or ""})
         if ran:
             refresh_pins_source(project)
-            lines = [l for l in bom(project, write=False) if l.get("on_sheet") and l.get("pins_status") in ("unverified", "mismatch")]
-    return [{"line": l["key"], "refs": l.get("refs", []), "mpn": l.get("mpn"), "status": l["pins_status"],
-             "issues": l.get("pins_issues", "")} for l in lines]
+            lines = pins_waiting_lines(project)
+    wired = wired_refs(project)
+    return [{"line": l["key"], "refs": l.get("refs", []), "mpn": l.get("mpn"),
+             "status": l["pins_status"] if l.get("pins_status") in ("unverified", "mismatch", "not_checked") else "unverified",
+             # can the student decide it now: it is on a sheet and a pin is wired. The rest is listed (the gate counts it), never asked.
+             "decidable": bool(l.get("on_sheet")) and bool(set(l.get("refs") or []) & wired),
+             "issues": _waiting_issue(l)} for l in lines]
 
 
 def pins_to_resolve(project, verify_new=False, checked=None):
@@ -4024,12 +4061,17 @@ def pins_to_resolve(project, verify_new=False, checked=None):
 
 def pin_counts(rows):
     """THE count of parts waiting on their pins, from pins_to_resolve rows: every page, the Confirm all button, its dialog, the DFM
-    heading, the Outputs banner and the agent's context read these numbers, never their own. A part is a designator (U1), so five
-    identical LEDs on one line are five parts. {parts, to_confirm (no conflict: what Confirm all settles), conflicts, lines}."""
+    heading, the Outputs banner and the agent's context read these numbers, never their own. `parts` counts what the list shows and the
+    gate counts: BOM lines (one decision each; ACCEPTANCE F-B), the ones that cannot be decided yet included. `designators` says how many
+    designators those lines hold (SW1 and SW2 are one line). Only the rows that can be decided now are ASKED about: `to_confirm` (no
+    conflict: what Confirm all settles) and `conflicts` count those; `not_yet` is the rest (off every sheet, or nothing wired).
+    {parts (= lines), to_confirm, conflicts, not_yet, lines, designators}."""
     refs = lambda rs: [ref for r in rs for ref in (r.get("refs") or [r.get("line")])]
-    ok = [r for r in rows if r.get("status") != "mismatch"]
-    bad = [r for r in rows if r.get("status") == "mismatch"]
-    return {"parts": len(refs(rows)), "to_confirm": len(refs(ok)), "conflicts": len(refs(bad)), "lines": len(rows)}
+    now = [r for r in rows if r.get("decidable", True)]
+    ok = [r for r in now if r.get("status") != "mismatch"]
+    bad = [r for r in now if r.get("status") == "mismatch"]
+    return {"parts": len(rows), "to_confirm": len(ok), "conflicts": len(bad), "not_yet": len(rows) - len(now), "lines": len(rows),
+            "designators": len(refs(rows))}
 
 def _checked_outcome(line, entry):
     """(status, words) of a part just checked again, from its own library entry and pins_status: verified only on a pin-table pass."""
@@ -4484,7 +4526,7 @@ def pins_warning(project, rows=None):
     """"" or the warning (never a block) that names the parts whose pins nobody checked against a datasheet and the parts whose pins
     differ from it (pins_to_resolve: DNP / do-not-buy lines left out). Shown on the Outputs page, in the outputs result and in the
     order manifest, so a student orders knowing which parts rest on unchecked pins."""
-    rows = pins_to_resolve(project) if rows is None else rows
+    rows = [r for r in (pins_to_resolve(project) if rows is None else rows) if r.get("decidable", True)]      # only what can be decided now is asked
     if not rows:
         return ""
     bad = [r for r in rows if r.get("status") == "mismatch"]
@@ -4493,7 +4535,9 @@ def pins_warning(project, rows=None):
     for rs, what in ((unv, "pins nobody checked against a datasheet"), (bad, "pins that differ from the datasheet")):
         if rs:
             names, text = _ref_list(rs)
-            said.append(f"{len(names)} {'part has' if len(names) == 1 else 'parts have'} {what}: {text}")
+            n = len(rs)       # lines, as the list and the gate count; the designators follow in words when they differ
+            more = f" ({len(names)} designators)" if len(names) != n else ""
+            said.append(f"{n} {'part has' if n == 1 else 'parts have'}{more} {what}: {text}")
     return ("Warning (the outputs are still made): " + "; ".join(said)
             + ". Check them in DFM > Unverified parts before you order: verify, fix or accept each.")
 
@@ -4656,6 +4700,25 @@ def auto_attach(project):
                         "status": r["status"], "issues": r["issues"]})
     linked = {l.get("datasheet") for l in bom_lines(project)}
     return {"matched": matched, "unmatched": [n for n in free if n not in linked]}
+
+
+def net_names(project):
+    """The distinct net names written on the pins of every sheet of the netlist (a no-connect marker such as NC is one of them: it is
+    a name the netlist holds). Empty when there is no netlist."""
+    nets = set()
+    for sh in sheet_ids(project):
+        for part in load_sheet(project, sh).get("parts", []):
+            for p in part.get("pins", []):
+                n = str(p.get("net") or "").strip()
+                if n:
+                    nets.add(n)
+    return nets
+
+
+def net_count(project):
+    """How many nets the netlist holds: the number of distinct net names of net_names. None when there is no netlist, so the page shows
+    nothing, never a 0."""
+    return len(net_names(project)) or None
 
 
 def nets_of(project, ref):

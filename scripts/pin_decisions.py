@@ -236,7 +236,7 @@ def remaining(project):
     """The parts a single "Accept all remaining" confirm covers: unverified (no conflict with a datasheet: a conflict is looked at
     one by one). [{line, refs, mpn, issues}]."""
     return [{"line": r["line"], "refs": r["refs"], "mpn": r["mpn"], "issues": r["issues"]}
-            for r in store.pins_to_resolve(project) if r["status"] == "unverified"]
+            for r in store.pins_to_resolve(project) if r["status"] != "mismatch" and r.get("decidable", True)]
 
 
 # ---------------------------------------------------------------- one question for identical parts
@@ -286,7 +286,7 @@ def group_lines(project, key):
     if gk is None:
         return out
     for r in store.pins_to_resolve(project):
-        if r["status"] == "unverified" and r["line"] != line["key"]:
+        if r["status"] != "mismatch" and r.get("decidable", True) and r["line"] != line["key"]:
             other = store._line_of(project, r["line"])
             if group_key(project, other) == gk:
                 out.append(other["key"])
@@ -297,7 +297,7 @@ def questions(project, rows=None):
     """What the student is asked, one entry per question: [{id, lines, refs, mpn, status, issues, kind, blind, own_look, count}].
     A mismatch is always its own question (never grouped, never part of a bulk accept); identical unverified parts are one.
     `blind`: nothing but the student's word can settle it (an IC with no datasheet check): the bulk confirm names these first."""
-    rows = store.pins_to_resolve(project) if rows is None else rows
+    rows = [r for r in store.pins_to_resolve(project) if r.get("decidable", True)] if rows is None else rows
     bom = {l["key"]: l for l in store.bom(project, write=False)}
     groups = {}
     for r in rows:
@@ -346,12 +346,14 @@ def waiting(project):
       bulk            the lines one "Confirm all" settles (every unverified question, no mismatch)
       blind           the refs among them nothing but the student's word settles (an IC with no datasheet check)
       auto_verified   lines the library model verified by itself (pin_model)"""
-    rows = store.pins_to_resolve(project)
+    all_rows = store.pins_to_resolve(project)
+    rows = [r for r in all_rows if r.get("decidable", True)]          # only these are asked; the others are listed with their reason
     qs = questions(project, rows)
     bom = {l["key"]: l for l in store.bom(project, write=False)}
     bulk = [ln for q in qs if not q["own_look"] for ln in q["lines"]]
     # one count for every place that shows it (E11): parts (designators), from the same rows the gate refuses on
-    return {**store.pin_counts(rows), "questions": len(qs), "own_look": sum(1 for q in qs if q["own_look"]),
+    return {**store.pin_counts(all_rows), "questions": len(qs),
+            "later": [{"line": r["line"], "refs": r["refs"], "mpn": r.get("mpn") or "", "issues": r["issues"]} for r in all_rows if not r.get("decidable", True)], "own_look": sum(1 for q in qs if q["own_look"]),
             "auto_verified": sum(1 for l in bom.values() if l.get("pins_basis") == "library_model"),
             "fetchable": sum(1 for q in qs if q["fetchable"]), "groups": qs, "bulk": bulk,
             "blind": [r for q in qs if q["blind"] for r in q["refs"]],
@@ -364,9 +366,8 @@ def accept_all(project, lines=None, reason=""):
     todo = remaining(project)
     if lines is not None:
         todo = [r for r in todo if r["line"] in set(lines)]
-    for r in todo:
-        accept(project, r["line"], reason=reason)
-    return {"ok": True, "accepted": [r["line"] for r in todo]}
+    done = [r["line"] for r in todo if accept(project, r["line"], reason=reason).get("ok")]      # a line with nothing wired is refused and stays listed
+    return {"ok": True, "accepted": done}
 
 
 def stamp_legacy(project, lines, lib):
@@ -557,8 +558,11 @@ def risks(project):
             continue
         dec = state(project, l, lib.get(l["key"]))[0]
         if dec:
+            reason = dec.get("reason") or _evidence_words(dec)
             out.append({"line": l["key"], "refs": l["refs"], "mpn": l.get("mpn") or "", "basis": dec.get("basis", ""),
-                        "ts": dec.get("ts", ""), "reason": dec.get("reason") or _evidence_words(dec), "evidence": dec.get("evidence", [])})
+                        "ts": dec.get("ts", ""), "reason": reason, "evidence": dec.get("evidence", []),
+                        # the truth where it is shown; `reason` stays empty (nothing is made up for an old decision)
+                        "note": "" if reason else f"accepted on {str(dec.get('ts') or '')[:10] or 'an earlier day'}, no reason recorded"})
     return out
 
 

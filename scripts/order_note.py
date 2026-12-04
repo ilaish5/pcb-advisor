@@ -152,7 +152,7 @@ def build(project, facts=None):
         L.append("- none")
     L += ["", "## Accepted risks (parts whose pins stand on a decision, not a datasheet pin table)"]
     risks = pin_decisions.risks(project)
-    L += [f"- {r['line']} {r['mpn']} ({', '.join(r['refs'])}): {r['reason']}" for r in risks] or ["- none"]
+    L += [f"- {r['line']} {r['mpn']} ({', '.join(r['refs'])}): {r['reason'] or r.get('note') or 'no reason recorded'}" for r in risks] or ["- none"]
     L += ["", "## Open DRC items"]
     try:
         import readiness

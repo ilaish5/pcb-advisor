@@ -221,7 +221,7 @@ def _pins_waiting(model):
             rows = None
     if rows is None:
         rows = [dict(r, status="unverified") for r in ((model.get("pin_decisions") or {}).get("remaining") or [])]
-    return [{"line": r.get("line"), "refs": r.get("refs"), "status": r.get("status")} for r in rows]
+    return [{"line": r.get("line"), "refs": r.get("refs"), "status": r.get("status")} for r in rows if r.get("decidable", True)]
 
 
 def _stages(model):

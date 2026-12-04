@@ -70,7 +70,8 @@ def test_a_mismatch_is_never_grouped_and_never_in_the_bulk(empty):
     _draw(empty, {"D1": [("1", "K", "GND"), ("2", "A", "N1")],            # swapped against the library: 1 = A there
                   "D2": [("1", "A", "N2"), ("2", "K", "GND")]})           # as the library has it: verified by it
     w = pin_decisions.waiting(empty)
-    assert w["own_look"] == 1 and w["questions"] == 1 and w["bulk"] == [] and w["auto_verified"] == 1
+    # D2 matches only the library model: with no datasheet evidence it waits too (W14, N2), but never together with the mismatch
+    assert w["own_look"] == 1 and w["questions"] == 2 and w["bulk"] == ["D2"] and w["auto_verified"] == 1
     assert w["groups"][0]["refs"] == ["D1"] and w["groups"][0]["own_look"]
 
 
@@ -123,16 +124,16 @@ def test_confirm_all_settles_every_question_that_is_not_a_mismatch(empty):
     assert set(_decisions(empty)) == {"D1", "D2"}
 
 
-def test_a_part_the_library_verified_is_not_waiting_and_is_listed_in_the_order_manifest(empty):
+def test_a_part_the_library_verified_waits_like_any_other_and_is_listed_in_the_order_manifest(empty):
     _library(empty, {"D1": "C84256"})
     _bom(empty, "D1", "C84256")
     _draw(empty, {"D1": [("2", "+", "N1"), ("1", "-", "GND")]})
     w = pin_decisions.waiting(empty)
-    assert w["questions"] == 0 and w["auto_verified"] == 1 and w["bulk"] == []
+    assert w["questions"] == 1 and w["auto_verified"] == 1 and w["bulk"] == ["D1"]      # no datasheet evidence: it waits (W14, N2)
     pin_decisions.write_manifest(empty)
     doc = json.loads((store.pdir(empty) / "exports" / f"{empty}_order_manifest.json").read_text(encoding="utf-8"))
     assert [v["line"] for v in doc["verified_by_library_model"]] == ["D1"]
-    assert doc["verified_by_library_model"][0]["basis"] == pin_model.BASIS and doc["unverified"] == []
+    assert doc["verified_by_library_model"][0]["basis"] == pin_model.BASIS and [u["line"] for u in doc["unverified"]] == ["D1"]
 
 
 def test_library_rows_carry_no_pin_button_unless_the_row_needs_its_own_look(empty):
@@ -241,7 +242,7 @@ def test_a_part_with_no_wired_pin_is_not_waiting_and_blocks_nothing(empty):
     assert lines["U1"]["pins_status"] == "unverified"
     for key in ("U7", "U8", "U9"):
         assert lines[key]["pins_status"] == "not_checked" and lines[key]["on_sheet"]       # on a sheet, but nothing wired: nothing to decide
-    assert [r["line"] for r in store.pins_to_resolve(empty)] == ["U1"]
+    assert [r["line"] for r in store.pins_to_resolve(empty) if r["decidable"]] == ["U1"]
     w = pin_decisions.waiting(empty)
     assert w["questions"] == 1 and w["groups"][0]["refs"] == ["U1"] and w["bulk"] == ["U1"] and w["blind"] == ["U1"]
     assert [r["line"] for r in pin_decisions.remaining(empty)] == ["U1"]
@@ -250,11 +251,21 @@ def test_a_part_with_no_wired_pin_is_not_waiting_and_blocks_nothing(empty):
     assert "pins nobody checked against a datasheet: U1" in warn and "U7" not in warn and "U9" not in warn      # a warning, never a block
     msg = store.manufacturing_warning(empty)
     assert "pins nobody checked" not in msg and "U8 pin 1" in msg      # its listed pins are open (no net, no NC): that is the open-pin gate, which stays
+    # N2 (S10): listed, never asked. The list and the gate count them (W14, the oracle has no exception), with their reason;
+    # the count of what Confirm all will settle and the agent's context leave them out.
+    rows = {r["line"]: r for r in store.pins_to_resolve(empty)}
+    assert sorted(rows) == ["U1", "U7", "U8", "U9"] and "no pin of this part is wired" in rows["U7"]["issues"] and not rows["U7"]["decidable"]
+    import readiness
+    assert sorted(readiness.unchecked_pin_lines(empty)) == sorted(rows)
+    assert w["parts"] == 4 and w["to_confirm"] == 1 and w["not_yet"] == 3 and sorted(x["line"] for x in w["later"]) == ["U7", "U8", "U9"]
+    import agent
+    assert [r["line"] for r in agent._pins_waiting({"project": empty})] == ["U1"]
 
 
 def test_only_empty_parts_leave_the_gate_open_and_nothing_to_confirm(empty):
     _ics(empty, wired=False)
-    assert store.pins_to_resolve(empty) == [] and pin_decisions.waiting(empty)["questions"] == 0
+    assert [r for r in store.pins_to_resolve(empty) if r["decidable"]] == [] and pin_decisions.waiting(empty)["questions"] == 0
+    assert len(store.pins_to_resolve(empty)) == 4          # listed (the gate counts them) but never asked
     assert store.pins_warning(empty) == "" and "pins nobody checked" not in store.manufacturing_warning(empty)
     assert pin_decisions.accept_all(empty)["accepted"] == []
 
@@ -271,7 +282,7 @@ def test_an_empty_part_can_not_be_confirmed_and_wiring_it_later_asks_like_any_ot
         if p["ref"] == "U7":
             p["pins"] = [{"num": "1", "name": "VDD", "net": "+3V3"}, {"num": "2", "name": "GND", "net": "GND"}]
     assert store.write_sheet(empty, "01", sheet)["ok"]            # the agent draws the sheet again, now with U7's pins
-    assert sorted(r["line"] for r in store.pins_to_resolve(empty)) == ["U1", "U7"]       # asked, with nothing recorded about the empty past
+    assert sorted(r["line"] for r in store.pins_to_resolve(empty) if r["decidable"]) == ["U1", "U7"]       # asked, with nothing recorded about the empty past
     assert store.load_sheet(empty, "01")["parts"][1]["pins_source"] == "agent"
 
 
@@ -282,13 +293,13 @@ def test_a_decision_made_with_wired_pins_lapses_when_the_pins_change_and_an_unwi
     sheet = store.load_sheet(empty, "01")
     sheet["parts"][0]["pins"] = [{"num": "1", "name": "P1", "net": ""}, {"num": "2", "name": "P2", "net": ""}]    # all unwired now
     _put(empty, sheet)
-    assert pin_decisions.risks(empty) == [] and store.pins_to_resolve(empty) == []
+    assert pin_decisions.risks(empty) == [] and [r["line"] for r in store.pins_to_resolve(empty) if r["decidable"]] == []      # no wired pin: no risk, not asked
     sheet["parts"][0]["pins"] = [{"num": "1", "name": "P1", "net": "+3V3"}, {"num": "2", "name": "P2", "net": "X"}]  # the same pins wired again
     _put(empty, sheet)
     assert [r["line"] for r in pin_decisions.risks(empty)] == ["U1"]       # the decision was about these pins: it stands, as for any net change
     sheet["parts"][0]["pins"] = [{"num": "1", "name": "Q1", "net": "+3V3"}, {"num": "2", "name": "Q2", "net": "X"}]  # other pins
     _put(empty, sheet)
-    assert [r["line"] for r in store.pins_to_resolve(empty)] == ["U1"] and pin_decisions.risks(empty) == []
+    assert [r["line"] for r in store.pins_to_resolve(empty) if r["decidable"]] == ["U1"] and pin_decisions.risks(empty) == []
 
 
 def test_the_confirm_dialog_is_not_opened_for_a_part_with_nothing_wired():

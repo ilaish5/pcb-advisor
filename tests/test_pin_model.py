@@ -85,7 +85,8 @@ def test_led_drawn_as_the_library_numbers_it_is_verified(empty):
     assert "not a datasheet reading" in chk["evidence"]["note"]
     line = {l["key"]: l for l in store.bom(empty)}["D1"]
     assert line["pins_status"] == "verified" and line["pins_basis"] == "library_model"
-    assert store.unverified_parts(empty) == []
+    # W14 (N2, S10): a match with the library model is not a datasheet check, so the part still waits for the student
+    assert [u["line"] for u in store.unverified_parts(empty)] == ["D1"]
 
 
 def test_anode_cathode_names_in_other_case_still_agree(empty):

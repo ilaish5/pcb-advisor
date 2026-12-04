@@ -41,11 +41,11 @@ def _node(tmp_path, script):
 
 # ------------------------------------------------------------------ E11: one count
 
-def test_pin_counts_counts_parts_by_designator_and_separates_conflicts():
+def test_pin_counts_counts_lines_say_the_designators_and_separate_conflicts():
     rows = [{"line": "D", "refs": ["D1", "D2", "D3"], "status": "unverified"}, {"line": "U1", "refs": ["U1"], "status": "unverified"},
             {"line": "U8", "refs": ["U8"], "status": "mismatch"}]
-    assert store.pin_counts(rows) == {"parts": 5, "to_confirm": 4, "conflicts": 1, "lines": 3}
-    assert store.pin_counts([]) == {"parts": 0, "to_confirm": 0, "conflicts": 0, "lines": 0}
+    assert store.pin_counts(rows) == {"parts": 3, "to_confirm": 2, "conflicts": 1, "not_yet": 0, "lines": 3, "designators": 5}
+    assert store.pin_counts([]) == {"parts": 0, "to_confirm": 0, "conflicts": 0, "not_yet": 0, "lines": 0, "designators": 0}
 
 
 def test_waiting_carries_the_one_count_and_the_agent_context_quotes_it(empty):
@@ -56,7 +56,7 @@ def test_waiting_carries_the_one_count_and_the_agent_context_quotes_it(empty):
     assert w["parts"] == store.pin_counts(store.pins_to_resolve(empty))["parts"]
     import agent
     ctx = json.loads(agent._summary({"project": empty, "stages": [], "sources": []}))
-    assert ctx["pins_waiting_count"] == {"parts": 3, "to_confirm": 3, "conflicts": 0, "lines": 3} and len(ctx["pins_waiting"]) == 3
+    assert ctx["pins_waiting_count"] == {"parts": 3, "to_confirm": 3, "conflicts": 0, "not_yet": 0, "lines": 3, "designators": 3} and len(ctx["pins_waiting"]) == 3
 
 
 def test_every_page_reads_the_server_count_not_its_own():

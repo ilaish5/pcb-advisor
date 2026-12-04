@@ -183,19 +183,9 @@ def check_id(project):
 
 
 def unchecked_pin_lines(project, bom=None):
-    """BOM lines (buyable, on the board) whose pins no datasheet pin table checked and no student accepted: evidence record absent,
-    stale or partial. A part with nothing to check (an unpolarised two-terminal passive) is not counted."""
-    out = []
-    for l in (store.bom(project, write=False) if bom is None else bom):
-        if not l.get("refs") or l.get("dnp") or l.get("nobuy"):
-            continue
-        st = l.get("pins_status")
-        if st in ("accepted", "not_applicable"):
-            continue
-        if st == "verified" and l.get("pins_basis") == "datasheet" and l.get("pins_evidence"):
-            continue
-        out.append(l["key"])
-    return out
+    """The BOM lines (buyable, on the board) whose pins no datasheet pin table checked and no student accepted: store.pins_waiting_lines,
+    the same set as the Unverified list and the BOM tag; do-not-buy and DNP lines left out."""
+    return [l["key"] for l in store.pins_waiting_lines(project, bom) if not l.get("dnp") and not l.get("nobuy")]
 
 
 def open_conditions(project):

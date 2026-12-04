@@ -155,11 +155,11 @@ function dfmHeader(reports) {
 }
 // Parts placed with pins from the agent: the one place the missing datasheet blocks. Resolved by a verified datasheet or an explicit accept.
 function dfmUnverified() {
-  return (S.bom || []).filter(l => (l.refs || []).length && (l.on_sheet || []).length && !l.dnp && !l.nobuy && (l.pins_status === 'unverified' || l.pins_status === 'mismatch'));
+  return (S.bom || []).filter(l => (l.refs || []).length && !l.dnp && !l.nobuy && pinsOpen_(l));
 }
 // THE number of parts waiting on their pins (E11): the server's store.pin_counts, the same on every page; the BOM lines above are the list
 function dfmUnverifiedCount() {
-  return typeof pinsWaiting === 'function' && pinsWaiting() ? pinsCount('parts') : dfmUnverified().reduce((a, l) => a + (l.refs || []).length, 0);
+  return typeof pinsWaiting === 'function' && pinsWaiting() ? pinsCount('parts') : dfmUnverified().length;
 }
 function dfmUnverifiedHTML() {
   const rows = dfmUnverified();
@@ -192,8 +192,14 @@ function dfmWaitingHTML(w) {
     ${g.kind === 'ic' && docs.length ? `<select class="in quiet" data-pick-ds="${esc(g.id)}" aria-label="Pick a datasheet for ${esc(refsLabel(g.refs))}"><option value="">${curDs ? 'Change datasheet' : 'Pick datasheet'}</option>${docs.map(d => `<option value="${esc(d)}"${d === curDs ? ' selected' : ''}>${esc(d)}</option>`).join('')}</select>` : ''}</li>`;
   };
   const recheck = btn(dfmRecheckBusy ? 'Checking…' : 'Check datasheets', {kind: 'line', size: 'sm', act: 'recheck-pins', disabled: dfmRecheckBusy, title: 'Fetches the datasheets it can find itself and checks the pins against them'});
-  return `<section class="dfm-unv"><h3>Unverified parts <span class="muted">(${pinsNum(pinsCount('parts'))}) to resolve before ordering</span></h3>
-    ${pinsWaitingBar()}<ul>${w.groups.map(item).join('')}</ul>${recheck}</section>`;
+  // the parts that cannot be decided yet (off every sheet, or nothing wired): listed, because the gate counts them, never asked
+  const later = (w.later || []).map(r => `<li class="unv-row"><span class="m">${esc(refsLabel(r.refs))}</span> ${esc(r.mpn || '')}
+    <span class="unv-why" title="${esc(r.issues || '')}">${esc(r.issues || 'Not on a sheet or not wired yet')}</span></li>`).join('');
+  const nLater = pinsCount('not_yet');
+  const words = [pinsCount('designators') > pinsCount('parts') ? `${pinsNum(pinsCount('designators'))} designators` : '',
+    nLater ? `${pinsNum(nLater)} ${nLater === 1 ? 'is' : 'are'} not on a sheet or not wired yet, so ${nLater === 1 ? 'it' : 'they'} cannot be confirmed now` : ''].filter(Boolean).join('; ');
+  return `<section class="dfm-unv"><h3>Unverified parts <span class="muted">(${pinsNum(pinsCount('parts'))}) to resolve before ordering${words ? ` (${words})` : ''}</span></h3>
+    ${pinsWaitingBar()}<ul>${w.groups.map(item).join('')}${later}</ul>${recheck}</section>`;
 }
 // The order: how many boards, and whether JLC assembles them (then the outputs must hold the BOM and the CPL).
 async function dfmOrderLoad() {

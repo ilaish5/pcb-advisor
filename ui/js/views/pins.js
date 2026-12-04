@@ -11,7 +11,7 @@ const PIN_PAGE_CHECKED = r => r.basis === 'datasheet_page';
 function pinRisksList(rows, head, note) {
   if (!rows.length) return '';
   const item = r => `<li class="unv-row"><span class="m">${esc(refsLabel(r.refs))}</span> ${esc(r.mpn || '')}
-    <span class="unv-why">${esc(PIN_BASIS[r.basis] || r.basis)}${r.ts ? ' on ' + esc(pinsWhen(r.ts)) : ''}${r.reason ? ': ' + esc(r.reason) : ''}</span>
+    <span class="unv-why">${esc(PIN_BASIS[r.basis] || r.basis)}${r.ts ? ' on ' + esc(pinsWhen(r.ts)) : ''}${r.reason ? ': ' + esc(r.reason) : r.note ? ' (' + esc(r.note) + ')' : ''}</span>
     ${btn('Revoke', {kind: 'line', size: 'sm', act: 'revoke-pins', line: r.line, title: 'Take your decision back: the part is unverified again'})}</li>`;
   return `<section class="dfm-unv pin-risks"><h3>${head} <span class="muted">(${rows.length}) ${note}</span></h3>
     <ul>${rows.map(item).join('')}</ul></section>`;
@@ -31,7 +31,13 @@ function pinsInspHTML(l) {
 }
 /* The Verify button, only where Verify can decide: a part with a linked datasheet that is not a diode/LED. Otherwise the way
    forward is to look at the page (Confirm pins), which also takes a datasheet attached later. */
-function pinsOpen_(l) { return !!l && (l.pins_status === 'unverified' || l.pins_status === 'mismatch'); }
+/* a line waits on its pins when the server's list (store.pins_waiting_lines) holds it; before that list is in: the same three statuses */
+function pinsOpen_(l) {
+  if (!l) return false;
+  const w = typeof pinsWaiting === 'function' ? pinsWaiting() : null;
+  if (w && w.groups) return w.groups.some(g => (g.lines || []).includes(l.key)) || (w.later || []).some(r => r.line === l.key);
+  return l.pins_status === 'unverified' || l.pins_status === 'mismatch' || l.pins_status === 'not_checked' || (l.pins_status === 'verified' && l.pins_basis === 'library_model');
+}
 function pinsCanVerify(l) {      // Verify is foregone for a diode/LED (text cannot tell anode from cathode) and for a part with no datasheet
   if (!pinsOpen_(l)) return true;
   return !!l.datasheet && !((l.refs || []).length && (l.refs || []).every(r => /^(D|LED)\d/i.test(r)));
@@ -74,7 +80,7 @@ function pinsWaitingBar() {
   const names = g.slice(0, 6).map(x => refsLabel(x.refs)).join(', ') + (g.length > 6 ? ` and ${g.length - 6} more` : '');
   const head = n ? `<strong>${pinsNum(n)} ${n === 1 ? 'part waits' : 'parts wait'} for your confirmation</strong> <span class="m">${esc(names)}</span>` : '';
   const ownTxt = nOwn ? `${n ? ' · ' : ''}<strong>${pinsNum(nOwn)} ${nOwn === 1 ? 'part needs' : 'parts need'} your own look</strong> <span class="m">${esc(own.map(x => refsLabel(x.refs)).join(', '))}</span>` : '';
-  const auto = w.auto_verified ? `<span class="muted"> · ${w.auto_verified} already matched ${w.auto_verified === 1 ? 'its' : 'their'} library model</span>` : '';
+  const auto = '';       // a part that matches only its library model waits like any other (W14): no separate count
   const fetch = w.fetchable ? btn(dfmRecheckBusyNow() ? 'Fetching…' : 'Fetch datasheets', {kind: 'line', size: 'sm', act: 'recheck-pins', title: 'The tool downloads the datasheet itself and checks the pins against it'}) : '';
   return `<div class="pins-bar" role="status"><span class="pins-bar-t">${head}${ownTxt}${auto}</span>${pinsConfirmAllBtn()}${fetch}</div>`;
 }

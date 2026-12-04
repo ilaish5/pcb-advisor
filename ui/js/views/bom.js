@@ -73,6 +73,7 @@ function bomStatus(l) {
     return {text: 'Datasheet unreadable', tone: 'warn', say: 'The linked datasheet could not be read by the tool, so the pins are not checked. Look at the pins on the datasheet page yourself and confirm them, or attach a datasheet that can be read.'};
   if (l.pins_status === 'unverified') return {text: 'Verify pins', tone: 'warn', say: 'The pins are not checked against a datasheet yet.'};
   if (l.pins_status === 'not_checked') return {text: 'Pins not checked', tone: 'warn', say: l.pins_issues || 'No check compared the pins of this part with a datasheet.'};
+  if (l.pins_status === 'verified' && l.pins_basis === 'library_model' && !l.pin_decision) return {text: 'Pins not checked', tone: 'warn', say: 'The pins agree with the library model of the part, but no datasheet pin table was compared with them (W14): check them or accept them.'};
   if (!r) return l.library === 'missing' ? BOM_NOT_BUILT : {text: 'To review', tone: 'warn', say: 'Not reviewed yet.'};
   if (l.pin_decision && l.pin_decision.basis === 'datasheet_page') return {text: 'Checked by you', tone: 'ok', say: 'You checked these pins against a datasheet page (the same list as the pin-risk section of the DFM page).'};   // F-B: one label for one fact
   if (l.pin_decision) return {text: 'Accepted risk', tone: 'warn', say: 'You accepted these pins without a datasheet pin table.'};

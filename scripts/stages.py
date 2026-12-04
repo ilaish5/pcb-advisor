@@ -18,6 +18,7 @@ import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import ext  # noqa: E402
+import pinnames  # noqa: E402
 import store  # noqa: E402
 
 ORDER = ("idea", "bom", "sch", "pcb", "rules", "outputs", "checks")
@@ -583,12 +584,18 @@ def _mcp_checks(project):
         return None
 
 
+def _net_facts(project):
+    """net_count (distinct net names of the netlist, None without one) and net_has_nc, from one walk of the sheets."""
+    names = store.net_names(project)
+    return {"net_count": len(names) or None, "net_has_nc": any(pinnames.is_nc_net(n) for n in names)}
+
+
 @ext.register("model")
 def _model(project, model):
     import board_results
     stages, chk = derive(project, model)
     ra = routing_audit(project, routed=_pcb_routed(model, board_results.latest(project)))
-    return {"rev": rev(project), "stages": stages, "stage_sheets": sheets_counts(model), "board_check": chk,
+    return {"rev": rev(project), "stages": stages, "stage_sheets": sheets_counts(model), **_net_facts(project), "board_check": chk,
             "routing_audit": ra, "nc_proposal": store.nc_proposal(project), "draft": draft_summary(project), "erc": _erc(project),
             "mcp_checks": _mcp_checks(project)}
 
