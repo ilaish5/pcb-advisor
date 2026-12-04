@@ -267,10 +267,10 @@ function propRowOf(p, extra) {
   const same = !p.new && (!c.mpn || c.mpn === known.mpn);
   const g = k => (c[k] === undefined && same && known[k] != null ? propShow(known[k], k) : f(k));
   return {id: p.id, ref: refsLabel(refs), qty: refs.length, isNew: !!p.new, mpn: g('mpn'), manufacturer: g('manufacturer'), package: g('package'), lcsc, value: g('value'),
-    role: g('role'), reason: p.reason, nosrc: propNoSource(p), short: p.role_finding, unverified: propIsUnverified(p), checked: propTicked(p.id), ...extra};
+    role: g('role'), reason: p.reason, nosrc: propNoSource(p), short: p.role_finding, warns: [p.count_warning], unverified: propIsUnverified(p), checked: propTicked(p.id), ...extra};
 }
 /* pending list: one row per proposal, with its tick */
-function propListHTML(ps, cls) { return proposalTable(ps.map(p => propRowOf(p)), {cls}); }
+function propListHTML(ps, cls) { return proposalTable(ps.map(p => propRowOf(p)), {cls, stack: true}); }
 /* The same three buttons under every list: Approve selected (N), Reject selected, Approve all. `ids` are the list's proposals. */
 function propUnverifiedIds(ids) {
   return ids.filter(id => { const p = (S.proposals || []).find(x => x.id === id); return p && propIsUnverified(p); });
@@ -328,7 +328,7 @@ function propGroupHTML(ps, pending) {
     action: p.status === 'approved' ? btn('Undo', {kind: 'link', size: 'sm', icon: 'undo', act: 'undo-change', pid: p.id}) : '<span class="muted">undone</span>'}));
   const decidedBy = ps.every(p => p.decided_by === 'auto') ? 'Done' : 'Approved';
   const live = ps.filter(p => p.status === 'approved').length;
-  return `<details class="prop-done ok prop-glist"><summary><span class="ok-t">${icon('check', 's')}</span><span>${decidedBy}: ${esc(propGroupTitle(ps))}${live < ps.length ? ` (${ps.length - live} undone)` : ''}</span></summary>${proposalTable(rows, {decided: true, cls: 'ptbl-chat'})}</details>`;
+  return `<details class="prop-done ok prop-glist"><summary><span class="ok-t">${icon('check', 's')}</span><span>${decidedBy}: ${esc(propGroupTitle(ps))}${live < ps.length ? ` (${ps.length - live} undone)` : ''}</span></summary>${proposalTable(rows, {decided: true, cls: 'ptbl-chat', stack: true})}</details>`;
 }
 /* The cards under one agent message: decided ones as lines (grouped from two up), pending ones as one group card. */
 function propsHTML(ids) {

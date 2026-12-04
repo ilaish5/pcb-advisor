@@ -205,3 +205,34 @@ def test_n5_a_stock_check_that_hangs_says_no_progress_after_60_s(server, home, b
     pg.evaluate("bomStockRun.since -= 61000")           # the same clock, 61 s later
     pg.wait_for_function("/No progress for 6\\d s/.test(document.querySelector('#bom-stock-run').innerText)", timeout=5000)
     assert "Still running" in pg.locator("#bom-stock-run").inner_text()
+
+
+# ------------------------------------------------------------------ W4: the "Check qty" warning is whole in the chat card
+def _card_project(name):
+    import project as pm
+    import session
+    import store
+    pm.create(name, title=name)
+    store.propose_bom(name, "X1", {"refs": ["R1"], "value": "100nF", "description": "capacitor", "package": "0603", "mpn": "CC0603KRX7R9BB104",
+                                   "role": "Decoupling caps for VDD"}, reason="four 100nF caps, one per VDD pin", new=True)
+    store.propose_bom(name, "X2", {"refs": ["R9"], "value": "1k", "description": "resistor", "package": "0603", "mpn": "RC0603FR-071KL",
+                                   "role": "נגדי LED"}, reason="ארבע נורות LED, נגד לכל נורה, ולכן ארבעה נגדים", new=True)
+    ps = store.proposals(name)
+    session.append(name, session.current(name, None), {"role": "agent", "ts": "2026-12-04T10:00:00", "text": "Two parts proposed.", "proposals": [p["id"] for p in ps]})
+    return {p["line"]: p for p in ps}
+
+
+@pytest.mark.parametrize("w,h", VIEWPORTS)
+def test_w4_the_check_qty_warning_is_readable_in_the_proposal_table_hebrew_too(server, home, browser, w, h):
+    ps = _card_project("w4")
+    warning = ps["X1"]["count_warning"]
+    assert warning.startswith("role suggests 4 parts")
+    pg = _open(browser, server, "w4", w, h, page="bom")
+    pg.wait_for_selector(".ptr-warn >> visible=true")
+    rows = pg.evaluate("""() => { return [...document.querySelectorAll('.ptr-warn, .ptr-reason')].filter(e => e.getBoundingClientRect().width > 0).map(e => { const r = e.getBoundingClientRect(), wrap = e.closest('.ptbl-wrap').getBoundingClientRect();
+        return {text: e.innerText, left: r.left, right: r.right, wl: wrap.left, wr: wrap.right, clipped: e.scrollWidth > e.clientWidth + 1, dir: getComputedStyle(e).direction}; }); }""")
+    assert any(warning in r["text"] for r in rows), rows                   # the whole sentence, not "Chec"
+    for r in rows:
+        assert r["left"] >= r["wl"] - 1 and r["right"] <= r["wr"] + 1 and not r["clipped"], r      # inside the card's visible width
+    heb = [r for r in rows if "נורה" in r["text"]]
+    assert heb and heb[0]["dir"] == "rtl"

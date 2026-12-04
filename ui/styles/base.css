@@ -235,6 +235,14 @@ tr.flash td{animation:flash 1.6s ease-out}   /* a row that has just appeared (a 
 .ptbl .c-role,.ptbl .c-val{white-space:normal;min-width:120px;max-width:220px}
 .ptbl .c-why{white-space:normal;min-width:160px;max-width:260px}
 .ptbl .c-why .tag{margin-bottom:2px}
+.ptr-note td{white-space:normal;padding:0 8px 8px;border-bottom:1px solid var(--line)}
+.ptr-note.unv td{background:var(--warn-soft)}
+.ptr.has-note td,.ptr.has-note th{border-bottom:0}
+.ptbl-chat{container-type:inline-size}
+.ptr-note td{position:static}
+.ptr-warn,.ptr-reason{margin:0 0 3px;white-space:normal;overflow-wrap:anywhere;min-width:0;max-width:60ch}
+.ptbl-chat .ptr-warn,.ptbl-chat .ptr-reason{position:sticky;left:8px;width:calc(100cqw - 24px);max-width:calc(100cqw - 24px)}
+.ptbl-wrap.ptbl-chat{max-height:min(46vh,340px)}
 .ptr-why>summary{cursor:pointer;color:var(--ink-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:240px;list-style:none}
 .ptr-why>summary::-webkit-details-marker{display:none}
 .ptr-why[open]>summary{white-space:normal;overflow:visible;max-width:none;color:var(--ink-2)}
