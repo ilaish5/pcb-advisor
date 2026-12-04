@@ -21,7 +21,7 @@ def test_cover_page_plus_nineteen_empty_pages_is_poor():
 
 def test_long_cover_plus_empty_pages_is_poor_even_with_many_characters_a_page():
     q = sources.quality("\f".join([PAGE * 3] + [""] * 9))        # average well above 150 characters a page, 1 page of 10 readable
-    assert q["chars_per_page"] >= 150 and q["state"] == "poor" and "1 of 10" in q["why"]
+    assert q["chars_per_page"] >= 150 and q["state"] == "poor" and "1 of 9" in q["why"]
 
 
 @pytest.mark.parametrize("pages", [
@@ -52,3 +52,15 @@ def test_a_stored_record_from_the_old_rule_is_recomputed(tmp_path):
     assert sources.text_state(pdf) == "poor"
     sources._record_quality(pdf)
     assert json.loads(sources._quality_path(pdf).read_text())["state"] == "poor"
+
+
+@pytest.mark.parametrize("pages", [[PAGE, PAGE], [PAGE, PAGE, PAGE], [PAGE, "stamp", PAGE]])
+def test_pypdf_style_and_pdftotext_style_text_give_the_same_count_and_rating(pages):
+    a, b = sources.quality("\f".join(pages)), sources.quality("\f".join(pages) + "\f")
+    for k in ("pages", "readable_pages", "state"):
+        assert a[k] == b[k], k
+
+
+def test_a_two_page_drawing_from_pdftotext_is_not_counted_as_three_pages():
+    q = sources.quality(PAGE + "\f" + "stamp" + "\f")
+    assert q["pages"] == 2 and q["state"] == "good"
