@@ -184,3 +184,7 @@ Verdicts are the research session's; the orchestrator read the report and did no
 | F-LIM(a) | 1 of 5: "Make a README for JLC" ends in a ledger item with no refusal at the control | N9 |
 | U6, F-F(a) | pass | none |
 | O9 | not done | - |
+
+## Later notes
+- A8 (stream 6b, merged): (a) fixed, (d) fixed; (b) reproduced, not fixed (router limit: no coupled routing through an inline ESD part); (c) not a defect of the current code: with 4 layers Mid-Layer 2 is a third routing layer on purpose (owner policy).
+- T-flaky: `tests/test_agent_retry.py::test_at_most_two_retry_rounds` failed once in stream 6b's full run (a 30 s timing wait) and passes alone. Not reproduced in the orchestrator's three full runs. Watch it.
