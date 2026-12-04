@@ -364,9 +364,8 @@ def accept_all(project, lines=None, reason=""):
     todo = remaining(project)
     if lines is not None:
         todo = [r for r in todo if r["line"] in set(lines)]
-    for r in todo:
-        accept(project, r["line"], reason=reason)
-    return {"ok": True, "accepted": [r["line"] for r in todo]}
+    done = [r["line"] for r in todo if accept(project, r["line"], reason=reason).get("ok")]      # a line with nothing wired is refused and stays listed
+    return {"ok": True, "accepted": done}
 
 
 def stamp_legacy(project, lines, lib):

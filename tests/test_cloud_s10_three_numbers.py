@@ -106,8 +106,7 @@ def test_unverified_parts_on_the_dfm_page_is_the_oracles_count_and_the_gate_agre
     n = int(re.search(r"Unverified parts \((\d+)\)", _page_text(base, b, "checks")).group(1))
     import readiness
     import store
-    # the page counts parts (designators, E11: "55 parts"); the oracle counts BOM lines: SW1 is one line of two parts (SW1, SW2)
-    assert n == sum(len(l["refs"]) for l in store.bom("Final-E2E-4L") if l["key"] in want) == 11
+    assert n == len(want) == 10                                                            # lines, as the oracle counts them
     assert set(readiness.unchecked_pin_lines("Final-E2E-4L")) == want                       # the gate reads the same set
     assert {r["line"] for r in store.pins_to_resolve("Final-E2E-4L")} == want               # and so does the list
 

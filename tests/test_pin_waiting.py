@@ -236,28 +236,31 @@ def _put(empty, sheet):
     store.refresh_pins_source(empty)
 
 
-def test_a_part_with_no_wired_pin_is_not_waiting_and_blocks_nothing(empty):
+def test_a_part_with_no_wired_pin_is_listed_with_its_reason_like_the_gate_counts_it(empty):
     _ics(empty, wired=True)
     lines = {l["key"]: l for l in store.bom(empty)}
     assert lines["U1"]["pins_status"] == "unverified"
     for key in ("U7", "U8", "U9"):
         assert lines[key]["pins_status"] == "not_checked" and lines[key]["on_sheet"]       # on a sheet, but nothing wired: nothing to decide
-    assert [r["line"] for r in store.pins_to_resolve(empty)] == ["U1"]
+    # N2 (S10): the gate always counted them (ACCEPTANCE W14, the oracle has no exception), so the list does too, saying why
+    rows = {r["line"]: r for r in store.pins_to_resolve(empty)}
+    assert sorted(rows) == ["U1", "U7", "U8", "U9"] and "no pin of this part is wired" in rows["U7"]["issues"]
+    import readiness
+    assert sorted(readiness.unchecked_pin_lines(empty)) == sorted(rows)
     w = pin_decisions.waiting(empty)
-    assert w["questions"] == 1 and w["groups"][0]["refs"] == ["U1"] and w["bulk"] == ["U1"] and w["blind"] == ["U1"]
-    assert [r["line"] for r in pin_decisions.remaining(empty)] == ["U1"]
+    assert w["questions"] == 4 and w["parts"] == 4 and w["bulk"] == ["U1", "U7", "U8", "U9"]
     assert all(w["lib_buttons"].get(k, 0) == 0 for k in ("U7", "U8", "U9"))
     warn = store.pins_warning(empty)
-    assert "pins nobody checked against a datasheet: U1" in warn and "U7" not in warn and "U9" not in warn      # a warning, never a block
-    msg = store.manufacturing_warning(empty)
-    assert "pins nobody checked" not in msg and "U8 pin 1" in msg      # its listed pins are open (no net, no NC): that is the open-pin gate, which stays
+    assert "pins nobody checked against a datasheet: U1" in warn and "U7" in warn                 # a warning, never a block
+    assert pin_decisions.accept_all(empty, reason="checked by hand in the test")["accepted"] == ["U1"]      # nothing wired: refused, stays listed
+    assert sorted(r["line"] for r in store.pins_to_resolve(empty)) == ["U7", "U8", "U9"]
 
 
-def test_only_empty_parts_leave_the_gate_open_and_nothing_to_confirm(empty):
+def test_only_empty_parts_are_listed_and_nothing_can_be_confirmed(empty):
     _ics(empty, wired=False)
-    assert store.pins_to_resolve(empty) == [] and pin_decisions.waiting(empty)["questions"] == 0
-    assert store.pins_warning(empty) == "" and "pins nobody checked" not in store.manufacturing_warning(empty)
-    assert pin_decisions.accept_all(empty)["accepted"] == []
+    assert len(store.pins_to_resolve(empty)) == 4 and pin_decisions.waiting(empty)["questions"] == 4      # listed, as the gate counts them
+    assert store.pins_warning(empty) != ""
+    assert pin_decisions.accept_all(empty, reason="checked by hand in the test")["accepted"] == []      # but nothing is wired: nothing to confirm
 
 
 def test_an_empty_part_can_not_be_confirmed_and_wiring_it_later_asks_like_any_other(empty):
@@ -272,7 +275,7 @@ def test_an_empty_part_can_not_be_confirmed_and_wiring_it_later_asks_like_any_ot
         if p["ref"] == "U7":
             p["pins"] = [{"num": "1", "name": "VDD", "net": "+3V3"}, {"num": "2", "name": "GND", "net": "GND"}]
     assert store.write_sheet(empty, "01", sheet)["ok"]            # the agent draws the sheet again, now with U7's pins
-    assert sorted(r["line"] for r in store.pins_to_resolve(empty)) == ["U1", "U7"]       # asked, with nothing recorded about the empty past
+    assert sorted(r["line"] for r in store.pins_to_resolve(empty)) == ["U1", "U7", "U8", "U9"]       # listed all along; U7 can be decided now
     assert store.load_sheet(empty, "01")["parts"][1]["pins_source"] == "agent"
 
 
@@ -283,13 +286,13 @@ def test_a_decision_made_with_wired_pins_lapses_when_the_pins_change_and_an_unwi
     sheet = store.load_sheet(empty, "01")
     sheet["parts"][0]["pins"] = [{"num": "1", "name": "P1", "net": ""}, {"num": "2", "name": "P2", "net": ""}]    # all unwired now
     _put(empty, sheet)
-    assert pin_decisions.risks(empty) == [] and store.pins_to_resolve(empty) == []
+    assert pin_decisions.risks(empty) == [] and "U1" in [r["line"] for r in store.pins_to_resolve(empty)]      # no wired pin: no risk, but listed
     sheet["parts"][0]["pins"] = [{"num": "1", "name": "P1", "net": "+3V3"}, {"num": "2", "name": "P2", "net": "X"}]  # the same pins wired again
     _put(empty, sheet)
     assert [r["line"] for r in pin_decisions.risks(empty)] == ["U1"]       # the decision was about these pins: it stands, as for any net change
     sheet["parts"][0]["pins"] = [{"num": "1", "name": "Q1", "net": "+3V3"}, {"num": "2", "name": "Q2", "net": "X"}]  # other pins
     _put(empty, sheet)
-    assert [r["line"] for r in store.pins_to_resolve(empty)] == ["U1"] and pin_decisions.risks(empty) == []
+    assert "U1" in [r["line"] for r in store.pins_to_resolve(empty)] and pin_decisions.risks(empty) == []
 
 
 def test_the_confirm_dialog_is_not_opened_for_a_part_with_nothing_wired():

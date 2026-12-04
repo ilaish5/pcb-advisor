@@ -3990,23 +3990,30 @@ def _polarised_only(line):
 
 def pins_waiting_lines(project, lines=None):
     """THE definition of a part waiting on its pins: the BOM tag, the Unverified list, its count, Confirm all and the gate's pin item
-    read this. A BOM line on a sheet that is not an unpolarised two-terminal passive, has no standing student decision and no datasheet
-    evidence record (ACCEPTANCE W14: "verified" needs the datasheet's sha256, a page and every pin compared). So: 'unverified',
-    'mismatch', 'verified' on the library model alone, and 'not_checked' with a pin wired (nothing wired: nothing to decide)."""
-    wired = None
+    read this. Every BOM line with designators that has no student decision (accepted) and no datasheet evidence record (verified on a
+    pin table: sha256, page, every pin compared; ACCEPTANCE W14) and is not an unpolarised passive or a part with no signal pin
+    (not_applicable). No exception: a line off every sheet, or with nothing wired, is in it too, and says so in its issue."""
     out = []
     for l in (bom(project, write=False) if lines is None else lines):
+        if not l.get("refs"):
+            continue
         st = l.get("pins_status")
-        if not l.get("refs") or not l.get("on_sheet") or st in ("accepted", "not_applicable", "", None):
+        if st in ("accepted", "not_applicable"):
             continue
         if st == "verified" and l.get("pins_basis") == "datasheet" and l.get("pins_evidence"):
             continue
-        if st == "not_checked":
-            wired = wired_refs(project) if wired is None else wired
-            if not (set(l["refs"]) & wired):
-                continue
         out.append(l)
     return out
+
+
+def _waiting_issue(l):
+    """Why a waiting line is waiting, in plain words (its own pins_issues first)."""
+    why = l.get("pins_issues", "")
+    if l.get("pins_status") == "verified":
+        return LIBRARY_MODEL_ONLY
+    if not l.get("on_sheet"):
+        return ("not on a sheet yet: " + why) if why else "not on a sheet yet: its pins cannot be checked until it is drawn"
+    return why
 
 
 LIBRARY_MODEL_ONLY = ("the pins agree with the library model of the LCSC part, but no datasheet pin table was compared with them: "
@@ -4037,8 +4044,8 @@ def unverified_parts(project, verify_new=True, checked=None):
             refresh_pins_source(project)
             lines = pins_waiting_lines(project)
     return [{"line": l["key"], "refs": l.get("refs", []), "mpn": l.get("mpn"),
-             "status": "unverified" if l["pins_status"] == "verified" else l["pins_status"],
-             "issues": l.get("pins_issues", "") or (LIBRARY_MODEL_ONLY if l["pins_status"] == "verified" else "")} for l in lines]
+             "status": l["pins_status"] if l.get("pins_status") in ("unverified", "mismatch", "not_checked") else "unverified",
+             "issues": _waiting_issue(l)} for l in lines]
 
 
 def pins_to_resolve(project, verify_new=False, checked=None):
@@ -4051,12 +4058,14 @@ def pins_to_resolve(project, verify_new=False, checked=None):
 
 def pin_counts(rows):
     """THE count of parts waiting on their pins, from pins_to_resolve rows: every page, the Confirm all button, its dialog, the DFM
-    heading, the Outputs banner and the agent's context read these numbers, never their own. A part is a designator (U1), so five
-    identical LEDs on one line are five parts. {parts, to_confirm (no conflict: what Confirm all settles), conflicts, lines}."""
+    heading, the Outputs banner and the agent's context read these numbers, never their own. It counts what the list shows and the
+    gate counts: BOM lines (one decision each; ACCEPTANCE F-B). `designators` says how many designators those lines hold (SW1 and SW2
+    are one line), for the words after the number. {parts (= lines), to_confirm (no conflict: what Confirm all settles), conflicts,
+    lines, designators}."""
     refs = lambda rs: [ref for r in rs for ref in (r.get("refs") or [r.get("line")])]
     ok = [r for r in rows if r.get("status") != "mismatch"]
     bad = [r for r in rows if r.get("status") == "mismatch"]
-    return {"parts": len(refs(rows)), "to_confirm": len(refs(ok)), "conflicts": len(refs(bad)), "lines": len(rows)}
+    return {"parts": len(rows), "to_confirm": len(ok), "conflicts": len(bad), "lines": len(rows), "designators": len(refs(rows))}
 
 def _checked_outcome(line, entry):
     """(status, words) of a part just checked again, from its own library entry and pins_status: verified only on a pin-table pass."""
