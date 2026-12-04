@@ -584,7 +584,7 @@ def _model(project, model):
     import board_results
     stages, chk = derive(project, model)
     ra = routing_audit(project, routed=_pcb_routed(model, board_results.latest(project)))
-    return {"rev": rev(project), "stages": stages, "stage_sheets": sheets_counts(model), "board_check": chk,
+    return {"rev": rev(project), "stages": stages, "stage_sheets": sheets_counts(model), "net_count": store.net_count(project), "board_check": chk,
             "routing_audit": ra, "nc_proposal": store.nc_proposal(project), "draft": draft_summary(project), "erc": _erc(project),
             "mcp_checks": _mcp_checks(project)}
 

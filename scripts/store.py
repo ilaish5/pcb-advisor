@@ -4458,6 +4458,20 @@ def auto_attach(project):
     return {"matched": matched, "unmatched": [n for n in free if n not in linked]}
 
 
+def net_count(project):
+    """How many nets the netlist holds: the distinct net names on the pins of every sheet, a no-connect marker not counted (it is no net).
+    None when there is no netlist (no sheet, or no pin on any net): the page then shows nothing, never a 0."""
+    import pinnames
+    nets = set()
+    for sh in sheet_ids(project):
+        for part in load_sheet(project, sh).get("parts", []):
+            for p in part.get("pins", []):
+                n = str(p.get("net") or "").strip()
+                if n and not pinnames.is_nc_net(n):
+                    nets.add(n)
+    return len(nets) or None
+
+
 def nets_of(project, ref):
     nets = []
     for sh in sheet_ids(project):
