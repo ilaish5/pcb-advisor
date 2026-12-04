@@ -18,7 +18,6 @@ for i in range(20):
     session.touch("Long path board", session.current("Long path board"), title=f"t{i}")
 meta = project.load_meta("Long path board")
 print("keys kept:", sum(k.startswith("k") for k in meta), "of 20 | tmp files left:", [x.name for x in p.rglob("*.tmp")])
-import json
 store.append("Long path board", "bom-log.jsonl", {"n": 1})
 with open(p / "bom-log.jsonl", "ab") as f: f.write('{"a":"ש'.encode()[:-1])
 print("torn Hebrew line, records read:", len(store.read_jsonl(p / "bom-log.jsonl")))
