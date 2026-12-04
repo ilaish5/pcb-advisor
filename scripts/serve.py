@@ -5712,6 +5712,22 @@ def _bind_failed(exc, host, port, url, cfg, no_browser):
     return EXIT_PORT_TAKEN
 
 
+def _mark_interrupted_turns():
+    """Every project: a turn the last server never answered gets an "interrupted" note (session.mark_interrupted). Never stops the start."""
+    try:
+        root = workspace.projects_dir()
+        names = [d.name for d in root.iterdir() if d.is_dir() and not d.name.startswith(".")] if root.is_dir() else []
+    except OSError:
+        return
+    for name in names:
+        try:
+            marked = session_mod.mark_interrupted(name)
+            if marked:
+                runlog.event("interrupted-turns", project=name, conversations=marked)
+        except Exception as exc:                # noqa: BLE001 - a conversation that cannot be read must not keep the server from starting
+            runlog.event("interrupted-turns", project=name, error=f"{type(exc).__name__}: {exc}")
+
+
 def main(argv=None):
     global BACKEND, DEFAULT_PROJECT, QUIET, HTTPD
     RESTART["args"] = list(sys.argv[1:] if argv is None else argv)
@@ -5742,6 +5758,7 @@ def main(argv=None):
         print(f"  warning: unknown config key {key}")
 
     project_mod.ensure(DEFAULT_PROJECT)
+    _mark_interrupted_turns()
     redraw(DEFAULT_PROJECT)
 
     url = f"http://{host}:{port}"

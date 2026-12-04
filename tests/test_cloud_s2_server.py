@@ -354,3 +354,64 @@ def test_s6_new_project_still_creates_and_opens_and_the_default_still_answers(se
     assert get(server, "/api/state?project=Real-new-board")[0] == 200
     assert get(server, f"/api/state?project={proj}")[0] == 200
     assert get(server, "/api/projects")[0] == 200              # routes with no project at all are not affected
+
+
+# ---------------------------------------------------------------- S7
+
+def _chat_file(proj, lines, tail=b""):
+    import session
+    import workspace
+    sid = session.current(proj)
+    path = workspace.project_dir(proj) / "chats" / f"{sid}.jsonl"
+    path.write_bytes(b"".join(json.dumps(r, ensure_ascii=False).encode("utf-8") + b"\n" for r in lines) + tail)
+    return sid, path
+
+
+def test_s7_a_turn_with_no_answer_gets_an_interrupted_note_once(server, proj):
+    import serve
+    sid, path = _chat_file(proj, [{"ts": "t1", "role": "user", "text": "Add a 3.3 V regulator"}])
+    serve._mark_interrupted_turns()                                     # what the server does at its start
+    code, st = get(server, f"/api/state?project={proj}&session={sid}")
+    last = st["chat"][-1]
+    assert [r["role"] for r in st["chat"]] == ["user", "agent"]
+    assert last["error_kind"] == "interrupted" and last["partial"] and last["text"] == ""
+    serve._mark_interrupted_turns()                                     # a second start does not add a second note
+    assert len(get(server, f"/api/state?project={proj}&session={sid}")[1]["chat"]) == 2
+
+
+def test_s7_answered_turns_and_empty_conversations_are_left_alone(proj):
+    import serve
+    sid, path = _chat_file(proj, [{"ts": "t1", "role": "user", "text": "hi"}, {"ts": "t2", "role": "agent", "text": "hello"}])
+    before = path.read_bytes()
+    serve._mark_interrupted_turns()
+    assert path.read_bytes() == before
+
+
+def test_s7_a_torn_last_line_does_not_stop_the_note_and_keeps_the_torn_bytes(proj):
+    import serve
+    import session
+    torn = '{"role": "agent", "text": "ש'.encode("utf-8")[:-1]         # the reply was being written when the server died
+    sid, path = _chat_file(proj, [{"ts": "t1", "role": "user", "text": "שלום"}], tail=torn)
+    serve._mark_interrupted_turns()
+    raw = path.read_bytes()
+    assert torn in raw, "the torn bytes are not removed"
+    assert session.load_chat(proj, sid)[-1]["error_kind"] == "interrupted"
+
+
+def test_s7_the_page_draws_an_interrupted_record_as_a_partial_turn_with_retry():
+    """chat.js: the record the server writes is a partial turn whose line says it was interrupted (the functions cut out of the file and run)."""
+    import shutil
+    import subprocess
+    from ui_source import UI
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node is not installed")
+    src = (UI / "js" / "chat.js").read_text(encoding="utf-8")
+    cut = src[src.index("const CHAT_PARTIAL"):src.index("/* A turn that did not finish")]
+    script = ("const S = {chat: []}, CONFIG = {};\n" + cut +
+              "\nconst m = {role: 'agent', text: '', partial: true, error_kind: 'interrupted', interrupted: true, steps: []};\n"
+              "console.log(JSON.stringify({partial: chatIsPartial(m), line: chatPartialLine(m)}));")
+    r = subprocess.run([node, "-e", script], capture_output=True, text=True, timeout=30)
+    assert r.returncode == 0, r.stderr
+    out = json.loads(r.stdout)
+    assert out["partial"] is True and out["line"].startswith("Interrupted:") and "Nothing from it was applied" in out["line"]

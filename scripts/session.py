@@ -246,6 +246,28 @@ def append(project, session, record):
     return path
 
 
+def mark_interrupted(project):
+    """Call once when the server starts, before it answers anything: a conversation whose last record is the student's message, with no
+    answer after it, lost its turn when the server stopped (a kill, a crash, an update restart). A note is added as that conversation's
+    last record (a partial turn with error_kind "interrupted": the page draws it with Continue and Retry), so the student is told what
+    happened instead of finding a question nobody answered. Nothing else in the file is touched. Returns the conversation ids marked."""
+    marked = []
+    for row in load_index(project):
+        path = chat_path(project, row["id"])
+        if not path.is_file():
+            continue
+        lines = safeio.text_lines(path)
+        try:
+            last = json.loads(lines[-1]) if lines else None
+        except ValueError:
+            last = None
+        if isinstance(last, dict) and last.get("role") == "user":
+            append(project, row["id"], {"ts": now(), "role": "agent", "text": "", "partial": True, "error_kind": "interrupted",
+                                        "interrupted": True, "steps": []})
+            marked.append(row["id"])
+    return marked
+
+
 def _title_from(text):
     one = " ".join(str(text).split())[:48].strip()
     return one or "New conversation"
