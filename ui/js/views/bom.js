@@ -275,8 +275,14 @@ function bomHTML(container) {
     body = emptyState(`${bomPl(pend.length, 'proposed part')} waiting for your approval`, 'The agent proposed these parts in the chat. Approve them to add them to the BOM.',
       bomPendingBox(pend, 'bom-pend-empty'));
   } else if (!t.lines) {
-    body = emptyState('No parts yet', bomLinked() ? 'Import the BOM you exported from Altium, or describe your idea in the chat.' : 'Describe your idea in the chat and the agent will propose parts.',
-      bomLinked() ? btn('Import from Altium', {kind: 'pri', act: 'imp-open'}) : '');
+    // B14 / W3: the one next action. Idea confirmed: ask the agent for the parts (one button). Not confirmed: the header's filled
+    // button goes to the Idea, so this text only says why. An Altium project that is linked can also import its BOM.
+    const agreed = !!(S.idea && S.idea.confirmed), linked = bomLinked();
+    const text = agreed ? 'The idea is confirmed. The agent proposes the parts from it, and you approve them here.'
+      : 'Confirm the idea first. The agent proposes the parts from it.';
+    body = emptyState('No parts yet', text + (linked ? ' Or import the BOM you exported from Altium.' : ''),
+      (agreed ? btn('Propose parts from the idea', {kind: 'pri', act: 'bom-propose-parts', title: 'Ask the agent in the chat to propose the parts for your confirmed idea'}) : '') +
+      (linked ? btn('Import from Altium', {kind: agreed ? 'line' : 'pri', act: 'imp-open'}) : ''));
   } else {
     body = `<div class="bom-scroll">${bomTop()}<table class="tbl rows bom-tbl"><thead><tr><th>Ref</th><th class="c-part">Part</th><th class="num">Qty</th>
       <th class="c-mdl" title="Symbol, footprint, 3D, pins: green present, grey missing, red needs fixing">Models</th>
@@ -478,6 +484,11 @@ async function bomCheckStock() {
   if (errs.length) toast(`Stock checked. ${bomPl(errs.length, 'supplier lookup')} failed (${errs[0].supplier}: ${String(errs[0].error).slice(0, 80)})`);
   else if (!inView) toast('Stock checked');
 }
+onAct('bom-propose-parts', async () => {
+  if (typeof showChat === 'function') showChat();
+  setView('chat');
+  send('Propose the parts for the confirmed idea.', {ctx: null, generated: true});
+});
 onAct('check-all', async () => { await bomCheckStock(); });
 /* UX 10 (C33): approving proposals makes new BOM lines that have no stock answer yet (the agent's own lookup is not a supply record).
    The student should not have to press Check stock: after an approval, one check runs for the lines that want one and have none. */

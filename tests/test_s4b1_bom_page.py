@@ -69,6 +69,25 @@ BOMPAGE = """
 """
 
 
+def test_b14_an_empty_bom_after_the_idea_is_confirmed_offers_the_one_next_action():
+    out = node(BOMPAGE + """
+      const a = html(true, false, false), b = html(false, false, false);
+      console.log(JSON.stringify([a, b]));""")
+    confirmed, open_idea = json.loads(out)
+    assert confirmed.count('data-act="bom-propose-parts"') == 1 and "btn pri" in confirmed.split('data-act="bom-propose-parts"')[0].rsplit("<button", 1)[1]
+    assert "No parts yet" in confirmed
+    assert "bom-propose-parts" not in open_idea and "Confirm the idea first" in open_idea
+
+
+def test_b14_the_button_sends_one_generated_turn_to_the_agent():
+    out = node("""
+      const sent = [];
+      showChat = () => {}; setView = () => {}; send = (t, o) => { sent.push([t, o]); };
+      (async () => { await ACTIONS['bom-propose-parts'](); console.log(JSON.stringify(sent)); })();""")
+    sent = json.loads(out)
+    assert len(sent) == 1 and "Propose the parts" in sent[0][0] and sent[0][1]["generated"] is True and sent[0][1]["ctx"] is None
+
+
 # ---------------------------------------------------------------- R7 + O4 (the check)
 
 def _check_harness(answer):
