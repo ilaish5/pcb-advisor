@@ -226,7 +226,7 @@ def test_repair_outline_draws_only_on_an_empty_layer_of_a_rectangular_board(tmp_
     assert not res["drawn"] and "not a plain rectangle" in res["warning"] and all(c[0] != "OUTLINEDRAW" for run in sent for c in run)
 
 
-def _place_fakes(monkeypatch, tmp_path, shape, writes=True, modified=False):
+def _place_fakes(monkeypatch, tmp_path, shape, writes=True, modified=False, texts=()):
     """place_on on a board that Altium reports with a 30 x 25 mm outline, whose board shape record is `shape` (mm); logs the steps."""
     import altium.pcbdoc as pcbdoc
     from altium import layout
@@ -238,7 +238,7 @@ def _place_fakes(monkeypatch, tmp_path, shape, writes=True, modified=False):
     monkeypatch.setattr(bridge, "read_pcblib", lambda p: {"footprints": [fp]})
     monkeypatch.setattr(bridge, "_sch_links", lambda prj: {})
     monkeypatch.setattr(bridge, "_backup", lambda prj, files: "bk")
-    monkeypatch.setattr(pcbdoc, "read_pcbdoc", lambda p, geometry=False: {"pads": [1], "texts": [], "tracks": _rect_tracks(0, 0, 30, 25)})
+    monkeypatch.setattr(pcbdoc, "read_pcbdoc", lambda p, geometry=False: {"pads": [1], "texts": None if texts is None else list(texts), "tracks": _rect_tracks(0, 0, 30, 25)})
     monkeypatch.setattr(layout, "verify_layout", lambda *a, **k: [])
     held = {"shape": shape}
     steps = []
@@ -290,6 +290,16 @@ def test_place_says_each_layout_warning_once_in_the_order_it_was_first_given(tmp
     monkeypatch.setattr(layout, "decap_distance_warnings", lambda doc, parts: [same, "last"])
     res, _ = _place_fakes(monkeypatch, tmp_path, [0.0, 0.0, 30.0, 25.0])
     assert res["warnings"] == ["first", same, "last"]
+
+
+def test_place_unread_designators_is_a_notice_not_a_problem_and_nothing_is_restored(tmp_path, monkeypatch):
+    """A3: Texts6 not read -> the caller gets the notice in the warnings; it is no problem, the backup is not restored."""
+    restored = []
+    monkeypatch.setattr(bridge, "_restore", lambda *a, **k: restored.append(a) or True)
+    res, _ = _place_fakes(monkeypatch, tmp_path, [0.0, 0.0, 30.0, 25.0], texts=None)
+    assert any("designators not read, not checked" in w for w in res["warnings"])
+    assert not res["problems"] and restored == []
+    assert res["placed"] == ["R1"] and res["backup"] == "bk"
 
 
 def test_place_on_derives_connector_dirs_so_no_false_270_warning(tmp_path, monkeypatch):
