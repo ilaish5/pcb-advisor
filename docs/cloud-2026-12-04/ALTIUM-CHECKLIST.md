@@ -5,9 +5,9 @@
 
 ## 0. לפני שמתחילים (5 דקות)
 1. למזג את `main` לתוך `claude/new-session-d2g148` (תיקוני ה-E2E שנכנסו ל-`main` מאז 4/12). אם יש התנגשות, לעצור ולפתור לפני כל בדיקה.
-2. `.venv\Scripts\python -m pytest -q -m "not altium"`: אפס כשלים. על Linux הסבב מריץ בלי 2 הבדיקות שמסומנות `windows`; כאן הן רצות.
+2. `.venv\Scripts\pip install "playwright==1.63.0"` ו-`.venv\Scripts\playwright install chromium` (בלי זה בדיקות הדפדפן מדולגות), ואז `.venv\Scripts\python -m pytest -q -m "not altium"`: אפס כשלים. על Linux הסבב מריץ בלי 2 הבדיקות שמסומנות `windows`; כאן הן רצות.
 
-## 1. בדיקות קצרות (כ-20 דקות יחד)
+## 1. בדיקות קצרות (כ-45 דקות יחד; שורות 8 עד 12 הן של Windows בלבד, בלי Altium)
 | # | מה מריצים | מה אמורים לראות | דקות |
 |---|---|---|---|
 | 1 | `set PCB_ADVISOR_ALTIUM=1` ואז `.venv\Scripts\python -m pytest -q -m "windows or altium"` | 4 בדיקות עוברות (2 ב-`test_altium_live.py`, 1 ב-`test_dfm_wave3.py`, 1 ב-`test_review_fixes_server_lib.py`) | 2 |
@@ -17,6 +17,11 @@
 | 5 | בממשק: Place על לוח רגיל (עם designators) | אין בתוצאה הודעה "designators not read". ההודעה חדשה (זרם 6) ואמורה להופיע רק כש-Texts6 לא נקרא | 2 |
 | 6 | לנתב ב-Altium מסילה אחת עם פינה מעוגלת (arc) על רשת, לשמור, ולהריץ את בדיקת הניתוב מהממשק | הפינה המעוגלת לא מדווחת כפינה חדה | 5 |
 | 7 | בממשק, על הפרויקט של 27/11: Place (replace), ואז לפתוח את ה-PcbDoc | J3 (header אנכי 2x5 ‏1.27) בתוך הלוח, לא צמוד לקצה, בלי האזהרה "cannot tell which way it opens". USB-C ‏(J1) וחריץ ה-TF ‏(J2) עדיין על קצה. שינוי של הסבב (זרם 6b): J1 ו-J2 עברו לצד אחר של הלוח, לבדוק שהצד מתאים לחיבור | 5 |
+| 8 | PowerShell: `$f=[IO.File]::Open("<project>\project.json",'Open','Read','ReadWrite')`, ואז לשנות הערה ב-Settings, ואז `$f.Close()` | ההערה נשמרת גם כשהקובץ מוחזק פתוח, ואין קובץ `*.tmp` בתיקיית הפרויקט. חדש בסבב (זרם 2): שמירה אטומית עם נפילה חזרה לכתיבה רגילה. כאן נבדק רק בסימולציה | 3 |
+| 9 | סביבת עבודה תחת OneDrive עם סנכרון פעיל: 20 עריכות מהירות (הערות, הודעות צ'אט) | אין שגיאת 423, אין `*.tmp` שנשאר בתיקייה | 10 |
+| 10 | `start.bat`, לשלוח הודעת צ'אט, ובזמן שהסוכן עונה להריץ `start.bat` שוב | התשובה מגיעה כרגיל, בלי שורת "Interrupted" מעליה | 3 |
+| 11 | פרויקט בנתיב של כ-240 תווים (OneDrive עמוק או שם בעברית): לשמור גיליון netlist | נשמר. `FileNotFoundError` אומר שסיומת ה-`.tmp` חצתה את MAX_PATH | 3 |
+| 12 | לשמור את `project.json` ב-Notepad כ-"UTF-8 with BOM", לרענן את הדף, לשנות הגדרה | הקישור ל-Altium וההערות נשארים | 3 |
 
 הערה לשורה 6: כיוון הזוויות של arc נבדק כאן על arc נחושת אחד בלבד (`tests/fixtures/altium/finished-board.PcbDoc`). בלוח הקפוא מ-27/11 כל 25 ה-arcs הם על שכבות לא-נחושת, אז הוא לא בודק את זה.
 
