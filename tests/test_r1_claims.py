@@ -123,7 +123,10 @@ def test_w16_a_blank_scanned_page_is_file_only_its_twin_with_text_is_a_source(em
 
 def test_w16_a_quote_from_another_page_is_not_found_on_this_one(empty):
     _pdf(empty, "ds.pdf", ["Page one has the pin table with enough words here", QUOTE + " and the anode is the other side"])
-    assert background.check_one(empty, "ds.pdf", f'p. 1, "{QUOTE}"')["status"] == "not_found"
+    # B2: the quote IS on page 2, so it is no longer "not_found"; the cited page 1 was not confirmed, so it is file_only (frozen W16), with the real page
+    moved = background.check_one(empty, "ds.pdf", f'p. 1, "{QUOTE}"')
+    assert moved["status"] == "file_only" and moved["found_page"] == 2
+    assert background.check_one(empty, "ds.pdf", 'p. 1, "This sentence is nowhere in this document at all"')["status"] == "not_found"
     assert background.check_one(empty, "ds.pdf", f'page 2, "{QUOTE}"')["status"] == "ok"
     assert background.check_one(empty, "ds.pdf", f'p. 9, "{QUOTE}"')["status"] == "file_only"       # past the end of the file
 

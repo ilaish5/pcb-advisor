@@ -9,7 +9,9 @@ Two kinds of job:
 - citations: after an agent reply is stored, every `{{src:file|locator}}` in it is checked against the file. The
   result sits beside the chat, in `chats/<session>.cites.json`, keyed by the record's `ts`:
       {"<ts>": {"state": "done", "at": ISO, "items": {"<file>|<locator>": {"status": "ok" | "file_only" | "not_found" |
-                                                                        "missing_file", "reason": "..."}}}}
+                                                                        "missing_file" | "unreadable", "reason": "...",
+                                                                        "page": bool, "found_page": N, "cited_page": M}}}}
+      found_page/cited_page appear only on a "file_only" whose quote is on another page than the cited one.
   model.build() attaches it to the chat record as `cites`; while the job is queued or running `cites` is
   {"state": "checking"}. The chat UI redraws its chips from that (a normal state poll carries it).
 - stock: a BOM line added, or its MPN/LCSC changed -> check_availability for that line (key stock:<project>:<line>).
@@ -178,7 +180,7 @@ def _check_one(project, name, locator):
     except FileNotFoundError:
         return {"status": "missing_file", "reason": f"{name} is not in Sources"}
     except Exception as exc:                        # an unreadable file is not a fabricated quote, but it is not confirmed
-        return {"status": "not_found", "reason": f"could not read {name}: {exc}"}
+        return {"status": "unreadable", "reason": f"could not read {name}: {exc}"}
     quotes = [next(g for g in m if g) for m in QUOTED.findall(locator or "")]
     pages = cited_pages(locator)
     if pages:
@@ -233,21 +235,53 @@ def _check_page(project, name, locator, quotes, pages):
     if "\f" not in text:
         return {"status": "file_only", "reason": f"file found, but its text has no page breaks, so page {pages[0]} was not read"}
     chunks = text.split("\f")
+    cited = _pages_label(pages)
     blank = [p for p in pages if p > len(chunks) or not chunks[p - 1].strip()]
-    if blank:
-        why = f"page {blank[0]} has no readable text (a scan, or beyond the end of the file); the page was not read"
-        return {"status": "file_only", "reason": why}
+    unread = f"page {blank[0]} has no readable text (a scan, or beyond the end of the file); the page was not read" if blank else ""
     if not quotes:
-        return {"status": "file_only", "reason": f"file found; page {pages[0]} was not compared to a quote"}
-    body = sources._norm(" ".join(chunks[p - 1] for p in pages))
-    long_found = False
+        return {"status": "file_only", "reason": unread or f"file found; page {pages[0]} was not compared to a quote"}
+    normed = [sources._norm(c) for c in chunks]
+    body = sources._norm(" ".join(chunks[p - 1] for p in pages if p <= len(chunks)))
+    short_where, moved, on_page = None, [], 0
     for q in quotes:
-        if sources._norm(q) not in body:
-            return {"status": "not_found", "reason": f"the quote is not on page {pages[0]} of {name}"}
-        long_found = long_found or _long_enough(q)
-    if not long_found:
+        nq = sources._norm(q)
+        if nq and nq in body:
+            on_page += 1 if _long_enough(q) else 0
+            continue
+        # not on the cited page. A printed page number is not the PDF page index, so look in the rest of the file. Only a long quote counts
+        # there: a short or generic one ("3.3 V") is on many pages and proves nothing about the cited one.
+        where = [i + 1 for i, c in enumerate(normed) if nq and nq in c]
+        if not where:
+            if nq and nq in sources._norm(" ".join(chunks)):
+                return {"status": "file_only", "reason": f"the quote runs across a page break and is not on cited page {cited}; the page was not confirmed"}
+            if blank:                   # the cited page could not be read, so it may hold the quote: not a verdict
+                return {"status": "file_only", "reason": unread}
+            return {"status": "not_found", "reason": f"the quote is not in the readable text of {name} (cited page {cited}; the whole file was searched)"}
+        if _long_enough(q):
+            moved.append(where)
+        elif short_where is None:
+            short_where = where
+    if short_where:
+        return {"status": "file_only", "reason": f"the quote is too short to confirm the claim (needs {MIN_QUOTE_CHARS}+ characters, {MIN_QUOTE_WORDS}+ words); it is on {_pages_label(short_where, 'page')}, not on cited page {cited}"}
+    if moved:
+        # the frozen rule (ACCEPTANCE W16): a page cite is a source only when its quote is on THAT page. A quote on another page is true and
+        # precise ("in the file on page 3"), but the cited page was not confirmed, so it is file_only, never ok.
+        w = sorted({p for ws in moved for p in ws})
+        return {"status": "file_only", "found_page": w[0], "cited_page": pages[0],
+                "reason": f"the quote is in the file on {_pages_label(w, 'page')}, not on the cited page {cited}; the cited page was not confirmed"}
+    if blank:
+        return {"status": "file_only", "reason": unread}
+    if not on_page:
         return {"status": "file_only", "reason": f"the quote is too short to confirm the claim (needs {MIN_QUOTE_CHARS}+ characters, {MIN_QUOTE_WORDS}+ words)"}
     return {"status": "ok", "reason": f"quote found on page {pages[0]}"}
+
+
+def _pages_label(pages, word=""):
+    """[3] -> "3", [3, 4] -> "3-4" (a cited range); with a word: [71, 120] -> "pages 71, 120"."""
+    ps = list(pages)
+    if word:
+        return f"{word}{'s' if len(ps) > 1 else ''} " + ", ".join(str(p) for p in ps)
+    return str(ps[0]) if len(ps) == 1 else f"{ps[0]}-{ps[-1]}"
 
 
 def _long_enough(quote):
