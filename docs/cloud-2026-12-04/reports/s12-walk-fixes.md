@@ -31,7 +31,7 @@ Reproduced at 1024x700: the two buttons 4 px apart, right edge at the card edge 
 ## K5, K4: NOT DONE (time limit)
 
 ## Suite
-See totals appended below.
+Full suite: 6040 tests, 1 failure, 0 errors, 20 skipped (junit /tmp/s12.xml). The one failure was mine: ruff F401 (unused `import re`) in tests/test_cloud_s12_revoke_undo.py; fixed, test_static_gates and the file re-run green. The rest of the suite was not re-run after that one-line fix.
 
 ## Not verified
 Hebrew text in these places; dark theme; "made and current" Outputs state through a clear gate; the toast Undo visually at 1024; Windows/Altium: nothing here needs them, but a real Altium board state (stale after real PcbDoc edit) was not exercised, only the text the walk saw.

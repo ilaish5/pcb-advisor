@@ -1,6 +1,5 @@
 """K1: Revoke of one confirmed pin decision is done at once with an Undo that restores the exact record. Real server, frozen project, Chromium."""
 import json
-import re
 import store
 import readiness
 from test_cloud_s10_three_numbers import frozen  # noqa: F401
