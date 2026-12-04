@@ -139,3 +139,38 @@ W3_TABLE = [
 ]
 
 
+@pytest.mark.parametrize("state,kw,primary,_what", W3_TABLE, ids=[r[0] for r in W3_TABLE])
+def test_w3_the_primary_button_is_an_action_that_can_work_in_this_state(server, home, state, kw, primary, _what):
+    pw = pytest.importorskip("playwright.sync_api")
+    if not os.path.exists(CHROMIUM):
+        pytest.skip("no preinstalled Chromium")
+    name = _project("w3p", **kw)
+    with pw.sync_playwright() as p:
+        b = p.chromium.launch(executable_path=CHROMIUM, args=["--no-sandbox"])
+        try:
+            pg = b.new_page(viewport={"width": 1366, "height": 768})
+            errors = []
+            pg.on("pageerror", lambda e: errors.append(str(e)))
+            pg.goto(f"{server}/?project={name}")
+            pg.wait_for_timeout(1200)
+            pg.evaluate("go('workspace','bom')")
+            pg.wait_for_timeout(600)
+            filled = pg.eval_on_selector_all(".bom-view button.pri", "els => els.map(e => [e.innerText.trim(), e.disabled])")
+            assert filled == [[primary, False]], (state, filled)          # exactly one filled button, enabled, and it is this one
+            assert not errors, errors
+            if primary == "Confirm the idea":                              # and pressing it goes where the idea is confirmed
+                pg.click(".bom-view button.pri")
+                pg.wait_for_timeout(500)
+                assert pg.inner_text("h1").strip() == "Idea"
+        finally:
+            b.close()
+
+
+def test_w3_parts_waiting_for_approval_make_approving_them_the_next_step_not_proposing_more(server, home):
+    name = _project("w3s", idea=True, pending=2)
+    code, state = get(server, "/api/state", name)
+    bom = next(s for s in state["stages"] if s["id"] == "bom")
+    assert bom["next"]["label"] == "Approve the proposed parts" and "2 proposed parts waiting" in bom["reason"]
+    name = _project("w3t", idea=True)
+    code, state = get(server, "/api/state", name)
+    assert next(s for s in state["stages"] if s["id"] == "bom")["next"]["label"] == "Propose the parts"
