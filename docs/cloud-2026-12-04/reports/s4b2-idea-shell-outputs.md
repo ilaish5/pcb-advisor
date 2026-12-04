@@ -34,3 +34,10 @@ Test: `test_o5_files_table_is_on_screen_and_the_full_folder_is_shown[x2]` (fails
 
 ## Proof
 Run with the source files reverted to d725c3a (tests kept): 13 of 14 fail (the 14th is B12 no-record, unchanged behaviour on purpose). `git diff d725c3a -- tests | grep '^-.*assert'` prints nothing (only a new file).
+
+## Suite and test edits
+Full suite on the first commit set: 5 failures, all mine: ruff (unused import), `test_ux8_open_altium_button` (harness cut navAltiumBtn; function now works without state), `test_the_idea_stylesheet_uses_tokens_not_colours` (my rgba shadows, now tokens), and two tests that pin old text: `test_ui_clarity::test_nothing_cleared_says_nothing...` (the `.idea-reqs` rule, 36% to 46% on purpose, W2) and `test_ux4_accept_model` (`Accept all (${waiting})` to `${accept}`, R5). Those two edits changed assertion lines (each a string the product replaced on purpose), in their own commit. After the fixes the 5 files plus the new test file pass (56 tests). The full suite was NOT re-run after the fixes.
+Commits: one per id except R5+B12 which share `idea.js` (one commit). `node --check` on all UI scripts: clean.
+
+## Not verified
+Full suite after the fixes; Windows/real Altium (Open-in-Altium click itself); Hebrew folder path (O5); before shots for R5/B12/R9; dark theme of the new scroll shadow; other pages' meta lines after the global `.vh .meta span` rule.
