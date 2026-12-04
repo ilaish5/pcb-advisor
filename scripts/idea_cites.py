@@ -58,9 +58,10 @@ def names_series(text, mpn):
 _KIND_WORDS = re.compile(r"\b(?:mcu|microcontroller|processor|soc|ldo|regulator|crystal|oscillator|flash|eeprom|sensor|accelerometer|gyro|imu|codec|"
                          r"amplifier|transceiver|phy|charger|pmic|memory|radio)\b", re.I)
 # What an agent item says about a microcontroller or a regulator without naming it: no cite, so nothing says which part it was true for.
-_VOCAB = {"mcu": re.compile(r"\b(?:boot\w*|dfu|swd|jtag|debug\w*|flash\w*|reset|hs[ei]|ls[ei]|clock\w*|usb|can|adc|dac|i2c|spi|uart|usart|gpio|pins?|"
-                            r"peripherals?|dma|rtc|firmware|program\w*|strap\w*|bootsel|sram|ram)\b", re.I),
-          "reg": re.compile(r"\b(?:dropout|quiescent|ripple|load|current|rail|thermal|dissipat\w*|headroom|vin|vout|input|output)\b", re.I)}
+# Only words that describe what the chip itself decides. Words every board uses for other things (usb connector, reset button, "can", flash chip,
+# clock, pins, load, current, input, output) are NOT here: they mark requirements that do not depend on the swapped part.
+_VOCAB = {"mcu": re.compile(r"\b(?:boot\w*|dfu|swd|jtag|hs[ei]|ls[ei]|dma|rtc|bootsel|strap\w*|sram|peripherals?|firmware)\b", re.I),
+          "reg": re.compile(r"\b(?:dropout|quiescent|ripple|headroom|dissipat\w*|vin|vout)\b", re.I)}
 
 
 def _kind(role):
@@ -127,17 +128,25 @@ def _unverify(idea, old, new, refs, role):
             continue                                      # the student's own words are not a claim the agent has to source
         body = _item_text(it)
         names_old = names_series(body, old)
-        names_ref = any(re.search(rf"(?<![A-Za-z0-9]){re.escape(str(r))}(?![A-Za-z0-9])", body) for r in refs or [])
-        names_role = any(w in {x.lower() for x in _KIND_WORDS.findall(body)} for w in role_words)
+        ref_hit = next((str(r) for r in refs or [] if re.search(rf"(?<![A-Za-z0-9]){re.escape(str(r))}(?![A-Za-z0-9])", body)), "")
+        names_role = bool(kind) and any(w in {x.lower() for x in _KIND_WORDS.findall(body)} for w in role_words)   # "the MCU ..." (only where one such part is usual)
         no_source = not it.get("cites")
-        by_vocab = bool(no_source and kind and _VOCAB[kind].search(body))        # says what only the part decides, and gives no source for it
-        if not (names_old or names_ref or names_role or by_vocab):
+        vocab_hit = _VOCAB[kind].search(body) if (no_source and kind) else None        # says what only the part decides, and gives no source for it
+        if names_old:
+            cause = f"it names {old}"
+        elif ref_hit:
+            cause = f"it names {ref_hit}, the line that changed"
+        elif names_role:
+            cause = f"it is about the {role}"
+        elif vocab_hit:
+            cause = f"it speaks of \"{vocab_hit.group(0)}\", which the {role or 'part'} decides"
+        else:
             continue                                      # an untouched twin stays confirmed
         cited = _cited(it)
         if mentions(cited, new):
             continue                                      # its cite is about the new part
         it["status"] = "unverified"
-        it["unverified_reason"] = (f"{old} was replaced by {new}; " +
+        it["unverified_reason"] = (f"{old} was replaced by {new}; {cause}, and " +
                                    ("its cite does not mention the new part" if not no_source else "it has no source (no cite to the new part's datasheet)") +
                                    ": check it against the new part, then Still true")
         it["ts"] = store.now_ms()
