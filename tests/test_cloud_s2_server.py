@@ -111,3 +111,56 @@ def test_s1_an_unreadable_file_is_named_in_the_answer(server, proj):
     path.mkdir()                                            # a folder where the log should be: cannot be opened as a file
     code, body = get(server, f"/api/state?project={proj}")
     assert code == 500 and "bom-log.jsonl" in body["error"] and body.get("damaged")
+
+
+# ---------------------------------------------------------------- S5
+
+def test_s5_every_secret_kind_the_old_scrubber_caught_is_still_caught():
+    """tests/fixtures/runlog_secret_cases.json was made by running the regex of the base commit over 584 texts (every key kind, every
+    name=value form, texts that must stay readable). The new regex must give the same text for every one."""
+    import runlog
+    d = json.loads((pathlib.Path(__file__).parent / "fixtures" / "runlog_secret_cases.json").read_text(encoding="utf-8"))
+    wrong = [c["text"] for c in d["cases"] if runlog.SECRET_TEXT.sub("[hidden]", c["text"]) != c["cleaned"]]
+    assert not wrong, wrong[:5]
+    for kind, secret in d["secrets"].items():
+        assert secret not in runlog._clean(f"before {secret} after"), kind
+
+
+def test_s5_the_scrubber_is_linear_on_long_word_strings():
+    import time
+    import runlog
+    for text in ("a" * 12000, "token" * 3000, "a." * 6000, "x:" * 6000, "bearer " * 3000):
+        t = time.time()
+        runlog.SECRET_TEXT.sub("[hidden]", text)
+        assert time.time() - t < 0.5, (text[:12], time.time() - t)
+
+
+def test_s5_clean_cuts_before_it_scrubs_and_a_secret_at_the_cut_is_still_hidden():
+    import time
+    import runlog
+    t = time.time()
+    out = runlog._clean("a" * 300000)
+    assert time.time() - t < 0.5 and out.endswith("...[+296000 chars]") and len(out) < 4100
+    key = "sk-ant-" + "Z" * 40
+    at_cut = "w " * 1990 + key + " " + "b" * 9000          # the key starts a few characters before the 4000-character cut
+    out = runlog._clean(at_cut)
+    assert "ZZZZZZZZZZ" not in out and "sk-ant" not in out and len(out) < 4100
+    assert "[+" in out and out.rstrip().endswith("chars]")
+
+
+def test_s5_a_real_server_answers_a_chat_message_of_300000_characters_in_normal_time(server, proj, monkeypatch):
+    import time
+    import serve
+    monkeypatch.setattr(serve, "BACKEND", "external")
+    big = "a" * 300000
+    t = time.time()
+    req = urllib.request.Request(f"{server}/api/chat?project={proj}", data=json.dumps({"text": big}).encode(),
+                                 headers={"Content-Type": "application/json"})
+    try:
+        urllib.request.urlopen(req, timeout=60).read()
+    except urllib.error.HTTPError:
+        pass
+    assert time.time() - t < 5
+    t = time.time()
+    code, _ = get(server, f"/api/state?project={proj}")
+    assert code == 200 and time.time() - t < 2
