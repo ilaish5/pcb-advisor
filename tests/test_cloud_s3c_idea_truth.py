@@ -55,3 +55,99 @@ def test_b1_a_swap_marks_only_what_rests_on_the_part(server, empty):
         assert got[t]["status"] == "confirmed" and not got[t].get("unverified_reason"), t
     assert got["DFU"]["status"] == "unverified" and "names STM32L476RGT6" in got["DFU"]["unverified_reason"]
     assert got["Boot"]["status"] == "unverified" and "MCU" in got["Boot"]["unverified_reason"]
+
+
+# ------------------------------------------------------------------ R3
+import os  # noqa: E402
+
+CHROME = "/opt/pw-browsers/chromium"
+
+
+@pytest.fixture
+def browser():
+    pw = pytest.importorskip("playwright.sync_api", reason="python playwright is not installed: run `.venv/bin/pip install playwright==1.63.0` (Chromium is preinstalled; never `playwright install`)")
+    if not os.path.exists(CHROME):
+        pytest.skip("no Chromium at " + CHROME)
+    with pw.sync_playwright() as p:
+        b = p.chromium.launch(executable_path=CHROME)
+        yield b
+        b.close()
+
+
+def _row(topic="Board", text="The board is 30x20 mm", **kw):
+    return {"topic": topic, "text": text, "by": "agent", "status": "confirmed", "assumed": False, "ts": "2026-12-04T10:00:00", **kw}
+
+
+def _set(project, items=(), **top):
+    import store
+    idea = store.load_idea_working(project)
+    idea["agreed"] = list(items)
+    idea.update(top)
+    store.save_idea_draft(project, idea)
+
+
+# source -> (stored source, label the page shows). "from the idea text" only when the idea's own text states the size.
+R3_ROWS = {
+    "student-written goal":              (dict(goal="Sensor board, 30x20 mm board", goal_by="student", goal_status="confirmed"), "text", "from the idea text"),
+    "confirmed requirement by the student": (dict(items=[_row(by="student")]), "text", "from the idea text"),
+    "confirmed requirement by the agent":   (dict(items=[_row()]), "text", "from the idea text"),
+    "goal the agent wrote":              (dict(goal="Sensor board, 30x20 mm board", goal_by="agent", goal_status="confirmed"), "agent_goal", "from the agent's description"),
+    "goal the agent proposed":           (dict(goal="Sensor board, 30x20 mm board", goal_by="agent", goal_status="proposed"), "assumed", "Assumed"),
+    "requirement the agent proposed":    (dict(items=[_row(status="proposed")]), "assumed", "Assumed"),
+    "requirement marked assumed":        (dict(items=[_row(assumed=True)]), "assumed", "Assumed"),
+}
+
+
+@pytest.mark.parametrize("name", list(R3_ROWS))
+def test_r3_the_size_label_says_where_the_size_comes_from(server, empty, name):
+    top, src, _label = dict(R3_ROWS[name][0]), R3_ROWS[name][1], R3_ROWS[name][2]
+    items = top.pop("items", [])
+    _set(empty, items, **top)
+    board = _get(server, empty, "/api/state")["idea"]["board"]
+    assert (board["width_mm"], board["height_mm"], board["source"]) == (30.0, 20.0, src), name
+
+
+def test_r3_an_agent_description_wins_nothing_over_the_students_own_text(server, empty):
+    _set(empty, [_row(by="student", text="Board 50x40 mm")], goal="Sensor board, 30x20 mm board", goal_by="agent", goal_status="confirmed")
+    board = _get(server, empty, "/api/state")["idea"]["board"]
+    assert (board["width_mm"], board["height_mm"], board["source"]) == (50.0, 40.0, "text")
+
+
+def test_r3_set_with_the_same_numbers_makes_the_size_the_students(server, empty):
+    _set(empty, [], goal="Sensor board, 30x20 mm board", goal_by="agent", goal_status="confirmed")
+    assert _get(server, empty, "/api/state")["idea"]["board"]["source"] == "agent_goal"
+    _post(server, empty, "/api/idea/board", {"width": 30, "height": 20})
+    assert "source" not in _get(server, empty, "/api/state")["idea"]["board"]
+
+
+@pytest.mark.parametrize("w,h", [(1366, 768), (1024, 700)])
+@pytest.mark.parametrize("name", list(R3_ROWS))
+def test_r3_the_page_shows_that_label(server, empty, browser, name, w, h):
+    top, label = dict(R3_ROWS[name][0]), R3_ROWS[name][2]
+    items = top.pop("items", [])
+    _set(empty, items, **top)
+    pg = browser.new_page(viewport={"width": w, "height": h})
+    pg.goto(f"{server}/?project=empty")
+    pg.wait_for_selector("#nav [data-nav]")
+    pg.click('[data-nav="idea"]')
+    pg.wait_for_selector(".board-size")
+    txt = pg.inner_text(".board-size")
+    assert label in txt, (name, txt)
+    if label != "from the idea text":
+        assert "from the idea text" not in txt, (name, txt)
+    r = pg.evaluate("() => { const b = document.querySelector('.board-size').getBoundingClientRect(); return b.right <= innerWidth && b.left >= 0; }")
+    assert r, "the board size row is cut at the page edge"
+
+
+def test_r3_hebrew_description_reads_as_the_agents_and_is_not_clipped(server, empty, browser):
+    _set(empty, [], goal="לוח חיישנים, לוח 30x20 מ\"מ", goal_by="agent", goal_status="confirmed")
+    assert _get(server, empty, "/api/state")["idea"]["board"]["source"] == "agent_goal"
+    pg = browser.new_page(viewport={"width": 1366, "height": 768})
+    pg.goto(f"{server}/?project=empty")
+    pg.wait_for_selector("#nav [data-nav]")
+    pg.click('[data-nav="idea"]')
+    pg.wait_for_selector(".board-size")
+    assert "from the agent's description" in pg.inner_text(".board-size")
+    r = pg.evaluate("""() => { const t = document.querySelector('.desc-text span[dir=auto]'); const b = t.getBoundingClientRect(); const p = t.closest('.view').getBoundingClientRect();
+        return {dir: t.getAttribute('dir'), in: b.left >= p.left - 1 && b.right <= p.right + 1}; }""")
+    assert r == {"dir": "auto", "in": True}, r

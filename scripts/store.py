@@ -2588,7 +2588,7 @@ def set_board_size(project, width, height, unit="mm"):
         if idea is None:
             continue
         old = idea.get("board") if isinstance(idea.get("board"), dict) else {}
-        if size and (old.get("width_mm"), old.get("height_mm")) == (size["width_mm"], size["height_mm"]) and old.get("source") != "assumed":
+        if size and (old.get("width_mm"), old.get("height_mm")) == (size["width_mm"], size["height_mm"]) and old.get("source") not in ("assumed", "agent_goal"):
             continue                    # the same numbers: a size read from the idea text stays one (it follows the text)
         if size:
             idea["board"] = dict(size)
@@ -2624,23 +2624,25 @@ def confirm_idea(project):
 def board_from_text(idea):
     """Store in idea["board"] the board size the idea's own text states ("board 30x25", "לוח 3x2 ס"מ"; altium.layout.board_size), so
     the Board size fields and placement read one stored value. Marked "source": "text" and read again on every save/confirm, so an
-    edited requirement moves it; a size the student typed (set_board_size, no source) is never replaced. No size in the text: a size
+    edited requirement moves it; "agent_goal" = only the description the agent wrote states it; a size the student typed (set_board_size, no source) is never replaced. No size in the text: a size
     read from the text earlier is dropped, nothing is guessed."""
     b = idea.get("board")
-    if isinstance(b, dict) and b.get("width_mm") and b.get("height_mm") and b.get("source") not in ("text", "assumed"):
+    if isinstance(b, dict) and b.get("width_mm") and b.get("height_mm") and b.get("source") not in ("text", "assumed", "agent_goal"):
         return idea
     from altium import layout
     rest = {k: v for k, v in idea.items() if k != "board"}
     # a size only the agent's proposals or assumptions state is the agent's guess, never "from the idea text"
     own = dict(rest, agreed=[i for i in idea.get("agreed", []) if i.get("status") == "confirmed" and not (i.get("assumed") or _ASSUMED_TAIL_RX.search(str(i.get("text") or "")))])
-    if idea.get("goal_status") == "proposed":
-        own.pop("goal", None)
+    if idea.get("goal_status") == "proposed" or idea.get("goal_by") == "agent":
+        own.pop("goal", None)                       # a description the agent wrote is not the idea text: it gets its own label below
     size, src = layout.board_size(own), "text"
+    if not size and idea.get("goal_by") == "agent" and idea.get("goal_status") != "proposed":
+        size, src = layout.board_size(dict(own, goal=idea.get("goal"))), "agent_goal"
     if not size:
         size, src = layout.board_size(rest), "assumed"
     if size:
         idea["board"] = {"width_mm": size[0], "height_mm": size[1], "source": src}
-    elif isinstance(b, dict) and b.get("source") in ("text", "assumed"):
+    elif isinstance(b, dict) and b.get("source") in ("text", "assumed", "agent_goal"):
         idea.pop("board", None)
     return idea
 
