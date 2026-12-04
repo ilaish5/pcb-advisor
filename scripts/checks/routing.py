@@ -175,6 +175,8 @@ def audit_doc(
     if not isinstance(doc, dict) or "tracks" not in doc or not isinstance(doc.get("tracks"), list):
         return _unread("tracks not read", "Routing angle audit: not determined (tracks not read).")
 
+    if "tracks" in (doc.get("unread") or []):
+        return _unread("Tracks6 damaged", "Routing angle audit: not determined (the Tracks6 stream is damaged or truncated).")
     want = {n.upper() for n in nets} if nets else None
     tracks = []
     for t in doc["tracks"]:

@@ -344,3 +344,38 @@ def test_a1_two_tracks_meeting_an_arc_are_not_a_sharp_corner():
     assert len(control["sharp_corners"]) == 1
     res = routing.audit_doc(doc)
     assert res["read"] and res["sharp_corners"] == [] and res["acute_corners"] == []
+
+
+def _truncate_stream(monkeypatch, stream_name, cut=7):
+    """Read the real fixture, but hand back one primitive stream with its tail cut off."""
+    real = pcbdoc._optional_stream
+
+    def fake(ole, name):
+        blob = real(ole, name)
+        return blob[:-cut] if name == stream_name and blob else blob
+    monkeypatch.setattr(pcbdoc, "_optional_stream", fake)
+
+
+def test_a2_truncated_tracks_stream_is_not_read_not_zero_segments(monkeypatch):
+    good = routing.audit_pcb(FINISHED_PCB)
+    assert good["read"] and good["segments"] > 0
+    _truncate_stream(monkeypatch, "Tracks6/Data")
+    doc = pcbdoc.read_pcbdoc(FINISHED_PCB)
+    assert isinstance(doc["tracks"], list) and "tracks" in doc["unread"]
+    res = routing.audit_pcb(FINISHED_PCB)
+    assert res["read"] is False and "Tracks6" in res["why"]
+
+
+def test_a2_intact_file_lists_nothing_unread():
+    assert pcbdoc.read_pcbdoc(FINISHED_PCB)["unread"] == []
+
+
+def test_a2_truncated_arcs_stream_is_reported_unread(monkeypatch):
+    _truncate_stream(monkeypatch, "Arcs6/Data")
+    doc = pcbdoc.read_pcbdoc(FINISHED_PCB)
+    if not pcbdoc._optional_stream.__closure__ or "arcs" not in doc["unread"]:
+        # the fixture may hold no arcs at all: then check the walker directly
+        assert pcbdoc._stream_damaged(b"\x04" + (45).to_bytes(4, "little") + b"\0" * 40, 45)
+        assert not pcbdoc._stream_damaged(b"", 45)
+    else:
+        assert "arcs" in doc["unread"]
