@@ -570,10 +570,14 @@ def proposals(project):
             continue
         if pid in rows and ev.get("status") in ("approved", "rejected"):
             rows[pid].update(status=ev["status"], decided_at=ev.get("ts"), decided_by=ev.get("by"))
+            if ev.get("replaced_by"):
+                rows[pid]["replaced_by"] = ev["replaced_by"]
             if ev.get("after_hash"):
                 rows[pid]["after_hash"] = ev["after_hash"]
         elif pid in rows and ev.get("status") == "undone":
             rows[pid].update(status="undone", undone_at=ev.get("ts"), undone_by=ev.get("by"))
+        elif pid in rows and ev.get("together"):
+            rows[pid]["together"] = ev["together"]            # the cards of one move decided together: an undo undoes them together
         elif pid in rows and ev.get("lcsc_match"):
             rows[pid]["lcsc_match"] = ev["lcsc_match"]        # shown on the card only: approving never writes it into the BOM
         elif pid not in rows and not ev.get("lcsc_match"):     # a late lookup answer for a card that is gone makes no row
@@ -860,14 +864,16 @@ def propose_bom(project, line, changes, reason="", sources=(), library=None, ses
             if set(qc) == set(changes) and all(_cards_equal(qc[k], changes[k]) for k in changes) and (q.get("library") or None) == (library or None):
                 raise ValueError(f"No new card: the same change to line {line} is already waiting for approval ({q['id']})")
     needs = _plan_ref_moves(project, line, changes, existing)
-    for p in older:
-        append(project, "proposals.jsonl", {"id": p["id"], "ts": now_ms(), "status": "rejected", "by": "superseded"})
     pid = _new_proposal_id(project)
+    for p in older:
+        append(project, "proposals.jsonl", {"id": p["id"], "ts": now_ms(), "status": "rejected", "by": "superseded", "replaced_by": pid})
     rec = {"id": pid, "ts": now_ms(), "kind": "bom", "line": line, "new": bool(new and line not in existing),
            "changes": changes, "before": before, "reason": reason, "sources": list(sources),
            "library": library or None, "session": session, "status": "pending"}
     if needs:
         rec["needs"] = needs
+    if older:           # what the replaced cards set, so the agent (and the student) can ask for it again
+        rec["replaced"] = [{"id": p["id"], "set": p.get("changes") or {}} for p in older]
     if lock_note:
         rec["lock_note"] = lock_note
     if locals().get("count_note"):
@@ -1623,6 +1629,8 @@ def _decide(project, pid, decision, by, grouped=False):
                                  "a designator is on one line only. Move it off the other line first")
         for q in cards:
             _decide(project, q["id"], decision, by, grouped=True)
+        for q in cards:
+            append(project, "proposals.jsonl", {"id": q["id"], "ts": now_ms(), "together": [c["id"] for c in cards]})
         return prop
     if decision == "approved":
         if prop.get("kind") == "idea_diagram":
@@ -1825,10 +1833,13 @@ def superseded_by_delete(project, prop):
             and p.get("decided_by") == "superseded" and str(p.get("decided_at") or "") >= since]
 
 
-def undo_proposal(project, pid, by="student"):
+def undo_proposal(project, pid, by="student", grouped=False):
     prop = next((p for p in proposals(project) if p["id"] == pid), None)
     if not prop:
         raise KeyError(f"no such proposal: {pid}")
+    mates = [] if grouped else [q for q in proposals(project) if q["id"] in (prop.get("together") or []) and q["id"] != pid and q["status"] == "approved"]
+    if prop["status"] == "approved" and mates:
+        return _undo_move(project, prop, mates, by)
     if prop["status"] == "undone":
         raise UndoRefused("this change is already undone")
     if prop["status"] != "approved":
@@ -1879,6 +1890,25 @@ def undo_proposal(project, pid, by="student"):
                                                   "changes": {k: None for k in prop["library"]}})
     append(project, "proposals.jsonl", {"id": pid, "ts": now_ms(), "status": "undone", "by": by})
     return prop
+
+
+def _undo_move(project, prop, mates, by):
+    """B11: the cards of a move that was approved together are undone together (the card that put the designators on a line first,
+    then the one that took them off another), so no designator is left on no line. Nothing stays written if one cannot be undone."""
+    files = [pdir(project) / n for n in ("proposals.jsonl", "bom-log.jsonl", "library-log.jsonl")]
+    marks = [f.stat().st_size if f.exists() else 0 for f in files]
+    cards = sorted([prop, *mates], key=lambda c: (not c.get("needs"), c["ts"]))
+    try:
+        for c in cards:
+            undo_proposal(project, c["id"], by, grouped=True)
+    except UndoRefused as exc:
+        for f, n in zip(files, marks):          # the logs only grow: cutting back to the sizes before is a clean rollback
+            if f.exists():
+                with open(f, "r+b") as fh:
+                    fh.truncate(n)
+        raise UndoRefused(f"this change moved designators together with {', '.join(c['id'] for c in cards if c['id'] != prop['id'])}, "
+                          f"so both are undone together, and that cannot be done: {exc}")
+    return {**prop, "undone_together": [c["id"] for c in cards]}
 
 
 def _sheet_hash(sheet):

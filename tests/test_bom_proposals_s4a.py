@@ -100,3 +100,51 @@ def test_b10_a_card_that_puts_the_line_back_withdraws_the_older_one(server, lte,
     assert code == 400 and "withdrawn" in r["error"]
     _, st = get(server, "/api/state", lte)
     assert not [p for p in st["proposals"] if p["line"] == l["key"] and p["status"] == "pending"]
+
+
+# ---- review round: undo of a move, and nothing lost silently by B10
+
+@pytest.mark.parametrize("which", ["A", "B"])
+def test_b11_undo_of_a_move_undoes_both_cards_whichever_is_clicked(server, lte, monkeypatch, which):
+    _says(monkeypatch, SPLIT)
+    _, st = post(server, "/api/chat", {"text": "move"}, lte)
+    card = {"A": _cards(st)["C100"]["id"], "B": _cards(st)["C200"]["id"]}
+    post(server, "/api/proposal", {"id": card["A"], "decision": "approved"}, lte)
+    assert _holders(server, lte, "C35") == ["C200"]
+    code, st = post(server, "/api/undo", {"id": card[which]}, lte)
+    assert code == 200 and _holders(server, lte, "C35") == ["C100"]
+    assert {p["status"] for p in st["proposals"] if p["id"] in card.values()} == {"undone"}
+    note = [m for m in st["chat"] if m.get("decision") == "undone"][-1]["text"] if "chat" in st else ""
+    assert not note or (card["A"] in note and card["B"] in note)
+    code, _ = post(server, "/api/undo", {"id": card["B" if which == "A" else "A"]}, lte)
+    assert code == 409 and _holders(server, lte, "C35") == ["C100"]          # already undone: nothing moves
+
+
+def test_b11_an_undo_that_cannot_be_done_for_both_writes_nothing(server, lte, monkeypatch):
+    _says(monkeypatch, SPLIT)
+    _, st = post(server, "/api/chat", {"text": "move"}, lte)
+    card = {"A": _cards(st)["C100"]["id"], "B": _cards(st)["C200"]["id"]}
+    post(server, "/api/proposal", {"id": card["A"], "decision": "approved"}, lte)
+    store.edit_bom(lte, "C200", "value", "220nF")                              # a later change to the new line
+    code, r = post(server, "/api/undo", {"id": card["B"]}, lte)
+    assert code == 409 and "together" in r["error"]
+    assert _holders(server, lte, "C35") == ["C200"]
+    _, st = get(server, "/api/state", lte)
+    assert {p["status"] for p in st["proposals"] if p["id"] in card.values()} == {"approved"}
+
+
+def test_b10_the_agent_is_told_which_card_its_card_replaced_and_what_it_set(server, lte, monkeypatch):
+    line = store.bom_lines(lte)[0]["key"]
+    _says(monkeypatch, [{"type": "bom.propose", "line": line, "changes": {"package": "0402"}}])
+    _, st1 = post(server, "/api/chat", {"text": "one"}, lte)
+    old = next(p for p in st1["proposals"] if p["line"] == line and p["status"] == "pending")
+    _says(monkeypatch, [{"type": "bom.propose", "line": line, "changes": {"lcsc": "C25804"}}])
+    import serve
+    seen = []
+    real = serve._apply_actions
+    monkeypatch.setattr(serve, "_apply_actions", lambda *a, **k: (lambda r: (seen.append(r[0]), r)[1])(real(*a, **k)))
+    _, st2 = post(server, "/api/chat", {"text": "two"}, lte)
+    text = " ".join(seen[-1])
+    assert old["id"] in text and "package = 0402" in text and "again" in text
+    gone = next(p for p in st2["proposals"] if p["id"] == old["id"])
+    assert gone["decided_by"] == "superseded" and gone["replaced_by"]          # the page says "Replaced by a newer card", not "Rejected"

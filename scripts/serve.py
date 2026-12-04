@@ -2572,7 +2572,10 @@ def _apply_actions(project, actions, sess=None, last_user="", meta=None, turn_st
                                         sess, new=bool(a.get("new")), reserved=reserved, batch_rows=batch_rows)
                 proposals.append(rec["id"])
                 short = store.proposal_role_finding(project, rec["id"], batch_rows)
-                applied.append(f"bom.propose:{a['line']}" + _warnings_suffix(bom_value_warning(project, a), short))
+                applied.append(f"bom.propose:{a['line']}" + _warnings_suffix(bom_value_warning(project, a), short)
+                               + "".join(f" (replaced the waiting card {r['id']}, which set "
+                                         + ", ".join(f"{k} = {v}" for k, v in r["set"].items()) + "; propose that again if it is still wanted)"
+                                         for r in rec.get("replaced") or []))
                 if not short:                   # fewer parts than the role names: it waits for the student, never applied unasked
                     maybe_auto(rec)
             elif kind == "bom.delete" and a.get("line"):      # = bom.propose with changes.deleted / remove: always the student's click
@@ -4644,8 +4647,10 @@ class Handler(BaseHTTPRequestHandler):
             redraw(proj)
             project_mod.touch(proj)
             gone = (prop.get("superseded") if isinstance(prop, dict) else None) or []
+            both = (prop.get("undone_together") if isinstance(prop, dict) else None) or []
             say(proj, sess, {"ts": now(), "role": "agent", "decision": "undone", "proposal": data.get("id"),
-                             "text": f"The student undid change {data.get('id')}; it is back to how it was."
+                             "text": (f"The student undid changes {' and '.join(both)} together (one move); they are back to how they were." if both else
+                                      f"The student undid change {data.get('id')}; it is back to how it was.")
                                      + (f" Pending changes for that line ({', '.join(gone)}) were dropped when it was deleted and are not back: propose them again if still wanted." if gone else "")})
             out = state()
             if gone:
