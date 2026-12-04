@@ -3813,6 +3813,7 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as exc:                    # noqa: BLE001 - a bug or an unreadable file is an answer, never a closed socket
             if self._status:                        # an answer was already started: cannot send a second one
                 raise
+            runlog.exception("exception", exc, method=self.command, path=self.path.split("?")[0], project=self._log_project())
             if isinstance(exc, ValueError) and (isinstance(exc, UnicodeDecodeError) or "JSON" in type(exc).__name__):
                 bad = safeio.file_of(exc)           # a file that is not valid text / JSON: say which one
                 if bad:
