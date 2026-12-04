@@ -126,3 +126,39 @@ and /api/altium/file refused; bad JSON and wrong types get a clear 400; 320 conc
 NOT covered by the audit: numbers and units built in the server (prices, quantities, totals), and the routes chat, projects/new,
 projects/delete, bom/import, bom/propose, parts/check, order/check.
 Note: one audit turn reached the real `claude` engine before the fake was configured (one short turn).
+
+## O - acceptance oracle on this machine (commit `9e1cf0b`, `--no-altium`, visible corpora only, the oracle's own fake engine)
+The oracle runs here, live browser metrics included. Setup it needs: `git fetch origin --tags` (a fresh cloud clone has no
+tags; `acceptance-v1` .. `v1.3` exist on the remote, so the gate's "base 'acceptance-v1' does not exist" was this machine,
+not a missing tag), the fixture (`python -I tests/acceptance/fetch_fixture.py`, worked through the proxy), and Python
+`playwright` (not in `.venv`; the preinstalled Chromium is used, never run `playwright install`).
+Commands that worked (cwd = repo root, `python -u`, a full run takes more than 10 minutes):
+`python -I tests/acceptance/live/server.py up --commit <sha>` then
+`python -I tests/acceptance/run.py --live <url> --live-project Final-E2E-4L --live-commit <sha> --no-altium --out <dir>`.
+Full run without Playwright: 83 metrics, 3 pass, 43 fail, 2 not run, 35 error (34 of them the missing Playwright).
+Many fails are expected: artifact metrics read the frozen 27/11 project and can pass only on a new E2E run.
+| id | sev | what | where | status |
+|---|---|---|---|---|
+| O1 | BLOCKER | `/api/state` crashes on a project whose turn log holds a check that checked nothing: `KeyError: 'script'`. The page never renders | scripts/model.py:104 reads `c["script"]`; scripts/agent.py:449 builds the skip chip without it | code path verified by reading. Introduced by UX 9 (`33bb03b`): `origin/main` has no skip chip, so main is not affected. The crash itself (12 tracebacks on the 27/11 project) reported |
+| O2 | WRONG | Rules page shows "Unknown (inspect in Altium)" for DRC violations the oracle can classify. F-C(c) measured 2, expected 0 | not traced | fail reported (run 3), cause open |
+| O3 | WRONG | agent advice contradicts the system's own via-in-pad rule. F-C(d) | frozen 27/11 chat | passes only on a new E2E run |
+| O4 | FRICTION | 11 of 184 enabled controls do nothing on click ("Side by side", "Check stock", "Alternatives for U1..U5"). F-C(e) | ui/js handlers | reported; some may be dead only because the network refused JLC here (proxy 403) |
+| O5 | FRICTION | Outputs files table starts below a 768 px viewport; no full export folder path shown. F-I(f) | not traced | fail reported, cause open |
+| O6 | WRONG | page counts disagree with the artifacts or are absent: requirements 21 vs none, nets 40 vs none, BOM unverified 9 vs 1, Sources 23 vs none. F-B | not traced | fail reported, cause open |
+| O7 | FRICTION | J1 and J2 show 2 extra thru-hole pads as "(unnamed thru_hole)". F-F(b) | not traced | may be fixture data |
+| O8 | WRONG | accepted items with an empty reason in the manifest; DRC findings have no "Accept with reason" control. U5(ui) | not traced | fail reported, cause open |
+| O9 | - | 274 green statuses without an evidence record, 49 agent claims without evidence. P0-3 | mostly the frozen chat | live part not separated |
+| O10 | - | P0-1, P0-2, P0-4, W11(a), W11(c), F-G, U6, F-LIM(a), F-F(a) end in ERROR on selectors that match nothing or time out at 1366x768 | - | not judged: the product may be wrong, or the UX 1-15 changes made the frozen oracle's selectors stale |
+Detectors scoring 0 on canaries (W3 0/10, W22 0/5, W6, W13 2/4, W37 0/3): the researcher calls them product-side but did not read the code.
+Unconfirmed: gate A2 and A9 (only the tail of the gate output was read).
+
+## Incident during the research (4/12, 15:23-15:55 UTC)
+The oracle sub-session stopped its servers with `pkill -f "pcb.py serve"`, a pattern kill over the whole container. It
+reported that this also killed `pcb.py serve` processes it had not started, and that it did not check whose. In that
+window the server audit (port 8951) and the browser walk (port 8941) were running their own servers in the same container.
+How many times it ran and what it interrupted is not known. Nothing is running now and no repo file was touched.
+What this puts in doubt: server-level observations made in that window and not re-run since: S2, the lost-update run of S3,
+S6, S7, and W9 (browser starts that froze). Not in doubt: R1, R2, S1 and S5 cores (re-run by the orchestrator afterwards),
+O1 (read from the code).
+Rules from this: a fixer reproduces a finding itself before fixing it; a process is stopped by the PID of what you started,
+never by a name pattern; work that runs a server gets its own cloud session, not a shared container.
