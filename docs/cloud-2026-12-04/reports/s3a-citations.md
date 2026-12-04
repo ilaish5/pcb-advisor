@@ -1,6 +1,6 @@
 # Stream 3a - citations and datasheet quality (R6, B2, R8)
 
-Base `6b3bc11`. Branch `claude/cloud-s3a-citations`. Commits: B2 `378ab2f`, R6 `b33997c`, R8 (third commit, see `git log`).
+Base `6b3bc11`. Branch `claude/cloud-s3a-citations`. Commits: B2 `378ab2f`, R6 `b33997c`, R8 `ae68320` (+ pdftotext page-count follow-up).
 Tests: `tests/test_s3a_citations.py` (B2, R6), `tests/test_s3a_text_quality.py` (R8). `git diff 6b3bc11 -- tests | grep '^-.*assert'` prints nothing.
 
 ## B2 - FIXED (`378ab2f`)
@@ -54,7 +54,11 @@ Project built with the project's own functions (real PDFs, an RC4-encrypted PDF,
 Before: all 4 of moved quote, nowhere, short and locked file read "quote not found". After: moved = "p. 3 in file, cited p. 2 ✓", nowhere = "quote not found", short = "file only, not read", locked = "file could not be read", missing = "file not in Sources".
 
 ## Suite
-See the end of this file (appended when the run finished).
+Full run (`-m "not windows and not altium"`, junit) on the tip with the pdftotext page-count fix: **5771 tests, 3 failures, 0 errors, 20 skipped.** All 3 were mine, found by that run:
+- `test_ruff_clean`: unused `import pytest` in my new test. Removed.
+- `test_r1_claims::test_w16_a_quote_from_another_page_is_not_found_on_this_one`: asserted the old behaviour B2 changes on purpose (quote on another page = not found; past-the-end cite = file_only). Assertions changed in their own commit: now ok with both pages; nowhere-in-file stays not_found; past-the-end with the quote nowhere stays file_only. Intent: commit 378ab2f.
+- `test_ux13_chat_notices::test_source_wiring`: a source-grep test pinning the old one-line chip expression; now pins the new label code. Intent: commit b33997c.
+After the fixes I re-ran only those three files plus `test_s3a_*`: all pass. The full suite was NOT re-run on the very last tip (15 min); the last commits touch only those test files.
 
 ## Not verified
 - Hebrew text in a chip (direction/clipping) and 1024x700 were not checked; the new labels are English only.
