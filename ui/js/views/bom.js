@@ -60,6 +60,7 @@ function bomSupply(l, q, b) {
 }
 /* Status: one tag and one short sentence (the tag's title in the table; the part panel shows it, with the converter's full notes).
    A problem with the pins or the build comes first; a line the build made fine says how far it got. */
+const BOM_NOT_BUILT = {text: 'Not built yet', tone: '', say: 'The library is not built yet, so there is no symbol or footprint. Press Build library.'};
 function bomStatus(l) {
   const r = bomLibRow(l);
   if (!r && l.library === 'std') return {text: 'Altium default', tone: '', say: 'A part of the Altium default library: nothing to build.'};
@@ -69,7 +70,7 @@ function bomStatus(l) {
   if (l.pins_status === 'mismatch') return {text: 'Pins conflict', tone: 'bad', say: 'The pins differ from the datasheet: look at them and confirm or fix them.'};
   if (l.pins_status === 'unverified') return {text: 'Verify pins', tone: 'warn', say: 'The pins are not checked against a datasheet yet.'};
   if (l.pins_status === 'not_checked') return {text: 'Pins not checked', tone: 'warn', say: l.pins_issues || 'No check compared the pins of this part with a datasheet.'};
-  if (!r) return l.library === 'missing' ? {text: 'Missing', tone: 'bad', say: 'No symbol or footprint yet. Press Build library.'} : {text: 'To review', tone: 'warn', say: 'Not reviewed yet.'};
+  if (!r) return l.library === 'missing' ? BOM_NOT_BUILT : {text: 'To review', tone: 'warn', say: 'Not reviewed yet.'};
   if (l.pin_decision && l.pin_decision.basis === 'datasheet_page') return {text: 'Checked by you', tone: 'ok', say: 'You checked these pins against a datasheet page (the same list as the pin-risk section of the DFM page).'};   // F-B: one label for one fact
   if (l.pin_decision) return {text: 'Accepted risk', tone: 'warn', say: 'You accepted these pins without a datasheet pin table.'};
   if (bs) {
@@ -78,6 +79,9 @@ function bomStatus(l) {
       : bs === 'warn' ? 'Ready to build, with notes to check.' : 'Press Build library to put it in Altium.';
     return {text, tone, say};
   }
+  // B13: no build has run for this line (build_status is empty): "no symbol or footprint" is where every line starts, not a failure the student
+  // could have avoided. A red Missing is for a build that ran and made nothing (bs === 'missing' above).
+  if (r.status === 'missing') return BOM_NOT_BUILT;
   const [text, tone] = PG_LIB[r.status] || [LIBTXT[r.status] || r.status, ''];
   const say = {ok: 'Symbol and footprint verified.', review: 'Not reviewed yet: verify or accept it.',
     missing: 'No symbol or footprint yet. Press Build library.'}[r.status] || '';
