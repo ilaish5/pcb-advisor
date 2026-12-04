@@ -233,21 +233,51 @@ def _check_page(project, name, locator, quotes, pages):
     if "\f" not in text:
         return {"status": "file_only", "reason": f"file found, but its text has no page breaks, so page {pages[0]} was not read"}
     chunks = text.split("\f")
+    cited = _pages_label(pages)
     blank = [p for p in pages if p > len(chunks) or not chunks[p - 1].strip()]
-    if blank:
-        why = f"page {blank[0]} has no readable text (a scan, or beyond the end of the file); the page was not read"
-        return {"status": "file_only", "reason": why}
+    unread = f"page {blank[0]} has no readable text (a scan, or beyond the end of the file); the page was not read" if blank else ""
     if not quotes:
-        return {"status": "file_only", "reason": f"file found; page {pages[0]} was not compared to a quote"}
-    body = sources._norm(" ".join(chunks[p - 1] for p in pages))
-    long_found = False
+        return {"status": "file_only", "reason": unread or f"file found; page {pages[0]} was not compared to a quote"}
+    normed = [sources._norm(c) for c in chunks]
+    body = sources._norm(" ".join(chunks[p - 1] for p in pages if p <= len(chunks)))
+    short_where, moved, on_page = None, [], 0
     for q in quotes:
-        if sources._norm(q) not in body:
-            return {"status": "not_found", "reason": f"the quote is not on page {pages[0]} of {name}"}
-        long_found = long_found or _long_enough(q)
-    if not long_found:
+        nq = sources._norm(q)
+        if nq and nq in body:
+            on_page += 1 if _long_enough(q) else 0
+            continue
+        # not on the cited page. A printed page number is not the PDF page index, so look in the rest of the file. Only a long quote counts
+        # there: a short or generic one ("3.3 V") is on many pages and proves nothing about the cited one.
+        where = [i + 1 for i, c in enumerate(normed) if nq and nq in c]
+        if not where:
+            if nq and nq in sources._norm(" ".join(chunks)):
+                return {"status": "file_only", "reason": f"the quote runs across a page break and is not on cited page {cited}; the page was not confirmed"}
+            if blank:                   # the cited page could not be read, so it may hold the quote: not a verdict
+                return {"status": "file_only", "reason": unread}
+            return {"status": "not_found", "reason": f"the quote is not in the readable text of {name} (cited page {cited}; the whole file was searched)"}
+        if _long_enough(q):
+            moved.append(where)
+        elif short_where is None:
+            short_where = where
+    if short_where:
+        return {"status": "file_only", "reason": f"the quote is too short to confirm the claim (needs {MIN_QUOTE_CHARS}+ characters, {MIN_QUOTE_WORDS}+ words); it is on {_pages_label(short_where, 'page')}, not on cited page {cited}"}
+    if moved:
+        w = sorted({p for ws in moved for p in ws})
+        return {"status": "ok", "found_page": w[0], "cited_page": pages[0],
+                "reason": f"quote found on {_pages_label(w, 'page')} of the file, cited as {cited}"}
+    if blank:
+        return {"status": "file_only", "reason": unread}
+    if not on_page:
         return {"status": "file_only", "reason": f"the quote is too short to confirm the claim (needs {MIN_QUOTE_CHARS}+ characters, {MIN_QUOTE_WORDS}+ words)"}
     return {"status": "ok", "reason": f"quote found on page {pages[0]}"}
+
+
+def _pages_label(pages, word=""):
+    """[3] -> "3", [3, 4] -> "3-4" (a cited range); with a word: [71, 120] -> "pages 71, 120"."""
+    ps = list(pages)
+    if word:
+        return f"{word}{'s' if len(ps) > 1 else ''} " + ", ".join(str(p) for p in ps)
+    return str(ps[0]) if len(ps) == 1 else f"{ps[0]}-{ps[-1]}"
 
 
 def _long_enough(quote):
