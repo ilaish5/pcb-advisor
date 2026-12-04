@@ -561,6 +561,57 @@ def totals(lines):
 
 # ---------------------------------------------------------------- proposals
 
+_CARD_CHECKS = {}              # (project, pid) -> (inputs signature, the checks it gave, or None)
+_CARD_CHECK_ERRORS = set()     # (project, pid, error) already written to the run log
+
+
+def _inputs_sig(project):
+    """What a card's checks read, as file stats: the sources (datasheets), the idea, the BOM log. A poll with nothing changed costs a few stats."""
+    base, out = pdir(project), []
+    try:
+        for f in sorted((base / "sources").iterdir()):
+            st = f.stat()
+            out.append((f.name, st.st_mtime_ns, st.st_size))
+    except OSError:
+        pass
+    for name in ("idea.json", "bom-log.jsonl", "bom.json", "library-log.jsonl"):
+        try:
+            st = (base / name).stat()
+            out.append((name, st.st_mtime_ns, st.st_size))
+        except OSError:
+            out.append((name, 0, 0))
+    return tuple(out)
+
+
+def _refresh_card_checks(project, r):
+    key, sig = (project, r.get("id")), _inputs_sig(project)
+    hit = _CARD_CHECKS.get(key)
+    if hit and hit[0] == sig:
+        pc = hit[1]
+    else:
+        try:
+            import part_checks
+            pc = part_checks.check_card(project, r["line"], r.get("changes") or {}, r.get("reason") or "")
+            if not (pc["flags"] or pc["not_determined"] or pc["checked"]):
+                pc = None
+        except Exception as exc:                 # the card keeps what it had; the run log gets one line per card and error
+            err = (project, r.get("id"), f"{type(exc).__name__}: {exc}")
+            if err not in _CARD_CHECK_ERRORS:
+                _CARD_CHECK_ERRORS.add(err)
+                try:
+                    import runlog
+                    runlog.exception("card_checks_failed", exc, project=project, proposal=r.get("id"))
+                except Exception:                # noqa: BLE001 - logging never breaks the state
+                    pass
+            _CARD_CHECKS[key] = (sig, r.get("checks"))
+            return
+        _CARD_CHECKS[key] = (sig, pc)
+    if pc is None:
+        r.pop("checks", None)
+    else:
+        r["checks"] = pc
+
+
 def proposals(project):
     """proposals.jsonl -> one row per proposal with its current status."""
     rows = {}
@@ -589,6 +640,9 @@ def proposals(project):
                 r["note"] = f"now {now_a:g} A; this sets {r['changes']['current_a']:g} A" if now_a is not None and r["changes"].get("current_a") is not None \
                     else f"changed since it was proposed: now {'no current' if now_a is None else format(now_a, 'g') + ' A'}"
             r["before"] = {"current_a": now_a}
+    for r in rows.values():             # B4: a waiting card that said "not checked" runs its checks again when what they read has changed (a datasheet that arrived since)
+        if (r.get("kind") or "bom") == "bom" and r.get("status") == "pending" and (r.get("checks") or {}).get("not_determined") and r.get("line"):
+            _refresh_card_checks(project, r)
     pend = {i: r for i, r in rows.items() if (r.get("kind") or "bom") == "bom" and r.get("status") == "pending"}
     for r in pend.values():             # B11: cards of one move are decided together; each says so, and names the others
         mates = [pend[i] for i in r.get("needs") or [] if i in pend] + [q for q in pend.values() if r["id"] in (q.get("needs") or [])]
@@ -2408,7 +2462,7 @@ def save_idea_from_draft(project, by="student"):
         draft["changed_since_confirm"] = True       # W5(b): an agreed item changed after confirmed_at; a no-op save leaves it alone
     import constraints            # noqa: PLC0415
     constraints.confirm_all(draft)          # the Save is the one confirmation of what the agent proposed
-    board_from_text(draft)
+    board_from_text(draft, saved=True)
     sync_layers_from_idea(project, draft)
     save_idea(project, draft)
     _push_idea_version(project, draft, by, f"{changes} change{'s' if changes != 1 else ''} saved")
@@ -2750,7 +2804,7 @@ def set_board_size(project, width, height, unit="mm"):
         if idea is None:
             continue
         old = idea.get("board") if isinstance(idea.get("board"), dict) else {}
-        if size and (old.get("width_mm"), old.get("height_mm")) == (size["width_mm"], size["height_mm"]) and old.get("source") != "assumed":
+        if size and (old.get("width_mm"), old.get("height_mm")) == (size["width_mm"], size["height_mm"]) and old.get("source") not in ("assumed", "agent_goal"):
             continue                    # the same numbers: a size read from the idea text stays one (it follows the text)
         if size:
             idea["board"] = dict(size)
@@ -2778,31 +2832,34 @@ def confirm_idea(project):
     idea["confirmed"] = True
     idea["confirmed_at"] = now()
     idea.pop("changed_since_confirm", None)          # confirmed again: the agreed items are the ones the student confirmed
-    board_from_text(idea)
+    board_from_text(idea, saved=True)
     sync_layers_from_idea(project, idea)
     return save_idea(project, idea)
 
 
-def board_from_text(idea):
+def board_from_text(idea, saved=False):
     """Store in idea["board"] the board size the idea's own text states ("board 30x25", "לוח 3x2 ס"מ"; altium.layout.board_size), so
     the Board size fields and placement read one stored value. Marked "source": "text" and read again on every save/confirm, so an
-    edited requirement moves it; a size the student typed (set_board_size, no source) is never replaced. No size in the text: a size
+    edited requirement moves it; "agent_goal" = only the description the agent wrote states it; a size the student typed (set_board_size, no source) is never replaced. No size in the text: a size
     read from the text earlier is dropped, nothing is guessed."""
     b = idea.get("board")
-    if isinstance(b, dict) and b.get("width_mm") and b.get("height_mm") and b.get("source") not in ("text", "assumed"):
+    if isinstance(b, dict) and b.get("width_mm") and b.get("height_mm") and b.get("source") not in ("text", "assumed", "agent_goal"):
         return idea
     from altium import layout
     rest = {k: v for k, v in idea.items() if k != "board"}
     # a size only the agent's proposals or assumptions state is the agent's guess, never "from the idea text"
     own = dict(rest, agreed=[i for i in idea.get("agreed", []) if i.get("status") == "confirmed" and not (i.get("assumed") or _ASSUMED_TAIL_RX.search(str(i.get("text") or "")))])
-    if idea.get("goal_status") == "proposed":
-        own.pop("goal", None)
+    agent_goal = idea.get("goal_by") == "agent" and not saved      # once the student has saved / confirmed the idea, its description is part of the idea text
+    if idea.get("goal_status") == "proposed" or agent_goal:
+        own.pop("goal", None)                       # a description the agent wrote and the student has not saved yet gets its own label below
     size, src = layout.board_size(own), "text"
+    if not size and agent_goal and idea.get("goal_status") != "proposed":
+        size, src = layout.board_size(dict(own, goal=idea.get("goal"))), "agent_goal"
     if not size:
         size, src = layout.board_size(rest), "assumed"
     if size:
         idea["board"] = {"width_mm": size[0], "height_mm": size[1], "source": src}
-    elif isinstance(b, dict) and b.get("source") in ("text", "assumed"):
+    elif isinstance(b, dict) and b.get("source") in ("text", "assumed", "agent_goal"):
         idea.pop("board", None)
     return idea
 
