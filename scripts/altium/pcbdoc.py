@@ -40,6 +40,22 @@ def _primitive_records(blob: bytes):
         i += 5 + n
 
 
+def _stream_damaged(blob: bytes | None, min_len: int) -> bool:
+    """True when a primitive stream cannot be walked to its end (truncated tail, a record shorter than the fields we read).
+    An absent or empty stream is not damaged: the board simply has none of that primitive."""
+    if not blob:
+        return False
+    i = 0
+    while i < len(blob):
+        if i + 5 > len(blob):
+            return True
+        n = struct.unpack("<I", blob[i + 1:i + 5])[0]
+        if i + 5 + n > len(blob) or n < min_len:
+            return True
+        i += 5 + n
+    return False
+
+
 def _grow(box: list | None, x: float, y: float) -> list:
     if box is None:
         return [x, y, x, y]
@@ -145,6 +161,9 @@ def read_pcbdoc(path, geometry: bool = False) -> dict:
         via_blob = _optional_stream(ole, "Vias6/Data")
         track_blob = _optional_stream(ole, "Tracks6/Data")
         arc_blob = _optional_stream(ole, "Arcs6/Data")
+        # present with a size but unreadable: _optional_stream gave b"" for it, which must not pass as "no tracks"
+        unreadable = {n: bool(not b and ole.exists(n.split("/")) and ole.get_size(n.split("/")) > 0)
+                      for n, b in (("Tracks6/Data", track_blob), ("Arcs6/Data", arc_blob))}
         try:
             text_blob = stream(ole, "Texts6/Data")
         except AltiumReadError:
@@ -246,6 +265,9 @@ def read_pcbdoc(path, geometry: bool = False) -> dict:
         "drilled_pads": parse_drilled_pads(pad_blob, components),
         "tracks": parse_tracks(track_blob, nets),
         "arcs": parse_arcs(arc_blob, nets),
+        # primitive lists stay lists (other code iterates them); this names the ones whose stream was damaged
+        "unread": [k for k, b, m, n in (("tracks", track_blob, 33, "Tracks6/Data"), ("arcs", arc_blob, 45, "Arcs6/Data"))
+                   if _stream_damaged(b, m) or unreadable[n]],
         "texts": parse_texts(text_blob, raw_comps, strict=True),
         "polygons": polygons,
         "regions": parse_regions(region_blob, nets, polygons),

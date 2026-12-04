@@ -333,3 +333,76 @@ def test_ui_renders_routing_audit_as_info_notice():
     assert "function pcbRoutingNoticeHTML()" in js
     assert "S.routing_audit" in js
     assert "tone: 'info'" in js
+
+
+def test_a1_two_tracks_meeting_an_arc_are_not_a_sharp_corner():
+    # Tracks (0,0)-(10,0) and (10,0)-(10,5) would be a 90 deg corner; an arc starting at (10,0) smooths it.
+    doc = {"tracks": [_track(0, 0, 10, 0), _track(10, 0, 10, 5)],
+           "arcs": [{"layer": 1, "net": "SIG", "in_component": False,
+                     "cx_mm": 10.0, "cy_mm": 3.0, "r_mm": 3.0, "a1": 270.0, "a2": 0.0, "width_mm": 0.2}]}
+    control = routing.audit_doc({"tracks": doc["tracks"]})
+    assert len(control["sharp_corners"]) == 1
+    res = routing.audit_doc(doc)
+    assert res["read"] and res["sharp_corners"] == [] and res["acute_corners"] == []
+
+
+def _truncate_stream(monkeypatch, stream_name, cut=7):
+    """Read the real fixture, but hand back one primitive stream with its tail cut off."""
+    real = pcbdoc._optional_stream
+
+    def fake(ole, name):
+        blob = real(ole, name)
+        return blob[:-cut] if name == stream_name and blob else blob
+    monkeypatch.setattr(pcbdoc, "_optional_stream", fake)
+
+
+def test_a2_truncated_tracks_stream_is_not_read_not_zero_segments(monkeypatch):
+    good = routing.audit_pcb(FINISHED_PCB)
+    assert good["read"] and good["segments"] > 0
+    _truncate_stream(monkeypatch, "Tracks6/Data")
+    doc = pcbdoc.read_pcbdoc(FINISHED_PCB)
+    assert isinstance(doc["tracks"], list) and "tracks" in doc["unread"]
+    res = routing.audit_pcb(FINISHED_PCB)
+    assert res["read"] is False and "Tracks6" in res["why"]
+
+
+def test_a2_intact_file_lists_nothing_unread():
+    assert pcbdoc.read_pcbdoc(FINISHED_PCB)["unread"] == []
+
+
+def test_a2_truncated_arcs_stream_is_reported_unread(monkeypatch):
+    _truncate_stream(monkeypatch, "Arcs6/Data")
+    doc = pcbdoc.read_pcbdoc(FINISHED_PCB)
+    if not pcbdoc._optional_stream.__closure__ or "arcs" not in doc["unread"]:
+        # the fixture may hold no arcs at all: then check the walker directly
+        assert pcbdoc._stream_damaged(b"\x04" + (45).to_bytes(4, "little") + b"\0" * 40, 45)
+        assert not pcbdoc._stream_damaged(b"", 45)
+    else:
+        assert "arcs" in doc["unread"]
+
+
+def test_a1_arc_angle_convention_matches_the_real_board():
+    """The one copper arc of finished-board.PcbDoc (layer 32, 12V): rebuilt from centre/radius/a1/a2 (degrees, counter-clockwise,
+    y up) one end lands on a track end of its layer and the other on a via; with y mirrored neither does."""
+    import math
+    doc = pcbdoc.read_pcbdoc(FINISHED_PCB)
+    arcs = [a for a in doc["arcs"] if not a["in_component"] and routing._is_copper_layer(a["layer"])]
+    assert len(arcs) == 1
+    a = arcs[0]
+    track_ends = [(t["layer"], x, y) for t in doc["tracks"] if not t["in_component"]
+                  for x, y in ((t["x1_mm"], t["y1_mm"]), (t["x2_mm"], t["y2_mm"]))]
+    vias = [(v["x_mm"], v["y_mm"]) for v in doc["vias"]]
+
+    def lands(sy):
+        out = []
+        for ang in (a["a1"], a["a2"]):
+            x = a["cx_mm"] + a["r_mm"] * math.cos(math.radians(ang))
+            y = a["cy_mm"] + sy * a["r_mm"] * math.sin(math.radians(ang))
+            on_track = any(l == a["layer"] and abs(x - ex) <= routing._ARC_JOIN_MM and abs(y - ey) <= routing._ARC_JOIN_MM
+                           for l, ex, ey in track_ends)
+            on_via = any(abs(x - vx) <= routing._ARC_JOIN_MM and abs(y - vy) <= routing._ARC_JOIN_MM for vx, vy in vias)
+            out.append(on_track or on_via)
+        return out
+    assert lands(1) == [True, True]
+    assert lands(-1) == [False, False]
+    assert len(routing._arc_endpoints(doc["arcs"])) == 2

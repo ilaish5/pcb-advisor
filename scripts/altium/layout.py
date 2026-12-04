@@ -2228,6 +2228,14 @@ def regression_warnings(previous, current, tol_mm=0.5):
     return out
 
 
+def verify_notices(doc) -> list[str]:
+    """What verify_layout could not check, as notices (never problems: a problem makes the caller restore the backup,
+    and a placement whose designators merely were not read is not a failed placement)."""
+    if doc.get("texts") is None:
+        return ["designators not read, not checked (the Texts6 stream could not be read, so designator visibility, overlaps and height were skipped)"]
+    return []
+
+
 def verify_layout(doc, plan_parts, outline=None, clearance_mm=0.0, places=None, footprints=None, edge_copper_mm=EDGE_COPPER_MM):
     """Saved PcbDoc (read_pcbdoc dict, ideally geometry=True) against the netlist parts [{ref, footprint, pins}]. Problem strings,
     empty = it matches. Checks: every part there on the right footprint; every pad (every pad of a shared number too) on the net
