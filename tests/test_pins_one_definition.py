@@ -1,16 +1,10 @@
 """N2 (S7 O6b): the BOM's amber "Pins not checked", the Unverified list, its count and what Confirm all settles are ONE set of parts.
 A wired part with no datasheet check and no decision (crystal, fuse, switch ...) waits for the student like an unverified IC."""
 import json
-import pathlib
-import shutil
-
 import pin_decisions
-import pytest
 import readiness
 import store
 
-ROOT = pathlib.Path(__file__).resolve().parent.parent
-FROZEN = ROOT / "local" / "acceptance-fixtures" / "final-e2e-4l-1127" / "project"
 
 
 def _build(empty):
@@ -54,17 +48,6 @@ def test_the_student_decides_such_a_part_with_a_reason_and_it_leaves_the_list(em
     assert [r["line"] for r in pin_decisions.risks(empty)] == ["Y1"]
 
 
-@pytest.mark.skipif(not FROZEN.exists(), reason="frozen project absent: run tests/acceptance/fetch_fixture.py")
-def test_frozen_project_bom_marks_list_and_count_agree(tmp_path, monkeypatch):
-    home = tmp_path / "home"
-    shutil.copytree(FROZEN, home / "projects" / "Final-E2E-4L")
-    monkeypatch.setenv("PCB_ADVISOR_HOME", str(home))
-    proj = "Final-E2E-4L"
-    marked = _marked(proj)
-    assert {"F1", "Y1", "Y2", "SW1"} <= set(marked)                                      # the four amber lines
-    rows = store.pins_to_resolve(proj)
-    assert sorted(r["line"] for r in rows) == marked
-    by_key = {l["key"]: l for l in store.bom(proj)}
-    assert store.pin_counts(rows)["parts"] == sum(len(by_key[k]["refs"]) for k in marked)   # SW1 is two parts (SW1, SW2)
-    assert {"U1", "U3", "F1", "Y1", "Y2", "SW1"} <= {r["line"] for r in rows}
-    assert set(r["line"] for r in rows) <= set(readiness.unchecked_pin_lines(proj))       # the gate counts every one of them
+def test_the_gate_and_the_list_are_one_set(empty):
+    _build(empty)
+    assert sorted(readiness.unchecked_pin_lines(empty)) == sorted(r["line"] for r in store.pins_to_resolve(empty)) == ["F1", "Y1"]

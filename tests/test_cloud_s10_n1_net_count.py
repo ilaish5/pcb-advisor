@@ -50,15 +50,15 @@ def _sheet(empty, sheet_id, nets):
 @pytest.mark.parametrize("w,h", VIEWPORTS)
 def test_n1_the_schematic_header_names_the_number_of_nets(server, empty, browser, w, h):
     _sheet(empty, "01", ["+3V3", "SDA", "NC"])
-    _sheet(empty, "02", ["+3V3", "SCL"])                   # GND, +3V3, SDA, SCL: four nets; NC marks a pin, it is no net
-    assert _state(server, "empty")["net_count"] == 4
+    _sheet(empty, "02", ["+3V3", "SCL"])                   # GND, +3V3, SDA, SCL, NC: five distinct net names (NC is one the netlist holds)
+    assert _state(server, "empty")["net_count"] == 5 and _state(server, "empty")["net_has_nc"] is True
     pg = browser.new_page(viewport={"width": w, "height": h})
     pg.goto(f"{server}/?project=empty")
     pg.wait_for_selector('[data-nav="sch"]')
     pg.click('[data-nav="sch"]')
     pg.wait_for_selector('[data-pv="sch"]')
     head = pg.inner_text('[data-pv="sch"]')
-    assert "2 sheets" in head and "4 nets" in head
+    assert "2 sheets" in head and "5 nets" in head and "one is the no-connect name NC" in head
     pg.close()
 
 
@@ -66,8 +66,8 @@ def test_n1_no_netlist_shows_no_net_count(server, empty):
     assert _state(server, "empty")["net_count"] is None
 
 
-def test_n1_the_count_is_the_distinct_net_names_without_no_connect(empty):
+def test_n1_the_count_is_the_distinct_net_names(empty):
     import store
     assert store.net_count(empty) is None
     _sheet(empty, "01", ["A", "A", "NC", "B"])
-    assert store.net_count(empty) == 3                      # A, B and GND
+    assert store.net_count(empty) == 4                      # A, B, NC and GND

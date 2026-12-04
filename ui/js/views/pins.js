@@ -80,7 +80,7 @@ function pinsWaitingBar() {
   const names = g.slice(0, 6).map(x => refsLabel(x.refs)).join(', ') + (g.length > 6 ? ` and ${g.length - 6} more` : '');
   const head = n ? `<strong>${pinsNum(n)} ${n === 1 ? 'part waits' : 'parts wait'} for your confirmation</strong> <span class="m">${esc(names)}</span>` : '';
   const ownTxt = nOwn ? `${n ? ' · ' : ''}<strong>${pinsNum(nOwn)} ${nOwn === 1 ? 'part needs' : 'parts need'} your own look</strong> <span class="m">${esc(own.map(x => refsLabel(x.refs)).join(', '))}</span>` : '';
-  const auto = w.auto_verified ? `<span class="muted"> · ${w.auto_verified} already matched ${w.auto_verified === 1 ? 'its' : 'their'} library model</span>` : '';
+  const auto = '';       // a part that matches only its library model waits like any other (W14): no separate count
   const fetch = w.fetchable ? btn(dfmRecheckBusyNow() ? 'Fetching…' : 'Fetch datasheets', {kind: 'line', size: 'sm', act: 'recheck-pins', title: 'The tool downloads the datasheet itself and checks the pins against it'}) : '';
   return `<div class="pins-bar" role="status"><span class="pins-bar-t">${head}${ownTxt}${auto}</span>${pinsConfirmAllBtn()}${fetch}</div>`;
 }

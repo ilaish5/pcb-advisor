@@ -3770,21 +3770,28 @@ def _polarised_only(line):
 
 
 def pins_waiting_lines(project, lines=None):
-    """THE definition of a part waiting on its pins (the BOM's amber / red mark, the Unverified list, its count and the gate's pin item
-    read this): a BOM line on a sheet with no standing decision and no datasheet evidence: 'unverified', 'mismatch', or 'not_checked'
-    with a pin wired (W14: a polarised or multi-pin part is never silently fine). A not_checked part with nothing wired has nothing to decide."""
+    """THE definition of a part waiting on its pins: the BOM tag, the Unverified list, its count, Confirm all and the gate's pin item
+    read this. A BOM line on a sheet that is not an unpolarised two-terminal passive, has no standing student decision and no datasheet
+    evidence record (ACCEPTANCE W14: "verified" needs the datasheet's sha256, a page and every pin compared). So: 'unverified',
+    'mismatch', 'verified' on the library model alone, and 'not_checked' with a pin wired (nothing wired: nothing to decide)."""
     wired = None
     out = []
     for l in (bom(project, write=False) if lines is None else lines):
         st = l.get("pins_status")
-        if not l.get("on_sheet") or st not in ("unverified", "mismatch", "not_checked"):
+        if not l.get("refs") or not l.get("on_sheet") or st in ("accepted", "not_applicable", "", None):
+            continue
+        if st == "verified" and l.get("pins_basis") == "datasheet" and l.get("pins_evidence"):
             continue
         if st == "not_checked":
             wired = wired_refs(project) if wired is None else wired
-            if not (set(l.get("refs") or []) & wired):
+            if not (set(l["refs"]) & wired):
                 continue
         out.append(l)
     return out
+
+
+LIBRARY_MODEL_ONLY = ("the pins agree with the library model of the LCSC part, but no datasheet pin table was compared with them: "
+                      "check them yourself or accept them")
 
 
 def unverified_parts(project, verify_new=True, checked=None):
@@ -3810,8 +3817,9 @@ def unverified_parts(project, verify_new=True, checked=None):
         if ran:
             refresh_pins_source(project)
             lines = pins_waiting_lines(project)
-    return [{"line": l["key"], "refs": l.get("refs", []), "mpn": l.get("mpn"), "status": l["pins_status"],
-             "issues": l.get("pins_issues", "")} for l in lines]
+    return [{"line": l["key"], "refs": l.get("refs", []), "mpn": l.get("mpn"),
+             "status": "unverified" if l["pins_status"] == "verified" else l["pins_status"],
+             "issues": l.get("pins_issues", "") or (LIBRARY_MODEL_ONLY if l["pins_status"] == "verified" else "")} for l in lines]
 
 
 def pins_to_resolve(project, verify_new=False, checked=None):
@@ -4458,18 +4466,23 @@ def auto_attach(project):
     return {"matched": matched, "unmatched": [n for n in free if n not in linked]}
 
 
-def net_count(project):
-    """How many nets the netlist holds: the distinct net names on the pins of every sheet, a no-connect marker not counted (it is no net).
-    None when there is no netlist (no sheet, or no pin on any net): the page then shows nothing, never a 0."""
-    import pinnames
+def net_names(project):
+    """The distinct net names written on the pins of every sheet of the netlist (a no-connect marker such as NC is one of them: it is
+    a name the netlist holds). Empty when there is no netlist."""
     nets = set()
     for sh in sheet_ids(project):
         for part in load_sheet(project, sh).get("parts", []):
             for p in part.get("pins", []):
                 n = str(p.get("net") or "").strip()
-                if n and not pinnames.is_nc_net(n):
+                if n:
                     nets.add(n)
-    return len(nets) or None
+    return nets
+
+
+def net_count(project):
+    """How many nets the netlist holds: the number of distinct net names of net_names. None when there is no netlist, so the page shows
+    nothing, never a 0."""
+    return len(net_names(project)) or None
 
 
 def nets_of(project, ref):
