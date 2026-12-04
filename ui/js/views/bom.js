@@ -126,10 +126,10 @@ function bomRow(l) {
    primary, so Build library is the primary and Check stock the last action; the stage's Next keeps its own slot. */
 function bomHeader(t) {
   const lib = S.library || [];
-  const check = btn(bomChecking ? 'Checking…' : 'Check stock', {kind: 'line', act: 'check-all', disabled: bomChecking || !t.lines, title: 'Look up stock and prices for every line'});
+  const check = btn(bomChecking ? 'Checking…' : 'Check stock', {kind: 'line', act: 'check-all', disabled: bomChecking || !t.lines, title: t.lines ? 'Look up stock and prices for every line' : 'Nothing to check yet: the BOM has no parts'});
   // an empty BOM has nothing to build: both stay (disabled, outlined) and the empty state's own button is the one filled button
   const build = btn(libBusyNow() === 'build' ? 'Building…' : 'Build library', {kind: t.lines ? 'pri' : 'line', act: 'libbuild', disabled: !!libBusyNow() || !t.lines,
-    title: 'Download, convert and generate the models, compile the IntLib in Altium and install it'});
+    title: t.lines ? 'Download, convert and generate the models, compile the IntLib in Altium and install it' : 'Nothing to build yet: the BOM has no parts'});
   if (!t.lines) return viewHeader({title: 'BOM', actions: check, primary: build});
   const fee = t.extended_fee || 0, cost = t.cost_per_board ?? t.cost ?? 0;
   const meta = metaLine([
