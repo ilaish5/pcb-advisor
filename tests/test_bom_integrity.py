@@ -16,13 +16,11 @@ def _approve(project, key, changes, **kw):
 
 def test_a_card_that_reuses_a_designator_is_refused_naming_both_lines_and_writes_nothing(empty):
     _approve(empty, "R3", {"mpn": "RC0603-10K", "refs": ["R3"]}, new=True)
-    store.propose_bom(empty, "R4", {"mpn": "RC0603-1K", "refs": ["R3"]}, new=True)
-    pid = store.proposals(empty)[-1]["id"]
-    with pytest.raises(ValueError) as e:
-        store.decide(empty, pid, "approved")
+    with pytest.raises(ValueError) as e:          # B9: refused when it is proposed, not at the click (the server knew already)
+        store.propose_bom(empty, "R4", {"mpn": "RC0603-1K", "refs": ["R3"]}, new=True)
     msg = str(e.value)
     assert "R3" in msg and "line R3" in msg and "R4" in msg
-    assert [p for p in store.proposals(empty) if p["id"] == pid][0]["status"] == "pending"      # nothing was decided or written
+    assert not [p for p in store.proposals(empty) if p["line"] == "R4"]      # no card, so nothing to approve and nothing written
     refs = [r for l in store.bom(empty) for r in l.get("refs", [])]
     assert len(refs) == len(set(refs))
 

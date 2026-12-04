@@ -183,6 +183,7 @@ MSG = {
     "followup_no_actions": {"en": "follow-up replies do not run actions: {what}", "he": "תשובות המשך לא מריצות פעולות: {what}"},
     "denied_not_rerun": {"en": "the denied command was not run again; no script ran in this reply",
                          "he": "הפקודה שנדחתה לא הורצה שוב; אף סקריפט לא רץ בתשובה הזו"},
+    "acts_none": {"en": "No action ran in this reply", "he": "לא רצה שום פעולה בתשובה הזו"},
     "no_followup": {"en": "the follow-up that was to fix this could not start", "he": "תשובת ההמשך שהייתה אמורה לתקן את זה לא יכלה להתחיל"},
 }
 # what an applied record means in words, by its kind (the part before ":")
@@ -238,6 +239,45 @@ def _promised(reply):
     return key
 
 
+# a reply that names a stage artifact gets the line of fact below; a wrong trigger only adds a true sentence (it judges no wording of a claim)
+_HE_PRE = "(?<![\u05d0-\u05ea])[\u05d4\u05d5\u05d1\u05dc\u05db\u05e9]{0,2}"
+_STAGE = re.compile(r"\b(?:schematics?|sheets?|placement|placed|routing|routed|DRC|ERC|librar(?:y|ies)|gerbers?|outjob|(?:output|fabrication|production) files?)\b|"
+                    + _HE_PRE + "(?:\u05e1\u05db\u05de\u05d4|\u05e1\u05db\u05de\u05d8\u05d9\\w*|\u05d2\u05d9\u05dc\u05d9\u05d5\u05df|\u05d2\u05d9\u05dc\u05d9\u05d5\u05e0\u05d5\u05ea|"
+                    "\u05e0\u05d9\u05ea\u05d5\u05d1|\u05e0\u05d5\u05ea\u05d1\\w*|\u05de\u05e0\u05d5\u05ea\u05d1\\w*|\u05d4\u05d5\u05e0\u05d7\u05d5|\u05de\u05d9\u05e7\u05d5\u05dd \u05d4\u05d7\u05dc\u05e7\u05d9\u05dd|"
+                    "\u05e1\u05e4\u05e8\u05d9\u05d9\u05d4|\u05e1\u05e4\u05e8\u05d9\u05d5\u05ea|\u05d2\u05e8\u05d1\u05e8|\u05e7\u05d1\u05e6\u05d9 (?:\u05e4\u05dc\u05d8|\u05d9\u05d9\u05e6\u05d5\u05e8))(?![\u05d0-\u05ea])", re.I)
+_EN_ACT = r"(?:drew|drawn|placed|routed|updated|ran|generated|built|exported|wrote|written|added|created|checked|finished|completed|saved|rebuilt|redrew|re-?routed)"
+_DONE_EN = re.compile(r"\b(?:I|we)(?:'ve|'ve| have)?\s+(?:\w+\s+)?" + _EN_ACT + r"\b|"
+                      r"\b(?:is|are|was|were|has been|have been|now)\s+(?:now\s+|all\s+)?(?:" + _EN_ACT + r"|done|complete|clean|green)\b|"
+                      r"\b(?:DRC|ERC)\b[^.!?\n]{0,20}\b(?:passes|passed|clean|green|ran|done)\b|\b(?:exported|generated|rebuilt)\b", re.I)
+_DONE_HE = re.compile(_HE_PRE + "(?:\u05e6\u05d9\u05d9\u05e8\u05ea\u05d9|\u05d4\u05e0\u05d7\u05ea\u05d9|\u05e0\u05d9\u05ea\u05d1\u05ea\u05d9|\u05e2\u05d3\u05db\u05e0\u05ea\u05d9|\u05d4\u05e8\u05e6\u05ea\u05d9|\u05d1\u05e0\u05d9\u05ea\u05d9|\u05d9\u05e6\u05e8\u05ea\u05d9|"
+                      "\u05d9\u05d9\u05e6\u05d0\u05ea\u05d9|\u05e6\u05d5\u05d9\u05e8\\w*|\u05e0\u05d5\u05ea\u05d1\\w*|\u05d4\u05d5\u05e0\u05d7\\w*|\u05e2\u05d5\u05d3\u05db\u05e0\\w*|\u05e0\u05d1\u05e0\u05ea\u05d4|\u05e0\u05d1\u05e0\u05d4|"
+                      "\u05e0\u05d5\u05e6\u05e8\\w*|\u05e0\u05e7\u05d9|\u05e2\u05d1\u05e8|\u05d1\u05d5\u05e6\u05e2\\w*)(?![\u05d0-\u05ea])")
+# not stated as done: a negation, a future or an instruction, a condition, a question
+_NOT_DONE = re.compile(r"\b(?:not|no|never|yet|without|isn't|hasn't|haven't|doesn't|didn't|don't|can't|cannot|will|shall|should|can|could|would|may|next|if|when|once|before|ask me|tell me|"
+                       r"press|click|want|need|wipes?|overwrit\w+|replaces?|deletes?|removes?|to (?:draw|place|route|update|run|build|generate)|you|your choice|let me|let's)\b|\?|"
+                       + _HE_PRE + "(?:\u05dc\u05d0|\u05e2\u05d3\u05d9\u05d9\u05df|\u05d0\u05d9\u05df|\u05d1\u05dc\u05d9|\u05d0\u05e4\u05e9\u05e8|\u05dc\u05d7\u05e5|\u05d4\u05d1\u05d0|\u05d0\u05dd|\u05e8\u05d5\u05e6\u05d4|\u05d0\u05e6\u05d9\u05d9\u05e8|\u05d0\u05e2\u05d3\u05db\u05df|\u05d0\u05e0\u05ea\u05d1|\u05d0\u05d1\u05e0\u05d4)(?![\u05d0-\u05ea])", re.I)
+_SENT_SPLIT = re.compile(r"(?<=[.!?])\s+|\n+")
+
+
+def done_sentences(reply):
+    """The sentences that state stage work AS DONE: one sentence holds a stage artifact word and a completion form (I drew, is routed,
+    DRC is clean, ציירתי, צוירה), and no negation, future, instruction, condition or question."""
+    return [sn for sn in _SENT_SPLIT.split(str(reply or "")) if sn.strip()
+            and _STAGE.search(sn) and (_DONE_EN.search(sn) or _DONE_HE.search(sn)) and not _NOT_DONE.search(sn)]
+
+
+def names_stage(reply):
+    return bool(done_sentences(reply))
+
+
+def actions_line(reply, applied, lang="en"):
+    """A fact built only from the turn's records: "No action ran in this reply" when the reply names a stage artifact and nothing was applied.
+    "" otherwise: when actions did run, the chips under the message already list them."""
+    if not names_stage(reply) or any(str(a).strip() for a in applied or []):
+        return ""
+    return msg("acts_none", lang)
+
+
 def stopped_line(refused, applied=None, reply="", lang="en", proposals=None):
     """The one line that replaces a promise nothing keeps. Nothing ran: why the turn stopped, from the server's own refusal.
     Something ran: what did (Done) and what did not (Not done), so 'nothing ran' is never claimed falsely."""
@@ -262,7 +302,7 @@ def fact_lines(reply, facts, lang="en"):
     return out
 
 
-def closing_lines(reply, applied, proposals, refused, retry_follows=False, lang="en", facts=None):
+def closing_lines(reply, applied, proposals, refused, retry_follows=False, lang="en", facts=None, first_reply=False):
     """The correction lines to append to a stored reply ([] when the text and the records agree). A promise is left alone while a
     retry round is about to do the work (its own record tells the outcome)."""
     out = []
@@ -272,4 +312,8 @@ def closing_lines(reply, applied, proposals, refused, retry_follows=False, lang=
     out += fact_lines(reply, facts, lang)
     if not retry_follows and promises_work(reply, applied, proposals):
         out.append(stopped_line(refused, applied, reply, lang, proposals))
+    elif first_reply and not retry_follows:       # only the first reply to a user message: a retry round or follow-up shares its exchange's actions
+        line = actions_line(reply, applied, lang)
+        if line:
+            out.append(line)
     return out
