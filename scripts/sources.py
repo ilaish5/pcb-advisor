@@ -263,6 +263,8 @@ def text_of(name, folder=None):
             try:
                 text = subprocess.run(["pdftotext", str(path), "-"], capture_output=True, encoding="utf-8",
                                       errors="replace").stdout
+                if text.endswith("\f"):
+                    text = text[:-1]    # pdftotext ends the last page with a page break too; pypdf's join does not. Both give pages-1 separators
             except OSError:
                 tool_missing = True
             if not encrypted:
@@ -295,8 +297,6 @@ def quality(text):
     text = text or ""
     letters = re.sub(r"\s", "", text)
     parts = text.split("\f")
-    if len(parts) > 1 and not parts[-1].strip():
-        parts.pop()     # pdftotext ends the last page with a page break, pypdf's join does not; the text alone cannot say which made it, so both count the same
     # every page of the document counts, the empty ones included: a scan with one text cover page and 19 empty pages is 20 pages, not 1
     pages = len(parts) if letters else 0
     readable = sum(1 for p in parts if len(re.sub(r"\s", "", p)) >= READABLE_PAGE_CHARS) if letters else 0
