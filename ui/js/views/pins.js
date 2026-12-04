@@ -11,7 +11,7 @@ const PIN_PAGE_CHECKED = r => r.basis === 'datasheet_page';
 function pinRisksList(rows, head, note) {
   if (!rows.length) return '';
   const item = r => `<li class="unv-row"><span class="m">${esc(refsLabel(r.refs))}</span> ${esc(r.mpn || '')}
-    <span class="unv-why">${esc(PIN_BASIS[r.basis] || r.basis)}${r.ts ? ' on ' + esc(pinsWhen(r.ts)) : ''}${r.reason ? ': ' + esc(r.reason) : ''}</span>
+    <span class="unv-why">${esc(PIN_BASIS[r.basis] || r.basis)}${r.ts ? ' on ' + esc(pinsWhen(r.ts)) : ''}${r.reason ? ': ' + esc(r.reason) : r.note ? ' (' + esc(r.note) + ')' : ''}</span>
     ${btn('Revoke', {kind: 'line', size: 'sm', act: 'revoke-pins', line: r.line, title: 'Take your decision back: the part is unverified again'})}</li>`;
   return `<section class="dfm-unv pin-risks"><h3>${head} <span class="muted">(${rows.length}) ${note}</span></h3>
     <ul>${rows.map(item).join('')}</ul></section>`;

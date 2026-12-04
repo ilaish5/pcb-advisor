@@ -110,5 +110,5 @@ def test_unverified_parts_are_counted_by_evidence(empty):
     from test_unverified_pins import _sheet
     _sheet(empty)
     assert readiness.unchecked_pin_lines(empty) == ["U1"]
-    store.accept_pins(empty, "U1", reason="checked by hand in the test")
+    store.accept_pins(empty, "U1")
     assert readiness.unchecked_pin_lines(empty) == []

@@ -81,10 +81,6 @@ def state(project, line, entry):
         return ({"status": "accepted", "basis": "legacy", "ts": "", "id": "legacy"}, "") if entry.get("pins_accepted") else (None, "")
     if dec.get("status") != "accepted":
         return None, ""
-    if dec.get("basis") != "legacy" and not str(dec.get("reason") or "").strip() and not dec.get("evidence"):
-        # an accept that says why neither in words nor with a datasheet page is no decision: it goes back to the list to be decided
-        # (a new one is refused at the door, U5; this is the old ones). A reason is never made up for it.
-        return None, f"accepted on {str(dec.get('ts') or '')[:10] or 'an earlier day'} with no reason and no datasheet page, so it does not stand"
     if project and dec.get("fingerprint") and dec["fingerprint"] != fingerprint(project, line, dec.get("fpv", 1)):
         return None, f"accepted on {str(dec.get('ts') or '')[:10] or 'an earlier day'}, pins changed since"
     return dec, ""
@@ -561,8 +557,11 @@ def risks(project):
             continue
         dec = state(project, l, lib.get(l["key"]))[0]
         if dec:
+            reason = dec.get("reason") or _evidence_words(dec)
             out.append({"line": l["key"], "refs": l["refs"], "mpn": l.get("mpn") or "", "basis": dec.get("basis", ""),
-                        "ts": dec.get("ts", ""), "reason": dec.get("reason") or _evidence_words(dec), "evidence": dec.get("evidence", [])})
+                        "ts": dec.get("ts", ""), "reason": reason, "evidence": dec.get("evidence", []),
+                        # the truth where it is shown; `reason` stays empty (nothing is made up for an old decision)
+                        "note": "" if reason else f"accepted on {str(dec.get('ts') or '')[:10] or 'an earlier day'}, no reason recorded"})
     return out
 
 

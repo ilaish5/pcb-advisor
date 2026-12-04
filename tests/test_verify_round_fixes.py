@@ -128,7 +128,7 @@ def test_set_with_the_same_numbers_keeps_a_size_read_from_the_text(empty):
 def test_recheck_words_an_accepted_conflict_and_an_off_sheet_part_honestly(empty):
     _ic_on_sheet(empty, "ABCD1234 datasheet\nPin Functions\nPIN NAME DESCRIPTION\n1 VIN Supply\n2 GND Ground\n")
     store.attach_datasheet(empty, "U1", "ABCD1234.pdf")
-    store.accept_pins(empty, "U1", reason="checked by hand in the test")
+    store.accept_pins(empty, "U1")
     line = {**_u1(empty)}
     assert store._checked_outcome(line, store.library_parts(empty)["U1"]) == ("accepted", "conflicts with the datasheet, your accept stands")
     line.update(on_sheet=[], pins_status="unverified")

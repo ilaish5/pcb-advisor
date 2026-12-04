@@ -41,7 +41,7 @@ def test_writing_a_guessed_pinout_warns_once(empty):
 
 def test_the_sheet_marks_an_accepted_part_and_the_drawn_heading_says_so(empty):
     _sheet(empty)
-    pin_decisions.accept(empty, "U1", reason="checked by hand in the test")
+    pin_decisions.accept(empty, "U1")
     svg = render_sheet.render_sheet(store.load_sheet(empty, "01"), store.bom_lines(empty))
     assert "accepted, not verified" in svg and "Pins not checked against a datasheet yet" not in svg
     sheet = copy.deepcopy(SHEET)

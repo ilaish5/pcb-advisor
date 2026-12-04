@@ -70,7 +70,7 @@ def test_unlisted_pins_are_compared_per_ref_across_sheets(empty):
 
 def test_diode_fingerprint_follows_the_nets_and_nc_spellings_do_not_matter(empty):
     _jd_sheet(empty, ("1", "2"))                                   # a diode whose pins are only numbered
-    pin_decisions.accept_all(empty, reason="checked by hand in the test")
+    pin_decisions.accept_all(empty)
     assert store.unverified_parts(empty) == []
     sheet = store.load_sheet(empty, "01")
     d1 = next(p for p in sheet["parts"] if p["ref"] == "D1")
@@ -121,7 +121,7 @@ def test_the_readiness_rev_ignores_conversation_and_usage_logs(empty):
 def test_a_diode_decision_made_before_the_polarity_rule_keeps_standing(empty):
     """Student decision 23/11: old accepts stay as they are. A decision without "fpv" is compared with fingerprint version 1."""
     _jd_sheet(empty, ("1", "2"))
-    pin_decisions.accept_all(empty, reason="checked by hand in the test")
+    pin_decisions.accept_all(empty)
     lib = store.library_parts(empty)
     dec = dict(lib["D1"]["pin_decision"])
     dec.pop("fpv", None)

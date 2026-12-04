@@ -189,7 +189,7 @@ def render_md(d: dict[str, Any]) -> str:
     if not c["dfm"]:
         L.append("- JLC DFM: no report added")
     L.append("")
-    row = lambda r: f"- {', '.join(r['refs'])} {r.get('mpn') or ''}: {r.get('reason') or r.get('basis') or 'accepted'} ({r.get('ts', '')})"
+    row = lambda r: f"- {', '.join(r['refs'])} {r.get('mpn') or ''}: {r.get('reason') or r.get('note') or r.get('basis') or 'accepted'} ({r.get('ts', '')})"
     paged = [r for r in d["accepted_risks"] if r.get("basis") == "datasheet_page"]      # looked at a datasheet page: not "not by a datasheet"
     if paged:
         L += ["## Pins checked by the student against a datasheet page", *map(row, paged), ""]
