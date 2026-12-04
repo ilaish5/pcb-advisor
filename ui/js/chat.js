@@ -175,7 +175,7 @@ function diffHTML(p) {
     return `<div class="prop-done ${ok ? 'ok' : 'no'}"><span class="${ok ? 'ok-t' : ''}">${icon(ok ? 'check' : p.decided_by === 'superseded' ? 'minus' : 'x', 's')}</span><span>${word}: ${subj}</span>${undo}</div>`;
   }
   const pid = esc(p.id);
-  const why = p.reason ? `<p class="why" dir="auto">${esc(p.reason)}</p>` : '';
+  const why = p.reason ? `<p class="why" dir="auto">${propNoSource(p) ? noSourceTag(true) + ' ' : ''}${esc(p.reason)}</p>` : '';
   const srcs = (p.sources || []).length ? `<p class="srcs">${p.sources.map(s => chip(s, '')).join(' ')}</p>` : '';
   // one primary in the thread: with several cards waiting, only the newest (nearest the box) has the filled Approve
   const lead = chatLead === null || chatLead === p.id;
@@ -265,7 +265,7 @@ function propRowOf(p, extra) {
   const same = !p.new && (!c.mpn || c.mpn === known.mpn);
   const g = k => (c[k] === undefined && same && known[k] != null ? propShow(known[k], k) : f(k));
   return {id: p.id, ref: refsLabel(refs), qty: refs.length, isNew: !!p.new, mpn: g('mpn'), manufacturer: g('manufacturer'), package: g('package'), lcsc, value: g('value'),
-    role: g('role'), reason: p.reason, short: p.role_finding, unverified: propIsUnverified(p), checked: propTicked(p.id), ...extra};
+    role: g('role'), reason: p.reason, nosrc: propNoSource(p), short: p.role_finding, unverified: propIsUnverified(p), checked: propTicked(p.id), ...extra};
 }
 /* pending list: one row per proposal, with its tick */
 function propListHTML(ps, cls) { return proposalTable(ps.map(p => propRowOf(p)), {cls}); }
@@ -276,8 +276,8 @@ function propUnverifiedIds(ids) {
 function propActsHTML(ids, lead) {
   const n = ids.filter(propTicked).length;
   const unv = propUnverifiedIds(ids).length;       // Approve all takes these too, so the button says so
-  return `<div class="acts prop-acts">${btn(`Approve selected (${n})`, {kind: lead ? 'pri' : 'line', size: 'sm', act: 'prop-decide', decision: 'approved', scope: 'selected', disabled: !n})}` +
-    `${btn('Reject selected', {size: 'sm', act: 'prop-decide', decision: 'rejected', scope: 'selected', disabled: !n})}` +
+  return `<div class="acts prop-acts">${btn(`Approve selected (${n})`, {kind: lead ? 'pri' : 'line', size: 'sm', act: 'prop-decide', decision: 'approved', scope: 'selected', disabled: !n, why: 'Tick at least one change first.'})}` +
+    `${btn('Reject selected', {size: 'sm', act: 'prop-decide', decision: 'rejected', scope: 'selected', disabled: !n, why: 'Tick at least one change first.'})}` +
     `${btn(unv ? `Approve all (${unv} unverified)` : 'Approve all', {kind: 'line', size: 'sm', act: 'prop-decide', decision: 'approved', scope: 'all'})}</div>`;
 }
 /* after a tick changes: every copy of that tick, and every count and enabled state, follows the one shared state */
@@ -286,7 +286,7 @@ function propSyncUI() {
   document.querySelectorAll('[data-pids]').forEach(box => {
     const n = box.dataset.pids.split(',').filter(Boolean).filter(propTicked).length;
     box.querySelectorAll('button[data-act="prop-decide"][data-scope="selected"]').forEach(b => {
-      b.disabled = !n;
+      kitSetDisabled(b, !n, 'Tick at least one change first.');
       if (b.dataset.decision === 'approved') { const sp = b.querySelector('span'); if (sp) sp.textContent = `Approve selected (${n})`; }
     });
   });
@@ -477,12 +477,25 @@ const CHAT_ACT_MANY = {
   'idea.propose': n => `${n} requirements proposed`, 'idea.constrain': n => `${n} constraints proposed (Save to confirm)`,
   'bom.propose': n => `${n} BOM proposals`, 'net.set_current': n => `${n} net currents proposed`,
 };
+/* What a chip may count: only what really happened, under its own verb. A constraint removed or changed is not "proposed"; a requirement the server
+   kept unchanged ("... is unchanged: it already says this") is not "proposed" either. The group key is the kind plus that verb. */
+const CHAT_KEPT = /is unchanged: it already says this/i;
+function chatActVerb(a) {
+  const s = String(a), kind = s.split(/[:( ]/)[0];
+  if (kind === 'idea.constrain') return (/^idea\.constrain\s*:\s*(add|update|remove)(?![a-z])/i.exec(s) || [])[1] || 'add';
+  if (kind === 'idea.propose' && CHAT_KEPT.test(s)) return 'kept';
+  return '';
+}
+const CHAT_ACT_VERB_MANY = {
+  'idea.constrain:update': n => `${n} constraints changed (Save to confirm)`, 'idea.constrain:remove': n => `${n} constraints removed (Save to confirm)`,
+  'idea.propose:kept': n => `${n} requirements already there, unchanged`,
+};
 function chatActsGrouped(list, warned) {
   const out = [], at = {};
   for (const a of list) {
-    const kind = String(a).split(/[:( ]/)[0];
+    const kind = String(a).split(/[:( ]/)[0], verb = chatActVerb(a), key = verb && verb !== 'add' ? kind + ':' + verb : kind;
     if (warned[a] || kind === 'bom.propose') { out.push({a}); continue; }      // a warning and a part button stay single
-    if (kind in at) { at[kind].n++; at[kind].all.push(a); } else { at[kind] = {a, n: 1, all: [a]}; out.push(at[kind]); }
+    if (key in at) { at[key].n++; at[key].all.push(a); } else { at[key] = {a, n: 1, all: [a], key}; out.push(at[key]); }
   }
   return out;
 }
@@ -496,7 +509,7 @@ function chatActChip(a, cls, tip) {
 }
 function chatActGroupChip(g) {
   if (!g.n || g.n < 2) return chatActChip(g.a, 'ok', g.a);
-  const kind = String(g.a).split(/[:( ]/)[0], many = CHAT_ACT_MANY[kind];
+  const kind = String(g.a).split(/[:( ]/)[0], many = CHAT_ACT_VERB_MANY[g.key] || CHAT_ACT_MANY[kind];
   const label = many ? many(g.n) : `${chatActLabel(kind)} ×${g.n}`;
   return `<span class="chat-act ok" title="${esc(g.all.map(chatActLabel).join('\n'))}">${esc(label)}</span>`;
 }
@@ -524,6 +537,7 @@ function chatActLabel(a) {
   if (!m) return s.length > 120 ? s.slice(0, 120) + '…' : s;
   const name = CHAT_ACT_LABELS[m[1]] || (m[1].replace(/[._]+/g, ' ').replace(/^./, c => c.toUpperCase()));
   const rest = (m[2] || '').trim();
+  if (m[1] === 'idea.propose' && CHAT_KEPT.test(rest)) return 'Requirement already there, unchanged: ' + rest.replace(/\s*\(.*$/s, '');
   if (m[1] === 'idea.constrain') {         // "add h1 (proposed; the student confirms with Save)": the id is the tool's, the student reads what was done
     const op = (/^(add|update|remove)(?![a-z])/i.exec(rest) || [])[1];
     return ({add: 'Constraint added', update: 'Constraint changed', remove: 'Constraint removed'}[(op || '').toLowerCase()] || 'Constraint proposed') + ' (Save to confirm)';
