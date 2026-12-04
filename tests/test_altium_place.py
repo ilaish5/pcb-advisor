@@ -175,7 +175,7 @@ def test_place_on_reports_a_board_whose_outline_layer_stays_empty(tmp_path, monk
     monkeypatch.setattr(bridge, "read_pcblib", lambda p: {"footprints": [fp]})
     monkeypatch.setattr(bridge, "_sch_links", lambda prj: {})
     monkeypatch.setattr(bridge, "_backup", lambda prj, files: None)
-    monkeypatch.setattr(pcbdoc, "read_pcbdoc", lambda p, geometry=False: {"pads": [1]})
+    monkeypatch.setattr(pcbdoc, "read_pcbdoc", lambda p, geometry=False: {"pads": [1], "texts": []})
     monkeypatch.setattr(layout, "verify_layout", lambda *a, **k: [])
     monkeypatch.setattr(bridge, "run_commands", lambda cmds, **kw: ["pcbcheck rect=1 objects=0 parts=0 tracks=0 outline_pts=4 box_mil=1000,1000,7000,5000"]
                         if cmds[-1][0] == "PCBCHECK" else [])
@@ -238,7 +238,7 @@ def _place_fakes(monkeypatch, tmp_path, shape, writes=True, modified=False):
     monkeypatch.setattr(bridge, "read_pcblib", lambda p: {"footprints": [fp]})
     monkeypatch.setattr(bridge, "_sch_links", lambda prj: {})
     monkeypatch.setattr(bridge, "_backup", lambda prj, files: "bk")
-    monkeypatch.setattr(pcbdoc, "read_pcbdoc", lambda p, geometry=False: {"pads": [1], "tracks": _rect_tracks(0, 0, 30, 25)})
+    monkeypatch.setattr(pcbdoc, "read_pcbdoc", lambda p, geometry=False: {"pads": [1], "texts": [], "tracks": _rect_tracks(0, 0, 30, 25)})
     monkeypatch.setattr(layout, "verify_layout", lambda *a, **k: [])
     held = {"shape": shape}
     steps = []
@@ -305,7 +305,7 @@ def test_place_on_derives_connector_dirs_so_no_false_270_warning(tmp_path, monke
     monkeypatch.setattr(bridge, "read_pcblib", lambda p: {"footprints": [fp]})
     monkeypatch.setattr(bridge, "_sch_links", lambda prj: {})
     monkeypatch.setattr(bridge, "_backup", lambda prj, files: None)
-    monkeypatch.setattr(pcbdoc, "read_pcbdoc", lambda p, geometry=False: {"pads": [1], "tracks": []})
+    monkeypatch.setattr(pcbdoc, "read_pcbdoc", lambda p, geometry=False: {"pads": [1], "texts": [], "tracks": []})
     monkeypatch.setattr(layout, "verify_layout", lambda *a, **k: [])
     monkeypatch.setattr(layout, "opening_dir", lambda f: 90.0)
     seen = {}

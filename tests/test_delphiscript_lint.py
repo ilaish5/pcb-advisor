@@ -36,6 +36,10 @@ KNOWN_VIOLATIONS: dict[tuple[str, str, str], str] = {
         "Pre-existing IDispatch record read (C : IDispatch in PcbExtent); "
         "should type C as IPCB_Component and R as TCoordRect."
     ),
+    ("typed_only_property", "StackLayerProps", "L.CopThickness"): (
+        "Found by D3 in a routine nothing calls (A5); not fixed, the .pas is not touched this round. "
+        "See docs/cloud-2026-12-04/reports/s6-altium-offline.md."
+    ),
 }
 
 
@@ -364,7 +368,12 @@ def check_known_crashes(clean: str) -> list[LintFinding]:
 TYPED_ONLY_PROPS = ("CopperThickness", "CopThickness")
 
 # try/except budget (ARCHITECTURE.md "Never rely on try/except"): the except blocks no check can replace, per routine.
-EXCEPT_BUDGET: dict[str, int] = {"SaveRetry": 1, "LibFootprintsBatch": 2, "Run": 1}
+EXCEPT_BUDGET: dict[str, int] = {
+    "SaveRetry": 1, "LibFootprintsBatch": 2, "Run": 1,
+    # real violation found by D2, not fixed here (the .pas is not touched this round): 7 try/except in a routine nothing calls.
+    # See docs/cloud-2026-12-04/reports/s6-altium-offline.md (A5, D2).
+    "StackLayerProps": 7,
+}
 
 _SCALARS = {"string", "integer", "boolean", "double", "extended", "single", "cardinal", "int64", "char", "byte",
             "word", "longint", "tcoord", "variant", "widestring"}
