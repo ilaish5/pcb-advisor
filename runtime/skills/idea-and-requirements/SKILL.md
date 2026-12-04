@@ -44,8 +44,12 @@ Question list (pick, do not ask all):
 - Flashing and debug: how is the first firmware loaded and how is it debugged? ROM USB DFU (which pins), UART boot, or an SWD header.
   When an MCU is named, look its family up in `references/mcu-bootloaders.json` and cite its `source` field (not
   memory); a family not listed there is "unknown".
+  The table holds no boot-pin levels (BOOT0/BOOT1): give them only with a cited boot-table page,
+  else write "boot pin levels: unknown, check the boot table".
 - Cables: which cables leave the board, on which edge, which way the plug enters, any enclosure or panel hole.
 - UI: buttons, LEDs, display, buzzer. What the user touches, and where.
+- Decoupling: if the student asks for it "as the datasheets say", propose one requirement
+  that names every IC, the regulator's input and output caps included, not only the MCU.
 - Memory: how much data and code, how often written. A smaller part is usually enough and much cheaper.
 - Modules and radio: a module has a fixed footprint and an antenna rule. Decide it before the board outline.
 - Size and layers: board size, mounting holes, height limit from an enclosure, 2 or 4 layers.
