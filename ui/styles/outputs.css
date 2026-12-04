@@ -18,3 +18,6 @@
 .out-remake-why{font-size:var(--t-xs);white-space:nowrap}
 .dlg p{line-height:1.45}
 .out-tbl tr:has(.out-remake) .row-acts{opacity:1}   /* a file that needs making again shows its button without a hover */
+
+/* O5: the export folder's full path sits in the header's meta line; a long one wraps inside the line instead of widening the page */
+.vh .meta span{min-width:0;overflow-wrap:anywhere}

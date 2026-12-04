@@ -374,6 +374,7 @@ def _build(project=None, session=None):
         "sources": list_sources(project),
         "checks": checks_list,
         "exports": exports_list,
+        "exports_dir": str(exp_dir),         # O5: the full folder the files are in, shown on the Outputs page
         "chat": _chat_with_cites(project, sess),
         "session": sess,
         "sessions": sessions,

@@ -287,7 +287,7 @@ function outHeader(files, hasAlt) {
   const actions = (linked ? outOutjobBtn(false) : '') + menu({label: 'Export', iconAfter: 'chev'}, outExportItems());
   const primary = linked ? outAltiumBtn(true) : outOutjobBtn(true);
   const old = outOld(files).length;
-  const meta = metaLine([...(files.length ? [{n: files.length, label: files.length === 1 ? 'file' : 'files'}, {label: 'in exports/', always: true}] : []),
+  const meta = metaLine([...(files.length ? [{n: files.length, label: files.length === 1 ? 'file' : 'files'}, {label: 'in ' + (S.exports_dir || 'exports/'), always: true, title: S.exports_dir ? 'The folder the exported files are written to: ' + S.exports_dir : undefined}] : []),
     {n: old, label: 'out of date', tone: 'warn', title: 'Made from a design that has changed since, or edited by hand: export again before ordering'}]);
   return viewHeader({title: 'Outputs', meta, actions, primary});
 }
@@ -356,7 +356,7 @@ function outputsHTML(container) {
   const files = S.exports || [];
   const a = outAltState(), note = outAltNoteHTML(files);
   if (!files.length && a) {
-    return outHeader([], true) + pvStepNote('outputs') + outBlockNote() + outPinsWarnNote() + outReadyCard() + outPinRisks() + `<div class="vb">${note}${outTable([], a)}</div>`;
+    return outHeader([], true) + pvStepNote('outputs') + outBlockNote() + `<div class="vb">${note}${outTable([], a)}</div>` + outPinsWarnNote() + outReadyCard() + outPinRisks();
   }
   if (!files.length) {
     const linked = outLinked();
@@ -364,7 +364,8 @@ function outputsHTML(container) {
       (linked ? outAltiumBtn(true) + outOutjobBtn(false) : outOutjobBtn(true)) + menu({label: 'Export', iconAfter: 'chev'}, outExportItems()),
       outLimits(linked));
   }
-  return `${outHeader(files)}${pvStepNote('outputs')}${outBlockNote()}${outPinsWarnNote()}${outReadyCard()}${outPinRisks()}<div class="vb">${note}${outTable(files, a, files.some(f => f.modified))}</div>`;
+  // O5: the files are what the page is for: they come right after the header and the notes that hold the buttons back; the advice before ordering follows
+  return `${outHeader(files)}${pvStepNote('outputs')}${outBlockNote()}<div class="vb">${note}${outTable(files, a, files.some(f => f.modified))}</div>${outPinsWarnNote()}${outReadyCard()}${outPinRisks()}`;
 }
 
 /* ---------- action + change handlers (dispatched by the delegates in core.js) ---------- */
