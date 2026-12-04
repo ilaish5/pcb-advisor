@@ -36,7 +36,7 @@ Test: `test_pin_decision_note.py` (fails on base: no `note`). `git diff 864305e 
 Header "3 sheets  40 nets (one is the no-connect name NC)": `store.net_names/net_count` = distinct non-empty net strings of every sheet (the oracle's rule, NC included), state keys `net_count`, `net_has_nc`; header in `previews.js`. Test `test_cloud_s10_n1_net_count.py` (browser, both viewports) and the three-numbers test (40 = oracle's 40 on the frozen project).
 
 ## Suite
-(see end of file)
+Full run (junit, after the merge of the base branch): 5903 tests, 0 failures, 0 errors, 20 skipped (windows/altium/no-fixture). `node --check` and ruff clean.
 
 ## Not verified
 - The oracle itself was not run (only its three rules re-implemented in the test).
