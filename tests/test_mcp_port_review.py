@@ -143,7 +143,7 @@ def test_no_path_names_no_open_document():
 
 
 def test_the_stack_read_checks_for_nil():
-    body = PAS[PAS.index("procedure PcbStackDiel("):PAS.index("procedure StackLayerProps(")]
+    body = PAS[PAS.index("procedure PcbStackDiel("):PAS.index("{ STACK path layers:")]
     for check in ("if (It = nil) then", "if (L <> nil) then", "if (D <> nil) then"):
         assert check in body
 
