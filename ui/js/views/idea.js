@@ -4,6 +4,8 @@
 const ideaEditors = new Set();   // live DiagramEditors; one per Idea sheet on screen, destroyed when their canvas leaves the page
 let ideaPreviewPid = '';         // id of the diagram proposal shown on the canvas ('' = none)
 let ideaForce = false;           // set around my own redraws: the list is redrawn even while a form is open
+let ideaExpandedFor = {};          // W2: projects whose requirement list shows in full (one click on "Show all N"), for this session
+const ideaExpanded = () => !!ideaExpandedFor[PROJECT];
 let ideaSplit = null;            // cap on the requirements list, percent of the sheet body (0 = the default); null = not read yet
 let ideaSplitDrag = null;
 const IDEA_SPLIT_KEY = 'pcb_advisor_idea_split';
@@ -85,6 +87,7 @@ function ideaResetCanvas() {
 function mountDiagramEditor(container) {
   const mountEl = (container || document).querySelector('.diagram-mount-point');
   if (!mountEl) return;
+  if (container) markIdeaCapped(container);          // W2: the first render knows already whether the list is cut (the Show all button)
   releaseIdeaEditors(null);
   if (mountEl._diagramEditor) return;
   if (typeof DiagramEditor === 'undefined') {
@@ -128,32 +131,38 @@ function mountDiagramEditor(container) {
 }
 
 /* ---------- pieces of the sheet ---------- */
-// Everything the agent proposed that still waits for the student's Accept: requirements, the description, board constraints (one count for header, bulk button, draft bar, next line).
-function ideaOpenCount() {
+// Everything the agent proposed that Accept all acts on (R5: ONE count for the header, the bulk button, the draft bar and the next line; see ideaBulkCounts).
+function ideaOpenCount() { return ideaBulkCounts().accept; }
+const ideaUnverifiedCount = () => ideaItems().filter(i => i.status === 'unverified').length;     // a part changed under them: each needs its own "Still true"
+// R5: what the two bulk buttons act on, counted from the same rules the server applies (store.accept_all_proposed).
+// Accept all: requirements with status "proposed", a proposed description, every board constraint not yet confirmed.
+// Dismiss all: requirements with status "proposed" and a proposed description. Not "unverified" items (each needs its own check), not constraints.
+function ideaBulkCounts() {
+  const proposedItems = ideaItems().filter(i => i.status === 'proposed').length + (descProposed() ? 1 : 0);
   const cons = typeof constraintItems === 'function' ? constraintItems().filter(c => c.status !== 'confirmed').length : 0;
-  return ideaItems().filter(i => i.status !== 'confirmed').length + (descProposed() ? 1 : 0) + cons;
+  return {accept: proposedItems + cons, dismiss: proposedItems};
 }
 function ideaHeaderHTML() {
   const I = (S && S.idea) || {}, items = ideaItems();
   const proposed = ideaOpenCount();
-  const unverifiedN = items.filter(i => i.status === 'unverified').length;     // C48: a part changed under it: not "proposed"
+  const unverifiedN = ideaUnverifiedCount();     // C48: a part changed under it: not "proposed"
   const when = ideaDate(I.confirmed_at);
   const meta = metaLine([
     {n: items.length, label: items.length === 1 ? 'requirement' : 'requirements'},
-    {n: proposed - unverifiedN, label: 'proposed', tone: 'warn', title: 'The agent proposed these. Accept all, or one by one.'},
+    {n: proposed, label: 'proposed', tone: 'warn', title: 'The agent proposed these. Accept all, or one by one.'},
     {n: unverifiedN, label: 'unverified', tone: 'warn', title: 'A part changed. Check each against the new part, then click Still true.'},
     I.confirmed ? (I.changed_since_confirm ? 'changed since confirm' : 'confirmed') + (when ? ' ' + when : '') : ''
   ]);
   let primary = '', next = '';
   if (I.confirmed && I.changed_since_confirm) {
-    primary = btn('Confirm again', {kind: proposed ? 'line' : 'pri', act: 'confirmidea', title: 'An agreed requirement changed after you confirmed the idea: confirm it again'});
+    primary = btn('Confirm again', {kind: proposed || unverifiedN ? 'line' : 'pri', act: 'confirmidea', title: 'An agreed requirement changed after you confirmed the idea: confirm it again'});
     next = btn('Next: BOM', {kind: 'line', act: 'idea-next'});
   } else if (I.confirmed) {
     next = btn('Next: BOM', {kind: 'pri', act: 'idea-next'});       // in the header's Next slot, where every other page has its Next
   } else {
     const D = (S && S.idea_draft) || {};
     const why = !items.length ? 'Add a requirement first' : (D.active ? 'Saves the draft and marks the idea as agreed' : 'Mark the idea as agreed');
-    primary = btn('Confirm idea', {kind: proposed ? 'line' : 'pri', act: 'confirmidea', disabled: !items.length, title: why});
+    primary = btn('Confirm idea', {kind: proposed || unverifiedN ? 'line' : 'pri', act: 'confirmidea', disabled: !items.length, title: why});
   }
   return viewHeader({title: 'Idea', meta, primary, next});
 }
@@ -201,12 +210,13 @@ function ideaNextHTML() {
   if (I.confirmed && !I.changed_since_confirm) return '';
   const items = ideaItems();
   if (!items.length && !ideaOpenAsks()) return '';
-  const open = ideaOpenCount();
+  const open = ideaOpenCount(), unv = ideaUnverifiedCount();
   const o = ideaOpenAsks();
   const parts = [];
   if (o) parts.push(`${o.qs.length} ${o.qs.length === 1 ? 'question' : 'questions'} to answer`);
   if (open) parts.push(`Accept the ${open} proposed ${open === 1 ? 'item' : 'items'}`);
-  parts.push((o || open ? 'then ' : '') + 'Confirm idea (it saves the draft too)');
+  if (unv) parts.push(`check the ${unv} unverified ${unv === 1 ? 'item' : 'items'} against the new part (Still true on each)`);
+  parts.push((o || open || unv ? 'then ' : '') + 'Confirm idea (it saves the draft too)');
   return `<p class="idea-nextstep" role="status"><strong>Next:</strong> ${esc(parts.join(', '))}.</p>`;
 }
 const ideaTopHTML = () => ideaNextHTML() + ideaQuestionsHTML() + draftBarHTML() + diagStaleHTML();
@@ -278,7 +288,9 @@ function descHTML() {
     : `<button type="button" class="desc-empty" data-act="edit-desc">Describe the board in a few sentences</button>`;
   const stale = (((S.idea_stale || {}).marks) || []).filter(m => m.field === 'goal');
   const staleNote = stale.length
-    ? `<p class="desc-stale" data-stale="1">${tag('Out of date', 'warn')} ` + stale.map(m => esc(`${m.said} (${m.kind}) — now: ${m.now}`)).join('; ') + '</p>'
+    ? `<p class="desc-stale" data-stale="1">${tag('Out of date', 'warn')} ` + stale.map(m => esc(`${m.said} (${m.kind}) — now: ${m.now}`)).join('; ') +
+      stale.filter(m => m.replaced_by).map(m => ' ' + btn(`Use ${m.replaced_by}`, {size: 'sm', kind: 'line', act: 'stale-fix', said: m.said, to: m.replaced_by,
+        title: `Replace ${m.said} with ${m.replaced_by} in the description (the BOM's own record says ${m.replaced_by} replaced it)`})).join('') + '</p>'
     : '';
   return `<div class="desc-block${proposed ? ' is-proposed' : ''}"${titleAttr}>
       <div class="desc-main">
@@ -318,6 +330,9 @@ function boardSizeHTML() {
     </div>`;
 }
 
+// W2: the list box shows a few rows; this button lets it take its full height (the page then scrolls) and back. Visible only while the list is cut or open.
+const ideaExpandBtn = n => btn(ideaExpanded() ? 'Show less' : `Show all ${n}`, {size: 'sm', cls: 'idea-expand', act: 'idea-expand', 'aria-expanded': ideaExpanded() ? 'true' : 'false',
+  title: ideaExpanded() ? 'Back to the short list' : 'Show every requirement; the page scrolls'});
 function requirementsHTML() {
   const items = ideaItems(), cap = ideaSplitPct();
   const desc = descHTML();
@@ -327,14 +342,15 @@ function requirementsHTML() {
   const split = items.length
     ? `<div class="idea-split" role="separator" aria-orientation="horizontal" aria-label="Resize the requirements list" tabindex="0" aria-valuemin="${IDEA_SPLIT_MIN}" aria-valuemax="${IDEA_SPLIT_MAX}" aria-valuenow="${cap || 30}" title="Drag to resize, double-click to reset"></div>`
     : '';
-  const waiting = ideaOpenCount();
-  const bulk = waiting > 0
-    ? `<div class="req-bulk">${btn(waiting > 1 ? `Accept all (${waiting})` : 'Accept', {size: 'sm', kind: 'pri', icon: 'check', act: 'accept-all', title: 'Agree to everything the agent proposed, including what it marked as an assumption'})}${btn('Dismiss all', {size: 'sm', act: 'dismiss-all', title: 'Remove everything the agent proposed'})}</div>`
+  const {accept, dismiss} = ideaBulkCounts();
+  const bulk = accept > 0 || dismiss > 0
+    ? `<div class="req-bulk">${accept > 0 ? btn(`Accept all (${accept})`, {size: 'sm', kind: 'pri', icon: 'check', act: 'accept-all', title: 'Agree to every proposed requirement, the proposed description and the proposed board constraints, including what the agent marked as an assumption. Items to re-check ("unverified") are not included: use Still true on each.'}) : ''}${dismiss > 0 ? btn(`Dismiss all (${dismiss})`, {size: 'sm', act: 'dismiss-all', title: 'Remove every proposed requirement and the proposed description. Board constraints and items to re-check ("unverified") stay.'}) : ''}</div>`
     : '';
-  return `<section class="idea-reqs"${cap ? ` style="max-height:${cap}%"` : ''} aria-label="Agreed requirements">
+  return `<section class="idea-reqs${ideaExpanded() ? ' is-expanded' : ''}"${cap ? ` style="max-height:${cap}%"` : ''} aria-label="Agreed requirements">
       <div class="req-scroll">${bulk}${desc}${boardSizeHTML()}${body}${typeof constraintsHTML === 'function' ? constraintsHTML() : ''}</div>
       <div class="req-add-row">
         <button type="button" class="btn sm" data-act="show-add-req">+ Add requirement</button>
+        ${items.length ? ideaExpandBtn(items.length) : ''}
         <div class="req-add-form" hidden>
           <input type="text" class="in req-add-topic" maxlength="60" placeholder="Topic" aria-label="Topic">
           <textarea class="in req-add-text" maxlength="1000" rows="2" placeholder="Requirement" aria-label="Requirement" title="Enter adds it, Shift+Enter adds a line, Esc cancels" dir="auto"></textarea>
@@ -381,7 +397,7 @@ function ideaHTML(container) {
   const head = ideaHeaderHTML(), reqs = requirementsHTML(), draft = ideaTopHTML();
   if (container) container._ideaSig = {head, reqs, draft};
   // the placeholder svg is what a test (and a slow script load) sees until DiagramEditor.mount() builds the editor in its place
-  return `<div class="idea-view">
+  return `<div class="idea-view${ideaExpanded() ? ' is-expanded' : ''}">
     ${head}
     <div class="idea-draftwrap">${draft}</div>
     <div class="idea-body">
@@ -424,6 +440,8 @@ function updateIdeaContent(container) {
       if (fresh) fresh.scrollTop = top;
     }
   }
+  const iv = container.querySelector('.idea-view');
+  if (iv) iv.classList.toggle('is-expanded', ideaExpanded());
   markIdeaCapped(container);
   const canvas = container.querySelector('.idea-canvas');
   if (canvas) refreshIdeaBar(canvas);
@@ -833,6 +851,28 @@ onAct('save-desc', (el) => {
 });
 onAct('confirm-desc', async () => {
   if (await ideaPost('/api/idea/goal/confirm', {})) ideaRedraw();
+});
+// B12: the description names a part the BOM replaced; the BOM log says by what. One click writes the new MPN where the old one stood (the student can still edit it).
+function staleFixText(goal, said, to) {
+  const esc_ = String(said).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return String(goal).replace(new RegExp('(^|[^A-Za-z0-9])' + esc_ + '(?![A-Za-z0-9])', 'gi'), (m, pre) => pre + to);
+}
+onAct('stale-fix', async (el) => {
+  const said = el.dataset.said, to = el.dataset.to, goal = ((S && S.idea) || {}).goal || '';
+  const text = staleFixText(goal, said, to);
+  if (!said || !to || text === goal) return;
+  if (await ideaPost('/api/idea/goal', {text, keep_status: true})) ideaRedraw();
+});
+onAct('idea-expand', (el) => {
+  ideaExpandedFor[PROJECT] = !ideaExpanded();
+  const view = el.closest('.idea-view'), reqs = el.closest('.idea-reqs');
+  if (view) view.classList.toggle('is-expanded', ideaExpanded());
+  if (reqs) reqs.classList.toggle('is-expanded', ideaExpanded());
+  el.setAttribute('aria-expanded', String(ideaExpanded()));
+  const n = el.closest('.idea-reqs').querySelectorAll('.req-row').length;
+  el.querySelector('span').textContent = ideaExpanded() ? 'Show less' : `Show all ${n}`;
+  if (view) view.closest('.view').scrollTop = 0;
+  markIdeaCapped(el.closest('.view'));
 });
 onAct('dismiss-desc', async () => {
   if (await ideaPost('/api/idea/goal/dismiss', {})) ideaRedraw();

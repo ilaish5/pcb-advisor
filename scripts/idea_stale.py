@@ -57,6 +57,25 @@ def _mpn_history(project):
     return seen, now
 
 
+def _replacements(project, now):
+    """{gone MPN: the MPN that replaced it}: only from the BOM log's own record, kept PER BOM LINE (an event whose `before` held the old MPN
+    and whose `changes` set another, on the line it names). A chain A -> B -> C is followed only within one line and counts only when it ends in
+    a part the BOM holds now. When the lines that held the part end in different parts, or none ends in one, nothing is named: the records
+    cannot tell which line the text meant. Nothing is guessed."""
+    step = {}
+    for ev in store.read_jsonl(store.pdir(project) / "bom-log.jsonl"):
+        old, new = (ev.get("before") or {}).get("mpn"), (ev.get("changes") or {}).get("mpn")
+        if isinstance(old, str) and isinstance(new, str) and old.strip() and new.strip() and old.strip().upper() != new.strip().upper():
+            step[(str(ev.get("line")), old.strip().upper())] = new.strip().upper()          # the latest record for that part on that line wins
+    ends = {}
+    for line, g in step:
+        cur, hops = g, 0
+        while (line, cur) in step and hops < 8:
+            cur, hops = step[(line, cur)], hops + 1
+        ends.setdefault(g, set()).add(cur if cur in now and cur != g else None)
+    return {g: next(iter(e)) for g, e in ends.items() if len(e) == 1 and None not in e}
+
+
 _TOKEN = re.compile(r"(?<![A-Z0-9])[A-Z0-9][A-Z0-9._/+-]*[A-Z0-9]")
 
 
@@ -107,6 +126,7 @@ def marks(project, idea=None):
     want_layers = stored_layers(project)
     ever, now = _mpn_history(project)
     gone = sorted(ever - now, key=len, reverse=True)
+    replaced = _replacements(project, now)
     for field, text in texts(idea):
         if field == "goal":
             for said, chosen in _chosen_alternatives(text, idea):
@@ -122,7 +142,9 @@ def marks(project, idea=None):
         for tok in dict.fromkeys(_TOKEN.findall(text.upper())):
             hit = _gone_part(tok, gone, now)
             if hit:
-                out.append({"field": field, "kind": "part", "said": tok, "now": "no longer in the BOM"})
+                rep = replaced.get(hit)
+                out.append({"field": field, "kind": "part", "said": tok, "now": f"replaced by {rep} in the BOM" if rep else "no longer in the BOM",
+                            **({"replaced_by": rep} if rep else {})})
     return out
 
 

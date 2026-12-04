@@ -4909,7 +4909,7 @@ class Handler(BaseHTTPRequestHandler):
 
         if path == "/api/idea/goal":
             try:
-                store.set_idea_goal(proj, data.get("text", ""), by="student")
+                store.set_idea_goal(proj, data.get("text", ""), by="student", keep_status=bool(data.get("keep_status")))
             except ValueError as exc:
                 return self._send(400, {"error": str(exc)})
             return self._send(200, state())

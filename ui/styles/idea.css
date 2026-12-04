@@ -8,10 +8,16 @@
 .idea-body{flex:1;min-height:0;display:flex;flex-direction:column;padding:0 24px}
 
 /* requirements: a capped list that scrolls inside itself; the add row stays outside the scroll region */
-.idea-reqs{flex:0 1 auto;display:flex;flex-direction:column;min-height:150px;max-height:36%}
+.idea-reqs{flex:0 1 auto;display:flex;flex-direction:column;min-height:190px;max-height:46%}
 .idea-reqs:not(:has(.idea-split)){margin-bottom:12px}
 .idea-reqs:has(.req-add-form:not([hidden])),.idea-reqs:has(.req-edit-form:not([hidden])),.idea-reqs:has(.desc-edit-form:not([hidden])){max-height:55%;min-height:260px}
-.req-scroll{flex:0 1 auto;min-height:0;overflow-y:auto;margin:0 -24px;padding:0 24px}
+.req-scroll{scroll-padding-top:var(--bulk-h,48px);flex:0 1 auto;min-height:0;overflow-y:auto;margin:0 -24px;padding:0 24px;
+  /* W2: the list can be longer than its box. A fixed-colour bar and a shadow at the cut edge say "more below" even where the OS hides thin bars */
+  scrollbar-width:auto;scrollbar-color:var(--ink-4) var(--line);
+  background:linear-gradient(var(--sheet) 30%,transparent) 0 0/100% 28px local no-repeat,
+    linear-gradient(transparent,var(--sheet) 70%) 0 100%/100% 28px local no-repeat,
+    linear-gradient(var(--line-2),transparent) 0 0/100% 8px scroll no-repeat,
+    linear-gradient(transparent,var(--line-2)) 0 100%/100% 8px scroll no-repeat}
 .req-list{list-style:none;margin:0;padding:0}
 .req-empty{padding:2px 0 4px;font-size:13px;color:var(--ink-3)}
 
@@ -89,7 +95,7 @@
 .idea-draft.is-active{color:var(--ink)}
 .idea-draft-msg{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .idea-draft .acts{margin-left:auto;flex:none;display:flex;gap:6px}
-.req-bulk{display:flex;gap:6px;margin:0 0 8px}
+.req-bulk{display:flex;gap:6px;margin:0 0 8px;position:sticky;top:0;z-index:2;padding:2px 0 6px;background:var(--sheet)}   /* stays in view: Accept all / Dismiss all never scroll away */
 
 /* ---------- the canvas ---------- */
 .idea-canvas{flex:1 1 0;min-height:160px;margin:0 0 24px;border-radius:var(--r-md);background:var(--canvas);overflow:hidden;
@@ -215,3 +221,15 @@
 .idea-q-text{flex:1 1 240px;min-width:0}
 .idea-q .acts{display:flex;flex-wrap:wrap;gap:6px}
 .idea-questions .btn.is-picked{background:var(--sig-soft);color:var(--ink);border-color:var(--sig-line)}
+
+/* W2: "Show all N": the list takes its full height, the page scrolls, the diagram goes below. The button shows only while the list is cut or open. */
+.idea-expand{display:none;margin-left:6px;color:var(--ink-3)}
+.idea-reqs.is-capped .idea-expand,.idea-reqs.is-expanded .idea-expand{display:inline-flex}
+.req-add-row{display:flex;flex-wrap:wrap;align-items:center}
+.req-add-row>.req-add-form{flex:1 1 100%}
+.view:has(>.idea-view.is-expanded){overflow-y:auto;scroll-padding-top:var(--bulk-h,48px)}
+.idea-view.is-expanded{height:auto;min-height:100%}
+.idea-view.is-expanded .idea-body{flex:none}
+.idea-view.is-expanded .idea-reqs{max-height:none!important;min-height:0}
+.idea-view.is-expanded .req-scroll{overflow:visible;background:none}
+.idea-view.is-expanded .idea-canvas{flex:none;height:60vh;min-height:320px}

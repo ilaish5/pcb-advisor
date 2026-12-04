@@ -167,8 +167,14 @@ function navToggleHTML() {
     `<span class="no">${icon('chev', 's')}</span><span class="lbl">Collapse</span></button>`;
 }
 // The shortcut next to the project name: opens the linked .PrjPcb in Altium. Grey (and no action) until a project is linked.
+// R9: the server's state (polled every 4 s) says which .PrjPcb is linked, so a link made elsewhere (the agent, another window) shows here without a reload.
+// ALTIUM_DATA only adds whether the file still exists; when it is behind the state, renderNav() reloads it.
+function navLinkedFile() { return String(((((typeof S !== 'undefined' && S) || {}).meta || {}).altium || {}).project_file || ''); }
 function navAltiumBtn() {
-  const linked = !!(ALTIUM_DATA && ALTIUM_DATA.linked && ALTIUM_DATA.linked.project_file && ALTIUM_DATA.linked.exists !== false);
+  const dl = (ALTIUM_DATA && ALTIUM_DATA.linked) || null;
+  const file = typeof S !== 'undefined' && S && S.meta ? navLinkedFile() : String((dl && dl.project_file) || '');   // the polled state wins; the loaded data alone only before the first state
+  const data = dl && dl.project_file === file ? dl : null;
+  const linked = !!file && !(data && data.exists === false);
   const tip = linked ? 'Open this project in Altium' : 'No Altium project linked yet - link it in Settings';
   return `<button type="button" class="btn icon prj-open${linked ? '' : ' off'}"${linked ? ' data-act="open-altium"' : ''} aria-disabled="${!linked}" data-nav="openaltium" title="${tip}" aria-label="${tip}">${icon('ext', 's')}</button>`;
 }
@@ -213,10 +219,15 @@ document.addEventListener('pointerup', () => {
   setTimeout(() => renderNav(), 0);       // after the click event of this press has run
 }, true);
 document.addEventListener('pointercancel', () => { navPressed = false; }, true);
+let navAltiumAsked = '';
 function renderNav() {
   const nav = $('#nav');
   if (!nav || !S || uiBusy() || navPressed) return;
-  if (!ALTIUM_DATA && !ALTIUM_ERR && typeof loadAltium === 'function') loadAltium().then(() => renderNav());   // the button needs to know whether a project is linked
+  const behind = !ALTIUM_DATA ? !ALTIUM_ERR : (((ALTIUM_DATA.linked || {}).project_file || '') !== navLinkedFile());     // R9: no data yet, or it names another link than the state does
+  if (behind && navAltiumAsked !== navLinkedFile() + '|' + (ALTIUM_DATA ? 1 : 0) && typeof loadAltium === 'function') {
+    navAltiumAsked = navLinkedFile() + '|' + (ALTIUM_DATA ? 1 : 0);        // one reload per change, never a loop if the server keeps answering the old link
+    loadAltium(true).then(() => renderNav());
+  }
   const html = navHTML();
   if (html === lastNavHTML && nav.firstChild) return;   // the 4s poll must not touch the DOM when nothing changed
   const focused = nav.contains(document.activeElement) ? document.activeElement.dataset.nav : null;

@@ -49,7 +49,7 @@ def test_accept_all_also_accepts_proposed_constraints(empty):
 
 
 def test_ui_has_one_primary_action_plain_draft_words_and_constraint_accept(tmp_path):
-    assert "include_assumed: true" in IDEA and "act: 'cons-accept'" in CONS and "Accept all (${waiting})" in IDEA
+    assert "include_assumed: true" in IDEA and "act: 'cons-accept'" in CONS and "Accept all (${accept})" in IDEA
     script = ("const esc = s => String(s), btn = (l, o) => `[${l}|${o.kind || ''}|${o.act}]`, tag = (t) => `<${t}>`, dot = () => '';\n"
               "let S = {}; const ideaItems = () => S.idea.agreed || []; const descProposed = () => false;\n"
               "const constraintItems = () => (S.idea.constraints || {}).items || []; const ideaOpenAsks = () => null;\n"
