@@ -198,12 +198,23 @@ function ideaQuestionsHTML() {
   const o = ideaOpenAsks();
   if (!o) return '';
   const picks = ideaPicks[o.ts] || {};
-  const rows = o.qs.map((q, i) => `<div class="idea-q"><span class="idea-q-text">${esc(q.question)}</span>
-    <span class="acts">${(q.options || []).map(a => btn(a, {size: 'sm', kind: 'line', cls: picks[i] === a ? 'is-picked' : '', act: 'idea-q-pick', ts: o.ts, q: String(i), a, 'aria-pressed': picks[i] === a ? 'true' : 'false'})).join('')}</span></div>`).join('');
+  // a question that came with no answer choices gets a box to write the answer in; a written answer counts like a picked one
+  const rows = o.qs.map((q, i) => `<div class="idea-q"><span class="idea-q-text" dir="auto">${esc(q.question)}</span>
+    <span class="acts">${(q.options || []).length ? q.options.map(a => btn(a, {size: 'sm', kind: 'line', cls: picks[i] === a ? 'is-picked' : '', act: 'idea-q-pick', ts: o.ts, q: String(i), a, 'aria-pressed': picks[i] === a ? 'true' : 'false'})).join('')
+      : `<input type="text" class="idea-q-in" dir="auto" data-ts="${esc(o.ts)}" data-q="${i}" value="${esc(picks[i] || '')}" placeholder="Your answer" aria-label="${esc('Your answer to: ' + q.question)}">`}</span></div>`).join('');
   const n = Object.keys(picks).length;
-  return `<div class="idea-questions" role="group" aria-label="Open questions"><p class="idea-q-head">${o.qs.length} ${o.qs.length === 1 ? 'question' : 'questions'} from the agent. Pick an answer, or write in the chat.</p>${rows}
-    <div class="acts">${btn(n ? `Send ${n === 1 ? 'answer' : n + ' answers'}` : 'Send answers', {size: 'sm', kind: 'pri', act: 'idea-q-send', ts: o.ts, disabled: !n, title: 'Pick an answer first'})}</div></div>`;
+  return `<div class="idea-questions" role="group" aria-label="Open questions"><p class="idea-q-head">${o.qs.length} ${o.qs.length === 1 ? 'question' : 'questions'} from the agent. ${o.qs.some(q => !(q.options || []).length) ? 'Pick or write an answer, or write in the chat.' : 'Pick an answer, or write in the chat.'}</p>${rows}
+    <div class="acts">${btn(n ? `Send ${n === 1 ? 'answer' : n + ' answers'}` : 'Send answers', {size: 'sm', kind: 'pri', act: 'idea-q-send', ts: o.ts, disabled: !n, title: 'Answer a question first'})}</div></div>`;
 }
+document.addEventListener('input', e => {       // typing counts at once, without a redraw that would take the caret away
+  const el = e.target;
+  if (!el || !el.matches || !el.matches('.idea-q-in')) return;
+  const p = ideaPicks[el.dataset.ts] || (ideaPicks[el.dataset.ts] = {});
+  const v = el.value.trim();
+  if (v) p[el.dataset.q] = v; else delete p[el.dataset.q];
+  const n = Object.keys(p).length, b = document.querySelector('.idea-questions [data-act="idea-q-send"]');
+  if (b) { b.textContent = n ? `Send ${n === 1 ? 'answer' : n + ' answers'}` : 'Send answers'; kitSetDisabled(b, !n, 'Answer a question first'); }
+});
 /* The next step in words: what is still open on this page, before Save and Confirm idea. */
 function ideaNextHTML() {
   const I = (S && S.idea) || {};

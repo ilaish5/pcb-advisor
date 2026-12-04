@@ -236,3 +236,38 @@ def test_w4_the_check_qty_warning_is_readable_in_the_proposal_table_hebrew_too(s
         assert r["left"] >= r["wl"] - 1 and r["right"] <= r["wr"] + 1 and not r["clipped"], r      # inside the card's visible width
     heb = [r for r in rows if "נורה" in r["text"]]
     assert heb and heb[0]["dir"] == "rtl"
+
+
+# ------------------------------------------------------------------ W8: a question with no choices has a box and is counted
+def test_w8_a_question_without_choices_has_a_text_box_and_counts_in_send_n_answers(server, home, browser, monkeypatch):
+    import project as pm
+    import serve
+    import session
+    pm.create("w8", title="w8")
+    sess = session.current("w8", None)
+    session.append("w8", sess, {"role": "agent", "ts": "2026-12-04T10:00:00", "text": "Two things I need.",
+                                "asks": [{"question": "Which supply voltage should the board use?", "options": []},
+                                         {"question": "Is USB power enough?", "options": ["Yes", "No"]}]})
+    got = []
+
+    def respond(model, message, history, backend=None, timeout=None, on_event=None, cancel=None, **_kw):
+        got.append(message)
+        return {"reply": "Noted.", "actions": [], "steps": [], "provider": "fake", "seconds": 1, "usage": {}}
+
+    monkeypatch.setattr(serve.agent, "respond", respond)
+    pg = _open(browser, server, "w8", page="idea")
+    pg.wait_for_selector(".idea-questions")
+    box = pg.locator(".idea-q-in")
+    assert box.count() == 1 and "voltage" in box.get_attribute("aria-label")      # the choice-less question has its own box
+    send = pg.locator('.idea-questions [data-act="idea-q-send"]')
+    assert send.inner_text() == "Send answers" and send.get_attribute("aria-disabled") == "true"
+    pg.click('.idea-questions [data-act="idea-q-pick"][data-a="Yes"]')
+    assert send.inner_text() == "Send answer"                                     # one of the two so far
+    box.fill("3.3 V")
+    assert send.inner_text() == "Send 2 answers" and send.get_attribute("aria-disabled") is None    # the written answer counts
+    send.click()
+    for _ in range(40):
+        if got:
+            break
+        pg.wait_for_timeout(250)
+    assert got and "Which supply voltage should the board use? 3.3 V" in got[0] and "Is USB power enough? Yes" in got[0]
