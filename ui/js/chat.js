@@ -193,6 +193,7 @@ function diffHTML(p) {
   if (p.library) rows.push(`<div class="row"><span class="k">Library</span> <span class="t">Model from ${esc(p.library.model_source || 'the agent')}, needs your check</span></div>`);
   const title = p.new ? 'add a new line' : keys.length ? 'change the ' + what : 'change';
   const short = (p.role_finding ? `<p class="why" dir="auto">${tag('Check qty', 'warn')} ${esc(p.role_finding)}</p>` : '') +
+    (p.linked_note ? `<p class="why" dir="auto">${tag('One move', 'warn')} ${esc(p.linked_note)}</p>` : '') +
     (p.count_warning ? `<p class="why" dir="auto">${tag('Check qty', 'warn')} ${esc(p.count_warning)}</p>` : '');       // R3: the role suggests more parts than the card has: a warning, the card is not blocked
   const ck = p.checks || {};   // R3 / W13: the datasheet-mandated checks (crystal gm_crit, regulator Tj); they inform, Approve stays available
   const checks = (ck.flags || []).map(t => `<p class="why" dir="auto">${tag('Fails a datasheet check', 'warn')} ${esc(t)}</p>`).join('') +
@@ -210,7 +211,7 @@ function propDeleteHTML(p, del) {
     return `<div class="prop-done ${ok ? 'ok' : 'no'}"><span class="${ok ? 'ok-t' : ''}">${icon(ok ? 'check' : p.decided_by === 'superseded' ? 'minus' : 'x', 's')}</span><span>${word}: ${esc(text)}</span>${undo}</div>`;
   }
   const b = p.before || {}, name = [b.value || b.description, b.mpn].filter(v => v && !/^[-–—\s]+$/.test(v)).join(' · ');
-  const why = p.reason ? `<p class="why" dir="auto">${esc(p.reason)}</p>` : '';
+  const why = (p.linked_note ? `<p class="why" dir="auto">${tag('One move', 'warn')} ${esc(p.linked_note)}</p>` : '') + (p.reason ? `<p class="why" dir="auto">${esc(p.reason)}</p>` : '');
   const lead = chatLead === null || chatLead === p.id;
   return `<div class="prop" data-pid="${esc(p.id)}"><h4>${esc(text.charAt(0).toUpperCase() + text.slice(1))}</h4>` +
     `<div class="chg"><div class="row" dir="auto"><s>${esc(name || p.line)}</s></div></div>${why}` +
