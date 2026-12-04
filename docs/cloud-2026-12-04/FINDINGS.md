@@ -196,3 +196,16 @@ Verdicts are the research session's; the orchestrator read the report and did no
 - N6 limits: a failure toast does not survive a page reload; its title names the action, not always the object. In one Altium message the words "(a script error or a dialog box was blocking it)" move to Details; "Network error: <reason>" shows the generic sentence with the reason in Details.
 - Stream 4a limit: a designator move approved before the change has no `together` record and undoes card by card.
 - Stream 3c: the B4 timing figures (0 s per poll with 5 waiting cards) are the fixer's, on a synthetic project.
+
+## K: the walk after all merges (stream 8, 22:45; report `reports/s8-walk.md`)
+No BLOCKER, no console error or uncaught exception on any page. Numbers agree on a clean copy of the frozen project (BOM = Outputs = DFM: 10 unverified lines, 11 designators; accepted risks 3; 31 lines / 55 parts; 3 sheets / 40 nets).
+| id | severity | what | where | status |
+|---|---|---|---|---|
+| K1 | FRICTION | "Revoke" on a confirmed pin decision acts at once, no confirm and no undo offered; the gate count moves | DFM, Outputs ("Checked by you") | reproduced twice by the walker; stream 12 |
+| K3 | FRICTION | Outputs shows "Not made yet ..." above "Warning (the outputs are still made)" above files marked "Out of date": three statements about whether outputs exist | Outputs | seen once; stream 12 |
+| K7 | FRICTION | on a new empty project "Check stock" and "Build library" look enabled with 0 parts | BOM | seen once, in doubt (stream 4b1 reported them disabled); stream 12 reproduces first |
+| K2 | FRICTION | "Open Layout" and "Make anyway (99 JLC-reject)" run together on one line and reach the card edge | Outputs, 1024x700 | seen once; stream 12 |
+| K4 | COSMETIC | a datasheet name and a note are cut in the Unverified list when a preview pane is open | DFM, 1366x768, three panes | seen once; stream 12 if time |
+| K5 | COSMETIC | the same `/api/source/<file>.pdf` request is started and aborted many times while a preview is open (106 times in one walk) | every page with a preview | reproduced twice; stream 12 traces |
+| K6 | in doubt | supplier link and "Download .RUL" did not change the page (expected for a new tab and a download) | BOM, Rules | not a finding unless nothing opens |
+Not checked by the walk: 1024x700 beyond a scan, chat content, Hebrew, dark theme, the Layout canvas with a real board, Outputs/DFM after generation, the acceptance live harness (`run.py --live`; the folder is not a pytest suite).
