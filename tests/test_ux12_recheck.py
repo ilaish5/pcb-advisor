@@ -50,7 +50,7 @@ def test_the_idea_header_says_unverified_not_proposed(tmp_path):
               + _fn(idea, "ideaHeaderHTML") + r"""
 var S = {idea: {confirmed: true}, idea_draft: {}};
 var ideaItems = () => [{status: 'unverified'}, {status: 'unverified'}, {status: 'confirmed'}];
-var ideaOpenCount = () => 2;
+var ideaOpenCount = () => 0, ideaUnverifiedCount = () => 2;     // R5: the proposed count no longer includes unverified items
 var ideaDate = () => '';
 console.log(JSON.stringify({h: ideaHeaderHTML()}));
 """)
