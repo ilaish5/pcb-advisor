@@ -32,8 +32,9 @@ def test_every_line_with_no_decision_and_no_evidence_is_in_the_gate_and_the_list
     assert "not on a sheet yet" in rows["U9"]["issues"] and "no pin of this part is wired" in rows["U8"]["issues"]
     assert store.pin_counts(list(rows.values()))["parts"] == 4
     w = pin_decisions.waiting(empty)
-    assert w["parts"] == 4 and sorted(w["bulk"]) == ["F1", "U8", "U9", "Y1"]
-    assert all(k in store.pins_warning(empty) for k in ("F1", "Y1", "U8", "U9"))
+    assert w["parts"] == 4 and w["to_confirm"] == 2 and w["not_yet"] == 2 and sorted(w["bulk"]) == ["F1", "Y1"]      # listed 4, asked 2
+    warn = store.pins_warning(empty)
+    assert "F1" in warn and "Y1" in warn and "U8" not in warn and "U9" not in warn
 
 
 def test_the_student_decides_a_crystal_with_a_reason_and_it_leaves_list_and_gate(empty):

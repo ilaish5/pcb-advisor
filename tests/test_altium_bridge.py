@@ -549,7 +549,7 @@ def test_manufacturing_outputs_are_not_refused_while_parts_are_unverified_they_w
     monkeypatch.setattr(store, "manufacturing_warning", _REAL_WARNING)
     _linked_with_rules_board(lte, fake)
     msg = store.pins_warning(lte)
-    assert msg.startswith("Warning (the outputs are still made): 4 parts have pins nobody checked against a datasheet: ") and "1 part has pins that differ from the datasheet: " in msg
+    assert msg.startswith("Warning (the outputs are still made): 3 parts have pins nobody checked against a datasheet: ") and "1 part has pins that differ from the datasheet: " in msg
     assert "pins nobody checked" not in store.manufacturing_warning(lte)
 
 

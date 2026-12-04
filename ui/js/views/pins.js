@@ -35,7 +35,7 @@ function pinsInspHTML(l) {
 function pinsOpen_(l) {
   if (!l) return false;
   const w = typeof pinsWaiting === 'function' ? pinsWaiting() : null;
-  if (w && w.groups) return w.groups.some(g => (g.lines || []).includes(l.key));
+  if (w && w.groups) return w.groups.some(g => (g.lines || []).includes(l.key)) || (w.later || []).some(r => r.line === l.key);
   return l.pins_status === 'unverified' || l.pins_status === 'mismatch' || l.pins_status === 'not_checked' || (l.pins_status === 'verified' && l.pins_basis === 'library_model');
 }
 function pinsCanVerify(l) {      // Verify is foregone for a diode/LED (text cannot tell anode from cathode) and for a part with no datasheet

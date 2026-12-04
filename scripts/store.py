@@ -4043,8 +4043,11 @@ def unverified_parts(project, verify_new=True, checked=None):
         if ran:
             refresh_pins_source(project)
             lines = pins_waiting_lines(project)
+    wired = wired_refs(project)
     return [{"line": l["key"], "refs": l.get("refs", []), "mpn": l.get("mpn"),
              "status": l["pins_status"] if l.get("pins_status") in ("unverified", "mismatch", "not_checked") else "unverified",
+             # can the student decide it now: it is on a sheet and a pin is wired. The rest is listed (the gate counts it), never asked.
+             "decidable": bool(l.get("on_sheet")) and bool(set(l.get("refs") or []) & wired),
              "issues": _waiting_issue(l)} for l in lines]
 
 
@@ -4058,14 +4061,17 @@ def pins_to_resolve(project, verify_new=False, checked=None):
 
 def pin_counts(rows):
     """THE count of parts waiting on their pins, from pins_to_resolve rows: every page, the Confirm all button, its dialog, the DFM
-    heading, the Outputs banner and the agent's context read these numbers, never their own. It counts what the list shows and the
-    gate counts: BOM lines (one decision each; ACCEPTANCE F-B). `designators` says how many designators those lines hold (SW1 and SW2
-    are one line), for the words after the number. {parts (= lines), to_confirm (no conflict: what Confirm all settles), conflicts,
-    lines, designators}."""
+    heading, the Outputs banner and the agent's context read these numbers, never their own. `parts` counts what the list shows and the
+    gate counts: BOM lines (one decision each; ACCEPTANCE F-B), the ones that cannot be decided yet included. `designators` says how many
+    designators those lines hold (SW1 and SW2 are one line). Only the rows that can be decided now are ASKED about: `to_confirm` (no
+    conflict: what Confirm all settles) and `conflicts` count those; `not_yet` is the rest (off every sheet, or nothing wired).
+    {parts (= lines), to_confirm, conflicts, not_yet, lines, designators}."""
     refs = lambda rs: [ref for r in rs for ref in (r.get("refs") or [r.get("line")])]
-    ok = [r for r in rows if r.get("status") != "mismatch"]
-    bad = [r for r in rows if r.get("status") == "mismatch"]
-    return {"parts": len(rows), "to_confirm": len(ok), "conflicts": len(bad), "lines": len(rows), "designators": len(refs(rows))}
+    now = [r for r in rows if r.get("decidable", True)]
+    ok = [r for r in now if r.get("status") != "mismatch"]
+    bad = [r for r in now if r.get("status") == "mismatch"]
+    return {"parts": len(rows), "to_confirm": len(ok), "conflicts": len(bad), "not_yet": len(rows) - len(now), "lines": len(rows),
+            "designators": len(refs(rows))}
 
 def _checked_outcome(line, entry):
     """(status, words) of a part just checked again, from its own library entry and pins_status: verified only on a pin-table pass."""
@@ -4520,7 +4526,7 @@ def pins_warning(project, rows=None):
     """"" or the warning (never a block) that names the parts whose pins nobody checked against a datasheet and the parts whose pins
     differ from it (pins_to_resolve: DNP / do-not-buy lines left out). Shown on the Outputs page, in the outputs result and in the
     order manifest, so a student orders knowing which parts rest on unchecked pins."""
-    rows = pins_to_resolve(project) if rows is None else rows
+    rows = [r for r in (pins_to_resolve(project) if rows is None else rows) if r.get("decidable", True)]      # only what can be decided now is asked
     if not rows:
         return ""
     bad = [r for r in rows if r.get("status") == "mismatch"]

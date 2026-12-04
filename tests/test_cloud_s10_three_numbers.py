@@ -121,3 +121,21 @@ def test_nets_on_the_schematic_page_is_the_oracles_count(frozen):
     base, b, pdir = frozen
     n = int(re.search(r"(\d+)\s+nets?\b", _page_text(base, b, "sch")).group(1))
     assert n == _oracle_nets(pdir) == 40
+
+
+def test_a_part_that_cannot_be_decided_yet_is_listed_with_its_reason_and_no_control(frozen):
+    base, b, pdir = frozen
+    import store
+    store.propose_bom("Final-E2E-4L", "U99", {"mpn": "QRST9999", "refs": ["U99"]}, new=True)      # a part on no sheet
+    store.decide("Final-E2E-4L", store.proposals("Final-E2E-4L")[-1]["id"], "approved")
+    t = _page_text(base, b, "checks")
+    assert re.search(r"Unverified parts \((\d+)\)", t).group(1) == "11"                      # the gate counts it
+    assert "not on a sheet yet" in t and "1 is not on a sheet or not wired yet" in t
+    pg = b.new_page(viewport={"width": 1366, "height": 768})
+    pg.goto(f"{base}/?project=Final-E2E-4L")
+    pg.click('[data-nav="checks"]')
+    pg.wait_for_timeout(2500)
+    row = pg.locator("li.unv-row", has_text="U99")
+    assert row.count() == 1 and row.locator("button").count() == 0                           # reason, no accept control
+    assert "Confirm all (10)" in pg.inner_text("body")                                        # K = what it will settle
+    pg.close()
