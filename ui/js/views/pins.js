@@ -162,7 +162,20 @@ async function pinsConfirm(key) {
   } finally { pinsOpen = false; }
 }
 onAct('confirm-pins', async (el, d) => { await pinsConfirm(d.line); });
-onAct('revoke-pins', async (el, d) => { await pinsWhile(async () => { await api('/api/pins/revoke', {line: d.line}); await refresh(true); }); render(true); toast('Decision revoked: the pins are unverified again'); });
+/* One part, reversible: done at once with Undo (the product's rule for a one-item change: BOM delete, chat changes, accept-all).
+   Undo puts the exact record back (basis, reason, evidence, time), not a new decision. */
+onAct('revoke-pins', async (el, d) => {
+  let r = null;
+  await pinsWhile(async () => { r = await api('/api/pins/revoke', {line: d.line}); await refresh(true); });
+  render(true);
+  const prev = r && r.previous;
+  toast('Decision revoked: the pins are unverified again; the order gate counts this part again', prev && r.changed ? {label: 'Undo', onClick: async () => {
+    const x = await api('/api/pins/restore', {line: d.line, previous: prev}, {soft: true});
+    if (!x || x.error) { toast((x && x.error) || "Couldn't put the decision back.", null, {bad: true}); return; }
+    await refresh(true); render(true);
+    toast('Decision restored: the part is checked again');
+  }} : undefined);
+});
 /* One click. Only when the line holds a part nothing but the student's word settles (an IC with no datasheet check) is the click
    asked once more, naming those parts: that is a real engineering check the click would skip. Anything else is done at once, with Undo. */
 function pinsAcceptTitle(n, w) {
