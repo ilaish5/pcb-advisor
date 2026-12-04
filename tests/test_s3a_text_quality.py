@@ -15,7 +15,7 @@ PAGE = "Pin configuration. The device operates from a 2.0 V to 3.6 V supply and 
 
 def test_cover_page_plus_nineteen_empty_pages_is_poor():
     q = sources.quality("\f".join([COVER] + [""] * 19))
-    assert len(COVER) == 340 and q["pages"] == 20 and q["readable_pages"] == 1
+    assert len(COVER) == 340 and q["pages"] == 19 and q["readable_pages"] == 1
     assert q["state"] == "poor" and q["why"]
 
 
