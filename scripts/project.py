@@ -137,7 +137,7 @@ def load_meta(name):
     if not path.exists():
         return {"name": workspace.safe_name(name), "title": name, "board": {}}
     try:
-        meta = json.loads(path.read_text(encoding="utf-8"))
+        meta = json.loads(path.read_text(encoding="utf-8-sig"))
         if isinstance(meta, dict):
             return meta
         raise ValueError("project.json is not an object")
@@ -154,8 +154,8 @@ def meta_problem(name):
     path = meta_path(name)
     if path.is_file() and not safeio.readable_json(path):
         return ("project.json cannot be read, so the Altium link, board size and notes show as empty.",
-                "The file was not changed. The next change you make keeps it as project.json.bad-<time> in the project folder first; "
-                "open it there to read or restore your settings.")
+                "The file was not changed. The program saves this project on its own (every chat message does), and the first time it "
+                "does, the damaged file is kept as project.json.bad-<time> in the project folder and a fresh one is written; open the copy to read or restore your settings.")
     kept = sorted(path.parent.glob("project.json.bad-*"), key=lambda p: p.stat().st_mtime) if path.parent.is_dir() else []
     if kept:
         return (f"project.json was damaged and has been replaced ({kept[-1].name}). The Altium link, board size and notes "
@@ -321,7 +321,7 @@ def list_archived():
     for d in sorted((x for x in root.iterdir() if x.is_dir()), key=lambda x: x.stat().st_mtime, reverse=True):
         title = d.name
         try:
-            title = json.loads((d / "project.json").read_text(encoding="utf-8")).get("title") or d.name
+            title = json.loads((d / "project.json").read_text(encoding="utf-8-sig")).get("title") or d.name
         except (OSError, ValueError, AttributeError):
             pass
         out.append({"name": d.name, "title": str(title)})

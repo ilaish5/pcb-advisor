@@ -467,3 +467,44 @@ def test_s5_the_suffix_never_reads_zero_and_a_quoted_secret_across_the_cut_is_hi
     text = "w " * 1990 + 'password="' + "hello world " * 100 + "z" * 9000     # the quote opens before the cut and closes after it
     out = runlog._clean(text)
     assert "hello" not in out and "world" not in out and out.endswith("chars]")
+
+
+# ---------------------------------------------------------------- S2 review follow-up: a file with a BOM is read, not replaced
+
+BOM = b"\xef\xbb\xbf"
+
+
+def test_s2_a_project_json_saved_with_a_bom_is_read_and_nothing_is_lost(server, proj):
+    import project
+    path = project.meta_path(proj)
+    meta = json.loads(path.read_text(encoding="utf-8"))
+    meta.update(notes="keep me שלום", altium={"project_file": "C:/x/y.PrjPcb", "pcb_file": "", "outputs_dir": ""})
+    path.write_bytes(BOM + json.dumps(meta, ensure_ascii=False).encode("utf-8"))      # Windows Notepad's "UTF-8 with BOM"
+    assert not [p for p in get(server, f"/api/readiness?project={proj}")[1]["problems"] if p["id"] == "project-file"]
+    project.touch(proj)                                    # what every chat record does
+    saved = json.loads(path.read_text(encoding="utf-8"))
+    assert saved["notes"] == "keep me שלום" and saved["altium"]["project_file"] == "C:/x/y.PrjPcb"
+    assert not list(path.parent.glob("project.json.bad-*"))
+
+
+def test_s2_a_conversation_index_saved_with_a_bom_keeps_its_conversations(server, proj):
+    import session
+    import workspace
+    session.create(proj, title="second", sid="second")
+    path = workspace.project_dir(proj) / "chats" / "index.json"
+    rows = json.loads(path.read_text(encoding="utf-8"))
+    path.write_bytes(BOM + json.dumps(rows).encode("utf-8"))
+    assert [r["id"] for r in session.load_index(proj)] == [r["id"] for r in rows]
+    session.touch(proj, "second", title="renamed")         # a write
+    assert {r["id"] for r in json.loads(path.read_text(encoding="utf-8"))} == {r["id"] for r in rows}
+    assert not list(path.parent.glob("index.json.bad-*"))
+    assert get(server, f"/api/state?project={proj}")[0] == 200
+
+
+def test_s2_the_banner_before_the_first_save_says_what_really_happens(server, proj):
+    import project
+    project.meta_path(proj).write_bytes(b"{ not json")
+    problem = [p for p in get(server, f"/api/readiness?project={proj}")[1]["problems"] if p["id"] == "project-file"][0]
+    assert "every chat message" in problem["fix"] and "next change you make" not in problem["fix"]
+    project.touch(proj)                                    # the save a chat record makes by itself: the copy is made then
+    assert len(list(project.meta_path(proj).parent.glob("project.json.bad-*"))) == 1

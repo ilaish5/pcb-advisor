@@ -69,7 +69,7 @@ def jsonl(path):
     return out
 
 
-def read_json(path, encoding="utf-8"):
+def read_json(path, encoding="utf-8-sig"):
     """A whole-file JSON value. Raises DamagedFile (not UnicodeDecodeError / JSONDecodeError) when the file cannot be read."""
     path = pathlib.Path(path)
     try:
@@ -80,7 +80,7 @@ def read_json(path, encoding="utf-8"):
         raise DamagedFile(path, f"it is not valid JSON: {exc.msg} at line {exc.lineno}") from exc
 
 
-def readable_json(path, encoding="utf-8"):
+def readable_json(path, encoding="utf-8-sig"):
     try:
         read_json(path, encoding)
         return True
@@ -91,7 +91,7 @@ def readable_json(path, encoding="utf-8"):
 def keep_copy(path):
     """Before a file that cannot be read is written over: a copy beside it named <file>.bad-<timestamp>. Returns the copy, or None."""
     path = pathlib.Path(path)
-    if not path.is_file() or readable_json(path, "utf-8-sig"):
+    if not path.is_file() or readable_json(path):
         return None
     dest = path.with_name(f"{path.name}.bad-{time.strftime('%Y%m%d-%H%M%S')}")
     n = 1
