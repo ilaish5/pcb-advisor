@@ -20,7 +20,7 @@ A card putting a designator held by another line is now refused when PROPOSED ("
 Product change: the old test `test_a_card_that_reuses_a_designator…` expected the refusal at the click; now it comes from `propose_bom` (message names both lines). `test_w8_round2`: 2 pending → 1 (B10). Both in `0a72a23`; the assertion lines changed are those two.
 
 ## Suite
-(see below, filled when the run ended)
+junit: 5903 tests, 1 failure, 0 errors, 28 skipped. The one failure, `tests/test_w2_round2.py::test_no_marks_no_correction_and_the_idea_page_lists_the_diagram_marks` (a node script run), fails the same way on the base code `864305e` (checked with my source reverted), so it is not from this stream; cause not investigated. `node --check` on ui/js/chat.js passes.
 
 ## Not verified
 - Undo order of a split move: undoing the new-line card first leaves the designator on no line until the other card is undone (undo code is in the other sessions' region; not touched).
