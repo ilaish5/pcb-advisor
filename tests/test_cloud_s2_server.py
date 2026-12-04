@@ -334,3 +334,23 @@ def test_s2_a_good_project_json_makes_no_copy_and_no_banner(server, proj):
     post(server, f"/api/project/meta?project={proj}", {"notes": "y"})
     assert not list(project.meta_path(proj).parent.glob("project.json.bad-*"))
     assert not [p for p in get(server, f"/api/readiness?project={proj}")[1]["problems"] if p["id"] == "project-file"]
+
+
+# ---------------------------------------------------------------- S6
+
+@pytest.mark.parametrize("path", ["/api/state", "/api/sessions", "/api/readiness", "/api/projects/../state"])
+def test_s6_a_get_with_an_unknown_project_makes_no_folder(server, home, path):
+    import workspace
+    root = workspace.projects_dir()
+    before = sorted(p.name for p in root.iterdir()) if root.is_dir() else []
+    code, body = get(server, f"{path}?project=temprature-typo")
+    assert code == 404 and body["project_missing"] and "temprature-typo" in body["error"]
+    assert (sorted(p.name for p in root.iterdir()) if root.is_dir() else []) == before
+
+
+def test_s6_new_project_still_creates_and_opens_and_the_default_still_answers(server, proj):
+    code, body = post(server, "/api/projects/new", {"name": "Real new board"})
+    assert code == 200 and body["created"] == "Real-new-board"
+    assert get(server, "/api/state?project=Real-new-board")[0] == 200
+    assert get(server, f"/api/state?project={proj}")[0] == 200
+    assert get(server, "/api/projects")[0] == 200              # routes with no project at all are not affected

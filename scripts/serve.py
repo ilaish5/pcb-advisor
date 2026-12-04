@@ -3831,6 +3831,11 @@ class Handler(BaseHTTPRequestHandler):
         path = self.path.split("?")[0]
         if path.startswith("/api/") and self._cross_origin():      # some GETs write logs (e.g. /api/final/unverified); none is for another site
             return self._send(403, {"error": "forbidden"})
+        if path.startswith("/api/") and self.query("project") is not None:       # a GET reads: an unknown project is an answer, never a new folder
+            missing = self.project()
+            if not workspace.project_dir(missing).is_dir():
+                return self._send(404, {"error": f"There is no project named \"{missing}\". It may have been renamed, archived or deleted, "
+                                                 "or the address has a typo.", "project_missing": True})
         if path in ("/", "/index.html"):
             return self._send(200, (workspace.ui_dir() / "index.html").read_text(encoding="utf-8"),
                               "text/html; charset=utf-8")

@@ -25,6 +25,7 @@ let schZoom = {scale: 1, x: 0, y: 0, dragging: false, startX: 0, startY: 0, didD
 let pcbZoom = {scale: 1, x: 0, y: 0, dragging: false, startX: 0, startY: 0, didDrag: false, downX: 0, downY: 0};
 
 let lastChatKey = '', lastCenterKey = '', pendingRender = false;
+let PROJECT_GONE = false;       // the server says this project does not exist: the page shows that and stops polling
 
 const q = (extra = {}) => {
   const p = new URLSearchParams({project: PROJECT, ...(SESSION ? {session: SESSION} : {}), ...extra});
@@ -45,6 +46,7 @@ async function api(path, body, opts = {}) {
     try { setState(await api('/api/state')); render(true); } catch (e) { /* the toast already said it */ }
     throw new Error(data.error);
   }
+  if (!r.ok && data.project_missing) { PROJECT_GONE = true; if (typeof bootFailed === 'function') bootFailed(new Error(data.error)); throw new Error(data.error); }       // a stale tab or a typo: say so once, do not ask again every 4 s
   if (!r.ok && /altium/i.test(String(data.error || '')) && typeof readyTried !== 'undefined') { readyTried = true; if (typeof readyShow === 'function') readyShow(); }       // an Altium action was tried: the not-linked banner may show
   if (!r.ok && !opts.soft) { toast(data.error || ('Error ' + r.status), null, {bad: true}); throw new Error(data.error || r.status); }
   return data;

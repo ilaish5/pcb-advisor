@@ -49,5 +49,5 @@ function bootFailed(err) {
     chatResume();                  // a reply the server is still writing (page reloaded mid-turn): show it as working
     readyLoad();                   // what is not ready (engine, Altium, link): one banner, nothing when all is well
   } catch (err) { bootFailed(err); return; }
-  setInterval(() => { if (!pending && !document.hidden) refresh(); }, 4000);
+  setInterval(() => { if (!pending && !document.hidden && !PROJECT_GONE) refresh(); }, 4000);
 })();
