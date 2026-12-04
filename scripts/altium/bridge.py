@@ -2940,6 +2940,7 @@ def place_on(prj, pcb, pcblib, parts, size=None, clearance_mm=0.0, replace=False
                           + (" The board file was put back as it was before (backup kept)." if back else f" The backup is in {backup}.")) from exc
     problems += layout.verify_layout(saved, parts, outline, clearance_mm, places=plan["places"], footprints=fps,
                                      edge_copper_mm=edge_copper_mm)
+    warnings += layout.verify_notices(saved)                      # what could not be checked: a notice, never a reason to undo
     warnings += layout.decap_distance_warnings(saved, parts)      # a far decoupling cap is a warning, never a reason to undo the placement
     try:        # R3 / W24: a re-placement that put a constrained part (decoupling cap, crystal) farther from its pin than the last one names that record
         rec_file = pcb.with_name(".advisor-placement-records.json")
