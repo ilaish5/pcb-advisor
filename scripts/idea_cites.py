@@ -132,7 +132,9 @@ def _unverify(idea, old, new, refs, role):
         names_role = bool(kind) and any(w in {x.lower() for x in _KIND_WORDS.findall(body)} for w in role_words)   # "the MCU ..." (only where one such part is usual)
         no_source = not it.get("cites")
         vocab_hit = _VOCAB[kind].search(body) if (no_source and kind) else None        # says what only the part decides, and gives no source for it
-        if names_old:
+        if names_old and not names_series(f"{it.get('topic') or ''} {it.get('text') or ''}", old):
+            cause = f"its source is the datasheet of {old}"        # the words name nothing of the part, the cite does
+        elif names_old:
             cause = f"it names {old}"
         elif ref_hit:
             cause = f"it names {ref_hit}, the line that changed"

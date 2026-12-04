@@ -201,3 +201,21 @@ def test_r3_once_the_student_confirms_the_idea_its_description_is_the_idea_text(
     assert _get(server, empty, "/api/state")["idea"]["board"]["source"] == "agent_goal"      # in the draft, not yet the student's
     store.confirm_idea(empty)
     assert _get(server, empty, "/api/state")["idea"]["board"]["source"] == "text"
+
+
+def test_b1_a_cite_to_the_old_part_marks_it_and_a_cite_to_another_document_does_not(server, empty):
+    import store
+    d = store.pdir(empty) / "sources"
+    d.mkdir(exist_ok=True)
+    (d / "STM32L476RGT6.txt").write_text("cover\fStartup time is under 2 ms\f")
+    (d / "JLC-capabilities.txt").write_text("x\fBOOT0 strap resistor 10k allowed\f")
+    store.propose_bom(empty, "U2", {"mpn": "STM32L476RGT6", "value": "STM32L476RGT6", "refs": ["U2"], "role": "MCU", "datasheet": "STM32L476RGT6.pdf"}, new=True)
+    store.decide(empty, store.proposals(empty)[-1]["id"], "approved")
+    items = [_it("Startup", "Starts in under 2 ms", cites=[{"file": "STM32L476RGT6", "page": 2, "quote": "Startup time is under 2 ms"}]),
+             _it("Strap", "Use a BOOT0 strap resistor", cites=[{"file": "JLC-capabilities", "page": 2, "quote": "BOOT0 strap resistor 10k"}])]
+    (store.pdir(empty) / "idea.json").write_text(json.dumps({"goal": "x", "agreed": items, "blocks": [], "links": [], "confirmed": True}))
+    _post(server, empty, "/api/bom/propose", {"line": "U2", "changes": {"mpn": "STM32F411CEU6"}})
+    _post(server, empty, "/api/proposal", {"id": store.proposals(empty)[-1]["id"], "decision": "approved"})
+    got = {i["topic"]: i for i in store.load_idea_working(empty)["agreed"]}
+    assert got["Startup"]["status"] == "unverified" and "its source is the datasheet of STM32L476RGT6" in got["Startup"]["unverified_reason"]
+    assert got["Strap"]["status"] == "confirmed"
