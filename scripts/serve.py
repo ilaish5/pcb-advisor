@@ -4606,8 +4606,12 @@ class Handler(BaseHTTPRequestHandler):
             results = []
             for pid in ids:
                 try:
-                    if decision == "approved" and store.delete_spec(next((p for p in store.proposals(proj) if p["id"] == pid), {})):
+                    one = next((p for p in store.proposals(proj) if p["id"] == pid), {})
+                    if decision == "approved" and store.delete_spec(one):
                         results.append({"id": pid, "ok": False, "error": "a delete is approved on its own card, never with Approve all"})
+                        continue
+                    if decision == "approved" and one.get("status") == "pending" and store.linked_ids(proj, one):
+                        results.append({"id": pid, "ok": False, "error": "this card is one move with a delete; approve it on its own card, never with Approve all"})
                         continue
                     got = decide_and_note(proj, sess, pid, decision, note=False, redraw_now=False)      # store.decide says "already" under its lock
                     results.append({"id": pid, "ok": True, **({"already": True} if got.get("already") else {})})

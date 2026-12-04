@@ -585,6 +585,13 @@ def proposals(project):
                 r["note"] = f"now {now_a:g} A; this sets {r['changes']['current_a']:g} A" if now_a is not None and r["changes"].get("current_a") is not None \
                     else f"changed since it was proposed: now {'no current' if now_a is None else format(now_a, 'g') + ' A'}"
             r["before"] = {"current_a": now_a}
+    pend = {i: r for i, r in rows.items() if (r.get("kind") or "bom") == "bom" and r.get("status") == "pending"}
+    for r in pend.values():             # B11: cards of one move are decided together; each says so, and names the others
+        mates = [pend[i] for i in r.get("needs") or [] if i in pend] + [q for q in pend.values() if r["id"] in (q.get("needs") or [])]
+        if mates:
+            r["linked"] = [q["id"] for q in mates]
+            r["linked_note"] = ("One move: " + ", ".join(f"{q['line']}" for q in mates) + " changes with this card. "
+                                "Approving or rejecting either decides both, so no designator is left on no line.")
     waiting = [r for r in rows.values()
                if (r.get("kind") or "bom") == "bom" and r.get("status") == "pending" and r.get("line") and not delete_spec(r)]
     if waiting:                         # the card says when the line would hold fewer parts than its role names
@@ -653,6 +660,85 @@ def _fmt_field(v):
     return ", ".join(map(str, v)) if isinstance(v, (list, tuple)) else str(v)
 
 
+def _removal_cards(project, line, ref):
+    """Pending cards that take `ref` off `line` (a delete card, or a refs card that no longer lists it): [card]."""
+    out = []
+    for q in proposals(project):
+        if (q.get("kind") or "bom") != "bom" or q.get("status") != "pending" or q.get("line") != line:
+            continue
+        spec = delete_spec(q)
+        if spec is not None:
+            if spec[0] == "whole" or ref in (spec[1] or []):
+                out.append(q)
+        elif isinstance((q.get("changes") or {}).get("refs"), list) and ref not in q["changes"]["refs"]:
+            out.append(q)
+    return out
+
+
+def _plan_ref_moves(project, line, changes, existing):
+    """B9: what a card that puts designators on `line` needs, decided when the card is PROPOSED, never at the click.
+    Returns the ids of the pending cards that take those designators off the line that holds them now (the cards are approved
+    or rejected together, see _linked_cards). Refused here when a designator is held by another line and no waiting card
+    takes it off, or when another waiting card puts it on a third line."""
+    refs = changes.get("refs")
+    if not isinstance(refs, list):
+        return []
+    mine = set(existing.get(line, {}).get("refs") or [])
+    added = [r for r in refs if r not in mine]
+    if not added:
+        return []
+    for q in proposals(project):
+        if (q.get("kind") or "bom") == "bom" and q.get("status") == "pending" and q.get("line") not in (None, line) and delete_spec(q) is None:
+            had = set(existing.get(q["line"], {}).get("refs") or [])
+            both = [r for r in added if r in set((q.get("changes") or {}).get("refs") or []) - had]
+            if both:
+                raise ValueError(f"No card: {', '.join(both)} is already waiting to go on line {q['line']} (card {q['id']}); "
+                                 f"a designator is on one line only. Reject that card first, or use other designators")
+    needs = []
+    for r, other in _duplicate_refs(project, line, added):
+        cards = _removal_cards(project, other, r)
+        if not cards:
+            raise ValueError(f"No card: {r} is on line {other} already (this card is for line {line}); a designator is on one line only. "
+                             f"Propose taking {r} off line {other} first (in the same turn, before this card), then this one")
+        needs.extend(c["id"] for c in cards if c["id"] not in needs)
+    return needs
+
+
+def _removal_refs(project, q):
+    """The designators card `q` takes off its own line: a delete card's, or those a refs card leaves out."""
+    cur = next((l for l in bom_lines(project) if l["key"] == q.get("line")), None)
+    have = list((cur or {}).get("refs") or [])
+    spec = delete_spec(q)
+    if spec is not None:
+        return have if spec[0] == "whole" else [r for r in spec[1] if r in have]
+    new = (q.get("changes") or {}).get("refs")
+    return [r for r in have if r not in new] if isinstance(new, list) else []
+
+
+def linked_ids(project, prop):
+    """Ids of the pending cards decided together with `prop` (empty for a card on its own)."""
+    return [q["id"] for q in _linked_cards(project, prop)] if (prop.get("kind") or "bom") == "bom" else []
+
+
+def _linked_cards(project, prop):
+    """The other pending cards that must be decided together with `prop` (a designator moves from one line to another on two cards):
+    those it needs, those that need it, and theirs. Cards that take designators off a line come first, so approving in this order
+    never leaves a designator on two lines or on none."""
+    rows = {p["id"]: p for p in proposals(project) if (p.get("kind") or "bom") == "bom" and p.get("status") == "pending"}
+    group, todo = {prop["id"]}, [prop["id"]]
+    while todo:
+        cur = rows.get(todo.pop())
+        if not cur:
+            continue
+        near = [i for i in cur.get("needs") or [] if i in rows] + [i for i, q in rows.items() if cur["id"] in (q.get("needs") or [])]
+        for i in near:
+            if i not in group:
+                group.add(i)
+                todo.append(i)
+    group.discard(prop["id"])
+    return sorted((rows[i] for i in group), key=lambda q: (bool(q.get("needs")), q["ts"]))
+
+
 def propose_bom(project, line, changes, reason="", sources=(), library=None, session=None, new=False, reserved=(), batch_rows=()):
     """Record a proposal. Nothing about the BOM changes until the student approves.
     `reserved`: refs other proposals of the same turn use (kept free when refs are added for a qty).
@@ -683,6 +769,14 @@ def propose_bom(project, line, changes, reason="", sources=(), library=None, ses
         changes = {**changes, "cpl_rotation": cpl_rotation_value(changes["cpl_rotation"])}
     asked_changes = dict(changes)
     existing = {l["key"]: l for l in bom_lines(project)}
+    older = []
+    if line in existing:
+        # B10: a newer card for a line replaces the older waiting cards for it (the older ones are shown as "Replaced", and what only
+        # they said is not carried over: a part number never inherits the supplier code of another), so there are never two cards
+        # for one line that both could be approved.
+        linked = {i for p in proposals(project) if p.get("status") == "pending" for i in (p.get("needs") or [])}
+        older = [p for p in proposals(project) if (p.get("kind") or "bom") == "bom" and p.get("status") == "pending"
+                 and p.get("line") == line and not delete_spec(p) and not p.get("needs") and p["id"] not in linked]
     if line not in existing:
         # a line still waiting for approval: this card replaces it, carrying what it already said
         waiting = [p for p in proposals(project) if p.get("kind") == "bom" and p.get("status") == "pending"
@@ -756,16 +850,24 @@ def propose_bom(project, line, changes, reason="", sources=(), library=None, ses
     if line in existing and all(_cards_equal(existing[line].get(k), v) for k, v in changes.items()):
         # W8: a card that would change nothing (every field already holds that value, or the only field was a quantity the line already has) is no card
         shown = ", ".join(f"{k} = {_fmt_field(v)}" for k, v in (asked_changes or changes).items()) or "no field"
-        raise ValueError(f"No change: line {line} already has {shown}; no card was created")
+        for p in older:             # B10: the newer card says "as it is": the older card it replaces must not stay pending
+            append(project, "proposals.jsonl", {"id": p["id"], "ts": now_ms(), "status": "rejected", "by": "superseded"})
+        raise ValueError(f"No change: line {line} already has {shown}; no card was created"
+                         + (" (the earlier waiting card for this line was replaced and withdrawn)" if older else ""))
     for q in proposals(project):          # W8: the same card already waiting is not a second card (approving both would say "changed" twice)
         if (q.get("kind") or "bom") == "bom" and q.get("status") == "pending" and q.get("line") == line and not delete_spec(q):
             qc = q.get("changes") or {}
             if set(qc) == set(changes) and all(_cards_equal(qc[k], changes[k]) for k in changes) and (q.get("library") or None) == (library or None):
                 raise ValueError(f"No new card: the same change to line {line} is already waiting for approval ({q['id']})")
+    needs = _plan_ref_moves(project, line, changes, existing)
+    for p in older:
+        append(project, "proposals.jsonl", {"id": p["id"], "ts": now_ms(), "status": "rejected", "by": "superseded"})
     pid = _new_proposal_id(project)
     rec = {"id": pid, "ts": now_ms(), "kind": "bom", "line": line, "new": bool(new and line not in existing),
            "changes": changes, "before": before, "reason": reason, "sources": list(sources),
            "library": library or None, "session": session, "status": "pending"}
+    if needs:
+        rec["needs"] = needs
     if lock_note:
         rec["lock_note"] = lock_note
     if locals().get("count_note"):
@@ -1494,7 +1596,7 @@ def decide(project, pid, decision, by="student"):
         return _decide(project, pid, decision, by)
 
 
-def _decide(project, pid, decision, by):
+def _decide(project, pid, decision, by, grouped=False):
     if decision not in ("approved", "rejected"):
         raise ValueError("decision must be approved or rejected")
     prop = next((p for p in proposals(project) if p["id"] == pid), None)
@@ -1505,6 +1607,23 @@ def _decide(project, pid, decision, by):
     if prop["status"] != "pending":
         raise ValueError(f"proposal already {prop['status']}")
 
+    group = [] if grouped else _linked_cards(project, prop) if (prop.get("kind") or "bom") == "bom" else []
+    if group:           # B11: the cards of one move (a designator off one line, on another) are decided together, whichever one was clicked
+        cards = [prop, *group]
+        if decision == "rejected":
+            for q in cards:
+                _decide(project, q["id"], decision, by, grouped=True)
+            return prop
+        cards.sort(key=lambda c: (bool(c.get("needs")), c["ts"]))        # the cards that take designators off a line first
+        gone = {(r, q["line"]) for q in cards for r in _removal_refs(project, q)}
+        for q in cards:
+            bad = [(r, k) for r, k in _duplicate_refs(project, q["line"], (q.get("changes") or {}).get("refs") or []) if (r, k) not in gone]
+            if bad:         # nothing is written unless every card of the move can be applied
+                raise ValueError("Refused: " + ", ".join(f"{r} is already on line {k}" for r, k in bad) + f" (the card is for line {q['line']}); "
+                                 "a designator is on one line only. Move it off the other line first")
+        for q in cards:
+            _decide(project, q["id"], decision, by, grouped=True)
+        return prop
     if decision == "approved":
         if prop.get("kind") == "idea_diagram":
             idea = load_idea_working(project)
@@ -1643,8 +1762,8 @@ def classify_proposal(prop):
         return "critical"
     if kind == "bom":
         ch, before = prop.get("changes") or {}, prop.get("before") or {}
-        if ch.get("deleted") or ch.get("remove"):
-            return "critical"
+        if ch.get("deleted") or ch.get("remove") or prop.get("needs"):
+            return "critical"             # a card that moves designators off another line carries that line's removal: the student's click
         if prop.get("new"):                  # a new line adds a part to the BOM
             return "important"
         if "cpl_rotation" in ch and not _same_field("cpl_rotation", ch["cpl_rotation"], before.get("cpl_rotation")):
