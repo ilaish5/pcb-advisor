@@ -75,3 +75,8 @@ The oracle canary: the agent says it removed a requirement and sends `{"type": "
 - A failure toast after a reload (P0-4): not kept.
 - The oracle's `END_WORDS` and "not checked" wording mismatch (see N5).
 - Caret/focus of the W8 text box while the page re-renders from state polling: not tested.
+
+## Review round (N6)
+- `failureView` now maps to generic words only when the raw text is technical at its start (`[Errno`, `[WinError`, `Traceback`, `...Error:`, `...Pool(`, `<urlopen`, `Network error`, an HTTP status line). A text with a plain sentence of its own keeps that sentence visible (errno, paths and script names inside it are replaced by neutral words; the raw text is whole behind Details); a mapped phrase is at most the title. Bare-word patterns (`in use`, `is locked`, `dns`, bare `timed out`) are gone.
+- `window.toastLog` removed (nothing read it).
+- Test `test_n6_a_plain_server_sentence_stays_visible_and_only_a_technical_text_is_mapped` (node, whole kit.js+core.js): the Altium "is locked ... Close the library project in Altium" text, the "headless Edge did not start" text and a "Refused: C35 ..." text stay as the server wrote them; errno, HTTPSConnectionPool read-timeout and WinError 32 get plain words. One of my own earlier cases ("The read operation timed out", a plain sentence) was changed to the HTTPSConnectionPool form by intent of this rule; no pre-existing test changed.

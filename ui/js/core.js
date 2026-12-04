@@ -298,30 +298,41 @@ function applyFocusSafe() { if (typeof applyFocus === 'function') applyFocus(); 
 /* One toast at a time. A success toast is short and goes by itself. A failure toast stays until dismissed: a bold title that
    says what failed, one sentence on what to do next, and the original text behind "Details" (word for word, with the time).
    toast(msg, {label, onClick}, {bad: true, title, next}) */
+/* A failure text is either TECHNICAL (it starts with an errno, an exception, an HTTP status line: nothing a student can act on) or PLAIN (the
+   server already wrote a sentence). Only a technical text is replaced by the words below. A plain one is shown as written, with any technical
+   fragment (an errno, a path, a script name) moved out of the visible sentence; the raw text is always whole behind Details. */
 const FAIL_WORDS = [
   [/errno 111|connection refused|actively refused|econnrefused/i, 'The service did not answer.', 'Check that it is running and your connection is up, then try again.'],
-  [/timed? ?out|etimedout|errno 110/i, 'It took too long and was stopped.', 'Try again in a moment. Nothing was changed by the wait.'],
-  [/getaddrinfo|name or service not known|name resolution|errno -?[23]\b|nodename nor servname|dns/i, 'The address could not be found.', 'Check your internet connection, then try again.'],
-  [/\bhttp (?:error )?(4\d\d|5\d\d)\b|\b(4\d\d|5\d\d) (?:client|server) error|status (?:code )?(4\d\d|5\d\d)/i, 'The other side answered with an error.', 'Try again later, or use another source.'],
-  [/engine (?:is )?(?:not available|not found|unavailable)|claude.*(?:not found|unavailable)/i, 'The agent engine is not available.', 'Restart the app. If it keeps happening, check the engine setup in Settings.'],
-  [/winerror 32|errno 13\b|permission ?denied|being used by another process|file is locked|is locked|in use/i, 'A file is in use by another program.', 'Close the program that holds it (Altium, Excel, a PDF viewer), then try again.'],
+  [/read timed out|connect(?:ion)? timed out|etimedout|errno 110|timeouterror/i, 'It took too long and was stopped.', 'Try again in a moment.'],
+  [/getaddrinfo|name or service not known|nodename nor servname|errno -?[23]\b/i, 'The address could not be found.', 'Check your internet connection, then try again.'],
+  [/^\s*(?:http (?:error )?|status (?:code )?)?(4\d\d|5\d\d)\b|\b(4\d\d|5\d\d) (?:client|server) error/i, 'The other side answered with an error.', 'Try again later, or use another source.'],
+  [/engine (?:is )?(?:not available|not found|unavailable)/i, 'The agent engine is not available.', 'Restart the app. If it keeps happening, check the engine setup in Settings.'],
+  [/winerror 32|errno 13\b|being used by another process|permissionerror/i, 'A file is in use by another program.', 'Close the program that holds it (Altium, Excel, a PDF viewer), then try again.'],
 ];
-const FAIL_TECH = /\[errno|traceback|winerror|hresult|\b0x[0-9a-f]{4,}|\b\w*(?:error|exception)\b[:(]|\b[\w-]+\.(?:py|pas|js)\b|[A-Za-z]:\\|(?:^|\s)\/(?:tmp|home|users|var|opt)\//i;
+const FAIL_LEAD = /^\s*(?:\[(?:errno|winerror)|traceback|[\w.]*(?:error|exception)\b|\w*pool\(|<urlopen|network error|urlopen error|(?:http(?:s)? )?(?:error )?[45]\d\d\b)/i;
+const FAIL_FRAGMENTS = [
+  [/\s*\[(?:errno|winerror)[^\]]*\]/gi, ''], [/\s*\([^()]*(?:errno|winerror|0x[0-9a-f]{4,}|error|exception)[^()]*\)/gi, ''],
+  [/[A-Za-z]:\\[^\s'"),;]+/g, 'the file'], [/(?:^|(?<=\s))\/(?:tmp|home|users|var|opt)\/[^\s'"),;]+/gi, 'the file'], [/\b[\w-]+\.(?:py|pas|js)\b/g, 'a script'],
+];
 function failureView(msg, o) {
   o = o || {};
   const raw = String(msg == null ? '' : msg).trim();
   let title = o.title, plain = null, next = o.next || null;
-  for (const [rx, p, n] of FAIL_WORDS) if (rx.test(raw)) { plain = p; next = next || n; break; }
-  if (plain == null && !FAIL_TECH.test(raw) && !o.plain) {                    // already plain words: first sentence is the title
-    const m = raw.match(/^(.{1,70}?)(?:[.:!?](?:\s+|$)|$)/);
-    const head = m ? m[1].trim() : raw.slice(0, 70);
-    const rest = raw.slice(m ? m[0].length : raw.length).trim();
-    if (!title) title = head; else if (head && head !== title) plain = raw;
-    if (title === head && rest) plain = rest;
-  }
   if (o.plain) plain = o.plain;
-  if (!title) title = 'That did not work';
-  if (plain == null && FAIL_TECH.test(raw)) plain = 'Something went wrong on the way.';
+  else if (FAIL_LEAD.test(raw)) {                       // technical: say it in words
+    const hit = FAIL_WORDS.find(w => w[0].test(raw));
+    if (hit) { plain = hit[1]; next = next || hit[2]; } else plain = 'Something went wrong on the way.';
+  } else {                                              // the server's own sentence stays the visible one
+    let clean = raw;
+    for (const [rx, to] of FAIL_FRAGMENTS) clean = clean.replace(rx, to);
+    clean = clean.replace(/\s{2,}/g, ' ').trim();
+    const m = clean.match(/^(.{1,70}?)(?:[.:!?](?:\s+|$)|$)/);
+    const head = m ? m[1].trim() : clean.slice(0, 70);
+    const rest = m ? clean.slice(m[0].length).trim() : '';
+    if (!title) { title = head || 'That did not work'; plain = rest || null; }
+    else plain = clean;
+  }
+  if (!title) title = (plain || 'That did not work').replace(/[.]+$/, '');
   const sentence = [plain, next].filter(Boolean).join(' ');
   return {title: title.slice(0, 70), sentence, raw};
 }
@@ -353,7 +364,6 @@ function toast(msg, action, opts) {
     return;
   }
   const v = failureView(msg, opts);
-  (window.toastLog = window.toastLog || []).push({t: Date.now(), title: v.title, raw: v.raw});
   const box = document.createElement('div');
   box.className = 'toast-body';
   const head = document.createElement('div');

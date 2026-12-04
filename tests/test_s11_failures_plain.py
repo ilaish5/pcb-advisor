@@ -71,7 +71,7 @@ def test_n6_a_failure_has_a_bold_title_one_sentence_and_the_raw_text_behind_deta
 
 @pytest.mark.parametrize("raw, words", [
     ("[Errno 111] Connection refused", "did not answer"),
-    ("The read operation timed out", "too long"),
+    ("HTTPSConnectionPool(host='x.example', port=443): Read timed out. (read timeout=10)", "too long"),
     ("<urlopen error [Errno -2] Name or service not known>", "address could not be found"),
     ("HTTP Error 503: Service Unavailable", "error"),
     ("[WinError 32] The process cannot access the file because it is being used by another process: 'C:\\\\p\\\\x.IntLib'", "in use"),
@@ -319,3 +319,28 @@ def test_n7_the_end_of_turn_message_names_the_sheet_it_wrote(server, home, monke
     assert call(server, "POST", "/api/chat", "n7", {"text": "Please write the new sheet."})[0] == 200
     rec = [r for r in session.load_chat("n7", session.current("n7", None)) if r["role"] == "agent"][-1]
     assert "wrote the netlist (sheet Z42)" in rec["text"], rec["text"]
+
+
+# ------------------------------------------------------------------ N6 review: the server's own plain sentence is never replaced
+def test_n6_a_plain_server_sentence_stays_visible_and_only_a_technical_text_is_mapped(tmp_path):
+    from ux_node import run_ui
+    script = r"""
+    const cases = %s;
+    console.log(JSON.stringify(cases.map(c => failureView(c, {title: 'The step failed'}))));
+    """ % json.dumps([
+        "library.IntLib is locked (WinError 32): Altium still has the library open or installed. Close the library project in Altium (or restart Altium) and build again.",
+        "headless Edge did not start (is the profile in use?)",
+        "Refused: C35 is already on line C100 and the card names no other ref.",
+        "[Errno 111] Connection refused",
+        "HTTPSConnectionPool(host='x.example', port=443): Read timed out. (read timeout=10)",
+        "[WinError 32] The process cannot access the file because it is being used by another process: 'C:\\p\\x.IntLib'",
+    ])
+    v = run_ui(("js/kit.js", "js/core.js"), script, tmp_path)
+    assert "Close the library project in Altium (or restart Altium) and build again." in v[0]["sentence"]
+    assert "WinError" not in v[0]["sentence"] and "in use by another program" not in v[0]["sentence"]
+    assert "is the profile in use?" in v[1]["sentence"] and "Close the program that holds it" not in v[1]["sentence"]
+    assert v[2]["sentence"] == "Refused: C35 is already on line C100 and the card names no other ref." and v[2]["raw"] == v[2]["sentence"]
+    assert "did not answer" in v[3]["sentence"] and "Errno" not in v[3]["sentence"]
+    assert "too long" in v[4]["sentence"] and "HTTPSConnectionPool" not in v[4]["sentence"]
+    assert "in use by another program" in v[5]["sentence"] and "WinError" not in v[5]["sentence"]
+    assert "WinError 32" in v[0]["raw"]      # the raw text stays whole
