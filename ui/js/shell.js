@@ -183,8 +183,8 @@ function navHTML() {
   const ptitle = String(cur.title || cur.name || '');
   const switcher = menu({html: `<span class="mk">${esc(initials(ptitle))}</span><span class="nm">${esc(ptitle)}</span>${icon('chev', 's')}`, cls: 'proj', title: ptitle, 'data-nav': 'proj'},
     [PROJECTS.length > 5 || PROJECTS_ARCHIVED.length ? {html: `<input type="search" class="menu-search" data-menu-search placeholder="Find a project" aria-label="Find a project" autocomplete="off">`} : null,
+      {label: 'New project', act: 'newproj', icon: 'plus'}, 'sep',        // first: one click, whatever the number of projects below it
       ...PROJECTS.map(p => ({label: p.title || p.name, attrs: {proj: p.name}, checked: p.name === PROJECT})), 'sep',
-      {label: 'New project', act: 'newproj', icon: 'plus'},
       PROJECTS.length > 1 ? {label: 'Archive this project', act: 'archive-project', icon: 'file', title: 'Moves it to the Archived group below; nothing is deleted'} : null,
       {label: 'Download activity report (zip)', act: 'report-project', icon: 'file'},
       PROJECTS_ARCHIVED.length ? {html: projArchivedHTML()} : null]);
