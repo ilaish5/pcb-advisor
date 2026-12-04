@@ -333,3 +333,14 @@ def test_ui_renders_routing_audit_as_info_notice():
     assert "function pcbRoutingNoticeHTML()" in js
     assert "S.routing_audit" in js
     assert "tone: 'info'" in js
+
+
+def test_a1_two_tracks_meeting_an_arc_are_not_a_sharp_corner():
+    # Tracks (0,0)-(10,0) and (10,0)-(10,5) would be a 90 deg corner; an arc starting at (10,0) smooths it.
+    doc = {"tracks": [_track(0, 0, 10, 0), _track(10, 0, 10, 5)],
+           "arcs": [{"layer": 1, "net": "SIG", "in_component": False,
+                     "cx_mm": 10.0, "cy_mm": 3.0, "r_mm": 3.0, "a1": 270.0, "a2": 0.0, "width_mm": 0.2}]}
+    control = routing.audit_doc({"tracks": doc["tracks"]})
+    assert len(control["sharp_corners"]) == 1
+    res = routing.audit_doc(doc)
+    assert res["read"] and res["sharp_corners"] == [] and res["acute_corners"] == []
