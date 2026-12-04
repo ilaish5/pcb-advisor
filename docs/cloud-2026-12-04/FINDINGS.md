@@ -162,3 +162,25 @@ S6, S7, and W9 (browser starts that froze). Not in doubt: R1, R2, S1 and S5 core
 O1 (read from the code).
 Rules from this: a fixer reproduces a finding itself before fixing it; a process is stopped by the PID of what you started,
 never by a name pattern; work that runs a server gets its own cloud session, not a shared container.
+
+## O-traced - what stream 7 found for the open oracle failures (report: `reports/s7-oracle-trace.md`, run on `d725c3a`)
+Verdicts are the research session's; the orchestrator read the report and did not re-run the oracle. "Oracle only" items need an oracle change (owner approval, new tag) and are not product work.
+| id | verdict | product work |
+|---|---|---|
+| O2 | not a fault here: the text "Unknown (inspect in Altium)" is a stored 27/11 chat message replayed on every page; no current code produces it | none (oracle only) |
+| O6 sources | oracle regex never matched the page wording ("23 in this project") | none (oracle only) |
+| O6 requirements | no longer reproduces (21 = 21) | none |
+| O6a nets | the product shows no net count on any page | N1: show "N nets" beside "N sheets" on the Schematic header |
+| O6b unverified | BOM shows amber "Pins not checked" on 4 lines that the "Unverified parts (2)" list and count leave out (`scripts/store.py:3797`) | N2: one definition for the list, the count and the BOM mark; follow ACCEPTANCE W14; the effect on the gate must be stated |
+| O8a | 3 old accepted decisions with no reason and no evidence are listed as accepted risks with an empty reason (`scripts/pin_decisions.py:377` handles a similar legacy case) | N3: a stored decision with no reason and no evidence counts as no decision |
+| O8b | the "Accept with a reason" control exists; the oracle looks in the wrong container | none (oracle only) |
+| O10 | the nine ERRORs did not reproduce: every metric ended with a status | see below |
+| P0-1(b) | no event names the dropped requirement | N4: not traced to a function yet |
+| P0-2 | after 60 s of silence the running state never says "no progress"; the stock check has no end message | N5 |
+| P0-4 | failure messages are toasts without title or Details, gone before 15 s, and show raw `[Errno 111]` | N6 |
+| W11(a) | oracle clicks a page button instead of a chat chip | none (oracle only) |
+| W11(c) | the end-of-turn message says "wrote the netlist" and does not name the sheet | N7 (minor) |
+| F-G | "New project" sits after the full project list (48 projects): not reachable in one click (`ui/js/shell.js:177`) | N8 |
+| F-LIM(a) | 1 of 5: "Make a README for JLC" ends in a ledger item with no refusal at the control | N9 |
+| U6, F-F(a) | pass | none |
+| O9 | not done | - |
