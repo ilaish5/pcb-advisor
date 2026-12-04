@@ -1,0 +1,71 @@
+# Findings register - cloud round 2026-12-04
+
+Base: `9e1cf0b` (main `18b82a1` + merge of `claude/ux-fixes-1129`). Machine: Linux, no Altium.
+Status column: `verified` = the orchestrator reproduced it; `reported` = a research sub-session reported it with evidence,
+not yet reproduced by the orchestrator. Research still running when this was written: acceptance oracle, browser walk, server audit.
+
+## R - pre-merge review of the UX branch (Opus). Verdict: merge after fixes R1-R6, R10.
+| id | sev | what | where | status |
+|---|---|---|---|---|
+| R1 | BLOCKER | `idea.js` does not parse (literal newline inside `.join('...')`), the Idea page is dead | ui/js/views/idea.js:777 | verified (`node --check`) |
+| R2 | WRONG | literal backspace byte where `\b` was meant: an agent note "assumed" never sets the flag | scripts/constraints.py:813 | verified (byte present) |
+| R3 | WRONG | board size only the agent's description states reads "from the idea text" | scripts/store.py:2378, 2656-2659 | reported |
+| R4 | WRONG | grouped chat chips count an "unchanged" no-op or a removal as "proposed" | ui/js/chat.js:474-481 | reported |
+| R5 | FRICTION | Accept all / Dismiss all count items they cannot act on (unverified, constraints, student holes) | ui/js/views/idea.js:132-134, 330; store.py:2332 | reported |
+| R6 | WRONG | cite chip says "quote not found" for a missing or unreadable file | ui/js/core.js:157-165; scripts/background.py `_check_one` | reported |
+| R7 | FRICTION | the one stock check after approval can repeat for the whole BOM or miss the new line | ui/js/views/bom.js:468-482; scripts/skills/check_availability.py:200 | reported |
+| R8 | WRONG | a scanned PDF with a text cover page is still rated "good" | scripts/sources.py:295-306 | reported |
+| R9 | FRICTION | Open-in-Altium button can stay grey after a project is linked (cache not refreshed) | ui/js/shell.js:171, 219; chat.js:1056; pages.js:26 | reported, not seen in a browser |
+| R10 | test | two node tests fail: the harness cuts single functions and misses new helpers; product is right | tests/test_ux9_skipped_pin_checks.py:42; tests/test_wave4_verify_fixes.py:113 | reported (reviewer's fixed copies pass 14/14) |
+| R11 | test | several UX fixes rest only on source-grep tests (UX 1, 3, 8, 9, 10, 12, 13) | tests/test_ux*.py | reported |
+Also failing because of R1: `tests/test_e2e_minor_defects_2026_11_24.py::test_every_ui_script_still_parses`.
+Harmless twin of R2: literal form feed at scripts/sources.py:259.
+
+## B - open findings from the E2E reports (27/11, 29/11), checked against current code
+| id | sev | what | where | status |
+|---|---|---|---|---|
+| B1 | WRONG | a part swap marks unrelated requirements Unverified and blames the swap | scripts/idea_cites.py:124-131; store.py:1485, 1579, 2003 | reported (ran `_unverify`) |
+| B2 | WRONG | real quote marked "not found" when the agent cited the printed page number | scripts/background.py:240-247 | reported |
+| B3 | WRONG | Approve/Reject selected stay dead after ticking a card (aria-disabled never cleared) | ui/js/chat.js:289; ui/js/kit.js:75-78, 235-240 | reported |
+| B4 | WRONG | card checks run once at propose time; "not checked" stays after the datasheet arrives | scripts/part_checks.py:274; store.py ~790; chat.js:197 | reported |
+| B5 | WRONG | a card whose reason states numbers with no source looks like a sourced one | ui/js/kit.js:179-186; chat.js ~255 | reported |
+| B6 | WRONG | agent wording: shares not computed, "covers every block", "none exists", unexplained substitute, wrong card count | runtime/AGENTS.md; runtime/skills/parts-and-stock/SKILL.md; scripts/skills/compare_prices.py | reported |
+| B7 | WRONG | no rule to cover decoupling for every IC at Idea/BOM stage | runtime/skills/idea-and-requirements, parts-and-stock | reported |
+| B8 | WRONG | DFU claim omits the F4 boot condition (BOOT1/PB2 = 0) | runtime/skills/idea-and-requirements/references/mcu-bootloaders.json | reported, datasheet not re-opened |
+| B9 | FRICTION | a ref move that needs an order is refused only at the click | scripts/store.py propose_bom ~735-770 | reported (reproduced by the researcher) |
+| B10 | FRICTION | a newer edit card for the same line leaves the older card pending | scripts/store.py:703-711 | reported (reproduced by the researcher) |
+| B11 | FRICTION | one change split across cards; a ref can end on no line | scripts/store.py `_apply_bom_delete` ~863 | reported |
+| B12 | FRICTION | "Out of date ... no longer in the BOM" names no replacement, has no action | ui/js/views/idea.js:167, 281; scripts/idea_stale.py:125 | reported |
+| B13 | FRICTION | red "Missing" on every approved line before the library is built | ui/js/views/bom.js:72 | reported |
+| B14 | FRICTION | empty BOM after the idea is confirmed has no action | ui/js/views/bom.js:274 | reported |
+| B15 | FRICTION | unreadable datasheets have no per-row mark; found PDF link not stored on the line | scripts/skills/verify_part.py:132; bom.js `bomStatus` | reported |
+| B16 | FRICTION | agent tells the student to reject a card the server already replaced | runtime/AGENTS.md | reported |
+Not reproduced (needs a browser): C49/C50 draft count and keys going to the diagram (ui/diagram.js:2560).
+
+## A - Altium side that can be closed here (no live Altium)
+| id | what | where | status |
+|---|---|---|---|
+| A1 | routing-angle audit: two tracks + an arc at one point reported as a sharp corner | scripts/checks/routing.py ~173-181 | reported |
+| A2 | damaged Tracks6/Arcs6 read is silent, audit says read with 0 segments | scripts/altium/pcbdoc.py:460-517, 31-40 | reported |
+| A3 | `verify_layout` skips the designator check silently when Texts6 is not read. The fix must be a notice, not a problem (a problem restores the backup: a false failure) | scripts/altium/layout.py:2289; bridge.py:2941 | reported |
+| A4 | typed stack read not wired to `ensure_stack` (Python wiring only; live proof is L1) | scripts/altium/bridge.py:2497 | reported |
+| A5 | dead DelphiScript `StackLayerProps` with 6 inline try/except | AdvisorBridge.pas:2897-2925 | reported |
+| A6 | 20 ambiguous-silkscreen notices on rules-board: probably true, not judged | - | open question, default: leave |
+| A8 | J3 vertical header treated as an edge connector; USB pair, plane carrying signals; C10/C11 on two BOM lines | scripts/altium/layout.py:397; pair.py; order note | unverified in current code |
+New offline safety nets, each tied to a past live failure:
+D1 lint: unit-level class var tested against nil (830774c). D2 lint: try/except budget (ARCHITECTURE.md:143).
+D3 lint: typed-only properties (CopperThickness). D4 golden tests on the frozen 27/11 project (public release, 235 MB,
+fetched outside the repo, test skipped when absent). D5 dialog-text corpus (needs one live capture).
+
+## L - must be confirmed live on Windows + Altium (seed of the owner's checklist)
+| id | check | expected | minutes |
+|---|---|---|---|
+| L1 | `bridge.stack_altium_check(<prj>, <pcb>)` on a copy of a board `ensure_stack` wrote | `[]`, no error box | 3 |
+| L2 | `pytest -m "windows or altium"` with `PCB_ADVISOR_ALTIUM=1` | 2 tests pass | 1 |
+| L3 | cold-start Altium once, read the run log | "answered No" line for the update offer | 2 |
+| L4 | E2E S3-S8 per docs/HANDOFF-2026-11-29.md section 3 | - | the run itself |
+| L5 | CPL rotations vs JLC 3D preview (U1, J1, J2, U5, Y1); Gerber accepted by JLC | - | JLC page |
+| L6 | Open-in-Altium button (UX 8): opens the linked .PrjPcb (`os.startfile`, Windows only) | project opens | 1 |
+Not advanceable here: the 19 oracle Altium metrics (need an oracle change: owner approval and a new tag).
+Caveat: bridge items 20, 21, 22, 24 are defined only in `local/mcp-vs-bridge-2026-11-28.md` (not in the repo); the
+researcher read them from their names. Advice from the research: drop 20 and 21 (offline equivalents exist).
