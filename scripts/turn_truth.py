@@ -241,9 +241,11 @@ def _promised(reply):
 
 
 # a reply that names a stage artifact gets the line of fact below; a wrong trigger only adds a true sentence (it judges no wording of a claim)
-_STAGE = re.compile(r"schematic|sheet|placement|placed|routing|routed|\bDRC\b|\bERC\b|library|outputs?\b|gerber|"
-                    "\u05e1\u05db\u05de|\u05d2\u05d9\u05dc\u05d9\u05d5\u05df|\u05de\u05d9\u05e7\u05d5\u05dd|\u05d4\u05d5\u05e0\u05d7|\u05e0\u05d9\u05ea\u05d5\u05d1|"
-                    "\u05e1\u05e4\u05e8\u05d9|\u05e4\u05dc\u05d8", re.I)
+_HE_PRE = "(?<![\u05d0-\u05ea])[\u05d4\u05d5\u05d1\u05dc\u05db\u05e9]{0,2}"
+_STAGE = re.compile(r"\b(?:schematics?|sheets?|placement|placed|routing|routed|DRC|ERC|librar(?:y|ies)|gerbers?|outjob|(?:output|fabrication|production) files?)\b|"
+                    + _HE_PRE + "(?:\u05e1\u05db\u05de\u05d4|\u05e1\u05db\u05de\u05d8\u05d9\\w*|\u05d2\u05d9\u05dc\u05d9\u05d5\u05df|\u05d2\u05d9\u05dc\u05d9\u05d5\u05e0\u05d5\u05ea|"
+                    "\u05e0\u05d9\u05ea\u05d5\u05d1|\u05e0\u05d5\u05ea\u05d1\\w*|\u05de\u05e0\u05d5\u05ea\u05d1\\w*|\u05d4\u05d5\u05e0\u05d7\u05d5|\u05de\u05d9\u05e7\u05d5\u05dd \u05d4\u05d7\u05dc\u05e7\u05d9\u05dd|"
+                    "\u05e1\u05e4\u05e8\u05d9\u05d9\u05d4|\u05e1\u05e4\u05e8\u05d9\u05d5\u05ea|\u05d2\u05e8\u05d1\u05e8|\u05e7\u05d1\u05e6\u05d9 (?:\u05e4\u05dc\u05d8|\u05d9\u05d9\u05e6\u05d5\u05e8))(?![\u05d0-\u05ea])", re.I)
 _DID_EXTRA = {"bom.propose": ("BOM proposed", "הוצע BOM"), "bom.check": ("BOM checked", "ה-BOM נבדק")}
 
 

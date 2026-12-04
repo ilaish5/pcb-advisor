@@ -1,5 +1,7 @@
 """S4: a reply that names a stage artifact gets a line of fact from the turn's records (never a judgement of the wording)."""
 import sys
+
+import pytest
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import turn_truth as tt
@@ -36,3 +38,18 @@ def test_bom_cards_are_an_action_not_nothing():
 
 def test_never_called_correction():
     assert "orrection" not in lines("I drew the schematic", [])[0]
+
+
+@pytest.mark.parametrize("reply, lang", [
+    ("The datasheet says the regulator needs 10 uF on its output.", "en"),
+    ("The output voltage is 3.3 V and the dropout is 0.3 V.", "en"),
+    ("הדאטהשיט אומר שצריך קבל של 10 מיקרופרד בפלט של הרגולטור.", "he"),
+    ("קראתי ספרים על הנושא והמתח ביציאה הוא 3.3 וולט.", "he"),
+])
+def test_ordinary_talk_about_datasheets_and_outputs_gets_no_line(reply, lang):
+    assert lines(reply, [], lang) == []
+
+
+@pytest.mark.parametrize("reply", ["The library is built and the schematic is done.", "The output files are ready.", "Sheets 1 and 2 are placed."])
+def test_whole_stage_words_still_trigger(reply):
+    assert lines(reply, []) == ["No action ran in this reply"]
