@@ -300,7 +300,7 @@ def test_n9_the_outputs_page_shows_the_refusal_at_the_control(server, home, brow
     pg = _open(browser, server, "n9", page="outputs")
     pg.wait_for_selector(".lg-card")
     main = pg.evaluate("() => (document.querySelector('main') || document.body).innerText")
-    line = [ln for ln in main.splitlines() if "do not include a README" in ln]
+    line = [ln for ln in main.splitlines() if "cannot make a README" in ln]
     assert line, main[:1500]                                    # the refusal is on the page, not behind a closed Details
     assert any("order note" in ln.lower() for ln in main.splitlines())
 
