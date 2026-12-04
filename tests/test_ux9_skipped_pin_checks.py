@@ -36,11 +36,10 @@ def test_no_stream_engine_skips_too():
 
 
 def test_ui_skip_mark_is_neutral_and_pins_preview_has_no_raw_status(tmp_path):
-    chat = (ROOT / "ui/js/chat.js").read_text(encoding="utf-8")
-    i = chat.index("function toolMark"); j = chat.index("function toolsHTML")
-    k = chat.index("\n}\n", j) + 3
-    js = ("const icon = (n) => '<i ' + n + '>'; const esc = s => String(s); const CLAIMED_TIP = 'x';\n" + chat[i:k] +
-          "\nconsole.log(JSON.stringify({m: toolMark({st:'skip'}), h: toolsHTML([{t:'a',st:'skip',d:'Skipped (no schematic yet)'}])}));")
+    from ui_whole import ui_source
+    # the harness names the icon it was asked for (the real one draws an svg path); every other function is the real one from the whole files
+    js = (ui_source("js/kit.js", "js/core.js", "js/chat.js") + "icon = (n) => '<i ' + n + '>';\n" +
+          "console.log(JSON.stringify({m: toolMark({st:'skip'}), h: toolsHTML([{t:'a',st:'skip',d:'Skipped (no schematic yet)'}])}));")
     out = _run(js, tmp_path)
     assert 'ok-t' not in out["m"] and 'minus' in out["m"] and 'ok-t' not in out["h"] and 'Skipped (no schematic yet)' in out["h"]
     mp = (ROOT / "ui/js/views/modelpreview.js").read_text(encoding="utf-8")

@@ -138,15 +138,8 @@ def _node_eval(body):
     node = shutil.which("node")
     if not node:
         pytest.skip("node is not installed")
-    import re
-    def grab(name, kind):
-        m = re.search(rf"^{kind} {name}\b.*?(?=^(?:function|const|let|async function|/\*|//))", CHAT_JS, re.S | re.M)
-        return m.group(0)
-    src = "\n".join([
-        "const esc = s => String(s); const icon = () => ''; const CLAIMED_TIP = 'c';",
-        grab("toolMark", "function"), grab("toolsHTML", "function"),
-        grab("chatDeniedInternal", "const"),
-        body])
+    from ui_whole import ui_source
+    src = ui_source("js/kit.js", "js/core.js", "js/chat.js") + body        # the whole files, as the browser loads them
     import tempfile
     with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False, encoding="utf-8") as fh:
         fh.write(src)

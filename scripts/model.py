@@ -98,12 +98,16 @@ def backfill_check_chips(project, chat):
     except Exception:
         return chat
     for m in chat:
-        if not isinstance(m, dict) or m.get("role") != "agent" or m.get("ts") not in by_ts:
+        try:
+            if not isinstance(m, dict) or m.get("role") != "agent" or m.get("ts") not in by_ts:
+                continue
+            have = {str(t.get("script") or "").lower() for t in m.get("tools") or [] if isinstance(t, dict) and t.get("check")}
+            # only a real check run (script + check flag) is backfilled; a skip chip ("it checked nothing") has neither and is never added as a check
+            add = [c for c in by_ts[m["ts"]] if isinstance(c, dict) and c.get("check") and c.get("script") and str(c["script"]).lower() not in have]
+            if add:
+                m["tools"] = list(m.get("tools") or []) + add
+        except Exception:       # noqa: BLE001 - one malformed chip must never take the whole state page down
             continue
-        have = {str(t.get("script") or "").lower() for t in m.get("tools") or [] if isinstance(t, dict) and t.get("check")}
-        add = [c for c in by_ts[m["ts"]] if c["script"].lower() not in have]
-        if add:
-            m["tools"] = list(m.get("tools") or []) + add
     return chat
 
 
