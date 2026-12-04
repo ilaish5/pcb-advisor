@@ -105,3 +105,7 @@ def test_a_frozen_board_j3_is_not_on_an_edge_and_usb_c_still_is():
     assert 8 < j3["x"] < 52 and 8 < j3["y"] < 37, j3                  # base: y 41.55, 3.45 mm from the top edge, turned 180 as an edge connector
     assert min(j1["x"], 60 - j1["x"], j1["y"], 45 - j1["y"]) < 8, j1  # the USB-C is still an edge connector
     assert not [w for w in plan["warnings"] if w.startswith("J3:") and "opens" in w]
+
+
+def test_a_library_description_alone_does_not_make_a_header():
+    assert not layout.is_vertical_header({"name": "TO-220AB", "description": "TO, Thru-Hole, Vertical, Heatsink Mounted; Pitch 2.54 mm"}, {"ref": "J9"})

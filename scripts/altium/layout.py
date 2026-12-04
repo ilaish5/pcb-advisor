@@ -402,7 +402,7 @@ def is_vertical_header(fp, part=None):
     2x5 1.27 mm SWD header, sat 0.30 mm from the edge). A right-angle header, a terminal block and a part with no header word
     are not. Never decides for a part the caller asked to be on an edge or whose direction the caller gave."""
     name = str((fp or {}).get("name") or "")
-    text = part_text(part or {}) + " " + name + " " + str((fp or {}).get("description") or "")
+    text = part_text(part or {}) + " " + name          # the library's free-text description is not read: "Thru-Hole, Vertical ... 2.54" is a TO-220
     if not _HEADER.search(text) or _TERMINAL.search(text) or _RIGHT_ANGLE.search(name):
         return False
     return bool(_VERT.search(name) or re.search(r"vertical|straight|upright", text, re.I))
