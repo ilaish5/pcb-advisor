@@ -206,15 +206,13 @@ function ideaQuestionsHTML() {
   return `<div class="idea-questions" role="group" aria-label="Open questions"><p class="idea-q-head">${o.qs.length} ${o.qs.length === 1 ? 'question' : 'questions'} from the agent. ${o.qs.some(q => !(q.options || []).length) ? 'Pick or write an answer, or write in the chat.' : 'Pick an answer, or write in the chat.'}</p>${rows}
     <div class="acts">${btn(n ? `Send ${n === 1 ? 'answer' : n + ' answers'}` : 'Send answers', {size: 'sm', kind: 'pri', act: 'idea-q-send', ts: o.ts, disabled: !n, title: 'Answer a question first'})}</div></div>`;
 }
-document.addEventListener('input', e => {       // typing counts at once, without a redraw that would take the caret away
-  const el = e.target;
-  if (!el || !el.matches || !el.matches('.idea-q-in')) return;
+function ideaQuestionTyped(el) {       // typing counts at once, without a redraw that would take the caret away
   const p = ideaPicks[el.dataset.ts] || (ideaPicks[el.dataset.ts] = {});
   const v = el.value.trim();
   if (v) p[el.dataset.q] = v; else delete p[el.dataset.q];
   const n = Object.keys(p).length, b = document.querySelector('.idea-questions [data-act="idea-q-send"]');
   if (b) { b.textContent = n ? `Send ${n === 1 ? 'answer' : n + ' answers'}` : 'Send answers'; kitSetDisabled(b, !n, 'Answer a question first'); }
-});
+}
 /* The next step in words: what is still open on this page, before Save and Confirm idea. */
 function ideaNextHTML() {
   const I = (S && S.idea) || {};
@@ -748,6 +746,7 @@ function boardFieldsFollowText(text) {
 }
 document.addEventListener('input', e => {
   const t = e.target;
+  if (t && t.matches && t.matches('.idea-q-in')) ideaQuestionTyped(t);
   if (t && t.matches && t.matches('.desc-edit-text, .req-edit-text, .req-add-text, .req-edit textarea')) boardFieldsFollowText(t.value);
 });
 onAct('set-board-size', async (el) => {
