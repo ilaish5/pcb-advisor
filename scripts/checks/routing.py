@@ -131,6 +131,24 @@ def format_notices(acute_corners: list[dict[str, Any]], off_angle: list[dict[str
     return out
 
 
+_ARC_JOIN_MM = 0.01  # arc ends are rebuilt from centre/radius/angle, so they are only approximate
+
+
+def _arc_endpoints(arcs: list[Any]) -> list[tuple[Any, float, float]]:
+    out: list[tuple[Any, float, float]] = []
+    for a in arcs:
+        if not isinstance(a, dict) or a.get("in_component") or not _is_copper_layer(a.get("layer")):
+            continue
+        try:
+            cx, cy, r = float(a["cx_mm"]), float(a["cy_mm"]), float(a["r_mm"])
+            for ang in (a["a1"], a["a2"]):
+                rad = math.radians(float(ang))
+                out.append((a["layer"], cx + r * math.cos(rad), cy + r * math.sin(rad)))
+        except (KeyError, TypeError, ValueError):
+            continue
+    return out
+
+
 def _unread(why: str, notice: str) -> dict[str, Any]:
     return {
         "read": False,
@@ -157,6 +175,8 @@ def audit_doc(
     if not isinstance(doc, dict) or "tracks" not in doc or not isinstance(doc.get("tracks"), list):
         return _unread("tracks not read", "Routing angle audit: not determined (tracks not read).")
 
+    if "tracks" in (doc.get("unread") or []):
+        return _unread("Tracks6 damaged", "Routing angle audit: not determined (the Tracks6 stream is damaged or truncated).")
     want = {n.upper() for n in nets} if nets else None
     tracks = []
     for t in doc["tracks"]:
@@ -201,12 +221,19 @@ def audit_doc(
             ends[(t["layer"], t["net"], round(t["x2"], 4), round(t["y2"], 4))].append((-dx, -dy))
 
     covered = _build_cover_check(doc.get("vias") or [], doc.get("pads") or [])
+    arc_ends = _arc_endpoints(doc.get("arcs") or [])
+
+    def arc_joins(layer: Any, x: float, y: float) -> bool:
+        # A track end that meets an arc end is a smooth tangent join, not a corner of two tracks.
+        return any(al == layer and abs(ax - x) <= _ARC_JOIN_MM and abs(ay - y) <= _ARC_JOIN_MM
+                   for al, ax, ay in arc_ends)
+
     turns: dict[str, int] = defaultdict(int)
     acute_corners: list[dict[str, Any]] = []
     sharp_corners: list[dict[str, Any]] = []
 
     for (layer, net, x, y), dirs in ends.items():
-        if len(dirs) != 2 or covered(layer, x, y):
+        if len(dirs) != 2 or covered(layer, x, y) or arc_joins(layer, x, y):
             continue
         (ax, ay), (bx, by) = dirs
         la, lb = math.hypot(ax, ay), math.hypot(bx, by)
