@@ -164,6 +164,35 @@ def test_r5_only_unverified_items_means_no_bulk_buttons(server, empty, browser):
     pg = _open(browser, server, "empty", 1366, 768)
     pg.wait_for_selector(".req-row")
     assert pg.locator(".req-bulk").count() == 0
+    nxt = pg.inner_text(".idea-nextstep")
+    assert "accept" not in nxt.lower() and "1 unverified item" in nxt and "Still true" in nxt, nxt
+
+
+def test_r5_every_number_about_proposals_on_the_page_is_the_same(server, empty, browser):
+    """Review: header 'N proposed', the button, the Next line and the draft bar all speak of the same N; unverified items have their own words."""
+    import re
+    _setup_r5(empty)
+    pg = _open(browser, server, "empty", 1366, 768)
+    pg.wait_for_selector(".req-bulk")
+    n = int(re.search(r"\((\d+)\)", _btn_text(pg, "accept-all")).group(1))
+    header = pg.inner_text(".vh .meta")
+    nxt = pg.inner_text(".idea-nextstep")
+    bar = pg.inner_text(".idea-draft") if pg.locator(".idea-draft").count() else ""
+    assert f"{n} proposed" in header and "1 unverified" in header, header
+    assert f"Accept the {n} proposed" in nxt and "check the 1 unverified item" in nxt, nxt
+    if bar:
+        assert f"{n} proposals to accept" in bar, bar
+    nums = {int(x) for x in re.findall(r"(\d+) proposed|Accept the (\d+) proposed|(\d+) proposals", header + nxt + bar) for x in x if x}
+    assert nums == {n}, nums
+
+
+def test_r5_after_dismiss_all_the_constraint_button_says_what_it_does(server, empty, browser):
+    _setup_r5(empty)
+    pg = _open(browser, server, "empty", 1366, 768)
+    pg.wait_for_selector(".req-bulk")
+    pg.click('.req-bulk [data-act="dismiss-all"]')
+    pg.wait_for_function("() => !document.querySelector('.req-bulk [data-act=\"dismiss-all\"]')")
+    assert _btn_text(pg, "accept-all") == "Accept all (1)"
 
 
 # ------------------------------------------------------------------ B12

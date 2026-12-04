@@ -128,11 +128,9 @@ function mountDiagramEditor(container) {
 }
 
 /* ---------- pieces of the sheet ---------- */
-// Everything the agent proposed that still waits for the student's Accept: requirements, the description, board constraints (one count for header, bulk button, draft bar, next line).
-function ideaOpenCount() {
-  const cons = typeof constraintItems === 'function' ? constraintItems().filter(c => c.status !== 'confirmed').length : 0;
-  return ideaItems().filter(i => i.status !== 'confirmed').length + (descProposed() ? 1 : 0) + cons;
-}
+// Everything the agent proposed that Accept all acts on (R5: ONE count for the header, the bulk button, the draft bar and the next line; see ideaBulkCounts).
+function ideaOpenCount() { return ideaBulkCounts().accept; }
+const ideaUnverifiedCount = () => ideaItems().filter(i => i.status === 'unverified').length;     // a part changed under them: each needs its own "Still true"
 // R5: what the two bulk buttons act on, counted from the same rules the server applies (store.accept_all_proposed).
 // Accept all: requirements with status "proposed", a proposed description, every board constraint not yet confirmed.
 // Dismiss all: requirements with status "proposed" and a proposed description. Not "unverified" items (each needs its own check), not constraints.
@@ -144,24 +142,24 @@ function ideaBulkCounts() {
 function ideaHeaderHTML() {
   const I = (S && S.idea) || {}, items = ideaItems();
   const proposed = ideaOpenCount();
-  const unverifiedN = items.filter(i => i.status === 'unverified').length;     // C48: a part changed under it: not "proposed"
+  const unverifiedN = ideaUnverifiedCount();     // C48: a part changed under it: not "proposed"
   const when = ideaDate(I.confirmed_at);
   const meta = metaLine([
     {n: items.length, label: items.length === 1 ? 'requirement' : 'requirements'},
-    {n: proposed - unverifiedN, label: 'proposed', tone: 'warn', title: 'The agent proposed these. Accept all, or one by one.'},
+    {n: proposed, label: 'proposed', tone: 'warn', title: 'The agent proposed these. Accept all, or one by one.'},
     {n: unverifiedN, label: 'unverified', tone: 'warn', title: 'A part changed. Check each against the new part, then click Still true.'},
     I.confirmed ? (I.changed_since_confirm ? 'changed since confirm' : 'confirmed') + (when ? ' ' + when : '') : ''
   ]);
   let primary = '', next = '';
   if (I.confirmed && I.changed_since_confirm) {
-    primary = btn('Confirm again', {kind: proposed ? 'line' : 'pri', act: 'confirmidea', title: 'An agreed requirement changed after you confirmed the idea: confirm it again'});
+    primary = btn('Confirm again', {kind: proposed || unverifiedN ? 'line' : 'pri', act: 'confirmidea', title: 'An agreed requirement changed after you confirmed the idea: confirm it again'});
     next = btn('Next: BOM', {kind: 'line', act: 'idea-next'});
   } else if (I.confirmed) {
     next = btn('Next: BOM', {kind: 'pri', act: 'idea-next'});       // in the header's Next slot, where every other page has its Next
   } else {
     const D = (S && S.idea_draft) || {};
     const why = !items.length ? 'Add a requirement first' : (D.active ? 'Saves the draft and marks the idea as agreed' : 'Mark the idea as agreed');
-    primary = btn('Confirm idea', {kind: proposed ? 'line' : 'pri', act: 'confirmidea', disabled: !items.length, title: why});
+    primary = btn('Confirm idea', {kind: proposed || unverifiedN ? 'line' : 'pri', act: 'confirmidea', disabled: !items.length, title: why});
   }
   return viewHeader({title: 'Idea', meta, primary, next});
 }
@@ -209,12 +207,13 @@ function ideaNextHTML() {
   if (I.confirmed && !I.changed_since_confirm) return '';
   const items = ideaItems();
   if (!items.length && !ideaOpenAsks()) return '';
-  const open = ideaOpenCount();
+  const open = ideaOpenCount(), unv = ideaUnverifiedCount();
   const o = ideaOpenAsks();
   const parts = [];
   if (o) parts.push(`${o.qs.length} ${o.qs.length === 1 ? 'question' : 'questions'} to answer`);
   if (open) parts.push(`Accept the ${open} proposed ${open === 1 ? 'item' : 'items'}`);
-  parts.push((o || open ? 'then ' : '') + 'Confirm idea (it saves the draft too)');
+  if (unv) parts.push(`check the ${unv} unverified ${unv === 1 ? 'item' : 'items'} against the new part (Still true on each)`);
+  parts.push((o || open || unv ? 'then ' : '') + 'Confirm idea (it saves the draft too)');
   return `<p class="idea-nextstep" role="status"><strong>Next:</strong> ${esc(parts.join(', '))}.</p>`;
 }
 const ideaTopHTML = () => ideaNextHTML() + ideaQuestionsHTML() + draftBarHTML() + diagStaleHTML();
@@ -339,7 +338,7 @@ function requirementsHTML() {
     : '';
   const {accept, dismiss} = ideaBulkCounts();
   const bulk = accept > 0 || dismiss > 0
-    ? `<div class="req-bulk">${accept > 0 ? btn(accept > 1 ? `Accept all (${accept})` : 'Accept', {size: 'sm', kind: 'pri', icon: 'check', act: 'accept-all', title: 'Agree to every proposed requirement, the proposed description and the proposed board constraints, including what the agent marked as an assumption. Items to re-check ("unverified") are not included: use Still true on each.'}) : ''}${dismiss > 0 ? btn(dismiss > 1 ? `Dismiss all (${dismiss})` : 'Dismiss', {size: 'sm', act: 'dismiss-all', title: 'Remove every proposed requirement and the proposed description. Board constraints and items to re-check ("unverified") stay.'}) : ''}</div>`
+    ? `<div class="req-bulk">${accept > 0 ? btn(`Accept all (${accept})`, {size: 'sm', kind: 'pri', icon: 'check', act: 'accept-all', title: 'Agree to every proposed requirement, the proposed description and the proposed board constraints, including what the agent marked as an assumption. Items to re-check ("unverified") are not included: use Still true on each.'}) : ''}${dismiss > 0 ? btn(`Dismiss all (${dismiss})`, {size: 'sm', act: 'dismiss-all', title: 'Remove every proposed requirement and the proposed description. Board constraints and items to re-check ("unverified") stay.'}) : ''}</div>`
     : '';
   return `<section class="idea-reqs"${cap ? ` style="max-height:${cap}%"` : ''} aria-label="Agreed requirements">
       <div class="req-scroll">${bulk}${desc}${boardSizeHTML()}${body}${typeof constraintsHTML === 'function' ? constraintsHTML() : ''}</div>
