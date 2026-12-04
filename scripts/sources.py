@@ -124,7 +124,7 @@ def _read_meta(path):
     """The sidecar of a cached document as a dict; {} if there is none."""
     try:
         meta = json.loads(_meta_path(path).read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+    except (OSError, ValueError):
         return {}
     return meta if isinstance(meta, dict) else {}
 
@@ -626,7 +626,7 @@ def restore():
                 continue                      # not a sidecar of a document
             try:
                 meta = json.loads(side.read_text(encoding="utf-8"))
-            except json.JSONDecodeError:
+            except ValueError:
                 continue
             url = meta.get("url")
             if (folder / base).exists():

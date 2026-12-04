@@ -14,6 +14,7 @@ import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import project_guard  # noqa: E402
+import safeio  # noqa: E402
 import session  # noqa: E402
 import board_layers  # noqa: E402
 import store  # noqa: E402
@@ -71,7 +72,7 @@ def create(name, title=None, brief=""):
             text = path.read_text(encoding="utf-8")
             for token, value in fills.items():
                 text = text.replace(token, _escape(value, path.suffix))
-            path.write_text(text, encoding="utf-8")
+            safeio.atomic_write_text(path, text)
 
     session.create(safe, title="First conversation")
 
@@ -136,10 +137,32 @@ def load_meta(name):
     if not path.exists():
         return {"name": workspace.safe_name(name), "title": name, "board": {}}
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except json.JSONDecodeError:
+        meta = json.loads(path.read_text(encoding="utf-8-sig"))
+        if isinstance(meta, dict):
+            return meta
+        raise ValueError("project.json is not an object")
+    except ValueError:                  # not JSON, or not UTF-8 (UnicodeDecodeError is a ValueError)
+        # A stand-in for this read only: the "error" key is never saved (save_meta drops it), and the damaged file is kept as
+        # project.json.bad-<time> before anything is written (save_meta -> safeio.keep_copy). meta_problem() tells the student.
         return {"name": workspace.safe_name(name), "title": name, "board": {},
                 "error": "project.json is not valid JSON"}
+
+
+def meta_problem(name):
+    """(title, fix) for the readiness banner when project.json was damaged: it cannot be read now, or it was replaced and the
+    damaged file is kept beside it as project.json.bad-<time>. None when there is nothing to tell."""
+    path = meta_path(name)
+    if path.is_file() and not safeio.readable_json(path):
+        return ("project.json cannot be read, so the Altium link, board size and notes show as empty.",
+                "The file was not changed. The program saves this project on its own (every chat message does), and the first time it "
+                "does, the damaged file is kept as project.json.bad-<time> in the project folder and a fresh one is written; open the copy to read or restore your settings.")
+    kept = sorted(path.parent.glob("project.json.bad-*"), key=lambda p: p.stat().st_mtime) if path.parent.is_dir() else []
+    if kept:
+        return (f"project.json was damaged and has been replaced ({kept[-1].name}). The Altium link, board size and notes "
+                "were in it and show as empty now.",
+                f"Nothing was deleted: the damaged file is kept as {kept[-1].name} in the project folder. Set them again in Settings "
+                "or restore them from that file, then delete it to remove this note.")
+    return None
 
 
 def altium_link(name) -> dict:
@@ -155,6 +178,11 @@ def altium_link(name) -> dict:
 
 
 def set_altium_link(name, project_file="", pcb_file=None, outputs_dir=None) -> dict:
+    with project_guard.locked(name):                # load, change and save project.json as one step
+        return _set_altium_link(name, project_file, pcb_file, outputs_dir)
+
+
+def _set_altium_link(name, project_file, pcb_file, outputs_dir) -> dict:
     meta = load_meta(name)
     link = meta.get("altium")
     if not isinstance(link, dict):
@@ -199,19 +227,22 @@ def set_altium_link(name, project_file="", pcb_file=None, outputs_dir=None) -> d
 def save_meta(name, meta):
     path = meta_path(name)
     path.parent.mkdir(parents=True, exist_ok=True)
+    meta = {k: v for k, v in meta.items() if k != "error"}        # load_meta's stand-in marker is never saved
     text = json.dumps(meta, ensure_ascii=False, indent=2) + "\n"
-    with project_guard.writing(path):
-        path.write_text(text, encoding="utf-8")
+    with project_guard.locked(name):
+        safeio.keep_copy(path)          # a project.json that could not be read is kept as project.json.bad-<time>, never lost
+        safeio.atomic_write_text(path, text, around=project_guard.writing)
     return path
 
 
 def touch(name, **fields):
     """Stamp `updated`, and set any fields passed along with it."""
-    meta = load_meta(name)
-    meta.update(fields)
-    meta["updated"] = now()
-    save_meta(name, meta)
-    return meta
+    with project_guard.locked(name):
+        meta = load_meta(name)
+        meta.update(fields)
+        meta["updated"] = now()
+        save_meta(name, meta)
+        return meta
 
 
 def board(name):
@@ -228,13 +259,14 @@ def set_layers(name, value):
     """Store the copper layer count in project.json (`board.layers`): 2 or 4, anything else is refused with ValueError and nothing is
     written. Returns the int. The single writer the Idea page, the agent's requirement text and the meta endpoint share."""
     n = board_layers.check(value)
-    meta = load_meta(name)
-    brd = dict(meta.get("board") or {})
-    if brd.get("layers") == n:
-        return n
-    brd["layers"] = n
-    meta["board"] = brd
-    save_meta(name, meta)
+    with project_guard.locked(name):
+        meta = load_meta(name)
+        brd = dict(meta.get("board") or {})
+        if brd.get("layers") == n:
+            return n
+        brd["layers"] = n
+        meta["board"] = brd
+        save_meta(name, meta)
     return n
 
 
@@ -243,7 +275,7 @@ def set_layers(name, value):
 def _lines(path):
     if not path.exists():
         return []
-    return [json.loads(l) for l in path.read_text(encoding="utf-8").splitlines() if l.strip()]
+    return safeio.jsonl(path)
 
 
 def list_all():
@@ -289,7 +321,7 @@ def list_archived():
     for d in sorted((x for x in root.iterdir() if x.is_dir()), key=lambda x: x.stat().st_mtime, reverse=True):
         title = d.name
         try:
-            title = json.loads((d / "project.json").read_text(encoding="utf-8")).get("title") or d.name
+            title = json.loads((d / "project.json").read_text(encoding="utf-8-sig")).get("title") or d.name
         except (OSError, ValueError, AttributeError):
             pass
         out.append({"name": d.name, "title": str(title)})

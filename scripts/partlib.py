@@ -579,7 +579,7 @@ def _previous(lib):
     def load(p):
         try:
             return json.loads(p.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
+        except (OSError, ValueError):
             return {}
     b = lib / "build"
     try:

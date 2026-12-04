@@ -40,6 +40,7 @@ import ledger           # noqa: E402
 import project as project_mod  # noqa: E402
 import route_outcome     # noqa: E402
 import runlog            # noqa: E402
+import safeio            # noqa: E402
 import session as session_mod  # noqa: E402
 import sources           # noqa: E402
 import tool_guard        # noqa: E402
@@ -3591,6 +3592,17 @@ def _extra_rules_save(rules_file, new_rules):
     return extra
 
 
+def _target_of(exc):
+    """The file an OSError is about. On Windows a refused os.replace names the temp SOURCE (<name>.<pid>.<tid>.tmp) first: the student's
+    file is the other one (filename2) or the temp name without its suffix."""
+    import re
+    names = [str(n) for n in (getattr(exc, "filename2", None), exc.filename) if n]
+    for n in names:
+        if not n.endswith(".tmp"):
+            return pathlib.Path(n)
+    return pathlib.Path(re.sub(r"\.\d+\.\d+\.tmp$", "", names[0]))
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         """One line per request, unless --quiet. A rejected write used to leave no
@@ -3803,13 +3815,44 @@ class Handler(BaseHTTPRequestHandler):
         except PermissionError as exc:              # a Windows sharing violation; a missing file or a socket error is not
             if not exc.filename:
                 raise
-            name = pathlib.Path(exc.filename).name
-            return self._send(423, {"error": f"{name} is open in another program ({exc.filename}); close it and try again"})
+            target = _target_of(exc)
+            return self._send(423, {"error": f"{target.name} is open in another program ({target}); close it and try again"})
+        except ConnectionError:
+            raise                                   # the browser went away: nothing to answer
+        except safeio.DamagedFile as exc:           # a state file that cannot be read: named, untouched, with what to do
+            return self._send(500, {"error": str(exc), "file": str(exc.path), "damaged": True})
+        except Exception as exc:                    # noqa: BLE001 - a bug or an unreadable file is an answer, never a closed socket
+            if self._status:                        # an answer was already started: cannot send a second one
+                raise
+            runlog.exception("exception", exc, method=self.command, path=self.path.split("?")[0], project=self._log_project())
+            if isinstance(exc, ValueError) and (isinstance(exc, UnicodeDecodeError) or "JSON" in type(exc).__name__):
+                bad = safeio.file_of(exc)           # a file that is not valid text / JSON: say which one
+                if bad:
+                    why = safeio.DamagedFile(bad, "it is not valid text or JSON")
+                    return self._send(500, {"error": str(why), "file": str(bad), "damaged": True})
+            writes = self.command != "GET"          # a POST may have saved part of its change before it failed
+            after = ("Part of this change may have been saved: reload the page to see what was." if writes
+                     else "Nothing was changed: this request only reads.")
+            if isinstance(exc, OSError) and exc.filename:       # a file that cannot be opened (not a sharing violation): which one
+                target = _target_of(exc)
+                what = "cannot be read or written" if writes else "cannot be read"
+                return self._send(500, {"error": f"{target.name} {what} ({exc.strerror or type(exc).__name__}): {target}. {after} "
+                                                 "Fix or move the file aside, then reload the page.",
+                                        "file": str(target), "damaged": not writes})
+            return self._send(500, {"error": f"The server could not finish this request ({type(exc).__name__}: {str(exc)[:300]}). {after} "
+                                             "Reload the page; if it comes back, send the report (Help > Report a problem).", "internal": True})
 
     def _get(self):
         path = self.path.split("?")[0]
         if path.startswith("/api/") and self._cross_origin():      # some GETs write logs (e.g. /api/final/unverified); none is for another site
             return self._send(403, {"error": "forbidden"})
+        if path.startswith("/api/") and self.query("project") is not None:       # a GET reads: an unknown project is an answer, never a new folder
+            missing = self.project()
+            if not workspace.project_dir(missing).is_dir() and missing == workspace.safe_name(DEFAULT_PROJECT or workspace.default_project()):
+                project_mod.ensure(missing)         # the default project always exists (the server makes it at start): archiving the last project leaves an empty one, never a dead end
+            if not workspace.project_dir(missing).is_dir():
+                return self._send(404, {"error": f"There is no project named \"{missing}\". It may have been renamed, archived or deleted, "
+                                                 "or the address has a typo.", "project_missing": True})
         if path in ("/", "/index.html"):
             return self._send(200, (workspace.ui_dir() / "index.html").read_text(encoding="utf-8"),
                               "text/html; charset=utf-8")
@@ -5274,19 +5317,20 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, {"restored": restored, "projects": model.list_projects(), "archive": project_mod.list_archived()})
 
         if path == "/api/project/meta":
-            meta = project_mod.load_meta(proj)
-            for key in ("title", "brief", "status", "tags", "notes"):
-                if key in data:
-                    meta[key] = data[key]
-            if isinstance(data.get("board"), dict):
-                if "layers" in data["board"]:
-                    try:
-                        data["board"] = {**data["board"], "layers": board_layers.check(data["board"]["layers"])}
-                    except ValueError as exc:
-                        return self._send(400, {"error": str(exc)})
-                meta["board"] = {**(meta.get("board") or {}), **data["board"]}
-            project_mod.save_meta(proj, meta)
-            project_mod.touch(proj)
+            if isinstance(data.get("board"), dict) and "layers" in data["board"]:
+                try:
+                    data["board"] = {**data["board"], "layers": board_layers.check(data["board"]["layers"])}
+                except ValueError as exc:
+                    return self._send(400, {"error": str(exc)})
+            with project_guard.locked(proj):           # load, change, save as one step: two requests never drop each other's change
+                meta = project_mod.load_meta(proj)
+                for key in ("title", "brief", "status", "tags", "notes"):
+                    if key in data:
+                        meta[key] = data[key]
+                if isinstance(data.get("board"), dict):
+                    meta["board"] = {**(meta.get("board") or {}), **data["board"]}
+                project_mod.save_meta(proj, meta)
+                project_mod.touch(proj)
             return self._send(200, state())
 
         # ---- sources
@@ -5595,6 +5639,12 @@ def readiness(project):
     if not linked:       # T-H: the banner shows iff the project has no Altium path (the page shows it on Altium steps only)
         problems.append({"id": "link", "title": "This project is not linked to an Altium project, so nothing can be drawn or read from Altium.",
                          "fix": "In Settings, create an Altium project or link the .PrjPcb file.", "page": "settings"})
+    try:
+        mp = project_mod.meta_problem(project)
+    except Exception:                           # noqa: BLE001 - a probe never breaks the page
+        mp = None
+    if mp:
+        problems.append({"id": "project-file", "title": mp[0], "fix": mp[1]})
     import hashlib
     for p in problems:       # a problem that comes back with other words is a new one: a Dismiss is kept per id and instance, not per id for ever
         p["instance"] = hashlib.sha1((p["title"] + "|" + p["fix"]).encode("utf-8")).hexdigest()[:8]
@@ -5679,6 +5729,22 @@ def _bind_failed(exc, host, port, url, cfg, no_browser):
     return EXIT_PORT_TAKEN
 
 
+def _mark_interrupted_turns():
+    """Every project: a turn the last server never answered gets an "interrupted" note (session.mark_interrupted). Never stops the start."""
+    try:
+        root = workspace.projects_dir()
+        names = [d.name for d in root.iterdir() if d.is_dir() and not d.name.startswith(".")] if root.is_dir() else []
+    except OSError:
+        return
+    for name in names:
+        try:
+            marked = session_mod.mark_interrupted(name)
+            if marked:
+                runlog.event("interrupted-turns", project=name, conversations=marked)
+        except Exception as exc:                # noqa: BLE001 - a conversation that cannot be read must not keep the server from starting
+            runlog.event("interrupted-turns", project=name, error=f"{type(exc).__name__}: {exc}")
+
+
 def main(argv=None):
     global BACKEND, DEFAULT_PROJECT, QUIET, HTTPD
     RESTART["args"] = list(sys.argv[1:] if argv is None else argv)
@@ -5731,6 +5797,7 @@ def main(argv=None):
         return _bind_failed(exc, host, port, url, cfg, a.no_browser)
     if cfg["server"].get("open_browser") and not a.no_browser:
         threading.Timer(0.6, lambda: webbrowser.open(url)).start()
+    _mark_interrupted_turns()     # only now that this process owns the port: a second start while a server runs must not mark ITS running turns
     HTTPD = httpd
     runlog.tee_output()           # console output also goes (capped) to logs/server-output-<day>.log for the report
     _log_start(port, _engine, ok, why)

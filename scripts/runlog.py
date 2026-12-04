@@ -23,12 +23,18 @@ import zipfile
 
 KEEP_DAYS = 14                  # run-*.jsonl files kept; older ones go at the first write of a process
 MAX_STR = 4000
+SCRUB_MARGIN = 512               # characters scanned past the cut, so a secret straddling the cut is still hidden
 MAX_BODY = 16000                # the client error endpoint refuses bigger bodies
 SECRET_NAME = re.compile(r"token|key|password|passwd|secret|cookie|authorization", re.I)
 SECRET_TEXT = re.compile(
     r"(?i)(sk-ant-[a-z0-9_-]{10,}|sk-[a-z0-9_-]{16,}|AIza[0-9a-z_-]{30,}|gh[pousr]_[a-z0-9]{20,}|github_pat_[a-z0-9_]{20,}|xox[bpa]-[a-z0-9-]{10,}|"
     r"bearer\s+[a-z0-9._~+/=-]{12,}|"
-    r"[\w$:.-]*(?:token|api[_-]?key|apikey|password|passwd|secret)[\"']?\s*[=:]\s*(?:\"[^\"]*\"|'[^']*'|[^\s,}]+))")
+    # a name that holds a secret word, then = or :, then the value. The name part before the secret word is at most NAME_MAX characters:
+    # an unbounded greedy prefix tried from every character of a long word string was quadratic (10k chars = 2 s). No lookbehind and
+    # no lazy prefix: both made this alternative hide LESS than the old one right after another match or behind a second secret word.
+    r"[\w$:.-]{0,256}(?:token|api[_-]?key|apikey|password|passwd|secret)[\"']?\s*[=:]\s*(?:\"[^\"]*\"|'[^']*'|[^\s,}]+))")
+# a quoted value that opens before the cut and closes after the scanned window: hide it to the end of the window
+_OPEN_QUOTED = re.compile(r"(?i)[\w$:.-]{0,256}(?:token|api[_-]?key|apikey|password|passwd|secret)[\"']?\s*[=:]\s*[\"'][^\"']*\Z")
 _lock = threading.Lock()
 _state = {"pruned": None}
 ctx = threading.local()         # ctx.session: the page-load id of the request being served (the usage log carries it)
@@ -50,10 +56,17 @@ def log_dir():
     return workspace.home() / "logs"
 
 
+def _scrub(text):
+    return SECRET_TEXT.sub("[hidden]", _OPEN_QUOTED.sub("[hidden]", text))
+
+
 def _clean(v, depth=0):
     if isinstance(v, str):
-        v = SECRET_TEXT.sub("[hidden]", v)
-        return v if len(v) <= MAX_STR else v[:MAX_STR] + f"...[+{len(v) - MAX_STR} chars]"
+        total = len(v)
+        if total <= MAX_STR:
+            return _scrub(v)                    # short: scrubbed whole, never given a "+N chars" suffix
+        window = _scrub(v[:MAX_STR + SCRUB_MARGIN])   # cut BEFORE scrubbing: a pasted 300,000-character text is never scanned whole
+        return window[:MAX_STR] + f"...[+{total - MAX_STR} chars]"
     if v is None or isinstance(v, (bool, int, float)):
         return v
     if depth > 6:

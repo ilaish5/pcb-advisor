@@ -16,6 +16,7 @@ import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import project as project_mod  # noqa: E402
+import project_guard  # noqa: E402
 import workspace  # noqa: E402
 
 MAX_BOARDS = 100000
@@ -67,9 +68,10 @@ def set_options(project: str, boards=None, assembly=None) -> dict:
         cur["boards"] = n
     if assembly is not None:
         cur["assembly"] = _strict_bool(assembly)
-    meta = project_mod.load_meta(project)
-    meta["order"] = cur
-    project_mod.save_meta(project, meta)
+    with project_guard.locked(project):
+        meta = project_mod.load_meta(project)
+        meta["order"] = cur
+        project_mod.save_meta(project, meta)
     return get(project)
 
 

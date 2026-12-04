@@ -14,6 +14,20 @@ function initialMain() {
   return stageItem(!S.idea.confirmed && !S.bom.length ? 'idea' : 'bom');
 }
 
+/* ---------- the project could not be opened ---------- */
+// The server answers a file it cannot read with the file's name and what to do; show that, with a way out, never a blank page.
+function bootFailed(err) {
+  const others = (PROJECTS || []).filter(x => x.name !== PROJECT).slice(0, 8)
+    .map(x => '<a href="/?project=' + encodeURIComponent(x.name) + '" style="margin-right:12px">' + esc(x.title || x.name) + '</a>').join('');
+  document.body.innerHTML = '<main dir="auto" role="alert" style="max-width:640px;margin:48px auto;padding:0 20px;font:15px/1.5 system-ui,sans-serif">'
+    + '<h1 style="font-size:20px;margin:0 0 12px">This project could not be opened</h1>'
+    + '<p style="margin:0 0 12px;overflow-wrap:anywhere">' + esc(err && err.message ? err.message : String(err)) + '</p>'
+    + '<p style="margin:0 0 16px">Nothing was deleted or changed.</p>'
+    + '<p><button type="button" onclick="location.reload()" style="padding:6px 14px;font:inherit;cursor:pointer">Reload</button></p>'
+    + (others ? '<p style="margin-top:20px">Open another project: ' + others + '</p>' : '')
+    + '</main>';
+}
+
 /* ---------- start ---------- */
 (async function start() {
   try {
@@ -34,6 +48,6 @@ function initialMain() {
     try { const nn = sessionStorage.getItem('pcb-new-note'); if (nn) { sessionStorage.removeItem('pcb-new-note'); toast(nn); } } catch (e) { /* no note */ }
     chatResume();                  // a reply the server is still writing (page reloaded mid-turn): show it as working
     readyLoad();                   // what is not ready (engine, Altium, link): one banner, nothing when all is well
-  } catch (err) { document.body.innerHTML = '<p style="padding:20px">Could not load the project: ' + esc(err.message) + '</p>'; return; }
-  setInterval(() => { if (!pending && !document.hidden) refresh(); }, 4000);
+  } catch (err) { bootFailed(err); return; }
+  setInterval(() => { if (!pending && !document.hidden && !PROJECT_GONE) refresh(); }, 4000);
 })();

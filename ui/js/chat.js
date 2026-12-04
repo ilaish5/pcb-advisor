@@ -343,7 +343,7 @@ function propsHTML(ids) {
 }
 
 /* ---------- partial turns, denials, queue ---------- */
-const CHAT_PARTIAL = ['stopped', 'idle_timeout', 'total_timeout'];       // error kinds that keep the text and are drawn in the thread
+const CHAT_PARTIAL = ['stopped', 'idle_timeout', 'total_timeout', 'interrupted'];       // error kinds that keep the text and are drawn in the thread
 const chatIsPartial = m => !!(m.partial || m.stopped || m.timed_out || CHAT_PARTIAL.includes(m.error_kind));
 const chatStepName = x => String((x && typeof x === 'object' ? x.label : x) || '').trim();
 const chatStepNames = m => (m.steps || []).map(chatStepName).filter(Boolean);
@@ -360,6 +360,9 @@ function chatElapsed(m) {
 function chatPartialLine(m) {
   const n = chatElapsed(m), steps = chatStepNames(m);
   let head;
+  if (m.error_kind === 'interrupted') {
+    return 'Interrupted: no answer was recorded for this message (the server stopped or failed while working on it). Check what changed before you send it again.';
+  }
   if (m.error_kind === 'idle_timeout') {
     const s = m.idle_seconds ?? (CONFIG && CONFIG.agent && CONFIG.agent.idle_timeout_seconds);
     head = s ? `No output for ${s} s — stopped` : 'No output for a while — stopped';
