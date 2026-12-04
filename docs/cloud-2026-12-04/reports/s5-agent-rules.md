@@ -24,3 +24,12 @@ shows no proof the rules help. Not run in the real engine home (no project, no p
 - B8 boot facts (all families, F4 BOOT1/PB2 included): not checked, listed as unknown. Families in the json untouched.
 - Rules are written, not proven on the real engine. Full suite not run; only tests/test_skills.py, test_skills_lint.py, test_runtime_pack.py (green).
 - `node --check` not run (no JS touched).
+
+## Addendum (orchestrator request)
+1. B6 test on base code: with `compare_prices.py` reverted to `56080f2` and the test file kept, both new tests fail:
+   `KeyError: 'lines'` (`test_compare_prices_gives_a_share_per_line_that_adds_up_to_the_total`,
+   `test_the_fields_the_agent_pack_tells_it_to_quote_exist_in_the_script_output`). Restored; passes again. `git diff 56080f2 -- tests | grep '^-.*assert'` prints nothing.
+2. Engine turns used: 4 of 6. Added B7 replay (old vs new idea skill, student asks "decoupling as the datasheets say, for every part").
+   Old and new both returned one requirement naming STM32F411, BME280 (VDD and VDDIO), LSM6DS3, W25Q128 and the AMS1117 caps. The first-turn
+   failure was not reproduced, so the B7 rule is **written, not tested on an engine** (no proof it changes anything). B6/B16: see above, same status.
+   B8 stays unchanged: nothing in the json.
