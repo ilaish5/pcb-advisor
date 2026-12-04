@@ -289,3 +289,48 @@ def test_s3_the_project_lock_is_reentrant_a_nested_save_does_not_deadlock(proj):
     t.join(10)
     assert done == [1], "nested lock use hung"
     assert project.load_meta(proj)["a"] == 1 and project.layers(proj) == 4
+
+
+# ---------------------------------------------------------------- S2
+
+@pytest.mark.parametrize("damage", ["cut", "not-utf8"])
+def test_s2_a_damaged_project_json_is_kept_and_the_student_is_told(server, proj, damage):
+    import project
+    post(server, f"/api/project/meta?project={proj}", {"notes": "keep me", "board": {"width_mm": 50}})
+    path = project.meta_path(proj)
+    raw = path.read_bytes()
+    bad = raw[:60] if damage == "cut" else b"\xff\xfe" + raw
+    path.write_bytes(bad)
+    # reading never changes the file and says what is wrong
+    code, _ = get(server, f"/api/state?project={proj}")
+    code2, ready = get(server, f"/api/readiness?project={proj}")
+    assert code == 200 and path.read_bytes() == bad
+    assert [p["id"] for p in ready["problems"] if p["id"] == "project-file"] == ["project-file"]
+    # the next write keeps the damaged bytes beside it and saves a clean file
+    assert post(server, f"/api/project/meta?project={proj}", {"status": "active"})[0] == 200
+    kept = list(path.parent.glob("project.json.bad-*"))
+    assert len(kept) == 1 and kept[0].read_bytes() == bad, "the damaged file is kept byte for byte"
+    saved = json.loads(path.read_text(encoding="utf-8"))
+    assert "error" not in saved and saved["status"] == "active"
+    problem = [p for p in get(server, f"/api/readiness?project={proj}")[1]["problems"] if p["id"] == "project-file"][0]
+    assert kept[0].name in problem["title"] and "Nothing was deleted" in problem["fix"]
+
+
+def test_s2_the_error_marker_of_a_stand_in_is_never_saved(proj):
+    import project
+    path = project.meta_path(proj)
+    path.write_bytes(b"{ not json")
+    stand_in = project.load_meta(proj)
+    assert "error" in stand_in                       # the read says so ...
+    project.save_meta(proj, stand_in)                # ... a save never stores it
+    assert "error" not in json.loads(path.read_text(encoding="utf-8"))
+    project.save_meta(proj, {"title": "t", "error": "left from an older version"})
+    assert "error" not in json.loads(path.read_text(encoding="utf-8"))
+
+
+def test_s2_a_good_project_json_makes_no_copy_and_no_banner(server, proj):
+    import project
+    post(server, f"/api/project/meta?project={proj}", {"notes": "x"})
+    post(server, f"/api/project/meta?project={proj}", {"notes": "y"})
+    assert not list(project.meta_path(proj).parent.glob("project.json.bad-*"))
+    assert not [p for p in get(server, f"/api/readiness?project={proj}")[1]["problems"] if p["id"] == "project-file"]

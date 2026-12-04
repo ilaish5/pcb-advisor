@@ -137,10 +137,32 @@ def load_meta(name):
     if not path.exists():
         return {"name": workspace.safe_name(name), "title": name, "board": {}}
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
+        meta = json.loads(path.read_text(encoding="utf-8"))
+        if isinstance(meta, dict):
+            return meta
+        raise ValueError("project.json is not an object")
     except ValueError:                  # not JSON, or not UTF-8 (UnicodeDecodeError is a ValueError)
+        # A stand-in for this read only: the "error" key is never saved (save_meta drops it), and the damaged file is kept as
+        # project.json.bad-<time> before anything is written (save_meta -> safeio.keep_copy). meta_problem() tells the student.
         return {"name": workspace.safe_name(name), "title": name, "board": {},
                 "error": "project.json is not valid JSON"}
+
+
+def meta_problem(name):
+    """(title, fix) for the readiness banner when project.json was damaged: it cannot be read now, or it was replaced and the
+    damaged file is kept beside it as project.json.bad-<time>. None when there is nothing to tell."""
+    path = meta_path(name)
+    if path.is_file() and not safeio.readable_json(path):
+        return ("project.json cannot be read, so the Altium link, board size and notes show as empty.",
+                "The file was not changed. The next change you make keeps it as project.json.bad-<time> in the project folder first; "
+                "open it there to read or restore your settings.")
+    kept = sorted(path.parent.glob("project.json.bad-*"), key=lambda p: p.stat().st_mtime) if path.parent.is_dir() else []
+    if kept:
+        return (f"project.json was damaged and has been replaced ({kept[-1].name}). The Altium link, board size and notes "
+                "were in it and show as empty now.",
+                f"Nothing was deleted: the damaged file is kept as {kept[-1].name} in the project folder. Set them again in Settings "
+                "or restore them from that file, then delete it to remove this note.")
+    return None
 
 
 def altium_link(name) -> dict:
@@ -205,8 +227,11 @@ def _set_altium_link(name, project_file, pcb_file, outputs_dir) -> dict:
 def save_meta(name, meta):
     path = meta_path(name)
     path.parent.mkdir(parents=True, exist_ok=True)
+    meta = {k: v for k, v in meta.items() if k != "error"}        # load_meta's stand-in marker is never saved
     text = json.dumps(meta, ensure_ascii=False, indent=2) + "\n"
-    safeio.atomic_write_text(path, text, around=project_guard.writing)
+    with project_guard.locked(name):
+        safeio.keep_copy(path)          # a project.json that could not be read is kept as project.json.bad-<time>, never lost
+        safeio.atomic_write_text(path, text, around=project_guard.writing)
     return path
 
 

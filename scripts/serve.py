@@ -5617,6 +5617,12 @@ def readiness(project):
     if not linked:       # T-H: the banner shows iff the project has no Altium path (the page shows it on Altium steps only)
         problems.append({"id": "link", "title": "This project is not linked to an Altium project, so nothing can be drawn or read from Altium.",
                          "fix": "In Settings, create an Altium project or link the .PrjPcb file.", "page": "settings"})
+    try:
+        mp = project_mod.meta_problem(project)
+    except Exception:                           # noqa: BLE001 - a probe never breaks the page
+        mp = None
+    if mp:
+        problems.append({"id": "project-file", "title": mp[0], "fix": mp[1]})
     import hashlib
     for p in problems:       # a problem that comes back with other words is a new one: a Dismiss is kept per id and instance, not per id for ever
         p["instance"] = hashlib.sha1((p["title"] + "|" + p["fix"]).encode("utf-8")).hexdigest()[:8]
