@@ -26,6 +26,22 @@ Chromium is preinstalled: never run `playwright install`. node 22 is on PATH.
    screenshot before and after under `docs/cloud-2026-12-04/shots/<id>-before.png`, `<id>-after.png`.
 6. One commit per finding id. Message: `<id>: what was wrong, what it does now`. English.
 
+## Proof rules (added after the critic's review)
+- Show every new or changed test failing on the base code: run it once with your source fix reverted
+  (`git checkout <base-commit> -- <source file>`, test file kept, then restore) and put the failing output in the report.
+- `git diff <base> -- tests | grep '^-.*assert'` prints nothing, or each printed line is justified in the report.
+- A harness-only test edit (the test cuts functions out of the UI source) may add helpers the function needs, or load the
+  whole file. It may not change an assertion line.
+- "Not reproduced" is not a way out of a hard finding: run the reproduction written in the register as written, attach
+  its output, and for anything timing-dependent run it 3 times. The orchestrator re-runs every "not reproduced".
+- "The product change was intended" is a verdict you report, with the commit and the line that shows intent. Put the
+  matching test change in its own commit; the orchestrator confirms it before merging.
+- Browser checks also at 1366x768 (the acceptance oracle's viewport). UI text that can hold Hebrew: check one Hebrew
+  string for direction and clipping.
+- Live engine: allowed for a real check of agent behaviour, a few short turns, each one quoted in the report.
+- Never add an attribute or element only so an acceptance-oracle selector matches.
+- If you pass 60% of your context or about 90 minutes, stop, push what is done and proven, and report the rest as NOT DONE.
+
 ## Before you report
 - Full suite once: `.venv/bin/python -m pytest -q -rfE -m "not windows and not altium" -o faulthandler_timeout=600 -p no:cacheprovider < /dev/null`
   (about 15 minutes). Zero failures, or every failure explained as not yours with evidence.
