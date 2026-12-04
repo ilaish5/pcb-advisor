@@ -33,9 +33,9 @@ def server(home, monkeypatch):
 
 @pytest.fixture
 def browser():
-    pw = pytest.importorskip("playwright.sync_api")
+    pw = pytest.importorskip("playwright.sync_api", reason="python playwright is not installed: run `.venv/bin/pip install playwright` (Chromium is preinstalled at /opt/pw-browsers/chromium; do not run `playwright install`)")
     if not os.path.exists(CHROME):
-        pytest.skip("no Chromium at " + CHROME)
+        pytest.skip("no Chromium at " + CHROME + ": set it up as in docs/cloud-2026-12-04/BRIEF.md (Chromium is preinstalled in the cloud container)")
     with pw.sync_playwright() as p:
         b = p.chromium.launch(executable_path=CHROME)
         yield b
@@ -358,19 +358,44 @@ def test_r9_a_link_made_elsewhere_lights_the_button(server, empty, browser):
 
 
 # ------------------------------------------------------------------ O5
-@pytest.mark.parametrize("w,h", VIEWPORTS)
-def test_o5_files_table_is_on_screen_and_the_full_folder_is_shown(server, empty, browser, w, h):
+def _outputs_project(home, name="demo", files=10):
+    """The led-chaser example (13 unverified parts: the pin warning and the 'Before you order' card the page draws) with a linked Altium project and exports."""
     import store
-    exp = store.pdir("empty") / "exports"
+    shutil.copytree(ROOT / "examples" / "led-chaser", home / "projects" / name)
+    exp = store.pdir(name) / "exports"
     exp.mkdir(exist_ok=True)
-    for n in ("BOM-jlc.csv", "BOM.csv", "CPL.csv", "x.OutJob"):
-        (exp / n).write_text("a,b\n" * 50)
-    st = _state(server, "empty")
-    assert st["exports_dir"] == str(exp)
-    pg = _open(browser, server, "empty", w, h, page="outputs")
+    for i in range(files):
+        (exp / f"file{i}.csv").write_text("a,b\n" * 50)
+    return name, exp
+
+
+@pytest.mark.parametrize("w,h", VIEWPORTS)
+def test_o5_every_file_row_is_on_screen_under_the_advice_cards(server, home, browser, w, h):
+    """With the pin warning and the advice card on the page, the files table starts in the top 30% of the page (on the base it started at 47%, behind ~250 px of cards)."""
+    name, exp = _outputs_project(home)
+    _post(server, name, "/api/altium/link", {"path": str(ROOT / "tests/fixtures/altium/project/WCTopping.PrjPcb")})
+    pg = _open(browser, server, name, w, h, page="outputs")
     pg.wait_for_selector(".out-tbl")
+    assert pg.locator("text=Before you order").count() >= 1                      # the cards are there, the table still comes first
     top = pg.evaluate("() => document.querySelector('.out-tbl').getBoundingClientRect().top")
-    first_row = pg.evaluate("() => document.querySelector('.out-tbl tbody tr').getBoundingClientRect().bottom")
-    assert first_row < h, f"first file row ends at {first_row}px, below the {h}px viewport (table top {top})"
+    assert top <= 0.3 * h, f"the files table starts at {top}px of a {h}px viewport (behind the advice cards); it must start in the top 30%"
+    rows = pg.evaluate("() => document.querySelectorAll('.out-tbl tbody tr').length")
+    assert rows == 10
+    assert pg.evaluate("() => document.querySelector('.view').scrollWidth <= document.querySelector('.view').clientWidth")
+
+
+@pytest.mark.parametrize("w,h", VIEWPORTS)
+def test_o5_full_folder_path_is_shown_and_breaks_only_after_a_separator(server, home, browser, w, h):
+    name, exp = _outputs_project(home, files=3)
+    pg = _open(browser, server, name, w, h, page="outputs")
+    pg.wait_for_selector(".out-tbl")
+    # the text of the path is whole (copying it gives the real path) and the only break opportunities are <wbr> after / or \
+    html = pg.inner_html(".vh .meta")
     assert str(exp) in pg.inner_text(".vh .meta")
+    assert html.count("<wbr>") >= 3
+    r = pg.evaluate("""() => { const span = [...document.querySelectorAll('.vh .meta span')].find(s => /^in \\//.test(s.textContent) || /^in [A-Za-z]:/.test(s.textContent));
+        const range = document.createRange(); range.selectNodeContents(span); const rects = [...range.getClientRects()];
+        const lines = new Set(rects.map(r => Math.round(r.top))); const words = span.textContent.split(/[\\\\/]/).filter(Boolean);
+        return {lines: lines.size, text: span.textContent}; }""")
+    assert r["text"] == "in " + str(exp) and r["lines"] <= 2, r
     assert pg.evaluate("() => document.querySelector('.view').scrollWidth <= document.querySelector('.view').clientWidth")
