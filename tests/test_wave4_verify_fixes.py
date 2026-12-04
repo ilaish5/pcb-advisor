@@ -106,11 +106,8 @@ def _run(script, tmp_path):
 
 
 def _header_harness():
-    shell = _src("js/shell.js")
-    return ("globalThis.addEventListener = () => {};\nglobalThis.document ={addEventListener() {}, querySelector() { return null; }, documentElement: {}};\n"
-            "globalThis.window = globalThis; globalThis.localStorage = {getItem() { return null; }, setItem() {}};\n"
-            + _src("js/kit.js") + "\n" + _const(shell, "STAGES") + _const(shell, "STAGE_TITLES") + _const(shell, "stageOf")
-            + _fn(shell, "stageNextBtn") + _fn(shell, "pageNextBtn") + "\nvar S = null;\n")
+    from ui_whole import ui_source
+    return ui_source("js/kit.js", "js/core.js", "js/shell.js", "js/views/bom.js")
 
 
 # ---------------------------------------------------------------- 1. Next on every stage page
