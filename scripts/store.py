@@ -561,6 +561,57 @@ def totals(lines):
 
 # ---------------------------------------------------------------- proposals
 
+_CARD_CHECKS = {}              # (project, pid) -> (inputs signature, the checks it gave, or None)
+_CARD_CHECK_ERRORS = set()     # (project, pid, error) already written to the run log
+
+
+def _inputs_sig(project):
+    """What a card's checks read, as file stats: the sources (datasheets), the idea, the BOM log. A poll with nothing changed costs a few stats."""
+    base, out = pdir(project), []
+    try:
+        for f in sorted((base / "sources").iterdir()):
+            st = f.stat()
+            out.append((f.name, st.st_mtime_ns, st.st_size))
+    except OSError:
+        pass
+    for name in ("idea.json", "bom-log.jsonl", "bom.json", "library-log.jsonl"):
+        try:
+            st = (base / name).stat()
+            out.append((name, st.st_mtime_ns, st.st_size))
+        except OSError:
+            out.append((name, 0, 0))
+    return tuple(out)
+
+
+def _refresh_card_checks(project, r):
+    key, sig = (project, r.get("id")), _inputs_sig(project)
+    hit = _CARD_CHECKS.get(key)
+    if hit and hit[0] == sig:
+        pc = hit[1]
+    else:
+        try:
+            import part_checks
+            pc = part_checks.check_card(project, r["line"], r.get("changes") or {}, r.get("reason") or "")
+            if not (pc["flags"] or pc["not_determined"] or pc["checked"]):
+                pc = None
+        except Exception as exc:                 # the card keeps what it had; the run log gets one line per card and error
+            err = (project, r.get("id"), f"{type(exc).__name__}: {exc}")
+            if err not in _CARD_CHECK_ERRORS:
+                _CARD_CHECK_ERRORS.add(err)
+                try:
+                    import runlog
+                    runlog.exception("card_checks_failed", exc, project=project, proposal=r.get("id"))
+                except Exception:                # noqa: BLE001 - logging never breaks the state
+                    pass
+            _CARD_CHECKS[key] = (sig, r.get("checks"))
+            return
+        _CARD_CHECKS[key] = (sig, pc)
+    if pc is None:
+        r.pop("checks", None)
+    else:
+        r["checks"] = pc
+
+
 def proposals(project):
     """proposals.jsonl -> one row per proposal with its current status."""
     rows = {}
@@ -585,17 +636,9 @@ def proposals(project):
                 r["note"] = f"now {now_a:g} A; this sets {r['changes']['current_a']:g} A" if now_a is not None and r["changes"].get("current_a") is not None \
                     else f"changed since it was proposed: now {'no current' if now_a is None else format(now_a, 'g') + ' A'}"
             r["before"] = {"current_a": now_a}
-    for r in rows.values():             # B4: a waiting card that said "not checked" runs its checks again with what the project has NOW (a datasheet that arrived since)
+    for r in rows.values():             # B4: a waiting card that said "not checked" runs its checks again when what they read has changed (a datasheet that arrived since)
         if (r.get("kind") or "bom") == "bom" and r.get("status") == "pending" and (r.get("checks") or {}).get("not_determined") and r.get("line"):
-            try:
-                import part_checks
-                pc = part_checks.check_card(project, r["line"], r.get("changes") or {}, r.get("reason") or "")
-                if pc["flags"] or pc["not_determined"] or pc["checked"]:
-                    r["checks"] = pc
-                else:
-                    r.pop("checks", None)
-            except Exception:                    # the card keeps what it had
-                pass
+            _refresh_card_checks(project, r)
     waiting = [r for r in rows.values()
                if (r.get("kind") or "bom") == "bom" and r.get("status") == "pending" and r.get("line") and not delete_spec(r)]
     if waiting:                         # the card says when the line would hold fewer parts than its role names

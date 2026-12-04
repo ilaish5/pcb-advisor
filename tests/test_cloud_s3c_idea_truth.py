@@ -219,3 +219,36 @@ def test_b1_a_cite_to_the_old_part_marks_it_and_a_cite_to_another_document_does_
     got = {i["topic"]: i for i in store.load_idea_working(empty)["agreed"]}
     assert got["Startup"]["status"] == "unverified" and "its source is the datasheet of STM32L476RGT6" in got["Startup"]["unverified_reason"]
     assert got["Strap"]["status"] == "confirmed"
+
+
+def test_b4_nothing_changed_means_the_checks_are_not_run_again(server, empty, monkeypatch):
+    import part_checks
+    _ldo_card(empty)
+    calls = []
+    real = part_checks.check_card
+    monkeypatch.setattr(part_checks, "check_card", lambda *a, **k: calls.append(1) or real(*a, **k))
+    for _ in range(4):                                         # four state polls
+        _checks(server, empty)
+    assert len(calls) == 1, calls
+    _datasheet(empty, 400)                                     # the datasheet arrives: one more run, and the card changes
+    assert "exceeds" in _checks(server, empty)["flags"][0]
+    for _ in range(3):
+        _checks(server, empty)
+    assert len(calls) == 2, calls
+
+
+def test_b4_a_check_that_raises_leaves_the_card_and_logs_once(server, empty, monkeypatch):
+    import part_checks
+    import runlog
+    _ldo_card(empty)
+    first = _checks(server, empty)
+    logged = []
+    monkeypatch.setattr(runlog, "exception", lambda kind, exc=None, **f: logged.append((kind, str(exc), f)))
+
+    def boom(*a, **k):
+        raise RuntimeError("datasheet reader broke")
+    monkeypatch.setattr(part_checks, "check_card", boom)
+    _datasheet(empty, 400)                                     # an input changed, so the check is tried
+    for _ in range(3):
+        assert _checks(server, empty) == first                 # the card stays as it was
+    assert len(logged) == 1 and logged[0][0] == "card_checks_failed" and "datasheet reader broke" in logged[0][1], logged
