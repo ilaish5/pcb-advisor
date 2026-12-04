@@ -2366,7 +2366,7 @@ def check_idea_goal(text):
         raise ValueError(f"description must be text of at most {GOAL_MAX} chars")
 
 
-def set_idea_goal(project, text, by="student"):
+def set_idea_goal(project, text, by="student", keep_status=False):
     """The description: the board in plain words (what it is, what it is for, the diagram told as text).
     Both go into the live draft at once; the student's Save (or Revert) is the only gate."""
     check_idea_goal(text)
@@ -2374,6 +2374,9 @@ def set_idea_goal(project, text, by="student"):
     idea = load_idea_working(project)
     if by == "agent" and not text:
         raise ValueError("description is empty")
+    if keep_status and idea.get("goal_status") == "proposed":          # B12: a part-name fix inside a description the student has not accepted yet is not an Accept
+        idea["goal"] = text
+        return save_idea_draft(project, idea)
     idea.pop("goal_prev", None)
     idea.update(goal=text, goal_by="agent" if by == "agent" else "student", goal_status="confirmed")
     idea["goal_ts"] = now()

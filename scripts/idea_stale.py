@@ -58,21 +58,22 @@ def _mpn_history(project):
 
 
 def _replacements(project, now):
-    """{gone MPN: the MPN that replaced it}: only from the BOM log's own record (an event whose `before` held the old MPN and whose `changes` set another).
-    The chain is followed (A -> B -> C) and counts only when it ends in a part the BOM holds now. No record, no name: nothing is guessed."""
+    """{gone MPN: the MPN that replaced it}: only from the BOM log's own record, kept PER BOM LINE (an event whose `before` held the old MPN
+    and whose `changes` set another, on the line it names). A chain A -> B -> C is followed only within one line and counts only when it ends in
+    a part the BOM holds now. When the lines that held the part end in different parts, or none ends in one, nothing is named: the records
+    cannot tell which line the text meant. Nothing is guessed."""
     step = {}
     for ev in store.read_jsonl(store.pdir(project) / "bom-log.jsonl"):
         old, new = (ev.get("before") or {}).get("mpn"), (ev.get("changes") or {}).get("mpn")
         if isinstance(old, str) and isinstance(new, str) and old.strip() and new.strip() and old.strip().upper() != new.strip().upper():
-            step[old.strip().upper()] = new.strip().upper()          # the latest record for that part wins
-    out = {}
-    for g in step:
+            step[(str(ev.get("line")), old.strip().upper())] = new.strip().upper()          # the latest record for that part on that line wins
+    ends = {}
+    for line, g in step:
         cur, hops = g, 0
-        while cur in step and hops < 8:
-            cur, hops = step[cur], hops + 1
-        if cur in now and cur != g:
-            out[g] = cur
-    return out
+        while (line, cur) in step and hops < 8:
+            cur, hops = step[(line, cur)], hops + 1
+        ends.setdefault(g, set()).add(cur if cur in now and cur != g else None)
+    return {g: next(iter(e)) for g, e in ends.items() if len(e) == 1 and None not in e}
 
 
 _TOKEN = re.compile(r"(?<![A-Z0-9])[A-Z0-9][A-Z0-9._/+-]*[A-Z0-9]")

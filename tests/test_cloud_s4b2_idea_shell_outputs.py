@@ -228,6 +228,32 @@ def test_b12_chain_ends_in_a_part_the_bom_holds(empty):
     assert [x["replaced_by"] for x in idea_stale.marks(empty) if x["kind"] == "part"] == ["CCCC3333X"]
 
 
+def test_b12_another_line_swapping_the_same_part_does_not_rename_it(empty):
+    """Review: U1 swapped A to B; later U2 swapped B to C while U1 still holds B. A text naming A must be told B, never C."""
+    import idea_stale
+    _bom_log(empty, [("U1", "AAAA1111X", None), ("U2", "BBBB2222X", None), ("U1", "BBBB2222X", "AAAA1111X"), ("U2", "CCCC3333X", "BBBB2222X")])
+    _idea(empty, [], goal="Uses AAAA1111X.")
+    assert [x["replaced_by"] for x in idea_stale.marks(empty) if x["kind"] == "part"] == ["BBBB2222X"]
+
+
+def test_b12_two_lines_replaced_the_part_differently_names_nothing(empty):
+    import idea_stale
+    _bom_log(empty, [("R1", "AAAA1111X", None), ("R2", "AAAA1111X", None), ("R1", "BBBB2222X", "AAAA1111X"), ("R2", "CCCC3333X", "AAAA1111X")])
+    _idea(empty, [], goal="Uses AAAA1111X.")
+    m = [x for x in idea_stale.marks(empty) if x["kind"] == "part"]
+    assert m and "replaced_by" not in m[0] and m[0]["now"] == "no longer in the BOM", m
+
+
+def test_b12_use_x_keeps_a_proposed_description_proposed(server, empty):
+    """Review: the part-name fix posts through the real route and must not accept the agent's proposed description."""
+    _bom_log(empty, [("U9", "ME6211C33M5G-N", None), ("U9", "AP2112K-3.3TRG1", "ME6211C33M5G-N")])
+    _idea(empty, [{"topic": "A", "text": "x", "status": "confirmed"}], goal="An LDO: ME6211C33M5G-N.", goal_status="proposed")
+    st = _post(server, "empty", "/api/idea/goal", {"text": "An LDO: AP2112K-3.3TRG1.", "keep_status": True})
+    assert st["idea"]["goal"] == "An LDO: AP2112K-3.3TRG1." and st["idea"]["goal_status"] == "proposed"
+    st = _post(server, "empty", "/api/idea/goal", {"text": "typed by the student"})          # an ordinary edit still confirms
+    assert st["idea"]["goal_status"] == "confirmed"
+
+
 def test_b12_button_rewrites_the_description_in_the_browser(server, empty, browser):
     _bom_log(empty, [("U9", "ME6211C33M5G-N", None), ("U9", "AP2112K-3.3TRG1", "ME6211C33M5G-N")])
     _idea(empty, [{"topic": "A", "text": "x", "status": "confirmed"}], goal="An LDO: ME6211C33M5G-N on the rail. שלום")
@@ -238,6 +264,18 @@ def test_b12_button_rewrites_the_description_in_the_browser(server, empty, brows
     pg.wait_for_function("() => !document.querySelector('[data-act=\"stale-fix\"]')")
     goal = _state(server, "empty")["idea"]["goal"]
     assert goal == "An LDO: AP2112K-3.3TRG1 on the rail. שלום", goal
+
+
+def test_b12_button_in_the_browser_keeps_a_proposed_description_proposed(server, empty, browser):
+    _bom_log(empty, [("U9", "ME6211C33M5G-N", None), ("U9", "AP2112K-3.3TRG1", "ME6211C33M5G-N")])
+    _idea(empty, [{"topic": "A", "text": "x", "status": "confirmed"}], goal="An LDO: ME6211C33M5G-N.", goal_status="proposed")
+    pg = _open(browser, server, "empty", 1366, 768)
+    pg.wait_for_selector('[data-act="stale-fix"]')
+    pg.click('[data-act="stale-fix"]')
+    pg.wait_for_function("() => !document.querySelector('[data-act=\"stale-fix\"]')")
+    idea = _state(server, "empty")["idea"]
+    assert idea["goal"] == "An LDO: AP2112K-3.3TRG1." and idea["goal_status"] == "proposed"
+    assert pg.locator('.desc-block [data-act="confirm-desc"]').count() == 1          # still waiting for the student's Accept
 
 
 def test_b12_staleFixText_is_exact():

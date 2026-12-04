@@ -852,7 +852,7 @@ onAct('stale-fix', async (el) => {
   const said = el.dataset.said, to = el.dataset.to, goal = ((S && S.idea) || {}).goal || '';
   const text = staleFixText(goal, said, to);
   if (!said || !to || text === goal) return;
-  if (await ideaPost('/api/idea/goal', {text})) ideaRedraw();
+  if (await ideaPost('/api/idea/goal', {text, keep_status: true})) ideaRedraw();
 });
 onAct('dismiss-desc', async () => {
   if (await ideaPost('/api/idea/goal/dismiss', {})) ideaRedraw();
