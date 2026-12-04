@@ -120,3 +120,88 @@ def test_n6_a_hebrew_failure_is_laid_out_right_to_left_and_not_clipped(server, e
     assert box["x"] >= 0 and box["x"] + box["width"] <= 1366
     t.locator("summary").click()
     assert HEBREW in t.locator(".toast-raw").inner_text()
+
+
+# ------------------------------------------------------------------ N5 (P0-2): "no progress" and the end of a stock check
+def _bom_project(name, n=2, no_mpn=0):
+    import project as pm
+    import store
+    pm.create(name, title=name)
+    for i in range(n + no_mpn):
+        r = store.propose_bom(name, f"X{i + 1}", {"refs": [f"R{i + 1}"], "value": "10k", "description": "resistor", "package": "0603",
+                                                  "mpn": f"RC0603FR-0710KL{i}" if i < n else ""}, reason="t", new=True)
+        store.decide(name, r["id"], "approved")
+    return name
+
+
+def test_n5_the_server_reports_idle_seconds_from_the_turns_last_event(home):
+    import time
+    import serve
+    key = ("idle-demo", "s1")
+    turn = serve._new_turn()
+    turn["last"] = time.time() - 70           # the engine showed its last step 70 s ago
+    with serve.TURNS_LOCK:
+        serve.TURNS[key] = turn
+    try:
+        p = serve.turn_progress(key)
+    finally:
+        serve._turn_end(key)
+    assert p["running"] and 69 <= p["idle_seconds"] <= 72
+
+
+def test_n5_a_turn_quiet_for_60_s_says_no_progress_with_the_last_step_and_not_before(server, empty, browser):
+    pg = _open(browser, server, "empty")
+    pg.evaluate("""() => { pending = true; chatSince = Date.now() - 80000; chatProgAt = Date.now();
+      chatProg = {running: true, seconds: 80, idle_seconds: 12, current: 'Reading the datasheet', steps: []}; renderComposer(); chatTick(); }""")
+    assert not pg.locator("#chat-idle").is_visible()               # 12 s of quiet is not "no progress"
+    pg.evaluate("() => { chatProg = {running: true, seconds: 80, idle_seconds: 75, current: 'Reading the datasheet', steps: []}; chatProgAt = Date.now(); chatTick(); }")
+    t = pg.locator("#chat-idle").inner_text()
+    assert t.startswith("No progress for 7") and "Still running: Reading the datasheet" in t and "press Stop" in t
+    pg.evaluate("() => { chatProg = {running: true, seconds: 81, idle_seconds: 0, current: 'Searching', steps: []}; chatProgAt = Date.now(); chatTick(); }")
+    assert not pg.locator("#chat-idle").is_visible()               # a new step clears it
+
+
+def _stock(pg, answer):
+    pg.route("**/api/skill*", lambda r: r.fulfill(status=200, content_type="application/json", body=json.dumps(answer)))
+    pg.evaluate("bomCheckStock()")
+    pg.wait_for_selector(".bom-stock-end")
+    return pg.locator(".bom-stock-end").inner_text()
+
+
+def test_n5_a_stock_check_ends_with_one_message_saying_what_was_and_was_not_checked(server, home, browser):
+    _bom_project("stk", n=2, no_mpn=1)
+    pg = _open(browser, server, "stk", page="bom")
+    state = pg.evaluate("api('/api/state')")
+    ok = {"state": state, "result": {"results": [{"line": "X1", "supplier": "LCSC", "stock": 5}, {"line": "X2", "supplier": "LCSC", "stock": 9}]}}
+    t = _stock(pg, ok)
+    assert "Stock check finished: 2 of 2 lines got an answer" in t and "1 line without a part number was not looked up" in t
+    pg.reload()
+    pg.wait_for_selector(".bom-stock-end")                              # still there after a reload
+    assert "Stock check finished" in pg.locator(".bom-stock-end").inner_text()
+
+
+def test_n5_a_half_answered_and_a_refused_check_name_who_did_not_answer(server, home, browser):
+    _bom_project("stk2", n=2)
+    pg = _open(browser, server, "stk2", page="bom")
+    state = pg.evaluate("api('/api/state')")
+    half = {"state": state, "result": {"results": [{"line": "X1", "supplier": "LCSC", "stock": 5}, {"line": "X1", "supplier": "Mouser", "error": "down"}]}}
+    t = _stock(pg, half)
+    assert "1 of 2 lines got an answer" in t and "Mouser did not answer" in t
+    pg.unroute("**/api/skill*")
+    none = {"state": state, "result": {"results": [{"line": "X1", "supplier": "LCSC", "error": "Network error: [Errno 111] Connection refused"}]}}
+    pg.route("**/api/skill*", lambda r: r.fulfill(status=200, content_type="application/json", body=json.dumps(none)))
+    pg.evaluate("bomCheckStock()")
+    pg.wait_for_function("document.querySelector('.bom-stock-end') && /not checked/.test(document.querySelector('.bom-stock-end').innerText)")
+    assert "Errno" not in pg.locator(".bom-stock-end").inner_text()
+
+
+def test_n5_a_stock_check_that_hangs_says_no_progress_after_60_s(server, home, browser):
+    _bom_project("stk3", n=2)
+    pg = _open(browser, server, "stk3", page="bom")
+    pg.route("**/api/skill*", lambda r: None)          # the request never answers
+    pg.evaluate("() => { bomCheckStock(); }")          # not awaited: it never ends
+    pg.wait_for_selector("#bom-stock-run")
+    assert "No progress" not in pg.locator("#bom-stock-run").inner_text()
+    pg.evaluate("bomStockRun.since -= 61000")           # the same clock, 61 s later
+    pg.wait_for_function("/No progress for 6\\d s/.test(document.querySelector('#bom-stock-run').innerText)", timeout=5000)
+    assert "Still running" in pg.locator("#bom-stock-run").inner_text()
