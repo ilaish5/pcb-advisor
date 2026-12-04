@@ -12,7 +12,7 @@ def run_ui(files, script, tmp_path):
     node = shutil.which("node")
     if not node:
         pytest.skip("node is not installed")
-    extra = "globalThis.matchMedia = () => ({matches: false, addEventListener() {}, addListener() {}});\n"
+    extra = "globalThis.matchMedia = () => ({matches: false, addEventListener() {}, addListener() {}});\n" + "".join(f"globalThis.{n} = class {{ observe() {{}} disconnect() {{}} unobserve() {{}} }};\n" for n in ("MutationObserver", "ResizeObserver", "IntersectionObserver"))
     src = ui_source(*files)
     (tmp_path / "t.js").write_text(extra + src + script, encoding="utf-8")
     r = subprocess.run([node, str(tmp_path / "t.js")], capture_output=True, text=True, encoding="utf-8", timeout=60)
