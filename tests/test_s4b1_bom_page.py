@@ -98,6 +98,26 @@ def _check_harness(answer):
     """
 
 
+def test_r7_after_an_approval_only_the_new_line_is_checked_not_the_whole_bom():
+    out = node(_check_harness("{state: {}, result: {results: [{line: 'X3', supplier: 'LCSC', stock: 5}]}}") + """
+      const old = {key: 'X1', refs: ['R1'], mpn: 'A1', supply: {LCSC: {stock: 9}}};          // already checked
+      const fresh = {key: 'X3', refs: ['R3'], mpn: 'A3', supply: null};                      // the line the approval just made
+      const none = {key: 'X4', refs: ['R4'], mpn: '', supply: null};                          // nothing to look up
+      S = {bom: [old, fresh, none]};
+      (async () => { bomAutoCheckAfterApproval(); await new Promise(r => setTimeout(r, 20));
+        S = {bom: [old]}; bomAutoCheckAfterApproval(); await new Promise(r => setTimeout(r, 20));
+        console.log(JSON.stringify(calls)); })();""")
+    calls = json.loads(out)
+    assert calls == [["/api/skill", {"name": "check", "args": ["X3"]}]]       # one call, one line; nothing when every line has an answer
+
+
+def test_r7_the_header_button_still_checks_the_whole_bom():
+    out = node(_check_harness("{state: {}, result: {results: []}}") + """
+      S = {bom: []};
+      (async () => { await bomCheckStock(); console.log(JSON.stringify(calls)); })();""")
+    assert json.loads(out) == [["/api/skill", {"name": "check"}]]
+
+
 # ---------------------------------------------------------------- B15
 
 def _unreadable_line(lte):

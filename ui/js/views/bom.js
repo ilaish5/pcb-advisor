@@ -471,16 +471,18 @@ onAct('ask-part', async (el, d, e) => {
 
 /* Check stock: the one action behind the header button and the command palette. Success shows in the table and the
    footer; a supplier that failed is said out loud. */
-async function bomCheckStock() {
+async function bomCheckStock(keys) {
   if (bomChecking) return;
   bomChecking = true;
   const inView = !!$('.bom-view');
   if (inView) renderCenter(true); else toast('Checking stock…');
   let errs = [];
   try {
-    const r = await api('/api/skill', {name: 'check'});
+    // keys: only these lines (the ones an approval just added); none: the whole BOM (the header button)
+    const r = await (keys && keys.length ? api('/api/skill', {name: 'check', args: keys}) : api('/api/skill', {name: 'check'}));
     setState(r.state);
-    errs = ((r.result && r.result.results) || []).filter(x => x.error);
+    const res = (r.result && r.result.results) || [];
+    errs = res.filter(x => x.error);
   } catch (err) { /* api() already said it */ }
   bomChecking = false;
   render(true);
@@ -494,11 +496,13 @@ onAct('bom-propose-parts', async () => {
 });
 onAct('check-all', async () => { await bomCheckStock(); });
 /* UX 10 (C33): approving proposals makes new BOM lines that have no stock answer yet (the agent's own lookup is not a supply record).
-   The student should not have to press Check stock: after an approval, one check runs for the lines that want one and have none. */
+   The student should not have to press Check stock: after an approval, one check runs for the lines that want one and have none
+   (R7: only those lines, by key; the whole BOM is checked again only by the header button). */
 const bomWantsStock = l => qty(l) > 0 && l.supply == null && !!(((l.mpn || '').trim().replace(/^[—-]$/, '')) || (l.lcsc || '').trim());
 function bomAutoCheckAfterApproval() {
-  if (bomChecking || !(S.bom || []).some(bomWantsStock)) return;
-  bomCheckStock();
+  const keys = (S.bom || []).filter(bomWantsStock).map(l => l.key);
+  if (bomChecking || !keys.length) return;
+  bomCheckStock(keys);
 }
 onAct('compare', async (el, d, e) => {
   const mine = {kind: 'compare', loading: true};
