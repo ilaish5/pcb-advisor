@@ -810,7 +810,7 @@ def _idea_constrain(project, action, ctx):
         _save(project, {"items": keep})
         return f"idea.constrain:remove {item.get('id')}"
     new = dict(item, by="agent", status="proposed")
-    if item.get("assumed") is True or re.search(r"assum", str(item.get("note") or ""), re.I):
+    if item.get("assumed") is True or re.search(r"\bassum", str(item.get("note") or ""), re.I):
         new["assumed"] = True
     if op == "update":
         if not any(i["id"] == item.get("id") for i in cur):

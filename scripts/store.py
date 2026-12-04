@@ -3623,7 +3623,7 @@ def pins_status(line, entry, project=None, wired=None, check_wired=True):
 
 _PASSIVE_PREFIXES = ("R", "C", "L", "FB")
 _NO_SIGNAL_PREFIXES = ("TP", "MH", "FID", "H")
-_POLARISED_WORDS = re.compile(r"electrolytic|tantalum|polari[sz]ed|E-?cap", re.I)
+_POLARISED_WORDS = re.compile(r"electrolytic|tantalum|polari[sz]ed|\bE-?cap\b", re.I)
 
 
 def _silent_pins(line, unwired=False):
