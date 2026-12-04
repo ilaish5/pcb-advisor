@@ -585,6 +585,17 @@ def proposals(project):
                 r["note"] = f"now {now_a:g} A; this sets {r['changes']['current_a']:g} A" if now_a is not None and r["changes"].get("current_a") is not None \
                     else f"changed since it was proposed: now {'no current' if now_a is None else format(now_a, 'g') + ' A'}"
             r["before"] = {"current_a": now_a}
+    for r in rows.values():             # B4: a waiting card that said "not checked" runs its checks again with what the project has NOW (a datasheet that arrived since)
+        if (r.get("kind") or "bom") == "bom" and r.get("status") == "pending" and (r.get("checks") or {}).get("not_determined") and r.get("line"):
+            try:
+                import part_checks
+                pc = part_checks.check_card(project, r["line"], r.get("changes") or {}, r.get("reason") or "")
+                if pc["flags"] or pc["not_determined"] or pc["checked"]:
+                    r["checks"] = pc
+                else:
+                    r.pop("checks", None)
+            except Exception:                    # the card keeps what it had
+                pass
     waiting = [r for r in rows.values()
                if (r.get("kind") or "bom") == "bom" and r.get("status") == "pending" and r.get("line") and not delete_spec(r)]
     if waiting:                         # the card says when the line would hold fewer parts than its role names

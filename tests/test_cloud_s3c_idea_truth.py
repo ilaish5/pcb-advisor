@@ -151,3 +151,45 @@ def test_r3_hebrew_description_reads_as_the_agents_and_is_not_clipped(server, em
     r = pg.evaluate("""() => { const t = document.querySelector('.desc-text span[dir=auto]'); const b = t.getBoundingClientRect(); const p = t.closest('.view').getBoundingClientRect();
         return {dir: t.getAttribute('dir'), in: b.left >= p.left - 1 && b.right <= p.right + 1}; }""")
     assert r == {"dir": "auto", "in": True}, r
+
+
+# ------------------------------------------------------------------ B4
+def _ldo_card(project):
+    import store
+    (store.pdir(project) / "idea.json").write_text(json.dumps({"goal": "x", "agreed": [{"topic": "Env", "text": "Ambient temperature up to 40 C", "by": "student", "status": "confirmed"}],
+                                                               "blocks": [], "links": [], "confirmed": True}))
+    store.propose_bom(project, "U5", {"mpn": "SYN-LDO", "value": "3.3 V LDO", "refs": ["U5"], "role": "3.3 V LDO from 5 V, load 400 mA", "datasheet": "SYN-LDO.pdf"},
+                      reason="3.3 V LDO from 5 V, load 400 mA", new=True)
+
+
+def _checks(server, project):
+    return [p.get("checks") for p in _get(server, project, "/api/state")["proposals"] if p["status"] == "pending"][0]
+
+
+def _datasheet(project, theta):
+    import store
+    d = store.pdir(project) / "sources"
+    d.mkdir(exist_ok=True)
+    (d / "SYN-LDO.txt").write_text(f"SYN-LDO low dropout regulator\nThermal resistance junction-to-ambient RthJA {theta} C/W\nTJ max 125 C\n")
+
+
+def test_b4_a_check_that_said_not_checked_runs_again_when_the_datasheet_arrives(server, empty):
+    _ldo_card(empty)
+    first = _checks(server, empty)
+    assert first["not_determined"] and "thetaJA" in first["not_determined"][0] and not first["flags"]
+    _datasheet(empty, 400)                                    # the datasheet arrives: the same waiting card now has the number
+    ck = _checks(server, empty)
+    assert not ck["not_determined"] and "Tj 312 C exceeds" in ck["flags"][0], ck
+    _datasheet(empty, 40)                                     # a better part sheet: the same card now passes
+    ck = _checks(server, empty)
+    assert ck["checked"] == ["regulator thermal"] and not ck["flags"] and not ck["not_determined"], ck
+
+
+def test_b4_a_decided_card_keeps_the_checks_it_had(server, empty):
+    import store
+    _ldo_card(empty)
+    pid = store.proposals(empty)[-1]["id"]
+    store.decide(empty, pid, "approved")
+    _datasheet(empty, 400)
+    row = next(p for p in _get(server, empty, "/api/state")["proposals"] if p["id"] == pid)
+    assert row["status"] == "approved" and row["checks"]["not_determined"], row
