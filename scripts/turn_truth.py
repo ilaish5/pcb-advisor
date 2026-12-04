@@ -183,7 +183,6 @@ MSG = {
     "followup_no_actions": {"en": "follow-up replies do not run actions: {what}", "he": "תשובות המשך לא מריצות פעולות: {what}"},
     "denied_not_rerun": {"en": "the denied command was not run again; no script ran in this reply",
                          "he": "הפקודה שנדחתה לא הורצה שוב; אף סקריפט לא רץ בתשובה הזו"},
-    "acts_line": {"en": "Actions this turn: {what}", "he": "פעולות בתור הזה: {what}"},
     "acts_none": {"en": "No action ran in this reply", "he": "לא רצה שום פעולה בתשובה הזו"},
     "no_followup": {"en": "the follow-up that was to fix this could not start", "he": "תשובת ההמשך שהייתה אמורה לתקן את זה לא יכלה להתחיל"},
 }
@@ -246,24 +245,16 @@ _STAGE = re.compile(r"\b(?:schematics?|sheets?|placement|placed|routing|routed|D
                     + _HE_PRE + "(?:\u05e1\u05db\u05de\u05d4|\u05e1\u05db\u05de\u05d8\u05d9\\w*|\u05d2\u05d9\u05dc\u05d9\u05d5\u05df|\u05d2\u05d9\u05dc\u05d9\u05d5\u05e0\u05d5\u05ea|"
                     "\u05e0\u05d9\u05ea\u05d5\u05d1|\u05e0\u05d5\u05ea\u05d1\\w*|\u05de\u05e0\u05d5\u05ea\u05d1\\w*|\u05d4\u05d5\u05e0\u05d7\u05d5|\u05de\u05d9\u05e7\u05d5\u05dd \u05d4\u05d7\u05dc\u05e7\u05d9\u05dd|"
                     "\u05e1\u05e4\u05e8\u05d9\u05d9\u05d4|\u05e1\u05e4\u05e8\u05d9\u05d5\u05ea|\u05d2\u05e8\u05d1\u05e8|\u05e7\u05d1\u05e6\u05d9 (?:\u05e4\u05dc\u05d8|\u05d9\u05d9\u05e6\u05d5\u05e8))(?![\u05d0-\u05ea])", re.I)
-_DID_EXTRA = {"bom.propose": ("BOM proposed", "הוצע BOM"), "bom.check": ("BOM checked", "ה-BOM נבדק")}
-
-
 def names_stage(reply):
     return bool(_STAGE.search(str(reply or "")))
 
 
 def actions_line(reply, applied, lang="en"):
-    """A fact built only from the turn's records: what ran, or that nothing did. "" when the reply names no stage artifact."""
-    if not names_stage(reply):
+    """A fact built only from the turn's records: "No action ran in this reply" when the reply names a stage artifact and nothing was applied.
+    "" otherwise: when actions did run, the chips under the message already list them."""
+    if not names_stage(reply) or any(str(a).strip() for a in applied or []):
         return ""
-    out = _ran([a for a in applied or [] if str(a).partition(":")[0].strip() not in _DID_EXTRA], lang)
-    for a in applied or []:
-        en, he = _DID_EXTRA.get(str(a).partition(":")[0].strip(), (None, None))
-        label = he if lang == "he" else en
-        if label and label not in out:
-            out.append(label)
-    return msg("acts_line", lang, what=", ".join(out)) if out else msg("acts_none", lang)
+    return msg("acts_none", lang)
 
 
 def stopped_line(refused, applied=None, reply="", lang="en", proposals=None):

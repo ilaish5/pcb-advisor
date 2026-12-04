@@ -15,17 +15,16 @@ def test_en_claim_with_nothing_applied_says_nothing_ran():
     assert lines("I drew the schematic and the board is routed, DRC is clean.", []) == ["No action ran in this reply"]
 
 
-def test_en_real_actions_are_listed():
-    out = lines("The schematic is drawn and DRC is clean.", ["altium.draw_schematic:1", "altium.run_drc"])
-    assert out == ["Actions this turn: sheet drawn, DRC run"]
+def test_en_real_actions_get_no_line_the_chips_list_them():
+    assert lines("The schematic is drawn and DRC is clean.", ["altium.draw_schematic:1", "altium.run_drc"]) == []
 
 
 def test_he_claim_nothing_applied():
     assert lines("ציירתי את הסכמה והלוח מנותב", [], "he") == ["לא רצה שום פעולה בתשובה הזו"]
 
 
-def test_he_real_actions():
-    assert lines("הסכמה צוירה", ["altium.draw_schematic:1"], "he") == ["פעולות בתור הזה: הגיליון צויר"]
+def test_he_real_actions_get_no_line():
+    assert lines("הסכמה צוירה", ["altium.draw_schematic:1"], "he") == []
 
 
 def test_plain_talk_has_no_line():
@@ -33,7 +32,7 @@ def test_plain_talk_has_no_line():
 
 
 def test_bom_cards_are_an_action_not_nothing():
-    assert lines("I listed the library parts.", ["bom.propose:R1"]) == ["Actions this turn: BOM proposed"]
+    assert lines("I listed the library parts.", ["bom.propose:R1"]) == []
 
 
 def test_never_called_correction():
