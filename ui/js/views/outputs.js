@@ -90,14 +90,14 @@ function outReadyCard() {
     ? `DRC: the board check is ${esc(String(drc.state).replace('_', ' '))}. ${esc(drc.why || '')}`
     : `DRC: ${drc.total} violation${drc.total === 1 ? '' : 's'} open (JLC-reject ${bc['JLC-reject'] || 0}, JLC-accept ${bc['JLC-accept'] || 0}, unclassified ${bc.unclassified || 0}, cosmetic ${bc.cosmetic || 0}). ${esc(drc.scope || '')}`;
   const pins = item('unverified_parts'), conds = item('open_conditions');
-  const row = (open, html, link) => `<li class="${open ? 'warn' : 'ok'}">${html} ${link}</li>`;
+  const row = (open, html, link) => `<li class="${open ? 'warn' : 'ok'}"><span class="out-rd-t">${html}</span> <span class="out-rd-acts">${link}</span></li>`;
   const unch = item('route_unchecked');       // the check cannot say whether every net is routed: never a pass; Make anyway is recorded as "not checked"
   const rej = bc['JLC-reject'] || 0;       // listed rejects count whatever the state of the report (a partial read still shows them)
   const anyway = (rej ? ' ' + btn(`Make anyway (${rej} JLC-reject)`, {kind: 'link', size: 'sm', act: 'out-make-anyway', what: 'reject', title: 'Makes the files once with these rejects open and lists them in the order manifest'}) : '')
     + (unch && !unch.made_anyway ? ' ' + btn('Make anyway (routing not checked)', {kind: 'link', size: 'sm', act: 'out-make-anyway', what: 'unchecked', title: 'Makes the files once; routing stays "not checked" in every record'}) : '');
   return `<section class="out-ready" data-ready="1"><h3>Before you order</h3><ul>` +
     (unknown ? row(true, `${esc(unknown.label || 'Readiness could not be worked out')}: ${esc(unknown.why || '')}`, btn('Open DFM', {kind: 'link', size: 'sm', page: 'checks'})) : '') +
-    row(!drc.state || !!(item('drc_state') || item('drc_reject') || item('drc_unclassified') || item('drc_cosmetic') || unch), drcText + (unch ? ` Not checked: ${esc(unch.why)}${unch.made_anyway ? ' (the files were made anyway)' : ''}.` : ''), btn('Open Layout', {kind: 'link', size: 'sm', page: 'pcb'}) + anyway) +
+    row(!drc.state || !!(item('drc_state') || item('drc_reject') || item('drc_unclassified') || item('drc_cosmetic') || unch), drcText + (unch ? ` Not checked: ${esc(unch.why)}${unch.made_anyway ? ' (the files were made anyway)' : ''}.` : ''), btn('Open Layout', {kind: 'link', size: 'sm', page: 'pcb'}) + anyway.trim()) +
     row(!!pins || !!unknown, pins ? `${pins.count} unverified part${pins.count === 1 ? '' : 's'}: pins not checked against a datasheet (${esc(pins.why)}).` : unknown ? `Unverified parts: not checked. ${esc(unknown.why || '')}` : '0 unverified parts: every part is checked, accepted or has no pins to check.', btn('Open DFM', {kind: 'link', size: 'sm', page: 'checks'})) +
     row(!!conds || !!unknown, conds && conds.state === 'not_checked' ? `Open conditions not checked: ${esc(conds.why)}.` : conds ? `${conds.count} open condition${conds.count === 1 ? '' : 's'}: requirements not met or not measured on this board (${esc(conds.why)}).` : unknown ? `Open conditions: not checked. ${esc(unknown.why || '')}` : '0 open conditions: every confirmed requirement is met on the measured board.', btn('Open Layout', {kind: 'link', size: 'sm', page: 'pcb'})) +
     `</ul></section>`;

@@ -21,3 +21,8 @@
 
 /* O5: the export folder's full path sits in the header's meta line; a long one breaks after a separator, never in the middle of a name */
 .view:has(.out-tbl) .vh .meta span{min-width:0;overflow-wrap:break-word}   /* only a single segment wider than the line is cut; <wbr> after each / or \ is the normal break */
+/* "Before you order": the text and its controls are two blocks; the controls wrap as a group, with a gap, and stay inside the card */
+.out-ready li{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 16px;padding-inline-end:12px}
+.out-ready .out-rd-t{flex:1 1 22em;min-width:0;overflow-wrap:anywhere}
+.out-ready .out-rd-acts{display:flex;flex-wrap:wrap;gap:4px 16px;max-width:100%;min-width:0}
+.out-ready .out-rd-acts .btn{max-width:100%;white-space:normal;text-align:left}
