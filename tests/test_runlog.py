@@ -115,7 +115,7 @@ def test_an_unhandled_exception_in_a_handler_writes_a_traceback(server, empty, l
         pass
     exc = wait_records(logs, lambda r: r["kind"] == "request" and r["path"] == "/api/state") and [r for r in records(logs) if r["kind"] == "exception"]
     assert exc and "model exploded" in exc[0]["traceback"] and exc[0]["path"] == "/api/state" and exc[0]["project"] == empty
-    assert any(r["kind"] == "request" and r["path"] == "/api/state" and r["status"] == 0 for r in records(logs))
+    assert any(r["kind"] == "request" and r["path"] == "/api/state" and r["status"] == 500 for r in records(logs))
 
 
 def test_requests_are_logged_but_not_the_state_poll(server, empty, logs):
