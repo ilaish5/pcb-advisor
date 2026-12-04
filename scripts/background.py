@@ -178,7 +178,7 @@ def _check_one(project, name, locator):
     except FileNotFoundError:
         return {"status": "missing_file", "reason": f"{name} is not in Sources"}
     except Exception as exc:                        # an unreadable file is not a fabricated quote, but it is not confirmed
-        return {"status": "not_found", "reason": f"could not read {name}: {exc}"}
+        return {"status": "unreadable", "reason": f"could not read {name}: {exc}"}
     quotes = [next(g for g in m if g) for m in QUOTED.findall(locator or "")]
     pages = cited_pages(locator)
     if pages:

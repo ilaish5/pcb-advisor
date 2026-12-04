@@ -56,3 +56,47 @@ def test_b2_quote_on_the_cited_page_is_unchanged(empty):
     _doc(empty, "ds.pdf", [OTHER, LONG])
     r = background.check_one(empty, "ds.pdf", 'p. 2, "%s"' % LONG)
     assert r["status"] == "ok" and "found_page" not in r
+
+
+def test_r6_unreadable_file_is_its_own_status(empty, monkeypatch):
+    _doc(empty, "ds.pdf", [OTHER])
+    def boom(*a, **k):
+        raise sources.UnreadableDocument("ds.pdf is encrypted and could not be read")
+    monkeypatch.setattr(sources, "text_of", boom)
+    r = background.check_one(empty, "ds.pdf", 'p. 1, "%s"' % LONG)
+    assert r["status"] == "unreadable"
+    assert background.check_one(empty, "none.pdf", '"x"')["status"] in ("missing_file", "unreadable")
+
+
+def _chips(tmp_path, items):
+    js = ui_source("js/kit.js", "js/core.js") + (
+        "S = {sources: [{name: 'ds.pdf'}]};\n"
+        f"const items = {json.dumps(items)};\n"
+        "const out = {};\n"
+        "for (const [k, it] of Object.entries(items)) { fmtCites = {state: 'done', items: {['ds.pdf|' + (it.where || 'p. 2')]: it}};"
+        " out[k] = chip('ds.pdf', it.where || 'p. 2'); }\n"
+        "console.log(JSON.stringify(out));")
+    f = tmp_path / "t.js"
+    f.write_text(js, encoding="utf-8")
+    p = subprocess.run(["node", str(f)], capture_output=True, text=True, timeout=60)
+    assert p.returncode == 0, p.stderr
+    return json.loads(p.stdout.strip().splitlines()[-1])
+
+
+def test_r6_every_status_reaches_the_student_as_text_that_is_true(tmp_path):
+    out = _chips(tmp_path, {
+        "ok": {"status": "ok", "page": True, "reason": "quote found on page 2"},
+        "moved": {"status": "ok", "page": True, "found_page": 71, "cited_page": 64, "reason": "quote found on page 71 of the file, cited as 64"},
+        "file_only": {"status": "file_only", "page": True, "reason": "x"},
+        "not_found": {"status": "not_found", "page": True, "reason": "quote nowhere"},
+        "unreadable": {"status": "unreadable", "page": True, "reason": "could not read ds.pdf: encrypted"},
+        "missing": {"status": "missing_file", "page": True, "reason": "ds.pdf is not in Sources"},
+        "weird": {"status": "something_new", "page": True},
+    })
+    assert "quote not found" in out["not_found"]
+    for k in ("unreadable", "missing", "weird", "ok", "moved", "file_only"):
+        assert "quote not found" not in out[k], k
+    assert "file could not be read" in out["unreadable"] and "could not be read, so the quote was not checked" in out["unreadable"]
+    assert "file not in Sources" in out["missing"]
+    assert "not checked" in out["weird"]
+    assert "p. 71 in file, cited p. 64" in out["moved"] and "cite-ok" in out["moved"]

@@ -152,9 +152,14 @@ let fmtCites = null;               // the record fmt() is drawing, so a chip can
 function citeState(name, where) {
   const c = fmtCites, it = c && c.items && c.items[`${name}|${where || ''}`];
   if (!it) return c && c.state === 'checking' ? {cls: 'cite-checking', mark: '…', tip: 'Checking the quote in the file'} : null;
-  if (it.status === 'ok') return {cls: 'cite-ok', mark: '✓', tip: it.reason || 'Found in the file', page: !!it.page};
+  // every status the checker (scripts/background.py check_one) can return has its own text; none says more than the server knows
+  if (it.status === 'ok') return {cls: 'cite-ok', mark: '✓', tip: it.reason || 'Found in the file', page: !!it.page,
+    label: it.found_page ? `p. ${it.found_page} in file, cited p. ${it.cited_page}` : ''};
   if (it.status === 'file_only') return {cls: 'cite-file', mark: '◦', tip: 'File only, claim not verified: ' + (it.reason || ''), page: !!it.page};
-  return {cls: 'cite-bad', page: !!it.page, mark: '⚠', tip: it.status === 'missing_file' ? (it.reason || 'File not in Sources') : 'Quote not found in file: ' + (it.reason || '')};
+  if (it.status === 'unreadable') return {cls: 'cite-file', mark: '?', tip: 'The file could not be read, so the quote was not checked: ' + (it.reason || ''), page: !!it.page, label: 'file could not be read'};
+  if (it.status === 'missing_file') return {cls: 'cite-bad', mark: '⚠', tip: it.reason || 'File not in Sources', page: !!it.page, label: 'file not in Sources'};
+  if (it.status === 'not_found') return {cls: 'cite-bad', mark: '⚠', tip: 'Quote not found in file: ' + (it.reason || ''), page: !!it.page, label: 'quote not found'};
+  return {cls: 'cite-file', mark: '◦', tip: 'Not checked: ' + (it.reason || it.status || ''), page: !!it.page, label: 'not checked'};   // a status this code does not know claims nothing
 }
 function chip(name, where) {
   const known = srcByName(name), cs = citeState(name, where);
@@ -162,7 +167,7 @@ function chip(name, where) {
   const broken = cs ? cs.cls === 'cite-bad' && !known : !known;     // the server read the file: its verdict wins
   // W16: the server says whether the locator is a page reference (cs.page) and whether it read the page (status ok); this code runs no regex of its own.
   // Unchecked or still checking: nothing is claimed. A page the server did not confirm reads "file only, not read".
-  const shown = !where ? '' : !cs ? 'not checked' : cs.cls === 'cite-checking' ? 'checking' : (cs.page && cs.cls === 'cite-bad') ? where + ' · quote not found' : (cs.page && cs.cls !== 'cite-ok') ? 'file only, not read' : where;
+  const shown = !where ? '' : !cs ? 'not checked' : cs.cls === 'cite-checking' ? 'checking' : cs.label ? (cs.cls === 'cite-bad' && cs.page ? where + ' · ' + cs.label : cs.label) : (cs.page && cs.cls !== 'cite-ok') ? 'file only, not read' : where;
   return `<button class="src ${broken ? 'broken' : ''}${cs ? ' ' + cs.cls : ''}" data-src="${esc(name)}" ${where ? `data-where="${esc(where)}"` : ''} title="${esc(title)}"><b>${esc(name)}</b>${shown ? ' · ' + esc(shown) : ''}` +
     (cs ? `<span class="cite-m" aria-hidden="true">${cs.mark}</span><span class="sr"> (${esc(cs.tip)})</span>` : '') + '</button>';
 }
