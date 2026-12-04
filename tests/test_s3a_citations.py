@@ -4,7 +4,6 @@ import pathlib
 import subprocess
 import sys
 
-import pytest
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 import background  # noqa: E402
