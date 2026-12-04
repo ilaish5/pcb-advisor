@@ -169,9 +169,11 @@ function navToggleHTML() {
 // The shortcut next to the project name: opens the linked .PrjPcb in Altium. Grey (and no action) until a project is linked.
 // R9: the server's state (polled every 4 s) says which .PrjPcb is linked, so a link made elsewhere (the agent, another window) shows here without a reload.
 // ALTIUM_DATA only adds whether the file still exists; when it is behind the state, renderNav() reloads it.
-const navLinkedFile = () => String((((S && S.meta) || {}).altium || {}).project_file || '');
+function navLinkedFile() { return String(((((typeof S !== 'undefined' && S) || {}).meta || {}).altium || {}).project_file || ''); }
 function navAltiumBtn() {
-  const file = navLinkedFile(), data = ALTIUM_DATA && ALTIUM_DATA.linked && ALTIUM_DATA.linked.project_file === file ? ALTIUM_DATA.linked : null;
+  const dl = (ALTIUM_DATA && ALTIUM_DATA.linked) || null;
+  const file = typeof S !== 'undefined' && S && S.meta ? navLinkedFile() : String((dl && dl.project_file) || '');   // the polled state wins; the loaded data alone only before the first state
+  const data = dl && dl.project_file === file ? dl : null;
   const linked = !!file && !(data && data.exists === false);
   const tip = linked ? 'Open this project in Altium' : 'No Altium project linked yet - link it in Settings';
   return `<button type="button" class="btn icon prj-open${linked ? '' : ' off'}"${linked ? ' data-act="open-altium"' : ''} aria-disabled="${!linked}" data-nav="openaltium" title="${tip}" aria-label="${tip}">${icon('ext', 's')}</button>`;
