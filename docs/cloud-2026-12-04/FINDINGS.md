@@ -69,3 +69,22 @@ fetched outside the repo, test skipped when absent). D5 dialog-text corpus (need
 Not advanceable here: the 19 oracle Altium metrics (need an oracle change: owner approval and a new tag).
 Caveat: bridge items 20, 21, 22, 24 are defined only in `local/mcp-vs-bridge-2026-11-28.md` (not in the repo); the
 researcher read them from their names. Advice from the research: drop 20 and 21 (offline equivalents exist).
+
+## T - baseline suite on `9e1cf0b` (Linux, `-m "not windows and not altium"`, 940 s)
+5718 tests, 6 failed, 20 skipped, 0 errors. The 29/11 handoff named two failing tests on the UX branch; there are six.
+| id | test | cause | status |
+|---|---|---|---|
+| T1 | test_e2e_minor_defects_2026_11_24::test_every_ui_script_still_parses | R1 (idea.js does not parse) | verified |
+| T2 | test_ux9_skipped_pin_checks::test_ui_skip_mark_is_neutral_... | harness cuts `toolsHTML` without `chatToolsFailLine` (R10) | verified from the failure text |
+| T3 | test_chat_experience::test_tool_steps_are_one_closed_disclosure_even_for_one_step | same harness cut as T2 | verified from the failure text |
+| T4 | test_wave4_verify_fixes::test_every_stage_page_header_has_a_next_button | harness cuts `stageNextBtn` without `bomNextBtn` (R10) | verified from the failure text |
+| T5 | test_ui_e2e_2026_11_25::test_u2_u8_u11_wiring | counts the source string `chatActChip(a, 'ok', a)` == 2, now 0 (UX 2 chip grouping) | cause not judged: intended change or lost call site |
+| T6 | test_w2_round2::test_no_marks_no_correction_and_the_idea_page_lists_the_diagram_marks | `draftBarHTML() + diagStaleHTML()` appears once, expected twice (first render and poll redraw) | cause not judged: may be a real regression (diagram-stale line lost on redraw) |
+Rule for T5 and T6: decide from git history whether the product change was intended; never weaken an assertion to pass.
+
+## Scope (owner, 4/12 evening)
+Target of this round: the browser UI, the user experience and the server at finished-product level: accurate, simple to
+use, not confusing. Direct work against Altium is closed later on the Windows machine. So from the Altium side this round
+takes only items that close fully here (group A, safety nets D1-D4) and delivers the checklist (group L). Items that can
+be written here but need a live proof (stack-read wiring live check, typed BoundingRectangle, bridge items 20-24) are not
+written now: they go on the checklist as Windows work.
