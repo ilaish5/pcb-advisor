@@ -76,4 +76,32 @@ def test_no_marks_no_correction_and_the_idea_page_lists_the_diagram_marks():
     assert turn_truth.stale_correction("Updated the draft.", {"stale": []}) == ""
     js = (pathlib.Path(__file__).resolve().parent.parent / "ui" / "js" / "views" / "idea.js").read_text(encoding="utf-8")
     assert "function diagStaleHTML" in js and "indexOf('diagram') === 0" in js
-    assert js.count("draftBarHTML() + diagStaleHTML()") == 2          # the first render and the poll redraw
+    # the first render (ideaHTML) and the poll redraw (updateIdeaContent) both carry the diagram marks. UX 3 (cb7a875, 29/11) moved
+    # `draftBarHTML() + diagStaleHTML()` into ideaTopHTML() on purpose, so the test runs both paths instead of counting that source text.
+    import json
+    import shutil
+    import subprocess
+    from ui_whole import ui_source
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node is not installed")
+    body = r"""
+S = {idea: {}, idea_stale: {marks: [{field: 'diagram shape s1', kind: 'part', said: 'ME6211C33M5G-N', now: 'no longer in the BOM'}]}};
+const first = ideaHTML(null);
+const wrap = {innerHTML: ''};
+const box = {_ideaSig: {head: ideaHeaderHTML(), reqs: requirementsHTML(), draft: ''},
+  querySelector(q) { return q === '.idea-view' ? {} : q === '.idea-draftwrap' ? wrap : q === '.idea-view > .vh' ? null : null; }};
+updateIdeaContent(box);
+S.idea_stale = {marks: []};
+const cleared = ideaTopHTML();
+console.log(JSON.stringify({first, redraw: wrap.innerHTML, cleared}));
+"""
+    import tempfile
+    with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False, encoding="utf-8") as fh:
+        fh.write(ui_source("js/kit.js", "js/core.js", "js/shell.js", "js/chat.js", "js/views/idea.js") + body)
+    r = subprocess.run([node, fh.name], capture_output=True, text=True, encoding="utf-8", timeout=60)
+    assert r.returncode == 0, r.stderr
+    out = json.loads(r.stdout)
+    assert 'data-stale="diagram"' in out["first"] and "Diagram out of date" in out["first"]
+    assert 'data-stale="diagram"' in out["redraw"] and "ME6211C33M5G-N" in out["redraw"]
+    assert 'data-stale="diagram"' not in out["cleared"]
