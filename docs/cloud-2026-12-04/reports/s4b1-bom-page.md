@@ -51,7 +51,7 @@ No supplier answer was faked.
 - `node --check` on every ui/js file: no output.
 
 ## Suite
-See the last section (filled in when the run ended).
+`pytest -m "not windows and not altium"` on the branch before the report commit: 5757 passed, 25 skipped, 1 xfailed, 0 failed, 0 errors (counted from the progress dots; pytest printed no summary line).
 
 ## Not verified
 - Full flow on a real Altium / library build (Build library button not pressed).
