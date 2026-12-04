@@ -36,6 +36,10 @@ KNOWN_VIOLATIONS: dict[tuple[str, str, str], str] = {
         "Pre-existing IDispatch record read (C : IDispatch in PcbExtent); "
         "should type C as IPCB_Component and R as TCoordRect."
     ),
+    ("typed_only_property", "StackLayerProps", "L.CopThickness"): (
+        "Found by D3 in a routine nothing calls (A5); not fixed, the .pas is not touched this round. "
+        "See docs/cloud-2026-12-04/reports/s6-altium-offline.md."
+    ),
 }
 
 
@@ -360,6 +364,107 @@ def check_known_crashes(clean: str) -> list[LintFinding]:
     return findings
 
 
+# Typed-interface-only properties: reading them through an IDispatch variable crashes or misbehaves (live: CopperThickness).
+TYPED_ONLY_PROPS = ("CopperThickness", "CopThickness")
+
+# try/except budget (ARCHITECTURE.md "Never rely on try/except"): the except blocks no check can replace, per routine.
+EXCEPT_BUDGET: dict[str, int] = {
+    "SaveRetry": 1, "LibFootprintsBatch": 2, "Run": 1,
+    # real violation found by D2, not fixed here (the .pas is not touched this round): 7 try/except in a routine nothing calls.
+    # See docs/cloud-2026-12-04/reports/s6-altium-offline.md (A5, D2).
+    "StackLayerProps": 7,
+}
+
+_SCALARS = {"string", "integer", "boolean", "double", "extended", "single", "cardinal", "int64", "char", "byte",
+            "word", "longint", "tcoord", "variant", "widestring"}
+
+
+def check_global_nil_tests(clean: str) -> list[LintFinding]:
+    """D1: a unit-level variable is not nil before it is assigned in DelphiScript (live: `Touched <> nil` was true on
+    an unassigned global, so every run stopped on its first step). Flag any global object/interface variable tested
+    against nil; make it in Run instead."""
+    clean_lines = clean.splitlines()
+    routines = _split_routines(clean_lines)
+    first = routines[0][1] if routines else len(clean_lines)
+    head = "\n".join(clean_lines[:first])
+    names = [
+        x.strip()
+        for g, typ in _ANY_DECL_RE.findall(head)
+        if typ.lower() not in _SCALARS
+        for x in g.split(",")
+    ]
+    findings: list[LintFinding] = []
+    for name in dict.fromkeys(names):
+        pat = re.compile(r"\b" + re.escape(name) + r"\s*(?:=|<>)\s*nil\b|\bnil\s*(?:=|<>)\s*" + re.escape(name) + r"\b", re.IGNORECASE)
+        for lineno, text in enumerate(clean_lines, 1):
+            if lineno <= first:
+                continue
+            if pat.search(text):
+                rname = _routine_at_line(routines, lineno)
+                rstart = next((r[1] for r in routines if r[0] == rname), first)
+                if rname != "<global>" and re.search(r"\b" + re.escape(name) + r"\s*:(?!=)", "\n".join(clean_lines[rstart:lineno])):
+                    continue    # a local of the same name shadows the global
+                findings.append(LintFinding(
+                    rule="global_nil_test", routine=rname, detail=name, line=lineno,
+                    message=f"line {lineno} ({rname}): unit-level variable {name} is tested against nil; an unassigned global is not nil in Altium, create it in Run",
+                ))
+    return findings
+
+
+def check_typed_only_properties(clean: str) -> list[LintFinding]:
+    """D3: properties that exist only on a typed interface, read or written through an IDispatch variable."""
+    clean_lines = clean.splitlines()
+    routines = _split_routines(clean_lines)
+    first = routines[0][1] if routines else len(clean_lines)
+    global_untyped = [x.strip() for g in _IDISPATCH_DECL_RE.findall("\n".join(clean_lines[:first])) for x in g.split(",")]
+    props = "|".join(TYPED_ONLY_PROPS)
+    findings: list[LintFinding] = []
+    for rname, start, end in routines:
+        rtext = "\n".join(clean_lines[start:end])
+        m = _ROUTINE_RE.match(clean_lines[start])
+        after = rtext[m.end() if m else 0:]
+        b = re.search(r"\bbegin\b", after, re.IGNORECASE)
+        head = after[: b.start()] if b else after
+        typed = {x.strip().lower() for g, typ in _ANY_DECL_RE.findall(head) if typ.lower() != "idispatch" for x in g.split(",")}
+        untyped = [x.strip() for g in _IDISPATCH_DECL_RE.findall(head) for x in g.split(",")]
+        if _IDISPATCH_RESULT_RE.search(head):
+            untyped.append("Result")
+        untyped = list(dict.fromkeys([g for g in global_untyped if g.lower() not in typed] + untyped))
+        if not untyped:
+            continue
+        rec = re.compile(r"\b(" + "|".join(map(re.escape, untyped)) + r")\s*\.\s*(" + props + r")\b", re.IGNORECASE)
+        for off, cln in enumerate(clean_lines[start:end]):
+            for rm in rec.finditer(cln):
+                lineno = start + off + 1
+                findings.append(LintFinding(
+                    rule="typed_only_property", routine=rname, detail=f"{rm.group(1)}.{rm.group(2)}", line=lineno,
+                    message=f"line {lineno} ({rname}): {rm.group(2)} is a typed-interface property; {rm.group(1)} is an IDispatch variable",
+                ))
+    return findings
+
+
+def check_except_budget(clean: str) -> list[LintFinding]:
+    """D2: try/except is allowed only where no check can replace it (EXCEPT_BUDGET, per routine); try/finally is free."""
+    clean_lines = clean.splitlines()
+    routines = _split_routines(clean_lines)
+    counts: dict[str, int] = {}
+    first_line: dict[str, int] = {}
+    for m in re.finditer(r"\bexcept\b", clean, re.IGNORECASE):
+        ln = clean.count("\n", 0, m.start()) + 1
+        r = _routine_at_line(routines, ln)
+        counts[r] = counts.get(r, 0) + 1
+        first_line.setdefault(r, ln)
+    findings: list[LintFinding] = []
+    for r, n in counts.items():
+        allowed = EXCEPT_BUDGET.get(r, 0)
+        if n > allowed:
+            findings.append(LintFinding(
+                rule="except_budget", routine=r, detail=f"except={n},allowed={allowed}", line=first_line[r],
+                message=f"line {first_line[r]} ({r}): {n} try/except block(s), {allowed} allowed; check first (nil, count, kind) and Say('ERR ...') instead",
+            ))
+    return findings
+
+
 def lint_delphiscript(source: str) -> list[LintFinding]:
     """Run all static DelphiScript checks on source text."""
     clean = blank_strings_and_comments(source.replace("\r\n", "\n"))
@@ -369,6 +474,9 @@ def lint_delphiscript(source: str) -> list[LintFinding]:
         + check_preprocess_balance(clean)
         + check_precedence(clean)
         + check_defined_before_use(clean)
+        + check_global_nil_tests(clean)
+        + check_typed_only_properties(clean)
+        + check_except_budget(clean)
     )
 
 
@@ -509,6 +617,39 @@ def test_allowlist_passes_known_and_catches_new():
     assert [(f.rule, f.routine, f.detail) for f in unexpected] == [
         ("idispatch_record_read", "BrandNew", "X.Corner")
     ]
+
+
+def test_lint_d1_global_object_tested_against_nil():
+    code = (
+        "var\n    Touched : TStringList;\n    Name : String;\n"
+        "procedure Bad;\nbegin\n    if (Touched = nil) then Touched := TStringList.Create;\n    if Touched <> nil then Exit;\nend;\n"
+        "procedure Good;\nvar\n    Touched : TStringList;\nbegin\n    if (Touched = nil) then Exit;\nend;\n"
+        "procedure Fine;\nbegin\n    Touched := TStringList.Create;\n    // Touched = nil\nend;\n"
+    )
+    hits = [f for f in lint_delphiscript(code) if f.rule == "global_nil_test"]
+    assert [(f.routine, f.line) for f in hits] == [("Bad", 6), ("Bad", 7)]
+
+
+def test_lint_d2_except_outside_the_budget():
+    code = (
+        "procedure SaveRetry;\nbegin\n    try X; except Y; end;\nend;\n"
+        "procedure Sneaky;\nbegin\n    try X; except Y; end;\n    try X; finally Z; end;\nend;\n"
+        "procedure SaveRetry2;\nbegin\n    // except in a comment\n    S := 'except';\nend;\n"
+    )
+    hits = [f for f in lint_delphiscript(code) if f.rule == "except_budget"]
+    assert [(f.routine, f.detail) for f in hits] == [("Sneaky", "except=1,allowed=0")]
+    two = "procedure SaveRetry;\nbegin\n    try X; except Y; end;\n    try X; except Y; end;\nend;\n"
+    assert [f.detail for f in lint_delphiscript(two) if f.rule == "except_budget"] == ["except=2,allowed=1"]
+
+
+def test_lint_d3_typed_only_property_through_idispatch():
+    code = (
+        "procedure P(L : IDispatch);\nvar\n    T : IPCB_LayerObject;\nbegin\n"
+        "    X := L.CopperThickness;\n    L.CopThickness := 5;\n    X := T.CopperThickness;\n"
+        "    // L.CopperThickness\nend;\n"
+    )
+    hits = [f for f in lint_delphiscript(code) if f.rule == "typed_only_property"]
+    assert [(f.line, f.detail) for f in hits] == [(5, "L.CopperThickness"), (6, "L.CopThickness")]
 
 
 # ------------------------------------------------------------------ real AdvisorBridge.pas lint test

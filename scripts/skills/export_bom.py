@@ -90,6 +90,7 @@ def table(project, fmt="generic"):
     lines = store.bom(project, write=False)
     on = sheet_refs(project) if fmt == "jlc" else None
     out, left_out, needs, dnp, off = [FORMATS[fmt]], [], [], [], []
+    same = {}           # jlc: (comment, footprint, LCSC code) -> index of its row in out: one part is one BOM line (C10 and C11, 27/11)
     for l in lines:
         if fmt == "jlc" and is_dnp(l) and l.get("refs"):
             dnp.append(l["key"])
@@ -112,7 +113,13 @@ def table(project, fmt="generic"):
             code = lcsc_code(project, l["key"], l)
             if not code:
                 needs.append(l["key"])
-            out.append([l.get("value") or l.get("mpn"), refs, l.get("package", ""), code])
+            row = [l.get("value") or l.get("mpn"), refs, l.get("package", ""), code]
+            ident = (str(row[0] or "").strip().lower(), row[2].strip().lower(), code.upper())
+            if code and ident in same:          # the same part under another role: its designators join the first line
+                out[same[ident]][1] += ", " + refs
+            else:
+                same[ident] = len(out)
+                out.append(row)
         elif fmt == "pcbway":
             out.append([refs, len(kept), l.get("mpn", ""), l.get("manufacturer", ""),
                         l.get("package", ""), l.get("description", "")])

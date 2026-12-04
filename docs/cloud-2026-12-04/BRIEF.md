@@ -10,7 +10,8 @@ The owner's three principles, in order: technical accuracy, reliability, ease of
 - Findings are in `docs/cloud-2026-12-04/FINDINGS.md`. Your task names the ids. Do not fix other ids.
 
 ## Setup
-`python3 -m venv .venv && .venv/bin/pip install -q -r requirements-dev.txt playwright` and `git fetch origin --tags`.
+`python3 -m venv .venv && .venv/bin/pip install -q -r requirements-dev.txt "playwright==1.63.0"` and `git fetch origin --tags`.
+The Python Playwright version must be 1.63.0: it matches the preinstalled Chromium build (1243). A newer one cannot launch the browser.
 Chromium is preinstalled: never run `playwright install`. node 22 is on PATH.
 
 ## How to fix one finding
