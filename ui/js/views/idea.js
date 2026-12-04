@@ -442,7 +442,7 @@ function updateIdeaContent(container) {
     }
   }
   const iv = container.querySelector('.idea-view');
-  if (iv) iv.classList.toggle('is-expanded', ideaExpanded());
+  if (iv && iv.classList) iv.classList.toggle('is-expanded', ideaExpanded());
   markIdeaCapped(container);
   const canvas = container.querySelector('.idea-canvas');
   if (canvas) refreshIdeaBar(canvas);

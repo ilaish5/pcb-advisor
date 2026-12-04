@@ -117,7 +117,8 @@ I have no Windows here. What I ran on Linux, and what that does and does not sho
 - Double start during a turn: run for real with two processes (the second one answers "already running" by design, on Linux).
 - Torn Hebrew log line: run for real at server level (S1) and in the script above.
 
-SUITE_PLACEHOLDER
+## Suite (final tip, junit)
+`pytest -m "not windows and not altium"`: 5840 tests, 5811 passed, 28 skipped, 1 failed, 1149 s. The one failure was `test_ruff_clean`: an unused `import json` in my new `repro/s2/long_path_quick_edits.py`. Fixed in the last commit and `tests/test_static_gates.py` re-run: passes. The full suite was not run again after that one-line fix. (Earlier round: 2 failures, fixed as described in the commits "S1 follow-up" and the `test_runlog` line-118 change, status 0 -> 500, intended product change.)
 
 ## Not verified
 - Windows: `os.replace` retry only simulated; no file held open by a real second process; `PermissionError` 423 path untouched.
