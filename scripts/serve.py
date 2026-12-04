@@ -4690,6 +4690,7 @@ class Handler(BaseHTTPRequestHandler):
 
             if not url:
                 return self._send(200, {"error": "no datasheet URL for this part", "url": None})
+            store.set_datasheet_url(proj, target_line, url)         # B15: the found link stays on the line even when the download fails
 
             try:
                 meta = sources.get(proj, url, name=f"{l.get('mpn') or target_line}.pdf")   # a part's datasheet lives in the project

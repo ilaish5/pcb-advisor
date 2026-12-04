@@ -108,6 +108,49 @@ def _unreadable_line(lte):
     return key
 
 
+def test_b15_a_datasheet_that_could_not_be_read_is_marked_on_the_row(lte):
+    from skills import verify_part
+    key = _unreadable_line(lte)
+    res = verify_part.verify(lte, key)
+    assert res["verify"] == "unchecked" and res["datasheet_unreadable"] is True
+    row = next(r for r in store.library_view(lte) if r["line"] == key)
+    assert row["ds_unreadable"] is True
+    out = node(f"""
+      const l = {json.dumps({'key': key, 'refs': ['U1'], 'library': 'review', 'pins_status': 'unverified'})};
+      S = {{library: [{json.dumps({**row, 'build_status': ''})}], bom: [l]}};
+      const a = bomStatus(l); S.library[0].ds_unreadable = false; const b = bomStatus(l);
+      console.log(JSON.stringify([a, b]));""")
+    marked, plain = json.loads(out)
+    assert marked["text"] == "Datasheet unreadable" and marked["tone"] == "warn"
+    assert plain["text"] != "Datasheet unreadable"
+
+
+def test_b15_a_datasheet_that_reads_clears_the_mark(lte, monkeypatch):
+    from skills import verify_part
+    key = _unreadable_line(lte)
+    verify_part.verify(lte, key)
+    assert next(r for r in store.library_view(lte) if r["line"] == key)["ds_unreadable"] is True
+    monkeypatch.setattr(verify_part, "_judge", lambda project, line, ds: {"verify": "unchecked", "issues": "fine, readable"})
+    verify_part.verify(lte, key)
+    assert next(r for r in store.library_view(lte) if r["line"] == key)["ds_unreadable"] is False
+
+
+def test_b15_a_found_datasheet_link_stays_on_the_line_when_the_download_fails(server, lte, monkeypatch):
+    import jlc
+    import sources
+    key = next(l["key"] for l in store.bom_lines(lte) if (l.get("mpn") or "").strip() not in ("", "-", "—") and not l.get("datasheet_url"))
+    url = "https://example.invalid/ds/found.pdf"
+    monkeypatch.setattr(jlc, "part", lambda mpn: {"datasheet_url": url})
+
+    def refuse(*a, **k):
+        raise sources.SourceError("Tunnel connection failed: 403 Forbidden")
+    monkeypatch.setattr(sources, "get", refuse)
+    code, res = post(server, "/api/parts/datasheet", {"line": key}, lte)
+    assert code == 200 and res["error"] and res["url"] == url
+    code, state = get(server, "/api/state", lte)
+    assert next(l for l in state["bom"] if l["key"] == key)["datasheet_url"] == url
+
+
 # ---------------------------------------------------------------- W3 and B13 in a real browser, on real projects
 
 CHROMIUM = "/opt/pw-browsers/chromium"
