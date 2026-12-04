@@ -60,6 +60,7 @@ function bomSupply(l, q, b) {
 }
 /* Status: one tag and one short sentence (the tag's title in the table; the part panel shows it, with the converter's full notes).
    A problem with the pins or the build comes first; a line the build made fine says how far it got. */
+const BOM_NOT_BUILT = {text: 'Not built yet', tone: '', say: 'The library is not built yet, so there is no symbol or footprint. Press Build library.'};
 function bomStatus(l) {
   const r = bomLibRow(l);
   if (!r && l.library === 'std') return {text: 'Altium default', tone: '', say: 'A part of the Altium default library: nothing to build.'};
@@ -67,9 +68,12 @@ function bomStatus(l) {
   if (bs === 'missing') return {text: 'Missing', tone: 'bad', say: 'The library build made no model for this part.'};
   if (bs === 'error' || l.library === 'error') return {text: 'Footprint error', tone: 'bad', say: 'The footprint has errors, so it is not drawn, placed or made.'};
   if (l.pins_status === 'mismatch') return {text: 'Pins conflict', tone: 'bad', say: 'The pins differ from the datasheet: look at them and confirm or fix them.'};
+  // B15: a datasheet is linked but the check could not read it (a scan, a table that reads as noise): said on the row, with what to do
+  if (r && r.ds_unreadable && (l.pins_status === 'unverified' || l.pins_status === 'not_checked'))
+    return {text: 'Datasheet unreadable', tone: 'warn', say: 'The linked datasheet could not be read by the tool, so the pins are not checked. Look at the pins on the datasheet page yourself and confirm them, or attach a datasheet that can be read.'};
   if (l.pins_status === 'unverified') return {text: 'Verify pins', tone: 'warn', say: 'The pins are not checked against a datasheet yet.'};
   if (l.pins_status === 'not_checked') return {text: 'Pins not checked', tone: 'warn', say: l.pins_issues || 'No check compared the pins of this part with a datasheet.'};
-  if (!r) return l.library === 'missing' ? {text: 'Missing', tone: 'bad', say: 'No symbol or footprint yet. Press Build library.'} : {text: 'To review', tone: 'warn', say: 'Not reviewed yet.'};
+  if (!r) return l.library === 'missing' ? BOM_NOT_BUILT : {text: 'To review', tone: 'warn', say: 'Not reviewed yet.'};
   if (l.pin_decision && l.pin_decision.basis === 'datasheet_page') return {text: 'Checked by you', tone: 'ok', say: 'You checked these pins against a datasheet page (the same list as the pin-risk section of the DFM page).'};   // F-B: one label for one fact
   if (l.pin_decision) return {text: 'Accepted risk', tone: 'warn', say: 'You accepted these pins without a datasheet pin table.'};
   if (bs) {
@@ -78,6 +82,9 @@ function bomStatus(l) {
       : bs === 'warn' ? 'Ready to build, with notes to check.' : 'Press Build library to put it in Altium.';
     return {text, tone, say};
   }
+  // B13: no build has run for this line (build_status is empty): "no symbol or footprint" is where every line starts, not a failure the student
+  // could have avoided. A red Missing is for a build that ran and made nothing (bs === 'missing' above).
+  if (r.status === 'missing') return BOM_NOT_BUILT;
   const [text, tone] = PG_LIB[r.status] || [LIBTXT[r.status] || r.status, ''];
   const say = {ok: 'Symbol and footprint verified.', review: 'Not reviewed yet: verify or accept it.',
     missing: 'No symbol or footprint yet. Press Build library.'}[r.status] || '';
@@ -271,8 +278,14 @@ function bomHTML(container) {
     body = emptyState(`${bomPl(pend.length, 'proposed part')} waiting for your approval`, 'The agent proposed these parts in the chat. Approve them to add them to the BOM.',
       bomPendingBox(pend, 'bom-pend-empty'));
   } else if (!t.lines) {
-    body = emptyState('No parts yet', bomLinked() ? 'Import the BOM you exported from Altium, or describe your idea in the chat.' : 'Describe your idea in the chat and the agent will propose parts.',
-      bomLinked() ? btn('Import from Altium', {kind: 'pri', act: 'imp-open'}) : '');
+    // B14 / W3: the one next action. Idea confirmed: ask the agent for the parts (one button). Not confirmed: the header's filled
+    // button goes to the Idea, so this text only says why. An Altium project that is linked can also import its BOM.
+    const agreed = !!(S.idea && S.idea.confirmed), linked = bomLinked();
+    const text = agreed ? 'The idea is confirmed. The agent proposes the parts from it, and you approve them here.'
+      : 'Confirm the idea first. The agent proposes the parts from it.';
+    body = emptyState('No parts yet', text + (linked ? ' Or import the BOM you exported from Altium.' : ''),
+      (agreed ? btn('Propose parts from the idea', {kind: 'pri', act: 'bom-propose-parts', title: 'Ask the agent in the chat to propose the parts for your confirmed idea'}) : '') +
+      (linked ? btn('Import from Altium', {kind: agreed ? 'line' : 'pri', act: 'imp-open'}) : ''));
   } else {
     body = `<div class="bom-scroll">${bomTop()}<table class="tbl rows bom-tbl"><thead><tr><th>Ref</th><th class="c-part">Part</th><th class="num">Qty</th>
       <th class="c-mdl" title="Symbol, footprint, 3D, pins: green present, grey missing, red needs fixing">Models</th>
@@ -458,29 +471,41 @@ onAct('ask-part', async (el, d, e) => {
 
 /* Check stock: the one action behind the header button and the command palette. Success shows in the table and the
    footer; a supplier that failed is said out loud. */
-async function bomCheckStock() {
+async function bomCheckStock(keys) {
   if (bomChecking) return;
   bomChecking = true;
   const inView = !!$('.bom-view');
   if (inView) renderCenter(true); else toast('Checking stock…');
-  let errs = [];
+  let errs = [], got = 0;
   try {
-    const r = await api('/api/skill', {name: 'check'});
+    // keys: only these lines (the ones an approval just added); none: the whole BOM (the header button)
+    const r = await (keys && keys.length ? api('/api/skill', {name: 'check', args: keys}) : api('/api/skill', {name: 'check'}));
     setState(r.state);
-    errs = ((r.result && r.result.results) || []).filter(x => x.error);
+    const res = (r.result && r.result.results) || [];
+    errs = res.filter(x => x.error);
+    got = res.length - errs.length;
   } catch (err) { /* api() already said it */ }
   bomChecking = false;
   render(true);
-  if (errs.length) toast(`Stock checked. ${bomPl(errs.length, 'supplier lookup')} failed (${errs[0].supplier}: ${String(errs[0].error).slice(0, 80)})`);
+  // O4: a check the network refused says so. "Stock checked" is only said when at least one supplier answered.
+  if (errs.length && !got) toast(`Stock was not checked: ${errs[0].supplier} did not answer (${String(errs[0].error).slice(0, 140)}). Check your connection, then press Check stock again.`);
+  else if (errs.length) toast(`Stock checked. ${bomPl(errs.length, 'supplier lookup')} failed (${errs[0].supplier}: ${String(errs[0].error).slice(0, 80)})`);
   else if (!inView) toast('Stock checked');
 }
+onAct('bom-propose-parts', async () => {
+  if (typeof showChat === 'function') showChat();
+  setView('chat');
+  send('Propose the parts for the confirmed idea.', {ctx: null, generated: true});
+});
 onAct('check-all', async () => { await bomCheckStock(); });
 /* UX 10 (C33): approving proposals makes new BOM lines that have no stock answer yet (the agent's own lookup is not a supply record).
-   The student should not have to press Check stock: after an approval, one check runs for the lines that want one and have none. */
+   The student should not have to press Check stock: after an approval, one check runs for the lines that want one and have none
+   (R7: only those lines, by key; the whole BOM is checked again only by the header button). */
 const bomWantsStock = l => qty(l) > 0 && l.supply == null && !!(((l.mpn || '').trim().replace(/^[—-]$/, '')) || (l.lcsc || '').trim());
 function bomAutoCheckAfterApproval() {
-  if (bomChecking || !(S.bom || []).some(bomWantsStock)) return;
-  bomCheckStock();
+  const keys = (S.bom || []).filter(bomWantsStock).map(l => l.key);
+  if (bomChecking || !keys.length) return;
+  bomCheckStock(keys);
 }
 onAct('compare', async (el, d, e) => {
   const mine = {kind: 'compare', loading: true};

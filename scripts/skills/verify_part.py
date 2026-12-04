@@ -48,12 +48,12 @@ def _judge(project, line, ds):
     except FileNotFoundError:
         return {"verify": "unchecked", "issues": f"{ds} is not in the library; run scripts/sources.py restore"}
     except sources.UnreadableDocument as exc:
-        return {"verify": "unchecked", "issues": f"{exc}: confirm the pins against the datasheet page"}
+        return {"verify": "unchecked", "datasheet_unreadable": True, "issues": f"{exc}: confirm the pins against the datasheet page"}
     if not text.strip():
-        return {"verify": "unchecked", "issues": f"{ds} has no text to read (a scan?): confirm the pins against the page instead"}
+        return {"verify": "unchecked", "datasheet_unreadable": True, "issues": f"{ds} has no text to read (a scan?): confirm the pins against the page instead"}
     quality = sources.quality(text)
     if quality["state"] == "poor":      # a table in Chinese or a bad scan reads as noise: no pass, no conflict, the student looks
-        return {"verify": "unchecked", "issues": f"{ds}: {quality['why']}; confirm the pins against the datasheet page, or attach an English datasheet"}
+        return {"verify": "unchecked", "datasheet_unreadable": True, "issues": f"{ds}: {quality['why']}; confirm the pins against the datasheet page, or attach an English datasheet"}
     names = [m for m in (line.get("mpn"), line.get("value")) if m and str(m).strip() not in _NO_MPN]
     if not names:
         return {"verify": "unchecked", "issues": "the BOM line has no MPN to match the datasheet to"}
@@ -137,7 +137,7 @@ def verify(project, key):
         return {"line": key, "verify": "unchecked", "issues": "polarity of a diode/LED is confirmed by the student, not by text matching"}
     ds = line.get("datasheet") or sources.find_for(project, line.get("mpn"))
     result = _judge(project, line, ds) if ds else {"verify": "unchecked", "issues": "no datasheet stored for this part"}
-    changes = {**result, "verified_at": store.now()}
+    changes = {"datasheet_unreadable": False, **result, "verified_at": store.now()}     # B15: the row's "Datasheet unreadable" mark lasts until a check reads it
     if result["verify"] != "pass":
         changes["accepted"] = False          # a part that fails is no longer accepted
         changes["method"] = ""               # the earlier pass's method and evidence do not describe this result

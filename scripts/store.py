@@ -1994,6 +1994,19 @@ def edit_bom(project, line, field, value):
     return rec
 
 
+def set_datasheet_url(project, line, url):
+    """B15: a datasheet link that was found (the supplier's page, a part lookup) is kept on the line, so it stays when the download
+    fails (a bot page, no network) and the part panel can offer it. Not a student edit and not a proposal: by="system"."""
+    url = str(url or "").strip()
+    if not re.match(r"https?://", url):
+        return None
+    existing = {l["key"]: l for l in bom_lines(project)}
+    if line not in existing or existing[line].get("datasheet_url") == url:
+        return None
+    return append(project, "bom-log.jsonl", {"ts": now_ms(), "by": "system", "line": line, "changes": {"datasheet_url": url},
+                                              "before": {"datasheet_url": existing[line].get("datasheet_url")}})
+
+
 def add_supply(project, line, supplier, stock, unit_price, mpn, qty_break=10, source="skill",
                library_type=None, package=None, code=None, datasheet_url=None, exact=None, code_mismatch=None,
                declared=None):
@@ -4489,6 +4502,7 @@ def library_view(project):
                      "step": bool(m.get("step") or e.get("step")), "model_source": e.get("model_source", ""),
                      "verify": e.get("verify", "unchecked"), "accepted": bool(e.get("accepted")),
                      "issues": "; ".join(issues) if m else e.get("issues", ""), "status": l["library"],
+                     "ds_unreadable": bool(e.get("datasheet_unreadable")),
                      "issue_list": issues, "source": m.get("source", ""), "build_status": m.get("status", ""), "built": bool(m.get("built")),
                      "vendor_zip": m.get("vendor_zip", ""), "package": l.get("package", "")})
     return rows
