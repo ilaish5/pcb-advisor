@@ -73,6 +73,10 @@ def bom_stage(model):
         elif l.get("library") in ("review", "missing"):
             review += 1
     if not total:
+        # W3: parts the agent proposed are waiting: approving them is the next step, whatever the idea says
+        waiting = [p for p in model.get("proposals") or [] if p.get("status") == "pending" and p.get("kind", "bom") == "bom"]
+        if waiting:
+            return _stage("bom", "not_started", f"{_plural(len(waiting), 'proposed part')} waiting for your approval", next_={"label": "Approve the proposed parts", "act": "go:bom"})
         # the next step is the idea only while it is not confirmed; after that the parts are the work (the chat chip said "Idea" for ever)
         if (model.get("idea") or {}).get("confirmed"):
             return _stage("bom", "not_started", "No parts yet", next_={"label": "Propose the parts", "act": "go:bom"})

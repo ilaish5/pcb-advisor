@@ -321,6 +321,7 @@ function boardSizeHTML() {
       <input type="number" class="in board-h" min="10" max="500" step="any" inputmode="decimal" placeholder="e.g. 20" aria-label="Board height" title="e.g. 30 x 20 mm" value="${has ? esc(String(b.height_mm)) : ''}">
       <span class="board-size-unit">mm</span>
       ${has && b.source === 'text' ? '<span class="muted board-size-src" title="Read from the board size the idea states; Set with other numbers to choose your own">from the idea text</span>' : ''}
+      ${has && b.source === 'agent_goal' ? '<span class="muted board-size-src" title="Only the description the agent wrote states this size; Set with the same or other numbers to make it yours">from the agent\'s description</span>' : ''}
       ${has && b.source === 'assumed' ? tag('Assumed', 'warn', 'The agent guessed this size; you have not set it. Press Set to make it yours') : ''}
       ${btn('Set', {size: 'sm', kind: 'line', act: 'set-board-size', title: 'Use this board size (10 to 500 mm per side); no need to confirm the idea first'})}
       <span class="board-size-label board-layers-label">Copper layers</span>
@@ -752,7 +753,7 @@ onAct('set-board-size', async (el) => {
   const cur = ((S && S.idea) || {}).board || {};
   if (!w && !h && !(cur.width_mm || cur.height_mm)) return;       // nothing typed and nothing saved: nothing to clear, so nothing to announce
   // the same numbers again: nothing changes, and a size read from the idea text stays one (it follows the text)
-  if (w && cur.width_mm && cur.height_mm && Number(w) === Number(cur.width_mm) && Number(h) === Number(cur.height_mm) && cur.source !== 'assumed') {
+  if (w && cur.width_mm && cur.height_mm && Number(w) === Number(cur.width_mm) && Number(h) === Number(cur.height_mm) && cur.source !== 'assumed' && cur.source !== 'agent_goal') {
     toast('Board size unchanged'); return;
   }
   try {

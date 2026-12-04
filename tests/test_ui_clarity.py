@@ -177,7 +177,7 @@ def test_board_size_is_read_from_the_idea_text_in_the_state_and_in_hebrew():
     assert layout.board_size({"requirements": [{"topic": "", "text": "לוח בגודל 40 על 25 מילימטר"}]}) == (40.0, 25.0)
     assert layout.board_size({"requirements": [{"topic": "", "text": "גודל לוח כ-40x30 מ\"מ"}]}) == (40.0, 30.0)
     model = (REPO / "scripts" / "model.py").read_text(encoding="utf-8")
-    assert "store.board_from_text(dict(idea))" in model            # the fields are filled without waiting for a Save
+    assert "store.board_from_text(dict(idea)" in model            # the fields are filled without waiting for a Save
 
 
 def test_nothing_cleared_says_nothing_and_an_empty_draft_has_no_bar():

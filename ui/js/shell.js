@@ -316,6 +316,8 @@ function firstStepEnsure(container, stage) {
   const here = stageOf(stage), prim = S.stages.find(x => x && x.primary);
   const filled = () => [...container.querySelectorAll('button.pri')];
   if (!here || !prim) return;
+  // W3: on an empty BOM with parts waiting, Approve (in the list below) is the one filled button, not a trip to another page
+  if (stage === 'bom' && here.state === 'not_started' && typeof bomPending === 'function' && bomPending().length) { filled().slice(1).forEach(b => b.classList.remove('pri')); return; }
   if (here.state === 'not_started' && prim.id !== stage && STAGE_TITLES[prim.id]) {
     filled().forEach(b => b.classList.remove('pri'));
     if (container.querySelector('[data-first-step]')) return;
