@@ -99,7 +99,10 @@ Every server I started had its own port and scratch home; I stopped them by PID 
 that is one real turn on a scratch workspace. A later `kill` over a `ps | grep` list matched my own shell once (no effect on other processes).
 
 ## Suite
-Full suite still running when this was pushed; totals will be added in a follow-up commit (NOT YET KNOWN).
+Full run: two failures, both mine, both fixed afterwards:
+- `tests/test_static_gates.py::test_ruff_clean`: two unused imports in `store.py` and in my tools scripts. Fixed (commit "S1 follow-up").
+- `tests/test_runlog.py::test_an_unhandled_exception_in_a_handler_writes_a_traceback`: it expected a handler error to end as status 0 (dropped connection). S1 intends a JSON 500 instead. I also made the server still write the `exception` record with the traceback. One assertion changed, `status == 0` to `status == 500` (line 118), in its own commit; the traceback and path assertions are unchanged.
+The two files were re-run after the fixes and pass (`test_runlog.py`, `test_static_gates.py`, `test_cloud_s2_server.py`). The full suite was NOT re-run after these two small fixes.
 
 ## Not verified
 - Windows: `os.replace` retry only simulated; no file held open by a real second process; `PermissionError` 423 path untouched.
