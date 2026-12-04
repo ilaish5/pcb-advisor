@@ -57,7 +57,6 @@ def test_a_stored_record_from_the_old_rule_is_recomputed(tmp_path):
 def _tiny_pdf(texts):
     """A real PDF, one page per entry, written by hand (an empty entry is a blank page); no extractor-specific tricks."""
     objs, kids = [], []
-    n = 3 + 2 * len(texts)
     for i, tx in enumerate(texts):
         kids.append(f"{4 + 2 * i} 0 R")
     objs.append("<< /Type /Catalog /Pages 2 0 R >>")

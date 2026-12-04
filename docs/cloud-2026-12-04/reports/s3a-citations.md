@@ -55,7 +55,11 @@ Project built with the project's own functions (real PDFs, an RC4-encrypted PDF,
 Before: all 4 of moved quote, nowhere, short and locked file read "quote not found". After (shot retaken on the final code): moved = "file only · quote is on p. 3 of the file ◦", nowhere = "quote not found", short = "file only, not read", locked = "file could not be read", missing = "file not in Sources".
 
 ## Suite
-SUITE_PLACEHOLDER
+Full run (`-m "not windows and not altium"`, junit) on tip `f942a9b`+B2/R8 revisions (the commit before the last one-line fix): **5771 tests, 2 failures, 0 errors, 20 skipped.**
+- `test_ruff_clean`: unused local `n` in my new test. Removed (last commit); `test_static_gates.py` and `test_s3a_text_quality.py` re-run green.
+- `test_agent_retry::test_a_retry_never_draws_without_round_0_consent[hello, write the netlist-False]`: not mine (no file of mine is involved: agent retry). Passed when run alone, 3 times in a row (whole file, 23 passed each time); it failed only under the full-suite load. Not investigated further.
+The full suite was not re-run after the one-line ruff fix.
+Earlier full run (tip before the revisions): 5771 tests, 3 failures, all mine and fixed (ruff import; two old tests pinning behaviour B2/R6 change on purpose, edited with justification in their own commits).
 
 ## Not verified
 - Hebrew text in a chip (direction/clipping) and 1024x700 were not checked; the new labels are English only.
