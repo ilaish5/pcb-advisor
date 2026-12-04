@@ -1,7 +1,7 @@
 """S7: a chat turn lost to a server kill. Real server (engine = a stand-in CLI that never answers), real kill by PID, restart.
 usage: s7_repro.py [shot <tag>]  - prints what the chat holds after the restart; with `shot` also screenshots the page."""
 import json, os, pathlib, shutil, signal, subprocess, sys, tempfile, threading, time, urllib.request, urllib.error
-ROOT = pathlib.Path(__file__).resolve().parent.parent
+ROOT = pathlib.Path(__file__).resolve().parents[4]
 SLOW = os.environ["SLOW_ENGINE"]
 home = pathlib.Path(tempfile.mkdtemp(prefix="s7-"))
 (home / "config.json").write_text(json.dumps({"agent": {"provider": "claude_code", "providers": {"claude_code": {"command": SLOW, "args": ["-p"]}}}}))

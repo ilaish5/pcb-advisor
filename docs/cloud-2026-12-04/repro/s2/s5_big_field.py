@@ -1,6 +1,6 @@
 """S5: a real server, a 300,000-character field in a chat message; time the answer and the next /api/state. usage: s5_big_field.py"""
 import json, os, pathlib, shutil, subprocess, tempfile, time, urllib.request, urllib.error
-ROOT = pathlib.Path(__file__).resolve().parent.parent
+ROOT = pathlib.Path(__file__).resolve().parents[4]
 home = pathlib.Path(tempfile.mkdtemp(prefix="s5-"))
 env = dict(os.environ, PCB_ADVISOR_HOME=str(home), PCB_ADVISOR_LOG_DIR=str(home / "logs"))
 port = 8990 + os.getpid() % 9

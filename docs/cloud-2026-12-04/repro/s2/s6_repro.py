@@ -1,6 +1,6 @@
 """S6: GET with an unknown ?project= : does a folder appear? Real server."""
 import os, pathlib, shutil, subprocess, tempfile, time, urllib.request, urllib.error
-ROOT = pathlib.Path(__file__).resolve().parent.parent
+ROOT = pathlib.Path(__file__).resolve().parents[4]
 home = pathlib.Path(tempfile.mkdtemp(prefix="s6-"))
 env = dict(os.environ, PCB_ADVISOR_HOME=str(home), PCB_ADVISOR_LOG_DIR=str(home / "logs"))
 port = 8930 + os.getpid() % 9

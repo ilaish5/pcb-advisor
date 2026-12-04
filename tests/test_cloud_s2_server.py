@@ -415,3 +415,55 @@ def test_s7_the_page_draws_an_interrupted_record_as_a_partial_turn_with_retry():
     assert r.returncode == 0, r.stderr
     out = json.loads(r.stdout)
     assert out["partial"] is True and out["line"].startswith("Interrupted:") and "Nothing from it was applied" in out["line"]
+
+
+# ---------------------------------------------------------------- S5 review follow-up: the scrubber never hides less than the old one
+
+import re as _re  # noqa: E402
+
+OLD_SECRET_TEXT = _re.compile(      # the regex of base commit 223fad7, kept here as the reference (it is quadratic on long words)
+    r"(?i)(sk-ant-[a-z0-9_-]{10,}|sk-[a-z0-9_-]{16,}|AIza[0-9a-z_-]{30,}|gh[pousr]_[a-z0-9]{20,}|github_pat_[a-z0-9_]{20,}|xox[bpa]-[a-z0-9-]{10,}|"
+    r"bearer\s+[a-z0-9._~+/=-]{12,}|"
+    r"[\w$:.-]*(?:token|api[_-]?key|apikey|password|passwd|secret)[\"']?\s*[=:]\s*(?:\"[^\"]*\"|'[^']*'|[^\s,}]+))")
+
+
+@pytest.mark.parametrize("text", [
+    "sk-aaaaaaaaaaaaaaaaaaaa.password=hunter2",
+    "Authorization: bearer abcdefghijklmnop:password=hunter2",
+    "ghp_abcdefghijklmnopqrstuvwx.api_key=SECRETVALUE",
+    "xoxb-1234567890.token=abc",
+    'a_token:x_secret="hello world" tail',
+])
+def test_s5_a_secret_after_another_match_or_behind_a_second_secret_word_is_still_hidden(text):
+    import runlog
+    assert runlog._scrub(text) == OLD_SECRET_TEXT.sub("[hidden]", text)
+
+
+def test_s5_differential_the_new_scrubber_hides_everything_the_old_one_hid():
+    """3000 seeded random strings built from the secret shapes and the separators; the characters the old regex covers are all covered now."""
+    import random
+    import runlog
+    rnd = random.Random(20261204)
+    shapes = ["sk-ant-api03-AbCdEfGhIjKl", "sk-proj1234567890abcdefXYZ", "AIzaSyA1234567890abcdefghijklmnopqrstuv", "ghp_abcdefghijklmnopqrstuvwx1234",
+              "github_pat_11ABCDEFG0abcdefghijkl_mnop", "xoxb-1234567890-abcdefgh", "bearer abcdefghijkl1234", "Bearer eyJhbGci.abc-def_ghi"]
+    names = ["token", "api_key", "api-key", "apikey", "password", "passwd", "secret", "x_secret", "db.password", "$token", "my:secret", "a_token"]
+    values = ['"hello world"', "'p@ss w0rd'", "hunter2", "abc,rest", "v}tail", '"x"', "''"]
+    seps = ["", " ", ".", ":", "-", ",", " and ", "\n", "=", '"', "'"]
+    pieces = shapes + [n + s + v for n in names for s in ("=", ": ", ":", " = ", '"=') for v in values] + ["plain", "word", "tail", "x"]
+    for _ in range(3000):
+        text = "".join(rnd.choice(pieces) + rnd.choice(seps) for _ in range(rnd.randint(1, 6)))
+        old = {i for m in OLD_SECRET_TEXT.finditer(text) for i in range(m.start(), m.end())}
+        new = {i for m in runlog.SECRET_TEXT.finditer(text) for i in range(m.start(), m.end())}
+        assert old <= new, text
+
+
+def test_s5_the_suffix_never_reads_zero_and_a_quoted_secret_across_the_cut_is_hidden():
+    import runlog
+    short = "token=1" + " " * 3992                       # 3999 characters; scrubbing makes it longer: no suffix at all
+    assert "+0 chars" not in runlog._clean(short) and "+-" not in runlog._clean(short)
+    for n in (4001, 4002, 4010):
+        out = runlog._clean("token=1 " + "x" * (n - 8))
+        assert out.endswith(f"[+{n - 4000} chars]")
+    text = "w " * 1990 + 'password="' + "hello world " * 100 + "z" * 9000     # the quote opens before the cut and closes after it
+    out = runlog._clean(text)
+    assert "hello" not in out and "world" not in out and out.endswith("chars]")

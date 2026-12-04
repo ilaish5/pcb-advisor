@@ -1,6 +1,6 @@
 """S2: a damaged project.json, then a write. Real server, real files. Prints what is in project.json afterwards."""
 import json, os, pathlib, shutil, subprocess, sys, tempfile, time, urllib.request
-ROOT = pathlib.Path(__file__).resolve().parent.parent
+ROOT = pathlib.Path(__file__).resolve().parents[4]
 home = pathlib.Path(tempfile.mkdtemp(prefix="s2r-"))
 env = dict(os.environ, PCB_ADVISOR_HOME=str(home), PCB_ADVISOR_LOG_DIR=str(home / "logs"))
 port = 8980 + os.getpid() % 9

@@ -1,6 +1,6 @@
 """S3: 6 threads x 30 load-modify-save cycles on project.json; how many of the 180 keys survive, and does the file still parse."""
 import json, os, pathlib, sys, tempfile, threading
-ROOT = pathlib.Path(__file__).resolve().parent.parent
+ROOT = pathlib.Path(__file__).resolve().parents[4]
 os.environ["PCB_ADVISOR_HOME"] = tempfile.mkdtemp(prefix="s3-")
 os.environ["PCB_ADVISOR_LOG_DIR"] = os.environ["PCB_ADVISOR_HOME"] + "/logs"
 sys.path.insert(0, str(ROOT / "scripts"))

@@ -4,7 +4,7 @@ import json, os, pathlib, shutil, subprocess, sys, tempfile, time, urllib.reques
 from playwright.sync_api import sync_playwright
 
 tag, case = sys.argv[1], sys.argv[2]
-ROOT = pathlib.Path(__file__).resolve().parent.parent
+ROOT = pathlib.Path(__file__).resolve().parents[4]
 OUT = ROOT / "docs/cloud-2026-12-04/shots"
 home = pathlib.Path(tempfile.mkdtemp(prefix="s2shot-"))
 env = dict(os.environ, PCB_ADVISOR_HOME=str(home), PCB_ADVISOR_LOG_DIR=str(home / "logs"))
