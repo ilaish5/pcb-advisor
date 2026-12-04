@@ -3592,6 +3592,17 @@ def _extra_rules_save(rules_file, new_rules):
     return extra
 
 
+def _target_of(exc):
+    """The file an OSError is about. On Windows a refused os.replace names the temp SOURCE (<name>.<pid>.<tid>.tmp) first: the student's
+    file is the other one (filename2) or the temp name without its suffix."""
+    import re
+    names = [str(n) for n in (getattr(exc, "filename2", None), exc.filename) if n]
+    for n in names:
+        if not n.endswith(".tmp"):
+            return pathlib.Path(n)
+    return pathlib.Path(re.sub(r"\.\d+\.\d+\.tmp$", "", names[0]))
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         """One line per request, unless --quiet. A rejected write used to leave no
@@ -3804,8 +3815,8 @@ class Handler(BaseHTTPRequestHandler):
         except PermissionError as exc:              # a Windows sharing violation; a missing file or a socket error is not
             if not exc.filename:
                 raise
-            name = pathlib.Path(exc.filename).name
-            return self._send(423, {"error": f"{name} is open in another program ({exc.filename}); close it and try again"})
+            target = _target_of(exc)
+            return self._send(423, {"error": f"{target.name} is open in another program ({target}); close it and try again"})
         except ConnectionError:
             raise                                   # the browser went away: nothing to answer
         except safeio.DamagedFile as exc:           # a state file that cannot be read: named, untouched, with what to do
@@ -3819,14 +3830,17 @@ class Handler(BaseHTTPRequestHandler):
                 if bad:
                     why = safeio.DamagedFile(bad, "it is not valid text or JSON")
                     return self._send(500, {"error": str(why), "file": str(bad), "damaged": True})
+            writes = self.command != "GET"          # a POST may have saved part of its change before it failed
+            after = ("Part of this change may have been saved: reload the page to see what was." if writes
+                     else "Nothing was changed: this request only reads.")
             if isinstance(exc, OSError) and exc.filename:       # a file that cannot be opened (not a sharing violation): which one
-                name = pathlib.Path(str(exc.filename)).name
-                return self._send(500, {"error": f"{name} cannot be read ({exc.strerror or type(exc).__name__}): {exc.filename}. "
-                                                 "The file was not changed. Fix or move it aside, then reload the page.",
-                                        "file": str(exc.filename), "damaged": True})
-            return self._send(500, {"error": f"The server could not finish this request ({type(exc).__name__}: {str(exc)[:300]}). "
-                                             "Your project files were not changed. Reload the page; if it comes back, send the "
-                                             "report (Help > Report a problem).", "internal": True})
+                target = _target_of(exc)
+                what = "cannot be read or written" if writes else "cannot be read"
+                return self._send(500, {"error": f"{target.name} {what} ({exc.strerror or type(exc).__name__}): {target}. {after} "
+                                                 "Fix or move the file aside, then reload the page.",
+                                        "file": str(target), "damaged": not writes})
+            return self._send(500, {"error": f"The server could not finish this request ({type(exc).__name__}: {str(exc)[:300]}). {after} "
+                                             "Reload the page; if it comes back, send the report (Help > Report a problem).", "internal": True})
 
     def _get(self):
         path = self.path.split("?")[0]

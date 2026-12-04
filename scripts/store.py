@@ -2684,6 +2684,11 @@ def _save_diagram_snapshot(project, diagram):
 
 def undo_diagram(project):
     """Restore the previous snapshot from idea-diagram-history.json."""
+    with project_guard.locked(project):             # read the history, pop, write: one step, like save_diagram_snapshot
+        return _undo_diagram(project)
+
+
+def _undo_diagram(project):
     path = diagram_history_path(project)
     if not path.is_file():
         raise ValueError("no undo history")

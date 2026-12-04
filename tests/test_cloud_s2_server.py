@@ -101,7 +101,7 @@ def test_s1_an_unexpected_error_in_a_route_is_a_json_answer(server, proj, monkey
     import model
     monkeypatch.setattr(model, "build", lambda **k: (_ for _ in ()).throw(RuntimeError("boom")))
     code, body = get(server, f"/api/state?project={proj}")
-    assert code == 500 and "RuntimeError" in body["error"] and "not changed" in body["error"]
+    assert code == 500 and "RuntimeError" in body["error"] and "only reads" in body["error"]
 
 
 def test_s1_an_unreadable_file_is_named_in_the_answer(server, proj):
@@ -269,9 +269,8 @@ def test_s3_replace_is_retried_when_another_process_holds_the_file(tmp_path, mon
     safeio.atomic_write_text(target, "new")
     assert target.read_text(encoding="utf-8") == "new" and calls["n"] == 4 and not list(tmp_path.glob("*.tmp"))
     monkeypatch.setattr(os, "replace", lambda a, b: (_ for _ in ()).throw(PermissionError(13, "in use", str(b))))
-    with pytest.raises(PermissionError):
-        safeio.atomic_write_text(target, "newer")
-    assert target.read_text(encoding="utf-8") == "new" and not list(tmp_path.glob("*.tmp"))
+    safeio.atomic_write_text(target, "newer")           # refused for good: the save falls back to writing in place (as before this branch)
+    assert target.read_text(encoding="utf-8") == "newer" and not list(tmp_path.glob("*.tmp"))
 
 
 def test_s3_the_project_lock_is_reentrant_a_nested_save_does_not_deadlock(proj):
@@ -569,3 +568,61 @@ def test_s7_a_second_start_during_a_running_turn_does_not_mark_that_turn(tmp_pat
     finally:
         a.send_signal(signal.SIGTERM)
         a.wait(15)
+
+
+# ---------------------------------------------------------------- review follow-ups a-d (messages, Windows fallback, undo lock)
+
+def test_a_a_post_that_fails_half_way_does_not_claim_nothing_changed(server, proj, monkeypatch):
+    import project
+    monkeypatch.setattr(project, "touch", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("late failure")))
+    code, body = post(server, f"/api/project/meta?project={proj}", {"notes": "saved before the failure"})
+    assert code == 500 and "may have been saved" in body["error"] and "not changed" not in body["error"].lower()
+    assert project.load_meta(proj)["notes"] == "saved before the failure"       # it really was saved
+
+
+def test_b_a_write_failure_is_not_called_unreadable(server, proj, monkeypatch):
+    import project
+    path = str(project.meta_path(proj))
+    monkeypatch.setattr(project, "touch", lambda *a, **k: (_ for _ in ()).throw(OSError(28, "No space left on device", path)))
+    code, body = post(server, f"/api/project/meta?project={proj}", {"notes": "x"})
+    assert code == 500 and "cannot be read or written" in body["error"] and "may have been saved" in body["error"] and not body.get("damaged")
+    code, body = get(server, f"/api/state?project={proj}")      # a read of a good file is unaffected
+    assert code == 200
+
+
+def test_c_when_the_atomic_replace_is_always_refused_the_file_is_written_in_place(tmp_path, monkeypatch):
+    """OneDrive / antivirus holds the target without delete sharing: os.replace raises PermissionError naming the TEMP file (as Windows does)."""
+    import os
+    import safeio
+    target = tmp_path / "project.json"
+    target.write_text("old", encoding="utf-8")
+    monkeypatch.setattr(os, "replace", lambda a, b: (_ for _ in ()).throw(PermissionError(13, "in use", str(a), None, str(b))))
+    monkeypatch.setattr("time.sleep", lambda s: None)
+    safeio.atomic_write_text(target, "new content")
+    assert target.read_text(encoding="utf-8") == "new content" and not list(tmp_path.glob("*.tmp"))
+
+
+def test_c_the_423_names_the_students_file_not_the_temp_name(server, proj, monkeypatch):
+    import project
+    tmp = str(project.meta_path(proj)) + ".1234.5678.tmp"
+    monkeypatch.setattr(project, "touch", lambda *a, **k: (_ for _ in ()).throw(PermissionError(13, "in use", tmp)))
+    code, body = post(server, f"/api/project/meta?project={proj}", {"notes": "x"})
+    assert code == 423 and "project.json is open in another program" in body["error"] and ".tmp" not in body["error"]
+
+
+def test_d_undo_and_snapshot_share_the_project_lock(proj):
+    import store
+    diagram = {"shapes": [], "connectors": [], "frames": []}
+    for _ in range(3):
+        store.save_diagram_snapshot(proj, diagram)
+
+    def work(i):
+        for _ in range(10):
+            store.save_diagram_snapshot(proj, diagram)
+            try:
+                store.undo_diagram(proj)
+            except ValueError:
+                pass                                        # "no undo history" when another thread just took the last one
+    _run_threads(work, 4)
+    hist = json.loads(store.diagram_history_path(proj).read_text(encoding="utf-8"))
+    assert isinstance(hist, list) and len(hist) <= 20

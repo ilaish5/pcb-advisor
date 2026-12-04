@@ -131,8 +131,16 @@ def atomic_write_text(path, text, around=None):
                     os.replace(tmp, path)
                     break
                 except PermissionError:
-                    if attempt == 9:
-                        raise
-                    time.sleep(0.05)
+                    if attempt < 9:
+                        time.sleep(0.05)
+                        continue
+                    # Another program holds the target without delete sharing (OneDrive/Dropbox sync, antivirus, backup): os.replace is
+                    # refused while an in-place write would still work. Never worse than writing in place: do that, and say so once.
+                    path.write_text(text, encoding="utf-8")
+                    try:
+                        import runlog
+                        runlog.event("atomic-write-refused", file=path.name, note="os.replace was refused 10 times; written in place")
+                    except Exception:           # noqa: BLE001 - a log line never fails the save
+                        pass
     finally:
         tmp.unlink(missing_ok=True)
