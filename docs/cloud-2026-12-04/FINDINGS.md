@@ -88,3 +88,23 @@ use, not confusing. Direct work against Altium is closed later on the Windows ma
 takes only items that close fully here (group A, safety nets D1-D4) and delivers the checklist (group L). Items that can
 be written here but need a live proof (stack-read wiring live check, typed BoundingRectangle, bridge items 20-24) are not
 written now: they go on the checklist as Windows work.
+
+## W - first real-browser walk (Chromium 1440x900 and 1024x700, commit `9e1cf0b`, no AI engine, no Altium)
+Everything below W1 was seen with `idea.js` line 777 patched inside the browser only (a Playwright route); the repo was not
+edited. Screenshots are in the session scratchpad (59 files), which is not durable: a fixer re-takes its own.
+| id | sev | what | evidence named by the researcher | status |
+|---|---|---|---|---|
+| W1 | BLOCKER | = R1, seen in the browser: "Could not load the project: ideaHTML is not defined" | lc-idea.png | verified (R1) |
+| W2 | FRICTION | Idea requirement list is a fixed-height scroll box (~220 px), no visible scrollbar: rows and Accept/Dismiss buttons hidden; header says "4 requirements", 3 show | `.req-scroll` clientHeight 220, scrollHeight 265 | reported |
+| W3 | FRICTION | primary button points at an action that cannot work: BOM shows "Confirm the idea" on an empty project and when 2 parts wait for approval | em-bom.png, u1-bom.png | reported |
+| W4 | FRICTION | "Check qty" warning (UX 12) clipped in the chat proposal card ("Chec", "two jo"), no scroll cue | u1-bom3.png | reported |
+| W5 | COSMETIC | "Next:" line, draft bar and question box sit outside the page padding | u1-idea.png | reported |
+| W6 | COSMETIC | first-open project is called "demo" and is empty | bare1.png | reported |
+| W7 | COSMETIC | BOM header shows "Build library" and "Next: Build library" side by side | u1-bom2.png | reported |
+| W8 | COSMETIC | a question with no answer choices has no input and is not counted in "Send N answers" | text dump | reported |
+| W9 | - | about 1 in 3 fresh browser starts froze during the test | none | unverified: the researcher blames its own harness and claims no app bug |
+Checked and fine: no console errors or failed requests on any page (apart from W1), no horizontal overflow, every
+icon-only button has a title or aria-label, Escape closes the palette and the project menu, the 1024 px layout holds.
+UX items seen working in the browser: 1, 4, 5, 6, 7 (Idea part), 8 (unlinked state), 10 (partly), 11, 12, 14; UX 3 works
+only with W1 patched. NOT checked in a browser: UX 9 and 13 (need an Altium step), UX 15 (no browser surface), UX 2 long
+answer, UX 10 chip hiding, UX 8 linked state. Stock results stayed "Not checked" in the test; the cause was not confirmed.
