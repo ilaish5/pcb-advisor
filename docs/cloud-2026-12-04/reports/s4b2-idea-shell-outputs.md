@@ -71,3 +71,6 @@ Tests needing python `playwright` skip with: "python playwright is not installed
 ## The two assertion edits in b6dc8d0 (old tests)
 - `tests/test_ui_clarity.py` line 190: `.idea-reqs{...min-height:150px;max-height:36%}` to `min-height:190px;max-height:46%`. Intent: commit "W2: the Idea list box..." changed exactly that rule (`ui/styles/idea.css:14`), the finding W2 is that cap.
 - `tests/test_ux4_accept_model.py` line 52: `"Accept all (${waiting})" in IDEA` to `"Accept all (${accept})"`. Intent: commit "R5+B12 (one file...)" renamed the count (R5 finding).
+
+## Suite on the final tip (round 2)
+junit: tests=5797, failures=1, errors=0, skipped=26, 1080 s. The one failure, `tests/test_w2_round2.py::test_no_marks_no_correction_and_the_idea_page_lists_the_diagram_marks`, was mine: its node harness gives `updateIdeaContent` a stub element with no `classList`, and my new `Show all` line used it. Fixed in the product line (`iv && iv.classList`), the test untouched; that file and the stream's test file pass after the fix. The full suite was not run a third time.
