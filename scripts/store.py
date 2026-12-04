@@ -4529,7 +4529,9 @@ def pins_warning(project, rows=None):
     for rs, what in ((unv, "pins nobody checked against a datasheet"), (bad, "pins that differ from the datasheet")):
         if rs:
             names, text = _ref_list(rs)
-            said.append(f"{len(names)} {'part has' if len(names) == 1 else 'parts have'} {what}: {text}")
+            n = len(rs)       # lines, as the list and the gate count; the designators follow in words when they differ
+            more = f" ({len(names)} designators)" if len(names) != n else ""
+            said.append(f"{n} {'part has' if n == 1 else 'parts have'}{more} {what}: {text}")
     return ("Warning (the outputs are still made): " + "; ".join(said)
             + ". Check them in DFM > Unverified parts before you order: verify, fix or accept each.")
 

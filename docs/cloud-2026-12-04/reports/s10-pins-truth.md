@@ -43,3 +43,12 @@ Full run (junit, after the merge of the base branch): 5903 tests, 0 failures, 0 
 - Hebrew (no Hebrew strings here); 1440x900.
 - Projects with a part not on any sheet: the gate no longer counts it (it has nothing to decide); the frozen project has none.
 - The 5 N2/N3/N1 changes share one commit (`N2+N1 (redo)`): store.py hunks of both ids are interleaved.
+
+
+## Round 3 (after the second review)
+- ONE definition = the base body of `readiness.unchecked_pin_lines`, moved to `store.pins_waiting_lines`, nothing looser: every BOM line with designators, no decision, no datasheet evidence, not not_applicable. A line off every sheet or with nothing wired is in the gate AND the list, with "not on a sheet yet" / "no pin ... is wired"; Confirm all settles what can be decided, the rest stays listed (accept_all now reports only what it settled). This overturns the old rule "a part with nothing wired is never asked about" (docs in `pins_status`, 4 tests in `test_pin_waiting`).
+- Count = lines everywhere (`store.pin_counts`: parts = lines; new `designators`). Heading: "Unverified parts (10) to resolve before ordering (11 designators)"; warning: "N parts have (M designators) ...". Three-numbers test: 10 = oracle, no special case.
+- `stages._net_facts` walks the sheets once.
+- Frozen project: gate 10 lines / 274 open (unchanged); list 10 lines (same keys); heading "(10)"; accepted risks 3 (D1 D2 J3); nets "40 nets (one is the no-connect name NC)".
+- Old-test assertion edits: test_pin_waiting (4: unwired parts are listed, Confirm all leaves them), test_e2e_minor_defects pin_counts (lines + designators), test_altium_bridge ("4 parts"), plus round 2's test_pin_model (1) and test_pin_waiting (2).
+- New tests: test_pins_one_definition (off-sheet line in gate AND list), test_pins_warning_counts_lines.
