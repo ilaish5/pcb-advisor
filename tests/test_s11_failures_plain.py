@@ -303,3 +303,19 @@ def test_n9_the_outputs_page_shows_the_refusal_at_the_control(server, home, brow
     line = [ln for ln in main.splitlines() if "do not include a README" in ln]
     assert line, main[:1500]                                    # the refusal is on the page, not behind a closed Details
     assert any("order note" in ln.lower() for ln in main.splitlines())
+
+
+# ------------------------------------------------------------------ N7 (W11(c)): the end-of-turn line names the sheet
+def test_n7_the_end_of_turn_message_names_the_sheet_it_wrote(server, home, monkeypatch):
+    import project as pm
+    import serve
+    import session
+    pm.create("n7", title="n7")
+    sheet = {"id": "Z42", "title": "Z42", "sections": [{"id": "A", "title": "A"}], "notes": [],
+             "parts": [{"ref": "R91", "section": "A", "kind": "res", "pins": [{"num": "1", "name": "1", "net": "+3V3"}, {"num": "2", "name": "2", "net": "GND"}]}]}
+    monkeypatch.setattr(serve.agent, "respond", lambda *a, **k: {"reply": "Done, I made the changes.", "actions": [{"type": "netlist.write", "sheet": "Z42", "data": sheet}],
+                                                                 "steps": [], "provider": "fake", "seconds": 1, "usage": {}})
+    from test_chat_turns import call
+    assert call(server, "POST", "/api/chat", "n7", {"text": "Please write the new sheet."})[0] == 200
+    rec = [r for r in session.load_chat("n7", session.current("n7", None)) if r["role"] == "agent"][-1]
+    assert "wrote the netlist (sheet Z42)" in rec["text"], rec["text"]
