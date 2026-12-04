@@ -118,6 +118,22 @@ def test_r7_the_header_button_still_checks_the_whole_bom():
     assert json.loads(out) == [["/api/skill", {"name": "check"}]]
 
 
+def test_o4_a_check_the_network_refused_says_so_and_never_says_stock_checked():
+    refused = ("{state: {}, result: {results: [{line: 'X1', supplier: 'LCSC', error: 'Network error: Tunnel connection failed: 403 Forbidden'},"
+               "{line: 'X1', supplier: 'Mouser', error: 'Network error: 403'}]}}")
+    out = node(_check_harness(refused) + """
+      S = {bom: []};
+      (async () => { await bomCheckStock(); console.log(JSON.stringify(toasts)); })();""")
+    toasts = json.loads(out)
+    assert len(toasts) == 1 and toasts[0].startswith("Stock was not checked") and "LCSC" in toasts[0] and "403" in toasts[0]
+    assert "Stock checked" not in toasts[0]
+    half = ("{state: {}, result: {results: [{line: 'X1', supplier: 'LCSC', stock: 5}, {line: 'X1', supplier: 'Mouser', error: 'down'}]}}")
+    out = node(_check_harness(half) + """
+      S = {bom: []};
+      (async () => { await bomCheckStock(); console.log(JSON.stringify(toasts)); })();""")
+    assert json.loads(out)[0].startswith("Stock checked. 1 supplier lookup failed")
+
+
 # ---------------------------------------------------------------- B15
 
 def _unreadable_line(lte):

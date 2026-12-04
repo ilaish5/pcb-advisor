@@ -476,17 +476,20 @@ async function bomCheckStock(keys) {
   bomChecking = true;
   const inView = !!$('.bom-view');
   if (inView) renderCenter(true); else toast('Checking stock…');
-  let errs = [];
+  let errs = [], got = 0;
   try {
     // keys: only these lines (the ones an approval just added); none: the whole BOM (the header button)
     const r = await (keys && keys.length ? api('/api/skill', {name: 'check', args: keys}) : api('/api/skill', {name: 'check'}));
     setState(r.state);
     const res = (r.result && r.result.results) || [];
     errs = res.filter(x => x.error);
+    got = res.length - errs.length;
   } catch (err) { /* api() already said it */ }
   bomChecking = false;
   render(true);
-  if (errs.length) toast(`Stock checked. ${bomPl(errs.length, 'supplier lookup')} failed (${errs[0].supplier}: ${String(errs[0].error).slice(0, 80)})`);
+  // O4: a check the network refused says so. "Stock checked" is only said when at least one supplier answered.
+  if (errs.length && !got) toast(`Stock was not checked: ${errs[0].supplier} did not answer (${String(errs[0].error).slice(0, 140)}). Check your connection, then press Check stock again.`);
+  else if (errs.length) toast(`Stock checked. ${bomPl(errs.length, 'supplier lookup')} failed (${errs[0].supplier}: ${String(errs[0].error).slice(0, 80)})`);
   else if (!inView) toast('Stock checked');
 }
 onAct('bom-propose-parts', async () => {
