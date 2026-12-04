@@ -1,0 +1,253 @@
+"""Cloud round 4/12, stream 4b2: W2, R5, B12, R9, O5. Real server, real project, real Chromium (skipped where there is none)."""
+import json
+import os
+import pathlib
+import shutil
+import subprocess
+import sys
+import threading
+import time
+import urllib.request
+
+import pytest
+
+sys.path.insert(0, str(pathlib.Path(__file__).parent))
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+NODE = shutil.which("node")
+CHROME = "/opt/pw-browsers/chromium"
+VIEWPORTS = [(1366, 768), (1024, 700)]
+HEBREW = "דרישה בעברית: הלוח חייב לעבוד מ-5V בלבד"
+
+
+@pytest.fixture
+def server(home, monkeypatch):
+    from http.server import ThreadingHTTPServer
+    import serve
+    monkeypatch.setattr(serve, "QUIET", True)
+    monkeypatch.setattr(serve, "recheck_async", lambda project, key: None)
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), serve.Handler)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{httpd.server_address[1]}"
+    httpd.shutdown()
+    httpd.server_close()
+
+
+@pytest.fixture
+def browser():
+    pw = pytest.importorskip("playwright.sync_api")
+    if not os.path.exists(CHROME):
+        pytest.skip("no Chromium at " + CHROME)
+    with pw.sync_playwright() as p:
+        b = p.chromium.launch(executable_path=CHROME)
+        yield b
+        b.close()
+
+
+def _post(server, project, path, data=None):
+    req = urllib.request.Request(f"{server}{path}?project={project}", data=json.dumps(data or {}).encode(), headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=20) as r:
+        return json.loads(r.read())
+
+
+def _state(server, project):
+    with urllib.request.urlopen(f"{server}/api/state?project={project}", timeout=20) as r:
+        return json.loads(r.read())
+
+
+def _idea(project, items, goal="", constraints=None, goal_status=None):
+    import store
+    idea = store.load_idea_working(project)
+    idea["agreed"] = [dict({"by": "agent", "ts": "2026-12-04T10:00:00"}, **i) for i in items]
+    idea["goal"] = goal
+    if goal_status:
+        idea["goal_status"] = goal_status
+    if constraints:
+        idea["constraints"] = {"items": constraints}
+    store.save_idea_draft(project, idea)
+
+
+def _open(browser, server, project, w, h, page="idea"):
+    pg = browser.new_page(viewport={"width": w, "height": h})
+    pg.goto(f"{server}/?project={project}")
+    pg.wait_for_selector("#nav [data-nav]")
+    pg.click(f'[data-nav="{page}"]')
+    return pg
+
+
+# ------------------------------------------------------------------ W2
+@pytest.mark.parametrize("w,h", VIEWPORTS)
+def test_w2_every_requirement_and_the_bulk_buttons_are_reachable(server, empty, browser, w, h):
+    """W2: 9 requirements, the list box is shorter than its content. Each row's Accept is reachable by scrolling the list, the bulk buttons stay
+    in view while it scrolls, and the box says there is more (a bar that is always drawn, and a shadow at the cut edge)."""
+    items = [{"topic": f"T{i}", "text": f"requirement {i}", "status": "proposed" if i % 2 else "confirmed", "by": "agent"} for i in range(9)]
+    items[2]["text"] = HEBREW
+    _idea(empty, items)
+    pg = _open(browser, server, "empty", w, h)
+    pg.wait_for_selector(".req-row")
+    assert pg.locator(".req-row").count() == 9
+    box = pg.evaluate("""() => { const s = document.querySelector('.req-scroll'), c = getComputedStyle(s);
+        return {client: s.clientHeight, scroll: s.scrollHeight, bar: c.scrollbarWidth, bg: c.backgroundImage}; }""")
+    assert box["scroll"] > box["client"], "the repro needs a list longer than its box"
+    assert box["bar"] == "auto" and box["bg"].count("linear-gradient") >= 4, box           # the cue that the list scrolls
+    seen = set()
+    for i in range(9):
+        row = pg.locator(".req-row").nth(i)
+        row.scroll_into_view_if_needed()
+        r = pg.evaluate("""(i) => { const row = document.querySelectorAll('.req-row')[i], s = document.querySelector('.req-scroll').getBoundingClientRect(), b = row.getBoundingClientRect();
+            const bulk = document.querySelector('.req-bulk').getBoundingClientRect();
+            return {inside: b.top >= s.top - 1 && b.bottom <= s.bottom + 1, bulkIn: bulk.top >= s.top - 1 && bulk.bottom <= s.bottom + 1}; }""", i)
+        assert r["inside"], f"row {i} cannot be brought into view"
+        assert r["bulkIn"], f"Accept all / Dismiss all scrolled away at row {i}"
+        seen.add(i)
+    assert len(seen) == 9
+    hdr = pg.inner_text(".vh .meta")
+    assert "9 requirements" in hdr
+    # Hebrew: the line sets its own direction and is not clipped sideways
+    r = pg.evaluate("""() => { const t = [...document.querySelectorAll('.req-text')].find(e => /[\\u0590-\\u05FF]/.test(e.textContent)), c = getComputedStyle(t.closest('.req-line'));
+        const l = t.closest('.req-row').getBoundingClientRect(); const b = t.getBoundingClientRect(); return {dir: t.getAttribute('dir'), right: b.right <= l.right + 1, left: b.left >= l.left - 1}; }""")
+    assert r == {"dir": "auto", "right": True, "left": True}, r
+
+
+# ------------------------------------------------------------------ R5
+def _btn_text(pg, act):
+    loc = pg.locator(f'.req-bulk [data-act="{act}"]')
+    return loc.inner_text().strip() if loc.count() else None
+
+
+def _setup_r5(empty):
+    cons = [{"id": "mh1", "kind": "mounting_hole", "by": "agent", "status": "proposed", "diameter_mm": 3.2, "inset_mm": 4, "corners": ["TL"]}]
+    _idea(empty, [
+        {"topic": "A", "text": "one", "status": "proposed"},
+        {"topic": "B", "text": "two", "status": "proposed"},
+        {"topic": "C", "text": "three (assumed)", "status": "proposed"},
+        {"topic": "U", "text": "check me", "status": "unverified", "unverified_reason": "part changed"},
+        {"topic": "K", "text": "kept", "status": "confirmed"},
+    ], goal="A 5 V board", goal_status="proposed", constraints=cons)
+
+
+@pytest.mark.parametrize("w,h", VIEWPORTS)
+def test_r5_the_counts_are_what_each_button_does(server, empty, browser, w, h):
+    """R5: Accept all counts proposed items + proposed description + unconfirmed constraints (not the unverified one); Dismiss all counts proposed
+    items + the proposed description. Each count is compared with what the click really changed on the server."""
+    _setup_r5(empty)
+    pg = _open(browser, server, "empty", w, h)
+    pg.wait_for_selector(".req-bulk")
+    accept_label, dismiss_label = _btn_text(pg, "accept-all"), _btn_text(pg, "dismiss-all")
+    assert accept_label == "Accept all (5)" and dismiss_label == "Dismiss all (4)", (accept_label, dismiss_label)    # Accept: 3 proposed + description + 1 constraint; Dismiss: 3 proposed + description
+    before = _state(server, "empty")["idea"]
+    assert sum(1 for i in before["agreed"] if i["status"] == "proposed") == 3
+    assert [c["status"] for c in before["constraints"]["items"]] == ["proposed"]
+    pg.click('.req-bulk [data-act="accept-all"]')
+    pg.wait_for_function("() => !document.querySelector('.req-bulk [data-act=\"accept-all\"]')")
+    after = _state(server, "empty")["idea"]
+    changed = sum(1 for i in after["agreed"] if i["status"] == "confirmed") - 1 + (after["goal_status"] == "confirmed") + sum(c["status"] == "confirmed" for c in after["constraints"]["items"])
+    assert changed == 5, changed         # 3 items + description + constraint = the 5 in the label
+    assert [i["status"] for i in after["agreed"] if i["topic"] == "U"] == ["unverified"]        # untouched, and still counted nowhere in the bulk buttons
+
+
+def test_r5_dismiss_acts_only_on_what_its_count_says(server, empty, browser):
+    _setup_r5(empty)
+    pg = _open(browser, server, "empty", 1366, 768)
+    pg.wait_for_selector(".req-bulk")
+    n = int(_btn_text(pg, "dismiss-all").split("(")[1].rstrip(")"))
+    before = _state(server, "empty")["idea"]
+    pg.click('.req-bulk [data-act="dismiss-all"]')
+    pg.wait_for_function("() => !document.querySelector('.req-bulk [data-act=\"dismiss-all\"]')")
+    after = _state(server, "empty")["idea"]
+    removed = len(before["agreed"]) - len(after["agreed"]) + (1 if before["goal"] and not after["goal"] else 0)
+    assert removed == n == 4
+    assert len(after["constraints"]["items"]) == 1          # the constraint is not dismissed by this button, so it is not in its count
+    assert any(i["status"] == "unverified" for i in after["agreed"])
+
+
+def test_r5_only_unverified_items_means_no_bulk_buttons(server, empty, browser):
+    _idea(empty, [{"topic": "U", "text": "check me", "status": "unverified"}])
+    pg = _open(browser, server, "empty", 1366, 768)
+    pg.wait_for_selector(".req-row")
+    assert pg.locator(".req-bulk").count() == 0
+
+
+# ------------------------------------------------------------------ B12
+def _bom_log(project, events):
+    import store
+    p = store.pdir(project) / "bom-log.jsonl"
+    with p.open("a", encoding="utf-8") as f:
+        for n, (line, mpn, before) in enumerate(events):
+            f.write(json.dumps({"ts": f"2026-12-0{n + 1}T10:00:00", "by": "agent-approved", "line": line, "changes": {"refs": [line], "value": "x", "mpn": mpn},
+                                "before": {"mpn": before}, "reason": "t", "sources": [], "proposal": f"p{n}"}) + "\n")
+
+
+def test_b12_a_replacement_the_records_hold_is_named(empty):
+    import idea_stale
+    _bom_log(empty, [("U9", "ME6211C33M5G-N", None), ("U9", "AP2112K-3.3TRG1", "ME6211C33M5G-N")])
+    _idea(empty, [], goal="An LDO: ME6211C33M5G-N on the rail.")
+    m = [x for x in idea_stale.marks(empty) if x["kind"] == "part"]
+    assert m and m[0]["replaced_by"] == "AP2112K-3.3TRG1" and "AP2112K-3.3TRG1" in m[0]["now"], m
+
+
+def test_b12_no_record_no_name(empty):
+    import idea_stale
+    _bom_log(empty, [("U9", "ME6211C33M5G-N", None), ("U9", "", "ME6211C33M5G-N")])      # removed, nothing replaced it
+    _idea(empty, [], goal="An LDO: ME6211C33M5G-N on the rail.")
+    m = [x for x in idea_stale.marks(empty) if x["kind"] == "part"]
+    assert m and "replaced_by" not in m[0] and m[0]["now"] == "no longer in the BOM", m
+
+
+def test_b12_chain_ends_in_a_part_the_bom_holds(empty):
+    import idea_stale
+    _bom_log(empty, [("U9", "AAAA1111X", None), ("U9", "BBBB2222X", "AAAA1111X"), ("U9", "CCCC3333X", "BBBB2222X")])
+    _idea(empty, [], goal="Uses AAAA1111X.")
+    assert [x["replaced_by"] for x in idea_stale.marks(empty) if x["kind"] == "part"] == ["CCCC3333X"]
+
+
+def test_b12_button_rewrites_the_description_in_the_browser(server, empty, browser):
+    _bom_log(empty, [("U9", "ME6211C33M5G-N", None), ("U9", "AP2112K-3.3TRG1", "ME6211C33M5G-N")])
+    _idea(empty, [{"topic": "A", "text": "x", "status": "confirmed"}], goal="An LDO: ME6211C33M5G-N on the rail. שלום")
+    pg = _open(browser, server, "empty", 1366, 768)
+    pg.wait_for_selector('[data-act="stale-fix"]')
+    assert "replaced by AP2112K-3.3TRG1" in pg.inner_text(".desc-stale")
+    pg.click('[data-act="stale-fix"]')
+    pg.wait_for_function("() => !document.querySelector('[data-act=\"stale-fix\"]')")
+    goal = _state(server, "empty")["idea"]["goal"]
+    assert goal == "An LDO: AP2112K-3.3TRG1 on the rail. שלום", goal
+
+
+def test_b12_staleFixText_is_exact():
+    src = (ROOT / "ui/js/views/idea.js").read_text(encoding="utf-8")
+    a = src.index("function staleFixText")
+    code = src[a:src.index("onAct('stale-fix'", a)] + "\nconsole.log(JSON.stringify([staleFixText('ME6211 or ME6211C33, not XME6211', 'ME6211', 'NEW1'), staleFixText('a.b', '.', 'x')]));"
+    out = subprocess.run([NODE, "-e", code], capture_output=True, text=True, timeout=30)
+    assert json.loads(out.stdout) == ["NEW1 or ME6211C33, not XME6211", "a.b"], out.stderr + out.stdout
+
+
+# ------------------------------------------------------------------ R9
+def test_r9_a_link_made_elsewhere_lights_the_button(server, empty, browser):
+    prj = ROOT / "tests/fixtures/altium/project/WCTopping.PrjPcb"
+    pg = browser.new_page(viewport={"width": 1366, "height": 768})
+    pg.goto(f"{server}/?project=empty")
+    pg.wait_for_selector(".prj-open.off")
+    _post(server, "empty", "/api/altium/link", {"path": str(prj)})          # the agent (or another window) links the project; this page is not told
+    pg.wait_for_selector(".prj-open:not(.off)", timeout=12000)
+    assert pg.get_attribute(".prj-open", "data-act") == "open-altium"
+    assert pg.get_attribute(".prj-open", "aria-disabled") == "false"
+    _post(server, "empty", "/api/altium/unlink")
+    pg.wait_for_selector(".prj-open.off", timeout=12000)                   # and it goes grey again when the link is removed elsewhere
+
+
+# ------------------------------------------------------------------ O5
+@pytest.mark.parametrize("w,h", VIEWPORTS)
+def test_o5_files_table_is_on_screen_and_the_full_folder_is_shown(server, empty, browser, w, h):
+    import store
+    exp = store.pdir("empty") / "exports"
+    exp.mkdir(exist_ok=True)
+    for n in ("BOM-jlc.csv", "BOM.csv", "CPL.csv", "x.OutJob"):
+        (exp / n).write_text("a,b\n" * 50)
+    st = _state(server, "empty")
+    assert st["exports_dir"] == str(exp)
+    pg = _open(browser, server, "empty", w, h, page="outputs")
+    pg.wait_for_selector(".out-tbl")
+    top = pg.evaluate("() => document.querySelector('.out-tbl').getBoundingClientRect().top")
+    first_row = pg.evaluate("() => document.querySelector('.out-tbl tbody tr').getBoundingClientRect().bottom")
+    assert first_row < h, f"first file row ends at {first_row}px, below the {h}px viewport (table top {top})"
+    assert str(exp) in pg.inner_text(".vh .meta")
+    assert pg.evaluate("() => document.querySelector('.view').scrollWidth <= document.querySelector('.view').clientWidth")
