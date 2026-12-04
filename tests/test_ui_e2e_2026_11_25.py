@@ -282,8 +282,26 @@ def test_u7_the_bom_part_column_keeps_a_width_on_a_phone():
     assert re.search(r"\.bom-tbl \.c-part\{[^}]*min-width:96px", ui_css())
 
 
+@pytest.mark.skipif(not shutil.which("node"), reason="node is not installed")
+def test_u2_both_chat_places_draw_every_applied_action_as_a_chip(tmp_path):
+    """U2 once counted the source text `chatActChip(a, 'ok', a)` twice. UX 2 (35ba2ab, 29/11, "chat collapses repeated chips") moved both call
+    sites behind chatActGroupChip on purpose, so this runs the real msgHTML from the whole chat.js: the agent reply and the button note both
+    draw each applied action (a lone one as its own chip, repeats as one chip with a count) and nothing is dropped."""
+    from ui_whole import ui_source
+    body = ("const agent = msgHTML({role: 'agent', ts: 'a', text: 'Done.', applied: ['library.build', 'idea.constrain:add h1', 'idea.constrain:add h2']});\n"
+            "const note = msgHTML({role: 'agent', ts: 'b', by: 'button', text: 'x', applied: ['library.build', 'idea.constrain:add h1', 'idea.constrain:add h2']});\n"
+            "console.log(JSON.stringify({agent, note}));")
+    f = tmp_path / "t.js"
+    f.write_text(ui_source("js/kit.js", "js/core.js", "js/chat.js") + body, encoding="utf-8")
+    r = subprocess.run([shutil.which("node"), str(f)], capture_output=True, text=True, encoding="utf-8", timeout=60)
+    assert r.returncode == 0, r.stderr
+    for html in json.loads(r.stdout).values():
+        assert html.count('class="chat-act ok"') == 2, html           # the lone action, and the two repeats as one chip
+        assert "Library built" in html and "2 constraints proposed" in html
+
+
 def test_u2_u8_u11_wiring():
     js = ui_js()
     assert js.count("await pgLinkChanged()") >= 3 and "S.rev" in js[js.index("const pvSheetKey"):][:200]
     assert "propKnownLcsc(c, known) || p.lcsc_match" in js
-    assert js.count("chatActChip(a, 'ok', a)") == 2 and "tr.ptr.flash" in ui_css()
+    assert "tr.ptr.flash" in ui_css()
