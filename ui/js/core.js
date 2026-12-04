@@ -32,6 +32,16 @@ const q = (extra = {}) => {
   return p.toString();
 };
 const PROP_ALREADY_DECIDED = /proposal already (approved|rejected|undone)/i;
+const API_FAIL_TITLES = [
+  [/\/rules/, 'The rule was not saved'], [/\/bom|\/proposal|\/propose/, 'The BOM was not changed'], [/\/stock|\/jlc|\/lcsc/, 'Stock was not checked'],
+  [/\/chat/, 'The agent could not answer'], [/\/altium/, 'The Altium step did not run'], [/\/outputs?|\/gerber/, 'The outputs were not made'],
+  [/\/sources?|\/datasheet/, 'The source was not added'], [/\/project/, 'The project step failed'], [/\/pins?/, 'The pin change was not saved'],
+  [/\/library/, 'The library step did not run'], [/\/check|\/dfm|\/drc/, 'The check did not run'],
+];
+function apiFailTitle(path, status) {
+  for (const [rx, t] of API_FAIL_TITLES) if (rx.test(String(path))) return t;
+  return status >= 500 ? 'The app hit a problem' : 'That did not work';
+}
 async function api(path, body, opts = {}) {
   const sep = path.includes('?') ? '&' : '?';
   const url = path + sep + q();
@@ -48,7 +58,7 @@ async function api(path, body, opts = {}) {
   }
   if (!r.ok && data.project_missing) { PROJECT_GONE = true; if (typeof bootFailed === 'function') bootFailed(new Error(data.error)); throw new Error(data.error); }       // a stale tab or a typo: say so once, do not ask again every 4 s
   if (!r.ok && /altium/i.test(String(data.error || '')) && typeof readyTried !== 'undefined') { readyTried = true; if (typeof readyShow === 'function') readyShow(); }       // an Altium action was tried: the not-linked banner may show
-  if (!r.ok && !opts.soft) { toast(data.error || ('Error ' + r.status), null, {bad: true}); throw new Error(data.error || r.status); }
+  if (!r.ok && !opts.soft) { toast(data.error || ('Error ' + r.status), null, {bad: true, title: apiFailTitle(path, r.status)}); throw new Error(data.error || r.status); }
   return data;
 }
 function setState(st) {
@@ -285,28 +295,118 @@ function markSelected() {
   document.querySelectorAll('tr[data-key]').forEach(tr => tr.classList.toggle('sel', tr.dataset.key === sel));
 }
 function applyFocusSafe() { if (typeof applyFocus === 'function') applyFocus(); }
-/* One toast at a time, for errors and Undo. Success shows in place. toast(msg, {label, onClick}, {bad: true}) */
+/* One toast at a time. A success toast is short and goes by itself. A failure toast stays until dismissed: a bold title that
+   says what failed, one sentence on what to do next, and the original text behind "Details" (word for word, with the time).
+   toast(msg, {label, onClick}, {bad: true, title, next}) */
+/* A failure text is either TECHNICAL (it starts with an errno, an exception, an HTTP status line: nothing a student can act on) or PLAIN (the
+   server already wrote a sentence). Only a technical text is replaced by the words below. A plain one is shown as written, with any technical
+   fragment (an errno, a path, a script name) moved out of the visible sentence; the raw text is always whole behind Details. */
+const FAIL_WORDS = [
+  [/errno 111|connection refused|actively refused|econnrefused/i, 'The service did not answer.', 'Check that it is running and your connection is up, then try again.'],
+  [/read timed out|connect(?:ion)? timed out|etimedout|errno 110|timeouterror/i, 'It took too long and was stopped.', 'Try again in a moment.'],
+  [/getaddrinfo|name or service not known|nodename nor servname|errno -?[23]\b/i, 'The address could not be found.', 'Check your internet connection, then try again.'],
+  [/^\s*(?:http (?:error )?|status (?:code )?)?(4\d\d|5\d\d)\b|\b(4\d\d|5\d\d) (?:client|server) error/i, 'The other side answered with an error.', 'Try again later, or use another source.'],
+  [/engine (?:is )?(?:not available|not found|unavailable)/i, 'The agent engine is not available.', 'Restart the app. If it keeps happening, check the engine setup in Settings.'],
+  [/winerror 32|errno 13\b|being used by another process|permissionerror/i, 'A file is in use by another program.', 'Close the program that holds it (Altium, Excel, a PDF viewer), then try again.'],
+];
+const FAIL_LEAD = /^\s*(?:\[(?:errno|winerror)|traceback|[\w.]*(?:error|exception)\b|\w*pool\(|<urlopen|network error|urlopen error|(?:http(?:s)? )?(?:error )?[45]\d\d\b)/i;
+const FAIL_FRAGMENTS = [
+  [/\s*\[(?:errno|winerror)[^\]]*\]/gi, ''], [/\s*\([^()]*(?:errno|winerror|0x[0-9a-f]{4,}|error|exception)[^()]*\)/gi, ''],
+  [/[A-Za-z]:\\[^\s'"),;]+/g, 'the file'], [/(?:^|(?<=\s))\/(?:tmp|home|users|var|opt)\/[^\s'"),;]+/gi, 'the file'], [/\b[\w-]+\.(?:py|pas|js)\b/g, 'a script'],
+];
+function failureView(msg, o) {
+  o = o || {};
+  const raw = String(msg == null ? '' : msg).trim();
+  let title = o.title, plain = null, next = o.next || null;
+  if (o.plain) plain = o.plain;
+  else if (FAIL_LEAD.test(raw)) {                       // technical: say it in words
+    const hit = FAIL_WORDS.find(w => w[0].test(raw));
+    if (hit) { plain = hit[1]; next = next || hit[2]; } else plain = 'Something went wrong on the way.';
+  } else {                                              // the server's own sentence stays the visible one
+    let clean = raw;
+    for (const [rx, to] of FAIL_FRAGMENTS) clean = clean.replace(rx, to);
+    clean = clean.replace(/\s{2,}/g, ' ').trim();
+    const m = clean.match(/^(.{1,70}?)(?:[.:!?](?:\s+|$)|$)/);
+    const head = m ? m[1].trim() : clean.slice(0, 70);
+    const rest = m ? clean.slice(m[0].length).trim() : '';
+    if (!title) { title = head || 'That did not work'; plain = rest || null; }
+    else plain = clean;
+  }
+  if (!title) title = (plain || 'That did not work').replace(/[.]+$/, '');
+  const sentence = [plain, next].filter(Boolean).join(' ');
+  return {title: title.slice(0, 70), sentence, raw};
+}
 function toast(msg, action, opts) {
   const t = $('#toast');
   if (!t) return;
   const bad = opts && opts.bad != null ? !!opts.bad : /^(error|failed|couldn.t|could not|can.t|cannot)\b/i.test(String(msg));
   if (window.usageShown) window.usageShown(msg, bad ? 'error' : 'ok', true);
+  if (!bad && !action && !t.hidden && t.classList.contains('bad')) return;      // a failure stays until dismissed: a short success does not cover it
   t.className = 'toast' + (bad ? ' bad' : '');
-  t.setAttribute('role', 'status');
+  t.setAttribute('role', bad ? 'alert' : 'status');
   t.textContent = '';
-  const span = document.createElement('span');
-  span.textContent = msg;
-  t.appendChild(span);
-  if (action && action.label && action.onClick) {
+  clearTimeout(toast.h);
+  const addAction = host => {
+    if (!(action && action.label && action.onClick)) return;
     const b = document.createElement('button');
     b.type = 'button';
     b.textContent = action.label;
     b.onclick = e => { e.stopPropagation(); t.hidden = true; action.onClick(); };
-    t.appendChild(b);
+    host.appendChild(b);
+  };
+  if (!bad) {
+    const span = document.createElement('span');
+    span.textContent = msg;
+    t.appendChild(span);
+    addAction(t);
+    t.hidden = false;
+    toast.h = setTimeout(() => { t.hidden = true; }, action ? 6000 : 3600);
+    return;
   }
+  const v = failureView(msg, opts);
+  const box = document.createElement('div');
+  box.className = 'toast-body';
+  const head = document.createElement('div');
+  head.className = 'toast-head';
+  const h = document.createElement('strong');
+  h.className = 'toast-title';
+  h.setAttribute('dir', 'auto');
+  h.textContent = v.title;
+  const x = document.createElement('button');
+  x.type = 'button';
+  x.className = 'toast-x';
+  x.setAttribute('aria-label', 'Dismiss');
+  x.textContent = '×';
+  x.onclick = e => { e.stopPropagation(); t.hidden = true; };
+  head.append(h, x);
+  box.appendChild(head);
+  if (v.sentence) {
+    const p = document.createElement('div');
+    p.className = 'toast-next';
+    p.setAttribute('dir', 'auto');
+    p.textContent = v.sentence;
+    box.appendChild(p);
+  }
+  const foot = document.createElement('div');
+  foot.className = 'toast-foot';
+  addAction(foot);
+  const d = document.createElement('details');
+  d.className = 'toast-details';
+  const sm = document.createElement('summary');
+  sm.textContent = 'Details';
+  const pre = document.createElement('pre');
+  pre.className = 'toast-raw';
+  pre.setAttribute('dir', 'auto');
+  pre.textContent = v.raw + '\n(' + new Date().toLocaleTimeString() + ')';
+  const cp = document.createElement('button');
+  cp.type = 'button';
+  cp.textContent = 'Copy';
+  cp.onclick = async e => { e.stopPropagation(); try { await navigator.clipboard.writeText(v.raw); cp.textContent = 'Copied'; } catch (err) { /* no clipboard */ } };
+  d.append(sm, pre, cp);
+  foot.appendChild(d);
+  box.appendChild(foot);
+  t.appendChild(box);
   t.hidden = false;
-  clearTimeout(toast.h);
-  toast.h = setTimeout(() => { t.hidden = true; }, bad || action ? 6000 : 3600);
 }
 /* A small dialog that asks for one line of text, instead of prompt(). Resolves to the trimmed text, or null when cancelled.
    askText({title, label, value, placeholder, hint, confirm}) */

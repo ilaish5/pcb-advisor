@@ -18,6 +18,8 @@ const CHAT_CHIPS = {
 let askCtx = null;                        // the chip in the composer: {kind, id, label}
 let chatError = null;                     // a send that never reached an answer: {message, text, ctx, session}
 let chatTimer = null, chatSince = 0;      // the "Working… 12 s" clock
+const CHAT_IDLE_SAY = 60;       // seconds with no new step before the page says so
+let chatProgAt = 0;
 let chatPoller = null, chatPolling = false, chatProg = null;   // GET /api/chat/progress, once a second while pending: {current, steps, ...}
 let chatStopping = false, chatStepsOpen = false;               // Stop was pressed; the turn's "Steps (n)" list is open (closed at each new turn)
 let chatAtEnd = true;                     // the student is at the end of the thread: new content keeps it in view
@@ -266,10 +268,10 @@ function propRowOf(p, extra) {
   const same = !p.new && (!c.mpn || c.mpn === known.mpn);
   const g = k => (c[k] === undefined && same && known[k] != null ? propShow(known[k], k) : f(k));
   return {id: p.id, ref: refsLabel(refs), qty: refs.length, isNew: !!p.new, mpn: g('mpn'), manufacturer: g('manufacturer'), package: g('package'), lcsc, value: g('value'),
-    role: g('role'), reason: p.reason, nosrc: propNoSource(p), short: p.role_finding, unverified: propIsUnverified(p), checked: propTicked(p.id), ...extra};
+    role: g('role'), reason: p.reason, nosrc: propNoSource(p), short: p.role_finding, warns: [p.count_warning], unverified: propIsUnverified(p), checked: propTicked(p.id), ...extra};
 }
 /* pending list: one row per proposal, with its tick */
-function propListHTML(ps, cls) { return proposalTable(ps.map(p => propRowOf(p)), {cls}); }
+function propListHTML(ps, cls) { return proposalTable(ps.map(p => propRowOf(p)), {cls, stack: true}); }
 /* The same three buttons under every list: Approve selected (N), Reject selected, Approve all. `ids` are the list's proposals. */
 function propUnverifiedIds(ids) {
   return ids.filter(id => { const p = (S.proposals || []).find(x => x.id === id); return p && propIsUnverified(p); });
@@ -327,7 +329,7 @@ function propGroupHTML(ps, pending) {
     action: p.status === 'approved' ? btn('Undo', {kind: 'link', size: 'sm', icon: 'undo', act: 'undo-change', pid: p.id}) : '<span class="muted">undone</span>'}));
   const decidedBy = ps.every(p => p.decided_by === 'auto') ? 'Done' : 'Approved';
   const live = ps.filter(p => p.status === 'approved').length;
-  return `<details class="prop-done ok prop-glist"><summary><span class="ok-t">${icon('check', 's')}</span><span>${decidedBy}: ${esc(propGroupTitle(ps))}${live < ps.length ? ` (${ps.length - live} undone)` : ''}</span></summary>${proposalTable(rows, {decided: true, cls: 'ptbl-chat'})}</details>`;
+  return `<details class="prop-done ok prop-glist"><summary><span class="ok-t">${icon('check', 's')}</span><span>${decidedBy}: ${esc(propGroupTitle(ps))}${live < ps.length ? ` (${ps.length - live} undone)` : ''}</span></summary>${proposalTable(rows, {decided: true, cls: 'ptbl-chat', stack: true})}</details>`;
 }
 /* The cards under one agent message: decided ones as lines (grouped from two up), pending ones as one group card. */
 function propsHTML(ids) {
@@ -978,7 +980,7 @@ function renderComposer() {
 /* The turn in flight, drawn once per turn and then patched, so an open list, the focus and the hover survive each poll:
    "Talking to Altium · 17 s" on one line, and under it "Steps (n)", closed until the student opens it. */
 function chatWorkHTML() {
-  return `<div class="chat-work live"><div class="chat-line"><span class="spin" aria-hidden="true"></span><span id="chat-clock">Working…</span></div>` +
+  return `<div class="chat-work live"><div class="chat-line"><span class="spin" aria-hidden="true"></span><span id="chat-clock">Working…</span></div><div class="chat-idle" id="chat-idle" role="status" hidden></div>` +
     `<details class="chat-steps"${chatStepsOpen ? ' open' : ''} hidden><summary>Steps (<span class="n">0</span>)</summary><ul></ul></details></div>`;
 }
 function chatStepsSync(st, steps) {
@@ -997,6 +999,14 @@ function chatTick() {
   const s = Math.floor((Date.now() - chatSince) / 1000);
   const cur = chatProg && chatProg.current ? String(chatProg.current) : '';
   el.textContent = chatStopping ? 'Stopping…' : (cur || 'Working…') + (s >= 2 ? (cur ? ' · ' : ' ') + s + ' s' : '');
+  // nothing new from the engine for the spec's 60 s: say so, from the server's own last-event time (plus the time since we read it)
+  const idleEl = $('#chat-idle');
+  if (idleEl) {
+    const idle = chatProg && chatProg.idle_seconds != null ? Math.round(chatProg.idle_seconds + (Date.now() - (chatProgAt || Date.now())) / 1000) : 0;
+    const quiet = !chatStopping && idle >= CHAT_IDLE_SAY;
+    idleEl.hidden = !quiet;
+    idleEl.textContent = quiet ? `No progress for ${idle} s. Still running${cur ? ': ' + cur : ''}. You can keep waiting or press Stop.` : '';
+  }
 }
 /* one look at the server's progress for the turn in flight; a failed look is ignored, the next second asks again */
 async function chatPoll() {
@@ -1005,7 +1015,7 @@ async function chatPoll() {
   try {
     const p = await api('/api/chat/progress', undefined, {soft: true});
     if (pending && chatResumed && p && !p.error && !p.running) { chatPolling = false; await chatResumeEnd(); return; }       // the reply of a turn started before a reload has arrived
-    if (pending && p && !p.error) { chatProg = p; chatFails = 0; renderComposer(); }
+    if (pending && p && !p.error) { chatProg = p; chatProgAt = Date.now(); chatFails = 0; renderComposer(); }
     else if (pending && chatResumed && ++chatFails >= 8) { chatPolling = false; await chatResumeEnd(); return; }       // the server does not answer: never stay busy for good
   } catch (e) { if (pending && chatResumed && ++chatFails >= 8) { chatPolling = false; await chatResumeEnd(); return; } }
   chatPolling = false;
@@ -1022,6 +1032,7 @@ async function chatResume() {
   chatSince = Date.now() - (p.seconds || 0) * 1000;
   chatFails = 0;
   chatProg = p;
+  chatProgAt = Date.now();
   chatStopping = false;
   chatStepsOpen = false;
   clearInterval(chatTimer); chatTimer = setInterval(chatTick, 1000);

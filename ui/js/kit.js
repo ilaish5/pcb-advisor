@@ -193,12 +193,22 @@ function propNoSource(p) {
 }
 const NO_SOURCE_TIP = 'The agent gives figures here but listed no datasheet page. Check them before you approve.';
 function noSourceTag(on) { return on ? tag('No source', 'warn', NO_SOURCE_TIP) : ''; }
-function proposalRow(r, decided) {
+function proposalRow(r, decided, stack) {
   const cells = PTBL_COLS.map(([k, , c]) => `<td class="${c}" dir="auto">${r[k] || r[k] === 0 ? `<span class="${k === 'mpn' || k === 'lcsc' ? 'm' : ''}">${kesc(r[k])}</span>` : '<span class="muted">·</span>'}</td>`).join('');
   const flag = r.unverified ? '<span class="tag warn ptr-flag" title="The agent could not confirm this part number. Check it before you approve.">Unverified</span>' : '';
   const short = r.short ? `<span class="tag warn ptr-flag" title="${kesc(r.short)}">Check qty</span>` : '';
   const tick = decided ? '' : `<td class="c-tick"><input type="checkbox" data-ptick="${kesc(r.id)}"${r.checked ? ' checked' : ''} aria-label="Include ${kesc(r.ref)}"></td>`;
   const tail = decided ? `<td class="c-act">${r.action || ''}</td>` : '';
+  if (stack) {       // the narrow chat card: what the student must read goes on a line of its own under the part, wrapped, never in a column that scrolls away
+    const cols = PTBL_COLS.length + 2 + (decided ? 1 : 0);
+    const notes = [...new Set([r.short, ...(r.warns || [])].filter(Boolean))].map(t => `<p class="ptr-warn" dir="auto"><span class="tag warn ptr-flag">Check qty</span> <span>${kesc(t)}</span></p>`).join('') +
+      (r.unverified ? '<p class="ptr-warn" dir="auto"><span class="tag warn ptr-flag">Unverified</span> <span>The agent could not confirm this part number. Check it before you approve.</span></p>' : '') +
+      (r.reason ? `<p class="ptr-reason muted" dir="auto">${kesc(r.reason)}</p>` : '');
+    const cells2 = PTBL_COLS.map(([k, , c]) => `<td class="${c}" dir="auto">${r[k] || r[k] === 0 ? `<span class="${k === 'mpn' || k === 'lcsc' ? 'm' : ''}">${kesc(r[k])}</span>` : '<span class="muted">·</span>'}</td>`).join('');
+    const main = `<tr class="ptr${r.unverified ? ' unv' : ''}${r.struck ? ' struck' : ''}${notes ? ' has-note' : ''}" data-pid="${kesc(r.id)}">${tick}` +
+      `<th scope="row" class="c-ref">${r.isNew ? '<span class="t">New</span> ' : ''}<b>${kesc(r.ref)}</b>${r.nosrc ? '<br>' + noSourceTag(true) : ''}</th>${cells2}${tail}</tr>`;
+    return main + (notes ? `<tr class="ptr-note${r.unverified ? ' unv' : ''}" data-pid-note="${kesc(r.id)}"><td colspan="${cols}">${notes}</td></tr>` : '');
+  }
   const why = r.reason ? `<details class="ptr-why"><summary dir="auto">${kesc(r.reason)}</summary></details>` : '';
   return `<tr class="ptr${r.unverified ? ' unv' : ''}${r.struck ? ' struck' : ''}" data-pid="${kesc(r.id)}">${tick}` +
     `<th scope="row" class="c-ref">${r.isNew ? '<span class="t">New</span> ' : ''}<b>${kesc(r.ref)}</b>${r.nosrc ? '<br>' + noSourceTag(true) : ''}</th>${cells}<td class="c-why">${flag}${short}${why}</td>${tail}</tr>`;
@@ -206,11 +216,11 @@ function proposalRow(r, decided) {
 function proposalTable(rows, o) {
   o = o || {};
   const head = (o.decided ? '' : '<th class="c-tick"><span class="sr">Include</span></th>') + '<th class="c-ref">Ref</th>' +
-    PTBL_COLS.map(([, label, c]) => `<th class="${c}">${label}</th>`).join('') + '<th class="c-why">Why</th>' + (o.decided ? '<th class="c-act"><span class="sr">Actions</span></th>' : '');
+    PTBL_COLS.map(([, label, c]) => `<th class="${c}">${label}</th>`).join('') + (o.stack ? '' : '<th class="c-why">Why</th>') + (o.decided ? '<th class="c-act"><span class="sr">Actions</span></th>' : '');
   const total = rows.reduce((n, r) => n + (r.qty || 0), 0);
   const sum = total ? `<p class="ptbl-total muted">${total} ${total === 1 ? 'part' : 'parts'} in ${rows.length} ${rows.length === 1 ? 'line' : 'lines'}</p>` : '';
   return `${sum}<div class="ptbl-wrap${o.cls ? ' ' + kesc(o.cls) : ''}" tabindex="0" role="region" aria-label="Proposed parts"><table class="tbl ptbl"><thead><tr>${head}</tr></thead>` +
-    `<tbody>${rows.map(r => proposalRow(r, o.decided)).join('')}</tbody></table></div>`;
+    `<tbody>${rows.map(r => proposalRow(r, o.decided, o.stack)).join('')}</tbody></table></div>`;
 }
 
 /* ---------- menus: open, place, keyboard, close ---------- */
