@@ -194,8 +194,7 @@ def _forget():
 def _write_text(path, text):
     """write_text for a file the server writes (bom.json, netlist sheets): the project guard is told what was written."""
     _forget()
-    with project_guard.writing(path):
-        pathlib.Path(path).write_text(text, encoding="utf-8")
+    safeio.atomic_write_text(path, text, around=project_guard.writing)
 
 
 def append(project, filename, record):
@@ -2021,26 +2020,12 @@ def add_library(project, line, changes, by="agent"):
 # ---------------------------------------------------------------- idea
 
 def _atomic_write_json(path, obj):
-    """Write JSON so a crash or a second reader never sees a half file. The temp name is per thread (the server
-    is threaded); on Windows os.replace briefly fails while a reader holds the file open, so retry."""
+    """Write JSON so a crash or a second reader never sees a half file (safeio.atomic_write_text: temp name per thread, Windows retry).
+    A file that could not be read is copied to <file>.bad-<time> first."""
     path = pathlib.Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    safeio.keep_copy(path)              # a file that could not be read is kept as <file>.bad-<time> before it is replaced
-    tmp = path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
-    text = json.dumps(obj, ensure_ascii=False, indent=2)
-    tmp.write_text(text, encoding="utf-8")
-    try:
-        with project_guard.writing(path):
-            for attempt in range(10):
-                try:
-                    os.replace(tmp, path)
-                    break
-                except PermissionError:
-                    if attempt == 9:
-                        raise
-                    time.sleep(0.05)
-    finally:
-        tmp.unlink(missing_ok=True)
+    safeio.keep_copy(path)
+    safeio.atomic_write_text(path, json.dumps(obj, ensure_ascii=False, indent=2), around=project_guard.writing)
 
 
 def _idea_defaults(idea):
@@ -2238,10 +2223,11 @@ def idea_versions(project):
 
 
 def _push_idea_version(project, idea, by, summary):
-    versions = idea_versions(project)
-    n = (versions[-1]["n"] + 1) if versions else 1
-    versions.append({"n": n, "ts": now(), "by": by, "summary": summary, "idea": copy.deepcopy(idea)})
-    _atomic_write_json(idea_versions_path(project), versions[-IDEA_VERSIONS_KEEP:])
+    with project_guard.locked(project):             # read the list, add one, write it: one step
+        versions = idea_versions(project)
+        n = (versions[-1]["n"] + 1) if versions else 1
+        versions.append({"n": n, "ts": now(), "by": by, "summary": summary, "idea": copy.deepcopy(idea)})
+        _atomic_write_json(idea_versions_path(project), versions[-IDEA_VERSIONS_KEEP:])
     return n
 
 
@@ -2678,6 +2664,11 @@ def diagram_history(project):
 
 def save_diagram_snapshot(project, diagram):
     """Keep last 20 diagram snapshots in idea-diagram-history.json."""
+    with project_guard.locked(project):             # read the list, add one, write it: one step
+        return _save_diagram_snapshot(project, diagram)
+
+
+def _save_diagram_snapshot(project, diagram):
     path = diagram_history_path(project)
     history = []
     if path.is_file():
@@ -2689,8 +2680,7 @@ def save_diagram_snapshot(project, diagram):
             history = []
     history.append({"ts": now_ms(), "diagram": copy.deepcopy(diagram)})
     history = history[-20:]
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(history, ensure_ascii=False, indent=2), encoding="utf-8")
+    safeio.atomic_write_text(path, json.dumps(history, ensure_ascii=False, indent=2))
     return history
 
 
@@ -2709,7 +2699,7 @@ def undo_diagram(project):
         raise ValueError("no undo history")
 
     last = history.pop()
-    path.write_text(json.dumps(history, ensure_ascii=False, indent=2), encoding="utf-8")
+    safeio.atomic_write_text(path, json.dumps(history, ensure_ascii=False, indent=2))
     idea = load_idea_working(project)
     valid_diag = validate_diagram(last.get("diagram", {}))
     idea["diagram"] = valid_diag

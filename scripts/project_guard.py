@@ -105,6 +105,15 @@ def note(path):
 
 
 @contextlib.contextmanager
+def locked(project):
+    """Around a read-modify-write of a project's state file (load, change, save): the project lock (the one writing() takes, an RLock,
+    so a nested call or a save inside it cannot deadlock) is held for the whole cycle, so two requests cannot both read the old
+    file and the later save drop the earlier change."""
+    with _plock(workspace.project_dir(project).name):
+        yield
+
+
+@contextlib.contextmanager
 def writing(path):
     """Around a server write of `path`: the project lock is held until the write is registered."""
     try:

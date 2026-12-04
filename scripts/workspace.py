@@ -99,8 +99,8 @@ def save(cfg):
     stays readable, and you inherit future defaults instead of freezing them."""
     diff = _diff(defaults(), cfg)
     path = config_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(diff, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    import safeio
+    safeio.atomic_write_text(path, json.dumps(diff, ensure_ascii=False, indent=2) + "\n")
     load(reload=True)
     return path
 

@@ -4,9 +4,12 @@ A crash or a full disk can cut a file anywhere, including inside a multi-byte ch
 Reading such a file as text raises UnicodeDecodeError for the WHOLE file. Here a log is read line by line from the bytes:
 a line that cannot be decoded or parsed is skipped when reading. Nothing is ever rewritten by a read: the bytes stay in the file.
 A whole-file JSON that cannot be read raises DamagedFile, whose message names the file and says what to do."""
+import contextlib
 import json
+import os
 import pathlib
 import shutil
+import threading
 import time
 
 
@@ -111,3 +114,25 @@ def append_line(path, text):
                 data = b"\n" + data
         fh.seek(0, 2)
         fh.write(data)
+
+
+def atomic_write_text(path, text, around=None):
+    """Write `path` so a crash or a second reader never sees a half file: a temp file beside it (named per process and thread),
+    then os.replace. On Windows os.replace fails with PermissionError while another process holds the file open, so it is retried
+    (10 x 50 ms) and only then raised. `around` is a context manager factory (project_guard.writing) held across the replace."""
+    path = pathlib.Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+    tmp.write_text(text, encoding="utf-8")
+    try:
+        with (around(path) if around else contextlib.nullcontext()):
+            for attempt in range(10):
+                try:
+                    os.replace(tmp, path)
+                    break
+                except PermissionError:
+                    if attempt == 9:
+                        raise
+                    time.sleep(0.05)
+    finally:
+        tmp.unlink(missing_ok=True)

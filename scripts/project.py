@@ -72,7 +72,7 @@ def create(name, title=None, brief=""):
             text = path.read_text(encoding="utf-8")
             for token, value in fills.items():
                 text = text.replace(token, _escape(value, path.suffix))
-            path.write_text(text, encoding="utf-8")
+            safeio.atomic_write_text(path, text)
 
     session.create(safe, title="First conversation")
 
@@ -156,6 +156,11 @@ def altium_link(name) -> dict:
 
 
 def set_altium_link(name, project_file="", pcb_file=None, outputs_dir=None) -> dict:
+    with project_guard.locked(name):                # load, change and save project.json as one step
+        return _set_altium_link(name, project_file, pcb_file, outputs_dir)
+
+
+def _set_altium_link(name, project_file, pcb_file, outputs_dir) -> dict:
     meta = load_meta(name)
     link = meta.get("altium")
     if not isinstance(link, dict):
@@ -201,18 +206,18 @@ def save_meta(name, meta):
     path = meta_path(name)
     path.parent.mkdir(parents=True, exist_ok=True)
     text = json.dumps(meta, ensure_ascii=False, indent=2) + "\n"
-    with project_guard.writing(path):
-        path.write_text(text, encoding="utf-8")
+    safeio.atomic_write_text(path, text, around=project_guard.writing)
     return path
 
 
 def touch(name, **fields):
     """Stamp `updated`, and set any fields passed along with it."""
-    meta = load_meta(name)
-    meta.update(fields)
-    meta["updated"] = now()
-    save_meta(name, meta)
-    return meta
+    with project_guard.locked(name):
+        meta = load_meta(name)
+        meta.update(fields)
+        meta["updated"] = now()
+        save_meta(name, meta)
+        return meta
 
 
 def board(name):
@@ -229,13 +234,14 @@ def set_layers(name, value):
     """Store the copper layer count in project.json (`board.layers`): 2 or 4, anything else is refused with ValueError and nothing is
     written. Returns the int. The single writer the Idea page, the agent's requirement text and the meta endpoint share."""
     n = board_layers.check(value)
-    meta = load_meta(name)
-    brd = dict(meta.get("board") or {})
-    if brd.get("layers") == n:
-        return n
-    brd["layers"] = n
-    meta["board"] = brd
-    save_meta(name, meta)
+    with project_guard.locked(name):
+        meta = load_meta(name)
+        brd = dict(meta.get("board") or {})
+        if brd.get("layers") == n:
+            return n
+        brd["layers"] = n
+        meta["board"] = brd
+        save_meta(name, meta)
     return n
 
 

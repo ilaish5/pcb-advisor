@@ -164,3 +164,128 @@ def test_s5_a_real_server_answers_a_chat_message_of_300000_characters_in_normal_
     t = time.time()
     code, _ = get(server, f"/api/state?project={proj}")
     assert code == 200 and time.time() - t < 2
+
+
+# ---------------------------------------------------------------- S3
+
+def post(server, path, body):
+    req = urllib.request.Request(server + path, data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            return r.status, json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        return e.code, json.loads(e.read())
+
+
+def _run_threads(fn, n=6):
+    errs = []
+
+    def wrap(i):
+        try:
+            fn(i)
+        except BaseException as exc:      # noqa: BLE001
+            errs.append(repr(exc))
+    ts = [threading.Thread(target=wrap, args=(i,)) for i in range(n)]
+    [t.start() for t in ts]
+    [t.join(120) for t in ts]
+    assert not errs, errs[:3]
+
+
+def test_s3_concurrent_project_meta_posts_keep_every_change(server, proj):
+    """6 threads x 15 real POSTs to /api/project/meta, each adding its own key to board: all 90 keys must be in project.json."""
+    import project
+
+    def work(i):
+        for j in range(15):
+            code, _ = post(server, f"/api/project/meta?project={proj}", {"board": {f"k{i}_{j}": 1}})
+            assert code == 200
+    _run_threads(work)
+    board = project.load_meta(proj)["board"]
+    assert sum(k.startswith("k") for k in board) == 90
+
+
+def test_s3_touch_and_set_layers_under_threads_keep_every_change(proj):
+    import project
+
+    def work(i):
+        for j in range(30):
+            project.touch(proj, **{f"k{i}_{j}": 1})
+    _run_threads(work)
+    assert sum(k.startswith("k") for k in project.load_meta(proj)) == 180
+
+
+def test_s3_session_index_keeps_every_conversation_under_threads(proj):
+    import session
+    before = len(session.load_index(proj))
+
+    def work(i):
+        for j in range(8):
+            session.create(proj, title=f"t{i}-{j}", sid=f"s{i}-{j}")
+    _run_threads(work)
+    assert len(session.load_index(proj)) == before + 48
+
+
+def test_s3_a_reader_never_sees_a_half_written_project_json(proj):
+    """A thread reads project.json in a loop while another saves it 400 times: no read may fail to parse (plain write_text truncates first)."""
+    import project
+    path = project.meta_path(proj)
+    meta = project.load_meta(proj)
+    meta["notes"] = "x" * 200000
+    stop, bad = threading.Event(), []
+
+    def reader():
+        while not stop.is_set():
+            try:
+                json.loads(path.read_text(encoding="utf-8"))
+            except Exception as exc:      # noqa: BLE001
+                bad.append(repr(exc)[:80])
+    t = threading.Thread(target=reader)
+    t.start()
+    for n in range(400):
+        meta["n"] = n
+        project.save_meta(proj, meta)
+    stop.set()
+    t.join()
+    assert not bad, (len(bad), bad[:2])
+    assert not list(path.parent.glob("*.tmp")), "no temp file is left behind"
+
+
+def test_s3_replace_is_retried_when_another_process_holds_the_file(tmp_path, monkeypatch):
+    """Windows: os.replace raises PermissionError while the file is open elsewhere. Three failures then success writes the file; a permanent
+    failure is raised and leaves neither a temp file nor a changed target."""
+    import os
+    import safeio
+    target = tmp_path / "x.json"
+    target.write_text("old", encoding="utf-8")
+    real, calls = os.replace, {"n": 0}
+
+    def flaky(a, b):
+        calls["n"] += 1
+        if calls["n"] <= 3:
+            raise PermissionError(13, "in use", str(b))
+        return real(a, b)
+    monkeypatch.setattr(os, "replace", flaky)
+    monkeypatch.setattr("time.sleep", lambda s: None)
+    safeio.atomic_write_text(target, "new")
+    assert target.read_text(encoding="utf-8") == "new" and calls["n"] == 4 and not list(tmp_path.glob("*.tmp"))
+    monkeypatch.setattr(os, "replace", lambda a, b: (_ for _ in ()).throw(PermissionError(13, "in use", str(b))))
+    with pytest.raises(PermissionError):
+        safeio.atomic_write_text(target, "newer")
+    assert target.read_text(encoding="utf-8") == "new" and not list(tmp_path.glob("*.tmp"))
+
+
+def test_s3_the_project_lock_is_reentrant_a_nested_save_does_not_deadlock(proj):
+    import project
+    import project_guard
+    done = []
+
+    def nested():
+        with project_guard.locked(proj):
+            project.touch(proj, a=1)                # takes the lock again, then save_meta -> writing() takes it a third time
+            project.set_layers(proj, 4)
+            done.append(1)
+    t = threading.Thread(target=nested, daemon=True)
+    t.start()
+    t.join(10)
+    assert done == [1], "nested lock use hung"
+    assert project.load_meta(proj)["a"] == 1 and project.layers(proj) == 4

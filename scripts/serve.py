@@ -5295,19 +5295,20 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, {"restored": restored, "projects": model.list_projects(), "archive": project_mod.list_archived()})
 
         if path == "/api/project/meta":
-            meta = project_mod.load_meta(proj)
-            for key in ("title", "brief", "status", "tags", "notes"):
-                if key in data:
-                    meta[key] = data[key]
-            if isinstance(data.get("board"), dict):
-                if "layers" in data["board"]:
-                    try:
-                        data["board"] = {**data["board"], "layers": board_layers.check(data["board"]["layers"])}
-                    except ValueError as exc:
-                        return self._send(400, {"error": str(exc)})
-                meta["board"] = {**(meta.get("board") or {}), **data["board"]}
-            project_mod.save_meta(proj, meta)
-            project_mod.touch(proj)
+            if isinstance(data.get("board"), dict) and "layers" in data["board"]:
+                try:
+                    data["board"] = {**data["board"], "layers": board_layers.check(data["board"]["layers"])}
+                except ValueError as exc:
+                    return self._send(400, {"error": str(exc)})
+            with project_guard.locked(proj):           # load, change, save as one step: two requests never drop each other's change
+                meta = project_mod.load_meta(proj)
+                for key in ("title", "brief", "status", "tags", "notes"):
+                    if key in data:
+                        meta[key] = data[key]
+                if isinstance(data.get("board"), dict):
+                    meta["board"] = {**(meta.get("board") or {}), **data["board"]}
+                project_mod.save_meta(proj, meta)
+                project_mod.touch(proj)
             return self._send(200, state())
 
         # ---- sources

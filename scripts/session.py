@@ -31,6 +31,7 @@ import threading
 import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import project_guard  # noqa: E402
 import safeio  # noqa: E402
 import workspace  # noqa: E402
 
@@ -99,7 +100,7 @@ def save_index(project, rows):
     path = index_path(project)
     path.parent.mkdir(parents=True, exist_ok=True)
     safeio.keep_copy(path)              # an index that could not be read is never lost by being written over
-    path.write_text(json.dumps(rows, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    safeio.atomic_write_text(path, json.dumps(rows, ensure_ascii=False, indent=2) + "\n")
     return path
 
 
@@ -149,6 +150,11 @@ def _count(path):
 def create(project=None, title=None, anchor=None, sid=None):
     """A new conversation. The id is a timestamp so the folder sorts by itself.
     `anchor` (a refdes or a sheet id) makes it a part conversation; `sid` forces the id."""
+    with project_guard.locked(project):
+        return _create(project, title, anchor, sid)
+
+
+def _create(project, title, anchor, sid):
     rows = load_index(project)
     base = _safe(sid) if sid else dt.datetime.now().strftime("%Y-%m-%d-%H%M")
     sid, n = base, 2
@@ -183,6 +189,11 @@ def current(project=None, session=None):
 
 
 def touch(project, session, **fields):
+    with project_guard.locked(project):              # the index is read, changed and written as one step
+        return _touch(project, session, fields)
+
+
+def _touch(project, session, fields):
     rows = load_index(project)
     for row in rows:
         if row["id"] == session:
@@ -205,7 +216,8 @@ def delete(project, session):
     sid = _safe(session)
     chat_path(project, sid).unlink(missing_ok=True)
     memory_path(project, sid).unlink(missing_ok=True)
-    save_index(project, [r for r in load_index(project) if r["id"] != sid])
+    with project_guard.locked(project):
+        save_index(project, [r for r in load_index(project) if r["id"] != sid])
     return sid
 
 
