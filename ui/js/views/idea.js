@@ -133,6 +133,14 @@ function ideaOpenCount() {
   const cons = typeof constraintItems === 'function' ? constraintItems().filter(c => c.status !== 'confirmed').length : 0;
   return ideaItems().filter(i => i.status !== 'confirmed').length + (descProposed() ? 1 : 0) + cons;
 }
+// R5: what the two bulk buttons act on, counted from the same rules the server applies (store.accept_all_proposed).
+// Accept all: requirements with status "proposed", a proposed description, every board constraint not yet confirmed.
+// Dismiss all: requirements with status "proposed" and a proposed description. Not "unverified" items (each needs its own check), not constraints.
+function ideaBulkCounts() {
+  const proposedItems = ideaItems().filter(i => i.status === 'proposed').length + (descProposed() ? 1 : 0);
+  const cons = typeof constraintItems === 'function' ? constraintItems().filter(c => c.status !== 'confirmed').length : 0;
+  return {accept: proposedItems + cons, dismiss: proposedItems};
+}
 function ideaHeaderHTML() {
   const I = (S && S.idea) || {}, items = ideaItems();
   const proposed = ideaOpenCount();
@@ -278,7 +286,9 @@ function descHTML() {
     : `<button type="button" class="desc-empty" data-act="edit-desc">Describe the board in a few sentences</button>`;
   const stale = (((S.idea_stale || {}).marks) || []).filter(m => m.field === 'goal');
   const staleNote = stale.length
-    ? `<p class="desc-stale" data-stale="1">${tag('Out of date', 'warn')} ` + stale.map(m => esc(`${m.said} (${m.kind}) — now: ${m.now}`)).join('; ') + '</p>'
+    ? `<p class="desc-stale" data-stale="1">${tag('Out of date', 'warn')} ` + stale.map(m => esc(`${m.said} (${m.kind}) — now: ${m.now}`)).join('; ') +
+      stale.filter(m => m.replaced_by).map(m => ' ' + btn(`Use ${m.replaced_by}`, {size: 'sm', kind: 'line', act: 'stale-fix', said: m.said, to: m.replaced_by,
+        title: `Replace ${m.said} with ${m.replaced_by} in the description (the BOM's own record says ${m.replaced_by} replaced it)`})).join('') + '</p>'
     : '';
   return `<div class="desc-block${proposed ? ' is-proposed' : ''}"${titleAttr}>
       <div class="desc-main">
@@ -327,9 +337,9 @@ function requirementsHTML() {
   const split = items.length
     ? `<div class="idea-split" role="separator" aria-orientation="horizontal" aria-label="Resize the requirements list" tabindex="0" aria-valuemin="${IDEA_SPLIT_MIN}" aria-valuemax="${IDEA_SPLIT_MAX}" aria-valuenow="${cap || 30}" title="Drag to resize, double-click to reset"></div>`
     : '';
-  const waiting = ideaOpenCount();
-  const bulk = waiting > 0
-    ? `<div class="req-bulk">${btn(waiting > 1 ? `Accept all (${waiting})` : 'Accept', {size: 'sm', kind: 'pri', icon: 'check', act: 'accept-all', title: 'Agree to everything the agent proposed, including what it marked as an assumption'})}${btn('Dismiss all', {size: 'sm', act: 'dismiss-all', title: 'Remove everything the agent proposed'})}</div>`
+  const {accept, dismiss} = ideaBulkCounts();
+  const bulk = accept > 0 || dismiss > 0
+    ? `<div class="req-bulk">${accept > 0 ? btn(accept > 1 ? `Accept all (${accept})` : 'Accept', {size: 'sm', kind: 'pri', icon: 'check', act: 'accept-all', title: 'Agree to every proposed requirement, the proposed description and the proposed board constraints, including what the agent marked as an assumption. Items to re-check ("unverified") are not included: use Still true on each.'}) : ''}${dismiss > 0 ? btn(dismiss > 1 ? `Dismiss all (${dismiss})` : 'Dismiss', {size: 'sm', act: 'dismiss-all', title: 'Remove every proposed requirement and the proposed description. Board constraints and items to re-check ("unverified") stay.'}) : ''}</div>`
     : '';
   return `<section class="idea-reqs"${cap ? ` style="max-height:${cap}%"` : ''} aria-label="Agreed requirements">
       <div class="req-scroll">${bulk}${desc}${boardSizeHTML()}${body}${typeof constraintsHTML === 'function' ? constraintsHTML() : ''}</div>
@@ -833,6 +843,17 @@ onAct('save-desc', (el) => {
 });
 onAct('confirm-desc', async () => {
   if (await ideaPost('/api/idea/goal/confirm', {})) ideaRedraw();
+});
+// B12: the description names a part the BOM replaced; the BOM log says by what. One click writes the new MPN where the old one stood (the student can still edit it).
+function staleFixText(goal, said, to) {
+  const esc_ = String(said).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return String(goal).replace(new RegExp('(^|[^A-Za-z0-9])' + esc_ + '(?![A-Za-z0-9])', 'gi'), (m, pre) => pre + to);
+}
+onAct('stale-fix', async (el) => {
+  const said = el.dataset.said, to = el.dataset.to, goal = ((S && S.idea) || {}).goal || '';
+  const text = staleFixText(goal, said, to);
+  if (!said || !to || text === goal) return;
+  if (await ideaPost('/api/idea/goal', {text})) ideaRedraw();
 });
 onAct('dismiss-desc', async () => {
   if (await ideaPost('/api/idea/goal/dismiss', {})) ideaRedraw();
