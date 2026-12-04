@@ -21,8 +21,24 @@ Branch `claude/cloud-s6-altium-offline`, base `56080f2`. A5 was withdrawn by the
 - D1-D3 unit tests exercise new functions (they do not exist on base). D4 passes on base by design (golden).
 - `git diff 56080f2 -- tests | grep '^-.*assert'` prints nothing.
 
-## Suite
-Full suite run once on the first 7 commits: 9 failures = the 6 known (T1-T6) + 3 in `test_altium_place.py` caused by A3 (fixed, see A3). After that I re-ran only the touched files (routing audit, A3, lint, altium_place, golden, stack tests): all pass. I did not re-run the full suite after the A5 revert and fake fixes. `node --check`: only `ui/js/views/idea.js` fails (known R1/T1).
+## Suite (final run, tip `47a1ce6`+2 test commits; the last commit `6117fd8` adds one test file change, run separately: 28 passed)
+Counted from the progress output (pytest printed no summary line): 5708 passed, 6 failed, 19 skipped, 1 xfailed (5734 tests), 0 errors.
+Failing: exactly the 6 known ones (FINDINGS.md T), none mine:
+test_chat_experience::test_tool_steps_are_one_closed_disclosure_even_for_one_step (T3), test_e2e_minor_defects_2026_11_24::test_every_ui_script_still_parses (T1),
+test_ui_e2e_2026_11_25::test_u2_u8_u11_wiring (T5), test_ux9_skipped_pin_checks::test_ui_skip_mark_is_neutral_... (T2),
+test_w2_round2::test_no_marks_no_correction_and_the_idea_page_lists_the_diagram_marks (T6), test_wave4_verify_fixes::test_every_stage_page_header_has_a_next_button (T4).
+The earlier 3 failures in `test_altium_place.py` (from A3) are fixed. `node --check`: only `idea.js` (T1).
+
+## Follow-ups from the orchestrator's check
+1. `test_read_texts_give_no_notice` no longer patches its input: it asserts `finished-board.PcbDoc` gives `texts is not None`.
+2. `test_altium_place.py::test_place_unread_designators_is_a_notice_not_a_problem_and_nothing_is_restored` runs the real `place_on` with `texts: None`: notice in warnings, no problem, `_restore` not called, `placed == ["R1"]`. Fails with the `verify_notices` line removed from `bridge.py` (shown: the notice assertion fails).
+3. This suite run.
+4. A1 arc convention, measured on real data:
+   - Frozen 27/11 board: 25 arcs, ALL in components (silkscreen); copper non-component arcs: **0**, so 0 end points to compare. The golden test gets no assertion from it (nothing to assert).
+   - finished-board.PcbDoc: 1 copper arc (layer 32, 12V, a1=225, a2=270), 2 computed ends: end 2 is on a track end of layer 32 (0.0 mm), end 1 is on a via at (75.2602, 90.0684) (0.0 mm; it is 1.05 mm from the nearest same-layer track end, which is why the earlier count said 1 of 2). With y mirrored neither end lands on anything. So 2 of 2 ends land on real copper with the A1 convention, 0 of 2 mirrored. This is one arc: thin, but it is real data and it separates y-up from y-down. Added as `test_a1_arc_angle_convention_matches_the_real_board`. The tolerance (0.01 mm) was not tuned: the real hits are at 0.0.
+   - rules-board.PcbDoc has no copper arc. In-component arcs (silkscreen) do not join tracks, so they say nothing about the convention.
+   - A via-covered corner is skipped by `covered()` anyway; the arc rule only matters for a track-to-track joint.
+5. `unread` on the frozen 27/11 board is `[]` (Tracks6 1134 records of 49 bytes, Arcs6 25 of 60, both consumed exactly). Same for finished-board (45/56) and rules-board (49/60). The minimum lengths 33 and 45 are not file-format facts: they are the end of the last field `parse_tracks` (width at bytes 29-33) and `parse_arcs` (width at 41-45) read; a shorter record cannot be parsed, so it is called damaged. Real records are longer (45-49 and 56-60).
 
 ## Not verified
 - Nothing here ran against Altium. The `bridge.py` line that adds `verify_notices` to `warnings` is covered only by the place-test fakes (no new assertion on it).
