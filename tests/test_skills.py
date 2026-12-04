@@ -176,3 +176,24 @@ def test_a_clamp_diode_keeps_its_rail_on_top_and_points_up():
     wide = {"ref": "D1", "pins": [{"name": str(i), "num": str(i), "net": f"N{i}"} for i in range(6)]}
     sec = rs.layout_section({"id": "A"}, [wide], [], {})
     assert sec is not None
+
+
+def test_compare_prices_gives_a_share_per_line_that_adds_up_to_the_total(lte):
+    sups = [s for s in compare_prices.compare(lte)["suppliers"] if s["lines"]]
+    assert sups, "the fixture must give at least one supplier with priced lines"
+    for sup in sups:
+        lines, total = sup["lines"], sup["cost_per_board"]
+        assert round(sum(l["line_cost"] for l in lines), 3) == round(total, 3)
+        assert abs(sum(l["share_pct"] for l in lines) - 100) <= 0.05 * len(lines) + 1e-6
+        for l in lines:
+            assert abs(l["share_pct"] - 100 * l["line_cost"] / total) <= 0.1
+        assert not {l["key"] for l in lines} & set(sup["missing"])     # a line nobody stocks is not given a share
+
+
+def test_the_fields_the_agent_pack_tells_it_to_quote_exist_in_the_script_output(lte):
+    import pathlib
+    pack = (pathlib.Path(__file__).resolve().parent.parent / "runtime" / "AGENTS.md").read_text(encoding="utf-8")
+    sup = next(s for s in compare_prices.compare(lte)["suppliers"] if s["lines"])
+    for field in ("share_pct", "cost_per_board"):
+        if field in pack:
+            assert field in sup or field in sup["lines"][0], field

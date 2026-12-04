@@ -33,6 +33,10 @@ description: Checks BOM lines against JLC: stock, price at quantity, Basic/Exten
    (EasyEDA symbol, footprint, 3D); prefer a part that has a model. Not checked: say so in the proposal note.
 9. For "Standard only" or any assembly-service question say what is known: the scripts do not return that field. Tell the student where
    to look on the JLC parts or BOM-upload page, and mark it "unknown until checked".
+    A substitute always gets its reason in the card and the reply: what the original lacks (stock, price, type) and what is the same.
+    Decoupling is per IC: when the student asked for caps "as the datasheets say", every IC on the BOM
+    (the LDO's input and output caps too) has its caps from its own datasheet before you say the BOM
+    is complete; list the ICs not yet checked.
 10. If the JLC query fails, say so and store nothing. A line that was not checked must never look like "no stock".
 11. Design vs ordering, by footprint. While designing, a line is fixed by value + package + pins. At ordering (action
     `order.check`) a line out of stock or short may take another MPN / LCSC code FREELY when the alternative has the
@@ -50,7 +54,7 @@ description: Checks BOM lines against JLC: stock, price at quantity, Basic/Exten
   LCSC code, model name, library type, package, datasheet URL, `exact`, and `checked_at`; writes the supply log.
 - `python <repo>/scripts/jlc.py [search <kw> | part <mpn> | alternatives <kw> [pkg]]` - JLC client with disk cache. Searches parts, best MPN match,
   or in-stock alternatives with the same package.
-- `python <repo>/scripts/skills/compare_prices.py <project>` - Cost per board from the stored checks (JLC row only).
+- `python <repo>/scripts/skills/compare_prices.py <project>` - Cost per board from the stored checks (JLC row only); per line `line_cost` and `share_pct`.
 
 ## References
 - `<repo>/docs/feasibility/README.md` - what the JLC endpoint returns (stock, library type, prices, datasheet link) and what it lacks.
