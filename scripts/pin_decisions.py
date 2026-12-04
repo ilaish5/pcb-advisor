@@ -229,6 +229,26 @@ def revoke(project, key):
     store.add_library(project, line["key"], {"pin_decision": dec, "pins_accepted": False}, by="student")
     store.refresh_pins_source(project)
     _refresh_manifest(project)
+    return {"ok": True, "line": line["key"], "changed": True, "previous": {"decision": old, "pins_accepted": bool(entry.get("pins_accepted"))}}
+
+
+def restore(project, key, previous):
+    """Undo of revoke: puts the exact decision record back (same basis, reason, evidence, timestamp). Only when the line is still
+    revoked and `previous` is the record that revoke replaced (every field but status and revoked_at is the same); anything else is refused."""
+    line = store._line_of(project, key)
+    entry = store.library_parts(project).get(line["key"]) or {}
+    cur = entry.get("pin_decision") or {}
+    old = (previous or {}).get("decision") if isinstance(previous, dict) else None
+    if cur.get("status") != "revoked":
+        return {"ok": True, "line": line["key"], "changed": False}        # decided again meanwhile: nothing to undo
+    if old and (old.get("status") != "accepted" or any(cur.get(k) != v for k, v in old.items() if k != "status")):
+        raise ValueError("that is not the decision that was revoked")
+    if not old:                           # a legacy pass had no record: it comes back as the flag it was
+        store.add_library(project, line["key"], {"pin_decision": {}, "pins_accepted": bool(previous.get("pins_accepted"))}, by="student")
+    else:
+        store.add_library(project, line["key"], {"pin_decision": old, "pins_accepted": bool(previous.get("pins_accepted"))}, by="student")
+    store.refresh_pins_source(project)
+    _refresh_manifest(project)
     return {"ok": True, "line": line["key"], "changed": True}
 
 
@@ -655,7 +675,7 @@ def _get(handler, path, q):
 
 @ext.register("post")
 def _post(handler, path, body):
-    if path not in ("/api/pins/confirm", "/api/pins/revoke", "/api/pins/accept-all"):
+    if path not in ("/api/pins/confirm", "/api/pins/revoke", "/api/pins/restore", "/api/pins/accept-all"):
         return None
     proj = handler.project()
     if body.get("line") and path != "/api/pins/accept-all":
@@ -664,7 +684,7 @@ def _post(handler, path, body):
         except KeyError:
             raise ext.HTTPError(404, f"no BOM line {body.get('line')!r}")      # an unknown part is not found, before it is asked for a reason
     backed = path == "/api/pins/confirm" and bool(body.get("line") and valid_evidence(proj, body.get("evidence"), body.get("line")))       # a real datasheet page says it itself
-    if path != "/api/pins/revoke" and not backed and not body.get("wrong") \
+    if path not in ("/api/pins/revoke", "/api/pins/restore") and not backed and not body.get("wrong") \
             and not re.search(r"[A-Za-z֐-׿]{3}", str(body.get("reason") or "")):
         raise ext.HTTPError(400, "a reason is needed to accept a risk: say in a sentence why it is fine")      # a blank reason is no reason (U5)
     try:
@@ -676,6 +696,11 @@ def _post(handler, path, body):
             raise ext.HTTPError(400, "line required")
         if path == "/api/pins/revoke":
             return revoke(proj, body["line"])
+        if path == "/api/pins/restore":
+            try:
+                return restore(proj, body["line"], body.get("previous"))
+            except ValueError as e:
+                raise ext.HTTPError(409, str(e))
         return accept(proj, body["line"], evidence=body.get("evidence"), reason=body.get("reason"), wrong=body.get("wrong"), group=True)
     except KeyError:
         raise ext.HTTPError(404, f"no BOM line {body.get('line')!r}")
