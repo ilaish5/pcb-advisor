@@ -282,6 +282,8 @@ def text_of(name, folder=None):
     return text
 
 
+READABLE_PAGE_CHARS = 50       # a page with fewer non-space characters than this (a stamp, a page number) is not readable text
+QUALITY_VERSION = 2            # a stored record of an older rating rule (no "v") is not trusted: it is recomputed from the text
 _CJK = re.compile(r"[぀-ヿ㐀-䶿一-鿿가-힯]")
 _PIN_HEADING = re.compile(r"pin\s*(?:configuration|description|assignment|definition|function)s?|pinout|terminal\s*(?:function|assignment)", re.I)
 
@@ -292,7 +294,10 @@ def quality(text):
     Cheap and pure, so it can run on the text at fetch, upload and adopt."""
     text = text or ""
     letters = re.sub(r"\s", "", text)
-    pages = max(1, len([p for p in text.split("\f") if p.strip()])) if letters else 0
+    parts = text.split("\f")
+    # every page of the document counts, the empty ones included: a scan with one text cover page and 19 empty pages is 20 pages, not 1
+    pages = len(parts) if letters else 0
+    readable = sum(1 for p in parts if len(re.sub(r"\s", "", p)) >= READABLE_PAGE_CHARS) if letters else 0
     cjk = len(_CJK.findall(letters)) / len(letters) if letters else 0.0
     cpp = round(len(letters) / pages) if pages else 0
     lang = "zh" if cjk > 0.2 else ("en" if letters else "")
@@ -303,9 +308,11 @@ def quality(text):
         state, why = "poor", "the text is mostly Chinese/Japanese/Korean, so a pin table in it cannot be matched"
     elif cpp < 150 and pages >= 3:
         state, why = "poor", f"only about {cpp} characters a page could be read (a scan?)"
+    elif pages >= 3 and readable * 2 < pages:
+        state, why = "poor", f"only {readable} of {pages} pages have readable text (the rest are scans or empty)"
     elif cpp < 150 and not _PIN_HEADING.search(text):   # a 1-2 page drawing or scan with a stamp or a line of text (10 and 42 characters a page seen), no pin heading
         state, why = "poor", f"no text to read (about {cpp} characters a page): check by eye"
-    return {"pages": pages, "chars_per_page": cpp, "cjk_ratio": round(cjk, 3), "lang": lang,
+    return {"v": QUALITY_VERSION, "pages": pages, "readable_pages": readable, "chars_per_page": cpp, "cjk_ratio": round(cjk, 3), "lang": lang,
             "has_pin_heading": bool(_PIN_HEADING.search(text)), "state": state, "why": why,
             "score": 0 if state == "none" else (0.3 if state == "poor" else 1.0)}
 
@@ -317,10 +324,19 @@ def _quality_path(path):
     return path.with_suffix(path.suffix + ".quality.txt")
 
 
+def _stored_quality(qp):
+    """The record at qp when it was made by the current rule, else None."""
+    try:
+        q = json.loads(qp.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return q if isinstance(q, dict) and q.get("state") and q.get("v") == QUALITY_VERSION else None
+
+
 def _record_quality(path):
     """Write the text quality of a PDF beside it the first time it is read (fetch, upload, adopt). Never rewrites one."""
     qp = _quality_path(path)
-    if path.suffix.lower() != ".pdf" or qp.exists():
+    if path.suffix.lower() != ".pdf" or (qp.exists() and _stored_quality(qp)):
         return
     try:
         qp.write_bytes((json.dumps(quality(text_of(path.name, path.parent)), indent=2) + "\n").encode("utf-8"))
@@ -337,13 +353,9 @@ def text_state(path):
     if path.suffix.lower() != ".pdf":
         return "good" if path.suffix.lower() in (".md", ".txt") else "not_read"
     qp = _quality_path(path)
-    if qp.exists():
-        try:
-            q = json.loads(qp.read_text(encoding="utf-8"))
-            if isinstance(q, dict) and q.get("state"):
-                return q["state"]
-        except (OSError, ValueError):
-            pass
+    q = _stored_quality(qp) if qp.exists() else None
+    if q:
+        return q["state"]
     txt = path.with_suffix(path.suffix + ".txt")
     if not txt.exists():
         return "not_read"
