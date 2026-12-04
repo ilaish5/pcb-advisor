@@ -2,7 +2,6 @@
 Real server, real Chromium (skipped where there is none)."""
 import json
 import os
-import pathlib
 import threading
 import urllib.request
 
