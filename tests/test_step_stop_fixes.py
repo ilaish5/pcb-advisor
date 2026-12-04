@@ -15,9 +15,35 @@ VIEWS = REPO / "ui" / "js" / "views"
 
 
 def test_a_line_with_refs_but_on_no_sheet_does_not_block_the_page():
-    checks = (VIEWS / "checks.js").read_text(encoding="utf-8")
-    fn = checks[checks.index("function dfmUnverified()"):checks.index("function dfmUnverifiedHTML")]
-    assert "(l.on_sheet || []).length" in fn                  # the server's own filter (store.unverified_parts)
+    """N2 (S10): such a line is in the gate, so the DFM list shows it with "not on a sheet yet"; the page renders, nothing asks about it
+    (it is not a question, its row has no accept control). Runs the real checks.js in node; replaces a source-text check of the old
+    client filter (l.on_sheet), which the product dropped on purpose: the gate counts the line, so the list shows it."""
+    import json
+    import shutil
+    import subprocess
+    import tempfile
+
+    from ui_whole import ui_source
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node is not installed")
+    body = r"""
+S = {bom: [{key: 'U9', refs: ['U9'], mpn: 'QRST9999', on_sheet: [], pins_status: 'not_checked'}], sources: [],
+  pin_decisions: {waiting: {parts: 1, to_confirm: 0, conflicts: 0, not_yet: 1, lines: 1, designators: 1, questions: 0, own_look: 0, groups: [], bulk: [], blind: [],
+    later: [{line: 'U9', refs: ['U9'], mpn: 'QRST9999', issues: 'not on a sheet yet: its pins cannot be checked until it is drawn'}]}}};
+const html = dfmUnverifiedHTML();
+console.log(JSON.stringify({html, rows: dfmUnverified().map(l => l.key), count: dfmUnverifiedCount()}));
+"""
+    with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False, encoding="utf-8") as fh:
+        fh.write(ui_source("js/kit.js", "js/core.js", "js/shell.js", "js/views/pins.js", "js/views/checks.js") + body)
+    r = subprocess.run([node, fh.name], capture_output=True, text=True, encoding="utf-8", timeout=60)
+    assert r.returncode == 0, r.stderr
+    out = json.loads(r.stdout.strip().splitlines()[-1])
+    assert out["rows"] == ["U9"] and out["count"] == 1                          # listed, counted: the gate counts it
+    assert "not on a sheet yet" in out["html"] and "U9" in out["html"]
+    row = out["html"][out["html"].index('class="unv-row"'):]
+    assert "<button" not in row.split("</li>")[0]                                # nothing to accept on that row
+    assert "cannot be confirmed now" in out["html"]
 
 
 def test_rules_sentences_show_once_in_the_note_and_in_the_agent_note(empty, world, monkeypatch):
