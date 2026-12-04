@@ -374,6 +374,8 @@ def opening_dir(fp):
 
 _TERMINAL = re.compile(r"terminal|screw|\bKF\d|\bDG\d|\bKF-?\d{3}|\bDG-?\d{3}|wire.to.board|phoenix|\bMKDS", re.I)
 _HEADER = re.compile(r"header|pin.?head|\bHDR\b|\bIDC\b|\bJST\b|\bXH\b|\bPH\b|2\.54|1x\d+|2x\d+", re.I)
+_VERT = re.compile(r"(?<![A-Za-z0-9])(?:V|VERT|VERTICAL|STRAIGHT|UPRIGHT)(?![A-Za-z0-9])", re.I)
+_RIGHT_ANGLE = re.compile(r"right.?angle|horizontal|(?<![A-Za-z0-9])(?:RA|H|R/A)(?![A-Za-z0-9])|side.?entry|90\s*deg", re.I)
 _DEG_WORD = {0: "+x", 90: "+y", 180: "-x", 270: "-y"}
 
 
@@ -392,6 +394,18 @@ def _pad_rows(fp):
         if len(across) <= 2 and len(along) >= len(across):
             return axis, len(across)
     return None, 0
+
+
+def is_vertical_header(fp, part=None):
+    """A pin header that stands up from the board (its footprint name says vertical: "...-V-...", "vertical", "straight"): its pins
+    rise out of the board, nothing opens towards an edge, so the planner does not put it flush on an edge (J3 of the 27/11 run, a
+    2x5 1.27 mm SWD header, sat 0.30 mm from the edge). A right-angle header, a terminal block and a part with no header word
+    are not. Never decides for a part the caller asked to be on an edge or whose direction the caller gave."""
+    name = str((fp or {}).get("name") or "")
+    text = part_text(part or {}) + " " + name          # the library's free-text description is not read: "Thru-Hole, Vertical ... 2.54" is a TO-220
+    if not _HEADER.search(text) or _TERMINAL.search(text) or _RIGHT_ANGLE.search(name):
+        return False
+    return bool(_VERT.search(name) or re.search(r"vertical|straight|upright", text, re.I))
 
 
 def opening_guess(fp, part=None):
@@ -857,7 +871,9 @@ def _plan_placement(parts, footprints, outline, clearance_mm, keep, connector_di
         return placed[ref]["x"] + rx, placed[ref]["y"] + ry
 
     todo = [r for r in info if r not in placed]
-    conns = sorted([r for r in todo if is_connector(r) or r in edge_pref or r in antenna], key=lambda r: -_area(info[r]))
+    upright = {r for r in info if is_connector(r) and r not in edge_pref and r not in antenna and r not in (connector_dirs or {})
+               and is_vertical_header(footprints.get(info[r]["fp"]), info[r]["part"])}      # no opening: it goes where its nets are, like any part
+    conns = sorted([r for r in todo if (is_connector(r) and r not in upright) or r in edge_pref or r in antenna], key=lambda r: -_area(info[r]))
     ics = sorted([r for r in todo if r not in conns and re.match(r"^(?:U|IC|Q|M|MOD)\d", r, re.I)], key=lambda r: -_area(info[r]))
     rest = [r for r in todo if r not in conns and r not in ics]
     cx, cy = (outline[0] + outline[2]) / 2, (outline[1] + outline[3]) / 2
