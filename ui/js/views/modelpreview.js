@@ -127,7 +127,6 @@ function mpMissing(what, row) {
 function mpPins(row) {
   const l = (S.bom || []).find(b => b.key === row.line) || {};
   const [state, text] = libPinsState(row);
-  const st = l.pins_status || '';
   const head = {bad: 'Needs attention', ok: 'Checked', no: 'Not checked'}[state];
   const d = l.pin_decision;
   const facts = [
@@ -136,7 +135,7 @@ function mpPins(row) {
   ].filter(Boolean).map(t => `<li>${t}</li>`).join('');
   const acts = row.symbol ? ((l.refs || []).length ? libAction(row) : '') : '';
   const pinCount = (l.pins || l.pin_count);
-  return `<div class="mp-pins ${state}"><p class="mp-pins-h"><span class="tag ${state === 'bad' ? 'bad' : state === 'ok' ? 'ok' : ''}">${esc(head)}</span> ${st ? `<span class="muted">${esc(st)}</span>` : ''}</p>` +
+  return `<div class="mp-pins ${state}"><p class="mp-pins-h"><span class="tag ${state === 'bad' ? 'bad' : state === 'ok' ? 'ok' : ''}">${esc(head)}</span></p>` +
     `<p>${esc(text)}</p>${pinCount ? `<p class="muted">${esc(String(pinCount))} pins</p>` : ''}<ul class="mp-facts">${facts}</ul>` +
     `${acts ? `<div class="mp-acts">${acts}</div>` : ''}</div>`;
 }

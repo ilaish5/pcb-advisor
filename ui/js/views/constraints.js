@@ -4,7 +4,9 @@ function constraintItems() { return ((((typeof S !== 'undefined' && S) || {}).id
 
 function constraintText(i) {
   if (i.kind === 'mounting_hole') {
-    const where = i.points_mm ? i.points_mm.length + ' at set points' : (i.corners || []).join(' ') + ', ' + i.inset_mm + ' mm in';
+    const cs = i.corners || [], names = {BL: 'bottom left', BR: 'bottom right', TL: 'top left', TR: 'top right'};
+    const corners = cs.length === 4 ? 'all 4 corners' : cs.length === 1 ? (names[cs[0]] || cs[0]) + ' corner' : cs.map(c => names[c] || c).join(', ') + ' corners';
+    const where = i.points_mm ? i.points_mm.length + ' at set points' : corners + ', ' + i.inset_mm + ' mm from the edges';
     return 'Mounting holes ' + i.diameter_mm + ' mm (' + where + ')';
   }
   if (i.kind === 'edge') return i.target + ' at the board edge' + (i.side && i.side !== 'any' ? ' (' + i.side + ')' : '');
@@ -18,9 +20,10 @@ function constraintRowHTML(i) {
   const prop = i.status !== 'confirmed';
   return `<li class="cons-row" data-cid="${esc(i.id)}">
       <span class="cons-text">${esc(constraintText(i))}</span>
-      ${prop ? tag('proposed', 'warn', 'Saved with the idea when you Save') : ''}
+      ${prop ? tag(i.assumed ? 'Proposed · assumed' : 'Proposed', 'warn', i.assumed ? 'The agent guessed this value; you have not set it' : '') : i.assumed ? tag('Accepted · assumed', 'warn', 'The agent guessed this value; confirm it as yours') : ''}
       ${i.note ? `<span class="muted cons-note">${esc(i.note)}</span>` : ''}
-      ${btn('', {size: 'sm', icon: 'x', act: 'cons-remove', 'data-cid': i.id, title: 'Remove this constraint'})}
+      ${prop ? btn('Accept', {size: 'sm', icon: 'check', act: 'cons-accept', 'data-cid': i.id, title: 'Agree to this constraint'}) + btn('Dismiss', {size: 'sm', act: 'cons-remove', 'data-cid': i.id, title: 'Remove this proposal'})
+             : (i.assumed ? btn('Confirm', {size: 'sm', icon: 'check', act: 'cons-accept', 'data-cid': i.id, title: 'This value is a guess by the agent: confirm it as yours'}) : '') + btn('', {size: 'sm', icon: 'x', act: 'cons-remove', 'data-cid': i.id, title: 'Remove this constraint'})}
     </li>`;
 }
 
@@ -61,6 +64,12 @@ onChange(t => t.dataset && t.dataset.consPick !== undefined, async e => {
   else await consSettle('/api/idea/constraints/bind', [{id: t.dataset.cid, field: t.dataset.field, ref}]);
 });
 
+/* Shown on the Layout page, where Update PCB happens - not at the Idea stage. */
+function constraintAltiumNoteHTML() {
+  return constraintItems().some(i => i.kind === 'mounting_hole' || i.kind === 'keepout')
+    ? '<p class="muted cons-warn">Holes and keep-outs are placed as parts. When the Altium Update PCB offers to remove them, answer No.</p>' : '';
+}
+
 function constraintsHTML() {
   const items = constraintItems();
   const hasHoles = items.some(i => i.kind === 'mounting_hole');
@@ -71,9 +80,7 @@ function constraintsHTML() {
       <input type="number" class="in cons-inset" min="1" max="50" step="any" value="3.5" aria-label="Distance from the corners in mm"><span class="muted">mm from the corners</span>
       ${btn('Add 4 mounting holes', {size: 'sm', kind: 'line', act: 'cons-add-holes'})}
     </div>`;
-  const warn = items.some(i => i.kind === 'mounting_hole' || i.kind === 'keepout')
-    ? '<p class="muted cons-warn">Holes and keep-outs are placed as parts. Altium\'s Update PCB will offer to remove them: answer No.</p>' : '';
-  return `<section class="idea-cons" aria-label="Physical constraints"><h4 class="cons-h">Board constraints</h4>${rows}${constraintFixHTML()}${add}${warn}</section>`;
+  return `<section class="idea-cons" aria-label="Physical constraints"><h4 class="cons-h">Board constraints</h4>${rows}${constraintFixHTML()}${add}</section>`;
 }
 
 async function consPost(items) {
@@ -89,6 +96,10 @@ onAct('cons-add-holes', async (el) => {
   const dia = Number(row.querySelector('.cons-dia').value), inset = Number(row.querySelector('.cons-inset').value);
   if (!(dia > 0) || !(inset > 0)) { toast('Give the hole size and its distance from the corners in mm'); return; }
   if (await consPost(constraintItems().concat([{kind: 'mounting_hole', id: 'holes', diameter_mm: dia, inset_mm: inset, by: 'student', status: 'proposed'}]))) toast('Holes added: Save the idea to keep them');
+});
+onAct('cons-accept', async (el) => {
+  const id = el.closest('.cons-row').getAttribute('data-cid');
+  await consPost(constraintItems().map(i => i.id === id ? Object.assign({}, i, {status: 'confirmed', assumed: false}) : i));
 });
 onAct('cons-remove', async (el) => {
   const id = el.closest('.cons-row').getAttribute('data-cid');

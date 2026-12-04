@@ -154,3 +154,26 @@ def test_approve_all_confirms_the_unverified_rows_once_in_the_apps_dialog():
     assert "d.scope === 'all' && d.decision === 'approved'" in h
     dlg = fn(CORE, "askChoice")
     assert "o.list" in dlg and "o.no === false" in dlg
+
+
+def test_proposal_rows_show_all_refs_qty_total_and_fall_back_to_the_current_line(tmp_path):
+    """UX 11 (C26 C30): all refs + Qty + a total above the table; an edit reads unchanged fields from the current line."""
+    core = CORE[CORE.index("function refRuns("):CORE.index("const LIBTXT")]
+    chat = CHAT[CHAT.index("function propRowOf("):CHAT.index("/* pending list")]
+    script = ("global.window=global;global.addEventListener=()=>{};global.document={addEventListener(){},querySelector(){return null},documentElement:{}};"
+              "const propShow=(v)=>Array.isArray(v)?v.join(', '):(v==null?'':String(v));const propIsUnverified=()=>false;const propTicked=()=>true;"
+              "const propKnownLcsc=()=>'';const propDelete=()=>null;"
+              "const L={a:{refs:['C22'],mpn:'M1',manufacturer:'Acme',package:'0603',value:'100n'}};"
+              "const lineByKey=k=>L[k];const lineOfRef=()=>null;"
+              + core + chat + KIT +
+              ";const n=propRowOf({id:'p1',line:'n',new:true,changes:{refs:['R1','R2','R3','R4','R5'],mpn:'X'}});"
+              "const e=propRowOf({id:'p2',line:'a',changes:{value:'220n'}});"
+              "const html=proposalTable([n,e],{});process.stdout.write(JSON.stringify({n,e,html}));")
+    js = tmp_path / "rows.js"
+    js.write_text(script, encoding="utf-8")
+    r = subprocess.run([_node(), str(js)], capture_output=True, text=True, encoding="utf-8")
+    assert r.returncode == 0, r.stderr
+    o = json.loads(r.stdout)
+    assert o["n"]["ref"] == "R1–R5" and o["n"]["qty"] == 5 and o["n"]["manufacturer"] == ""
+    assert o["e"]["manufacturer"] == "Acme" and o["e"]["package"] == "0603" and o["e"]["value"] == "220n" and o["e"]["mpn"] == "M1"
+    assert "6 parts in 2 lines" in o["html"] and ">Qty<" in o["html"]

@@ -865,7 +865,7 @@ function pcbRoutingNoticeHTML() {
 }
 function pcbHTML(container) {
   const text = pcbSvgCache.text;
-  const fix = typeof constraintFixHTML === 'function' ? constraintFixHTML() : '';
+  const fix = (typeof constraintFixHTML === 'function' ? constraintFixHTML() : '') + (typeof constraintAltiumNoteHTML === 'function' ? constraintAltiumNoteHTML() : '');
   const fixNote = fix ? `<div class="pv-note">${fix}</div>` : '';
   const routeNotice = pcbRoutingNoticeHTML();
   if (pvNoPcb(text)) return `<div class="pv pv-empty" data-pv="pcb">${viewHeader({title: 'Layout', actions: pvStepBtn('place')})}${pvStepNote('pcb')}${fixNote}<div class="pv-stage" id="pcbwrap">${formatPcbPreview(text)}</div></div>`;

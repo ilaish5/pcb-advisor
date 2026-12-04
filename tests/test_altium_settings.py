@@ -184,3 +184,30 @@ def test_engine_access_add_dirs_and_workspace_describe(lte):
     assert dirs_unlinked == dirs_before
     assert len(desc_unlinked["places"]) == len(places_before)
     assert not any("student's Altium project" in p["what"] for p in desc_unlinked["places"])
+
+
+def test_open_project_endpoint(server, lte, monkeypatch, tmp_path):
+    """UX 8: only opens the linked .PrjPcb; os.startfile is mocked and never really called."""
+    import os
+    opened = []
+    monkeypatch.setattr(os, "startfile", lambda p: opened.append(p), raising=False)
+
+    status, body = post(server, "/api/altium/open-project", {}, lte)         # nothing linked
+    assert status == 400 and "link it in Settings" in body["error"] and opened == []
+
+    prj = tmp_path / "Gone.PrjPcb"
+    prj.write_text("[Design]\n", encoding="latin-1")
+    project.set_altium_link(lte, project_file=str(prj))
+    prj.unlink()                                                              # linked, file gone
+    status, body = post(server, "/api/altium/open-project", {}, lte)
+    assert status == 400 and "gone" in body["error"] and opened == []
+
+    prj.write_text("[Design]\n", encoding="latin-1")
+    status, body = post(server, "/api/altium/open-project", {}, lte)
+    assert status == 200 and opened == [str(prj)]
+
+    def boom(p):
+        raise OSError("no association")
+    monkeypatch.setattr(os, "startfile", boom, raising=False)
+    status, body = post(server, "/api/altium/open-project", {}, lte)
+    assert status == 400 and "no association" in body["error"]

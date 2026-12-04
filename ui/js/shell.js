@@ -107,8 +107,19 @@ function stageStatus(id) {
 }
 // The stage record of the server, and a page's Next button from stage.next ({label, act: 'go:<stage>'}); the primary stage's button is the filled one.
 const stageOf = id => (S && Array.isArray(S.stages) ? S.stages.find(x => x && x.id === id) : null) || null;
+// UX 14 (C22, C45): the BOM's Next waits for parts, then for the library; every other stage keeps the server's next step
+function bomLibraryOpen() {
+  return (S && Array.isArray(S.bom) ? S.bom : []).some(l => l && !l.dnp && !l.nobuy && l.library === 'missing');
+}
+function bomNextBtn() {
+  const lines = S && S.totals ? S.totals.lines : null;
+  if (lines === 0) return btn('Next: Schematic', {kind: 'line', act: 'stage-next', stage: 'bom', to: 'sch', disabled: true, title: 'Add parts to the BOM first.'});
+  if (bomLibraryOpen()) return btn('Next: Build library', {kind: 'line', act: 'libbuild', title: 'The parts have no symbols or footprints yet. Build the library, then draw the schematic.'});
+  return null;
+}
 function stageNextBtn(id) {
   const st = stageOf(id), n = st && st.next;
+  if (id === 'bom') { const b = bomNextBtn(); if (b) return b; }
   // the server's own next step when it leads to another page; when it is on this very page (draw, place, route, review...) or empty, the
   // page still offers the following stage as an outlined "Next: <stage>" so every stage page has one (the last stage, DFM, has none)
   if (n && n.label && /^go:/.test(n.act || '') && n.act !== 'go:' + id) return btn(n.label, {kind: st.primary ? 'pri' : 'line', act: 'stage-next', stage: id, to: n.act.slice(3)});
@@ -155,6 +166,12 @@ function navToggleHTML() {
   return `<button type="button" class="nitem nav-tog" data-act="toggle-nav" data-nav="navtog" aria-expanded="${!min}" aria-label="${tip}" title="${tip}">` +
     `<span class="no">${icon('chev', 's')}</span><span class="lbl">Collapse</span></button>`;
 }
+// The shortcut next to the project name: opens the linked .PrjPcb in Altium. Grey (and no action) until a project is linked.
+function navAltiumBtn() {
+  const linked = !!(ALTIUM_DATA && ALTIUM_DATA.linked && ALTIUM_DATA.linked.project_file && ALTIUM_DATA.linked.exists !== false);
+  const tip = linked ? 'Open this project in Altium' : 'No Altium project linked yet - link it in Settings';
+  return `<button type="button" class="btn icon prj-open${linked ? '' : ' off'}"${linked ? ' data-act="open-altium"' : ''} aria-disabled="${!linked}" data-nav="openaltium" title="${tip}" aria-label="${tip}">${icon('ext', 's')}</button>`;
+}
 function navHTML() {
   const cur = PROJECTS.find(p => p.name === PROJECT) || {name: PROJECT, title: PROJECT};
   const ptitle = String(cur.title || cur.name || '');
@@ -175,7 +192,7 @@ function navHTML() {
   const pageBtn = (id, ic) => `<button type="button" class="nitem" data-page="${id}" data-nav="${id}"${here === id ? ' aria-current="page"' : ''} title="${PAGE_TITLES[id]}"><span class="no">${icon(ic, 's')}</span><span class="lbl">${PAGE_TITLES[id]}</span></button>`;
   const shown = chatShown();
   const appView = ($('#app') && $('#app').dataset.view) || 'work';
-  return switcher + navToggleHTML() +
+  return `<div class="projrow">${switcher}${navAltiumBtn()}</div>` + navToggleHTML() +
     `<div class="viewsw seg" role="group" aria-label="Show"><button type="button" data-view="work" aria-pressed="${appView !== 'chat'}">Work</button><button type="button" data-view="chat" aria-pressed="${appView === 'chat'}">Chat</button></div>` +
     `<div class="trace" role="group" aria-label="Design stages">${STAGES.map(stage).join('')}</div>` +
     `<div class="navsp"></div>${pageBtn('sources', 'file')}` +
@@ -199,6 +216,7 @@ document.addEventListener('pointercancel', () => { navPressed = false; }, true);
 function renderNav() {
   const nav = $('#nav');
   if (!nav || !S || uiBusy() || navPressed) return;
+  if (!ALTIUM_DATA && !ALTIUM_ERR && typeof loadAltium === 'function') loadAltium().then(() => renderNav());   // the button needs to know whether a project is linked
   const html = navHTML();
   if (html === lastNavHTML && nav.firstChild) return;   // the 4s poll must not touch the DOM when nothing changed
   const focused = nav.contains(document.activeElement) ? document.activeElement.dataset.nav : null;
@@ -629,6 +647,7 @@ document.addEventListener('keydown', e => {
 /* ---------- action handlers (dispatched by the delegates in core.js) ---------- */
 onAct('toggle-chat', async () => { toggleChat(); });
 onAct('toggle-nav', async () => { toggleNav(); });
+onAct('open-altium', async () => { await api('/api/altium/open-project', {}); toast('Opening the project in Altium', null, {bad: false}); });
 onAct('side-open', async () => { toggleSide(); });   // "Side by side" in a view header (kit.js viewHeader)
 onAct('side-close', async () => { closeSide(); });
 onAct('side-swap', async () => { swapSheets(); });

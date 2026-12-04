@@ -2,3 +2,5 @@ pypdf           # pull text out of datasheets so quotes can be verified
 olefile>=0.47   # read Altium SchDoc / PcbDoc (OLE compound files); 0.47 writes the small board shape stream
 pillow          # slice JLCDFM report images (scripts/dfm.py)
 easyeda2kicad==1.0.1      # EasyEDA/LCSC symbol + footprint + STEP download (scripts/partlib.py)
+cryptography; platform_machine != "ARM64" and platform_machine != "aarch64" and platform_machine != "arm64"   # lets pypdf open AES-encrypted datasheets (BME280.pdf)
+pycryptodome; platform_machine == "ARM64" or platform_machine == "aarch64" or platform_machine == "arm64"    # same, where cryptography has no wheel (Windows ARM64)

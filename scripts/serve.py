@@ -492,13 +492,34 @@ def approval_text(project, prop, ref, before=None):
     return text
 
 
+def _unverified_topics(project):
+    """The topics of the Idea requirements that wait for a re-check (a part changed under them), in what the student sees."""
+    try:
+        return {i.get("topic") for i in store.load_idea_working(project).get("agreed", []) if i.get("status") == "unverified"}
+    except Exception:          # noqa: BLE001 - a note about the Idea must never undo or fail an approval
+        return set()
+
+
+def _say_idea_recheck(project, sess, before):
+    """C48: a part swap un-verified Idea requirements tied to that part: say so in the chat (the sidebar dot alone is easy to miss)."""
+    new = sorted(t for t in _unverified_topics(project) - before if t)
+    if new and sess:
+        n = len(new)
+        say(project, sess, {"ts": now(), "role": "agent",
+                            "text": f"{n} Idea {'requirement needs' if n == 1 else 'requirements need'} re-checking after this part change: {', '.join(new)}. "
+                                    "Open Idea: if it still holds click Still true, or change it."})
+
+
 def decide_and_note(project, sess, pid, decision, by="student", note=True, redraw_now=True):
     """Approve or reject one proposal and do what follows (supply re-check, sheet labels, a note the engine
     reads). The click, the batch endpoint and the autonomy setting all come through here, so the logs are
     the same whoever decided; only `by` differs."""
     pre = next((p for p in store.proposals(project) if p["id"] == pid), None)
     pre_state = approval_state(project, pre["line"]) if pre and pre.get("kind", "bom") == "bom" else None
+    idea_unv = _unverified_topics(project) if decision == "approved" else set()
     decided_now = store.decide(project, pid, decision, by=by)
+    if decision == "approved" and not decided_now.get("already"):
+        _say_idea_recheck(project, sess, idea_unv)
     if decided_now.get("already"):
         return {**next(p for p in store.proposals(project) if p["id"] == pid), "already": True}      # decided that way before: nothing more to do
     project_mod.touch(project)
@@ -2385,8 +2406,40 @@ def ask_of(actions):
         if isinstance(a, dict) and a.get("type") == "chat.ask" and str(a.get("question") or "").strip():
             def clip(v, d):
                 return str(v).strip()[:80] if isinstance(v, str) and v.strip() else d
-            return {"question": str(a["question"]).strip()[:300], "yes": clip(a.get("yes"), "Yes"), "no": clip(a.get("no"), "No")}
+            r = {"question": str(a["question"]).strip()[:300], "yes": clip(a.get("yes"), "Yes"), "no": clip(a.get("no"), "No")}
+            if _ask_options(a):
+                r["options"] = _ask_options(a)
+            return r
     return None
+
+
+def _ask_label(v, d):
+    return str(v).strip()[:80] if isinstance(v, str) and v.strip() else d
+
+
+def _ask_options(a):
+    """The answer choices of one chat.ask action (<= 4, each <= 60 chars), [] when it names none."""
+    opts = []
+    for o in (a.get("options") if isinstance(a.get("options"), list) else []):
+        if isinstance(o, str) and o.strip() and o.strip()[:60] not in opts:
+            opts.append(o.strip()[:60])
+    return opts[:4]
+
+
+def asks_of(actions):
+    """Every question the agent put this turn (at most 3), from its chat.ask actions: [{question, options: [...]}]. A question with no `options` is
+    yes/no (its `yes` / `no` labels). The Idea page lists them to answer in place; the chat shows the first one's answers as quick replies."""
+    out = []
+    for a in actions or []:
+        if not (isinstance(a, dict) and a.get("type") == "chat.ask" and str(a.get("question") or "").strip()):
+            continue
+        opts = _ask_options(a)
+        if not opts:
+            opts = [_ask_label(a.get("yes"), "Yes"), _ask_label(a.get("no"), "No")]
+        out.append({"question": str(a["question"]).strip()[:300], "options": opts[:4]})
+        if len(out) == 3:
+            break
+    return out
 
 
 def apply_actions(project, actions, sess=None, last_user="", meta=None, turn_start=None, on_step=None, cancel=None, chat=None, allow_auto=True,
@@ -4407,6 +4460,9 @@ class Handler(BaseHTTPRequestHandler):
                     rec["refused"] = refused
                 if not partial and not res.get("error") and (ask_of(res.get("actions")) or chat_meta.get("confirm")):
                     rec["ask"] = ask_of(res.get("actions")) or chat_meta["confirm"]
+                    _qs = asks_of(res.get("actions"))
+                    if len(_qs) > 1 or (_qs and rec["ask"].get("options")):
+                        rec["asks"] = _qs          # several questions, or one with its own answer choices: the Idea page answers them in place
                 if res.get("error"):
                     rec["error"] = True       # the engine did not answer: the chat offers Retry instead of showing this as a reply
                 if chat_meta.get("announce_removed"):
@@ -4697,7 +4753,7 @@ class Handler(BaseHTTPRequestHandler):
                 rec = store.propose_bom(proj, line_key, changes, reason=reason, sources=sources_list, session=sess)
                 import background
                 background.proposal_lcsc_async(proj)
-                if store.may_auto_apply(rec):
+                if store.may_auto_apply(rec) and not store.proposal_role_finding(proj, rec["id"]):     # C44: fewer parts than the role names: it waits for the student
                     decide_and_note(proj, sess, rec["id"], "approved", by="auto")
                 say(proj, sess, {
                     "ts": now(), "role": "agent",
@@ -4864,7 +4920,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, state())
 
         if path in ("/api/idea/items/accept-all", "/api/idea/items/dismiss-all"):
-            store.accept_all_proposed(proj, accept=path.endswith("/accept-all"))
+            store.accept_all_proposed(proj, accept=path.endswith("/accept-all"), include_assumed=bool((data or {}).get("include_assumed")))
             return self._send(200, state())
 
         if path == "/api/idea/item":
@@ -5030,6 +5086,22 @@ class Handler(BaseHTTPRequestHandler):
 
             project_mod.set_altium_link(proj, project_file=str(prj_file), pcb_file=selected_pcb, outputs_dir=selected_outputs)
             return self._send(200, _altium_state(proj))
+
+        if path == "/api/altium/open-project":
+            # Only opens the linked .PrjPcb through the Windows file association (the running Altium takes it, or one is started).
+            prj = project_mod.altium_link(proj).get("project_file") or ""
+            if not prj:
+                return self._send(400, {"error": "No Altium project linked yet - link it in Settings"})
+            if not pathlib.Path(prj).is_file():
+                return self._send(400, {"error": f"The linked Altium project file is gone: {prj}"})
+            opener = getattr(os, "startfile", None)
+            if opener is None:
+                return self._send(400, {"error": "Opening Altium from here works on Windows only"})
+            try:
+                opener(prj)
+            except OSError as exc:
+                return self._send(400, {"error": f"Could not open the project in Altium: {exc}"})
+            return self._send(200, {"ok": True, "project_file": prj})
 
         if path == "/api/altium/unlink":
             project_mod.set_altium_link(proj, project_file="")
@@ -5522,7 +5594,7 @@ def readiness(project):
                              "fix": "Open Settings and set the Altium folder (altium.install_path).", "page": "settings"})
     if not linked:       # T-H: the banner shows iff the project has no Altium path (the page shows it on Altium steps only)
         problems.append({"id": "link", "title": "This project is not linked to an Altium project, so nothing can be drawn or read from Altium.",
-                         "fix": "Open Altium (Settings) and link the .PrjPcb file.", "page": "settings"})
+                         "fix": "In Settings, create an Altium project or link the .PrjPcb file.", "page": "settings"})
     import hashlib
     for p in problems:       # a problem that comes back with other words is a new one: a Dismiss is kept per id and instance, not per id for ever
         p["instance"] = hashlib.sha1((p["title"] + "|" + p["fix"]).encode("utf-8")).hexdigest()[:8]

@@ -48,10 +48,21 @@ def _different_nets(a, b):
     return bool(ma and mb and ma.group(1) == mb.group(1) and ma.group(2) != mb.group(2))
 
 
+# C44: "MCU VDDA HF decoupling and IMU VDDIO decoupling": two clauses, each led by a different upper-case chip name and ending in the same passive job, serve two chips: two parts
+_JOB = r"(?:decoupling|bypass(?:ing)?|pull[- ]?ups?|pull[- ]?downs?|termination|filter(?:ing)?)"
+_CHIP = r"([A-Z][A-Z0-9]{1,})"
+_TWO_CHIPS = re.compile(rf"^\s*{_CHIP}[^,;/]*?{_JOB}\s+(?:and|&|\+)\s+{_CHIP}[^,;/]*?{_JOB}\s*$")
+
+
+def _two_chip_clauses(role):
+    m = _TWO_CHIPS.match(str(role or ""))
+    return 2 if m and not m.group(1).startswith(m.group(2)) and not m.group(2).startswith(m.group(1)) else 0   # VDD / VDDIO: rails of one chip
+
+
 def parts_named(role):
     """How many parts the role says there are; 0 when it does not say (see the module's rule)."""
     role = str(role or "")
-    counts = [0]
+    counts = [0, _two_chip_clauses(role)]
     if not _RATIO.search(role):
         counts += [int(m.group(1)) for rx in _TIMES for m in rx.finditer(role)]
     if _PAIR.search(role) or (re.search(r"\bboth\b", role, re.I) and _PLURAL_RE.search(role) and not _BRIDGES.search(role)):

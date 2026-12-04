@@ -58,3 +58,18 @@ def test_evidence_record_hashes_every_text_read(empty):
     _idea(empty, "A 45 x 35 mm board", {"width_mm": 60.0, "height_mm": 40.0})
     ev = idea_stale.evidence(empty)
     assert ev["stale"] == 1 and len(ev["texts"]["goal"]) == 64
+
+
+def test_a_description_that_still_offers_two_parts_after_a_requirement_chose_one_is_marked(empty):
+    idea = store.load_idea(empty)
+    idea["goal"] = "A sensor board with an SPI IMU (ICM-42688-P or LSM6DSO)"
+    idea["agreed"] = [{"topic": "IMU", "text": "SPI IMU: ICM-42688-P", "status": "confirmed"}]
+    store.save_idea(empty, idea)
+    ms = idea_stale.marks(empty)
+    assert [(m["field"], m["kind"], m["said"], m["now"]) for m in ms] == [("goal", "choice made", "ICM-42688-P or LSM6DSO", "the requirements say ICM-42688-P")]
+    idea["agreed"] = [{"topic": "IMU", "text": "SPI IMU, ICM-42688-P or LSM6DSO", "status": "confirmed"}]       # still open in the requirement: nothing to flag
+    store.save_idea(empty, idea)
+    assert idea_stale.marks(empty) == []
+    idea["agreed"] = [{"topic": "IMU", "text": "SPI IMU", "status": "confirmed"}]                              # neither named: nothing to flag
+    store.save_idea(empty, idea)
+    assert idea_stale.marks(empty) == []

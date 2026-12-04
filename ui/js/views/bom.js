@@ -458,7 +458,7 @@ onAct('ask-part', async (el, d, e) => {
 
 /* Check stock: the one action behind the header button and the command palette. Success shows in the table and the
    footer; a supplier that failed is said out loud. */
-onAct('check-all', async (el, d, e) => {
+async function bomCheckStock() {
   if (bomChecking) return;
   bomChecking = true;
   const inView = !!$('.bom-view');
@@ -473,8 +473,15 @@ onAct('check-all', async (el, d, e) => {
   render(true);
   if (errs.length) toast(`Stock checked. ${bomPl(errs.length, 'supplier lookup')} failed (${errs[0].supplier}: ${String(errs[0].error).slice(0, 80)})`);
   else if (!inView) toast('Stock checked');
-  return;
-});
+}
+onAct('check-all', async () => { await bomCheckStock(); });
+/* UX 10 (C33): approving proposals makes new BOM lines that have no stock answer yet (the agent's own lookup is not a supply record).
+   The student should not have to press Check stock: after an approval, one check runs for the lines that want one and have none. */
+const bomWantsStock = l => qty(l) > 0 && l.supply == null && !!(((l.mpn || '').trim().replace(/^[—-]$/, '')) || (l.lcsc || '').trim());
+function bomAutoCheckAfterApproval() {
+  if (bomChecking || !(S.bom || []).some(bomWantsStock)) return;
+  bomCheckStock();
+}
 onAct('compare', async (el, d, e) => {
   const mine = {kind: 'compare', loading: true};
   openBomDrawer(mine);

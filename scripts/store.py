@@ -2307,12 +2307,25 @@ def is_assumed(item):
     return bool(item.get("assumed")) or item.get("status") == "assumed" or bool(_ASSUMED_RX.search(str(item.get("text") or "")))
 
 
+_ASSUMED_TAIL_RX = re.compile(r"\s*[(\[]\s*assumed\s*[)\]]\s*\.?\s*$", re.I)
+
+
+def clear_assumed(item):
+    """The student edited or explicitly confirmed this item: it is no longer the agent's assumption (the field and the trailing
+    "(assumed)" mark go). A bulk Accept never calls this: it keeps the mark."""
+    item["assumed"] = False
+    if isinstance(item.get("text"), str):
+        item["text"] = _ASSUMED_TAIL_RX.sub("", item["text"])
+    return item
+
+
 def _agreed_sig(idea):
     return {(i.get("topic"), i.get("text")) for i in (idea or {}).get("agreed", [])}
 
 
-def accept_all_proposed(project, accept=True):
-    """Accept (or dismiss) every proposed requirement and description in the working idea."""
+def accept_all_proposed(project, accept=True, include_assumed=False):
+    """Accept (or dismiss) every proposed requirement, description and constraint in the working idea. An assumption is accepted only when
+    the caller says so (the UI's Accept all button does: one explicit click on the whole list); the default stays fail closed."""
     idea = load_idea_working(project)
     kept = []
     for it in idea.get("agreed", []):
@@ -2323,7 +2336,9 @@ def accept_all_proposed(project, accept=True):
                     it["status"] = "confirmed"
                 else:
                     continue
-            elif not is_assumed(it):          # an assumption waits for the student's click on that item
+            elif include_assumed or not is_assumed(it):          # an assumption waits for the student's click unless the bulk Accept names it
+                if is_assumed(it):
+                    it["assumed"] = True                         # accepted, still the agent's guess: it stays marked until the student edits or confirms it
                 it["status"] = "confirmed"
                 it["ts"] = now_ms()
         kept.append(it)
@@ -2335,6 +2350,9 @@ def accept_all_proposed(project, accept=True):
             idea["goal_by"] = prev.get("by", "student")
         idea["goal_status"] = "confirmed"
         idea["goal_ts"] = now()
+    if accept:
+        import constraints            # noqa: PLC0415  (constraints imports store)
+        constraints.confirm_all(idea)
     save_idea_draft(project, idea)
     return idea
 
@@ -2500,6 +2518,7 @@ def update_idea_item(project, index=None, old_topic=None, topic=None, text=None)
     item["text"] = text
     item["by"] = "student"
     item["status"] = "confirmed"
+    clear_assumed(item)                  # the student wrote or changed it: it is theirs now
     item["ts"] = now_ms()
     save_idea_draft(project, idea)
     return idea
@@ -2530,6 +2549,7 @@ def confirm_idea_item(project, index=None, topic=None):
             agreed[index]["agent_origin"] = True            # R3 / W4: the student's Accept does not make the agent's claim the student's own
         agreed[index]["status"] = "confirmed"
         agreed[index]["by"] = "student"
+        clear_assumed(agreed[index])              # the student's own click on this item is the explicit confirmation
         agreed[index]["ts"] = now_ms()
     elif topic:
         item = next((it for it in agreed if it.get("topic") == topic), None)
@@ -2539,6 +2559,7 @@ def confirm_idea_item(project, index=None, topic=None):
             item["agent_origin"] = True
         item["status"] = "confirmed"
         item["by"] = "student"
+        clear_assumed(item)
         item["ts"] = now_ms()
     else:
         for it in agreed:
@@ -2588,7 +2609,7 @@ def set_board_size(project, width, height, unit="mm"):
         if idea is None:
             continue
         old = idea.get("board") if isinstance(idea.get("board"), dict) else {}
-        if size and (old.get("width_mm"), old.get("height_mm")) == (size["width_mm"], size["height_mm"]):
+        if size and (old.get("width_mm"), old.get("height_mm")) == (size["width_mm"], size["height_mm"]) and old.get("source") != "assumed":
             continue                    # the same numbers: a size read from the idea text stays one (it follows the text)
         if size:
             idea["board"] = dict(size)
@@ -2627,13 +2648,20 @@ def board_from_text(idea):
     edited requirement moves it; a size the student typed (set_board_size, no source) is never replaced. No size in the text: a size
     read from the text earlier is dropped, nothing is guessed."""
     b = idea.get("board")
-    if isinstance(b, dict) and b.get("width_mm") and b.get("height_mm") and b.get("source") != "text":
+    if isinstance(b, dict) and b.get("width_mm") and b.get("height_mm") and b.get("source") not in ("text", "assumed"):
         return idea
     from altium import layout
-    size = layout.board_size({k: v for k, v in idea.items() if k != "board"})
+    rest = {k: v for k, v in idea.items() if k != "board"}
+    # a size only the agent's proposals or assumptions state is the agent's guess, never "from the idea text"
+    own = dict(rest, agreed=[i for i in idea.get("agreed", []) if i.get("status") == "confirmed" and not (i.get("assumed") or _ASSUMED_TAIL_RX.search(str(i.get("text") or "")))])
+    if idea.get("goal_status") == "proposed":
+        own.pop("goal", None)
+    size, src = layout.board_size(own), "text"
+    if not size:
+        size, src = layout.board_size(rest), "assumed"
     if size:
-        idea["board"] = {"width_mm": size[0], "height_mm": size[1], "source": "text"}
-    elif isinstance(b, dict) and b.get("source") == "text":
+        idea["board"] = {"width_mm": size[0], "height_mm": size[1], "source": src}
+    elif isinstance(b, dict) and b.get("source") in ("text", "assumed"):
         idea.pop("board", None)
     return idea
 

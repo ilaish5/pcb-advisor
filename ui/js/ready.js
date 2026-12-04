@@ -14,7 +14,7 @@ function readyDismiss(ids) {
 
 function readyBannerHTML(problems) {
   const rows = problems.map(p => `<li><b>${esc(p.title)}</b> <span class="ready-fix">${esc(p.fix)}</span>` +
-    (p.page ? ` <button type="button" class="ready-go" data-ready-page="${esc(p.page)}">Open ${esc(p.page === 'settings' ? 'Settings' : p.page)}</button>` : '') + '</li>').join('');
+    (p.page && !(p.page === 'settings' && typeof mainView === 'function' && mainView() === 'settings') ? ` <button type="button" class="ready-go" data-ready-page="${esc(p.page)}">Open ${esc(p.page === 'settings' ? 'Settings' : p.page)}</button>` : '') + '</li>').join('');
   return `<div class="ready-bar" role="alert"><ul>${rows}</ul><button type="button" class="ready-x" data-ready-x aria-label="Dismiss">Dismiss</button></div>`;
 }
 
@@ -37,15 +37,24 @@ function readyRemember(keys) {
 }
 const readyOnceHidden = p => READY_ONCE_IDS.includes(p.id) && readySeenBefore().has(readyKey(p)) && !readyShownNow.has(readyKey(p));
 const READY_ALTIUM_IDS = ['altium', 'link'], READY_ALTIUM_VIEWS = ['sch', 'pcb', 'rules', 'outputs', 'checks', 'settings'];
+// The "not linked" banner is for the stages that work with Altium (Schematic onward; the Library is part of the BOM and shows nothing here)
+// or after an Altium action was tried and failed on a page that is not Idea, BOM or Settings (the link is made in Settings, so not repeated there).
+const READY_LINK_VIEWS = ['sch', 'pcb', 'rules', 'outputs', 'checks'];
+let readyTried = false;
+const readyNoLinkViews = ['idea', 'bom', 'settings'];
+const readyOnView = p => {
+  const vs = [typeof mainView === 'function' ? mainView() : '', typeof sideView === 'function' ? sideView() : ''];
+  if (p.id !== 'link') return vs.some(v => READY_ALTIUM_VIEWS.includes(v));
+  return vs.some(v => READY_LINK_VIEWS.includes(v)) || (readyTried && !vs.some(v => readyNoLinkViews.includes(v)));
+};
 let readyAll = [];
 let readyRev = null, readyBusy = false;
 function readyShow() {       // Altium problems show only on an Altium step (Schematic, Layout, Rules, Outputs); the others show wherever the user is
   const host = $('#ready');
   if (!host) return;
   if (S && S.rev && readyRev !== null && S.rev !== readyRev && !readyBusy) { readyRev = S.rev; readyLoad(); }       // the project changed under the banner: ask again
-  const onAltium = typeof mainView === 'function' && (READY_ALTIUM_VIEWS.includes(mainView()) || (typeof sideView === 'function' && READY_ALTIUM_VIEWS.includes(sideView())));
   const seen = readyDismissed();
-  const problems = readyAll.filter(p => !seen.includes(readyKey(p)) && !readyOnceHidden(p) && (onAltium || !READY_ALTIUM_IDS.includes(p.id)));
+  const problems = readyAll.filter(p => !seen.includes(readyKey(p)) && !readyOnceHidden(p) && (!READY_ALTIUM_IDS.includes(p.id) || readyOnView(p)));
   if (!problems.length) { if (!host.hidden) { host.hidden = true; host.innerHTML = ''; host.dataset.k = ''; } return; }
   readyRemember(problems.filter(p => READY_ONCE_IDS.includes(p.id)).map(readyKey));
   const html = readyBannerHTML(problems);

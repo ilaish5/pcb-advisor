@@ -71,7 +71,7 @@ function libRowOf(l) {
 }
 function libPinsState(r) {
   const l = (S.bom || []).find(b => b.key === r.line), st = l && l.pins_status;
-  if (!r.symbol) return ['no', 'Pins: no symbol yet, so no pins to check'];
+  if (!r.symbol) return ['no', 'Pins are checked after you build the library and draw the schematic.'];
   if (st === 'unverified') return ['bad', 'Pins unverified: ' + (l.pins_issues || 'not checked against a datasheet') + ' Verify them or accept them.'];
   if (st === 'mismatch') return ['bad', 'Pins conflict with the datasheet: ' + (l.pins_issues || '')];
   if (st === 'accepted') return ['ok', 'Pins accepted by you (no datasheet pin table checked them)'];

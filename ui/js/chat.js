@@ -170,9 +170,9 @@ function diffHTML(p) {
   if (p.status === 'approved' || p.status === 'rejected' || p.status === 'undone') {
     const ok = p.status === 'approved', undone = p.status === 'undone';
     const subj = diagram ? 'diagram changes' : `${refBtn} ${esc(p.new ? 'new line' : propLower(labels.join(', ')) || 'change')}`;
-    const word = undone ? 'Undone' : ok ? (p.decided_by === 'auto' ? 'Done' : 'Approved') : 'Rejected';
+    const word = undone ? 'Undone' : ok ? (p.decided_by === 'auto' ? 'Done' : 'Approved') : p.decided_by === 'superseded' ? 'Replaced' : 'Rejected';
     const undo = ok ? btn('Undo', {kind: 'link', size: 'sm', icon: 'undo', act: 'undo-change', pid: p.id, title: 'Put it back how it was'}) : '';
-    return `<div class="prop-done ${ok ? 'ok' : 'no'}"><span class="${ok ? 'ok-t' : ''}">${icon(ok ? 'check' : 'x', 's')}</span><span>${word}: ${subj}</span>${undo}</div>`;
+    return `<div class="prop-done ${ok ? 'ok' : 'no'}"><span class="${ok ? 'ok-t' : ''}">${icon(ok ? 'check' : p.decided_by === 'superseded' ? 'minus' : 'x', 's')}</span><span>${word}: ${subj}</span>${undo}</div>`;
   }
   const pid = esc(p.id);
   const why = p.reason ? `<p class="why" dir="auto">${esc(p.reason)}</p>` : '';
@@ -207,7 +207,7 @@ function propDeleteHTML(p, del) {
     const ok = p.status === 'approved', undone = p.status === 'undone';
     const word = undone ? 'Undone' : ok ? 'Approved' : 'Rejected';
     const undo = ok ? btn('Undo', {kind: 'link', size: 'sm', icon: 'undo', act: 'undo-change', pid: p.id, title: 'Put the line back'}) : '';
-    return `<div class="prop-done ${ok ? 'ok' : 'no'}"><span class="${ok ? 'ok-t' : ''}">${icon(ok ? 'check' : 'x', 's')}</span><span>${word}: ${esc(text)}</span>${undo}</div>`;
+    return `<div class="prop-done ${ok ? 'ok' : 'no'}"><span class="${ok ? 'ok-t' : ''}">${icon(ok ? 'check' : p.decided_by === 'superseded' ? 'minus' : 'x', 's')}</span><span>${word}: ${esc(text)}</span>${undo}</div>`;
   }
   const b = p.before || {}, name = [b.value || b.description, b.mpn].filter(v => v && !/^[-–—\s]+$/.test(v)).join(' · ');
   const why = p.reason ? `<p class="why" dir="auto">${esc(p.reason)}</p>` : '';
@@ -255,13 +255,17 @@ function propRowOf(p, extra) {
   const c = p.changes || {}, f = k => (c[k] === undefined || c[k] === null ? '' : propShow(c[k], k));
   if (p.kind === 'idea_diagram') return {id: p.id, ref: 'Diagram', role: 'Diagram changes', reason: p.reason, checked: propTicked(p.id), ...extra};
   const del = propDelete(p);
-  if (del) return {id: p.id, ref: del.refs[0] || p.line, role: propDeleteText(p, del), reason: p.reason, checked: propTicked(p.id), ...extra};
-  const ref = (Array.isArray(c.refs) && c.refs[0]) || ((lineByKey(p.line) || {}).refs || [p.line])[0];
+  if (del) return {id: p.id, ref: refsLabel(del.refs) || p.line, role: propDeleteText(p, del), reason: p.reason, checked: propTicked(p.id), ...extra};
+  const refs = (Array.isArray(c.refs) && c.refs.length ? c.refs : null) || (lineByKey(p.line) || {}).refs || [p.line];
+  const ref = refs[0];
   // the LCSC code the proposal does not carry is the one the line already has, or the code the stock check found (the export has it too)
   const known = lineByKey(p.line) || lineOfRef(ref) || {};
   const lcsc = f('lcsc') || propKnownLcsc(c, known) || p.lcsc_match || '';
-  return {id: p.id, ref, isNew: !!p.new, mpn: f('mpn'), manufacturer: f('manufacturer'), package: f('package'), lcsc, value: f('value'),
-    role: f('role'), reason: p.reason, short: p.role_finding, unverified: propIsUnverified(p), checked: propTicked(p.id), ...extra};
+  // an edit names only what changes: the rest reads from the current line (unless the part number itself changes)
+  const same = !p.new && (!c.mpn || c.mpn === known.mpn);
+  const g = k => (c[k] === undefined && same && known[k] != null ? propShow(known[k], k) : f(k));
+  return {id: p.id, ref: refsLabel(refs), qty: refs.length, isNew: !!p.new, mpn: g('mpn'), manufacturer: g('manufacturer'), package: g('package'), lcsc, value: g('value'),
+    role: g('role'), reason: p.reason, short: p.role_finding, unverified: propIsUnverified(p), checked: propTicked(p.id), ...extra};
 }
 /* pending list: one row per proposal, with its tick */
 function propListHTML(ps, cls) { return proposalTable(ps.map(p => propRowOf(p)), {cls}); }
@@ -303,6 +307,7 @@ onAct('prop-decide', async (el, d) => {
   }
   const r = await api('/api/proposals/batch', {ids, decision: d.decision});
   setState(r); render(true);
+  if (d.decision === 'approved' && typeof bomAutoCheckAfterApproval === 'function') bomAutoCheckAfterApproval();
   const bad = (r.results || []).filter(x => !x.ok);
   const real = bad.filter(x => !PROP_ALREADY.test(x.error || ''));
   if (real.length) toast(`${real.length} not applied: ${real[0].error}`, null, {bad: true});
@@ -328,11 +333,13 @@ function propsHTML(ids) {
   const ps = ids.map(id => (S.proposals || []).find(p => p.id === id)).filter(Boolean);
   const pending = ps.filter(p => p.status === 'pending');
   const done = ps.filter(p => p.status === 'approved' || p.status === 'undone');
-  const other = ps.filter(p => p.status === 'rejected');
+  const other = ps.filter(p => p.status === 'rejected' && p.decided_by !== 'superseded');
+  const gone = ps.filter(p => p.status === 'rejected' && p.decided_by === 'superseded');       // UX 10: a newer card took their place; the student rejected nothing
+  const goneLine = gone.length ? `<div class="prop-done no"><span>${icon('minus', 's')}</span><span>Replaced: ${gone.length} older ${gone.length === 1 ? 'change' : 'changes'} (a newer one took ${gone.length === 1 ? 'its' : 'their'} place)</span></div>` : '';
   // a delete is never part of Approve all: each pending delete is its own card (Delete / Keep), the rest is the group card
   const pendDel = pending.filter(p => propDelete(p)), pendRest = pending.filter(p => !propDelete(p));
   return (done.length > 1 ? propGroupHTML(done, false) : done.map(diffHTML).join('')) +
-    other.map(diffHTML).join('') + (pendRest.length > 1 ? propGroupHTML(pendRest, true) : pendRest.map(diffHTML).join('')) + pendDel.map(diffHTML).join('');
+    other.map(diffHTML).join('') + goneLine + (pendRest.length > 1 ? propGroupHTML(pendRest, true) : pendRest.map(diffHTML).join('')) + pendDel.map(diffHTML).join('');
 }
 
 /* ---------- partial turns, denials, queue ---------- */
@@ -437,15 +444,17 @@ const CLAIMED_TIP = 'reported by the agent, not confirmed by the engine';
 function toolMark(t) {
   if (t.s === 'claimed') return `<span class="dim-t" title="${CLAIMED_TIP}">${icon('check', 's')}</span>`;
   if (t.st === 'bad') return `<span class="bad-t">${icon('x', 's')}</span>`;
+  if (t.st === 'skip') return `<span class="dim-t" title="Skipped: nothing was checked">${icon('minus', 's')}</span>`;      // ran, checked nothing: no tick
   return t.st === 'warn' ? `<span class="warn-t">${icon('alert', 's')}</span>` : `<span class="ok-t">${icon('check', 's')}</span>`;
 }
 /* "Worked: 3 steps", closed. Inside: each step in plain words; the command line (`raw`) is the last, muted detail. */
 function toolsHTML(items) {
   if (!items || !items.length) return '';
-  const mark = toolMark(items.find(t => t.st === 'bad') || items.find(t => t.st === 'warn') || items[0]);
+  const mark = toolMark(items.find(t => t.st === 'bad') || items.find(t => t.st === 'warn') || items.find(t => t.st !== 'skip') || items[0]);
+  const fail = chatToolsFailLine(items);
   const tip = items.every(t => t.s === 'claimed') ? ` title="${CLAIMED_TIP}"` : '';
   const step = t => `<li${t.s === 'claimed' ? ` title="${CLAIMED_TIP}"` : ''}>${toolMark(t)}<span>${esc(t.t)}${t.d ? ` <span class="d">${esc(t.d)}</span>` : ''}${t.raw ? ` <span class="d raw">${esc(t.raw)}</span>` : ''}</span></li>`;
-  return `<details class="runs"${tip}><summary>${mark}<span>Worked: ${items.length} step${items.length > 1 ? 's' : ''}</span></summary><ul>${items.map(step).join('')}</ul></details>`;
+  return `<details class="runs"${tip}><summary>${mark}<span>Worked: ${items.length} step${items.length > 1 ? 's' : ''}${fail ? ` <span class="d bad-t">· ${esc(fail)}</span>` : ''}</span></summary><ul>${items.map(step).join('')}</ul></details>`;
 }
 /* The chip under an agent reply, in words: "bom.propose:R1" is "BOM proposal: R1". The server's text after the kind
    (counts, file names) is kept as the detail; an unknown kind is its name, humanised. */
@@ -456,7 +465,24 @@ const CHAT_ACT_LABELS = {
   'idea.diagram.edit': 'Diagram changed', 'altium.draw_schematic': 'Altium: schematic drawn', 'altium.place_pcb': 'Altium: place parts',
   'altium.route_pcb': 'Altium: route', 'altium.skeleton': 'Altium: project skeleton', 'altium.add_sheet': 'Altium: sheet added',
   'jlc.gerber_zip': 'Gerber zip made', 'jlc.pickup': 'JLC report picked up', 'order.check': 'Order check', 'dfm.triage': 'DFM findings sorted',
+  'idea.constrain': 'Constraint proposed', 'altium.create_project': 'Altium: project created', 'altium.add_pcb': 'Altium: board file added',
+  'altium.import_rules': 'Altium: rules imported', 'altium.run_outjob': 'Altium: outputs generated', 'altium.run_drc': 'Altium: board checked',
+  'net.set_current': 'Net current proposed', 'outjob.generate': 'OutJob added', 'ledger.track': 'Step added to your list',
 };
+/* Several chips of one kind are one chip with a count: "13 requirements proposed", never 13 green copies. */
+const CHAT_ACT_MANY = {
+  'idea.propose': n => `${n} requirements proposed`, 'idea.constrain': n => `${n} constraints proposed (Save to confirm)`,
+  'bom.propose': n => `${n} BOM proposals`, 'net.set_current': n => `${n} net currents proposed`,
+};
+function chatActsGrouped(list, warned) {
+  const out = [], at = {};
+  for (const a of list) {
+    const kind = String(a).split(/[:( ]/)[0];
+    if (warned[a] || kind === 'bom.propose') { out.push({a}); continue; }      // a warning and a part button stay single
+    if (kind in at) { at[kind].n++; at[kind].all.push(a); } else { at[kind] = {a, n: 1, all: [a]}; out.push(at[kind]); }
+  }
+  return out;
+}
 /* A chip that names a part ("BOM proposal: R1") is a button: it opens the part, or the card that waits for it. Other chips stay text. */
 const CHAT_ACT_REF = /^bom\.propose\s*:\s*([A-Za-z]+\d+[A-Za-z0-9_]*)/i;
 function chatActChip(a, cls, tip) {
@@ -464,6 +490,12 @@ function chatActChip(a, cls, tip) {
   const label = esc(chatActLabel(a));
   return m ? `<button type="button" class="chat-act ${cls}" data-act="chat-act-open" data-ref="${esc(m[1])}" title="${esc(tip || 'Show it')}">${label}</button>`
     : `<span class="chat-act ${cls}" title="${esc(tip || a)}">${label}</span>`;
+}
+function chatActGroupChip(g) {
+  if (!g.n || g.n < 2) return chatActChip(g.a, 'ok', g.a);
+  const kind = String(g.a).split(/[:( ]/)[0], many = CHAT_ACT_MANY[kind];
+  const label = many ? many(g.n) : `${chatActLabel(kind)} ×${g.n}`;
+  return `<span class="chat-act ok" title="${esc(g.all.map(chatActLabel).join('\n'))}">${esc(label)}</span>`;
 }
 onAct('chat-act-open', async (el, d) => {
   const ref = d.ref, l = lineOfRef(ref);
@@ -489,7 +521,33 @@ function chatActLabel(a) {
   if (!m) return s.length > 120 ? s.slice(0, 120) + '…' : s;
   const name = CHAT_ACT_LABELS[m[1]] || (m[1].replace(/[._]+/g, ' ').replace(/^./, c => c.toUpperCase()));
   const rest = (m[2] || '').trim();
+  if (m[1] === 'idea.constrain') {         // "add h1 (proposed; the student confirms with Save)": the id is the tool's, the student reads what was done
+    const op = (/^(add|update|remove)(?![a-z])/i.exec(rest) || [])[1];
+    return ({add: 'Constraint added', update: 'Constraint changed', remove: 'Constraint removed'}[(op || '').toLowerCase()] || 'Constraint proposed') + ' (Save to confirm)';
+  }
   return rest ? `${name}${name.endsWith(':') || /sheet$/.test(name) ? ' ' : ': '}${rest.length > 120 ? rest.slice(0, 120) + '…' : rest}` : name;
+}
+/* A notice about files that changed outside the project while the agent worked is not a failed step: it is told once, in neutral words,
+   and the file list opens on a click. A notice that also says the agent edited system files stays a failure (it has a Restore button). */
+const CHAT_FILE_NOTICE = /^changed while the agent worked/i;
+function chatRefusedSplit(refused) {
+  const notices = [], fails = [];
+  for (const a of refused || []) (CHAT_FILE_NOTICE.test(String(a).trim()) && !/edited system files/i.test(String(a)) ? notices : fails).push(a);
+  return {notices, fails};
+}
+function chatNoticeHTML(a) {
+  const s = String(a), i = s.indexOf(':', s.indexOf('unknown')), files = i >= 0 ? s.slice(i + 1).replace(/;\s*left exactly[\s\S]*$/i, '').trim() : '';
+  const head = 'Other files changed while the agent worked (not part of your board). Nothing was changed back or deleted.';
+  return files ? `<details class="chat-act" title="Not part of your board"><summary>${esc(head)}</summary>${esc(files)}</details>`
+    : `<span class="chat-act" title="Not part of your board">${esc(head)}</span>`;
+}
+/* The red mark on "Worked: N steps" says in one line what failed: how many, and which step (and file, if one is named). */
+function chatToolsFailLine(items) {
+  const bad = (items || []).filter(t => t.st === 'bad');
+  if (!bad.length) return '';
+  const f = bad[0], file = (/([\w.\-]+\.(?:pdf|json|csv|txt|md|brd|pcbdoc|schdoc))/i.exec(f.raw || f.d || '') || [])[1];
+  const what = String(f.t || 'a step').replace(/^./, c => c.toLowerCase());
+  return `${bad.length} step${bad.length > 1 ? 's' : ''} failed: ${what}${file ? ' (' + file + ')' : ''}`;
 }
 /* A refused action: what failed and why, short. Altium's own text (a DRC list runs to 600 characters) opens on a click, so
    nothing is hidden and nothing has to be read to find the reason. */
@@ -628,9 +686,9 @@ function msgHTML(m, undoTs) {
     if (chatIsPartial(m)) return toolsHTML(m.tools) + chatPartialHTML(m, live) + propsHTML(m.proposals || (m.proposal ? [m.proposal] : [])) + chatDeniedHTML(m, live);
     if (m.error || m.decision) return '';      // a failed reply becomes Retry under the box; a decision is the proposal card's own state
     if (m.by === 'button') {                    // the note the server wrote for the agent after a button step: its text is not for the student, the chips are
-      const chips = (m.applied || []).map(a => (m.warned || {})[a]
-        ? chatWarnHTML(chatActLabel(a.split(/[:( ]/)[0]), m.warned[a])
-        : chatActChip(a, 'ok', a)).join('');
+      const chips = chatActsGrouped(m.applied || [], m.warned || {}).map(g => (m.warned || {})[g.a]
+        ? chatWarnHTML(chatActLabel(g.a.split(/[:( ]/)[0]), m.warned[g.a])
+        : chatActGroupChip(g)).join('');
       return chips ? `<div class="msg agent note"><div class="acts">${chips}</div></div>` : '';
     }
     const props = propsHTML(m.proposals || (m.proposal ? [m.proposal] : []));
@@ -641,17 +699,18 @@ function msgHTML(m, undoTs) {
       ? `<div class="undo">${btn('Confirm idea', {size: 'sm', kind: 'line', icon: 'check', act: 'chat-confirm-idea', disabled: !((S.idea.agreed || []).length), title: 'Save the draft and mark the idea as agreed'})}</div>` : '';
     // an applied result that carries a warning is amber and shows it in full: "done" must never hide what Altium or a check flagged
     const warned = m.warned || {};
-    const done = (m.applied || []).filter(a => a !== 'idea.ready').map(a => warned[a]
-      ? chatWarnHTML(a.split(/[:( ]/)[0], warned[a])
-      : chatActChip(a, 'ok', a))
-      .concat((m.refused || []).map(a => chatRefusedHTML(a) +
+    const {notices: chatNotices, fails} = chatRefusedSplit(m.refused);
+    const done = chatActsGrouped((m.applied || []).filter(a => a !== 'idea.ready'), warned).map(g => warned[g.a]
+      ? chatWarnHTML(chatActLabel(g.a.split(/[:( ]/)[0]), warned[g.a])
+      : chatActGroupChip(g))
+      .concat(chatNotices.map(chatNoticeHTML), fails.map(a => chatRefusedHTML(a) +
         (/^(altium|library)\./.test(a) && live ? btn('Retry', {kind: 'link', size: 'sm', act: 'suggest', answer: '1', text: 'Run this again: ' + String(a).slice(0, 300)}) : '') +
         (/the agent edited system files/.test(a) && /could NOT be restored|the rest could NOT be/.test(a) ? btn('Restore system files', {kind: 'pri', size: 'sm', act: 'tool-restore', title: 'Puts the tool\'s own files that the agent changed back to the installed version. Your projects are not touched.'}) : '')));
     const acts = done.length ? `<div class="acts">${done.join('')}</div>` : '';
     // the stored text ends with "(Not applied: ...)" for older readers; the red chips say it here
     if ((m.refused || []).length && m.text) m = {...m, text: m.text.replace(/\n*\((?:Not applied|\u05dc\u05d0 \u05d4\u05d5\u05d7\u05dc): [\s\S]*\)\s*$/, '')};
     // the engine writes its text before the actions run, so "placed" may stand above a red chip: say so before the text
-    const nRef = (m.refused || []).length;
+    const nRef = fails.length;
     const after = m.followup ? '<div class="chat-followup" role="note">After the results</div>' : '';     // the server's own second turn, written once the actions had answered
     const head = after + (nRef && m.text ? `<div class="acts"><span class="chat-act bad" role="note">Not all of this happened: ${nRef} step${nRef > 1 ? 's' : ''} failed (red, below)</span></div>` : '');
     return toolsHTML(m.tools) + (m.text ? `<div class="msg agent">${head}<div class="txt" dir="auto">${chatDir(fmt(chatScrub(m.text), m.cites))}</div>${chatNotChecked(m)}${chatAnnounceNote(m)}${acts}${undo}${ready}${chatEngineFoot(m)}</div>` : '') + props + chatDeniedHTML(m, live);
@@ -714,7 +773,8 @@ function chatSuggestionItems() {
   const items = [];
   const last = S.chat.at(-1);
   if (last && last.role === 'agent' && last.ask && last.ask.question) {
-    items.push({text: last.ask.yes || 'Yes', quick: true}, {text: last.ask.no || 'No', quick: true});
+    const ch = Array.isArray(last.ask.options) && last.ask.options.length ? last.ask.options : [last.ask.yes || 'Yes', last.ask.no || 'No'];
+    ch.forEach(text => items.push({text, quick: true}));
   }
   if (currentRow().anchor) {
     items.push(...['Why did we pick this part?', 'Find an in-stock alternative', 'What should I check in the datasheet?'].map(text => ({text})));
@@ -726,7 +786,8 @@ function chatSuggestionItems() {
   if (here && here.state === 'issues') items.push({text: `What is wrong in ${name}${here.open ? ` (${here.open} open)` : ''}, and how do I fix it?`});
   const nxt = chatNextText(here && here.next);
   if (nxt) items.push({text: `Help me with the next step: ${nxt}`});
-  items.push(...(CHAT_PROMPTS[chatStage()] || CHAT_PROMPTS.checks).map(text => ({text})));
+  const stocked = !!(S.totals && S.totals.buy > 0 && S.totals.checking === 0);       // UX 10: stock was checked for every line: the chip would repeat it
+  items.push(...(CHAT_PROMPTS[chatStage()] || CHAT_PROMPTS.checks).filter(text => !(stocked && text === 'Check stock for the whole BOM')).map(text => ({text})));
   const seen = new Set();
   return items.filter(i => !seen.has(i.text) && seen.add(i.text)).slice(0, items.some(i => i.quick) ? 4 : 3);
 }
@@ -737,11 +798,27 @@ function chatAnnounce(text) {
   live.textContent = '';
   setTimeout(() => { live.textContent = text; }, 40);
 }
+/* Where the thread rests at its end: the bottom, except when the newest agent answer is taller than the window: then its first line,
+   so the question it asks is never above the view with only its log lines and chips in it. */
+function chatFollowTarget(sc) {
+  const bottom = sc.scrollHeight - sc.clientHeight;
+  const agents = sc.querySelectorAll ? sc.querySelectorAll('.msg.agent:not(.note)') : [];
+  const last = agents.length ? agents[agents.length - 1] : null;
+  if (!last || !last.getBoundingClientRect) return bottom;
+  const users = sc.querySelectorAll('.msg.user');
+  const lu = users.length ? users[users.length - 1] : null;
+  if (lu && (lu.compareDocumentPosition(last) & 4) === 0) return bottom;      // the student's own words are the newest: show them
+  const top = last.getBoundingClientRect().top - sc.getBoundingClientRect().top + sc.scrollTop - 8;
+  return sc.scrollHeight - top > sc.clientHeight + 4 ? Math.max(0, Math.min(top, bottom)) : bottom;
+}
 /* The thread follows its end only while the student is there. Scrolled up, they keep their place and "Jump to latest" shows. */
 function chatFollow() {
   const sc = $('#msgs');
   if (!sc) return;
-  if (chatAtEnd && sc.scrollHeight - sc.scrollTop - sc.clientHeight > 1) sc.scrollTop = sc.scrollHeight;
+  if (chatAtEnd) {
+    const to = chatFollowTarget(sc);
+    if (Math.abs(sc.scrollTop - to) > 1) sc.scrollTop = to;
+  }
   const j = $('#chat-jump');
   if (j && j.hidden !== chatAtEnd) j.hidden = chatAtEnd;
 }

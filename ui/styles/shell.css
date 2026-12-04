@@ -33,6 +33,11 @@
 /* ---------- navigation ---------- */
 .nav{display:flex;flex-direction:column;gap:2px;padding:6px 10px 6px 12px;overflow-y:auto;overflow-x:hidden}
 .nav .menu-anchor{display:block}
+.projrow{display:flex;align-items:center;gap:4px}
+.projrow .menu-anchor{flex:1;min-width:0}
+.prj-open{flex:none;color:var(--ink)}
+.prj-open.off{color:var(--ink-3);opacity:.5;cursor:not-allowed}
+.app.nav-min .prj-open{display:none}
 .proj{display:flex;align-items:center;justify-content:flex-start;gap:10px;height:40px;padding:0 8px;border-radius:var(--r-md);text-align:left;width:100%;color:var(--ink);font-size:var(--t-md)}
 .proj:hover,.proj[aria-expanded="true"]{background:var(--hover)}
 .proj .mk{width:24px;height:24px;border-radius:7px;background:var(--btn);color:var(--btn-ink);display:grid;place-items:center;font-size:12px;font-weight:700;flex:none}

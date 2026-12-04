@@ -444,6 +444,10 @@ def _check_chips_from_calls(meta):
         m = re.search(r"([\w.-]+\.py)", lab)
         if m and m.group(1).lower() in events.CHECK_SCRIPTS and m.group(1).lower() not in seen:
             seen.add(m.group(1).lower())
+            why = events.skipped_reason(lab, c.get("result"))
+            if why:
+                out.append({"t": events.human(lab), "st": "skip", "d": why, "raw": lab})      # it checked nothing: no tick, not a check
+                continue
             out.append({"t": events.human(lab), "st": "ok", "raw": lab, "script": m.group(1), "check": True})
     return out
 
@@ -463,10 +467,12 @@ def real_tools(meta, claimed=()):
     for r in meta.get("runs") or []:
         lab = r["label"]
         script = re.search(r"([\w.-]+\.py)", lab)
-        st = "warn" if lab in denied else "bad" if r.get("failed") else "ok"       # a denied call also reports an error: denied first
+        st = "warn" if lab in denied else "bad" if r.get("failed") else "skip" if r.get("skipped") else "ok"       # a denied call also reports an error: denied first
         chip = {"t": events.human(lab), "st": st}      # the student reads "Searching JLC"; the command line stays in "raw", under details
         if chip["t"] != lab:
             chip["raw"] = lab
+        if st == "skip":
+            chip["d"] = r["skipped"]      # "Skipped (no schematic yet)": the step ran but checked nothing
         if script and script.group(1).lower() in events.CHECK_SCRIPTS and st == "ok":
             chip["script"] = script.group(1)      # a run of a check of the design says so, in data (the chat reads this, not the label)
             chip["check"] = True

@@ -45,6 +45,7 @@ async function api(path, body, opts = {}) {
     try { setState(await api('/api/state')); render(true); } catch (e) { /* the toast already said it */ }
     throw new Error(data.error);
   }
+  if (!r.ok && /altium/i.test(String(data.error || '')) && typeof readyTried !== 'undefined') { readyTried = true; if (typeof readyShow === 'function') readyShow(); }       // an Altium action was tried: the not-linked banner may show
   if (!r.ok && !opts.soft) { toast(data.error || ('Error ' + r.status), null, {bad: true}); throw new Error(data.error || r.status); }
   return data;
 }
@@ -161,7 +162,7 @@ function chip(name, where) {
   const broken = cs ? cs.cls === 'cite-bad' && !known : !known;     // the server read the file: its verdict wins
   // W16: the server says whether the locator is a page reference (cs.page) and whether it read the page (status ok); this code runs no regex of its own.
   // Unchecked or still checking: nothing is claimed. A page the server did not confirm reads "file only, not read".
-  const shown = !where ? '' : !cs ? 'not checked' : cs.cls === 'cite-checking' ? 'checking' : (cs.page && cs.cls !== 'cite-ok') ? 'file only, not read' : where;
+  const shown = !where ? '' : !cs ? 'not checked' : cs.cls === 'cite-checking' ? 'checking' : (cs.page && cs.cls === 'cite-bad') ? where + ' · quote not found' : (cs.page && cs.cls !== 'cite-ok') ? 'file only, not read' : where;
   return `<button class="src ${broken ? 'broken' : ''}${cs ? ' ' + cs.cls : ''}" data-src="${esc(name)}" ${where ? `data-where="${esc(where)}"` : ''} title="${esc(title)}"><b>${esc(name)}</b>${shown ? ' · ' + esc(shown) : ''}` +
     (cs ? `<span class="cite-m" aria-hidden="true">${cs.mark}</span><span class="sr"> (${esc(cs.tip)})</span>` : '') + '</button>';
 }
@@ -411,7 +412,7 @@ document.addEventListener('click', async e => {
     // arguments for its action (btn() in kit.js turns plain keys into data-* attributes).
     const fn = d.act && ACTIONS[d.act];
     if (fn) { await fn(el, d, e); return; }
-    if (d.decide) { setState(await api('/api/proposal', {id: d.pid, decision: d.decide})); render(true); return; }      // the proposal card shows the decision; no toast
+    if (d.decide) { setState(await api('/api/proposal', {id: d.pid, decision: d.decide})); render(true); if (d.decide === 'approved' && typeof bomAutoCheckAfterApproval === 'function') bomAutoCheckAfterApproval(); return; }      // the proposal card shows the decision; no toast
     if (d.accept) { setState(await api('/api/library/accept', {line: d.accept})); render(true); toast('Accepted'); return; }
     if (d.verify) { toast('Verifying…'); const r = await api('/api/skill', {name: 'verify', args: [d.verify]}); setState(r.state); render(true); toast(verifyToast(r.result)); return; }
     if (d.thread !== undefined && el.dataset.thread !== undefined) { if (d.thread) switchSession(d.thread); return; }

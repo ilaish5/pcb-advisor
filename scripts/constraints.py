@@ -96,6 +96,8 @@ def _validate_item(item):
            "status": item.get("status") if item.get("status") in STATUS else "proposed"}
     if item.get("note"):
         out["note"] = str(item["note"])[:200]
+    if item.get("assumed") is True:
+        out["assumed"] = True            # the agent's own guess: marked until the student edits or explicitly accepts this item
     if kind in ("edge", "keep_apart", "attr"):
         if isinstance(item.get("names"), dict):          # the name a field was written with before bind_all made it a reference
             names = {k: " ".join(v.split())[:48] for k, v in item["names"].items() if k in ("target", "a", "b") and isinstance(v, str) and v.strip()}
@@ -808,6 +810,8 @@ def _idea_constrain(project, action, ctx):
         _save(project, {"items": keep})
         return f"idea.constrain:remove {item.get('id')}"
     new = dict(item, by="agent", status="proposed")
+    if item.get("assumed") is True or re.search(r"assum", str(item.get("note") or ""), re.I):
+        new["assumed"] = True
     if op == "update":
         if not any(i["id"] == item.get("id") for i in cur):
             raise ValueError(f"no constraint {item.get('id')}")
