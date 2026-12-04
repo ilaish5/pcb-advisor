@@ -5,21 +5,21 @@ Tests: `tests/test_s3a_citations.py` (B2, R6), `tests/test_s3a_text_quality.py` 
 
 ## B2 - FIXED (`378ab2f`)
 Reproduced: a quote on PDF page 3 cited as `p. 2` gave `not_found "the quote is not on page 2"` (base run of the new tests fails, see below).
-**Rule.** When the quote is not on the cited page, the whole file is searched, page by page, with the same normalisation as today (`sources._norm`).
-- Found elsewhere AND long (`_long_enough`: 20+ characters and 4+ words, 12+ CJK characters; the existing rule) -> `ok`, `found_page`, `cited_page`, reason "quote found on page 3 of the file, cited as 2". If it is on several pages, all are listed.
-- Found elsewhere but short/generic ("3.3 V") -> `file_only` ("too short ... it is on page 3, not on cited page 1"). Not a confirmation.
-- Nowhere in the readable text -> `not_found` (the only case that keeps it).
-- Cited page blank or past the end: a long quote found elsewhere is `ok` with both pages; otherwise `file_only` as before (a blank page may hold the quote, so no verdict).
-- Quote only across a page break -> `file_only` (page not confirmed).
-Chip text for a moved quote: "p. 3 in file, cited p. 2" with a tick. (That chip label is in `core.js`, which is in the R6 commit.)
+**Rule (revised after the orchestrator's review; frozen ACCEPTANCE W16: a page cite is a source only when its quote is on that page).** When the quote is not on the cited page, the whole file is searched page by page (same `_norm`).
+- Found elsewhere AND long (`_long_enough`: 20+ characters and 4+ words, 12+ CJK characters) -> `file_only` (never `ok`) with `found_page`, `cited_page`, reason "the quote is in the file on page 3, not on the cited page 2; the cited page was not confirmed". The false "quote not found" is gone; no tick is given.
+- Found elsewhere but short/generic ("3.3 V") -> `file_only` ("too short ... it is on page 3, not on cited page 1").
+- Cited page blank or past the end: a long quote found elsewhere gives the same `file_only` wording; quote nowhere -> `file_only` (a blank page may hold it).
+- Nowhere in the readable text -> `not_found` (the only case that keeps it). Quote only across a page break -> `file_only`.
+- Chip: class cite-file, mark ◦, label "file only · quote is on p. 3 of the file".
+`test_r1_claims::test_w16_a_quote_from_another_page_is_not_found_on_this_one` differs from base by one assertion (not_found -> file_only with found_page == 2) plus one added not_found line for a quote nowhere in the file; the `p. 9` assert is the original.
 
 ## R6 - FIXED (`b33997c`)
 New checker status `unreadable` (encrypted/broken PDF) instead of `not_found`. Status -> what the student sees (chip text / hover):
 
 | checker status | chip text (page cite) | hover |
 |---|---|---|
-| ok | cited place, or "p. N in file, cited p. M" when moved | the server's reason |
-| file_only | "file only, not read" | "File only, claim not verified: reason" |
+| ok | the cited place | the server's reason |
+| file_only | "file only, not read"; when the quote is on another page "file only · quote is on p. N of the file" | "File only, claim not verified: reason" |
 | not_found | "<place> · quote not found" | "Quote not found in file: reason" (quote not in the readable text of the file) |
 | unreadable | "file could not be read" | "The file could not be read, so the quote was not checked: reason" |
 | missing_file | "<place> · file not in Sources" | the reason |
@@ -28,7 +28,8 @@ New checker status `unreadable` (encrypted/broken PDF) instead of `not_found`. S
 Only `not_found` says the quote is absent, and only when the file was read and searched.
 
 ## R8 - FIXED (third commit)
-Cause: `quality()` counted only non-empty pages, so 1 cover + 19 empty = "1 page, 340 chars" = good. Now every page counts, a page is readable at 50+ non-space characters, and a document of 3+ pages with fewer than half its pages readable is `poor` ("only 1 of 20 pages have readable text"). Stored `.quality.txt` records from the old rule (no `"v"`) are recomputed, otherwise existing projects would keep the wrong "good".
+Cause: `quality()` counted only non-empty pages, so 1 cover + 19 empty = "1 page, 340 chars" = good. Now every page counts, a page is readable at 50+ non-space characters, and a document of 3+ pages with fewer than half its pages readable is `poor` ("only 1 of 20 pages have readable text"). Stored `.quality.txt` records from the old rule (no `"v"`) are recomputed.
+Page count (revised): `pages = len(text.split("\f"))`, as the frozen oracle compares it. The fix is where the text is made: `text_of`'s pdftotext branch removes the one trailing page break pdftotext adds, so both extractors give pages-1 separators. Test: real 2- and 3-page hand-built PDFs (and one with a blank last page) read by pypdf and by the forced pdftotext fallback (pdftotext is installed here): same chunk count, `quality(text)["pages"] == len(text.split("\f"))`. Fails on the previous tip.
 Real PDFs: `shared/datasheets` does not exist in this checkout and the vendor hosts are blocked by the proxy (curl 000), so `restore` had nothing to fetch. Rated with the real extractor (`sources.text_of`), before -> after (`reports/s3a-r8-before.txt`, `-after.txt`):
 
 | file | before | after |
@@ -51,17 +52,13 @@ The R6 chip test loads the whole `kit.js`+`core.js` in node and calls `chip()`.
 
 ## Browser (Chromium 1366x768), real project
 Project built with the project's own functions (real PDFs, an RC4-encrypted PDF, an agent record checked by `background.verify_record`), served by `serve.py` on the base and on the fixed tree. Shots: `shots/R6-B2-before.png`, `shots/R6-B2-after.png`.
-Before: all 4 of moved quote, nowhere, short and locked file read "quote not found". After: moved = "p. 3 in file, cited p. 2 ✓", nowhere = "quote not found", short = "file only, not read", locked = "file could not be read", missing = "file not in Sources".
+Before: all 4 of moved quote, nowhere, short and locked file read "quote not found". After (shot retaken on the final code): moved = "file only · quote is on p. 3 of the file ◦", nowhere = "quote not found", short = "file only, not read", locked = "file could not be read", missing = "file not in Sources".
 
 ## Suite
-Full run (`-m "not windows and not altium"`, junit) on the tip with the pdftotext page-count fix: **5771 tests, 3 failures, 0 errors, 20 skipped.** All 3 were mine, found by that run:
-- `test_ruff_clean`: unused `import pytest` in my new test. Removed.
-- `test_r1_claims::test_w16_a_quote_from_another_page_is_not_found_on_this_one`: asserted the old behaviour B2 changes on purpose (quote on another page = not found; past-the-end cite = file_only). Assertions changed in their own commit: now ok with both pages; nowhere-in-file stays not_found; past-the-end with the quote nowhere stays file_only. Intent: commit 378ab2f.
-- `test_ux13_chat_notices::test_source_wiring`: a source-grep test pinning the old one-line chip expression; now pins the new label code. Intent: commit b33997c.
-After the fixes I re-ran only those three files plus `test_s3a_*`: all pass. The full suite was NOT re-run on the very last tip (15 min); the last commits touch only those test files.
+SUITE_PLACEHOLDER
 
 ## Not verified
 - Hebrew text in a chip (direction/clipping) and 1024x700 were not checked; the new labels are English only.
 - No real vendor datasheet was available (network blocked), so R8 was not run on a real multi-hundred-page datasheet beyond the AD20 exercises PDF.
-- The pdftotext fallback ends the last page with a page break, which counts one extra empty page; not exercised.
+- A `.txt` already stored from the old pdftotext path keeps its trailing page break: it counts one page more, which matches its chunk count (so the oracle agrees), but a 2-page drawing stored that way is rated as 3 pages. Not migrated.
 - No live engine used.
