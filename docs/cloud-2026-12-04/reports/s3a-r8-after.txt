@@ -1,0 +1,8 @@
+half_scanned.pdf pdf_pages=6 state=good pages=6 cpp=1816 readable=3 
+readable_8.pdf pdf_pages=8 state=good pages=8 cpp=3633 readable=8 
+readable_with_blanks.pdf pdf_pages=10 state=good pages=10 cpp=2906 readable=8 
+scan_cover_10_long.pdf pdf_pages=10 state=poor pages=10 cpp=363 readable=1 only 1 of 10 pages have readable text (the rest are scans or empty)
+scan_cover_20.pdf pdf_pages=20 state=poor pages=20 cpp=182 readable=1 only 1 of 20 pages have readable text (the rest are scans or empty)
+ad20-essentials-exercises.pdf pdf_pages=287 state=good pages=287 cpp=812 readable=286 
+theme-showcase.pdf pdf_pages=10 state=good pages=10 cpp=366 readable=10 
+xpdfimport_err.pdf pdf_pages=1 state=poor pages=1 cpp=39 readable=0 no text to read (about 39 characters a page): check by eye

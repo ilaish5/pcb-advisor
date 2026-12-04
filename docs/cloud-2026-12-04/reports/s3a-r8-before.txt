@@ -1,0 +1,8 @@
+half_scanned.pdf pdf_pages=6 state=good pages=3 cpp=3633 readable=None 
+readable_8.pdf pdf_pages=8 state=good pages=8 cpp=3633 readable=None 
+readable_with_blanks.pdf pdf_pages=10 state=good pages=8 cpp=3633 readable=None 
+scan_cover_10_long.pdf pdf_pages=10 state=good pages=1 cpp=3633 readable=None 
+scan_cover_20.pdf pdf_pages=20 state=good pages=1 cpp=3633 readable=None 
+ad20-essentials-exercises.pdf pdf_pages=287 state=good pages=287 cpp=812 readable=None 
+theme-showcase.pdf pdf_pages=10 state=good pages=10 cpp=366 readable=None 
+xpdfimport_err.pdf pdf_pages=1 state=poor pages=1 cpp=39 readable=None no text to read (about 39 characters a page): check by eye
