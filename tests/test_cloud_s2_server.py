@@ -414,7 +414,7 @@ def test_s7_the_page_draws_an_interrupted_record_as_a_partial_turn_with_retry():
     r = subprocess.run([node, "-e", script], capture_output=True, text=True, timeout=30)
     assert r.returncode == 0, r.stderr
     out = json.loads(r.stdout)
-    assert out["partial"] is True and out["line"].startswith("Interrupted:") and "Nothing from it was applied" in out["line"]
+    assert out["partial"] is True and out["line"].startswith("Interrupted:") and "Check what changed" in out["line"] and "Nothing from it was applied" not in out["line"]
 
 
 # ---------------------------------------------------------------- S5 review follow-up: the scrubber never hides less than the old one
@@ -525,3 +525,47 @@ def test_s6_archiving_the_only_project_leaves_a_default_project_that_opens(serve
     assert get(server, "/api/state?project=temprature-typo")[0] == 404      # a typo stays a 404
     code, new = post(server, "/api/projects/new", {"name": "Next board"})
     assert code == 200 and new["created"] == "Next-board"
+
+
+def test_s7_a_second_start_during_a_running_turn_does_not_mark_that_turn(tmp_path):
+    """Real processes: server A runs a slow turn (a stand-in engine, 8 s); server B is started on the same home and port while it runs
+    (start.bat twice). B must fail to bind and leave A's conversation alone; the file ends with the real answer and no interrupted note."""
+    import os
+    import signal
+    import socket
+    import subprocess
+    import sys
+    import time
+    root = pathlib.Path(__file__).resolve().parent.parent
+    engine = tmp_path / "slow_engine.py"
+    engine.write_text("import sys, time\nsys.stdin.read()\ntime.sleep(8)\nprint('{\"type\":\"result\",\"result\":\"done\"}', flush=True)\n")
+    home = tmp_path / "home"
+    home.mkdir()
+    (home / "config.json").write_text(json.dumps({"agent": {"provider": "claude_code", "providers": {"claude_code": {"command": sys.executable, "args": [str(engine)]}}}}))
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    env = dict(os.environ, PCB_ADVISOR_HOME=str(home), PCB_ADVISOR_LOG_DIR=str(home / "logs"))
+    cmd = [sys.executable, str(root / "pcb.py"), "serve", "--port", str(port), "--no-browser", "--quiet"]
+    a = subprocess.Popen(cmd, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    base = f"http://127.0.0.1:{port}"
+    try:
+        for _ in range(80):
+            try:
+                urllib.request.urlopen(base + "/api/projects", timeout=1)
+                break
+            except Exception:
+                time.sleep(0.25)
+        sess = get(base, "/api/sessions?project=demo")[1]["current"]
+        turn = threading.Thread(target=lambda: post(base, f"/api/chat?project=demo&session={sess}", {"text": "hello"}), daemon=True)
+        turn.start()
+        time.sleep(3)                                              # the turn is running
+        b = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=60)      # the second start
+        assert "already running" in b.stdout, b.stdout[-300:]        # the designed answer of a second start
+        turn.join(60)
+        chat = get(base, f"/api/state?project=demo&session={sess}")[1]["chat"]
+        assert [r["role"] for r in chat].count("user") == 1
+        assert not [r for r in chat if r.get("error_kind") == "interrupted"], [(r["role"], r.get("error_kind")) for r in chat]
+    finally:
+        a.send_signal(signal.SIGTERM)
+        a.wait(15)

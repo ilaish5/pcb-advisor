@@ -5761,7 +5761,6 @@ def main(argv=None):
         print(f"  warning: unknown config key {key}")
 
     project_mod.ensure(DEFAULT_PROJECT)
-    _mark_interrupted_turns()
     redraw(DEFAULT_PROJECT)
 
     url = f"http://{host}:{port}"
@@ -5784,6 +5783,7 @@ def main(argv=None):
         return _bind_failed(exc, host, port, url, cfg, a.no_browser)
     if cfg["server"].get("open_browser") and not a.no_browser:
         threading.Timer(0.6, lambda: webbrowser.open(url)).start()
+    _mark_interrupted_turns()     # only now that this process owns the port: a second start while a server runs must not mark ITS running turns
     HTTPD = httpd
     runlog.tee_output()           # console output also goes (capped) to logs/server-output-<day>.log for the report
     _log_start(port, _engine, ok, why)

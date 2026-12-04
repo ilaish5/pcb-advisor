@@ -361,7 +361,7 @@ function chatPartialLine(m) {
   const n = chatElapsed(m), steps = chatStepNames(m);
   let head;
   if (m.error_kind === 'interrupted') {
-    return 'Interrupted: the server stopped before it answered this message. Nothing from it was applied.';
+    return 'Interrupted: no answer was recorded for this message (the server stopped or failed while working on it). Check what changed before you send it again.';
   }
   if (m.error_kind === 'idle_timeout') {
     const s = m.idle_seconds ?? (CONFIG && CONFIG.agent && CONFIG.agent.idle_timeout_seconds);
