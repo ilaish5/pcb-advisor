@@ -1,60 +1,45 @@
-# S10 - pins truth (N2, N3, N8, N1)
-Base `864305e`, branch `claude/cloud-s10-pins-truth`. Real data: the frozen project (`fetch_fixture.py`), served by a real `pcb.py serve`.
+# S10 - pins truth (N2, N3, N8, N1) - round 2, against the frozen oracle
+Base `864305e`, branch `claude/cloud-s10-pins-truth` (merged with `origin/claude/new-session-d2g148`). Frozen project served by a real `pcb.py serve`.
+Round 1 followed the product's own idea of correct; the review showed the oracle disagrees on three numbers. This round follows the oracle's rules (read, never edited).
 
-## READ THIS FIRST - the gate
-Frozen project, `readiness.summary` (the manufacturing gate) and the Unverified list:
+## Gate before / after (frozen project, `readiness.summary`)
 | | base | now |
 |---|---|---|
-| gate item "parts with pins not checked" | 10 lines (U1 U3 F1 J1 J2 Y1 Y2 SW1 D3 D4) | **13** (adds D1 D2 J3) |
-| gate total open | 274 | **277** |
-| Unverified parts list / count | 2 (U1 U3) | **10** parts (U1 U3 D1 D2 F1 J3 Y1 Y2 SW1 SW2) |
-| accepted risks | 6 (D1 D2 J3 with empty reason) | 3 (U2 U4 U5, each with a reason) |
-- N2 alone does not change the gate: it already counted F1 Y1 Y2 SW1 (its own definition, `readiness.unchecked_pin_lines`). It changes the list, the count, the warning and the manifest (2 -> 7 parts).
-- The +3 on the gate is N3 (D1 D2 J3 are no decision again).
-- Still two definitions: the gate also counts J1 J2 D3 D4 (verified by library model, no datasheet evidence; ACCEPTANCE W14 says verified needs evidence), the list does not. Left alone: owner's call.
+| pin item of the gate | 10 lines: U1 U3 F1 J1 J2 Y1 Y2 SW1 D3 D4 | **same 10** |
+| gate total open | 274 | **274** |
+| Unverified list (lines) | 2 (U1 U3) | **10, the same lines as the gate and the oracle** |
+| Accepted risks | D1 D2 J3 (and "Checked by you": U2 U4 U5) | unchanged, D1 D2 J3 |
+The gate does not move. Base already showed Accepted risks = 3 on the page (pins.js splits by basis): my round-1 "6" came from `risks()` holding all accepted lines, which the UI separates.
 
-## N2 FIXED - status -> where shown -> holds the gate table
-Decision from W14: a polarised or multi-pin part with no pin check and no decision is never fine; it waits for the student.
-| status | BOM | Unverified list + count + Confirm all | readiness gate |
+## N2 FIXED - one definition (`store.pins_waiting_lines`)
+Oracle rule (W14): waiting = on a sheet, not an unpolarised 2-terminal passive, no standing student decision with a basis, no datasheet evidence record (file on disk, sha256, page, every pin compared); a `not_checked` part waits once a pin is wired (nothing wired: nothing to decide, and an accept would be refused).
+Read by: the Unverified list, its count, Confirm all, the BOM tag (`bom.js`: one added line for the library-model case, the only change in that file), the gate's pin item (`readiness.unchecked_pin_lines` now delegates). Kept: `_pins_status` lets an accept on a crystal/fuse/switch stand.
+| status | BOM tag | list/count/Confirm all | gate |
 |---|---|---|---|
-| unverified | amber "Verify pins" | yes | yes |
-| mismatch | red "Pins conflict" | yes (own look) | yes |
-| not_checked, a pin wired | amber "Pins not checked" | **yes (new)** | yes (already) |
-| not_checked, nothing wired | amber | no (nothing to decide) | yes (already) |
-| accepted (reason or datasheet page) | "Checked by you" | no | no |
-| verified with evidence / not_applicable | green / none | no | no |
-`store.pins_waiting_lines` is the one definition for the list/count/Confirm all/grouping (`pin_decisions.remaining`, `group_lines`); the DFM list and BOM confirm button follow it (`checks.js`, `pins.js`; `bom.js` untouched). Also fixed: an accept on a crystal/fuse/switch was dropped (`_pins_status`), so such a line could never be settled.
-- Repro: `/api/state` + `readiness.summary` on the frozen copy: list 2, BOM amber 4 (shots `N2-before/after-1366x768.png`: "Unverified parts (2)" -> "(10)" with N3).
-- Tests: `tests/test_pins_one_definition.py` (3, one on the frozen project, skips if absent). Fail on base: `[] == ['F1','Y1']`, `['U1','U3'] == [F1, SW1, ...]`. Changed assertion: `test_altium_bridge.py` "2 parts" -> "3 parts" (transistor Q3, 3 pins, no check, is now named).
-- Commit `0872c12`.
+| unverified / mismatch | Verify pins / Pins conflict | yes | yes |
+| not_checked, wired | Pins not checked | yes | yes |
+| verified by library model only (J1 J2 D3 D4) | Pins not checked (new) | yes (row says "agree with the library model, no datasheet table compared") | yes |
+| verified with datasheet evidence | green | no | no |
+| accepted (decision) | Accepted risk / Checked by you | no | no |
+| not_applicable | none | no | no |
+Differences between product status and oracle on the frozen project: none in the set of lines. One in the count shown: the DFM heading says **"Unverified parts (11)"**, the oracle counts 10 lines. The page counts parts (designators, E11, as "55 parts" on the BOM); line SW1 holds two parts (SW1, SW2). Owner's call: keep parts (my test pins 11 = designators of the oracle's 10 lines) or count lines.
+Test edits (each pinned "a library-model match is not asked about", which W14 and the oracle contradict): `test_pin_model` D1 listed; `test_pin_waiting` two (D2 waits beside the D1 mismatch; manifest lists D1 as unverified); `test_altium_bridge` "2 parts" -> "3 parts" (transistor Q3, no check, now named).
+Tests: `test_pins_one_definition.py`, `test_cloud_s10_three_numbers.py`. Fail on base: round-1 proof kept (list `[] == ['F1','Y1']`); three-numbers DFM test fails on base (list 2 vs 10).
 
-## N3 FIXED
-`pin_decisions.state`: a stored accepted decision with no reason and no evidence (basis not legacy) is none; issue text says why. No reason invented.
-- Repro: `pin_decisions.risks` on the frozen copy: D1 D2 J3 reason ''. Now they are in the list; risks = U2 U4 U5.
-- Tests: `tests/test_pin_decision_without_reason.py` (4, one frozen). Fail on base: 3 of 4 (the frozen one included).
-- Test edits (calls, not new weaker asserts): 28 calls that stored an accept with no reason now give one; `test_accept_records_basis_evidence_and_needs_no_reason` renamed and its `reason == ""` now asserts the given reason - the old line pinned the behaviour removed (the route refuses a blank reason, U5). `git diff 864305e -- tests | grep '^-.*assert'` lists 4 lines, all of that kind.
-- Commit `6132d1b`.
+## N3 FIXED (redone) - the decision stands, the truth is shown
+Reverted the "does not stand" rule and all its test edits. `pin_decisions.risks()` carries `note` = "accepted on <date>, no reason recorded" when there is no reason and no evidence; `reason` stays empty, nothing invented. Shown on the Accepted risks list (`pins.js`), the order note and the design report. No existing way to add a reason to a stored decision exists (accept is idempotent); not added.
+Test: `test_pin_decision_note.py` (fails on base: no `note`). `git diff 864305e -- tests | grep '^-.*assert'` now lists 5 lines, all justified under N2 above.
 
-## N8 FIXED
-`shell.js`: "New project" right under the search box, above the list. 48 projects: button at y=1580 (window 768) -> y=101, visible at 1366x768 and 1024x700. Shots `N8-before/after-*`.
-- Test: `tests/test_cloud_s10_n8_new_project.py` (real server, Chromium, both viewports, one click opens the dialog). Fails on base (`y: 1535 ... <= 768`).
-- Commit `e509d1d`.
+## N8 ACCEPTED (unchanged)  `e509d1d`
 
-## N1 FIXED
-`store.net_count` (distinct net names across sheets, NC marker not counted, None without netlist) -> state `net_count` -> `previews.js schHTML` header "3 sheets  39 nets" (not `pages.js`). Shot `N1-before/after-1366x768.png`.
-- **The count is 39; the oracle's `sch.nets` expects 40 because it counts "NC" as a net. NC is a no-connect marker, not a net; I did not edit the oracle. The owner decides which is right.**
-- Tests: `tests/test_cloud_s10_n1_net_count.py` (4, browser at both viewports). Fail on base (`KeyError: 'net_count'`).
-- Commit `d2115fd`.
+## N1 FIXED (redone)
+Header "3 sheets  40 nets (one is the no-connect name NC)": `store.net_names/net_count` = distinct non-empty net strings of every sheet (the oracle's rule, NC included), state keys `net_count`, `net_has_nc`; header in `previews.js`. Test `test_cloud_s10_n1_net_count.py` (browser, both viewports) and the three-numbers test (40 = oracle's 40 on the frozen project).
 
 ## Suite
-Full run (junit): 5902 tests, 2 failures, 0 errors, 20 skipped.
-- `test_static_gates::test_ruff_clean`: mine (unused import in my two new test files), fixed after the run, ruff now clean.
-- `test_w2_round2::test_no_marks_no_correction_...`: `TypeError ... reading 'toggle'` in `idea.js updateIdeaContent`; also fails with base `shell.js`, so not from this stream (idea.js is another stream's).
-- `node --check` on all UI files: clean.
+(see end of file)
 
 ## Not verified
-- The suite was not re-run after the ruff fix (only ruff and the two files).
-- Hebrew direction/clipping: none of these strings can hold Hebrew; not checked.
-- 1440x900 shots not taken (task asked 1366x768 and 1024x700; N1/N2 shots are 1366x768 only).
-- The 4 library-model lines (J1 J2 D3 D4), the oracle's 40 vs 39, and `unchecked_pin_lines` vs the list: not changed.
-- Other callers that store an accept with no reason (agent paths) were not traced beyond the test suite.
+- The oracle itself was not run (only its three rules re-implemented in the test).
+- Hebrew (no Hebrew strings here); 1440x900.
+- Projects with a part not on any sheet: the gate no longer counts it (it has nothing to decide); the frozen project has none.
+- The 5 N2/N3/N1 changes share one commit (`N2+N1 (redo)`): store.py hunks of both ids are interleaved.
