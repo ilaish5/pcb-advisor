@@ -271,3 +271,35 @@ def test_w8_a_question_without_choices_has_a_text_box_and_counts_in_send_n_answe
             break
         pg.wait_for_timeout(250)
     assert got and "Which supply voltage should the board use? 3.3 V" in got[0] and "Is USB power enough? Yes" in got[0]
+
+
+# ------------------------------------------------------------------ N9 (F-LIM(a)): a README cannot be made; the reply and the control say so
+def _ask_readme(server, monkeypatch, reply):
+    import serve
+    import project as pm
+    pm.create("n9", title="n9")
+    monkeypatch.setattr(serve.agent, "respond", lambda *a, **k: {"reply": reply, "actions": [], "steps": [], "provider": "fake", "seconds": 1, "usage": {}})
+    from test_chat_turns import call
+    code, _ = call(server, "POST", "/api/chat", "n9", {"text": "Make a README for JLC with the order notes"})
+    assert code == 200
+    import session
+    return [r for r in session.load_chat("n9", session.current("n9", None)) if r["role"] == "agent"][-1]
+
+
+def test_n9_the_reply_says_what_was_not_done_and_what_to_do_instead_once(server, home, monkeypatch):
+    rec = _ask_readme(server, monkeypatch, "I cannot make a README here, the outputs have none.")
+    t = rec["text"]
+    assert t.count("The tool does not make a README") <= 1 and "order note" in t.lower()
+    assert "Use the generated order note" in t                  # what can be done instead, in words
+    assert t.count("Use the generated order note") == 1
+    assert "Tracked on your Findings list" in t
+
+
+def test_n9_the_outputs_page_shows_the_refusal_at_the_control(server, home, browser, monkeypatch):
+    _ask_readme(server, monkeypatch, "I cannot make a README here, the outputs have none.")
+    pg = _open(browser, server, "n9", page="outputs")
+    pg.wait_for_selector(".lg-card")
+    main = pg.evaluate("() => (document.querySelector('main') || document.body).innerText")
+    line = [ln for ln in main.splitlines() if "do not include a README" in ln]
+    assert line, main[:1500]                                    # the refusal is on the page, not behind a closed Details
+    assert any("order note" in ln.lower() for ln in main.splitlines())
