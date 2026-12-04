@@ -63,7 +63,8 @@ const OUT_GATE_PAGE = {sch: 'Open Schematic', pcb: 'Open Layout', checks: 'Open 
 /* the pins warning (never a block): the parts whose pins nobody checked or that differ from the datasheet, named by the server */
 function outPinsWarn() {
   const st = typeof stageOf === 'function' ? stageOf('outputs') : null;
-  return (st && st.pins_warning) || '';
+  // the server's lead "(the outputs are still made)" means "this warning does not stop the outputs": say that, also where none were made
+  return ((st && st.pins_warning) || '').replace(/^Warning \(the outputs are still made\):/, 'Warning (this does not stop the outputs):');
 }
 function outPinsWarnNote() {
   const w = outPinsWarn();
@@ -106,6 +107,12 @@ onAct('out-make-anyway', async (el, d) => {
   toast(r && !r.error ? 'Make anyway recorded for this check: press Generate outputs now.' + (r.unchecked ? ' Routing stays "not checked" in the order note and manifest.' : '') : ((r && r.error) || "Couldn't record it."), null, r && !r.error ? {} : {bad: true});
   if (r && !r.error) { try { await refresh(true); } catch (err) { /* the toast already said it */ } }
 });
+/* The server's refusal starts "Not made yet:". Once files are in the list (made before, maybe out of date) that is not true: it says
+   "Not made again yet:". The words are the page's; the server's text (and its tests) stay as they are. */
+function outWhyWords(why) {
+  const made = (S.exports || []).length || (typeof OUT_ALT !== 'undefined' && OUT_ALT && OUT_ALT.files);
+  return made ? String(why).replace(/^Not made yet:/, 'Not made again yet:') : why;
+}
 function outBlockNote(where) {
   const g = outGate();
   if (!g) return '';
@@ -119,7 +126,7 @@ function outBlockNote(where) {
   const rejBtn = g.reject ? btn(`Make anyway (${g.reject} JLC-reject)`, {kind: 'line', size: 'sm', act: 'out-make-anyway', what: 'reject', title: 'Makes the files once with these rejects open and lists them in the order manifest'}) : '';
   const acts = pageBtn + rejBtn + anyway + (bulk.length ? btn(`Mark all ${bulk.length} as NC`, {kind: 'line', size: 'sm', act: 'nc-mark-all', title: 'Marks these pins no-connect in the netlist (a No ERC cross when drawn). Shell, exposed and duplicate pads are not in it: decide each one. Connect any pin that is not meant to be NC first.'}) : '');
   const list = items.length ? `<details class="pv-more"><summary>Show the ${items.length} ${items.length === 1 ? 'pin' : 'pins'}</summary><ul>${items.map(outGapRow).join('')}</ul></details>` : '';
-  return `${outNcProposal(g)}${banner({tone: 'warn', html: `${esc(why)}${list}`, actions: acts})}`;
+  return `${outNcProposal(g)}${banner({tone: 'warn', html: `${esc(outWhyWords(why))}${list}`, actions: acts})}`;
 }
 async function outNcPost(path, items, said) {
   const r = await api(path, items ? {items} : {}, {soft: true});
