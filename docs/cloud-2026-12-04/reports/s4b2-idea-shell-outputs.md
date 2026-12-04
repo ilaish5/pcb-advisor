@@ -41,3 +41,33 @@ Commits: one per id except R5+B12 which share `idea.js` (one commit). `node --ch
 
 ## Not verified
 Full suite after the fixes; Windows/real Altium (Open-in-Altium click itself); Hebrew folder path (O5); before shots for R5/B12/R9; dark theme of the new scroll shadow; other pages' meta lines after the global `.vh .meta span` rule.
+
+---
+# Round 2 (orchestrator review)
+
+Commits (one per id): R5 `f2b76ad` (+ harness stub of `test_ux12_recheck`, `f42cba1`), B12 (commit "B12 round 2"), W2 (commit "W2 round 2"), O5 (commit "O5 round 2"). See `git log`.
+
+## R5 round 2: FIXED
+`ideaOpenCount()` is now the Accept-all count (one definition): the header "N proposed", the Next line and the draft bar ("N proposals to accept") use it. Unverified items have their own words: header "N unverified", Next line "check the N unverified item(s) against the new part (Still true on each)". With only unverified items no text says "accept". The bulk buttons always carry their count ("Accept all (1)" after Dismiss all: no bare "Accept"). Tests: `test_r5_every_number_about_proposals_on_the_page_is_the_same`, `test_r5_after_dismiss_all_the_constraint_button_says_what_it_does`, `test_r5_only_unverified_items_means_no_bulk_buttons` (now also checks the Next text). Dismiss all and the server: unchanged, as asked.
+Test edit (stub only): `tests/test_ux12_recheck.py` line 53 `ideaOpenCount = () => 2` to `0` plus `ideaUnverifiedCount = () => 2`: the harness cuts `ideaHeaderHTML` out of idea.js, which now calls a second helper. No assertion line changed.
+
+## B12 round 2: FIXED
+1. Replacement is keyed per BOM line (`(line, old MPN)`), chains followed inside one line only, and the name is given only when every line that held the part ends in the same part the BOM holds. Scenarios as tests: "U1 A to B, U2 B to C while U1 holds B" names B, not C; "R1 A to B, R2 A to C" names nothing.
+2. "Use X" posts `keep_status: true` to `/api/idea/goal`; `store.set_idea_goal(..., keep_status=True)` changes only the text when the description is still proposed. An ordinary edit still confirms. Tests through the real route and in the browser (the description keeps its Accept button).
+Reported, not fixed: Ctrl+Z / the toolbar Undo do not undo "Use X" (the goal is not in the diagram's undo stack); the way back is Revert (drops the whole draft) or editing the text. Not small.
+
+## W2 round 2: FIXED
+1. Keyboard: `scroll-padding-top` (the bar height, `--bulk-h`, default 48 px) on `.req-scroll` and on the page scroller when expanded. Test: 20 rows, Shift+Tab 45 times from the last row, the focused control is always the topmost element at its centre (fails without the padding: run with the line removed).
+2. "Show all N" / "Show less" button next to "+ Add requirement" (visible only while the list is cut or open; first render included). One click: the list takes its full height, the diagram goes below, the page scrolls; second click restores the same box height. Remembered per project for the session (JS, not storage). Tests at 1366x768 and 1024x700 with 9 and 20 rows: one click, every row and its Accept button reachable by scrolling the page, second click restores; and the state survives leaving and returning to the page. Shots: `shots/W2-r2-collapsed-*.png`, `shots/W2-r2-expanded-*.png` (20 requirements incl. a Hebrew row, direction and clipping fine).
+Simpler alternative considered: a larger cap only moves the problem (as the review says), so no.
+
+## O5 round 2: FIXED
+1. New fixture: the led-chaser example (the pin warning and "Before you order" cards) with Altium linked and 10 exports. The assertion is the table's top position: it must be within the top 30% of the viewport. On base: 303 px of 768 (39%) and 248 of 700 (35%): fails; on the branch 118 and 122. (The first fold test passed on base, as the review found: it only failed through the path assertion. In this fixture the page has less above the table than the 361 px I measured in my first demo; a pure "below the fold" assertion cannot fail on base, so the test pins the position instead.)
+2. The path is whole text; `<wbr>` after each `/` or `\` is the only break; scoped CSS `.view:has(.out-tbl) .vh .meta span{overflow-wrap:break-word}` (the earlier global rule is gone). Test: text equals "in <path>" and takes at most 2 lines.
+
+## Browser-only coverage and skips
+Tests needing python `playwright` skip with: "python playwright is not installed: run `.venv/bin/pip install playwright` (Chromium is preinstalled at /opt/pw-browsers/chromium; do not run `playwright install`)". Covered ONLY by browser tests: W2 (all), R5 (all), R9 (all), O5 (all); B12's two button tests (the server part of B12 has plain tests).
+
+## The two assertion edits in b6dc8d0 (old tests)
+- `tests/test_ui_clarity.py` line 190: `.idea-reqs{...min-height:150px;max-height:36%}` to `min-height:190px;max-height:46%`. Intent: commit "W2: the Idea list box..." changed exactly that rule (`ui/styles/idea.css:14`), the finding W2 is that cap.
+- `tests/test_ux4_accept_model.py` line 52: `"Accept all (${waiting})" in IDEA` to `"Accept all (${accept})"`. Intent: commit "R5+B12 (one file...)" renamed the count (R5 finding).
