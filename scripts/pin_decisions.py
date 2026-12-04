@@ -236,7 +236,7 @@ def remaining(project):
     """The parts a single "Accept all remaining" confirm covers: unverified (no conflict with a datasheet: a conflict is looked at
     one by one). [{line, refs, mpn, issues}]."""
     return [{"line": r["line"], "refs": r["refs"], "mpn": r["mpn"], "issues": r["issues"]}
-            for r in store.pins_to_resolve(project) if r["status"] == "unverified"]
+            for r in store.pins_to_resolve(project) if r["status"] != "mismatch"]
 
 
 # ---------------------------------------------------------------- one question for identical parts
@@ -286,7 +286,7 @@ def group_lines(project, key):
     if gk is None:
         return out
     for r in store.pins_to_resolve(project):
-        if r["status"] == "unverified" and r["line"] != line["key"]:
+        if r["status"] != "mismatch" and r["line"] != line["key"]:
             other = store._line_of(project, r["line"])
             if group_key(project, other) == gk:
                 out.append(other["key"])

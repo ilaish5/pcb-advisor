@@ -31,7 +31,13 @@ function pinsInspHTML(l) {
 }
 /* The Verify button, only where Verify can decide: a part with a linked datasheet that is not a diode/LED. Otherwise the way
    forward is to look at the page (Confirm pins), which also takes a datasheet attached later. */
-function pinsOpen_(l) { return !!l && (l.pins_status === 'unverified' || l.pins_status === 'mismatch'); }
+/* a line waits on its pins when the server's list (store.pins_waiting_lines) holds it; before that list is in: the same three statuses */
+function pinsOpen_(l) {
+  if (!l) return false;
+  const w = typeof pinsWaiting === 'function' ? pinsWaiting() : null;
+  if (w && w.groups) return w.groups.some(g => (g.lines || []).includes(l.key));
+  return l.pins_status === 'unverified' || l.pins_status === 'mismatch' || l.pins_status === 'not_checked';
+}
 function pinsCanVerify(l) {      // Verify is foregone for a diode/LED (text cannot tell anode from cathode) and for a part with no datasheet
   if (!pinsOpen_(l)) return true;
   return !!l.datasheet && !((l.refs || []).length && (l.refs || []).every(r => /^(D|LED)\d/i.test(r)));

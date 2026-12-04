@@ -3678,7 +3678,8 @@ def _pins_status(line, entry, project, acc):
         kinds = {_prefix_of(r) for r in refs}
         conn, pol = kinds & set(CONNECTOR_PREFIXES), kinds & set(POLARISED_PREFIXES)
         if not (conn or pol):
-            return "", ""
+            # a crystal, fuse, switch ... has no datasheet check (not_checked): the student's decision is the only way to settle it
+            return ("accepted", "") if acc and _silent_pins(line)[0] == "not_checked" else ("", "")
         if passed_by_table(entry):
             return "verified", ""
         if entry.get("accepted") and entry.get("verify") == "pass":
@@ -3768,13 +3769,31 @@ def _polarised_only(line):
     return bool(refs) and all(_prefix_of(r) in POLARISED_PREFIXES for r in refs)
 
 
+def pins_waiting_lines(project, lines=None):
+    """THE definition of a part waiting on its pins (the BOM's amber / red mark, the Unverified list, its count and the gate's pin item
+    read this): a BOM line on a sheet with no standing decision and no datasheet evidence: 'unverified', 'mismatch', or 'not_checked'
+    with a pin wired (W14: a polarised or multi-pin part is never silently fine). A not_checked part with nothing wired has nothing to decide."""
+    wired = None
+    out = []
+    for l in (bom(project, write=False) if lines is None else lines):
+        st = l.get("pins_status")
+        if not l.get("on_sheet") or st not in ("unverified", "mismatch", "not_checked"):
+            continue
+        if st == "not_checked":
+            wired = wired_refs(project) if wired is None else wired
+            if not (set(l.get("refs") or []) & wired):
+                continue
+        out.append(l)
+    return out
+
+
 def unverified_parts(project, verify_new=True, checked=None):
     """Every BOM line on a sheet whose pins are not verified or accepted. With verify_new, a datasheet that has
     appeared since is used first (verify_part), which clears the mark or raises the conflicting pins. `checked`, a list,
     receives one {line, refs, datasheet} per part checked again (what Re-check datasheets tells the student)."""
     if verify_new:
         auto_attach(project)           # a document that arrived by hand is matched to its part first
-    lines = [l for l in bom(project, write=False) if l.get("on_sheet") and l.get("pins_status") in ("unverified", "mismatch")]
+    lines = pins_waiting_lines(project)
     if verify_new:
         import sources
         import verify_part
@@ -3790,7 +3809,7 @@ def unverified_parts(project, verify_new=True, checked=None):
                                     "datasheet": l.get("datasheet") or sources.find_for(project, l.get("mpn")) or ""})
         if ran:
             refresh_pins_source(project)
-            lines = [l for l in bom(project, write=False) if l.get("on_sheet") and l.get("pins_status") in ("unverified", "mismatch")]
+            lines = pins_waiting_lines(project)
     return [{"line": l["key"], "refs": l.get("refs", []), "mpn": l.get("mpn"), "status": l["pins_status"],
              "issues": l.get("pins_issues", "")} for l in lines]
 
