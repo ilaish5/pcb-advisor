@@ -60,8 +60,8 @@ def test_the_same_pending_card_is_not_made_twice_but_another_is(empty):
     with pytest.raises(ValueError) as e:
         store.propose_bom(empty, "R3", {"mpn": " RC0603-22K "})
     assert "already waiting" in str(e.value)
-    store.propose_bom(empty, "R3", {"mpn": "RC0603-47K"})                # a different value is a different card
-    assert len([p for p in store.proposals(empty) if p.get("status") == "pending"]) == 2
+    store.propose_bom(empty, "R3", {"mpn": "RC0603-47K"})                # a different value is a different card that replaces the older one (B10)
+    assert len([p for p in store.proposals(empty) if p.get("status") == "pending"]) == 1
 
 
 def test_stored_fields_still_make_cards(empty):
