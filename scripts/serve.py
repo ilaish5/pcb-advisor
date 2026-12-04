@@ -3834,6 +3834,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(403, {"error": "forbidden"})
         if path.startswith("/api/") and self.query("project") is not None:       # a GET reads: an unknown project is an answer, never a new folder
             missing = self.project()
+            if not workspace.project_dir(missing).is_dir() and missing == workspace.safe_name(DEFAULT_PROJECT or workspace.default_project()):
+                project_mod.ensure(missing)         # the default project always exists (the server makes it at start): archiving the last project leaves an empty one, never a dead end
             if not workspace.project_dir(missing).is_dir():
                 return self._send(404, {"error": f"There is no project named \"{missing}\". It may have been renamed, archived or deleted, "
                                                  "or the address has a typo.", "project_missing": True})

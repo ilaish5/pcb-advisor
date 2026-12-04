@@ -508,3 +508,20 @@ def test_s2_the_banner_before_the_first_save_says_what_really_happens(server, pr
     assert "every chat message" in problem["fix"] and "next change you make" not in problem["fix"]
     project.touch(proj)                                    # the save a chat record makes by itself: the copy is made then
     assert len(list(project.meta_path(proj).parent.glob("project.json.bad-*"))) == 1
+
+
+# ---------------------------------------------------------------- S6 review follow-up: no dead end after archiving the last project
+
+def test_s6_archiving_the_only_project_leaves_a_default_project_that_opens(server, home, monkeypatch):
+    import serve
+    monkeypatch.setattr(serve, "DEFAULT_PROJECT", "demo")
+    import project
+    project.ensure("demo")
+    code, body = post(server, "/api/projects/archive", {"name": "demo"})
+    assert code == 200 and body["projects"] == [] and body["default"] == "demo"
+    code, st = get(server, f"/api/state?project={body['default']}")        # where the page goes next
+    assert code == 200 and st["project"] == "demo"
+    assert get(server, "/api/state")[0] == 200                              # and "/" with no project at all
+    assert get(server, "/api/state?project=temprature-typo")[0] == 404      # a typo stays a 404
+    code, new = post(server, "/api/projects/new", {"name": "Next board"})
+    assert code == 200 and new["created"] == "Next-board"
