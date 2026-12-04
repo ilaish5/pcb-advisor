@@ -95,7 +95,7 @@ edited. Screenshots are in the session scratchpad (59 files), which is not durab
 | id | sev | what | evidence named by the researcher | status |
 |---|---|---|---|---|
 | W1 | BLOCKER | = R1, seen in the browser: "Could not load the project: ideaHTML is not defined" | lc-idea.png | verified (R1) |
-| W2 | FRICTION | Idea requirement list is a fixed-height scroll box (~220 px), no visible scrollbar: rows and Accept/Dismiss buttons hidden; header says "4 requirements", 3 show | `.req-scroll` clientHeight 220, scrollHeight 265 | reported |
+| W2 | FRICTION | Idea requirement list ends up about 220 px high with no visible scrollbar: rows and Accept/Dismiss buttons hidden; header says "4 requirements", 3 show. Cause not found: the researcher guessed a max-height, but `ui/styles/idea.css:14` has none (`flex:0 1 auto; min-height:0; overflow-y:auto`), so the flex parent shrinks the list | `.req-scroll` clientHeight 220, scrollHeight 265 | symptom reported, cause open |
 | W3 | FRICTION | primary button points at an action that cannot work: BOM shows "Confirm the idea" on an empty project and when 2 parts wait for approval | em-bom.png, u1-bom.png | reported |
 | W4 | FRICTION | "Check qty" warning (UX 12) clipped in the chat proposal card ("Chec", "two jo"), no scroll cue | u1-bom3.png | reported |
 | W5 | COSMETIC | "Next:" line, draft bar and question box sit outside the page padding | u1-idea.png | reported |
