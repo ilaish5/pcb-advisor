@@ -171,7 +171,7 @@ def list_sources(project):
             if meta_path.exists():
                 try:
                     meta = json.loads(meta_path.read_text(encoding="utf-8"))
-                except json.JSONDecodeError:
+                except ValueError:
                     meta = {}
             present = path.exists() and path.is_file()
             sha = meta.get("sha256") or (hashlib.sha256(path.read_bytes()).hexdigest() if present and path.stat().st_size < 50_000_000 else "")

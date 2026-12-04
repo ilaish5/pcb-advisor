@@ -51,7 +51,7 @@ def footprint_of(project, key):
     lib = library_dir(project)
     try:
         e = json.loads((lib / "manifest.json").read_text(encoding="utf-8")).get(key) or {}
-    except (OSError, json.JSONDecodeError):
+    except (OSError, ValueError):
         return None
     if not e.get("footprint"):
         return None
@@ -161,7 +161,7 @@ def footprint_match(project, key, code, package="", fetcher=None, cand=None):
 def _manifest(project):
     try:
         return json.loads((library_dir(project) / "manifest.json").read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+    except (OSError, ValueError):
         return {}
 
 

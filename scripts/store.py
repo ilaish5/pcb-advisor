@@ -32,6 +32,7 @@ import diagram_route  # noqa: E402
 import pinnames  # noqa: E402
 import project_guard  # noqa: E402
 import role_refs  # noqa: E402
+import safeio  # noqa: E402
 import workspace  # noqa: E402
 
 ID_RE = re.compile(r"^[A-Za-z0-9_.:-]{1,64}$")
@@ -151,17 +152,8 @@ def pdir(project):
 # ---------------------------------------------------------------- files
 
 def read_jsonl(path):
-    path = pathlib.Path(path)
-    if not path.exists():
-        return []
-    out = []
-    for line in path.read_text(encoding="utf-8").splitlines():
-        if line.strip():
-            try:
-                out.append(json.loads(line))
-            except json.JSONDecodeError:
-                continue          # a torn last line must not take the project down
-    return out
+    """The records of a jsonl log. A torn line (cut inside a character or inside the JSON) is skipped when reading and stays in the file."""
+    return safeio.jsonl(path)
 
 
 # ---- one model build = one computation: the derived BOM, the pin gaps and the pin fingerprints are asked for many times while the model
@@ -211,8 +203,7 @@ def append(project, filename, record):
     path = pdir(project) / filename
     path.parent.mkdir(parents=True, exist_ok=True)
     with project_guard.writing(path):
-        with open(path, "a", encoding="utf-8", newline="\n") as fh:
-            fh.write(json.dumps(record, ensure_ascii=False) + "\n")
+        safeio.append_line(path, json.dumps(record, ensure_ascii=False))
     return record
 
 
@@ -340,7 +331,7 @@ def library_manifest(project):
     """library/manifest.json (written by partlib.prepare) as {line: entry}; {} when there is none yet."""
     try:
         man = json.loads((pdir(project) / "library" / "manifest.json").read_text(encoding="utf-8-sig"))
-    except (OSError, json.JSONDecodeError):
+    except (OSError, ValueError):
         return {}
     return man if isinstance(man, dict) else {}
 
@@ -2034,6 +2025,7 @@ def _atomic_write_json(path, obj):
     is threaded); on Windows os.replace briefly fails while a reader holds the file open, so retry."""
     path = pathlib.Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
+    safeio.keep_copy(path)              # a file that could not be read is kept as <file>.bad-<time> before it is replaced
     tmp = path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
     text = json.dumps(obj, ensure_ascii=False, indent=2)
     tmp.write_text(text, encoding="utf-8")
@@ -2067,7 +2059,7 @@ def load_idea(project):
     if path.exists():
         try:
             idea = json.loads(path.read_text(encoding="utf-8-sig"))
-        except json.JSONDecodeError:
+        except ValueError:              # not JSON or not UTF-8; save_idea keeps a copy before it writes over this
             idea = {}
     else:
         old = pdir(project) / "sketch.json"          # v1 projects
@@ -2077,7 +2069,7 @@ def load_idea(project):
                 o = json.loads(old.read_text(encoding="utf-8-sig"))
                 idea = {"goal": o.get("brief", ""), "blocks": o.get("blocks", []),
                         "links": o.get("links", []), "confirmed": bool(o.get("confirmed"))}
-            except json.JSONDecodeError:
+            except ValueError:
                 idea = {}
     return _idea_defaults(idea)
 
@@ -2136,7 +2128,7 @@ def load_idea_working(project):
             d = json.loads(path.read_text(encoding="utf-8-sig"))
             if isinstance(d, dict) and isinstance(d.get("idea"), dict):
                 return _idea_defaults(d["idea"])
-        except (json.JSONDecodeError, OSError):
+        except (ValueError, OSError):      # a draft that cannot be read: the saved idea shows; the bytes stay (a copy is kept before a write)
             pass
     return load_idea(project)
 
@@ -2202,7 +2194,7 @@ def idea_draft_info(project):
             info["changes"] = idea_changes(saved, draft)
             info["marks"] = idea_draft_marks(saved, draft)
             info["active"] = True
-        except (json.JSONDecodeError, OSError, KeyError, TypeError):
+        except (ValueError, OSError, KeyError, TypeError):
             pass
     return info
 
@@ -2219,7 +2211,7 @@ def save_idea_draft(project, idea):
     if path.is_file():
         try:
             started = json.loads(path.read_text(encoding="utf-8-sig")).get("started") or started
-        except (json.JSONDecodeError, OSError):
+        except (ValueError, OSError):
             pass
     _atomic_write_json(path, {"started": started, "updated": now(), "idea": idea})
     return idea
@@ -2241,7 +2233,7 @@ def idea_versions(project):
     try:
         data = json.loads(path.read_text(encoding="utf-8-sig"))
         return data if isinstance(data, list) else []
-    except (json.JSONDecodeError, OSError):
+    except (ValueError, OSError):
         return []
 
 
@@ -3343,7 +3335,7 @@ def load_sheet(project, sheet):
         return {}
     try:
         return json.loads(path.read_text(encoding="utf-8-sig"))
-    except json.JSONDecodeError:
+    except ValueError:
         return {}
 
 

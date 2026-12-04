@@ -70,8 +70,8 @@ def load(reload=False):
     if path.exists():
         try:
             cfg = _merge(cfg, json.loads(path.read_text(encoding="utf-8-sig")))
-        except json.JSONDecodeError as exc:
-            raise SystemExit(f"{path} is not valid JSON: {exc}")
+        except ValueError as exc:       # JSONDecodeError or UnicodeDecodeError
+            raise SystemExit(f"{path} is not valid JSON text: {exc}")
 
     port = os.environ.get("PCB_ADVISOR_PORT")
     if port and port.isdigit():

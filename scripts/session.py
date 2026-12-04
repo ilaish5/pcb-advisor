@@ -31,6 +31,7 @@ import threading
 import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import safeio  # noqa: E402
 import workspace  # noqa: E402
 
 INDEX = "index.json"
@@ -89,7 +90,7 @@ def load_index(project=None):
         return []
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-    except json.JSONDecodeError:
+    except ValueError:                  # not JSON, or not UTF-8; save_index keeps a copy before it writes over this
         return []
     return data if isinstance(data, list) else []
 
@@ -97,6 +98,7 @@ def load_index(project=None):
 def save_index(project, rows):
     path = index_path(project)
     path.parent.mkdir(parents=True, exist_ok=True)
+    safeio.keep_copy(path)              # an index that could not be read is never lost by being written over
     path.write_text(json.dumps(rows, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return path
 
@@ -121,13 +123,13 @@ def _scan(path):
     if not path.exists():
         return 0, None
     count, last = 0, None
-    for line in path.read_text(encoding="utf-8").splitlines():
-        if not line.strip():
-            continue
+    for line in safeio.text_lines(path):
         count += 1
         try:
             rec = json.loads(line)
         except json.JSONDecodeError:
+            continue
+        if not isinstance(rec, dict):
             continue
         text = rec.get("text")
         if rec.get("role") in ("user", "agent") and isinstance(text, str) and text.strip() \
@@ -139,7 +141,7 @@ def _scan(path):
 def _count(path):
     if not path.exists():
         return 0
-    return sum(1 for line in path.read_text(encoding="utf-8").splitlines() if line.strip())
+    return len(safeio.text_lines(path))
 
 
 # ---------------------------------------------------------------- lifecycle
@@ -213,16 +215,14 @@ def load_chat(project, session):
     path = chat_path(project, session)
     if not path.exists():
         return []
-    return [json.loads(line) for line in
-            path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    return safeio.jsonl(path)
 
 
 def append(project, session, record):
     """Append-only, like every log here. The server is the only caller."""
     path = chat_path(project, session)
     path.parent.mkdir(parents=True, exist_ok=True)
-    with open(path, "a", encoding="utf-8") as fh:
-        fh.write(json.dumps(record, ensure_ascii=False) + "\n")
+    safeio.append_line(path, json.dumps(record, ensure_ascii=False))
     fields = {}
     # the first thing the student says names the conversation, like a chat app
     row = next((r for r in load_index(project) if r["id"] == session), {})
@@ -243,7 +243,8 @@ def _title_from(text):
 
 def read_memory(project, session):
     path = memory_path(project, session)
-    return path.read_text(encoding="utf-8") if path.exists() else ""
+    # advisory text the agent rewrites: a torn character must not make the whole project unreadable
+    return path.read_text(encoding="utf-8", errors="replace") if path.exists() else ""
 
 
 def write_memory(project, session, text):

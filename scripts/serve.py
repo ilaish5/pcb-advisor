@@ -40,6 +40,7 @@ import ledger           # noqa: E402
 import project as project_mod  # noqa: E402
 import route_outcome     # noqa: E402
 import runlog            # noqa: E402
+import safeio            # noqa: E402
 import session as session_mod  # noqa: E402
 import sources           # noqa: E402
 import tool_guard        # noqa: E402
@@ -3805,6 +3806,26 @@ class Handler(BaseHTTPRequestHandler):
                 raise
             name = pathlib.Path(exc.filename).name
             return self._send(423, {"error": f"{name} is open in another program ({exc.filename}); close it and try again"})
+        except ConnectionError:
+            raise                                   # the browser went away: nothing to answer
+        except safeio.DamagedFile as exc:           # a state file that cannot be read: named, untouched, with what to do
+            return self._send(500, {"error": str(exc), "file": str(exc.path), "damaged": True})
+        except Exception as exc:                    # noqa: BLE001 - a bug or an unreadable file is an answer, never a closed socket
+            if self._status:                        # an answer was already started: cannot send a second one
+                raise
+            if isinstance(exc, ValueError) and (isinstance(exc, UnicodeDecodeError) or "JSON" in type(exc).__name__):
+                bad = safeio.file_of(exc)           # a file that is not valid text / JSON: say which one
+                if bad:
+                    why = safeio.DamagedFile(bad, "it is not valid text or JSON")
+                    return self._send(500, {"error": str(why), "file": str(bad), "damaged": True})
+            if isinstance(exc, OSError) and exc.filename:       # a file that cannot be opened (not a sharing violation): which one
+                name = pathlib.Path(str(exc.filename)).name
+                return self._send(500, {"error": f"{name} cannot be read ({exc.strerror or type(exc).__name__}): {exc.filename}. "
+                                                 "The file was not changed. Fix or move it aside, then reload the page.",
+                                        "file": str(exc.filename), "damaged": True})
+            return self._send(500, {"error": f"The server could not finish this request ({type(exc).__name__}: {str(exc)[:300]}). "
+                                             "Your project files were not changed. Reload the page; if it comes back, send the "
+                                             "report (Help > Report a problem).", "internal": True})
 
     def _get(self):
         path = self.path.split("?")[0]

@@ -14,6 +14,7 @@ import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import project_guard  # noqa: E402
+import safeio  # noqa: E402
 import session  # noqa: E402
 import board_layers  # noqa: E402
 import store  # noqa: E402
@@ -137,7 +138,7 @@ def load_meta(name):
         return {"name": workspace.safe_name(name), "title": name, "board": {}}
     try:
         return json.loads(path.read_text(encoding="utf-8"))
-    except json.JSONDecodeError:
+    except ValueError:                  # not JSON, or not UTF-8 (UnicodeDecodeError is a ValueError)
         return {"name": workspace.safe_name(name), "title": name, "board": {},
                 "error": "project.json is not valid JSON"}
 
@@ -243,7 +244,7 @@ def set_layers(name, value):
 def _lines(path):
     if not path.exists():
         return []
-    return [json.loads(l) for l in path.read_text(encoding="utf-8").splitlines() if l.strip()]
+    return safeio.jsonl(path)
 
 
 def list_all():
