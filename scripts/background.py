@@ -11,7 +11,7 @@ Two kinds of job:
       {"<ts>": {"state": "done", "at": ISO, "items": {"<file>|<locator>": {"status": "ok" | "file_only" | "not_found" |
                                                                         "missing_file" | "unreadable", "reason": "...",
                                                                         "page": bool, "found_page": N, "cited_page": M}}}}
-      found_page/cited_page appear only on an "ok" whose quote is on another page than the cited one.
+      found_page/cited_page appear only on a "file_only" whose quote is on another page than the cited one.
   model.build() attaches it to the chat record as `cites`; while the job is queued or running `cites` is
   {"state": "checking"}. The chat UI redraws its chips from that (a normal state poll carries it).
 - stock: a BOM line added, or its MPN/LCSC changed -> check_availability for that line (key stock:<project>:<line>).
@@ -264,9 +264,11 @@ def _check_page(project, name, locator, quotes, pages):
     if short_where:
         return {"status": "file_only", "reason": f"the quote is too short to confirm the claim (needs {MIN_QUOTE_CHARS}+ characters, {MIN_QUOTE_WORDS}+ words); it is on {_pages_label(short_where, 'page')}, not on cited page {cited}"}
     if moved:
+        # the frozen rule (ACCEPTANCE W16): a page cite is a source only when its quote is on THAT page. A quote on another page is true and
+        # precise ("in the file on page 3"), but the cited page was not confirmed, so it is file_only, never ok.
         w = sorted({p for ws in moved for p in ws})
-        return {"status": "ok", "found_page": w[0], "cited_page": pages[0],
-                "reason": f"quote found on {_pages_label(w, 'page')} of the file, cited as {cited}"}
+        return {"status": "file_only", "found_page": w[0], "cited_page": pages[0],
+                "reason": f"the quote is in the file on {_pages_label(w, 'page')}, not on the cited page {cited}; the cited page was not confirmed"}
     if blank:
         return {"status": "file_only", "reason": unread}
     if not on_page:

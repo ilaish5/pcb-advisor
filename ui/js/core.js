@@ -153,9 +153,9 @@ function citeState(name, where) {
   const c = fmtCites, it = c && c.items && c.items[`${name}|${where || ''}`];
   if (!it) return c && c.state === 'checking' ? {cls: 'cite-checking', mark: '…', tip: 'Checking the quote in the file'} : null;
   // every status the checker (scripts/background.py check_one) can return has its own text; none says more than the server knows
-  if (it.status === 'ok') return {cls: 'cite-ok', mark: '✓', tip: it.reason || 'Found in the file', page: !!it.page,
-    label: it.found_page ? `p. ${it.found_page} in file, cited p. ${it.cited_page}` : ''};
-  if (it.status === 'file_only') return {cls: 'cite-file', mark: '◦', tip: 'File only, claim not verified: ' + (it.reason || ''), page: !!it.page};
+  if (it.status === 'ok') return {cls: 'cite-ok', mark: '✓', tip: it.reason || 'Found in the file', page: !!it.page};
+  if (it.status === 'file_only') return {cls: 'cite-file', mark: '◦', tip: 'File only, claim not verified: ' + (it.reason || ''), page: !!it.page,
+    label: it.found_page ? `file only · quote is on p. ${it.found_page} of the file` : ''};
   if (it.status === 'unreadable') return {cls: 'cite-file', mark: '?', tip: 'The file could not be read, so the quote was not checked: ' + (it.reason || ''), page: !!it.page, label: 'file could not be read'};
   if (it.status === 'missing_file') return {cls: 'cite-bad', mark: '⚠', tip: it.reason || 'File not in Sources', page: !!it.page, label: 'file not in Sources'};
   if (it.status === 'not_found') return {cls: 'cite-bad', mark: '⚠', tip: 'Quote not found in file: ' + (it.reason || ''), page: !!it.page, label: 'quote not found'};

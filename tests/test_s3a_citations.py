@@ -21,17 +21,17 @@ def _doc(project, name, pages):
     (d / (name + ".txt")).write_text("\f".join(pages), encoding="utf-8")
 
 
-def test_b2_long_quote_on_another_page_is_found_with_both_pages(empty):
+def test_b2_long_quote_on_another_page_is_true_and_precise_but_never_ok(empty):
     _doc(empty, "ds.pdf", [OTHER, OTHER, "x " + LONG + " y", OTHER])
     r = background.check_one(empty, "ds.pdf", 'p. 2, "%s"' % LONG)
-    assert r["status"] == "ok" and r["found_page"] == 3 and r["cited_page"] == 2
-    assert "page 3" in r["reason"] and "cited as 2" in r["reason"]
+    assert r["status"] == "file_only" and r["found_page"] == 3 and r["cited_page"] == 2     # frozen W16: ok only on the cited page
+    assert r["reason"] == "the quote is in the file on page 3, not on the cited page 2; the cited page was not confirmed"
 
 
-def test_b2_cited_page_past_the_end_still_finds_a_long_quote(empty):
+def test_b2_cited_page_past_the_end_still_says_where_a_long_quote_is(empty):
     _doc(empty, "ds.pdf", [OTHER, "x " + LONG])
     r = background.check_one(empty, "ds.pdf", 'p. 64, "%s"' % LONG)
-    assert r["status"] == "ok" and r["found_page"] == 2 and r["cited_page"] == 64
+    assert r["status"] == "file_only" and r["found_page"] == 2 and r["cited_page"] == 64
 
 
 def test_b2_short_generic_quote_elsewhere_is_not_confirmation(empty):
@@ -85,7 +85,7 @@ def _chips(tmp_path, items):
 def test_r6_every_status_reaches_the_student_as_text_that_is_true(tmp_path):
     out = _chips(tmp_path, {
         "ok": {"status": "ok", "page": True, "reason": "quote found on page 2"},
-        "moved": {"status": "ok", "page": True, "found_page": 71, "cited_page": 64, "reason": "quote found on page 71 of the file, cited as 64"},
+        "moved": {"status": "file_only", "page": True, "found_page": 71, "cited_page": 64, "reason": "the quote is in the file on page 71, not on the cited page 64; the cited page was not confirmed"},
         "file_only": {"status": "file_only", "page": True, "reason": "x"},
         "not_found": {"status": "not_found", "page": True, "reason": "quote nowhere"},
         "unreadable": {"status": "unreadable", "page": True, "reason": "could not read ds.pdf: encrypted"},
@@ -98,4 +98,4 @@ def test_r6_every_status_reaches_the_student_as_text_that_is_true(tmp_path):
     assert "file could not be read" in out["unreadable"] and "could not be read, so the quote was not checked" in out["unreadable"]
     assert "file not in Sources" in out["missing"]
     assert "not checked" in out["weird"]
-    assert "p. 71 in file, cited p. 64" in out["moved"] and "cite-ok" in out["moved"]
+    assert "file only · quote is on p. 71 of the file" in out["moved"] and "cite-file" in out["moved"] and "cite-ok" not in out["moved"] and "✓" not in out["moved"]
