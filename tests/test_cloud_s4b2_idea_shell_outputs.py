@@ -107,6 +107,63 @@ def test_w2_every_requirement_and_the_bulk_buttons_are_reachable(server, empty, 
     assert r == {"dir": "auto", "right": True, "left": True}, r
 
 
+def _many(n):
+    return [{"topic": f"T{i}", "text": f"requirement {i} " + "word " * 12, "status": "proposed"} for i in range(n)]
+
+
+@pytest.mark.parametrize("n", [9, 20])
+@pytest.mark.parametrize("w,h", VIEWPORTS)
+def test_w2_show_all_is_one_click_and_second_click_restores(server, empty, browser, w, h, n):
+    _idea(empty, _many(n))
+    pg = _open(browser, server, "empty", w, h)
+    pg.wait_for_selector(".req-row")
+    btn = pg.locator('[data-act="idea-expand"]')
+    assert btn.is_visible() and btn.inner_text().strip() == f"Show all {n}"
+    short = pg.evaluate("() => { const s = document.querySelector('.req-scroll'); return [s.clientHeight, s.scrollHeight]; }")
+    assert short[1] > short[0]
+    btn.click()
+    assert pg.locator('[data-act="idea-expand"]').inner_text().strip() == "Show less"
+    full = pg.evaluate("() => { const s = document.querySelector('.req-scroll'); return [s.clientHeight, s.scrollHeight]; }")
+    assert full[0] >= full[1] - 1, f"the box still cuts the list: {full}"
+    for i in range(n):                      # every row and its two buttons can be brought on screen by scrolling the page
+        r = pg.evaluate("""(i) => { const row = document.querySelectorAll('.req-row')[i]; row.scrollIntoView({block: 'center'});
+            const v = document.querySelector('.view').getBoundingClientRect(), b = row.getBoundingClientRect(), a = row.querySelector('[data-act="confirm-req"]').getBoundingClientRect();
+            return {row: b.top >= v.top - 1 && b.bottom <= v.bottom + 1, acc: a.top >= v.top && a.bottom <= v.bottom}; }""", i)
+        assert r["row"] and r["acc"], (i, r)
+    pg.locator('[data-act="idea-expand"]').click()
+    assert pg.locator('[data-act="idea-expand"]').inner_text().strip() == f"Show all {n}"
+    back = pg.evaluate("() => { const s = document.querySelector('.req-scroll'); return [s.clientHeight, s.scrollHeight]; }")
+    assert back[1] > back[0] and abs(back[0] - short[0]) <= 2, (back, short)
+
+
+def test_w2_expanded_state_is_remembered_for_the_project(server, empty, browser):
+    _idea(empty, _many(9))
+    pg = _open(browser, server, "empty", 1366, 768)
+    pg.wait_for_selector(".req-row")
+    pg.click('[data-act="idea-expand"]')
+    pg.click('[data-nav="outputs"]')
+    pg.click('[data-nav="idea"]')
+    pg.wait_for_selector(".req-row")
+    assert pg.locator('[data-act="idea-expand"]').inner_text().strip() == "Show less"
+
+
+@pytest.mark.parametrize("w,h", VIEWPORTS)
+def test_w2_keyboard_focus_is_never_hidden_under_the_pinned_bar(server, empty, browser, w, h):
+    """Review: 20 rows, Shift+Tab from the last row; the focused control must be the topmost element at its centre."""
+    _idea(empty, _many(20))
+    pg = _open(browser, server, "empty", w, h)
+    pg.wait_for_selector(".req-row")
+    pg.locator(".req-row").nth(19).locator('[data-act="delete-req"]').focus()
+    covered = []
+    for step in range(45):
+        pg.keyboard.press("Shift+Tab")
+        r = pg.evaluate("""() => { const a = document.activeElement; if (!a || !a.closest('.req-scroll')) return null; const b = a.getBoundingClientRect();
+            const top = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return {ok: !!top && (top === a || a.contains(top)), tag: a.dataset.act || a.className}; }""")
+        if r and not r["ok"]:
+            covered.append((step, r["tag"]))
+    assert not covered, covered
+
+
 # ------------------------------------------------------------------ R5
 def _btn_text(pg, act):
     loc = pg.locator(f'.req-bulk [data-act="{act}"]')

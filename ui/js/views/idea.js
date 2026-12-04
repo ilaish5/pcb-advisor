@@ -4,6 +4,8 @@
 const ideaEditors = new Set();   // live DiagramEditors; one per Idea sheet on screen, destroyed when their canvas leaves the page
 let ideaPreviewPid = '';         // id of the diagram proposal shown on the canvas ('' = none)
 let ideaForce = false;           // set around my own redraws: the list is redrawn even while a form is open
+let ideaExpandedFor = {};          // W2: projects whose requirement list shows in full (one click on "Show all N"), for this session
+const ideaExpanded = () => !!ideaExpandedFor[PROJECT];
 let ideaSplit = null;            // cap on the requirements list, percent of the sheet body (0 = the default); null = not read yet
 let ideaSplitDrag = null;
 const IDEA_SPLIT_KEY = 'pcb_advisor_idea_split';
@@ -85,6 +87,7 @@ function ideaResetCanvas() {
 function mountDiagramEditor(container) {
   const mountEl = (container || document).querySelector('.diagram-mount-point');
   if (!mountEl) return;
+  if (container) markIdeaCapped(container);          // W2: the first render knows already whether the list is cut (the Show all button)
   releaseIdeaEditors(null);
   if (mountEl._diagramEditor) return;
   if (typeof DiagramEditor === 'undefined') {
@@ -327,6 +330,9 @@ function boardSizeHTML() {
     </div>`;
 }
 
+// W2: the list box shows a few rows; this button lets it take its full height (the page then scrolls) and back. Visible only while the list is cut or open.
+const ideaExpandBtn = n => btn(ideaExpanded() ? 'Show less' : `Show all ${n}`, {size: 'sm', cls: 'idea-expand', act: 'idea-expand', 'aria-expanded': ideaExpanded() ? 'true' : 'false',
+  title: ideaExpanded() ? 'Back to the short list' : 'Show every requirement; the page scrolls'});
 function requirementsHTML() {
   const items = ideaItems(), cap = ideaSplitPct();
   const desc = descHTML();
@@ -340,10 +346,11 @@ function requirementsHTML() {
   const bulk = accept > 0 || dismiss > 0
     ? `<div class="req-bulk">${accept > 0 ? btn(`Accept all (${accept})`, {size: 'sm', kind: 'pri', icon: 'check', act: 'accept-all', title: 'Agree to every proposed requirement, the proposed description and the proposed board constraints, including what the agent marked as an assumption. Items to re-check ("unverified") are not included: use Still true on each.'}) : ''}${dismiss > 0 ? btn(`Dismiss all (${dismiss})`, {size: 'sm', act: 'dismiss-all', title: 'Remove every proposed requirement and the proposed description. Board constraints and items to re-check ("unverified") stay.'}) : ''}</div>`
     : '';
-  return `<section class="idea-reqs"${cap ? ` style="max-height:${cap}%"` : ''} aria-label="Agreed requirements">
+  return `<section class="idea-reqs${ideaExpanded() ? ' is-expanded' : ''}"${cap ? ` style="max-height:${cap}%"` : ''} aria-label="Agreed requirements">
       <div class="req-scroll">${bulk}${desc}${boardSizeHTML()}${body}${typeof constraintsHTML === 'function' ? constraintsHTML() : ''}</div>
       <div class="req-add-row">
         <button type="button" class="btn sm" data-act="show-add-req">+ Add requirement</button>
+        ${items.length ? ideaExpandBtn(items.length) : ''}
         <div class="req-add-form" hidden>
           <input type="text" class="in req-add-topic" maxlength="60" placeholder="Topic" aria-label="Topic">
           <textarea class="in req-add-text" maxlength="1000" rows="2" placeholder="Requirement" aria-label="Requirement" title="Enter adds it, Shift+Enter adds a line, Esc cancels" dir="auto"></textarea>
@@ -390,7 +397,7 @@ function ideaHTML(container) {
   const head = ideaHeaderHTML(), reqs = requirementsHTML(), draft = ideaTopHTML();
   if (container) container._ideaSig = {head, reqs, draft};
   // the placeholder svg is what a test (and a slow script load) sees until DiagramEditor.mount() builds the editor in its place
-  return `<div class="idea-view">
+  return `<div class="idea-view${ideaExpanded() ? ' is-expanded' : ''}">
     ${head}
     <div class="idea-draftwrap">${draft}</div>
     <div class="idea-body">
@@ -433,6 +440,8 @@ function updateIdeaContent(container) {
       if (fresh) fresh.scrollTop = top;
     }
   }
+  const iv = container.querySelector('.idea-view');
+  if (iv) iv.classList.toggle('is-expanded', ideaExpanded());
   markIdeaCapped(container);
   const canvas = container.querySelector('.idea-canvas');
   if (canvas) refreshIdeaBar(canvas);
@@ -853,6 +862,17 @@ onAct('stale-fix', async (el) => {
   const text = staleFixText(goal, said, to);
   if (!said || !to || text === goal) return;
   if (await ideaPost('/api/idea/goal', {text, keep_status: true})) ideaRedraw();
+});
+onAct('idea-expand', (el) => {
+  ideaExpandedFor[PROJECT] = !ideaExpanded();
+  const view = el.closest('.idea-view'), reqs = el.closest('.idea-reqs');
+  if (view) view.classList.toggle('is-expanded', ideaExpanded());
+  if (reqs) reqs.classList.toggle('is-expanded', ideaExpanded());
+  el.setAttribute('aria-expanded', String(ideaExpanded()));
+  const n = el.closest('.idea-reqs').querySelectorAll('.req-row').length;
+  el.querySelector('span').textContent = ideaExpanded() ? 'Show less' : `Show all ${n}`;
+  if (view) view.closest('.view').scrollTop = 0;
+  markIdeaCapped(el.closest('.view'));
 });
 onAct('dismiss-desc', async () => {
   if (await ideaPost('/api/idea/goal/dismiss', {})) ideaRedraw();
