@@ -1,6 +1,6 @@
 # Stream 11: failures and waits said plainly (N6, N5, N9, W4, W8, N7, N4 trace)
 
-Base `0b206a2`. Branch `claude/cloud-s11-failures-plain`. One commit per id (plus one small follow-up for N9). Tests: `tests/test_s11_failures_plain.py` (real server, real routes, real Chromium; 15 test functions, 22 cases with parametrization). Shots: `docs/cloud-2026-12-04/shots/`.
+Base `0b206a2`. Branch `claude/cloud-s11-failures-plain`. One commit per id (plus one small follow-up for N9). Tests: `tests/test_s11_failures_plain.py` (real server, real routes, real Chromium; 15 test functions, parametrized). Shots: `docs/cloud-2026-12-04/shots/`.
 
 ## Status
 
@@ -64,7 +64,7 @@ The oracle canary: the agent says it removed a requirement and sends `{"type": "
 ## Checks
 - `node --check` on every `ui/js/*.js`, `ui/js/views/*.js`: clean.
 - `git diff 0b206a2 -- tests | grep '^-.*assert'`: empty (only a new test file added).
-- Full suite: see "Suite totals" below.
+- Full suite: NOT run (the parent asked to skip it for the time budget). Instead, after merging origin/claude/new-session-d2g148 (streams 4a, 3c): `tests/test_s11_failures_plain.py`, `test_static_gates.py`, `test_s4b1_bom_page.py`, `test_r5_review_fixes.py`, `test_bom_proposals_s4a.py`, `test_cloud_s3c_idea_truth.py`, `test_ui_chat.py`, `test_proposal_table.py`, `test_s3b_turn_actions_line.py`, `test_chat_turns.py`: 249 tests, 0 failures, 0 errors, 2 skipped (junit /tmp/s11b.xml).
 
 ## Not verified
 - Windows / Altium checks: none were possible here. Every Altium path of P0-2/P0-4 (library build, route, modal, IntLib locked) is untouched.
