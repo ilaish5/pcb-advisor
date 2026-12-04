@@ -245,8 +245,29 @@ _STAGE = re.compile(r"\b(?:schematics?|sheets?|placement|placed|routing|routed|D
                     + _HE_PRE + "(?:\u05e1\u05db\u05de\u05d4|\u05e1\u05db\u05de\u05d8\u05d9\\w*|\u05d2\u05d9\u05dc\u05d9\u05d5\u05df|\u05d2\u05d9\u05dc\u05d9\u05d5\u05e0\u05d5\u05ea|"
                     "\u05e0\u05d9\u05ea\u05d5\u05d1|\u05e0\u05d5\u05ea\u05d1\\w*|\u05de\u05e0\u05d5\u05ea\u05d1\\w*|\u05d4\u05d5\u05e0\u05d7\u05d5|\u05de\u05d9\u05e7\u05d5\u05dd \u05d4\u05d7\u05dc\u05e7\u05d9\u05dd|"
                     "\u05e1\u05e4\u05e8\u05d9\u05d9\u05d4|\u05e1\u05e4\u05e8\u05d9\u05d5\u05ea|\u05d2\u05e8\u05d1\u05e8|\u05e7\u05d1\u05e6\u05d9 (?:\u05e4\u05dc\u05d8|\u05d9\u05d9\u05e6\u05d5\u05e8))(?![\u05d0-\u05ea])", re.I)
+_EN_ACT = r"(?:drew|drawn|placed|routed|updated|ran|generated|built|exported|wrote|written|added|created|checked|finished|completed|saved|rebuilt|redrew|re-?routed)"
+_DONE_EN = re.compile(r"\b(?:I|we)(?:'ve|'ve| have)?\s+(?:\w+\s+)?" + _EN_ACT + r"\b|"
+                      r"\b(?:is|are|was|were|has been|have been|now)\s+(?:now\s+|all\s+)?(?:" + _EN_ACT + r"|done|complete|clean|green)\b|"
+                      r"\b(?:DRC|ERC)\b[^.!?\n]{0,20}\b(?:passes|passed|clean|green|ran|done)\b|\b(?:exported|generated|rebuilt)\b", re.I)
+_DONE_HE = re.compile(_HE_PRE + "(?:\u05e6\u05d9\u05d9\u05e8\u05ea\u05d9|\u05d4\u05e0\u05d7\u05ea\u05d9|\u05e0\u05d9\u05ea\u05d1\u05ea\u05d9|\u05e2\u05d3\u05db\u05e0\u05ea\u05d9|\u05d4\u05e8\u05e6\u05ea\u05d9|\u05d1\u05e0\u05d9\u05ea\u05d9|\u05d9\u05e6\u05e8\u05ea\u05d9|"
+                      "\u05d9\u05d9\u05e6\u05d0\u05ea\u05d9|\u05e6\u05d5\u05d9\u05e8\\w*|\u05e0\u05d5\u05ea\u05d1\\w*|\u05d4\u05d5\u05e0\u05d7\\w*|\u05e2\u05d5\u05d3\u05db\u05e0\\w*|\u05e0\u05d1\u05e0\u05ea\u05d4|\u05e0\u05d1\u05e0\u05d4|"
+                      "\u05e0\u05d5\u05e6\u05e8\\w*|\u05e0\u05e7\u05d9|\u05e2\u05d1\u05e8|\u05d1\u05d5\u05e6\u05e2\\w*)(?![\u05d0-\u05ea])")
+# not stated as done: a negation, a future or an instruction, a condition, a question
+_NOT_DONE = re.compile(r"\b(?:not|no|never|yet|without|isn't|hasn't|haven't|doesn't|didn't|don't|can't|cannot|will|shall|should|can|could|would|may|next|if|when|once|before|ask me|tell me|"
+                       r"press|click|want|need|wipes?|overwrit\w+|replaces?|deletes?|removes?|to (?:draw|place|route|update|run|build|generate)|you|your choice|let me|let's)\b|\?|"
+                       + _HE_PRE + "(?:\u05dc\u05d0|\u05e2\u05d3\u05d9\u05d9\u05df|\u05d0\u05d9\u05df|\u05d1\u05dc\u05d9|\u05d0\u05e4\u05e9\u05e8|\u05dc\u05d7\u05e5|\u05d4\u05d1\u05d0|\u05d0\u05dd|\u05e8\u05d5\u05e6\u05d4|\u05d0\u05e6\u05d9\u05d9\u05e8|\u05d0\u05e2\u05d3\u05db\u05df|\u05d0\u05e0\u05ea\u05d1|\u05d0\u05d1\u05e0\u05d4)(?![\u05d0-\u05ea])", re.I)
+_SENT_SPLIT = re.compile(r"(?<=[.!?])\s+|\n+")
+
+
+def done_sentences(reply):
+    """The sentences that state stage work AS DONE: one sentence holds a stage artifact word and a completion form (I drew, is routed,
+    DRC is clean, ציירתי, צוירה), and no negation, future, instruction, condition or question."""
+    return [sn for sn in _SENT_SPLIT.split(str(reply or "")) if sn.strip()
+            and _STAGE.search(sn) and (_DONE_EN.search(sn) or _DONE_HE.search(sn)) and not _NOT_DONE.search(sn)]
+
+
 def names_stage(reply):
-    return bool(_STAGE.search(str(reply or "")))
+    return bool(done_sentences(reply))
 
 
 def actions_line(reply, applied, lang="en"):

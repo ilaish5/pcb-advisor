@@ -20,7 +20,7 @@ def _run(body, tmp_path):
 
 
 def test_r4_chips_count_each_verb_on_its_own(tmp_path):
-    out = _run("""
+    out = _run(r"""
 const msg = acts => msgHTML({role: 'agent', ts: 'a', text: 'x', applied: acts});
 const chips = h => [...h.matchAll(/<span class="chat-act ok"[^>]*>([^<]*)<\/span>/g)].map(m => m[1].replace(/&amp;/g, '&'));
 console.log(JSON.stringify({
