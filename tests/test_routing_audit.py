@@ -379,3 +379,30 @@ def test_a2_truncated_arcs_stream_is_reported_unread(monkeypatch):
         assert not pcbdoc._stream_damaged(b"", 45)
     else:
         assert "arcs" in doc["unread"]
+
+
+def test_a1_arc_angle_convention_matches_the_real_board():
+    """The one copper arc of finished-board.PcbDoc (layer 32, 12V): rebuilt from centre/radius/a1/a2 (degrees, counter-clockwise,
+    y up) one end lands on a track end of its layer and the other on a via; with y mirrored neither does."""
+    import math
+    doc = pcbdoc.read_pcbdoc(FINISHED_PCB)
+    arcs = [a for a in doc["arcs"] if not a["in_component"] and routing._is_copper_layer(a["layer"])]
+    assert len(arcs) == 1
+    a = arcs[0]
+    track_ends = [(t["layer"], x, y) for t in doc["tracks"] if not t["in_component"]
+                  for x, y in ((t["x1_mm"], t["y1_mm"]), (t["x2_mm"], t["y2_mm"]))]
+    vias = [(v["x_mm"], v["y_mm"]) for v in doc["vias"]]
+
+    def lands(sy):
+        out = []
+        for ang in (a["a1"], a["a2"]):
+            x = a["cx_mm"] + a["r_mm"] * math.cos(math.radians(ang))
+            y = a["cy_mm"] + sy * a["r_mm"] * math.sin(math.radians(ang))
+            on_track = any(l == a["layer"] and abs(x - ex) <= routing._ARC_JOIN_MM and abs(y - ey) <= routing._ARC_JOIN_MM
+                           for l, ex, ey in track_ends)
+            on_via = any(abs(x - vx) <= routing._ARC_JOIN_MM and abs(y - vy) <= routing._ARC_JOIN_MM for vx, vy in vias)
+            out.append(on_track or on_via)
+        return out
+    assert lands(1) == [True, True]
+    assert lands(-1) == [False, False]
+    assert len(routing._arc_endpoints(doc["arcs"])) == 2
