@@ -50,4 +50,4 @@ console.log(JSON.stringify([chatToolsFailLine([{t: 'Working with the documents',
 def test_source_wiring():
     assert "chatWarnHTML(g.a.split(" not in CHAT and CHAT.count("chatWarnHTML(chatActLabel(g.a.split(") == 2
     assert "const nRef = fails.length" in CHAT
-    assert "(cs.page && cs.cls === 'cite-bad') ? where + ' · quote not found'" in CORE
+    assert "label: 'quote not found'" in CORE and "where + ' · ' + cs.label" in CORE
