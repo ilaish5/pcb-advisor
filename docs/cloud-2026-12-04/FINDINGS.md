@@ -108,3 +108,21 @@ icon-only button has a title or aria-label, Escape closes the palette and the pr
 UX items seen working in the browser: 1, 4, 5, 6, 7 (Idea part), 8 (unlinked state), 10 (partly), 11, 12, 14; UX 3 works
 only with W1 patched. NOT checked in a browser: UX 9 and 13 (need an Altium step), UX 15 (no browser surface), UX 2 long
 answer, UX 10 chip hiding, UX 8 linked state. Stock results stayed "Not checked" in the test; the cause was not confirmed.
+
+## S - server reliability audit by experiment (commit `9e1cf0b`, fake engine)
+`verified` here means the orchestrator re-ran the core of the claim; the server-level effect (dropped socket, frozen
+server) is the researcher's observation unless said otherwise.
+| id | sev | what | where | status |
+|---|---|---|---|---|
+| S1 | BLOCKER | a jsonl line cut inside a multi-byte character (a crash during an append, the usual case for Hebrew) raises UnicodeDecodeError; the researcher saw `/api/state` and `/api/projects` drop the connection with no response. Same for `\xff\xfe` in idea.json, project.json, chats/index.json | scripts/store.py:158 `read_jsonl`; project.py:139; session.py ~90 | function level verified (`read_jsonl` raises; an ASCII torn tail is tolerated); dropped socket reported |
+| S2 | BLOCKER | a damaged project.json is overwritten by the next write: the Altium link, board size and notes are lost and an `"error"` key is saved into the file | scripts/project.py:140 `load_meta`, :208 `touch`, :200-204 `save_meta` | reported |
+| S3 | WRONG | project.json and other state files are written non-atomically; 6 threads x 30 load/save cycles kept 5 of 180 keys and left an unparsable file | project.py:204, :74; store.py:480, 1882, 1892, 3495, 3774, 4120, 2701, 2720; session.py:100; workspace.py:103 | plain `write_text` in `save_meta` verified by reading; the lost-update run reported. `store._atomic_write_json` (store.py:2032) exists and is used for idea.json only |
+| S4 | WRONG | an agent reply in the past tense ("I drew the schematic", "the board is routed and DRC is clean") with `applied: []` is stored and shown with no correction; only zero-count phrases are caught | scripts/turn_truth.py; ui/js/chat.js `chatUncheckedClaim` | reported. Fix risk: false positives on narrative text |
+| S5 | WRONG | the run log's secret-scrubbing regex is quadratic on long word strings and runs before the length cut; a pasted long text freezes the server | scripts/runlog.py:28-31, :55-56 | regex verified: 0.09 s at 2k chars, 0.54 s at 5k, 2.23 s at 10k (4x per doubling); the frozen server reported |
+| S6 | FRICTION | a GET with an unknown `?project=` creates a real project folder (typo, old tab). Traversal itself is contained | scripts/serve.py:3553 | reported |
+| S7 | FRICTION | a chat turn lost to a server kill leaves no "interrupted" note and no Retry; the engine child process survives | scripts/ops.py; model.py:278 | reported |
+Checked and fine: binds 127.0.0.1 only; cross-origin POST and a foreign Host header get 403; path traversal on /ui, /api/source
+and /api/altium/file refused; bad JSON and wrong types get a clear 400; 320 concurrent 60 KB appends to a jsonl stayed intact.
+NOT covered by the audit: numbers and units built in the server (prices, quantities, totals), and the routes chat, projects/new,
+projects/delete, bom/import, bom/propose, parts/check, order/check.
+Note: one audit turn reached the real `claude` engine before the fake was configured (one short turn).
