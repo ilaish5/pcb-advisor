@@ -193,3 +193,11 @@ def test_b4_a_decided_card_keeps_the_checks_it_had(server, empty):
     _datasheet(empty, 400)
     row = next(p for p in _get(server, empty, "/api/state")["proposals"] if p["id"] == pid)
     assert row["status"] == "approved" and row["checks"]["not_determined"], row
+
+
+def test_r3_once_the_student_confirms_the_idea_its_description_is_the_idea_text(server, empty):
+    import store
+    store.set_idea_goal(empty, "Sensor board, 30x20 mm board", by="agent")
+    assert _get(server, empty, "/api/state")["idea"]["board"]["source"] == "agent_goal"      # in the draft, not yet the student's
+    store.confirm_idea(empty)
+    assert _get(server, empty, "/api/state")["idea"]["board"]["source"] == "text"

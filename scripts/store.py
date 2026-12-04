@@ -2257,7 +2257,7 @@ def save_idea_from_draft(project, by="student"):
         draft["changed_since_confirm"] = True       # W5(b): an agreed item changed after confirmed_at; a no-op save leaves it alone
     import constraints            # noqa: PLC0415
     constraints.confirm_all(draft)          # the Save is the one confirmation of what the agent proposed
-    board_from_text(draft)
+    board_from_text(draft, saved=True)
     sync_layers_from_idea(project, draft)
     save_idea(project, draft)
     _push_idea_version(project, draft, by, f"{changes} change{'s' if changes != 1 else ''} saved")
@@ -2627,12 +2627,12 @@ def confirm_idea(project):
     idea["confirmed"] = True
     idea["confirmed_at"] = now()
     idea.pop("changed_since_confirm", None)          # confirmed again: the agreed items are the ones the student confirmed
-    board_from_text(idea)
+    board_from_text(idea, saved=True)
     sync_layers_from_idea(project, idea)
     return save_idea(project, idea)
 
 
-def board_from_text(idea):
+def board_from_text(idea, saved=False):
     """Store in idea["board"] the board size the idea's own text states ("board 30x25", "לוח 3x2 ס"מ"; altium.layout.board_size), so
     the Board size fields and placement read one stored value. Marked "source": "text" and read again on every save/confirm, so an
     edited requirement moves it; "agent_goal" = only the description the agent wrote states it; a size the student typed (set_board_size, no source) is never replaced. No size in the text: a size
@@ -2644,10 +2644,11 @@ def board_from_text(idea):
     rest = {k: v for k, v in idea.items() if k != "board"}
     # a size only the agent's proposals or assumptions state is the agent's guess, never "from the idea text"
     own = dict(rest, agreed=[i for i in idea.get("agreed", []) if i.get("status") == "confirmed" and not (i.get("assumed") or _ASSUMED_TAIL_RX.search(str(i.get("text") or "")))])
-    if idea.get("goal_status") == "proposed" or idea.get("goal_by") == "agent":
-        own.pop("goal", None)                       # a description the agent wrote is not the idea text: it gets its own label below
+    agent_goal = idea.get("goal_by") == "agent" and not saved      # once the student has saved / confirmed the idea, its description is part of the idea text
+    if idea.get("goal_status") == "proposed" or agent_goal:
+        own.pop("goal", None)                       # a description the agent wrote and the student has not saved yet gets its own label below
     size, src = layout.board_size(own), "text"
-    if not size and idea.get("goal_by") == "agent" and idea.get("goal_status") != "proposed":
+    if not size and agent_goal and idea.get("goal_status") != "proposed":
         size, src = layout.board_size(dict(own, goal=idea.get("goal"))), "agent_goal"
     if not size:
         size, src = layout.board_size(rest), "assumed"
