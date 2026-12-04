@@ -183,6 +183,8 @@ MSG = {
     "followup_no_actions": {"en": "follow-up replies do not run actions: {what}", "he": "תשובות המשך לא מריצות פעולות: {what}"},
     "denied_not_rerun": {"en": "the denied command was not run again; no script ran in this reply",
                          "he": "הפקודה שנדחתה לא הורצה שוב; אף סקריפט לא רץ בתשובה הזו"},
+    "acts_line": {"en": "Actions this turn: {what}", "he": "פעולות בתור הזה: {what}"},
+    "acts_none": {"en": "No action ran in this reply", "he": "לא רצה שום פעולה בתשובה הזו"},
     "no_followup": {"en": "the follow-up that was to fix this could not start", "he": "תשובת ההמשך שהייתה אמורה לתקן את זה לא יכלה להתחיל"},
 }
 # what an applied record means in words, by its kind (the part before ":")
@@ -238,6 +240,30 @@ def _promised(reply):
     return key
 
 
+# a reply that names a stage artifact gets the line of fact below; a wrong trigger only adds a true sentence (it judges no wording of a claim)
+_STAGE = re.compile(r"schematic|sheet|placement|placed|routing|routed|\bDRC\b|\bERC\b|library|outputs?\b|gerber|"
+                    "\u05e1\u05db\u05de|\u05d2\u05d9\u05dc\u05d9\u05d5\u05df|\u05de\u05d9\u05e7\u05d5\u05dd|\u05d4\u05d5\u05e0\u05d7|\u05e0\u05d9\u05ea\u05d5\u05d1|"
+                    "\u05e1\u05e4\u05e8\u05d9|\u05e4\u05dc\u05d8", re.I)
+_DID_EXTRA = {"bom.propose": ("BOM proposed", "הוצע BOM"), "bom.check": ("BOM checked", "ה-BOM נבדק")}
+
+
+def names_stage(reply):
+    return bool(_STAGE.search(str(reply or "")))
+
+
+def actions_line(reply, applied, lang="en"):
+    """A fact built only from the turn's records: what ran, or that nothing did. "" when the reply names no stage artifact."""
+    if not names_stage(reply):
+        return ""
+    out = _ran([a for a in applied or [] if str(a).partition(":")[0].strip() not in _DID_EXTRA], lang)
+    for a in applied or []:
+        en, he = _DID_EXTRA.get(str(a).partition(":")[0].strip(), (None, None))
+        label = he if lang == "he" else en
+        if label and label not in out:
+            out.append(label)
+    return msg("acts_line", lang, what=", ".join(out)) if out else msg("acts_none", lang)
+
+
 def stopped_line(refused, applied=None, reply="", lang="en", proposals=None):
     """The one line that replaces a promise nothing keeps. Nothing ran: why the turn stopped, from the server's own refusal.
     Something ran: what did (Done) and what did not (Not done), so 'nothing ran' is never claimed falsely."""
@@ -272,4 +298,8 @@ def closing_lines(reply, applied, proposals, refused, retry_follows=False, lang=
     out += fact_lines(reply, facts, lang)
     if not retry_follows and promises_work(reply, applied, proposals):
         out.append(stopped_line(refused, applied, reply, lang, proposals))
+    elif not retry_follows:
+        line = actions_line(reply, applied, lang)
+        if line:
+            out.append(line)
     return out
