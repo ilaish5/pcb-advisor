@@ -9,7 +9,9 @@ Two kinds of job:
 - citations: after an agent reply is stored, every `{{src:file|locator}}` in it is checked against the file. The
   result sits beside the chat, in `chats/<session>.cites.json`, keyed by the record's `ts`:
       {"<ts>": {"state": "done", "at": ISO, "items": {"<file>|<locator>": {"status": "ok" | "file_only" | "not_found" |
-                                                                        "missing_file", "reason": "..."}}}}
+                                                                        "missing_file" | "unreadable", "reason": "...",
+                                                                        "page": bool, "found_page": N, "cited_page": M}}}}
+      found_page/cited_page appear only on an "ok" whose quote is on another page than the cited one.
   model.build() attaches it to the chat record as `cites`; while the job is queued or running `cites` is
   {"state": "checking"}. The chat UI redraws its chips from that (a normal state poll carries it).
 - stock: a BOM line added, or its MPN/LCSC changed -> check_availability for that line (key stock:<project>:<line>).
