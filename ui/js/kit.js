@@ -80,6 +80,14 @@ function btn(label, o) {
   const c = ['btn', kind, size, iconOnly ? 'icon' : '', cls].filter(Boolean).join(' ');
   return `<button type="button" class="${c}"${kattrs(rest)}>${ic ? icon(ic) : ''}${html || (label ? `<span>${kesc(label)}</span>` : '')}${iconAfter ? icon(iconAfter, 's') : ''}</button>`;
 }
+/* Turn a btn() button on or off after it was drawn. btn({disabled}) draws aria-disabled + data-why (a click says why); setting only
+   .disabled would leave the capture handler below swallowing every click. This keeps the attribute, the property and the reason in step. */
+function kitSetDisabled(b, off, why) {
+  if (!b) return;
+  b.disabled = false;
+  if (off) { b.setAttribute('aria-disabled', 'true'); if (why) b.dataset.why = why; }
+  else { b.removeAttribute('aria-disabled'); delete b.dataset.why; }
+}
 /* seg([{value: "top", label: "Top"}, ...], "top", {act: "layer", label: "Layers"}) -> segmented control.
    Each button gets data-act and data-value; the current one aria-pressed="true". Multi-select: pass an array as value. */
 function seg(items, value, o) {
@@ -176,6 +184,15 @@ function kv(pairs) {
    action = html for the last cell of a decided row (Undo). Pending rows get a tick; an unverified row is flagged. */
 const PTBL_COLS = [['mpn', 'MPN', 'c-mpn'], ['manufacturer', 'Manufacturer', 'c-mfr'], ['package', 'Package', 'c-pkg'],
   ['lcsc', 'LCSC', 'c-lcsc'], ['value', 'Value', 'c-val'], ['qty', 'Qty', 'c-qty'], ['role', 'Role', 'c-role']];
+/* B5: a reason that states a number WITH a unit ("3.3 V", "500 mA", "10 µF", "±1 %", "72 MHz") is a spec claim. When the card lists no source
+   (no datasheet page), the student must see that at a glance. Trigger: sources is empty AND the reason holds such a number+unit. A reason with
+   no figure ("fits the footprint") or a sourced card gets no mark. */
+const SPEC_CLAIM = /(?:^|[^A-Za-z0-9_.])[±+\-]?\d+(?:[.,]\d+)?\s*(?:k|M|G|m|µ|u|n|p)?(?:V|A|W|Hz|F|H|Ω|ohms?|%|°C|dB|bits?|pins?|mm|mil|ppm|[kM]?B)(?![A-Za-z])/;
+function propNoSource(p) {
+  return !((p && p.sources) || []).length && SPEC_CLAIM.test(String((p && p.reason) || ''));
+}
+const NO_SOURCE_TIP = 'The agent gives figures here but listed no datasheet page. Check them before you approve.';
+function noSourceTag(on) { return on ? tag('No source', 'warn', NO_SOURCE_TIP) : ''; }
 function proposalRow(r, decided) {
   const cells = PTBL_COLS.map(([k, , c]) => `<td class="${c}" dir="auto">${r[k] || r[k] === 0 ? `<span class="${k === 'mpn' || k === 'lcsc' ? 'm' : ''}">${kesc(r[k])}</span>` : '<span class="muted">·</span>'}</td>`).join('');
   const flag = r.unverified ? '<span class="tag warn ptr-flag" title="The agent could not confirm this part number. Check it before you approve.">Unverified</span>' : '';
@@ -184,7 +201,7 @@ function proposalRow(r, decided) {
   const tail = decided ? `<td class="c-act">${r.action || ''}</td>` : '';
   const why = r.reason ? `<details class="ptr-why"><summary dir="auto">${kesc(r.reason)}</summary></details>` : '';
   return `<tr class="ptr${r.unverified ? ' unv' : ''}${r.struck ? ' struck' : ''}" data-pid="${kesc(r.id)}">${tick}` +
-    `<th scope="row" class="c-ref">${r.isNew ? '<span class="t">New</span> ' : ''}<b>${kesc(r.ref)}</b></th>${cells}<td class="c-why">${flag}${short}${why}</td>${tail}</tr>`;
+    `<th scope="row" class="c-ref">${r.isNew ? '<span class="t">New</span> ' : ''}<b>${kesc(r.ref)}</b>${r.nosrc ? '<br>' + noSourceTag(true) : ''}</th>${cells}<td class="c-why">${flag}${short}${why}</td>${tail}</tr>`;
 }
 function proposalTable(rows, o) {
   o = o || {};
