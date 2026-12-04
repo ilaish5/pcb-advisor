@@ -36,13 +36,25 @@ After: the card shows "Fails a datasheet check: U5: regulator Tj 312 C exceeds t
 Tests: `test_b4_a_check_that_said_not_checked_runs_again_when_the_datasheet_arrives`, `test_b4_a_decided_card_keeps_the_checks_it_had`. First fails on base (card still "not determined").
 No edit to `propose_bom` / `_apply_bom_*` or pins code; `proposals()` (~line 564) only. `chat.js` untouched.
 
-## Suite
-First full run (junit): 5916 tests, 3 failures, 0 errors, 28 skipped, 968 s.
-- `test_verify_round_fixes.py::test_confirm_stores_the_board_size_the_idea_states` and `::test_set_with_the_same_numbers_keeps_a_size_read_from_the_text`: MINE, found by the suite; fixed by the follow-up commit (`board_from_text(saved=...)`: after save/confirm the agent's description counts as idea text). Re-run with the other idea/board test files: pass.
-- `test_w2_round2.py::test_no_marks_no_correction_and_the_idea_page_lists_the_diagram_marks`: NOT mine, fails identically on base 864305e (node: `iv.classList` undefined in `updateIdeaContent`, from stream 4b2's idea.js).
-The full suite was not re-run after the follow-up; only the idea/board files above.
+## Follow-up from the orchestrator review
+- Merged base `claude/new-session-d2g148` first (the test_w2_round2 failure is fixed there).
+- B1 extra case: an item "Starts in under 2 ms" citing the old part's datasheet (nothing in its words names the part) is marked with the cause "its source is the datasheet of STM32L476RGT6"; an item "Use a BOOT0 strap resistor" citing a JLC capability page stays Confirmed. On the earlier tip both already behaved so, but the first said "it names <old>"; now it says the true cause. Test: `test_b1_a_cite_to_the_old_part_marks_it_and_a_cite_to_another_document_does_not`.
+- B4 cost, measured (synthetic project, 4 MB datasheet text per card, `store.proposals()`, best of 5; the frozen project was not fetched, no network):
+  | waiting cards | base | previous tip (re-run on every read) | now (keyed by input stats) |
+  |---|---|---|---|
+  | 0 | 0.000 s | 0.000 s | 0.000 s |
+  | 1 | 0.000 s | 0.210 s | 0.000 s |
+  | 5 | 0.000 s | 1.027 s | 0.000 s |
+  The result is cached per card and the stats of `sources/`, `idea.json`, `bom-log.jsonl`, `bom.json`, `library-log.jsonl`; it re-runs only when one changes. A check that raises keeps the card and writes one `runlog.exception("card_checks_failed")` per card and error.
+  Tests: `test_b4_nothing_changed_means_the_checks_are_not_run_again` (counts `check_card` calls: 1 over four polls, 2 after the datasheet arrives), `test_b4_a_check_that_raises_leaves_the_card_and_logs_once`. Both fail on the previous tip.
+- Test edit with a justification: `tests/test_ui_clarity.py` line 180 asserted the literal source text `store.board_from_text(dict(idea))` in model.py. R3's follow-up gives that call a second argument (`saved=`), so the assertion now reads `store.board_from_text(dict(idea)`; same intent (the Board size fields are filled without waiting for a Save).
 
-## Not verified
+## Suite
+Final tip run (junit): 5920 tests, 1 failure, 0 errors, 28 skipped, 960 s. The one failure was the test_ui_clarity line above, fixed after the run; that file re-run: passes. The full suite was not run a third time.
+
+## Not verified / known limits
+- "Runs from the internal clock" (uncited, names nothing of the part) is not marked on an MCU swap: accepted by the orchestrator.
+- The frozen acceptance project was not used for timing (synthetic project instead).
 - The card refresh in an already open browser tab was not watched live; I reloaded the page between shots (state polls were not timed).
 - Hebrew checked only for R3; B1/B4 texts are English and untranslated.
 - No live engine turn was run.
