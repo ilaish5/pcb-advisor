@@ -212,5 +212,5 @@ def test_the_altium_side_check_compares_what_altium_reports(monkeypatch):
 
 def test_the_stack_is_read_through_typed_layer_objects():
     pas = (pathlib.Path(bridge.__file__).parent / "bridge" / "AdvisorBridge.pas").read_text(encoding="ascii")
-    body = pas[pas.index("procedure PcbStackDiel("):pas.index("{ STACK path layers:")]
+    body = pas[pas.index("procedure PcbStackDiel("):pas.index("procedure StackLayerProps(")]
     assert "L    : IPCB_LayerObject;" in body and "B.ElectricalLayerIterator" in body and "L.CopperThickness" in body

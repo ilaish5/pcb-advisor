@@ -144,7 +144,8 @@ scripts/runtime_pack.py   -->  engine home  (agent.engine_home; default per-OS a
   inside a `try` block (seen live: a script paused on a highlighted line inside `try`). Neither `-REditScript:Stop` nor `Run` from outside
   released it; only Run (F9) in the script editor does, and every later `RunScript` then fails with an empty "Error" box. So
   `AdvisorBridge.pas` checks first (nil, count, object kind) and answers `Say('ERR ...')` plus `Exit`. The few `try` blocks left are the
-  ones no check can replace (a locked file in `SaveRetry`, a primitive line Altium refuses in `LibFootprintsBatch`). The header comment of the script says the same.
+  ones no check can replace (a locked file in `SaveRetry`, a primitive line Altium refuses in `LibFootprintsBatch`, a property
+  `StackLayerProps` may not be able to set). The header comment of the script says the same.
 - **One request, one token** (`bridge._RUN`, `flag_path`): the first line of `request.txt` is `TOKEN<TAB>x`. The script deletes `request.txt` as soon as it
   loads it (a `RunScript` that Altium starts late finds none and does nothing, without an error, so a request runs at most once) and names its flags
   `start-x.flag` / `end-x.flag`. The bridge waits only for its own flags, so the answer of the old paused run that a RunMacro resumed (its

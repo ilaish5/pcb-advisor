@@ -14,7 +14,8 @@
   from outside released it; only Run (F9) in the script editor did). So CHECK FIRST (nil, count, object kind) and answer
   with Say('ERR ...') and Exit, so that no exception is ever raised. Every PreProcess has its PostProcess in a finally (a stopped step must not leave
   Altium's undo open), Run reports an escaped error, and otherwise the remaining try blocks, none avoidable by a check:
-  SaveRetry (a file that is locked) and LibFootprintsBatch (one primitive line Altium refuses).
+  SaveRetry (a file that is locked), LibFootprintsBatch (one primitive line Altium refuses) and StackLayerProps (a property
+  this Altium build does not take; it is not called at present).
   The first line of request.txt is TOKEN<TAB>x. The script CONSUMES request.txt when it starts (a RunScript that Altium
   starts late finds none and does nothing, so a request runs at most once), writes start-x.flag once the script runs and
   end-x.flag once, at the very end: a flag of an earlier run (a paused one that was resumed) is never taken for this
@@ -2891,6 +2892,38 @@ begin
     if (n = 0) then Say('ERR the board has no electrical layers');
 end;
 
+{ Sets what the stack-up of the JLC 4 layer board says about one layer: its name, the copper thickness and the dielectric below it
+  (a failed property is logged, not fatal: the layer count is what the board needs, the thicknesses are a model for impedance). }
+procedure StackLayerProps(L: IDispatch; Name: String; CopMil, DielMil, Er: String; Material: String; Core: Boolean);
+var
+    D : IDispatch;
+begin
+    if (L = nil) then
+    begin
+        Say('ERR no layer to set the stack-up of ' + Name);
+        Exit;
+    end;
+    Log('stackprop name ' + Name);
+    try L.Name := Name; except Log('stackwarn name of ' + Name + ' not set'); end;
+    Log('stackprop copper ' + Name);
+    try L.CopThickness := MilsToCoord(SFloat(CopMil)); except Log('stackwarn copper thickness of ' + Name + ' not set'); end;
+    if (DielMil <> '') then
+    begin
+        Log('stackprop dielectric ' + Name);
+        try D := L.Dielectric; except Log('stackwarn dielectric of ' + Name + ' not reachable'); end;
+        if (D <> nil) then
+        begin
+            try if Core then D.DielectricType := 1 else D.DielectricType := 2; except Log('stackwarn dielectric type of ' + Name + ' not set'); end;
+            Log('stackprop height ' + Name);
+            try D.DielectricHeight := MilsToCoord(SFloat(DielMil)); except Log('stackwarn dielectric height of ' + Name + ' not set'); end;
+            Log('stackprop constant ' + Name);
+            try D.DielectricConstant := SFloat(Er); except Log('stackwarn dielectric constant of ' + Name + ' not set'); end;
+            Log('stackprop material ' + Name);
+            try D.DielectricMaterial := Material; except Log('stackwarn dielectric material of ' + Name + ' not set'); end;
+        end;
+    end;
+end;
+
 { STACK path layers: a 4 layer board gets the two inner copper layers (Mid-Layer 1 and 2, signal layers: the planes of this tool are
   pours on them) under the top layer, with the JLC04161H-7628 numbers (shared/reference/jlc/pcb-capabilities.en.md): 7628 prepreg
   0.2104 mm (8.2835 mil, Er 4.4), core 1.065 mm (41.929 mil, Er 4.6), copper 1.6 mil outside and 0.6 mil inside. A board that has
@@ -2964,6 +2997,10 @@ begin
     Log('stack step: second inner layer ' + M2.Name);
     R := LS.InsertInStackBelow(M1, M2);
     Log('stack step: second inner layer inserted');
+    { StackLayerProps(Top, 'Top Layer', '1.6', '8.2835', '4.4', 'FR-4 7628', False); }
+    { StackLayerProps(M1, 'Mid-Layer 1', '0.6', '41.929', '4.6', 'FR-4 core', True); }
+    { StackLayerProps(M2, 'Mid-Layer 2', '0.6', '8.2835', '4.4', 'FR-4 7628', False); }
+    { StackLayerProps(Bot, 'Bottom Layer', '1.6', '', '', '', False); }
     StackWalk(LS);
 end;
 
