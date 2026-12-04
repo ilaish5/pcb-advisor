@@ -33,3 +33,15 @@ shows no proof the rules help. Not run in the real engine home (no project, no p
    Old and new both returned one requirement naming STM32F411, BME280 (VDD and VDDIO), LSM6DS3, W25Q128 and the AMS1117 caps. The first-turn
    failure was not reproduced, so the B7 rule is **written, not tested on an engine** (no proof it changes anything). B6/B16: see above, same status.
    B8 stays unchanged: nothing in the json.
+
+## Orchestrator merge-check fixes
+- Pack test: removed the last assert (`"share_pct" in pack and "compare_prices.py" in pack`, it only searched for my own sentence). The field-exists check stays.
+- Share test: `lte` gives LCSC 16, Mouser 11, DigiKey 12 priced lines; the test now fails if no supplier has priced lines; shares tolerance
+  `0.05*len(lines)+1e-6`; per-line share compared with tolerance 0.1.
+- AGENTS.md Cards rule reworded: "If two cards for one line are still listed, name that line."
+- Full suite (`-m "not windows and not altium"`): 5694 passed, 19 skipped, 1 xfailed, 6 failed (dots counted from the log; the summary line was not printed).
+  The 6 failures are exactly T1-T6: test_chat_experience::test_tool_steps_are_one_closed_disclosure_even_for_one_step,
+  test_e2e_minor_defects_2026_11_24::test_every_ui_script_still_parses, test_ui_e2e_2026_11_25::test_u2_u8_u11_wiring,
+  test_ux9_skipped_pin_checks::test_ui_skip_mark_is_neutral_and_pins_preview_has_no_raw_status,
+  test_w2_round2::test_no_marks_no_correction_and_the_idea_page_lists_the_diagram_marks,
+  test_wave4_verify_fixes::test_every_stage_page_header_has_a_next_button.
