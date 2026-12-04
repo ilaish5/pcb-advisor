@@ -17,6 +17,5 @@ def test_unread_texts_is_a_notice_and_not_a_problem():
 
 def test_read_texts_give_no_notice():
     doc = pcbdoc.read_pcbdoc(FINISHED)
-    if doc["texts"] is None:
-        doc["texts"] = []
+    assert doc["texts"] is not None      # the reader really read this board's texts; nothing is patched below
     assert layout.verify_notices(doc) == []
