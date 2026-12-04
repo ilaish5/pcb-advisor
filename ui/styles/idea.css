@@ -233,3 +233,4 @@
 .idea-view.is-expanded .idea-reqs{max-height:none!important;min-height:0}
 .idea-view.is-expanded .req-scroll{overflow:visible;background:none}
 .idea-view.is-expanded .idea-canvas{flex:none;height:60vh;min-height:320px}
+.idea-q-in{min-width:220px;flex:1 1 220px;padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg,#fff);color:var(--ink)}

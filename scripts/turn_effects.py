@@ -113,6 +113,10 @@ def _grouped(did, lang):
     order, count = [], {}
     for k, d in did:
         ph = _label(k, lang) + (f" ({d.split(chr(10))[0][:60]})" if d and k.startswith("bom.propose") else "")
+        if k == "netlist.write" and d:           # N7: the sheet the netlist was written for, from the record ("netlist.write:<sheet>[, notes]")
+            sheet = re.split(r"[,\s(]", d.strip(), maxsplit=1)[0]
+            if sheet:
+                ph += f" (sheet {sheet})" if lang != "he" else f" (דף {sheet})"
         if ph not in count:
             order.append(ph)
         count[ph] = count.get(ph, 0) + 1

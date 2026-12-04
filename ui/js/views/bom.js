@@ -263,6 +263,34 @@ function bomCountNote() {
   const c = S.bom_count_check;
   return c && c.message ? `<div class="pv-note">${banner({tone: 'warn', cls: 'bom-count-note', text: c.message})}</div>` : '';
 }
+/* The stock check's own state line: while it runs (and after 60 s with no answer it says so), and its one end message, kept for this
+   browser tab so a reload still shows how the last check ended. */
+const STOCK_IDLE_SAY = 60;
+let bomStockRun = null, bomStockTimer = null;
+function bomStockEndRead() { try { const r = JSON.parse(sessionStorage.getItem('pcb.stockEnd') || 'null'); return r && r.project === PROJECT ? r : null; } catch (e) { return null; } }
+function bomStockEndSave(text, tone) { try { sessionStorage.setItem('pcb.stockEnd', JSON.stringify({project: PROJECT, text, tone, at: Date.now()})); } catch (e) { /* storage blocked: the note shows for this page load only */ } }
+function bomStockRunText() {
+  const s = Math.floor((Date.now() - bomStockRun.since) / 1000);
+  return s >= STOCK_IDLE_SAY
+    ? `No progress for ${s} s. Still running: waiting for the suppliers to answer about ${bomPl(bomStockRun.asked, 'line')}. You can keep waiting, or press Check stock again later.`
+    : `Checking stock: ${bomPl(bomStockRun.asked, 'line')} sent to the suppliers, ${s} s so far.`;
+}
+function bomStockNote() {
+  if (bomStockRun) return `<div class="pv-note">${banner({tone: 'info', cls: 'bom-stock-run', html: `<span id="bom-stock-run">${esc(bomStockRunText())}</span>`})}</div>`;
+  const e = bomStockEndRead();
+  return e ? `<div class="pv-note">${banner({tone: e.tone, cls: 'bom-stock-end', text: e.text})}</div>` : '';
+}
+/* what a finished check says it did: which lines were asked, which got an answer, which supplier failed, which lines were not looked up */
+function bomStockEndText(asked, noMpn, res) {
+  const failed = [...new Set(res.filter(x => x.error).map(x => x.supplier))];
+  const okLines = new Set(res.filter(x => !x.error).map(x => x.line));
+  const parts = [];
+  if (!okLines.size) parts.push(`Stock was not checked: no supplier answered for ${bomPl(asked, 'line')}.`);
+  else parts.push(`Stock check finished: ${okLines.size} of ${bomPl(asked, 'line')} got an answer.`);
+  if (failed.length) parts.push(`${failed.join(', ')} did not answer.`);
+  if (noMpn) parts.push(`${bomPl(noMpn, 'line')} without a part number ${noMpn === 1 ? 'was' : 'were'} not looked up.`);
+  return parts.join(' ');
+}
 function bomFoot() {
   const at = checkedAt(), st = at ? bomStamp(at) : null;
   return `<p class="bom-foot${st && st.stale ? ' stale' : ''}"${st && st.stale ? ' title="Prices change. Check stock again before you order."' : ''}>Prices at qty 10, excl. shipping. ${st ? `Checked ${esc(st.text)}.` : 'Not checked yet.'} ${btn('Before you order', {kind: 'link', size: 'sm', act: 'order-open', title: 'Stock again, and in-stock alternatives by footprint'})}</p>`;
@@ -296,7 +324,7 @@ function bomHTML(container) {
   }
   if (top || left) requestAnimationFrame(() => { const s = container.querySelector('.bom-scroll'); if (s) { s.scrollTop = top; s.scrollLeft = left; } });
   if (bomSupOpen) requestAnimationFrame(bomSupPaint);      // the card follows the redraw: new numbers, the new cell
-  return `<div class="bom-view">${bomHeader(t)}${t.lines ? bomPendingNote(pend) + bomCountNote() : ''}${body}${bomDrawerHTML()}</div>`;
+  return `<div class="bom-view">${bomHeader(t)}${t.lines ? bomPendingNote(pend) + bomCountNote() + bomStockNote() : ''}${body}${bomDrawerHTML()}</div>`;
 }
 
 /* ---------- drawer ---------- */
@@ -476,22 +504,33 @@ async function bomCheckStock(keys) {
   if (bomChecking) return;
   bomChecking = true;
   const inView = !!$('.bom-view');
+  const scope = (keys && keys.length ? keys.map(lineByKey).filter(Boolean) : lines());
+  const hasMpn = l => !!String(l.mpn || '').trim().replace(/^[-–—]+$/, '');
+  const asked = scope.filter(hasMpn).length, noMpn = scope.length - asked;
+  bomStockRun = {since: Date.now(), asked};
+  clearInterval(bomStockTimer);
+  bomStockTimer = setInterval(() => { const el = $('#bom-stock-run'); if (el && bomStockRun) el.textContent = bomStockRunText(); }, 1000);
   if (inView) renderCenter(true); else toast('Checking stock…');
-  let errs = [], got = 0;
+  let errs = [], got = 0, res = [], threw = false;
   try {
     // keys: only these lines (the ones an approval just added); none: the whole BOM (the header button)
     const r = await (keys && keys.length ? api('/api/skill', {name: 'check', args: keys}) : api('/api/skill', {name: 'check'}));
     setState(r.state);
-    const res = (r.result && r.result.results) || [];
+    res = (r.result && r.result.results) || [];
     errs = res.filter(x => x.error);
     got = res.length - errs.length;
-  } catch (err) { /* api() already said it */ }
+  } catch (err) { threw = true; /* api() already said it */ }
   bomChecking = false;
+  bomStockRun = null;
+  clearInterval(bomStockTimer);
+  // the one end message of this check: what was checked and what was not (kept for a reload)
+  const end = threw ? 'Stock was not checked: the lookup did not finish. Press Check stock to try again.' : bomStockEndText(asked, noMpn, res);
+  bomStockEndSave(end, threw || (errs.length && !got) ? 'bad' : errs.length || noMpn ? 'warn' : 'ok');
   render(true);
   // O4: a check the network refused says so. "Stock checked" is only said when at least one supplier answered.
-  if (errs.length && !got) toast(`Stock was not checked: ${errs[0].supplier} did not answer (${String(errs[0].error).slice(0, 140)}). Check your connection, then press Check stock again.`);
-  else if (errs.length) toast(`Stock checked. ${bomPl(errs.length, 'supplier lookup')} failed (${errs[0].supplier}: ${String(errs[0].error).slice(0, 80)})`);
-  else if (!inView) toast('Stock checked');
+  if (errs.length && !got) toast(`Stock was not checked: ${errs[0].supplier} did not answer (${String(errs[0].error).slice(0, 140)}). Check your connection, then press Check stock again.`, null, {bad: true, title: 'Stock was not checked', plain: `${errs[0].supplier} did not answer.`, next: 'Check your connection, then press Check stock again.'});
+  else if (errs.length) toast(`Stock checked. ${bomPl(errs.length, 'supplier lookup')} failed (${errs[0].supplier}: ${String(errs[0].error).slice(0, 80)})`, null, {bad: true, title: 'Some stock lookups failed', plain: `${errs[0].supplier} did not answer for ${bomPl(errs.length, 'lookup')}; the other answers are in the table.`, next: 'Press Check stock again to retry.'});
+  else if (!inView && !threw) toast('Stock checked');
 }
 onAct('bom-propose-parts', async () => {
   if (typeof showChat === 'function') showChat();

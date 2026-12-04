@@ -56,12 +56,12 @@ function ledgerCardHTML(page) {
   const all = page === 'outputs';
   const items = (L.items || []).filter(i => (all || i.page === page) && i.kind !== 'limit' || (all && i.kind === 'limit'));
   const open = items.filter(i => i.state === 'open' || i.state === 'student_fixed');
-  const lims = all ? [] : ledgerLimits.filter(l => l.page === page && l.status !== 'works');
+  const lims = ledgerLimits.filter(l => l.page === page && l.status !== 'works');       // Outputs too: its own limits (README, JLC's PCBA preview) are said at the control
   if (!items.length && !lims.length) return '';
   const head = all ? `Findings: ${open.length} open${L.counts && L.counts.accepted ? `, ${L.counts.accepted} accepted` : ''}` : 'Findings on this page';
   return `<section class="lg-card" data-ledger="${esc(page)}" aria-label="Findings"><h3>${esc(head)}</h3>
     ${items.length ? `<ul class="lg-list">${items.map(ledgerItemHTML).join('')}</ul>` : ''}
-    ${lims.length ? `<details class="lg-limits"${items.length ? '' : ' open'}><summary>What the tool does not do here (${lims.length})</summary><ul class="lg-list">${lims.map(ledgerLimitHTML).join('')}</ul></details>` : ''}</section>`;
+    ${lims.length ? `<details class="lg-limits"${items.length && !lims.some(l => l.item) ? '' : ' open'}><summary>What the tool does not do here (${lims.length})</summary><ul class="lg-list">${lims.map(ledgerLimitHTML).join('')}</ul></details>` : ''}</section>`;
 }
 
 onAct('ledger-done', async (el, d) => {

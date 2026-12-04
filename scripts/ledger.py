@@ -683,7 +683,7 @@ def annotate_reply(project, reply):
     corrected. The agent's text is never rewritten, only followed by short lines."""
     import limits
     text = str(reply or "")
-    ids, notes = [], []
+    ids, notes, limit_ids = [], [], []
     try:
         tracked = track_advice(project, text, source="agent")
         for t in tracked:
@@ -694,6 +694,11 @@ def annotate_reply(project, reply):
         for it in limits.track_text(project, text):
             if it["id"] not in ids:
                 ids.append(it["id"])
+            lim = limits.BY_ID.get(it.get("limit"))
+            if lim and lim["instead"] not in text:       # a limit is said plainly, once: what the tool does not do, and what to do instead
+                notes.append(f"Not done: {lim['title']}. {lim['says']} Instead: {lim['instead']}")
+            if lim:
+                limit_ids.append(it["id"])
     except LedgerCorrupt as exc:
         notes.append(f"Nothing in this reply was added to your Findings list. {exc}")
     if not any(n.startswith("Do not follow the step") for n in notes):
@@ -704,5 +709,6 @@ def annotate_reply(project, reply):
     if wrong:
         notes.append(limits.correction(wrong))
     if ids:
-        notes.append("Tracked on your Findings list: " + ", ".join(ids) + ". Press Done there when you have done it and the tool checks the file again.")
+        steps = [i for i in ids if i not in limit_ids]
+        notes.append("Tracked on your Findings list: " + ", ".join(ids) + "." + (" Press Done there when you have done it and the tool checks the file again." if steps else " It stays there as a reminder of what the tool does not do."))
     return (text + "".join("\n\n" + n for n in notes)).strip(), ids
