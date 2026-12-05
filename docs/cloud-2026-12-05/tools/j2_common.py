@@ -1,0 +1,57 @@
+"""Helpers for the J2 report generators: row lookup, oracle search, markdown tables."""
+import csv, subprocess, pathlib, re
+ROOT = pathlib.Path(__file__).resolve().parents[3]
+ROWS = {}
+for r in list(csv.reader(open(ROOT / "docs/cloud-2026-12-05/texts.tsv"), delimiter="\t"))[1:]:
+    ROWS[r[0]] = r
+_cache = {}
+
+def oracle(keys):
+    """Files under tests/acceptance/metrics or live that contain any of the fixed strings (empty list: none)."""
+    hit = set()
+    for k in keys or []:
+        if k not in _cache:
+            p = subprocess.run(["grep", "-rlF", "--include=*.py", "--include=*.json", k, "tests/acceptance/metrics", "tests/acceptance/live",
+                                "tests/acceptance/canaries", "tests/acceptance/live_altium"], cwd=ROOT, capture_output=True, text=True)
+            _cache[k] = [x for x in p.stdout.split() if x]
+        hit.update(_cache[k])
+    return sorted(hit)
+
+def cell(s):
+    return str(s).replace("|", "\\|").replace("\n", " ")
+
+def short(t, n=170):
+    t = t.replace("\n", " ")
+    return t if len(t) <= n else t[:n - 1] + "…"
+
+def fail_table(fails):
+    out = ["| id | text | criterion | reason | proposed wording | read by an oracle metric? |", "|---|---|---|---|---|---|"]
+    for f in fails:
+        rid, crit, why, prop = f[:4]
+        keys = f[4] if len(f) > 4 else []
+        r = ROWS.get(rid)
+        if not r:
+            raise SystemExit("unknown id " + rid)
+        o = oracle(keys)
+        out.append(f"| {rid} | {cell(short(r[4]))} | {crit} | {cell(why)} | {cell(prop)} | {'yes: ' + ', '.join(o) if o else 'no'} |")
+    return "\n".join(out)
+
+REFUSAL = re.compile(r"cannot|could not|did not|not run|failed|refus|Not made|not available|not found|is not |no such|nothing|missing|blocked|wrong|error|unreachable|damaged|gone|busy", re.I)
+
+def failure_rows(rows_of_file, fails, passes, nop_ids=(), na_default="not on a page path"):
+    """One row per error/toast/empty-state/refusal text (kind guess or wording). Verdicts: fails > passes > n/a if not on page > pass (read, no defect)."""
+    out = ["| id | text | T1 | T2 | reason |", "|---|---|---|---|---|"]
+    for r in rows_of_file:
+        rid, kind = r[0], r[2]
+        if not (kind in ("error", "toast", "empty state") or rid in fails or rid in passes or (REFUSAL.search(r[4]) and kind in ("hint", "status", "label", "dialog"))):
+            continue
+        if rid in fails:
+            t1, t2, why = fails[rid]
+        elif rid in passes:
+            t1, t2, why = "pass", "pass", passes[rid]
+        elif rid in nop_ids:
+            t1, t2, why = "n/a", "n/a", na_default
+        else:
+            t1, t2, why = "pass", "pass", "read in context, no defect found (plain words; the next step is stated or nothing is needed)"
+        out.append(f"| {rid} | {cell(short(r[4], 150))} | {t1} | {t2} | {cell(why)} |")
+    return "\n".join(out)
