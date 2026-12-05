@@ -116,3 +116,29 @@ def test_h2_layout_names_the_real_cause_when_the_linked_files_are_not_on_this_co
     assert "not on this computer" in text and "Board.PrjPcb" in text
     assert "File > New > PCB" not in text and "has no .PcbDoc" not in text
     pg.close()
+
+
+# ---------------------------------------------------------------- X8
+HDR = "() => [...document.querySelectorAll('#view .vh .vh-next button, #view .vh .acts button.pri')].map(b => b.innerText.trim()).filter(Boolean)"
+
+
+@pytest.mark.parametrize("page", ["pcb", "rules", "outputs", "checks"])
+@pytest.mark.parametrize("size", VIEWPORTS)
+def test_x8_a_page_that_has_not_started_shows_one_next_step_in_its_header(server, empty, browser, page, size):
+    pg = _open(browser, server, "empty", page, size)
+    pg.wait_for_selector("#view .vh")
+    pg.wait_for_timeout(1200)
+    steps = pg.evaluate(HDR)
+    assert len(steps) == 1, steps                      # the project's own first step; no "Next: <stage>" beside it
+    assert not any(s.startswith("Next:") for s in steps), steps
+    pg.close()
+
+
+def test_x8_bom_does_not_offer_build_library_twice(server, empty, browser):
+    _approve_parts(empty)
+    pg = _open(browser, server, "empty", "bom")
+    pg.wait_for_selector("#view .vh")
+    pg.wait_for_timeout(1200)
+    labels = [b.inner_text().strip() for b in pg.query_selector_all("#view .vh button")]
+    assert labels.count("Build library") == 1 and "Next: Build library" not in labels, labels
+    pg.close()

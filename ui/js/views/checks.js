@@ -132,7 +132,7 @@ function dfmRemakeAll() {       // more than one output to make again: one butto
   return again.length > 1 ? btn('Make all again', {kind: 'line', act: 'remake-all', title: 'Runs the exporter again for every output that is out of date or edited'}) : '';
 }
 function dfmHeader(reports) {
-  if (!reports) return viewHeader({title: 'DFM'});
+  if (!reports) return viewHeader({title: 'DFM', next: vhNext('checks')});
   const t = dfmTotals();
   const unv = dfmUnverifiedCount();
   const gaps = dfmGaps();
@@ -151,7 +151,7 @@ function dfmHeader(reports) {
   ]);
   const more = menu({icon: 'more', title: 'More'}, [{label: dfmGuide ? 'Hide how to check at JLC' : 'How to check at JLC', act: 'dfm-guide'},
     {label: 'Make the design report', act: 'dfm-report', attrs: {archive: '0'}}, {label: 'Make an archive of the project', act: 'dfm-report', attrs: {archive: '1'}}]);
-  return viewHeader({title: 'DFM', meta, actions: dfmRemakeAll() + more, primary: dfmUpload({kind: 'pri'})});
+  return viewHeader({title: 'DFM', meta, actions: dfmRemakeAll() + more, primary: dfmUpload({kind: 'pri'}), next: vhNext('checks')});
 }
 // Parts placed with pins from the agent: the one place the missing datasheet blocks. Resolved by a verified datasheet or an explicit accept.
 function dfmUnverified() {
@@ -524,7 +524,7 @@ function checksHTML(container) {
 
   dfmProjectGuard();
   if (!checks.length) {          // nothing to review yet: the view is the guide to getting a report
-    return `${viewHeader({title: 'DFM', actions: dfmRemakeAll(), primary: dfmUpload({kind: 'pri'})})}<div class="vb dfm-vb">${dfmSigninNote()}${dfmUnverifiedHTML()}${typeof pinRisksHTML === 'function' ? pinRisksHTML() : ''}${dfmStaleHTML()}${dfmGapsHTML()}${dfmPlacementHTML()}${dfmDesignHTML()}${dfmPendingHTML()}${dfmGuideHTML(true)}</div>`;
+    return `${viewHeader({title: 'DFM', actions: dfmRemakeAll(), primary: dfmUpload({kind: 'pri'}), next: vhNext('checks')})}<div class="vb dfm-vb">${dfmSigninNote()}${dfmUnverifiedHTML()}${typeof pinRisksHTML === 'function' ? pinRisksHTML() : ''}${dfmStaleHTML()}${dfmGapsHTML()}${dfmPlacementHTML()}${dfmDesignHTML()}${dfmPendingHTML()}${dfmGuideHTML(true)}</div>`;
   }
   dfmSync();
 

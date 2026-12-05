@@ -297,7 +297,7 @@ function outAltiumBtn(primary) {
 }
 const outOutjobBtn = primary => btn('Generate OutJob', {kind: primary ? 'pri' : 'line', act: 'gen-outjob', title: OUT_OUTJOB + ' Copy it into your Altium project folder.'});
 function outHeader(files, hasAlt) {
-  if (!files.length && !hasAlt) return viewHeader({title: 'Outputs'});
+  if (!files.length && !hasAlt) return viewHeader({title: 'Outputs', next: vhNext('outputs')});
   const linked = outLinked();
   const actions = (linked ? outOutjobBtn(false) : '') + menu({label: 'Export', iconAfter: 'chev'}, outExportItems());
   const primary = linked ? outAltiumBtn(true) : outOutjobBtn(true);
@@ -308,7 +308,7 @@ function outHeader(files, hasAlt) {
     const shown = kesc(S.exports_dir);
     meta = meta.replace('>in ' + shown + '<', '>in ' + shown.replace(/([\\/])/g, '$1<wbr>') + '<');
   }
-  return viewHeader({title: 'Outputs', meta, actions, primary});
+  return viewHeader({title: 'Outputs', meta, actions, primary, next: vhNext('outputs')});
 }
 const outExportItems = () => [
   {label: BOM_EXPORTS.jlc, act: 'export', attrs: {fmt: 'jlc'}},
@@ -379,7 +379,7 @@ function outputsHTML(container) {
   }
   if (!files.length) {
     const linked = outLinked();
-    return viewHeader({title: 'Outputs'}) + pvStepNote('outputs') + outBlockNote() + outPinsWarnNote() + outReadyCard() + outPinRisks() + (note ? `<div class="vb">${note}</div>` : '') + emptyState('Nothing exported yet', linked ? 'Altium generates the outputs from the OutJob, or export the BOM and the pick and place file.' : 'Generate the OutJob for Altium, or export the BOM and the pick and place file.',
+    return viewHeader({title: 'Outputs', next: vhNext('outputs')}) + pvStepNote('outputs') + outBlockNote() + outPinsWarnNote() + outReadyCard() + outPinRisks() + (note ? `<div class="vb">${note}</div>` : '') + emptyState('Nothing exported yet', linked ? 'Altium generates the outputs from the OutJob, or export the BOM and the pick and place file.' : 'Generate the OutJob for Altium, or export the BOM and the pick and place file.',
       (linked ? outAltiumBtn(true) + outOutjobBtn(false) : outOutjobBtn(true)) + menu({label: 'Export', iconAfter: 'chev'}, outExportItems()),
       outLimits(linked));
   }

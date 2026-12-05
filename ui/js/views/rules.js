@@ -75,7 +75,7 @@ const rulesSegGet = () => {
 
 /* ---------- header ---------- */
 function rulesHeader(rd) {
-  if (!rd || rd.error) return viewHeader({title: 'Rules'});
+  if (!rd || rd.error) return viewHeader({title: 'Rules', next: vhNext('rules')});
   const linked = rd.linked_pcb, sm = rulesSummary(rd);
   const meta = metaLine([
     {n: sm.preset, label: `${(rd.preset && rd.preset.name) || 'JLC'} preset rule${sm.preset === 1 ? '' : 's'}`, title: 'Picked from this board\'s layer count, copper weight and mask colour'},
@@ -88,7 +88,7 @@ function rulesHeader(rd) {
   const actions = linked ? pvStepBtn('rules')       // a step button like Draw / Place / Route: live list, Stop, the answer after a reload
     + menu({icon: 'more', title: 'More'}, [{label: 'Preset only (.RUL)', act: 'rules-preset'}]) : '';
   const primary = `<a class="btn pri" href="/api/rules/export?${q()}" download="${esc(PROJECT)}-rules${linked ? '-board' : ''}.RUL" title="${linked ? 'All the rules of your board, with the JLC values filled in' : 'The JLC preset rules'}">${icon('download')}<span>Download .RUL</span></a>`;
-  return viewHeader({title: 'Rules', meta, actions, primary}) + rulesDrcRow(linked);
+  return viewHeader({title: 'Rules', meta, actions, primary, next: vhNext('rules')}) + rulesDrcRow(linked);
 }
 /* The second row of the header: the board's own design rule check, kept apart from the rule set above (a matching rule set says nothing about
    the board). From S.board_check, which the server keeps (board-log.jsonl): the count, when it ran, and whether the board changed since. */
