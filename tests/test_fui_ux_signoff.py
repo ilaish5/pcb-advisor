@@ -3,7 +3,6 @@ import json
 import re
 import os
 import threading
-import urllib.request
 
 import pytest
 

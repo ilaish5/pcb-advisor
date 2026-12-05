@@ -150,14 +150,15 @@ function ideaHeaderHTML() {
   const proposed = ideaOpenCount();
   const unverifiedN = ideaUnverifiedCount();     // C48: a part changed under it: not "proposed"
   const when = ideaDate(I.confirmed_at);
+  const D0 = (S && S.idea_draft) || {}, draftOpen = !!(D0.active && (D0.changes || 0) > 0);      // H11: a pending change to a confirmed idea
   const meta = metaLine([
     {n: items.length, label: items.length === 1 ? 'requirement' : 'requirements'},
     {n: proposed, label: 'proposed', tone: 'warn', title: 'The agent proposed these. Accept all, or one by one.'},
     {n: unverifiedN, label: 'unverified', tone: 'warn', title: 'A part changed. Check each against the new part, then click Still true.'},
-    I.confirmed ? (I.changed_since_confirm ? 'changed since confirm' : 'confirmed') + (when ? ' ' + when : '') + (!I.changed_since_confirm && ideaDraftOpen() ? ', changes pending' : '') : ''
+    I.confirmed ? (I.changed_since_confirm ? 'changed since confirm' : 'confirmed') + (when ? ' ' + when : '') + (!I.changed_since_confirm && draftOpen ? ', changes pending' : '') : ''
   ]);
   let primary = '', next = '';
-  if (I.confirmed && (I.changed_since_confirm || ideaDraftOpen())) {
+  if (I.confirmed && (I.changed_since_confirm || draftOpen)) {
     primary = btn('Confirm again', {kind: proposed || unverifiedN ? 'line' : 'pri', act: 'confirmidea', title: I.changed_since_confirm ? 'An agreed requirement changed after you confirmed the idea: confirm it again' : 'The idea changed after you confirmed it: confirm it again (this saves the draft too)'});
   } else if (I.confirmed) {
     next = btn('Next: BOM', {kind: 'pri', act: 'idea-next'});       // in the header's Next slot, where every other page has its Next
