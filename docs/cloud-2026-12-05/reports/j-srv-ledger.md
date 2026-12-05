@@ -32,8 +32,8 @@ n/a = the text is not reachable from a page action (agent prompt or API validati
 | srv-ledger-8a0b | The Findings list ({p.name}) cannot be read: {exc}. It was left as it is. | fail | fail | The main sentence names a file and quotes the raw error, and gives no action. |
 | srv-ledger-8148 | The Findings list ({p.name}) is damaged ({exc}). It was left as it is; copy the file somewhere safe and ask for help before adding anything, so no it… | fail | fail | Names the file, quotes the raw error, and tells the user to copy a file and 'ask for help' without saying where or whom. |
 | srv-ledger-fc3f | The Findings list ({p.name}) does not have the expected shape. It was left as it is. | fail | fail | 'does not have the expected shape' is internal wording and there is no next step. |
-| srv-ledger-df48 | no finding {item_id} | n/a | n/a | not on a page path |
-| srv-ledger-e8ec | unknown kind {kind} | n/a | n/a | not on a page path |
+| srv-ledger-df48 | no finding {item_id} | n/a | n/a | n/a: raised in _find; only the agent's action or a hand-made API request calls it; no page control does |
+| srv-ledger-e8ec | unknown kind {kind} | n/a | n/a | n/a: raised in add; only the agent's action or a hand-made API request calls it; no page control does |
 | srv-ledger-72a3 | Changing a rule that has no violations clears nothing. The violations are in: {k} ({counts[k]}), …. | pass | pass | says why nothing clears and where the violations are |
 | srv-ledger-52df | the design rule check could not run: {exc} | pass | fail | Ends with the raw exception and no action. |
 | srv-ledger-aeb2 | there is no board file linked to check | pass | fail | Says there is nothing to check but not how to get a board file linked. |
@@ -47,6 +47,6 @@ n/a = the text is not reachable from a page action (agent prompt or API validati
 | srv-ledger-e0e3 | the fab may reject this: to accept it anyway, give the reason and confirm 'make anyway' | pass | pass | says why and what to confirm |
 | srv-ledger-93f4 | a design rule check of the board file ({cur[:12]}) shows none left | fail | pass | Shows a 12-character hash as if it were a name. |
 | srv-ledger-1e14 | the check did not run | pass | fail | 'the check did not run' gives no reason and no action. |
-| srv-ledger-e31d | title required | n/a | n/a | not on a page path |
-| srv-ledger-1269 | ledger.track needs a title | n/a | n/a | not on a page path |
+| srv-ledger-e31d | title required | n/a | n/a | n/a: raised in _post; only the agent's action or a hand-made API request calls it; no page control does |
+| srv-ledger-1269 | ledger.track needs a title | n/a | n/a | n/a: raised in _action; only the agent's action or a hand-made API request calls it; no page control does |
 | srv-ledger-60a8 | Nothing in this reply was added to your Findings list. {exc} | fail | fail | Appends the raw exception and gives no action. |

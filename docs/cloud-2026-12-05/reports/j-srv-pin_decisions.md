@@ -16,13 +16,13 @@ n/a = the text is not reachable from a page action (agent prompt or API validati
 
 | id | text | T1 | T2 | reason |
 |---|---|---|---|---|
-| srv-pin_decisions-4ac4 | no pin of this part is wired yet: there is nothing to confirm | pass | pass | read in context, no defect found (plain words; the next step is stated or nothing is needed) |
-| srv-pin_decisions-5fb1 | you marked pin {pins} as wrong against the datasheet | pass | pass | read in context, no defect found (plain words; the next step is stated or nothing is needed) |
-| srv-pin_decisions-11be | that is not the decision that was revoked | n/a | n/a | not on a page path |
-| srv-pin_decisions-d902 | line required | n/a | n/a | not on a page path |
-| srv-pin_decisions-d397 | no BOM line {key} | n/a | n/a | not on a page path |
-| srv-pin_decisions-f781 | no BOM line {body.line} | n/a | n/a | not on a page path |
-| srv-pin_decisions-5187 | a reason is needed to accept a risk: say in a sentence why it is fine | n/a | n/a | not on a page path |
-| srv-pin_decisions-b819 | confirm required: this accepts every remaining part at once | n/a | n/a | not on a page path |
-| srv-pin_decisions-d902-2 | line required | n/a | n/a | not on a page path |
-| srv-pin_decisions-f781-2 | no BOM line {body.line} | n/a | n/a | not on a page path |
+| srv-pin_decisions-4ac4 | no pin of this part is wired yet: there is nothing to confirm | pass | pass | Pin accept refusal: says no pin is wired yet so there is nothing to confirm. |
+| srv-pin_decisions-5fb1 | you marked pin {pins} as wrong against the datasheet | pass | pass | Pin decision issue: says the user marked pin N as wrong against the datasheet. |
+| srv-pin_decisions-11be | that is not the decision that was revoked | n/a | n/a | n/a: raised in restore; only the agent's action or a hand-made API request calls it; no page control does |
+| srv-pin_decisions-d902 | line required | n/a | n/a | n/a: raised in _get; only the agent's action or a hand-made API request calls it; no page control does |
+| srv-pin_decisions-d397 | no BOM line {key} | n/a | n/a | n/a: raised in _get; only the agent's action or a hand-made API request calls it; no page control does |
+| srv-pin_decisions-f781 | no BOM line {body.line} | n/a | n/a | n/a: raised in _post; only the agent's action or a hand-made API request calls it; no page control does |
+| srv-pin_decisions-5187 | a reason is needed to accept a risk: say in a sentence why it is fine | n/a | n/a | n/a: raised in _post; only the agent's action or a hand-made API request calls it; no page control does |
+| srv-pin_decisions-b819 | confirm required: this accepts every remaining part at once | n/a | n/a | n/a: raised in _post; only the agent's action or a hand-made API request calls it; no page control does |
+| srv-pin_decisions-d902-2 | line required | n/a | n/a | n/a: raised in _post; only the agent's action or a hand-made API request calls it; no page control does |
+| srv-pin_decisions-f781-2 | no BOM line {body.line} | n/a | n/a | n/a: raised in _post; only the agent's action or a hand-made API request calls it; no page control does |

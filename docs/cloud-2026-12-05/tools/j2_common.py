@@ -2,6 +2,9 @@
 import csv, subprocess, pathlib, re
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 ROWS = {}
+import sys
+sys.path.insert(0, str(pathlib.Path(__file__).parent))
+from j2_redo import R as REDO, NEWFAILS
 for r in list(csv.reader(open(ROOT / "docs/cloud-2026-12-05/texts.tsv"), delimiter="\t"))[1:]:
     ROWS[r[0]] = r
 _cache = {}
@@ -44,6 +47,8 @@ def fail_table(fails):
 
 REFUSAL = re.compile(r"cannot|could not|did not|not run|failed|refus|Not made|not available|not found|is not |no such|nothing|missing|blocked|wrong|error|unreachable|damaged|gone|busy", re.I)
 
+UNCOVERED = []
+
 def failure_rows(rows_of_file, fails, passes, nop_ids=(), na_default="not on a page path"):
     """One row per error/toast/empty-state/refusal text (kind guess or wording). Verdicts: fails > passes > n/a if not on page > pass (read, no defect)."""
     out = ["| id | text | T1 | T2 | reason |", "|---|---|---|---|---|"]
@@ -55,9 +60,15 @@ def failure_rows(rows_of_file, fails, passes, nop_ids=(), na_default="not on a p
             t1, t2, why = fails[rid]
         elif rid in passes:
             t1, t2, why = "pass", "pass", passes[rid]
+        elif rid in REDO and REDO[rid][0] == "n":
+            t1, t2, why = "n/a", "n/a", REDO[rid][1]
+        elif rid in REDO:
+            t1, t2, why = "pass", "pass", REDO[rid][1]
         elif rid in nop_ids:
-            t1, t2, why = "n/a", "n/a", na_default
+            fn = re.search(r"in ([A-Za-z_>. ]+)\(\)", r[3])
+            t1, t2, why = "n/a", "n/a", f"n/a: raised in {fn.group(1).strip() if fn else 'module code'}; {na_default}"
         else:
-            t1, t2, why = "pass", "pass", "read in context, no defect found (plain words; the next step is stated or nothing is needed)"
+            UNCOVERED.append(rid)
+            t1, t2, why = "pass", "pass", "UNCOVERED"
         out.append(f"| {rid} | {cell(short(r[4], 150))} | {t1} | {t2} | {cell(why)} |")
     return "\n".join(out)

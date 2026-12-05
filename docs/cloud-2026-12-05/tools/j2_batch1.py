@@ -102,6 +102,10 @@ F["serve"] = [
 for k in F:
     F[k] = [f for f in F[k] if f[0] in ROWS]
 
+for nfx in NEWFAILS:
+    m = re.match(r"srv-([a-z_]+)-", nfx[0])
+    if m and m.group(1) in F and nfx[0] in ROWS:
+        F[m.group(1)].append(nfx + ([],))
 _have = {f[0] for k in F for f in F[k]}
 for k in F:
     for f in list(F[k]):
@@ -152,6 +156,7 @@ def write(fname):
         nop_ids = {r[0] for r in rows if "HTTPError" in r[3] or "ValueError" in r[3]}
     if fname == "ledger":
         nop_ids = {"srv-ledger-df48", "srv-ledger-e8ec", "srv-ledger-e31d", "srv-ledger-1269"}
+    nop_ids |= {r[0] for r in rows if REDO.get(r[0], ('',))[0] == 'n' and r[0] not in fail_ids}
     # collapse f-string label duplicates: each id counted once
     total = len(rows)
     nf = len({f[0] for f in fails})
@@ -164,7 +169,7 @@ def write(fname):
         fdict[f[0]] = ("fail" if "T1" in crit else "pass", "fail" if "T2" in crit else "pass", f[2])
     pdict = dict(PASSES.get(fname, {}))
     # on-page failure rows default: reachable ones not listed = pass with generic reason only when in an explicit allow list; else n/a (not on page)
-    na = "agent/API only: no page action reaches it (the agent or a hand-made request); judged for T1 only if the agent quotes it" if fname in ("store", "serve") else "not on a page path"
+    na = "only the agent's action or a hand-made API request calls it; no page control does"
     ftable = failure_rows(rows, fdict, pdict, nop_ids, na_default=na)
     md = [f"# J2 batch `{fname}.py`: server texts judged against T1-T6", "",
           f"Rows in texts.tsv for `scripts/{fname}.py`: {total}. Failed: {nf}. Not on a page (agent prompt, regex, header, API-only validation): {npg}. Passed: {passed}.", "",

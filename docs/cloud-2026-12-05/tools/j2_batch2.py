@@ -95,6 +95,9 @@ add("gateway_claude_code-8f6f", "T2", "Same.", "The AI engine did not answer for
 add("tool_guard-6bfc", "T1, T2", "'not a file of the tool' is vague; no action.", "That file is not one of the app's system files, so it was not restored.", [])
 add("skills_export_cpl-1098", "T3", "n/a placeholder to keep the id valid (removed below)", "", [])
 F = [f for f in F if f[0] in ROWS and not f[0].startswith("srv-skills_export_cpl-1098")]
+for nfx in NEWFAILS:
+    if nfx[0] in ROWS and not nfx[0].startswith("srv-serve-") and nfx[0] in {r[0] for r in sel}:
+        F.append(nfx + ([],))
 missing = [f[0] for f in F if f[0] not in ROWS]
 _have = {f[0] for f in F}
 for f in list(F):
@@ -139,6 +142,7 @@ PASS_NOTE = {
  "srv-checks_orientation-9d34": "states what was not read",
 }
 def main():
+    nop.update(r[0] for r in sel if REDO.get(r[0], ('',))[0] == 'n' and r[0] not in fail_ids)
     rows = sorted(sel, key=lambda r: (r[1].split(":")[0], int(r[1].split(":")[1])))
     total = len(rows); nf = len(fail_ids); npg = len(nop); passed = total - nf - npg
     files = {}
@@ -159,9 +163,9 @@ def main():
             f = next(x for x in F if x[0] == rid); c = f[1].replace(" ", "").split(",")
             t1, t2, why = ("fail" if "T1" in c else "pass"), ("fail" if "T2" in c else "pass"), f[2]
         elif rid in nop:
-            t1 = t2 = "n/a"; why = "not on page: " + ("internal reader/parser/tool path (no page action reaches it)" if r[1].split(":")[0] in NOP_FILES else "agent-only or API validation (no page control reaches it)")
+            t1 = t2 = "n/a"; why = REDO[rid][1] if rid in REDO else "n/a: " + ("internal reader/parser/tool or command-line path in " + r[1].split(":")[0] + "; nothing on a page calls it") if r[1].split(":")[0] in NOP_FILES else "n/a: agent-only or API validation raised in " + (re.search(r"in ([A-Za-z_>. ]+)\(", r[3]).group(1).strip() if re.search(r"in ([A-Za-z_>. ]+)\(", r[3]) else "module code") + "; no page control calls it"
         else:
-            t1 = t2 = "pass"; why = PASS_NOTE.get(rid, "read in context, no defect found (plain words; the next step is stated or nothing is needed)")
+            t1 = t2 = "pass"; why = PASS_NOTE.get(rid) or REDO[rid][1]
         fr.append(f"| {rid} | {cell(short(txt, 140))} | {t1} | {t2} | {cell(why)} |")
     md = ["# J2 batch `other`: server texts from all other `scripts/**` files (errors, toasts, empty states, reply fields)", "",
           f"Rows in scope: {total} (kind error / toast / empty state, or a reply field error/message/note/why/detail/hint/reason; SystemExit, main() and argparse rows skipped). Failed: {nf}. Not on a page: {npg}. Passed: {passed}.", "",
