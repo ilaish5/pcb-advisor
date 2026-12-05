@@ -28,12 +28,18 @@ def fail_table(fails):
     out = ["| id | text | criterion | reason | proposed wording | read by an oracle metric? |", "|---|---|---|---|---|---|"]
     for f in fails:
         rid, crit, why, prop = f[:4]
-        keys = f[4] if len(f) > 4 else []
         r = ROWS.get(rid)
         if not r:
             raise SystemExit("unknown id " + rid)
+        fixed = re.split(r"[{\[]", r[4])[0].strip().rstrip(":(,")
+        keys = [fixed] if len(fixed) >= 18 else []
         o = oracle(keys)
-        out.append(f"| {rid} | {cell(short(r[4]))} | {crit} | {cell(why)} | {cell(prop)} | {'yes: ' + ', '.join(o) if o else 'no'} |")
+        note = "no metric reads this wording"
+        if o:
+            note = "yes (fixed text found in): " + ", ".join(o)
+        if "Check board" in prop:
+            note += "; the proposal keeps the label 'Check board', which metrics/altium_drc.py and altium_ui.py click"
+        out.append(f"| {rid} | {cell(short(r[4]))} | {crit} | {cell(why)} | {cell(prop)} | {note} |")
     return "\n".join(out)
 
 REFUSAL = re.compile(r"cannot|could not|did not|not run|failed|refus|Not made|not available|not found|is not |no such|nothing|missing|blocked|wrong|error|unreachable|damaged|gone|busy", re.I)

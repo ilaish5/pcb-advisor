@@ -70,11 +70,11 @@ F["store"] = [
 ]
 F["serve"] = [
  ("srv-serve-54d6", "T2, T3", "Sends the user to 'Help > Report a problem', which does not exist in the page (0 hits in ui/); the real control is Settings > Save diagnostic report.", "The server could not finish this request. {after} Reload the page; if it comes back, save a diagnostic report (Settings > Save diagnostic report) and send it to the developer.", ["could not finish this request"]),
- ("srv-serve-0334", "T1, T5", "File name and full path in the main sentence, and the user must find and move a file.", "A project file cannot be {read/written} (it is locked or damaged). {after} Close any program that has the project open, then reload the page.", []),
- ("srv-serve-803a", "T1", "Names the file and its full path in the main sentence.", "A project file is open in another program. Close that program and try again.", []),
+ ("srv-serve-0334", "T1, T5", "The page removes the path (core.js failureView turns it into 'the file') but the file name stays in the main sentence, and the user must find and move a file.", "A project file cannot be {read/written} (it is locked or damaged). {after} Close any program that has the project open, then reload the page.", []),
+ ("srv-serve-803a", "T1", "After the page's clean-up the toast reads 'project.json is open in another program (the file); close it and try again': a file name and a dangling '(the file)'.", "A project file is open in another program. Close that program and try again.", []),
  ("srv-serve-5f4d", "T2", "'The report could not be made (OSError: …)' gives no next step.", "The report could not be made. Try again; if it fails again, free some disk space.", []),
  ("srv-serve-5603", "T1, T2", "Bare 'file not found' with no subject and no action.", "The linked Altium project file is no longer where it was. Link it again in Settings.", []),
- ("srv-serve-07a0", "T1, T2", "Shows a full path and no action.", "The linked Altium project file is gone. Link it again in Settings.", []),
+ ("srv-serve-07a0", "T1, T2", "The page replaces the path with 'the file', so the toast reads 'The linked Altium project file is gone: the file'; no action.", "The linked Altium project file is gone. Link it again in Settings.", []),
  ("srv-serve-6da1", "T2", "'no Altium project linked' with no action (the sibling message at 5147 does say 'link it in Settings').", "No Altium project linked yet: link it in Settings.", []),
  ("srv-serve-5ff1", "T1, T2", "Capture settings-link-invalid-prjpcb-answer shows 'cannot read project file: the file not a valid Altium .PrjPcb file (missing [Design] or [Document] section)': broken grammar, file-format internals, no action.", "That file is not an Altium project (.PrjPcb). Pick the .PrjPcb file inside your Altium project folder.", ["cannot read project file"]),
  ("srv-serve-90e0", "T1, T2", "'import failed: {exc}' (HTTP 500) quotes a raw exception.", "The BOM could not be imported ({short reason}). Check the file and try Import again.", []),
@@ -102,6 +102,14 @@ F["serve"] = [
 for k in F:
     F[k] = [f for f in F[k] if f[0] in ROWS]
 
+_have = {f[0] for k in F for f in F[k]}
+for k in F:
+    for f in list(F[k]):
+        base = ROWS[f[0]]
+        for r in ROWS.values():
+            if r[0] not in _have and r[4] == base[4] and r[1].split(':')[0] == base[1].split(':')[0]:
+                F[k].append((r[0],) + f[1:]); _have.add(r[0])
+F["limits"].append(("srv-limits-abe0", "T2", "The Ledger panel 'What the tool does not do here' shows this text without a button; the Sources page button is 'Upload file' (pages.js:183), 'Add file' exists only inside the refusal banner.", "Save the PDF from your browser and add it on the Sources page with Upload file.", ["Add file"]))
 # ---- on-page passes with a reason (used for the "Failure texts" section) and the "not on page" sets
 NOT_ON_PAGE = {
  "serve": lambda r: (int(r[1].split(":")[1]) in range(621, 1000) or int(r[1].split(":")[1]) in range(1097, 1100) or int(r[1].split(":")[1]) in range(1337, 1362) or
@@ -160,6 +168,7 @@ def write(fname):
     ftable = failure_rows(rows, fdict, pdict, nop_ids, na_default=na)
     md = [f"# J2 batch `{fname}.py`: server texts judged against T1-T6", "",
           f"Rows in texts.tsv for `scripts/{fname}.py`: {total}. Failed: {nf}. Not on a page (agent prompt, regex, header, API-only validation): {npg}. Passed: {passed}.", "",
+          "Method: failure toasts are cleaned by the page (ui/js/core.js `failureView`: parenthesised exception text and absolute paths removed, a path becomes 'the file', 'HTTP 4xx' / 'Network error' leads become plain sentences, raw text behind Details). A text whose only defect is a parenthesised exception passes; `serve.py` BUTTON_WORDS rewrites agent-facing action names for the step buttons. Agent prompts, consent hints, regex lists, header values and agent/API validation errors are 'not on a page' and not judged.", "",
           "T4 (one word per thing) skipped as instructed. 'DRC', 'PcbDoc' and 'LCSC' are used throughout the page and explained in tooltips (previews.js:338-340), so they are not failed by themselves.", "",
           "## Failed texts", "", fail_table(fails) if fails else "_none_", "",
           "## Failure texts (every error, refusal, toast and empty-state text of this file)", "",
