@@ -204,3 +204,14 @@ Per file (UI and the 9 core server files first):
 - Whether every dropped Python single-word server value is mapped to words by the UI.
 - Python 3.9 / 3.10 compatibility (run only with the container's Python); Node was available but not used.
 - Texts in files reached from the server only at run time (plugin/skill loading), `runtime/`, `scripts/skills/`, `ui/vendor/`.
+
+## Orchestrator's completeness check (stage 1)
+`tools/coverage.py` compares every visible line in `states/*.txt` with `texts.tsv`. First run: 752 distinct uncovered lines.
+Grouped by the source file that holds them, the real holes were whole server packages the import closure did not reach:
+`scripts/skills/` (tool names and descriptions on Settings), `scripts/gateway/` (engine names), `scripts/checks/`,
+`scripts/altium/bridge.py` (the Altium-on-Linux toast). Fixed in `inventory.py`: every `scripts/**/*.py` except `bench/`
+is now read (only strong text positions, as before). Rows: 5131 -> 6668. Second run: 720 uncovered lines; checked by
+grouping: what is left is (a) inventory texts that the page joins on one line with a count or another text (e.g.
+`srv-limits-92d9` + its next sentence, `ui-checks-c01c`), (b) data: part numbers, file names, project names, reference
+library paths from `scripts/bench/qa/questions.json`, (c) engine/chat text from the frozen project's history. None is a
+missing product text.

@@ -351,9 +351,18 @@ def main():
     for f in sorted(uifiles): js_rows(f, rows, excl)
     core = [os.path.join(ROOT, 'scripts', n + '.py') for n in SERVER_CORE]
     for f in core: py_rows(f, rows, excl)
-    closure = import_closure('serve')
-    extra = sorted(n for n in closure if n not in SERVER_CORE and os.path.exists(os.path.join(ROOT, 'scripts', n + '.py')))
-    for n in extra: py_rows(os.path.join(ROOT, 'scripts', n + '.py'), rows, excl, only_strong=True)
+    # Every other server module, packages included (skills/, gateway/, checks/, altium/...): the import closure from
+    # serve.py missed packages and lazy imports, and the orchestrator's coverage check found page texts from them.
+    # Not read: bench/ (test material), __pycache__.
+    sd = os.path.join(ROOT, 'scripts')
+    extra = []
+    for d, dirs, fs in os.walk(sd):
+        dirs[:] = sorted(x for x in dirs if x not in ('__pycache__', 'bench'))
+        for f in sorted(fs):
+            if f.endswith('.py'):
+                r = os.path.relpath(os.path.join(d, f), sd)[:-3]
+                if r not in SERVER_CORE: extra.append(r)
+    for n in extra: py_rows(os.path.join(sd, n + '.py'), rows, excl, only_strong=True)
     # ids
     rows.sort(key=lambda x: (x[4], int(x[0].rsplit(':', 1)[1]), x[3]))
     used, seen_text, out = {}, collections.Counter(), []
