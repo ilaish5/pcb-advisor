@@ -83,3 +83,45 @@ Next: approve or reject the U2 card on the BOM page.
 
 Nothing was changed in this turn.
 Action chips: [Help me with the next step: Approve the proposed parts] [Check stock for the whole BOM] [Which parts still need models?]
+
+## Me (turn 6, sent by chip [What is wrong in the BOM (13 open), and how do I fix it?])
+What is wrong in the BOM (13 open), and how do I fix it?
+
+## Agent reply 6 (after ~13 s)
+The 13 open items are three problems:
+
+- **Missing refs:** R1 (CC1/CC2) and C1 (LDO in/out) each name 2 parts but list 1. Your idea also has four LEDs with a resistor each, but D1 and R4 list one ref. I've proposed R1+R2, C1+C2, D1–D4 and R4–R7. They apply at once, with Undo.
+- **9 lines with no MPN** (R1, R3, R4, D1, C1, C3, C4, SW1, J2): JLC can't check stock or price for them yet.
+- **4 library reviews** (U2, J1, U1, Q1): datasheet pins aren't checked yet.
+
+Next: should I pick common JLC parts for the 9 lines?
+
+Changed in this turn: proposed a BOM change (R1); proposed a BOM change (C1); proposed a BOM change (R4); proposed a BOM change (D1).
+Status lines: BOM proposal: R1 / C1 / R4 / D1
+Action chips: [Yes, propose them] [I'll choose myself] [What is wrong in the BOM (13 open), and how do I fix it?] [Help me with the next step: Review the BOM]
+
+## Me (turn 7)
+Yes please, pick common JLC parts for those lines, I don't know what to choose. Also the buzzer: I don't know its voltage or size, please choose one for me.
+
+(The agent's [Yes, propose them] chip had vanished after I approved the 4 lines, so I typed this. While it worked the chat showed "Searching JLC · 17 s" and "Steps (10)", later "Worked: 11 steps".)
+
+## Agent reply 7 (after ~45 s)
+I've proposed JLC parts for all 9 lines, plus a buzzer card. The data is from the tool search, 2026-12-05 16:33.
+
+- **Passives:** 0603 and all in stock. R1 is 5.1k (C23186), R3/R4 are 1k (C21190), C1 is 1 µF (C15849), C3 is 100 nF (C14663), C4 is 4.7 µF (C19666). All are Basic, so they have no extra fee.
+- **D1 LED:** red 0603, KT-0603R (C2286), Basic.
+- **SW1 and J2:** tactile switch HX 5.2x5.2x2.0H (C49234134) and 1x4 header A2541WV-4P (C5346656). Both are Extended. Confirm their pin numbers before ordering.
+- **Buzzer BZ1:** FUET-9650B-5V (C391033), active, 5 V, 9.6 mm square SMD. It runs from the 5 V rail through Q1.
+
+Next: approve the cards on the BOM page, starting with BZ1.
+
+(Not applied: changed while the agent worked, and none of the agent's own write calls names them, so the writer is unknown (nobody is blamed): docs/cloud-2026-12-05/shots/w1-41.png; left exactly as they are, nothing was reverted or deleted)
+
+(Correction: this turn created 10 BOM cards, not 9; the cards below are the truth)
+
+Changed in this turn: proposed a BOM change (R1); proposed a BOM change (R3); proposed a BOM change (R4); proposed a BOM change (D1); proposed a BOM change (C1); proposed a BOM change (C3); proposed a BOM change (C4); proposed a BOM change (SW1); proposed a BOM change (J2); proposed a BOM change (BZ1).
+
+Did not run: changed while the agent worked, and none of the agent's own write calls names them, so the writer is unknown (nobody is blamed) (docs/cloud-2026-12-05/shots/w1-41.png; left exactly as they are, nothing was reverted or deleted).
+
+Status lines: BOM proposal: R1 / R3 / R4 / D1 / C1 / C3 / C4 / SW1 / J2 / BZ1. Line: "Other files changed while the agent worked (not part of your board). Nothing was changed back or deleted."
+(Setup note: w1-41.png is my own mid-turn screenshot again.)
