@@ -1,0 +1,7 @@
+AGENT>> I've proposed the STM32G030F6P6, a Cortex-M0+ MCU in a TSSOP-20 package. It runs at 2–3.6 V and has 17 I/O pins, enough for the buzzer, four LEDs and the button, plus SWD for the programming header. JLC (search, 2026-12-05 18:50) shows it at $1.3087 each at 10 pcs, with 6723 in stock. It's an Extended part.
+
+Approve the card for U1 to add it to the BOM. I'll fetch and check the datasheet pins afterwards.
+
+
+APPLIED>> ['bom.propose:U1']
+PENDING [('U1', 'pending')]

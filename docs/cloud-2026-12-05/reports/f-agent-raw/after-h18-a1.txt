@@ -1,0 +1,16 @@
+AGENT>> I've proposed six cards: the MCU, regulator, USB-C connector, CC resistors, buzzer and transistor. Stock and price below are from JLC queries at 2026-12-05 18:50–18:52.
+
+- **U1:** STM32G030F6P6, TSSOP-20, Extended, 6723 in stock. It has SWD for the programming header.
+- **U2:** AMS1117-3.3 (C6186), Basic, 980466 in stock.
+- **J1:** TYPE-C-31-M-12, 16-pin, 360303 in stock.
+- **R1/R2:** 5.1k 0603 CC pull-downs, Basic.
+- **BZ1:** FUET-9650B-5V, active SMD buzzer, 1595 in stock.
+- **Q1:** S8050 buzzer switch, SOT-23, 1.5M in stock.
+
+I haven't proposed the LEDs yet. The green XL-1608UGC-04 I found has a 3.3 V forward voltage, which is too high to drive from a 3.3 V GPIO. A red or yellow LED would work, so tell me which colour you want. The LED resistors, base resistor, decoupling caps, button and header are also still to come.
+
+Next: approve the cards for U1, U2, J1, R1/R2, BZ1 and Q1, and tell me the LED colour.
+
+
+APPLIED>> ['bom.propose:U1', 'bom.propose:U2', 'bom.propose:J1', 'bom.propose:R1 (warning: R1: t', 'bom.propose:BZ1', 'bom.propose:Q1', 'bom.check: WARNING: R2 named i']
+PENDING [('U1', 'pending'), ('U2', 'pending'), ('J1', 'pending'), ('R1', 'pending'), ('BZ1', 'pending'), ('Q1', 'pending')]

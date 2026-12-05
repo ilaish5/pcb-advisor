@@ -1,0 +1,13 @@
+AGENT>> I've proposed 13 parts as cards. Every part number came from JLC searches today (2026-12-05, 18:50–18:54), and all of them showed stock.
+
+- **Power:** USB-C 16-pin connector, two 5.1k CC pull-downs, AMS1117-3.3 regulator with 10µF input and output caps.
+- **MCU:** STM32G030F6P6 (TSSOP-20) with a 100nF decoupling cap. Its pins are unverified until I fetch the datasheet.
+- **Buzzer:** a 3.3 V active buzzer switched by an MMBT3904 and a 1k base resistor.
+- **LEDs:** four red 0603 LEDs, each with a 1k resistor. Red suits a 3.3 V rail better than green.
+- **Button and header:** a tactile switch, and a 1x4 programming header.
+
+Next: approve or reject each card in the BOM, then tell me when to draw the schematic.
+
+
+APPLIED>> ['bom.propose:J1', 'bom.propose:R1 (warning: R1: t', 'bom.propose:U1', 'bom.propose:C1 (warning: C1: t', 'bom.propose:U2', 'bom.propose:C3', 'bom.propose:Q1', 'bom.propose:R3', 'bom.propose:LS1', 'bom.propose:D1', 'bom.propose:R4', 'bom.propose:SW1', 'bom.propose:J2']
+PENDING [('J1', 'pending'), ('R1', 'pending'), ('U1', 'pending'), ('C1', 'pending'), ('U2', 'pending'), ('C3', 'pending'), ('Q1', 'pending'), ('R3', 'pending'), ('LS1', 'pending'), ('D1', 'pending'), ('R4', 'pending'), ('SW1', 'pending'), ('J2', 'pending')]

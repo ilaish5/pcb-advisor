@@ -118,6 +118,8 @@ def _summary(model):
             row["jlc_type"] = l.get("library_type") or jlc.get("library_type")
         if jlc.get("unit_price") is not None:
             row["unit_usd"] = jlc.get("unit_price")
+            if jlc.get("qty_break") is not None:
+                row["qty_break"] = jlc.get("qty_break")      # the quantity unit_usd is the price for: name it when you quote the price
         row["stock"] = ("not checked" if sup is None else
                         {k: v.get("stock") for k, v in sup.items()})
         # a check runs in the background after every BOM change: run the script yourself only when this says
@@ -137,6 +139,7 @@ def _summary(model):
         "idea": idea_summary,
         "diagram": diag_summary,          # once: the idea's diagram is this one
         "stages": _stages(model),
+        "autonomy": model.get("autonomy"),       # ask | important | auto: which proposals apply without a click (H18)
         "totals": model.get("totals"),
         "bom": bom,
         "sheets": [{"id": sh["id"], "title": sh["title"], "parts": len(sh["parts"])} for sh in model.get("sheets", [])],
@@ -163,6 +166,9 @@ def _summary(model):
             s["pins_waiting_count"] = store.pin_counts(waiting)
         except Exception:           # noqa: BLE001 - the state must always build
             pass
+    accepted = _pins_accepted(model)
+    if accepted:
+        s["pins_accepted"] = accepted       # the student's own pin decisions (accepted risks), each with its basis and reason
     warn = _pins_warning(model)
     if warn:
         s["pins_warning"] = warn            # the Outputs page's warning text, the same words: never call it a block
@@ -221,7 +227,26 @@ def _pins_waiting(model):
             rows = None
     if rows is None:
         rows = [dict(r, status="unverified") for r in ((model.get("pin_decisions") or {}).get("remaining") or [])]
-    return [{"line": r.get("line"), "refs": r.get("refs"), "status": r.get("status")} for r in rows if r.get("decidable", True)]
+    # `page_says` is the DFM page's own reason for the part ("checked before evidence records existed ...", "no datasheet pin check exists ...")
+    return [{"line": r.get("line"), "refs": r.get("refs"), "status": r.get("status"),
+             **({"page_says": _clip(r["issues"], STAGE_REASON_CUT)} if r.get("issues") else {})}
+            for r in rows if r.get("decidable", True)]
+
+
+def _pins_accepted(model):
+    """The pin decisions the student made (the DFM page's "Accepted risks"): line, refs, what they accepted on, when, and the reason
+    they gave or the page's note ("no reason recorded"). Without it the agent said "you accepted nothing" (H1)."""
+    out = []
+    for d in (model.get("pin_decisions") or {}).get("accepted") or []:
+        if not isinstance(d, dict):
+            continue
+        row = {"line": d.get("line"), "refs": d.get("refs"), "basis": d.get("basis"), "on": str(d.get("ts") or "")[:10]}
+        if d.get("reason"):
+            row["reason"] = _clip(str(d["reason"]), STAGE_REASON_CUT)      # the student's own words
+        elif d.get("note"):
+            row["page_says"] = _clip(str(d["note"]), STAGE_REASON_CUT)     # the page's note ("no reason recorded"): never present it as their reason
+        out.append(row)
+    return out
 
 
 def _stages(model):

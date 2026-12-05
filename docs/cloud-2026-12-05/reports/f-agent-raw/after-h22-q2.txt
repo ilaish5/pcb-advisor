@@ -1,0 +1,9 @@
+AGENT>> I've proposed the STM32G030F6P6 (TSSOP-20, Cortex-M0+, 2–3.6 V) as the MCU. At 10 pcs it costs $1.3087 each, with 6,723 in stock. It is an Extended part at JLC (JLC query, 2026-12-05 18:50). It has plenty of GPIO for the buzzer driver, 4 LEDs and the button, and it programs over SWD on your 4-pin header.
+
+I haven't fetched its datasheet yet, so its pins are unverified. The datasheet check comes after you approve.
+
+Next: approve the card for U1.
+
+
+APPLIED>> ['bom.propose:U1']
+PENDING [('U1', 'pending')]

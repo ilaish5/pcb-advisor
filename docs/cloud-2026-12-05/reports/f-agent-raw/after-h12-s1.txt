@@ -1,0 +1,8 @@
+AGENT>> עדכנתי את הדרישה: הלוח יעבוד על סוללה במקום USB. הרגולטור ל-3.3V ייבחר אחרי שנקבע סוג הסוללה, כי הוא תלוי בו.
+
+איזו סוללה מתאימה לך? אם אתה משאיר לי את ההחלטה, אני מניח Li-ion 1S (3.7V) עם מחבר סוללה בלבד, בלי מטען על הלוח (assumed).
+
+השתנה בתור הזה: added a requirement; changed the description; edited the diagram.
+APPLIED>> ['idea.propose:Power input', 'idea.describe', 'idea.diagram.edit']
+DIAGRAM>> ['Power\nBattery -> 3.3V', 'Temp sensor', 'MCU\nthreshold compare', 'Lamp LED + resistor']
+IDEAREQ>> [('Power input', 'Battery powered, no USB. Battery type to be chosen (assumed:'), ('Sensor', 'Digital or analog temperature sensor on the board (assumed)'), ('Lamp', 'One on-board LED with a current-limiting resistor (assumed)')]

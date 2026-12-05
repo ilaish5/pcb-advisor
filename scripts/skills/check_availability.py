@@ -44,26 +44,33 @@ def jlc_search(keyword, n=10):
 _orig_jlc_search = jlc_search
 
 
-def jlc_price(c, n=QTY_BREAK):
+def jlc_price_at(c, n=QTY_BREAK):
+    """(price, quantity of the break it belongs to). When no break covers n pieces the first break is used and ITS quantity is returned,
+    so the record never claims a 10-piece price that is a 1-piece one."""
     if not c:
-        return None
+        return None, None
     ps = c.get("price_breaks") or []
     if ps:
         for p in ps:
             if p["min"] <= n and (p["max"] == -1 or n <= p["max"]):
-                return p["price"]
-        return ps[0]["price"] if ps else None
+                return p["price"], p["min"]
+        return ps[0]["price"], ps[0]["min"]
     raw_ps = c.get("componentPrices") or []
     for p in raw_ps:
         if p["startNumber"] <= n and (p["endNumber"] == -1 or n <= p["endNumber"]):
-            return p["productPrice"]
-    return raw_ps[0]["productPrice"] if raw_ps else None
+            return p["productPrice"], p["startNumber"]
+    return (raw_ps[0]["productPrice"], raw_ps[0]["startNumber"]) if raw_ps else (None, None)
+
+
+def jlc_price(c, n=QTY_BREAK):
+    return jlc_price_at(c, n)[0]
 
 
 def _from_raw(pick, exact):
     return {
         "stock": pick.get("stockCount", 0),
         "price": jlc_price(pick),
+        "qty_break": jlc_price_at(pick)[1],
         "code": pick.get("componentCode"),
         "model": pick.get("componentModelEn"),
         "exact": exact,
@@ -78,6 +85,7 @@ def _from_part(p):
     return {
         "stock": p.get("stock", 0),
         "price": jlc_price(p),
+        "qty_break": jlc_price_at(p)[1],
         "code": p.get("code"),
         "model": p.get("mpn"),
         "exact": p.get("exact"),
@@ -200,7 +208,7 @@ def check(project, keys=None):
             if r is None:
                 continue
             store.add_supply(project, line["key"], supplier, r["stock"], r["price"], mpn,
-                             QTY_BREAK, source=f"{supplier} {r.get('code') or ''}".strip(),
+                             r.get("qty_break") or QTY_BREAK, source=f"{supplier} {r.get('code') or ''}".strip(),
                              library_type=r.get("library_type"), package=r.get("package"),
                              code=r.get("code"), datasheet_url=r.get("datasheet_url"),
                              exact=r.get("exact"), code_mismatch=r.get("code_mismatch"), declared=declared)

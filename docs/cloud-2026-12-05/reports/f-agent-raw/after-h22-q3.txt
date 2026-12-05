@@ -1,0 +1,5 @@
+AGENT>> I've proposed the STM32G030F6P6 (STMicroelectronics, TSSOP-20, Cortex-M0+, 2–3.6 V). It's at $1.3087 at 10 pcs, with 6,723 in stock. It's an Extended part at JLC (jlc.py search, 2026-12-05 18:50). It has 17 I/O, which covers the buzzer, 4 LEDs, the button and SWD. I'll check the pins against the datasheet once the card is approved. Approve the card for U1.
+
+
+APPLIED>> ['bom.propose:U1']
+PENDING [('U1', 'pending')]

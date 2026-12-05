@@ -1,0 +1,8 @@
+AGENT>> עדכנתי את דרישת ההספק: סוללה במקום USB, וה-regulator של 3.3V תלוי בסוג הסוללה. הדרישה עדיין לא נשמרה, אז שמור אותה ברעיון.
+
+איזו סוללה מתאימה לך?
+
+השתנה בתור הזה: added a requirement; changed the description; edited the diagram.
+APPLIED>> ['idea.propose:Power input', 'idea.describe', 'idea.diagram.edit']
+DIAGRAM>> ['Power\nBattery', 'Temp sensor', 'MCU\nthreshold compare', 'Lamp LED + resistor']
+IDEAREQ>> [('Power input', 'Battery powered, no USB (battery type to be decided)'), ('Sensor', 'Digital or analog temperature sensor on the board (assumed)'), ('Lamp', 'One on-board LED with a current-limiting resistor (assumed)')]

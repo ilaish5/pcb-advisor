@@ -1,0 +1,11 @@
+AGENT>> I've proposed the STM32G031F6P6 (Cortex-M0+, 3.3 V, 18 GPIO, SWD) as the MCU. It comes in a TSSOP-20 package, which is easy to inspect and route. The JLC query at 2026-12-05 19:01 shows 253 in stock, an Extended part, at 2.6158 per piece for 1–9 pieces.
+
+If you want it cheaper, the STM32G031G8U6 (UFQFPN-28) costs 1.0385 at the same quantity. It is harder to hand-check, because its pads sit underneath.
+
+I downloaded the datasheet, but I haven't yet checked its pins against it.
+
+Next: approve the card for U1.
+
+
+APPLIED>> ['bom.propose:U1']
+PENDING [('U1', 'pending')]

@@ -1,0 +1,8 @@
+AGENT>> עדכנתי את הדרישה: סוללה במקום USB, עם מייצב 3.3V (מניח, ממתין לאישור שלך). שמור את הטיוטה ברעיון. הדיאגרמה עדיין מציגה USB, אז עדכן אותה גם.
+
+איזו סוללה אתה רוצה? ברירת המחדל שלי היא Li-ion/LiPo בתא אחד (3.0–4.2V), כי היא נטענת ומתאימה למייצב LDO.
+
+השתנה בתור הזה: added a requirement; changed the description.
+APPLIED>> ['idea.propose:Power input', 'idea.describe']
+DIAGRAM>> ['Power\n5V USB -> 3.3V', 'Temp sensor', 'MCU\nthreshold compare', 'Lamp LED + resistor']
+IDEAREQ>> [('Power input', 'Battery powered (no USB), 1S Li-ion/LiPo 3.7 V nominal, with'), ('Sensor', 'Digital or analog temperature sensor on the board (assumed)'), ('Lamp', 'One on-board LED with a current-limiting resistor (assumed)')]

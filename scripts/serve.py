@@ -2850,6 +2850,9 @@ FOLLOWUP_WAIT = ("Results of your actions: {applied}; refused: {refused}; warnin
 # guards' notes are not worth a second turn
 _FU_REFUSED = re.compile(r"^(netlist\.write|altium\.|library\.|jlc\.|order\.check|bom\.(?!check)|the reply's actions block)")
 _FU_WARNED = re.compile(r"^(netlist\.write|altium\.|library\.|jlc\.|order\.check)")
+# H15: a card whose role names more parts than its refs hold: the reply says "C1 and C2" while the
+# proposal carries C1 only, so the follow-up corrects the text (a missing ref is the student's to approve, the card is not blocked)
+_FU_REFS = re.compile(r"^bom\.propose:.*\bnames \d+ parts\b")
 _FU_SKIP = ("stopped by the student", "Another step is still running")
 
 
@@ -3008,6 +3011,9 @@ def followup_message(applied, refused, warned, denied=None, tools=None):
     if split and not (applied or refused or warned):
         return FOLLOWUP_SPLIT.format(cmds=j(c[:200] for c in split)) + FOLLOWUP_TOOLS
     msg = FOLLOWUP_WAIT.format(applied=j(applied), refused=j(refused), warned=j(f"{k}: {v}" for k, v in (warned or {}).items()))
+    if any(_FU_REFS.match(str(k)) for k in (warned or {})):
+        msg += (". A part that no card holds is NOT in the proposal: say which parts the role names that the card does not carry "
+                "(the warnings list them), that they are not proposed yet, and offer to propose them in one card with all its refs")
     if split:
         msg = msg.replace("This is a text-only reply: no actions will run", "Only the ```json actions block is ignored in this reply")
     return msg + ("\n" + FOLLOWUP_SPLIT.format(cmds=j(c[:200] for c in split)) + FOLLOWUP_TOOLS if split else "")
@@ -3021,7 +3027,7 @@ def followup_worthy(applied, refused, denied=None, tools=None):
         r = str(r)
         if not any(x in r for x in _FU_SKIP) and _FU_REFUSED.match(r):
             return True
-    return any(_FU_WARNED.match(a) for a in warned_map(applied))
+    return any(_FU_WARNED.match(a) or _FU_REFS.match(a) for a in warned_map(applied))
 
 
 def followup_expected(rec, applied, refused, cancelled):

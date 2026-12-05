@@ -1,0 +1,8 @@
+AGENT>> עברתי לסוללה: החלפתי את דרישת ה-USB בסוללת Li-ion תא אחד (3.0–4.2 V) עם מייצב 3.3 V (assumed), ועדכנתי את התיאור והדיאגרמה. בלי מחבר USB, טעינה נפרדת היא החלטה שלך.
+
+איזו סוללה אתה רוצה?
+
+השתנה בתור הזה: added a requirement; changed the description; edited the diagram.
+APPLIED>> ['idea.propose:Power input', 'idea.describe', 'idea.diagram.edit']
+DIAGRAM>> ['Power\nBattery -> 3.3V', 'Temp sensor', 'MCU\nthreshold compare', 'Lamp LED + resistor']
+IDEAREQ>> [('Power input', 'Battery powered, single Li-ion/LiPo cell (3.0-4.2 V) with a '), ('Sensor', 'Digital or analog temperature sensor on the board (assumed)'), ('Lamp', 'One on-board LED with a current-limiting resistor (assumed)')]
