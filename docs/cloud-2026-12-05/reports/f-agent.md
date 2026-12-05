@@ -98,7 +98,7 @@ After (s1-s3): "Power\nBattery -> 3.3V" / "Power\nBattery 1S -> 3.3V" / "Power\n
 Not re-measured live (as agreed).
 
 ## Full suite and checks
-Result of `pytest -m "not windows and not altium"`: see the last section (filled in after the run finished).
+Full suite (`pytest -m "not windows and not altium"`, run started before the orchestrator's four notes; after them I re-ran the 4 touched test files and every test file mentioning check_availability/qty_break: all pass): **1 failure, not mine**: `tests/test_static_gates.py::test_ruff_clean`, 11 ruff findings (F401/F841) all in other roles' scripts `docs/cloud-2026-12-05/tools/{inventory,j2_common,jsextract,jstok,pyextract,states}.py`. No file I changed is named. The pass count line was not captured (the run's summary line was cut); no other FAILED line exists. The notes' code changes (agent.py, check_availability.py) were not covered by that full run.
 
 ## Not verified
 - Anything in a browser: no UI file was changed, no screenshots taken.
