@@ -201,6 +201,15 @@ def open_conditions(project):
 UNREAD = "conditions_unread"
 
 
+def requirement_total(project):
+    """How many confirmed requirements the board has to meet (None when they could not be read): "0 open" means "all met" only when this is above 0."""
+    try:
+        import constraints
+        return len(constraints.requirement_rows(project))
+    except Exception:       # noqa: BLE001 - unread is not zero
+        return None
+
+
 def summary(project, bom=None):
     drc = drc_open(project)
     items = []
@@ -231,7 +240,7 @@ def summary(project, bom=None):
     elif conds:
         items.append({"id": "open_conditions", "label": f"{len(conds)} requirement condition(s) not met or not measured",
                       "count": len(conds), "state": "open", "page": "pcb", "why": ", ".join(str(r.get("id")) for r in conds[:12])})
-    return {"ready": not items, "open": sum(i["count"] for i in items), "items": items, "drc": drc}
+    return {"ready": not items, "open": sum(i["count"] for i in items), "items": items, "drc": drc, "requirement_total": requirement_total(project)}
 
 
 def manifest_block(project):

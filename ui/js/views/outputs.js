@@ -78,6 +78,14 @@ function outReady() {
   const st = typeof stageOf === 'function' ? stageOf('outputs') : null;
   return st && st.readiness ? st.readiness : null;
 }
+/* "0 open conditions" is a claim about a measured board only when there are confirmed requirements AND the board was measured. With none
+   recorded, or no board check, say that: never "every requirement is met". */
+function outNoConditionsText(r, drc) {
+  const n = r && r.requirement_total;
+  if (n === 0) return 'No requirement conditions are set yet: nothing to measure on the board.';
+  if (typeof n !== 'number' || (drc && drc.state === 'not_checked')) return 'Requirement conditions: not measured yet. The board has not been checked.';
+  return `0 open conditions: all ${n} confirmed requirement${n === 1 ? ' is' : 's are'} met on the measured board.`;
+}
 function outReadyCard() {
   const r = outReady();
   if (!r) return '';
@@ -99,7 +107,7 @@ function outReadyCard() {
     (unknown ? row(true, `${esc(unknown.label || 'Readiness could not be worked out')}: ${esc(unknown.why || '')}`, btn('Open DFM', {kind: 'link', size: 'sm', page: 'checks'})) : '') +
     row(!drc.state || !!(item('drc_state') || item('drc_reject') || item('drc_unclassified') || item('drc_cosmetic') || unch), drcText + (unch ? ` Not checked: ${esc(unch.why)}${unch.made_anyway ? ' (the files were made anyway)' : ''}.` : ''), btn('Open Layout', {kind: 'link', size: 'sm', page: 'pcb'}) + anyway.trim()) +
     row(!!pins || !!unknown, pins ? `${pins.count} unverified part${pins.count === 1 ? '' : 's'}: pins not checked against a datasheet (${esc(pins.why)}).` : unknown ? `Unverified parts: not checked. ${esc(unknown.why || '')}` : '0 unverified parts: every part is checked, accepted or has no pins to check.', btn('Open DFM', {kind: 'link', size: 'sm', page: 'checks'})) +
-    row(!!conds || !!unknown, conds && conds.state === 'not_checked' ? `Open conditions not checked: ${esc(conds.why)}.` : conds ? `${conds.count} open condition${conds.count === 1 ? '' : 's'}: requirements not met or not measured on this board (${esc(conds.why)}).` : unknown ? `Open conditions: not checked. ${esc(unknown.why || '')}` : '0 open conditions: every confirmed requirement is met on the measured board.', btn('Open Layout', {kind: 'link', size: 'sm', page: 'pcb'})) +
+    row(!!conds || !!unknown, conds && conds.state === 'not_checked' ? `Open conditions not checked: ${esc(conds.why)}.` : conds ? `${conds.count} open condition${conds.count === 1 ? '' : 's'}: requirements not met or not measured on this board (${esc(conds.why)}).` : unknown ? `Open conditions: not checked. ${esc(unknown.why || '')}` : outNoConditionsText(r, drc), btn('Open Layout', {kind: 'link', size: 'sm', page: 'pcb'})) +
     `</ul></section>`;
 }
 onAct('out-make-anyway', async (el, d) => {
