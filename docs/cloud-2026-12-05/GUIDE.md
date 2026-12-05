@@ -209,14 +209,14 @@
 
 ## Now (מקור האמת; מעדכנים אחרי כל שלב)
 **מצב:** שלב 0 הושלם (13:40 UTC). ענף הסבב: `claude/pcb-advisor-ux-sign-off-45ankw`. הבסיס: `main` אחרי סבב 4/12 (suite: 6040 בדיקות, 0 כשלים, על `e395171`).
-**השלב הנוכחי:** שלב 1 רץ (מ-13:34 UTC). I: הושלם ומוזג (`ca4edad`, texts.tsv 5131 שורות), סשן בארכיון. S: `session_017sAstiWhjYYKjRmFZ1zFNn` → `claude/ux-states`. כשמסיימים: בדיקת שלמות (טקסטי S ⊂ מלאי I), מיזוג, ארכיון, ואז שלב 2.
+**השלב הנוכחי:** שלב 2 רץ (מ-14:00 UTC). J1 (מילון + טקסטי UI): `session_017sAsteV2QxstqKhVASYTsf` → `claude/ux-judge-ui`. J2 (טקסטי שרת): `session_017sAsthNaoMY9MmfemKRhKj` → `claude/ux-judge-server`. כשמסיימים: אני קורא כל "Failure texts", כל כשל, דגימת 10% מהעוברים; ממצאי X ב-FINDINGS; מיזוג; שלב 3.
 **התעוררות מתוזמנת:** 18:40 UTC (trig_0119R9SHEvVcCqaJsyDW44nK), 10 דקות אחרי איפוס חלון 5 השעות.
 
 | שלב | מצב | תוצר | הערות |
 |---|---|---|---|
 | 0 הכנה | הושלם | 5/5 עברו | doctor: Ready (Claude Code 2.1.337, מחובר, JLCPCB נגיש; Altium skip). probe claude_code: PASS 4.2s. רשת: jlcpcb.com, www.lcsc.com, datasheet.lcsc.com, easyeda.com, jlcdfm.com: 200 כולם. fixture: ירד ל-`local/acceptance-fixtures/final-e2e-4l-1127/` |
-| 1 מלאי ומצבים | רץ | | I, S Sonnet, סשני ענן |
-| 2 שיפוט טקסטים | לא התחיל | | |
+| 1 מלאי ומצבים | הושלם | texts.tsv (6668), states/ (97 מצבים × 2 רוחבים), reports/i-inventory.md, s-states.md | בדיקת שלמות: חסרו חבילות שרת (skills, gateway, checks, altium), תוקן בסקריפט. ממצאים X1-X4 מהצילומים |
+| 2 שיפוט טקסטים | רץ | | J1, J2 |
 | 3 הליכות | לא התחיל | | |
 | 4 מיון ותיקון | לא התחיל | | |
 | 5 הליכה חוזרת | לא התחיל | | |
@@ -226,3 +226,4 @@
 | שעה | שבועי | 5 שעות | מה נעשה עד אז |
 |---|---|---|---|
 | 13:33 UTC | 0% | 1% (איפוס 18:30 UTC) | תחילת הסבב, שלב 0 |
+| 13:59 UTC | 2% | 16% (איפוס 18:30) | סוף שלב 1, לפני גל J |
