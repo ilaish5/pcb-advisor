@@ -697,12 +697,23 @@ function ercHTML() {
   const details = needs ? `<details class="pv-more" data-pvk="sch:erc"${pvMoreOpen['sch:erc'] ? ' open' : ''}><summary>Details</summary>${ercDetailsHTML(e)}</details>` : '';
   return `<div class="pv-note">${banner({tone, html: `${from}<b>${esc(title)}.</b>${esc(tail)}${details}`})}</div>`;
 }
+onAct('sch-ask-draw', () => {
+  if (typeof showChat === 'function') showChat();
+  setView('chat');
+  send('Draw the schematic from the approved parts.', {ctx: null, generated: true});
+});
 const SCH_LIMITS = 'Not drawn automatically yet: a part whose library symbol is split into several separate blocks (for example a chip drawn as a power block and a signal block), and a circuit too big for one A4 sheet (it is refused with a plan to split it). Wires that run between two sheets are not drawn either. For these, draw that part by hand in Altium.';
 const PCB_LIMITS = 'Not yet: the router is for small 2- and 4-layer boards (inner planes for ground and power), with no differential pairs or length matching.';
 const pvRealSheets = sheets => sheetCounts(sheets).total;       // the server's count (stage_sheets): the plan's sheets, else Altium's; one number on every page
 function schHTML(container) {
   const sheets = S.sheets || [];
-  if (!sheets.length) return `<div class="pv">${viewHeader({title: 'Schematic'})}${emptyState('No schematic yet', 'The agent draws the sheets once the parts are chosen.', '', SCH_LIMITS)}</div>`;
+  if (!sheets.length) {
+    // Parts approved: they ARE chosen, so the empty state names the one real next step (the agent draws the example sheets when asked,
+    // runtime/AGENTS.md "Schematic:") and does it with the chat's own send; before that the step is the BOM page.
+    const parts = (S.bom || []).some(l => !l.dnp && !l.nobuy);
+    const ask = parts ? btn('Ask the agent to draw the schematic', {kind: 'pri', act: 'sch-ask-draw', 'first-step': '1', title: 'Sends this to the agent in the chat: it draws the example sheets from the approved parts'}) : '';
+    return `<div class="pv">${viewHeader({title: 'Schematic'})}${emptyState('No schematic yet', parts ? 'The parts are chosen. Ask the agent to draw the example sheets from them.' : 'The agent draws the sheets once the parts are chosen.', ask, SCH_LIMITS)}</div>`;
+  }
   if (!sheetId || !sheets.find(s => s.id === sheetId)) pvSetSheet(sheets[0].id);
   const fresh = svgCache.text && svgCache.key.startsWith(sheetId + '|');
   const inner = fresh ? svgCache.text

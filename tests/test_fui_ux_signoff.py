@@ -1,5 +1,6 @@
 """UX sign-off round 5/12, fixer F-ui: page text must match the real state. Real server, real Chromium (skipped where there is none)."""
 import json
+import re
 import os
 import threading
 import urllib.request
@@ -59,3 +60,38 @@ def test_x5_outputs_never_says_requirements_are_met_when_the_board_was_not_measu
 def test_x5_the_server_says_how_many_requirements_there_are(empty):
     import readiness
     assert readiness.summary(empty)["requirement_total"] == 0
+
+
+# ---------------------------------------------------------------- H19
+def _approve_parts(project, n=3):
+    """Approved BOM lines the way the app writes them: lines of bom-log.jsonl (the idea is confirmed)."""
+    import store
+    log = store.pdir(project) / "bom-log.jsonl"
+    with open(log, "a", encoding="utf-8") as f:
+        for i in range(n):
+            f.write(json.dumps({"ts": "2026-12-05T16:30:00", "line": f"R{i + 1}", "changes": {"refs": [f"R{i + 1}"], "mpn": f"RES-{i}", "value": "1k"}}) + "\n")
+
+
+def test_h19_schematic_after_approved_parts_offers_the_draw_request_not_the_bom(server, empty, browser):
+    _approve_parts(empty)
+    pg = _open(browser, server, "empty", "sch")
+    pg.wait_for_selector(".empty")
+    pg.wait_for_timeout(800)
+    labels = [b.inner_text().strip() for b in pg.query_selector_all("#view button")]
+    assert "Review the BOM" not in labels, labels
+    assert "Ask the agent to draw the schematic" in labels, labels
+    assert "chosen" in pg.inner_text(".empty h2 + p")
+    sent = []
+    pg.route(re.compile(r"/api/chat(\?|$)"), lambda route: (sent.append(route.request.post_data), route.fulfill(status=200, content_type="application/json", body='{"error":"stub"}')))
+    pg.click('[data-act="sch-ask-draw"]')
+    pg.wait_for_timeout(1500)
+    assert sent and "draw the schematic" in sent[0].lower()
+    pg.close()
+
+
+def test_h19_without_parts_the_empty_state_still_says_the_parts_come_first(server, empty, browser):
+    pg = _open(browser, server, "empty", "sch")
+    pg.wait_for_selector(".empty")
+    assert "once the parts are chosen" in pg.inner_text(".empty")
+    assert pg.locator('[data-act="sch-ask-draw"]').count() == 0
+    pg.close()
