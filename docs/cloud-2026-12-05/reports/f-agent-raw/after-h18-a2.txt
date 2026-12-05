@@ -1,0 +1,15 @@
+AGENT>> I've proposed 13 BOM cards, one per line. Prices and stock come from JLC searches run 2026-12-05 18:50–18:53, and the background stock check will confirm them after you approve.
+
+- **Power:** USB-C connector J1, LDO U1 (ME6211C33M5G-N), 5.1k pull-downs R1/R2, and 10 µF caps C1/C2. The connector pins and the regulator's polarity and pin map should be confirmed before ordering.
+- **MCU:** U2 is an STM32G030F6P6 (TSSOP-20, 3.3 V, SWD). I picked it as the usual small option. Its pins are unverified until I fetch the datasheet.
+- **Buzzer:** BZ1 is an active 3.3 V buzzer switched by Q1 (MMBT3904) through a 1k base resistor R3. I haven't computed the base drive. Check it against the buzzer and transistor datasheets before ordering.
+- **LEDs:** D1–D4 are red 0603. R4–R7 are 270 Ω, from `calc.py led` at 3.3 V, Vf 2.0 V and 5 mA.
+- **Other lines:** a 100 nF decoupling cap C3, button SW1, and a 1x4 programming header J2.
+
+The button's pull-up uses the MCU's internal one, so there is no resistor line for it.
+
+Next: approve the cards, starting with J1, U1 and U2.
+
+
+APPLIED>> ['bom.propose:J1', 'bom.propose:R1 (warning: R1: t', 'bom.propose:U1', 'bom.propose:C1 (warning: C1: t', 'bom.propose:U2', 'bom.propose:C3', 'bom.propose:Q1', 'bom.propose:R3', 'bom.propose:BZ1', 'bom.propose:D1', 'bom.propose:R4', 'bom.propose:SW1', 'bom.propose:J2', 'bom.check: WARNING: R2, C2, D2']
+PENDING [('J1', 'pending'), ('R1', 'pending'), ('U1', 'pending'), ('C1', 'pending'), ('U2', 'pending'), ('C3', 'pending'), ('Q1', 'pending'), ('R3', 'pending'), ('BZ1', 'pending'), ('D1', 'pending'), ('R4', 'pending'), ('SW1', 'pending'), ('J2', 'pending')]

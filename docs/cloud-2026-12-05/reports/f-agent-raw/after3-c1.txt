@@ -1,0 +1,15 @@
+AGENT>> I've proposed 13 BOM lines, so approve the cards in the BOM page. These are the ones with an MPN, from JLC queries at 2026-12-05 18:50–18:56:
+
+- **J1** USB-C: TYPE-C-31-M-12 (C165948), Extended.
+- **U1** 3.3 V LDO: AP2112K-3.3TRG1 (C51118), Extended.
+- **U2** MCU: STM32G030F6P6 (C724040), TSSOP-20, with SWD for the header. It has 17 I/O pins, which is more than the 6 GPIO you need.
+- **Q1** buzzer switch: MMBT3904 (C84104).
+- **BZ1** active buzzer: GSD9605YB-3V2800 (C255327), rated 2–5 V, 30 mA.
+
+I left the MPN off the passives (resistors, caps), the LEDs, the button and the header, so I haven't checked their stock or price. Each LED resistor is 680 Ω for 2 mA at 2.0 V Vf, from the LED calculator. I haven't verified the datasheets for U1 and U2, or the pins and polarity of J1. Capacitor values and the Q1 base resistor still need to be checked against the datasheets.
+
+Next: approve the cards in the BOM page.
+
+
+APPLIED>> ['bom.propose:J1', 'bom.propose:R1 (warning: R1: t', 'bom.propose:U1', 'bom.propose:C1', 'bom.propose:U2', 'bom.propose:C3', 'bom.propose:Q1', 'bom.propose:R3', 'bom.propose:BZ1', 'bom.propose:D1', 'bom.propose:R4', 'bom.propose:SW1', 'bom.propose:J2']
+PENDING [('J1', 'pending'), ('R1', 'pending'), ('U1', 'pending'), ('C1', 'pending'), ('U2', 'pending'), ('C3', 'pending'), ('Q1', 'pending'), ('R3', 'pending'), ('BZ1', 'pending'), ('D1', 'pending'), ('R4', 'pending'), ('SW1', 'pending'), ('J2', 'pending')]

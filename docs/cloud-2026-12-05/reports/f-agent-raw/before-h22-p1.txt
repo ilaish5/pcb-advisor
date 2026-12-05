@@ -1,0 +1,12 @@
+AGENT>> I've proposed the STM32G031F6P6 (STMicroelectronics, TSSOP-20) as the MCU. It's a 3.3 V Cortex-M0+ with 18 I/O, enough for the buzzer driver, four LEDs, the button and SWD.
+
+JLC query at 2026-12-05 19:01 (`jlc.py search`):
+- **Price:** $2.6158 each at 1 pc. It drops to $2.2653 at 10 pcs.
+- **Stock:** 253.
+- **Assembly type:** Extended, so JLC adds a fee.
+
+Approve the card for U1 to add it to the BOM.
+
+
+APPLIED>> ['bom.propose:U1']
+PENDING [('U1', 'pending')]

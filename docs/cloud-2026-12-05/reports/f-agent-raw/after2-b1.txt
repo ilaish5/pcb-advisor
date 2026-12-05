@@ -1,0 +1,19 @@
+AGENT>> I've proposed 13 parts as cards, one per BOM line. Stock figures come from the JLC searches I ran at 2026-12-05 18:50–18:54.
+
+- **USB-C:** J1 is TYPE-C16PIN.
+- **Header:** J2 is a 1x4 pin header.
+- **Regulator:** U1 is XC6206P332MR, rated 250 mA.
+- **MCU:** U2 is STM32G030F6P6 (TSSOP-20).
+- **Buzzer driver:** Q1 is MMBT3904, with a 1k base resistor (R3).
+- **Buzzer:** BZ1 is an active 3.3 V buzzer.
+- **Button:** SW1 is a 3x6 tactile switch.
+- **LEDs:** D1–D4 are red 0603 LEDs. R4–R7 are 270 Ω, from `calc.py led` at 5 mA.
+- **Resistors and caps:** R1/R2 are 5.1k CC pull-downs. C1/C2 are 1 µF for the regulator input and output. C3 is 100 nF for the MCU.
+
+The U1, U2 and Q1 pins are not checked against their datasheets yet, and J1 and J2 pin numbers need your confirmation before ordering. The button pull-up uses the MCU's internal one, so it has no part.
+
+Next: approve the 13 cards on the BOM page.
+
+
+APPLIED>> ['bom.propose:J1', 'bom.propose:J2', 'bom.propose:U1', 'bom.propose:U2', 'bom.propose:Q1', 'bom.propose:BZ1', 'bom.propose:SW1', 'bom.propose:D1', 'bom.propose:R1 (warning: R1: t', 'bom.propose:R3', 'bom.propose:R4', 'bom.propose:C1 (warning: C1: t', 'bom.propose:C3', 'bom.check: WARNING: D2, D3, D4']
+PENDING [('J1', 'pending'), ('J2', 'pending'), ('U1', 'pending'), ('U2', 'pending'), ('Q1', 'pending'), ('BZ1', 'pending'), ('SW1', 'pending'), ('D1', 'pending'), ('R1', 'pending'), ('R3', 'pending'), ('R4', 'pending'), ('C1', 'pending'), ('C3', 'pending')]

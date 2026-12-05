@@ -1,0 +1,14 @@
+AGENT>> I've proposed 13 BOM cards for the confirmed idea, with parts from JLC searches run 2026-12-05 18:50–18:53. Approve the cards that look right.
+
+- **USB-C:** J1 is the power-only 6-pin connector.
+- **LDO:** U1 is an AMS1117-3.3. I haven't read its datasheet, so check the output-cap requirement there.
+- **MCU:** U2 is an STM32G030F6P6 in TSSOP-20. I picked it because it has SWD for the 4-pin header.
+- **LEDs:** red, 270 Ω each, about 5 mA from `calc.py led` at 3.3 V.
+- **Buzzer:** an active 3.3 V buzzer, switched by Q1 through a 1 kΩ base resistor.
+- **Button:** no external pull-up, because the idea says the MCU provides it.
+
+Next: approve the 13 cards on the BOM page, starting with U2.
+
+
+APPLIED>> ['bom.propose:J1', 'bom.propose:R1 (warning: R1: t', 'bom.propose:U1', 'bom.propose:C1 (warning: C1: t', 'bom.propose:U2', 'bom.propose:C3', 'bom.propose:BZ1', 'bom.propose:Q1', 'bom.propose:R3', 'bom.propose:D1', 'bom.propose:R4', 'bom.propose:SW1', 'bom.propose:J2']
+PENDING [('J1', 'pending'), ('R1', 'pending'), ('U1', 'pending'), ('C1', 'pending'), ('U2', 'pending'), ('C3', 'pending'), ('BZ1', 'pending'), ('Q1', 'pending'), ('R3', 'pending'), ('D1', 'pending'), ('R4', 'pending'), ('SW1', 'pending'), ('J2', 'pending')]

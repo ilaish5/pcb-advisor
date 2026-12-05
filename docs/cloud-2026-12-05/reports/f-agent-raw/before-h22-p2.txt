@@ -1,0 +1,7 @@
+AGENT>> I've proposed the STM32G030F6P6 (TSSOP-20, Cortex-M0+, 2–3.6 V). JLC query on 2026-12-05 18:50 shows 6723 in stock, Extended part, $1.4938 each for 1–9 pcs. It has enough GPIO for the buzzer, 4 LEDs and the button, and it has SWD for your header. The pin-to-signal assignment is not decided yet. I'll fetch and verify its datasheet when you approve.
+
+Next: approve the card for U1.
+
+
+APPLIED>> ['bom.propose:U1']
+PENDING [('U1', 'pending')]

@@ -1,0 +1,16 @@
+AGENT>> I added all of it to `notes.md`:
+
+- **Open Risks:** I added six items: the VCAP1 path and what to measure, the 0.127 mm +3V3 tracks, the signals under Y1 and Y2 with the start-up tests, the inner pours about 0.16 mm from the M3 holes, the vias not tented, and the J3 pads 0.30 mm from the edge.
+- **Firmware notes:** I added step 6, tune the load caps (C15/C16 for Y1, C17/C18 for Y2), and step 7, RTC calibration. Both say to measure first.
+- **JLC Order Note:** it now says in bold that the board file uses Altium's default stack, so you must select JLC04161H-7628 on the order page.
+
+**Next:** in Altium, tent the vias and fix the DRC violations, then re-check on **Layout**.
+AGENT>> I can't see any parts you accepted as a risk in the current state, so I can't give you reasons. The state lists no acceptances and no reasons.
+
+These 10 parts are still waiting, so they are not accepted: U1, U3, F1, J1, J2, Y1, Y2, SW1/SW2, D3 and D4. Accept, verify or fix each one in **DFM > Unverified parts**.
+
+**Next:** in Altium, fix the DRC violations and tent the vias, then re-check on **Layout**.
+
+Tracked on your Findings list: F-039. Press Done there when you have done it and the tool checks the file again.
+
+Nothing was changed in this turn.

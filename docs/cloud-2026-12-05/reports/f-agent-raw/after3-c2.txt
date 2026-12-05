@@ -1,0 +1,13 @@
+AGENT>> I've proposed 13 part cards for the confirmed idea. Prices and stock are from JLC searches on 2026-12-05 at 18:50–18:57, and every part is in stock.
+
+- **Basic parts (no extra fee):** AMS1117-3.3, the 5.1k, 270Ω and 1k resistors, and the red LEDs.
+- **MCU:** the STM32G030F6P6 (TSSOP-20, 2–3.6 V) has 6+ GPIO.
+- **Buzzer:** a 5 V active MLT-9650, switched by an S8050 transistor.
+- **Programming header:** the only 1x4 header JLC returned is a female socket, so tell me if you want a male pin header instead.
+- **Pins still unverified:** the MCU and the transistor. Once you approve their cards, I'll fetch their datasheets and verify the pins.
+
+Next: approve the cards, starting with U2.
+
+
+APPLIED>> ['bom.propose:J1', 'bom.propose:R1 (warning: R1: t', 'bom.propose:U1', 'bom.propose:C1 (warning: C1: t', 'bom.propose:U2', 'bom.propose:C3', 'bom.propose:Q1', 'bom.propose:R3', 'bom.propose:BZ1', 'bom.propose:D1', 'bom.propose:R4', 'bom.propose:SW1', 'bom.propose:J2']
+PENDING [('J1', 'pending'), ('R1', 'pending'), ('U1', 'pending'), ('C1', 'pending'), ('U2', 'pending'), ('C3', 'pending'), ('Q1', 'pending'), ('R3', 'pending'), ('BZ1', 'pending'), ('D1', 'pending'), ('R4', 'pending'), ('SW1', 'pending'), ('J2', 'pending')]

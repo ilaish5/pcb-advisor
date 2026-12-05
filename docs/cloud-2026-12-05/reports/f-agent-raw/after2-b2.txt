@@ -1,0 +1,13 @@
+AGENT>> I've proposed 13 parts as cards, using JLC data from this turn (2026-12-05 18:50–18:54). All are in stock. The three ICs (U1, U2, Q1) have datasheets saved, but their pins are unverified. The USB-C connector and the 4-pin header are also unverified, so check their pin numbers before ordering.
+
+- **Power:** `AMS1117-3.3` for the 3.3 V regulator, with 10 µF caps on its input and output. I haven't checked the datasheet for the minimum output capacitor.
+- **MCU:** `STM32G030F6P6` (TSSOP-20) with one 100 nF decoupling cap.
+- **Buzzer:** `S8050` transistor with a 1 kΩ base resistor. That gives about 2.6 mA of base drive for the 30 mA buzzer (my calculation).
+- **LEDs:** four red 0603 LEDs, each with a 270 Ω resistor (`calc.py led`, 5 mA at 3.3 V, assuming Vf 2.0 V).
+- **Button:** no external pull-up, because the idea uses the MCU's internal one.
+
+Approve the 13 cards on the BOM page, starting with U1 and U2.
+
+
+APPLIED>> ['bom.propose:J1', 'bom.propose:R1 (warning: R1: t', 'bom.propose:U1', 'bom.propose:C1 (warning: C1: t', 'bom.propose:U2', 'bom.propose:C3', 'bom.propose:Q1', 'bom.propose:R3', 'bom.propose:LS1', 'bom.propose:D1', 'bom.propose:R4', 'bom.propose:SW1', 'bom.propose:J2']
+PENDING [('J1', 'pending'), ('R1', 'pending'), ('U1', 'pending'), ('C1', 'pending'), ('U2', 'pending'), ('C3', 'pending'), ('Q1', 'pending'), ('R3', 'pending'), ('LS1', 'pending'), ('D1', 'pending'), ('R4', 'pending'), ('SW1', 'pending'), ('J2', 'pending')]
