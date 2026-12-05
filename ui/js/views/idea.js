@@ -190,11 +190,22 @@ function ideaConflictsHTML() {
 /* The agent's open questions (its chat.ask, up to 3), answered in place: pick an answer per question, then one "Send answers" click puts them in the chat
    as one message. A question can also be answered by writing in the chat. Shown while the agent's newest chat message is the unanswered one. */
 let ideaPicks = {};      // {message ts: {question index: chosen answer}}
+const ideaAsksDismissed = new Set();      // message ts of questions the student closed with Dismiss
+/* H13: a question stays until it is answered or dismissed, also when the student asks something else first and the agent answers that.
+   The newest agent message that asked something is the one; a later message of the student's own that is not itself a question
+   (it does not end in "?") counts as the answer, as does one that repeats the question or equals a choice. */
 function ideaOpenAsks() {
-  const last = ((S && S.chat) || []).at(-1);
-  if (!last || last.role !== 'agent') return null;
-  const qs = Array.isArray(last.asks) && last.asks.length ? last.asks : [];
-  return qs.length ? {ts: String(last.ts), qs} : null;
+  const chat = (S && S.chat) || [];
+  let k = chat.length - 1;
+  while (k >= 0 && !(chat[k].role === 'agent' && Array.isArray(chat[k].asks) && chat[k].asks.length)) k--;
+  if (k < 0 || ideaAsksDismissed.has(String(chat[k].ts))) return null;
+  const qs = chat[k].asks;
+  const answered = chat.slice(k + 1).some(m => {
+    if (m.role !== 'user' || m.generated) return false;
+    const t = String(m.text || '').trim(), low = t.toLowerCase();
+    return !!t && (!/[?\u061f]\s*$/.test(t) || qs.some(q => low.includes(String(q.question).toLowerCase()) || (q.options || []).some(a => String(a).toLowerCase() === low)));
+  });
+  return answered ? null : {ts: String(chat[k].ts), qs};
 }
 function ideaQuestionsHTML() {
   const o = ideaOpenAsks();
@@ -206,7 +217,7 @@ function ideaQuestionsHTML() {
       : `<input type="text" class="idea-q-in" dir="auto" data-ts="${esc(o.ts)}" data-q="${i}" value="${esc(picks[i] || '')}" placeholder="Your answer" aria-label="${esc('Your answer to: ' + q.question)}">`}</span></div>`).join('');
   const n = Object.keys(picks).length;
   return `<div class="idea-questions" role="group" aria-label="Open questions"><p class="idea-q-head">${o.qs.length} ${o.qs.length === 1 ? 'question' : 'questions'} from the agent. ${o.qs.some(q => !(q.options || []).length) ? 'Pick or write an answer, or write in the chat.' : 'Pick an answer, or write in the chat.'}</p>${rows}
-    <div class="acts">${btn(n ? `Send ${n === 1 ? 'answer' : n + ' answers'}` : 'Send answers', {size: 'sm', kind: 'pri', act: 'idea-q-send', ts: o.ts, disabled: !n, title: 'Answer a question first'})}</div></div>`;
+    <div class="acts">${btn(n ? `Send ${n === 1 ? 'answer' : n + ' answers'}` : 'Send answers', {size: 'sm', kind: 'pri', act: 'idea-q-send', ts: o.ts, disabled: !n, title: 'Answer a question first'})}${btn('Dismiss', {size: 'sm', act: 'idea-q-dismiss', ts: o.ts, title: 'Close these questions without answering'})}</div></div>`;
 }
 function ideaQuestionTyped(el) {       // typing counts at once, without a redraw that would take the caret away
   const p = ideaPicks[el.dataset.ts] || (ideaPicks[el.dataset.ts] = {});
@@ -801,6 +812,7 @@ onAct('idea-q-pick', (el, d) => {
   if (p[d.q] === d.a) delete p[d.q]; else p[d.q] = d.a;
   ideaRedraw();
 });
+onAct('idea-q-dismiss', (el, d) => { ideaAsksDismissed.add(String(d.ts)); delete ideaPicks[d.ts]; ideaRedraw(); });
 onAct('idea-q-send', async (el, d) => {
   const o = ideaOpenAsks();
   const p = ideaPicks[d.ts] || {};

@@ -179,3 +179,37 @@ def test_h11_a_confirmed_idea_with_no_change_still_offers_next_bom_only(server, 
     labels = [b.inner_text().strip() for b in pg.query_selector_all("#view .vh button")]
     assert "Next: BOM" in labels and "Confirm again" not in labels, labels
     pg.close()
+
+
+# ---------------------------------------------------------------- H13
+ASK = {"role": "agent", "ts": "100", "text": "Which battery?", "asks": [{"question": "איזו סוללה?", "options": ["CR2032", "LiPo"]}]}
+
+
+def _idea_with_chat(browser, server, project, chat):
+    pg = _open(browser, server, project, "idea")
+    pg.wait_for_selector("#view .vh")
+    pg.wait_for_timeout(800)
+    pg.evaluate("c => { S.chat = c; ideaRedraw(); }", chat)
+    pg.wait_for_timeout(300)
+    return pg
+
+
+def test_h13_a_question_card_stays_when_the_student_asks_something_else_first(server, empty, browser):
+    chat = [ASK, {"role": "user", "ts": "101", "text": "כמה זה יעלה?"}, {"role": "agent", "ts": "102", "text": "There is no BOM yet."}]
+    pg = _idea_with_chat(browser, server, "empty", chat)
+    assert pg.locator(".idea-questions").count() == 1
+    assert "איזו סוללה?" in pg.inner_text(".idea-questions")
+    pg.close()
+
+
+def test_h13_the_card_goes_when_the_question_is_answered_or_dismissed(server, empty, browser):
+    for answer in ("LiPo", "a 3.7 V cell"):
+        pg = _idea_with_chat(browser, server, "empty", [ASK, {"role": "user", "ts": "101", "text": answer}])
+        assert pg.locator(".idea-questions").count() == 0, answer
+        pg.close()
+    pg = _idea_with_chat(browser, server, "empty", [ASK, {"role": "user", "ts": "101", "text": "Why?"}])
+    assert pg.locator(".idea-questions").count() == 1
+    pg.click('.idea-questions [data-act="idea-q-dismiss"]')
+    pg.wait_for_timeout(300)
+    assert pg.locator(".idea-questions").count() == 0
+    pg.close()
