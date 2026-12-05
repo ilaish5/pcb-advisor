@@ -28,3 +28,33 @@ Under it (chips/status): `Idea described` `Diagram changed` `4 requirements prop
 > [then the same English sentence again reversed: "לא השתנה דבר בתור הזה. לא רץ: changed while the agent worked, ... (docs/cloud-2026-12-05/shots/w2-10.png; ...)"]
 
 Under it: "Other files changed while the agent worked (not part of your board). Nothing was changed back or deleted."; button `Confirm idea`; chips `Help me with the next step: Confirm the idea` `What is still open?` `What should I decide first?`.
+
+## Turn 3 (reloaded with F5 two seconds after sending; the turn carried on)
+**Me:** בעצם אני רוצה שזה יעבוד על סוללה ולא על USB
+
+**Agent:**
+> הבנתי, עוברים לסוללה במקום USB. עדכנתי את דרישת ההספק בטיוטה ל־Li-ion של תא אחד (3.7V) עם רגולטור ל־3.3V, ומסומן "(assumed)". שמור את זה בעמוד Idea.
+>
+> איזו סוללה אתה רוצה? (ענה כאן או בעמוד Idea)
+>
+> (לא הוחל: changed while the agent worked, and none of the agent's own write calls names them, so the writer is unknown (nobody is blamed): docs/cloud-2026-12-05/shots/w2-16.png, docs/cloud-2026-12-05/walks/w2.md; left exactly as they are, nothing was reverted or deleted)
+>
+> השתנה בתור הזה: added a requirement; changed the description. לא רץ: changed while the agent worked, and none of the agent's own write calls names them, so the writer is unknown (nobody is blamed) (docs/cloud-2026-12-05/shots/w2-16.png, docs/cloud-2026-12-05/walks/w2.md; left exactly as they are, nothing was reverted or deleted).
+
+Under it: tags `Idea proposal: Power input` `Idea described`; "Other files changed while the agent worked (not part of your board). Nothing was changed back or deleted."; chips `Li-ion/LiPo תא אחד` `סוללת מטבע CR2032` `2x AA/AAA` `Help me with the next step: Confirm the idea`. The page also shows "1 question from the agent. Pick an answer, or write in the chat." with the same three buttons.
+
+## Turn 4 (unrelated question, required action 7)
+**Me:** כמה זה יעלה?
+
+**Agent:**
+> עדיין אין BOM (0 רכיבים, עלות 0), אז אין מחיר אמיתי. לא אנחש: מחיר ומלאי מגיעים רק מבדיקת JLC אחרי שנבחרים רכיבים.
+>
+> הערכה כללית בלי מספרים: הלוח הוא MCU קטן, חיישן, LED, רגולטור וסוללה, כלומר מעט רכיבים. המחיר יתחיל להיות ידוע אחרי שתאשר את הרעיון ואציע רכיבים.
+>
+> הצעד הבא: לחץ **Confirm idea** בעמוד Idea. אחרי זה אציע רכיבים ואבדוק מחיר ב-JLC.
+>
+> (לא הוחל: changed while the agent worked, ... docs/cloud-2026-12-05/shots/w2-19.png; left exactly as they are, nothing was reverted or deleted)
+>
+> לא השתנה דבר בתור הזה. לא רץ: changed while the agent worked, ... (docs/cloud-2026-12-05/shots/w2-19.png; ...)
+
+Under it: "Other files changed while the agent worked (not part of your board). Nothing was changed back or deleted."; chips `Help me with the next step: Confirm the idea` `What is still open?` `What should I decide first?`. The "1 question from the agent" battery card disappeared from the page.
