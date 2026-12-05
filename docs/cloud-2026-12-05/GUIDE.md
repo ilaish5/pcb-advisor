@@ -209,13 +209,13 @@
 
 ## Now (מקור האמת; מעדכנים אחרי כל שלב)
 **מצב:** שלב 0 הושלם (13:40 UTC). ענף הסבב: `claude/pcb-advisor-ux-sign-off-45ankw`. הבסיס: `main` אחרי סבב 4/12 (suite: 6040 בדיקות, 0 כשלים, על `e395171`).
-**השלב הבא:** שלב 1: שני סשני ענן מקוננים, I (מלאי) ו-S (מצבים), Sonnet, ענפים `claude/ux-inventory`, `claude/ux-states`.
+**השלב הנוכחי:** שלב 1 רץ (מ-13:34 UTC). I: `session_017sAstfTtzLCRxLXazeQdfg` → `claude/ux-inventory`. S: `session_017sAstiWhjYYKjRmFZ1zFNn` → `claude/ux-states`. כשמסיימים: בדיקת שלמות (טקסטי S ⊂ מלאי I), מיזוג, ארכיון, ואז שלב 2.
 **התעוררות מתוזמנת:** 18:40 UTC (trig_0119R9SHEvVcCqaJsyDW44nK), 10 דקות אחרי איפוס חלון 5 השעות.
 
 | שלב | מצב | תוצר | הערות |
 |---|---|---|---|
 | 0 הכנה | הושלם | 5/5 עברו | doctor: Ready (Claude Code 2.1.337, מחובר, JLCPCB נגיש; Altium skip). probe claude_code: PASS 4.2s. רשת: jlcpcb.com, www.lcsc.com, datasheet.lcsc.com, easyeda.com, jlcdfm.com: 200 כולם. fixture: ירד ל-`local/acceptance-fixtures/final-e2e-4l-1127/` |
-| 1 מלאי ומצבים | לא התחיל | | |
+| 1 מלאי ומצבים | רץ | | I, S Sonnet, סשני ענן |
 | 2 שיפוט טקסטים | לא התחיל | | |
 | 3 הליכות | לא התחיל | | |
 | 4 מיון ותיקון | לא התחיל | | |
