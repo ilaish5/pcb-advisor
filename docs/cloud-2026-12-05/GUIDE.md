@@ -209,7 +209,7 @@
 
 ## Now (מקור האמת; מעדכנים אחרי כל שלב)
 **מצב:** שלב 0 הושלם (13:40 UTC). ענף הסבב: `claude/pcb-advisor-ux-sign-off-45ankw`. הבסיס: `main` אחרי סבב 4/12 (suite: 6040 בדיקות, 0 כשלים, על `e395171`).
-**השלב הנוכחי:** שלב 1 רץ (מ-13:34 UTC). I: `session_017sAstfTtzLCRxLXazeQdfg` → `claude/ux-inventory`. S: `session_017sAstiWhjYYKjRmFZ1zFNn` → `claude/ux-states`. כשמסיימים: בדיקת שלמות (טקסטי S ⊂ מלאי I), מיזוג, ארכיון, ואז שלב 2.
+**השלב הנוכחי:** שלב 1 רץ (מ-13:34 UTC). I: הושלם ומוזג (`ca4edad`, texts.tsv 5131 שורות), סשן בארכיון. S: `session_017sAstiWhjYYKjRmFZ1zFNn` → `claude/ux-states`. כשמסיימים: בדיקת שלמות (טקסטי S ⊂ מלאי I), מיזוג, ארכיון, ואז שלב 2.
 **התעוררות מתוזמנת:** 18:40 UTC (trig_0119R9SHEvVcCqaJsyDW44nK), 10 דקות אחרי איפוס חלון 5 השעות.
 
 | שלב | מצב | תוצר | הערות |
