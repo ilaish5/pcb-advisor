@@ -142,6 +142,9 @@ function ideaBulkCounts() {
   const cons = typeof constraintItems === 'function' ? constraintItems().filter(c => c.status !== 'confirmed').length : 0;
   return {accept: proposedItems + cons, dismiss: proposedItems};
 }
+/* H11: a confirmed idea with a draft that changes it (or a saved change since) is out of date: the header says so and offers ONE next step,
+   Confirm again (it saves the draft too). "Next: BOM" comes back once the idea is confirmed again. */
+const ideaDraftOpen = () => { const D = (S && S.idea_draft) || {}; return !!(D.active && (D.changes || 0) > 0); };
 function ideaHeaderHTML() {
   const I = (S && S.idea) || {}, items = ideaItems();
   const proposed = ideaOpenCount();
@@ -151,12 +154,11 @@ function ideaHeaderHTML() {
     {n: items.length, label: items.length === 1 ? 'requirement' : 'requirements'},
     {n: proposed, label: 'proposed', tone: 'warn', title: 'The agent proposed these. Accept all, or one by one.'},
     {n: unverifiedN, label: 'unverified', tone: 'warn', title: 'A part changed. Check each against the new part, then click Still true.'},
-    I.confirmed ? (I.changed_since_confirm ? 'changed since confirm' : 'confirmed') + (when ? ' ' + when : '') : ''
+    I.confirmed ? (I.changed_since_confirm ? 'changed since confirm' : 'confirmed') + (when ? ' ' + when : '') + (!I.changed_since_confirm && ideaDraftOpen() ? ', changes pending' : '') : ''
   ]);
   let primary = '', next = '';
-  if (I.confirmed && I.changed_since_confirm) {
-    primary = btn('Confirm again', {kind: proposed || unverifiedN ? 'line' : 'pri', act: 'confirmidea', title: 'An agreed requirement changed after you confirmed the idea: confirm it again'});
-    next = btn('Next: BOM', {kind: 'line', act: 'idea-next'});
+  if (I.confirmed && (I.changed_since_confirm || ideaDraftOpen())) {
+    primary = btn('Confirm again', {kind: proposed || unverifiedN ? 'line' : 'pri', act: 'confirmidea', title: I.changed_since_confirm ? 'An agreed requirement changed after you confirmed the idea: confirm it again' : 'The idea changed after you confirmed it: confirm it again (this saves the draft too)'});
   } else if (I.confirmed) {
     next = btn('Next: BOM', {kind: 'pri', act: 'idea-next'});       // in the header's Next slot, where every other page has its Next
   } else {
@@ -216,7 +218,7 @@ function ideaQuestionTyped(el) {       // typing counts at once, without a redra
 /* The next step in words: what is still open on this page, before Save and Confirm idea. */
 function ideaNextHTML() {
   const I = (S && S.idea) || {};
-  if (I.confirmed && !I.changed_since_confirm) return '';
+  if (I.confirmed && !I.changed_since_confirm && !ideaDraftOpen()) return '';
   const items = ideaItems();
   if (!items.length && !ideaOpenAsks()) return '';
   const open = ideaOpenCount(), unv = ideaUnverifiedCount();
@@ -225,7 +227,7 @@ function ideaNextHTML() {
   if (o) parts.push(`${o.qs.length} ${o.qs.length === 1 ? 'question' : 'questions'} to answer`);
   if (open) parts.push(`Accept the ${open} proposed ${open === 1 ? 'item' : 'items'}`);
   if (unv) parts.push(`check the ${unv} unverified ${unv === 1 ? 'item' : 'items'} against the new part (Still true on each)`);
-  parts.push((o || open || unv ? 'then ' : '') + 'Confirm idea (it saves the draft too)');
+  parts.push((o || open || unv ? 'then ' : '') + (I.confirmed ? 'Confirm again' : 'Confirm idea') + ' (it saves the draft too)');
   return `<p class="idea-nextstep" role="status"><strong>Next:</strong> ${esc(parts.join(', '))}.</p>`;
 }
 const ideaTopHTML = () => ideaNextHTML() + ideaQuestionsHTML() + draftBarHTML() + diagStaleHTML();

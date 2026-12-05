@@ -142,3 +142,40 @@ def test_x8_bom_does_not_offer_build_library_twice(server, empty, browser):
     labels = [b.inner_text().strip() for b in pg.query_selector_all("#view .vh button")]
     assert labels.count("Build library") == 1 and "Next: Build library" not in labels, labels
     pg.close()
+
+
+# ---------------------------------------------------------------- H11
+def _confirmed_idea_with_draft(project, draft=True, saved_change=False):
+    import store
+    item = {"topic": "Power input", "text": "Powered from USB-C 5 V", "status": "confirmed", "by": "student", "ts": 1}
+    idea = {"goal": "A desk timer", "agreed": [item], "confirmed": True, "confirmed_at": "2026-12-05T16:00:00"}
+    store.save_idea(project, idea)
+    if draft or saved_change:
+        d = store.load_idea_working(project)
+        d["agreed"] = [{"topic": "Power input", "text": "Battery powered, 3.7 V cell (assumed)", "status": "proposed", "by": "agent", "ts": 2, "assumed": True}]
+        store.save_idea_draft(project, d)
+    if saved_change:
+        store.save_idea_from_draft(project)
+
+
+@pytest.mark.parametrize("mode", ["draft", "saved"])
+def test_h11_a_confirmed_idea_changed_since_offers_confirm_again_and_no_next_bom(server, empty, browser, mode):
+    _confirmed_idea_with_draft(empty, draft=mode == "draft", saved_change=mode == "saved")
+    pg = _open(browser, server, "empty", "idea")
+    pg.wait_for_selector("#view .vh")
+    pg.wait_for_timeout(1200)
+    labels = [b.inner_text().strip() for b in pg.query_selector_all("#view .vh button")]
+    assert "Confirm again" in labels and "Next: BOM" not in labels, labels
+    meta = pg.inner_text("#view .vh .meta")
+    assert "confirmed" in meta or "changed since confirm" in meta
+    pg.close()
+
+
+def test_h11_a_confirmed_idea_with_no_change_still_offers_next_bom_only(server, empty, browser):
+    _confirmed_idea_with_draft(empty, draft=False)
+    pg = _open(browser, server, "empty", "idea")
+    pg.wait_for_selector("#view .vh")
+    pg.wait_for_timeout(1200)
+    labels = [b.inner_text().strip() for b in pg.query_selector_all("#view .vh button")]
+    assert "Next: BOM" in labels and "Confirm again" not in labels, labels
+    pg.close()
