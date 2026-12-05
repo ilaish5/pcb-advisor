@@ -1,0 +1,35 @@
+IT
+Import Test
+Collapse
+Idea
+BOM
+2
+Schematic
+Layout
+Rules
+Outputs
+DFM
+Sources
+Search
+Ctrl K
+Chat
+Ctrl J
+Settings
+Layout
+Place parts
+Confirm the idea
+Next: Rules
+No PCB file in the project yet
+
+Broken.PrjPcb is linked but has no .PcbDoc. In Altium: File > New > PCB, save it in the project, then come back here.
+
+Not yet: the router is for small 2- and 4-layer boards (inner planes for ground and power), with no differential pairs or length matching.
+
+First conversation
+
+Ask about parts, nets or rules. Routine changes are done for you and can be undone; important ones (parts, Altium, ordering) wait for your approval.
+
+Help me with the next step: Place parts
+What should I place first?
+Which nets are critical?
+Claude Code CLI · sonnet

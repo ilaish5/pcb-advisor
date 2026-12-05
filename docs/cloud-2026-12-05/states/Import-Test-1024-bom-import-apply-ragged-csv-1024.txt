@@ -1,0 +1,68 @@
+IT
+BOM
+2 lines
+4 parts
+2 not checked
+2 to verify (library)
+Export
+Check stock
+Build library
+Next: Build library
+
+Icons, left to right: Symbol, Footprint, 3D, Pins.
+present
+missing
+needs fixing
+Click an icon for a quick preview.
+
+Ref	Part	Qty	Models	Supply	Status	
+Actions
+
+R1	
+10k
+	1	
+	
+Not checked
+	Not built yet	
+
+10k, R2, extra"	
+	3	
+	
+Not checked
+	Pins not checked	
+
+Prices at qty 10, excl. shipping. Not checked yet. 
+Before you order
+
+Import from Altium
+Broken/Ragged-BOM.csv · 2 rows · 5 Dec 2026
+Preview
+Import
+
+Import works into an empty BOM. Preview still shows what differs.
+
+Imported 2 lines from Ragged-BOM.csv: 2 lines, 4 designators
+1 error
+Severity
+	Refs	Finding
+		
+source_error
+Could not read Broken.SchDoc: /home/user/pcb-advisor/local/fake-altium/Broken/Broken.SchDoc: file not found. Everything compared against it is incomplete.
+Open report
+Findings on this page
+What the tool does not do here (3)
+Reading some chips' pin tables (for example STM32) Not automated
+
+The pin checker cannot read this datasheet's pin table, so these pins stay 'not checked' until you confirm them. Open the datasheet page it shows and confirm the pins yourself.
+
+Add to my list
+Fixing footprints (exposed pad paste, thermal vias, courtyard, origin, 3D offset) Not automated
+
+The tool does not edit a footprint after the library is built, and a rebuild overwrites a hand fix. Fix it in the PcbLib in Altium after the last build, and keep that file.
+
+Add to my list
+Keep-outs in the PcbLib Not automated
+
+Keep-out areas are not stored in the PcbLib the tool builds, so they do not follow the footprint. Draw the keep-out on the board in Altium.
+
+Add to my list

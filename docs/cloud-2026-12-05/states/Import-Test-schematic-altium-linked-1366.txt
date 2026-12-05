@@ -1,0 +1,51 @@
+IT
+Import Test
+Collapse
+Idea
+BOM
+2
+Schematic
+Layout
+Rules
+Outputs
+DFM
+Sources
+Search
+Ctrl K
+Chat
+Ctrl J
+Settings
+Schematic
+1 sheet
+Draw in Altium
+Check in Altium
+Next: Layout
+From Altium Altium's own check of the schematic (Compile / ERC) has not run yet. Check in Altium shows what it says.
+Couldn't draw the schematic: the sheet was not found
+Try again
+Fit
+Findings on this page
+What the tool does not do here (3)
+Ports and nets that cross sheets Not automated
+
+The drawer does not draw ports or wires between sheets; a circuit that needs more than one sheet is refused with a plan. Draw that part by hand in Altium, or split the design as the plan says.
+
+Add to my list
+Compile and ERC in Altium Not automated
+
+There is no Compile or ERC step: the tool cannot prove the drawn connectivity in Altium. In Altium run Project > Compile and read the Messages panel, then fix or accept what it lists.
+
+Add to my list
+Updating one part of a drawn schematic Not automated
+
+There is no incremental update: changing one part means redrawing the sheet, which replaces what is drawn. Edit the one part in Altium by hand, or accept the redraw.
+
+Add to my list
+First conversation
+
+Ask about parts, nets or rules. Routine changes are done for you and can be undone; important ones (parts, Altium, ordering) wait for your approval.
+
+Help me with the next step: Draw in Altium
+Review this sheet
+Check the power and ground connections
+Claude Code CLI · sonnet

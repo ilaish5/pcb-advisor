@@ -142,29 +142,56 @@ def failure_supplier(b):
         ctx.close()
 
 
+def failure_duplicate(b):
+    """A name that is exactly an existing project folder: the 'Project exists' dialog (the earlier 'LED chaser' title made a new folder LED-chaser)."""
+    for w in SIZES:
+        ctx, pg = new_page(b, w)
+        load(pg, 'led-chaser', 'bom')
+        pg.click('button[data-nav=proj]'); pg.click('[data-act=newproj]')
+        pg.wait_for_selector('dialog[open] input[name=v]')
+        pg.fill('dialog[open] input[name=v]', 'led-chaser')
+        pg.click('dialog[open] button:has-text("Create")'); pg.wait_for_timeout(1500)
+        shot(pg, 'led-chaser', 'newproject', 'exact-duplicate-exists-dialog', w)
+        pg.keyboard.press('Escape'); pg.wait_for_timeout(500)
+        ctx.close()
+
+
 def failure_altium_import(b, prj_dir):
     """A project with a linked (fake) .PrjPcb whose BOM file is garbage: Import preview/apply; then Altium steps that cannot run on Linux."""
-    proj = 'Import-Test'
-    for w in SIZES:
+    proj = os.environ.get('STATES_PROJ', 'Import-Test')      # one project per width: the import fills the BOM
+    for w in [int(x) for x in os.environ.get('STATES_W', '1366,1024').split(',')]:
         ctx, pg = new_page(b, w)
         load(pg, proj, 'settings')
         shot(pg, proj, 'settings', 'altium-not-linked', w)
         pg.locator('button:has-text("Create an Altium project")').first.click(); pg.wait_for_timeout(4000)
         shot(pg, proj, 'settings', 'create-altium-project-clicked', w)
         pg.keyboard.press('Escape')
-        if w == 1366:
-            pg.locator('button:has-text("Link a project")').first.click()
+        if True:
+            pg.get_by_text('Link a project', exact=True).first.click(); pg.wait_for_timeout(400)
+            shot(pg, proj, 'settings', 'link-menu-open', w)          # at 1024 the red toast covers 'Browse path...'
+            if pg.locator('.toast-x').is_visible():
+                pg.keyboard.press('Escape'); pg.locator('.toast-x').click(); pg.wait_for_timeout(300)
+                pg.get_by_text('Link a project', exact=True).first.click(); pg.wait_for_timeout(300)
+            pg.locator('[data-act=altium-browse]').first.click()
             pg.wait_for_selector('dialog[open] input[name=v]')
-            pg.fill('dialog[open] input[name=v]', str(prj_dir)); shot(pg, proj, 'settings', 'link-dialog', w)
+            pg.fill('dialog[open] input[name=v]', str(prj_dir).replace('Broken', 'Invalid')); shot(pg, proj, 'settings', 'link-dialog', w)
+            pg.click('dialog[open] button:has-text("Link")'); pg.wait_for_timeout(3000)
+            shot(pg, proj, 'settings', 'link-invalid-prjpcb-answer', w)      # an empty .PrjPcb: refused
+            if pg.locator('.toast-x').is_visible():
+                pg.locator('.toast-x').click(); pg.wait_for_timeout(300)
+            pg.get_by_text('Link a project', exact=True).first.click(); pg.wait_for_timeout(300)
+            pg.locator('[data-act=altium-browse]').first.click()
+            pg.wait_for_selector('dialog[open] input[name=v]')
+            pg.fill('dialog[open] input[name=v]', str(prj_dir))
             pg.click('dialog[open] button:has-text("Link")'); pg.wait_for_timeout(3000)
         load(pg, proj, 'settings'); shot(pg, proj, 'settings', 'altium-linked', w)
         load(pg, proj, 'bom'); shot(pg, proj, 'bom', 'empty-altium-linked', w)
         pg.locator('button:has-text("Import from Altium")').first.click(); pg.wait_for_timeout(2500)
         shot(pg, proj, 'bom', 'import-drawer', w)
         pg.locator('[data-act=imp-preview]').first.click(); pg.wait_for_timeout(3500)
-        shot(pg, proj, 'bom', 'import-preview-garbage-csv', w)
+        shot(pg, proj, 'bom', 'import-preview-ragged-csv', w)
         pg.locator('[data-act=imp-apply]').first.click(); pg.wait_for_timeout(3500)
-        shot(pg, proj, 'bom', 'import-apply-garbage-csv', w)
+        shot(pg, proj, 'bom', 'import-apply-ragged-csv', w)
         for page, q, label in (('outputs', 'outputs', 'Generate OutJob'), ('schematic', 'sch', None), ('layout', 'pcb', None), ('rules', 'rules', None), ('dfm', 'checks', None)):
             load(pg, proj, q); shot(pg, proj, page, 'altium-linked', w)
             if label:
@@ -180,5 +207,5 @@ if __name__ == '__main__':
     mode = sys.argv[1] if len(sys.argv) > 1 else 'matrix'
     with sync_playwright() as p:
         b = p.chromium.launch()
-        {'matrix': matrix, 'dialogs': dialogs, 'engine': failure_engine, 'supplier': failure_supplier}.get(mode, lambda b: failure_altium_import(b, sys.argv[3]))(b)
+        {'matrix': matrix, 'dialogs': dialogs, 'engine': failure_engine, 'supplier': failure_supplier, 'duplicate': failure_duplicate}.get(mode, lambda b: failure_altium_import(b, sys.argv[3]))(b)
         b.close()
