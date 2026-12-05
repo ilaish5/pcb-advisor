@@ -209,7 +209,7 @@
 
 ## Now (מקור האמת; מעדכנים אחרי כל שלב)
 **מצב:** שלב 0 הושלם (13:40 UTC). ענף הסבב: `claude/pcb-advisor-ux-sign-off-45ankw`. הבסיס: `main` אחרי סבב 4/12 (suite: 6040 בדיקות, 0 כשלים, על `e395171`).
-**השלב הנוכחי:** שלב 4. המיון נכתב בסוף FINDINGS.md ("Stage 4 triage"). רצים מ-18:49: F-ui (session_017sAsthDZLRdzxbt76QLXx1, ענף claude/ux-fix-ui: X5, H19, H2, X8, H11, H13) ו-F-agent (session_017sAstgCgUEoWUCUijDNc2J, ענף claude/ux-fix-agent: H18, H15, H1, H9, אחר כך H22, H12). אחריהם: F-chat (H8/H14, turn_truth.py, chat.js) ו-F-srv (X12, X20-X23), ואז בדיקת מיזוג של 11 צעדים, suite מלא ושלב 5.
+**השלב הנוכחי:** שלב 4, אחרי גל ראשון. מוזגו F-agent (H18, H1, H9, H22, H12 תוקנו, נמדד 0 מתוך 3 אחרי; H15 חלקי) ו-F-ui (X5, H2, H11, H13 תוקנו; H19, X8 חלקית). suite אחרי F-agent: 6044, 0 כשלים. suite אחרי F-ui רץ ב-20:45 (scratchpad/suite-fui.log). עצירה: חלון 5 שעות ב-92% (איפוס 23:40), התעוררות ב-23:50. בהתעוררות: (1) תוצאת ה-suite; (2) גל שני, שני מתקנים: F-chat (chat.js, kit.js, turn_truth.py: H8/H14 פסקת "Not applied … nobody is blamed", הודעות כפתור באנגלית בשיחה בעברית, צ'יפ "Help me with the next step" כשני ל-Next (X8), X4, X9) ו-F-shell (shell.js וקוד השרת של הבאנר: X6 באנר "nothing can be drawn" מעל הכפתור החדש של H19, firstStepEnsure מוריד את הסגנון המלא של הכפתור, X12, X25/H3 "press Check board on Layout"); (3) H20 ו-C2 של H15 מחכים להחלטת בעל הפרויקט (נשאל ב-20:50); (4) שלב 5.
 **התעוררות מתוזמנת:** 18:40 UTC (trig_0119R9SHEvVcCqaJsyDW44nK), 10 דקות אחרי איפוס חלון 5 השעות.
 
 | שלב | מצב | תוצר | הערות |
@@ -218,7 +218,7 @@
 | 1 מלאי ומצבים | הושלם | texts.tsv (6668), states/ (97 מצבים × 2 רוחבים), reports/i-inventory.md, s-states.md | בדיקת שלמות: חסרו חבילות שרת (skills, gateway, checks, altium), תוקן בסקריפט. ממצאים X1-X4 מהצילומים |
 | 2 שיפוט טקסטים | הושלם | GLOSSARY.md, reports/j-ui-*, j-srv-*, X5-X28 ב-FINDINGS | J1: 256/2523 נכשלו. J2: 187/1644 (נדחה פעם אחת בדגימה, שופט מחדש). קראתי את כל טקסטי הכשל שעברו (163 UI, 520 ואז 392 שרת), דגימות 40 ו-25. 443 כשלים קובצו ל-24 ממצאים (X5-X28) |
 | 3 הליכות | הושלם | walks/w1*, w2*, w3*, shots/, reports/w1-3.md, t-truth.md | W1: BOM מיוצא אחרי 8.1 דקות, 8 תורות. W2: 7 דקות, 7 תורות, כל 8 הפעולות. W3: 21 דקות, 6 תורות. T: reports/t-truth.md, t-truth-w12.md. E: reports/e-bom-review.md. ממצאים H1-H22 |
-| 4 מיון ותיקון | רץ | FINDINGS.md: Stage 4 triage | F-ui ו-F-agent רצים |
+| 4 מיון ותיקון | גל 1 מוזג | FINDINGS.md: Stage 4 triage; reports/f-agent.md, f-ui.md | 11 ממצאים תוקנו או תוקנו חלקית; גל 2 אחרי האיפוס |
 | 5 הליכה חוזרת | לא התחיל | | |
 | 6 פסק דין | לא התחיל | | |
 
@@ -232,3 +232,4 @@
 | 16:22 UTC | לא נקרא | 77% (לפי בעל הפרויקט) | הפעלת W1 ו-W2 באישור בעל הפרויקט |
 | 18:41 UTC | 15% | 10% (איפוס הבא 23:40) | W1 נעצר במכסה ב-16:56 (צעד 26) וחודש; התעוררות הבאה 23:50 |
 | 18:48 | 16% | 23% | לפני פתיחת F-ui ו-F-agent |
+| 20:41 | 25% | 92% (איפוס 23:40) | אחרי F-ui ו-F-agent; לא פותחים עובד עד האיפוס |
