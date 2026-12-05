@@ -163,6 +163,9 @@ def _summary(model):
             s["pins_waiting_count"] = store.pin_counts(waiting)
         except Exception:           # noqa: BLE001 - the state must always build
             pass
+    accepted = _pins_accepted(model)
+    if accepted:
+        s["pins_accepted"] = accepted       # the student's own pin decisions (accepted risks), each with its basis and reason
     warn = _pins_warning(model)
     if warn:
         s["pins_warning"] = warn            # the Outputs page's warning text, the same words: never call it a block
@@ -221,7 +224,25 @@ def _pins_waiting(model):
             rows = None
     if rows is None:
         rows = [dict(r, status="unverified") for r in ((model.get("pin_decisions") or {}).get("remaining") or [])]
-    return [{"line": r.get("line"), "refs": r.get("refs"), "status": r.get("status")} for r in rows if r.get("decidable", True)]
+    # `why` is the DFM page's own reason for the part ("checked before evidence records existed ...", "no datasheet pin check exists ...")
+    return [{"line": r.get("line"), "refs": r.get("refs"), "status": r.get("status"),
+             **({"why": _clip(r["issues"], STAGE_REASON_CUT)} if r.get("issues") else {})}
+            for r in rows if r.get("decidable", True)]
+
+
+def _pins_accepted(model):
+    """The pin decisions the student made (the DFM page's "Accepted risks"): line, refs, what they accepted on, when, and the reason
+    they gave or the page's note ("no reason recorded"). Without it the agent said "you accepted nothing" (H1)."""
+    out = []
+    for d in (model.get("pin_decisions") or {}).get("accepted") or []:
+        if not isinstance(d, dict):
+            continue
+        row = {"line": d.get("line"), "refs": d.get("refs"), "basis": d.get("basis"), "on": str(d.get("ts") or "")[:10]}
+        why = d.get("reason") or d.get("note")
+        if why:
+            row["reason"] = _clip(str(why), STAGE_REASON_CUT)
+        out.append(row)
+    return out
 
 
 def _stages(model):

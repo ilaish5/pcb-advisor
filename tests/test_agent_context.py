@@ -313,3 +313,22 @@ def test_the_outputs_gate_is_not_cut_in_the_middle_and_absent_when_nothing_block
 def test_the_agent_is_told_where_the_outputs_answer_is():
     text = AGENTS.read_text(encoding="utf-8")
     assert "`outputs_blocked`" in text
+
+
+def test_h1_h9_the_agent_state_carries_accepted_pin_decisions_and_the_pages_reason():
+    """H1: the agent said 'you accepted no part' while D1, D2, J3 were accepted risks on the DFM page; H9: it guessed why U3 shows unverified."""
+    import agent
+    m = {"project": "", "stages": [],
+         "pin_decisions": {"accepted": [{"line": "D1", "refs": ["D1"], "mpn": "USBLC6-2SC6", "basis": "polarity", "ts": "2026-11-27T03:37:58",
+                                         "reason": "", "note": "accepted on 2026-11-27, no reason recorded"},
+                                        {"line": "U2", "refs": ["U2"], "basis": "datasheet_page", "ts": "2026-11-27T03:35:34",
+                                         "reason": "pins checked against LSM6DSOTR.pdf, page 6", "note": ""}],
+                           "remaining": [{"line": "U3", "refs": ["U3"], "mpn": "BME280",
+                                          "issues": "checked before evidence records existed: press Re-check datasheets to verify the pins again"}]},
+         "sources": []}
+    s = json.loads(agent._summary(m))
+    assert s["pins_accepted"] == [
+        {"line": "D1", "refs": ["D1"], "basis": "polarity", "on": "2026-11-27", "reason": "accepted on 2026-11-27, no reason recorded"},
+        {"line": "U2", "refs": ["U2"], "basis": "datasheet_page", "on": "2026-11-27", "reason": "pins checked against LSM6DSOTR.pdf, page 6"}]
+    assert s["pins_waiting"][0]["why"].startswith("checked before evidence records existed")
+    assert "pins_accepted" not in json.loads(agent._summary({"project": "", "stages": [], "sources": []}))
