@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "name": "Desk-timer",
+  "title": "Desk timer",
+  "brief": "",
+  "created": "2026-12-05T16:25:25",
+  "updated": "2026-12-05T16:33:48",
+  "owner": "",
+  "status": "draft",
+  "tags": [],
+  "board": {
+    "layers": 2,
+    "copper_oz": 1.0,
+    "trace_layer": "external",
+    "ambient_c": 25,
+    "max_temp_rise_c": 10,
+    "min_track_mm": 0.2,
+    "min_clearance_mm": 0.2,
+    "min_via_drill_mm": 0.3,
+    "board_finish": "HASL",
+    "mask_colour": "green",
+    "assembly": "reflow"
+  },
+  "altium": {
+    "project_file": "",
+    "pcb_file": "",
+    "outputs_dir": ""
+  },
+  "notes": ""
+}
