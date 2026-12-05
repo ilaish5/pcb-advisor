@@ -328,7 +328,24 @@ def test_h1_h9_the_agent_state_carries_accepted_pin_decisions_and_the_pages_reas
          "sources": []}
     s = json.loads(agent._summary(m))
     assert s["pins_accepted"] == [
-        {"line": "D1", "refs": ["D1"], "basis": "polarity", "on": "2026-11-27", "reason": "accepted on 2026-11-27, no reason recorded"},
+        {"line": "D1", "refs": ["D1"], "basis": "polarity", "on": "2026-11-27", "page_says": "accepted on 2026-11-27, no reason recorded"},
         {"line": "U2", "refs": ["U2"], "basis": "datasheet_page", "on": "2026-11-27", "reason": "pins checked against LSM6DSOTR.pdf, page 6"}]
-    assert s["pins_waiting"][0]["why"].startswith("checked before evidence records existed")
+    assert s["pins_waiting"][0]["page_says"].startswith("checked before evidence records existed")
     assert "pins_accepted" not in json.loads(agent._summary({"project": "", "stages": [], "sources": []}))
+
+
+def test_h18_state_carries_the_autonomy_mode_and_the_billed_quantity():
+    import agent
+    m = {"project": "", "stages": [], "autonomy": "auto", "sources": [],
+         "bom": [{"key": "U1", "refs": ["U1"], "supply": {"LCSC": {"unit_price": 1.3, "qty_break": 1, "stock": 5}}}]}
+    s = json.loads(agent._summary(m))
+    assert s["autonomy"] == "auto" and s["bom"][0]["qty_break"] == 1
+
+
+def test_h22_price_fallback_records_the_break_it_used():
+    from skills import check_availability as ca
+    c = {"price_breaks": [{"min": 1, "max": 4, "price": 2.0}, {"min": 5, "max": 9, "price": 1.5}]}   # no break covers 10 pieces
+    assert ca.jlc_price_at(c) == (2.0, 1) and ca.jlc_price(c) == 2.0
+    c = {"price_breaks": [{"min": 1, "max": 9, "price": 1.49}, {"min": 10, "max": 29, "price": 1.31}]}
+    assert ca.jlc_price_at(c) == (1.31, 10)
+    assert ca.jlc_price_at({"componentPrices": [{"startNumber": 1, "endNumber": 5, "productPrice": 3.0}]}) == (3.0, 1)

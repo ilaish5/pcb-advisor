@@ -90,6 +90,13 @@ Before (r1-r3): diagram text after the turn: "Power\nBattery" (r1 ok); "Power\n5
 Fix: one clause in the "Idea, draft first" rule: when a changed requirement changes what a diagram block says, edit it in the same turn with `idea.diagram.edit`; never leave the old text or ask the student to fix it.
 After (s1-s3): "Power\nBattery -> 3.3V" / "Power\nBattery 1S -> 3.3V" / "Power\nBattery -> 3.3V", each with `idea.diagram.edit` among the applied actions. Stale in **0 of 3**.
 
+## Orchestrator's four notes (one commit, the AGENTS.md lines overlap)
+1. H18: `autonomy` (ask/important/auto) is now in CURRENT STATE; rule 1 and the bom.propose line follow it (auto: the server's own applied line decides). Test `test_h18_state_carries_the_autonomy_mode_and_the_billed_quantity`.
+2. H22: `check_availability.jlc_price_at` returns the break actually used (fallback to the first break records ITS quantity, not 10); the stock check stores it; CURRENT STATE rows carry `qty_break`; the rule says "name its quantity (`qty_break`)". Test `test_h22_price_fallback_records_the_break_it_used`.
+3. Rule 1 exception now names the note, the description and the idea's own text and diagram.
+4. `why` renamed `page_says` (pins_waiting and pins_accepted); the page's "no reason recorded" note is never put in `reason` (only the student's own words are).
+Not re-measured live (as agreed).
+
 ## Full suite and checks
 Result of `pytest -m "not windows and not altium"`: see the last section (filled in after the run finished).
 

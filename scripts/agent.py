@@ -118,6 +118,8 @@ def _summary(model):
             row["jlc_type"] = l.get("library_type") or jlc.get("library_type")
         if jlc.get("unit_price") is not None:
             row["unit_usd"] = jlc.get("unit_price")
+            if jlc.get("qty_break") is not None:
+                row["qty_break"] = jlc.get("qty_break")      # the quantity unit_usd is the price for: name it when you quote the price
         row["stock"] = ("not checked" if sup is None else
                         {k: v.get("stock") for k, v in sup.items()})
         # a check runs in the background after every BOM change: run the script yourself only when this says
@@ -137,6 +139,7 @@ def _summary(model):
         "idea": idea_summary,
         "diagram": diag_summary,          # once: the idea's diagram is this one
         "stages": _stages(model),
+        "autonomy": model.get("autonomy"),       # ask | important | auto: which proposals apply without a click (H18)
         "totals": model.get("totals"),
         "bom": bom,
         "sheets": [{"id": sh["id"], "title": sh["title"], "parts": len(sh["parts"])} for sh in model.get("sheets", [])],
@@ -224,9 +227,9 @@ def _pins_waiting(model):
             rows = None
     if rows is None:
         rows = [dict(r, status="unverified") for r in ((model.get("pin_decisions") or {}).get("remaining") or [])]
-    # `why` is the DFM page's own reason for the part ("checked before evidence records existed ...", "no datasheet pin check exists ...")
+    # `page_says` is the DFM page's own reason for the part ("checked before evidence records existed ...", "no datasheet pin check exists ...")
     return [{"line": r.get("line"), "refs": r.get("refs"), "status": r.get("status"),
-             **({"why": _clip(r["issues"], STAGE_REASON_CUT)} if r.get("issues") else {})}
+             **({"page_says": _clip(r["issues"], STAGE_REASON_CUT)} if r.get("issues") else {})}
             for r in rows if r.get("decidable", True)]
 
 
@@ -238,9 +241,10 @@ def _pins_accepted(model):
         if not isinstance(d, dict):
             continue
         row = {"line": d.get("line"), "refs": d.get("refs"), "basis": d.get("basis"), "on": str(d.get("ts") or "")[:10]}
-        why = d.get("reason") or d.get("note")
-        if why:
-            row["reason"] = _clip(str(why), STAGE_REASON_CUT)
+        if d.get("reason"):
+            row["reason"] = _clip(str(d["reason"]), STAGE_REASON_CUT)      # the student's own words
+        elif d.get("note"):
+            row["page_says"] = _clip(str(d["note"]), STAGE_REASON_CUT)     # the page's note ("no reason recorded"): never present it as their reason
         out.append(row)
     return out
 
