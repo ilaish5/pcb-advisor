@@ -835,6 +835,10 @@ function formatPcbPreview(raw) {
     const linked = raw.match(/data-linked-project="([^"]*)"/);
     if (linked) {                    // linked, but the project has no PcbDoc yet: say that, not "not linked"
       const name = linked[1].replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&#x27;/g, "'");
+      // the link points at files that are not on this computer (the project was made on another machine): the PcbDoc may well exist there
+      if (ALTIUM_DATA && ALTIUM_DATA.linked && ALTIUM_DATA.linked.exists === false) {
+        return `<div class="pcb-empty-state">${emptyState('The Altium files are not on this computer', `${name.split(/[\\/]/).pop()} is linked, but its files are not on this computer, so the layout cannot be shown here. Open the project on the computer that has it, or in Settings change the link to a project that is on this one.`, btn('Open Settings', {kind: 'line', page: 'settings'}), PCB_LIMITS)}</div>`;
+      }
       return `<div class="pcb-empty-state">${emptyState('No PCB file in the project yet', `${name} is linked but has no .PcbDoc. In Altium: File > New > PCB, save it in the project, then come back here.`, '', PCB_LIMITS)}</div>`;
     }
     return `<div class="pcb-empty-state">${emptyState('No PCB linked', 'Link an Altium project that has a PcbDoc to see the layout here.', btn('Link a project', {kind: 'pri', act: 'pv-link'}) + btn('Create an Altium project', {act: 'altium-create'}), PCB_LIMITS)}</div>`;

@@ -95,3 +95,24 @@ def test_h19_without_parts_the_empty_state_still_says_the_parts_come_first(serve
     assert "once the parts are chosen" in pg.inner_text(".empty")
     assert pg.locator('[data-act="sch-ask-draw"]').count() == 0
     pg.close()
+
+
+# ---------------------------------------------------------------- H2
+def _link_missing_altium(project):
+    import store
+    f = store.pdir(project) / "project.json"
+    d = json.loads(f.read_text(encoding="utf-8"))
+    d["altium"] = {"project_file": r"C:\Users\Public\Documents\Altium\Board\Board.PrjPcb", "pcb_file": r"C:\Users\Public\Documents\Altium\Board\Board.PcbDoc", "outputs_dir": ""}
+    f.write_text(json.dumps(d), encoding="utf-8")
+
+
+@pytest.mark.parametrize("size", VIEWPORTS)
+def test_h2_layout_names_the_real_cause_when_the_linked_files_are_not_on_this_computer(server, empty, browser, size):
+    _link_missing_altium(empty)
+    pg = _open(browser, server, "empty", "pcb", size)
+    pg.wait_for_selector(".pcb-empty-state")
+    pg.wait_for_timeout(500)
+    text = pg.inner_text(".pcb-empty-state")
+    assert "not on this computer" in text and "Board.PrjPcb" in text
+    assert "File > New > PCB" not in text and "has no .PcbDoc" not in text
+    pg.close()
