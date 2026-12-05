@@ -1,0 +1,69 @@
+IT
+Settings
+Appearance
+Theme
+System
+Light
+Dark
+Agent
+Engine
+Antigravity CLI (unavailable)
+Claude Code CLI
+External agent
+Codex CLI (unavailable)
+OpenAI-compatible HTTP API (unavailable)
+Model
+Engine default
+Opus
+Sonnet
+Approvals
+Ask me for every change
+Ask for anything that changes the design or the build
+Do everything except ordering and deleting
+Send to the developer
+Download activity report (zip)
+One zip with everything you did in this project: your clicks, the chat, what the agent ran, Altium steps and every error. Nothing is sent anywhere; email the downloaded file to the developer.
+Setup
+Run checks
+Save diagnostic report
+Language
+Auto
+English
+עברית
+Your name
+Altium
+Project
+Not linked
+·
+Link a project
+·
+Create an Altium project
+Install
+No Altium Designer found
+Advanced
+Memory
+This conversation's memory
+Skills
+Check availability
+LCSC (JLCPCB parts search), and Mouser with an API key. Every value is stored with its supplier and time.
+Compare prices
+Per supplier, from the stored checks, including lines nobody stocks.
+Verify pins vs datasheet
+Compares a part's pin numbers and names with its datasheet text and flags what it cannot find.
+Render schematic from netlist
+Sheets in the labels-and-short-stubs style, drawn from netlist/<sheet>.json and the BOM.
+Export BOM for manufacturer
+JLC, PCBWay and generic CSV. Unfitted and unbought lines are listed, not dropped.
+Export CPL (pick and place) for JLC
+exports/<project>_cpl.csv from the linked PcbDoc: Designator, Mid X, Mid Y, Layer, Rotation, in mm from the board origin.
+About
+Version
+81bb714 (2026-12-05, claude/ux-states)
+Updates
+Branch claude/ux-states does not track a remote branch: update by hand.
+Agent turns
+none recorded in this project yet
+
+Check for updates
+
+Reset layout

@@ -1,0 +1,59 @@
+LC
+LED chaser
+Collapse
+Idea
+BOM
+12
+Schematic
+Layout
+Rules
+Outputs
+DFM
+Sources
+Search
+Ctrl K
+Chat
+Ctrl J
+Settings
+Outputs
+Review the BOM
+Place parts
+Not started yet: the board has not been placed, routed or checked. The manufacturing files are made once it is routed and checked.
+Warning (this does not stop the outputs): 4 parts have (13 designators) pins nobody checked against a datasheet: J1, U1, U2, D1, D2, D3, D4, D5, D6, D7, D8, D9 .... Check them in DFM > Unverified parts before you order: verify, fix or accept each.
+Confirm all (4)
+Open DFM
+Before you order
+DRC: the board check is not checked. no design rule check of the PcbDoc is on record
+Open Layout
+4 unverified parts: pins not checked against a datasheet (J1, U1, U2, D1).
+Open DFM
+0 open conditions: every confirmed requirement is met on the measured board.
+Open Layout
+Nothing exported yet
+
+Generate the OutJob for Altium, or export the BOM and the pick and place file.
+
+The automatic run needs a linked Altium project. The Altium outputs and the Gerber zip are refused until the blocker above is fixed.
+
+Generate OutJob
+Export
+Findings: 0 open
+What the tool does not do here (2)
+README file (the order note is generated) Not automated
+
+The tool cannot make a README: the outputs do not include one. The order note IS generated: exports/<project>_order-note.md, beside the Gerber zip, listing the layer count, via mask state read from the Gerbers, every finding, accepted risk, requirement and open DRC item by id. Use the generated order note; a README you write yourself.
+
+Add to my list
+JLC's assembly (PCBA) preview Not automated
+
+JLC's PCBA preview needs the board in a JLC cart, which only you can create on their site. Upload the Gerbers and the BOM/CPL on JLC's site and continue there.
+
+Add to my list
+First conversation
+
+Ask about parts, nets or rules. Routine changes are done for you and can be undone; important ones (parts, Altium, ordering) wait for your approval.
+
+Help me with the next step: Place parts
+What do I send to JLC?
+Is the BOM ready to export?
+Claude Code CLI · sonnet

@@ -1,0 +1,67 @@
+LC
+LED chaser
+Collapse
+Idea
+BOM
+12
+Schematic
+Layout
+Rules
+Outputs
+DFM
+Sources
+Search
+Ctrl K
+Chat
+Ctrl J
+Settings
+Idea
+5 requirements
+confirmed 18 Oct 2026
+Next: BOM
+
+A 5 V USB-C powered running light. An NE555 makes a clock of about 2 Hz, a CD4017 decade counter steps through ten outputs, and each output lights one red LED. Two ICs only.
+
+Board size
+x
+mm
+Set
+Copper layers
+2
+4
+
+Function Ten red LEDs light one at a time in a loop, a running light. About 2 steps per second.
+
+Power USB-C, 5 V only. J1 has VBUS, GND, CC1 and CC2; R4 and R5 (5.1k) on CC1/CC2 make the charger give 5 V. C5 10uF on VBUS.
+
+Clock U1 NE555 astable: f = 1.44 / ((R1 + 2*R2) * C1) = 1.44 / (146k * 4.7uF), about 2.1 Hz. C2 10nF on CTRL.
+
+Counter and LEDs U2 CD4017 counts the clock and raises Q0..Q9 in turn, each driving one LED anode. All cathodes share R3 470R to GND, so one LED is on at a time (about 7 mA).
+
+Board Two layers, 0603/0805 parts, SOIC-8 and SOIC-16 for the two ICs. One 100nF decoupling cap per IC.
+
+Board constraints
+Holes
+mm,
+mm from the corners
+Add 4 mounting holes
++ Add requirement
+Show all 5
++5 V
++5 V
+CLK
+Q0..Q9
+USB-C 5 V J1, R4, R5, C5
+NE555 clock U1, R1, R2, C1, C2
+CD4017 counter U2, one output at a time
+10 LEDs D1..D10, R3
+67%
+Fit
+First conversation
+
+Ask about parts, nets or rules. Routine changes are done for you and can be undone; important ones (parts, Altium, ordering) wait for your approval.
+
+Help me with the next step: BOM
+What is still open?
+What should I decide first?
+Claude Code CLI · sonnet

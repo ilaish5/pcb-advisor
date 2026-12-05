@@ -1,0 +1,160 @@
+LC
+LED chaser
+Collapse
+Idea
+BOM
+12
+Schematic
+Layout
+Rules
+Outputs
+DFM
+Sources
+Search
+Ctrl K
+Chat
+Ctrl J
+Settings
+BOM
+12 lines
+23 parts
+12 not checked
+12 to verify (library)
+Export
+Check stock
+Build library
+Next: Build library
+Stock was not checked: no supplier answered for 2 lines. LCSC did not answer. 10 lines without a part number were not looked up.
+4 parts wait for your confirmation J1, U1, U2, D1–D10
+Confirm all (4)
+
+Icons, left to right: Symbol, Footprint, 3D, Pins.
+present
+missing
+needs fixing
+Click an icon for a quick preview.
+
+Ref	Part	Qty	Models	Supply	Status	
+Actions
+
+J1	
+USB-C
+	1	
+	
+Not checked
+	Verify pins	
+
+R4, R5	
+5.1k
+	2	
+	
+Not checked
+	Not built yet	
+
+U1	
+NE555
+NE555DR
+	1	
+	
+Not checked
+	Verify pins	
+
+U2	
+CD4017
+CD4017BM96
+	1	
+	
+Not checked
+	Verify pins	
+
+R1	
+10k
+	1	
+	
+Not checked
+	Not built yet	
+
+R2	
+68k
+	1	
+	
+Not checked
+	Not built yet	
+
+C1	
+4.7uF
+	1	
+	
+Not checked
+	Not built yet	
+
+C2	
+10nF
+	1	
+	
+Not checked
+	Not built yet	
+
+C3, C4	
+100nF
+	2	
+	
+Not checked
+	Not built yet	
+
+C5	
+10uF
+	1	
+	
+Not checked
+	Not built yet	
+
+D1–D10	
+red
+	10	
+	
+Not checked
+	Verify pins	
+
+R3	
+470R
+	1	
+	
+Not checked
+	Not built yet	
+
+Prices at qty 10, excl. shipping. Not checked yet. 
+Before you order
+
+Findings on this page
+What the tool does not do here (3)
+Reading some chips' pin tables (for example STM32) Not automated
+
+The pin checker cannot read this datasheet's pin table, so these pins stay 'not checked' until you confirm them. Open the datasheet page it shows and confirm the pins yourself.
+
+Add to my list
+Fixing footprints (exposed pad paste, thermal vias, courtyard, origin, 3D offset) Not automated
+
+The tool does not edit a footprint after the library is built, and a rebuild overwrites a hand fix. Fix it in the PcbLib in Altium after the last build, and keep that file.
+
+Add to my list
+Keep-outs in the PcbLib Not automated
+
+Keep-out areas are not stored in the PcbLib the tool builds, so they do not follow the footprint. Draw the keep-out on the board in Altium.
+
+Add to my list
+First conversation
+
+Ask about parts, nets or rules. Routine changes are done for you and can be undone; important ones (parts, Altium, ordering) wait for your approval.
+
+Help me with the next step: Review the BOM
+Check stock for the whole BOM
+Which parts still need models?
+Claude Code CLI · sonnet
+Stock was not checked
+×
+LCSC did not answer. Check your connection, then press Check stock again.
+Details
+Stock was not checked: LCSC did not answer (Network error: [Errno 111] Connection refused). Check your connection, then press Check stock again.
+(1:40:52 PM)
+Copy

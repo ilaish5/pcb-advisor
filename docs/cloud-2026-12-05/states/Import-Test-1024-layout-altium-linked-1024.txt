@@ -1,0 +1,28 @@
+IT
+Layout
+Place parts
+Confirm the idea
+Next: Rules
+No PCB file in the project yet
+
+Broken.PrjPcb is linked but has no .PcbDoc. In Altium: File > New > PCB, save it in the project, then come back here.
+
+Not yet: the router is for small 2- and 4-layer boards (inner planes for ground and power), with no differential pairs or length matching.
+
+Findings on this page
+What the tool does not do here (3)
+Placing a part next to a pin, or moving one part Not automated
+
+The placer places the whole board; it cannot put one part next to one pin or move a single part. Move the part in Altium, then press Check board.
+
+Add to my list
+Tenting vias, editing pads or mask, moving silk, deleting rules Not automated
+
+The tool cannot tent vias, edit a pad or its mask opening, move silkscreen, or delete a rule in Altium. Do it in Altium by hand, then press Check board.
+
+Add to my list
+90 ohm / differential pair routing Not automated
+
+The router does not route differential pairs or controlled impedance. Route the pair by hand in Altium with an impedance profile, then press Check board.
+
+Add to my list

@@ -1,0 +1,29 @@
+EB
+This project is not linked to an Altium project, so nothing can be drawn or read from Altium. In Settings, create an Altium project or link the .PrjPcb file. Open Settings
+Dismiss
+Schematic
+Confirm the idea
+BOM
+No schematic yet
+
+The agent draws the sheets once the parts are chosen.
+
+Not drawn automatically yet: a part whose library symbol is split into several separate blocks (for example a chip drawn as a power block and a signal block), and a circuit too big for one A4 sheet (it is refused with a plan to split it). Wires that run between two sheets are not drawn either. For these, draw that part by hand in Altium.
+
+Findings on this page
+What the tool does not do here (3)
+Ports and nets that cross sheets Not automated
+
+The drawer does not draw ports or wires between sheets; a circuit that needs more than one sheet is refused with a plan. Draw that part by hand in Altium, or split the design as the plan says.
+
+Add to my list
+Compile and ERC in Altium Not automated
+
+There is no Compile or ERC step: the tool cannot prove the drawn connectivity in Altium. In Altium run Project > Compile and read the Messages panel, then fix or accept what it lists.
+
+Add to my list
+Updating one part of a drawn schematic Not automated
+
+There is no incremental update: changing one part means redrawing the sheet, which replaces what is drawn. Edit the one part in Altium by hand, or accept the redraw.
+
+Add to my list

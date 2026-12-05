@@ -1,0 +1,246 @@
+LC
+Sources
+46 shared
+All
+Shared
+Project
+Add
+Next: BOM
+Name	Type	Size
+
+appnotes/
+st-an2867-crystal-layout.en.md
+Shared
+	MD	3 KB
+
+appnotes/
+st-an4488-power-decoupling.en.md
+Shared
+	MD	2 KB
+
+appnotes/
+st-an5096-power-decoupling.en.md
+Shared
+	MD	2 KB
+
+course/ad20-essentials/
+ad20-essentials-exercises.pdf
+Shared
+	PDF	20.3 MB
+
+course/ad20-essentials/
+m01-design-environment.en.md
+Shared
+	MD	13 KB
+
+course/ad20-essentials/
+m02-first-project.en.md
+Shared
+	MD	4 KB
+
+course/ad20-essentials/
+m03-schematic-preferences.en.md
+Shared
+	MD	8 KB
+
+course/ad20-essentials/
+m04-navigating-schematics.en.md
+Shared
+	MD	10 KB
+
+course/ad20-essentials/
+m05-schematic-capture.en.md
+Shared
+	MD	15 KB
+
+course/ad20-essentials/
+m06-making-the-connection.en.md
+Shared
+	MD	10 KB
+
+course/ad20-essentials/
+m07-schematic-updating.en.md
+Shared
+	MD	7 KB
+
+course/ad20-essentials/
+m08-schematic-graphics.en.md
+Shared
+	MD	6 KB
+
+course/ad20-essentials/
+m09-compiling.en.md
+Shared
+	MD	11 KB
+
+course/ad20-essentials/
+m10-hierarchy.en.md
+Shared
+	MD	10 KB
+
+course/ad20-essentials/
+m11-transfer-to-pcb.en.md
+Shared
+	MD	8 KB
+
+course/ad20-essentials/
+m12-updating-the-pcb.en.md
+Shared
+	MD	3 KB
+
+course/ad20-essentials/
+m13-pcb-introduction.en.md
+Shared
+	MD	9 KB
+
+course/ad20-essentials/
+m14-pcb-navigation.en.md
+Shared
+	MD	12 KB
+
+course/ad20-essentials/
+m15-pcb-global-editing.en.md
+Shared
+	MD	12 KB
+
+course/ad20-essentials/
+m16-pcb-grids.en.md
+Shared
+	MD	6 KB
+
+course/ad20-essentials/
+m17-pcb-layers.en.md
+Shared
+	MD	5 KB
+
+course/ad20-essentials/
+m18-shaping-the-pcb.en.md
+Shared
+	MD	8 KB
+
+course/ad20-essentials/
+m19-pcb-rules-and-panels.en.md
+Shared
+	MD	10 KB
+
+course/ad20-essentials/
+m20-pcb-placement.en.md
+Shared
+	MD	10 KB
+
+course/ad20-essentials/
+m21-pcb-routing.en.md
+Shared
+	MD	13 KB
+
+course/ad20-essentials/
+m22-polygons-and-power-planes.en.md
+Shared
+	MD	12 KB
+
+course/ad20-essentials/
+m23-drc.en.md
+Shared
+	MD	7 KB
+
+course/ad20-essentials/
+m24-draftsman.en.md
+Shared
+	MD	8 KB
+
+course/ad20-essentials/
+m25-fabrication-files.en.md
+Shared
+	MD	7 KB
+
+course/ad20-essentials/
+m26-schematic-library.en.md
+Shared
+	MD	8 KB
+
+course/ad20-essentials/
+m27-pcb-library.en.md
+Shared
+	MD	9 KB
+
+course/ad20-essentials/
+m28-component-creation.en.md
+Shared
+	MD	4 KB
+
+course/ad20-essentials/
+m29-integrated-library.en.md
+Shared
+	MD	6 KB
+
+course/altium-education/
+unit1-intro.en.md
+Shared
+	MD	25 KB
+
+course/altium-education/
+unit2-schematics-libraries.en.md
+Shared
+	MD	54 KB
+
+course/altium-education/
+unit3-pcb-layout.en.md
+Shared
+	MD	80 KB
+
+course/altium-education/
+unit4-routing-signal-integrity.en.md
+Shared
+	MD	110 KB
+
+jlc/
+assembly-capabilities.en.md
+Shared
+	MD	17 KB
+
+jlc/
+cpl-reference-point.en.md
+Shared
+	MD	3 KB
+
+jlc/
+files-and-formats.en.md
+Shared
+	MD	17 KB
+
+jlc/
+jlcdfm.en.md
+Shared
+	MD	10 KB
+
+jlc/
+ordering-workflow.en.md
+Shared
+	MD	13 KB
+
+jlc/
+pcb-capabilities.en.md
+Shared
+	MD	23 KB
+
+standards/
+ipc-2221b-clearance.en.md
+Shared
+	MD	3 KB
+
+standards/
+ipc-7351b-courtyard.en.md
+Shared
+	MD	2 KB
+
+standards/
+ipc-class-annular-ring.en.md
+Shared
+	MD	2 KB
+Findings on this page
+What the tool does not do here (1)
+A document at a web address that cannot be fetched Not automated
+
+The server could not download the document (the site may block automatic downloads, ask for a sign-in, or be unreachable). Save the PDF from your browser and add the file with Add file.
+
+Add to my list

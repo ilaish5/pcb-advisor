@@ -1,0 +1,33 @@
+IT
+Outputs
+1 file
+in /home/user/pcb-advisor/local/ux-home/projects/Import-Test-1024/exports
+Generate OutJob
+Export
+Generate outputs in Altium
+Confirm the idea
+Place parts
+Not started yet: the board has not been placed, routed or checked. The manufacturing files are made once it is routed and checked.
+Name	Modified	Status	Size	
+Actions
+
+Import-Test-1024.OutJob	just now	Current	7.3 KB	
+Before you order
+DRC: the board check is not checked. no design rule check of the PcbDoc is on record
+Open Layout
+1 unverified part: pins not checked against a datasheet (10k).
+Open DFM
+0 open conditions: every confirmed requirement is met on the measured board.
+Open Layout
+Findings: 0 open
+What the tool does not do here (2)
+README file (the order note is generated) Not automated
+
+The tool cannot make a README: the outputs do not include one. The order note IS generated: exports/<project>_order-note.md, beside the Gerber zip, listing the layer count, via mask state read from the Gerbers, every finding, accepted risk, requirement and open DRC item by id. Use the generated order note; a README you write yourself.
+
+Add to my list
+JLC's assembly (PCBA) preview Not automated
+
+JLC's PCBA preview needs the board in a JLC cart, which only you can create on their site. Upload the Gerbers and the BOM/CPL on JLC's site and continue there.
+
+Add to my list

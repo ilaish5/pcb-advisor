@@ -1,0 +1,312 @@
+FE
+BOM
+31 lines
+55 parts
+$22.29 per board
+plus $49.12 extended fees
+Export
+Check stock
+Build library
+Next: Schematic
+10 parts wait for your confirmation U1, U3, F1, J1, J2, Y1 and 4 more
+Confirm all (10)
+
+Icons, left to right: Symbol, Footprint, 3D, Pins.
+present
+missing
+needs fixing
+Click an icon for a quick preview.
+
+Ref	Part	Qty	Models	Supply	Status	
+Actions
+
+U1	
+STM32F411CEU6
+STMicroelectronics
+	1	
+	
+Extended fee
+	Verify pins	
+
+U2	
+LSM6DSO
+LSM6DSOTR
+	1	
+	
+Extended fee
+	Checked by you	
+
+U3	
+BME280
+Bosch Sensortec
+	1	
+	
+Extended fee
+	Verify pins	
+
+U4	
+W25Q128 128 Mbit
+W25Q128JVSIQ
+	1	
+	
+In stock
+	Checked by you	
+
+U5	
+3.3 V LDO 1.2 A
+LDL1117S33R
+	1	
+	
+Extended fee
+	Checked by you	
+
+D1	
+USB ESD
+USBLC6-2SC6
+	1	
+	
+Extended fee
+	Accepted risk	
+
+D2	
+TVS 5 V
+SMF5.0A
+	1	
+	
+Extended fee
+	Accepted risk	
+
+F1	
+PTC 500 mA hold
+nSMD050-16V
+	1	
+	
+Extended fee
+	Pins not checked	
+
+J1	
+USB-C 16P
+TYPE-C-31-M-12
+	1	
+	
+Extended fee
+	Pins not checked	
+
+J2	
+microSD push-push
+TF-01A
+	1	
+	
+Extended fee
+	Pins not checked	
+
+J3	
+2x5 1.27 mm header
+HX PZ1.27-2x5P TP
+	1	
+	
+Extended fee
+	Accepted risk	
+
+Y1	
+25 MHz 8 pF
+S3225000081040
+	1	
+	
+Extended fee
+	Pins not checked	
+
+Y2	
+32.768 kHz 6 pF
+SC-32S32.768kHz20PPM6pF
+	1	
+	
+Extended fee
+	Pins not checked	
+
+SW1, SW2	
+Tactile 5.2x5.2
+HX 5.2x5.2x2.0H SWITCH TACTILE SPST-NO 0.05A 12V
+	2	
+	
+Extended fee
+	Pins not checked	
+
+D3	
+LED green
+KT-0805G
+	1	
+	
+In stock
+	Pins not checked	
+
+D4	
+LED red
+KT-0603R
+	1	
+	
+In stock
+	Pins not checked	
+
+R1, R2	
+5.1k
+0402WGF5101TCE
+	2	
+	
+In stock
+	Built	
+
+R3	
+360
+0402WGF3600TCE
+	1	
+	
+Extended fee
+	Built	
+
+R5, R13–R15	
+10k
+0402WGF1002TCE
+	4	
+	
+In stock
+	Built	
+
+R6–R10	
+47k
+0402WGF4702TCE
+	5	
+	
+In stock
+	Built	
+
+R11, R12	
+4.7k
+0402WGF4701TCE
+	2	
+	
+In stock
+	Built	
+
+C1–C9, C14, C20, C21	
+100nF
+CL05B104KO5NNNC
+	12	
+	
+In stock
+	Built	
+
+C10	
+4.7uF
+CL10A475KO8NNNC
+	1	
+	
+In stock
+	Built	
+
+C11	
+4.7uF
+CL10A475KO8NNNC
+	1	
+	
+In stock
+	Built	
+
+C12, C19	
+10uF
+CL10A106KP8NNNC
+	2	
+	
+In stock
+	Built	
+
+C13	
+22uF
+CL21A226MAQNNNE
+	1	
+	
+In stock
+	Built	
+
+C15, C16	
+5.6pF
+0402CG5R6C500NT
+	2	
+	
+Extended fee
+	Built	
+
+C17, C18	
+2pF
+0402CG2R0C500NT
+	2	
+	
+Extended fee
+	Built	
+
+C22	
+1uF
+CL05A105KA5NQNC
+	1	
+	
+In stock
+	Built	
+
+R4	
+680
+0402WGF6800TCE
+	1	
+	
+In stock
+	Built	
+
+C23	
+10nF
+CL05B103KB5NNNC
+	1	
+	
+In stock
+	Built	
+
+Prices at qty 10, excl. shipping. Checked 27 Nov 2026 03:22. 
+Before you order
+
+Findings on this page
+What the tool does not do here (3)
+Reading some chips' pin tables (for example STM32) Not automated
+
+The pin checker cannot read this datasheet's pin table, so these pins stay 'not checked' until you confirm them. Open the datasheet page it shows and confirm the pins yourself.
+
+Add to my list
+Fixing footprints (exposed pad paste, thermal vias, courtyard, origin, 3D offset) Not automated
+
+The tool does not edit a footprint after the library is built, and a rebuild overwrites a hand fix. Fix it in the PcbLib in Altium after the last build, and keep that file.
+
+Add to my list
+Keep-outs in the PcbLib Not automated
+
+Keep-out areas are not stored in the PcbLib the tool builds, so they do not follow the footprint. Draw the keep-out on the board in Altium.
+
+Add to my list
+Go to
+Rules
+1 extra rule skipped (not written to the board): M3_Holes_Plane_Gap
+Sources
+Files
+Final-E2E-4L_gerbers.zip
+Export
+Actions
+Check stock
+Parts
+U1
+STM32F411CEU6 · STM32F411CEU6
+U2
+LSM6DSO · LSM6DSOTR
+U5
+3.3 V LDO 1.2 A · LDL1117S33R
+D1
+USB ESD · USBLC6-2SC6
+J1
+USB-C 16P · TYPE-C-31-M-12
+J2
+microSD push-push · TF-01A
