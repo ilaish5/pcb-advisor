@@ -1,0 +1,15 @@
+pcb-advisor 9d4ab95 (2026-12-05, claude/ux-walk-w3); up to date at the last check (2026-12-05T14:19)
+project final-e2e-4l: 90 engine turns (72 chat, 18 memory) 2026-11-27 to 2026-12-05, 0 failed
+  engine time 94.2 min, cost $28.45 (+40 turns whose engine reports no cost)
+  claude_code: 50 turns, 34.9 min, 21812576 tokens in / 159869 out
+  antigravity: 40 turns, 59.2 min, 4370892 tokens in / 447659 out
+  sourced: 42 of 50 replies with engineering numbers cite a source or a script run (84%)
+  scripts run: Working with the documents 101, Searching JLC 63, Reading the Altium files 5, Checking stock and price at JLC 4, Library status 4, Calculating 3, Checking the part library 3, Schematic check 3
+  actions: 103 applied, 5 refused
+outputs: 1 missing, 3 stale, 2 unknown
+  missing C:\Users\Public\Documents\Altium\Final-E2E-4L\Final-E2E-4L.OutJob: C:\Users\Public\Documents\Altium\Final-E2E-4L\Final-E2E-4L.OutJob is gone
+  stale   exports/Final-E2E-4L_BOM_jlc.csv: the BOM changed since
+  stale   exports/Final-E2E-4L_cpl.csv: the placement changed since (PcbDoc or BOM)
+  stale   exports/Final-E2E-4L_gerbers.zip: C:\Users\Public\Documents\Altium\Final-E2E-4L\Project Outputs for Final-E2E-4L\Gerber\Final-E2E-4L.G1 is gone; C:\Users\Public\Documents\Altium\Final-E2E-4L\Project Outputs for Final-E2E-4L\Gerber\Final-E2E-4L.G2 is gone; C:\Users\Public\Documents\Altium\Final-E2E-4L\Project Outputs for Final-E2E-4L\Gerber\Final-E2E-4L.GBL is gone; C:\Users\Public\Documents\Altium\Final-E2E-4L\Project Outputs for Final-E2E-4L\Gerber\Final-E2E-4L.GBO is gone; C:\Users\Public\Documents\Altium\Final-E2E-4L\Project Outputs for Final-E2E-4L\Gerber\Final-E2E-4L.GBP is gone; C:\Users\Public\Documents\Altium\Final-E2E-4L\Project Outputs for Final-E2E-4L\Gerber\Final-E2E-4L.GBS is gone; C:\Users\Public\Documents\Altium\Final-E2E-4L\Project Outputs for Final-E2E-4L\Gerber\Final-E2E-4L.GM1 is gone; C:\Users\Public\Documents\Altium\Final-E2E-4L\Project Outputs for Final-E2E-4L\Gerber\Final-E2E-4L.GTL is gone; C:\Users\Public\Documents\Altium\Final-E2E-4L\Project Outputs for Final-E2E-4L\Gerber\Final-E2E-4L.GTO is gone; C:\Users\Public\Documents\Altium\Final-E2E-4L\Project Outputs for Final-E2E-4L\Gerber\Final-E2E-4L.GTP is gone; C:\Users\Public\Documents\Altium\Final-E2E-4L\Project Outputs for Final-E2E-4L\Gerber\Final-E2E-4L.GTS is gone; C:\Users\Public\Documents\Altium\Final-E2E-4L\Project Outputs for Final-E2E-4L\NC Drill\Final-E2E-4L-RoundHoles-NonPlated.TXT is gone; C:\Users\Public\Documents\Altium\Final-E2E-4L\Project Outputs for Final-E2E-4L\NC Drill\Final-E2E-4L-RoundHoles-Plated.TXT is gone; C:\Users\Public\Documents\Altium\Final-E2E-4L\Project Outputs for Final-E2E-4L\NC Drill\Final-E2E-4L-SlotHoles-Plated.TXT is gone; C:\Users\Public\Documents\Altium\Final-E2E-4L\Final-E2E-4L.PcbDoc is gone
+  unknown exports/Final-E2E-4L_order_manifest.json: no record of how it was made: export it again from here
+  unknown exports/final-e2e-4l_order_manifest.json: no record of how it was made: export it again from here
