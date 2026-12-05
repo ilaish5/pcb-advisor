@@ -44,6 +44,7 @@ def sentence_like(t):
     return len(w) >= 2 and ' ' in t.strip()
 
 def capital_word(t):
+    t = re.sub(r'\s+', ' ', re.sub(r'\{[^{}]*\}', '', t)).strip()
     return bool(re.fullmatch(r'[A-Z][a-z]{2,}(?:[ -][A-Za-z][a-z]*){0,3}[.…:]?', t.strip()))
 
 KEY_NAMES = {'Escape', 'Enter', 'Tab', 'Home', 'End', 'Backspace', 'Delete', 'Shift', 'Control', 'Alt', 'Meta', 'Space', 'Spacebar',
@@ -74,10 +75,10 @@ class HtmlText(HTMLParser):
         info = {'tag': tag, 'class': a.get('class', ''), 'id': a.get('id', ''), 'role': a.get('role', ''), 'type': a.get('type', ''),
                 'hidden': 'hidden' in a}
         for k in ('title', 'data-tip', 'data-title', 'aria-label', 'placeholder', 'alt', 'data-hint'):
-            if a.get(k) and has_text(a[k]):
+            if a.get(k) and has_text(re.sub(r'\s+', ' ', a[k])):
                 kind = 'hint' if k in ('placeholder', 'data-hint') else 'tooltip'
                 if k == 'aria-label': kind = 'tooltip'
-                self.out.append((kind, tidy(a[k]), self.where(), f'attribute {k} of <{tag}{("#" + info["id"]) if info["id"] else ""}>', info))
+                self.out.append((kind, tidy(re.sub(r'\s+', ' ', a[k])), self.where(), f'attribute {k} of <{tag}{("#" + info["id"]) if info["id"] else ""}>', info))
         if tag == 'input' and a.get('type') in ('button', 'submit') and a.get('value') and has_text(a['value']):
             self.out.append(('button', tidy(a['value']), self.where(), f'<input type={a["type"]}>', info))
         if tag not in self.VOID: self.stack.append(info)
@@ -87,7 +88,7 @@ class HtmlText(HTMLParser):
                 del self.stack[i:]; break
     def handle_data(self, data):
         if any(s['tag'] in ('script', 'style') for s in self.stack): return
-        t = tidy(data)
+        t = tidy(re.sub(r'\s+', ' ', data))
         if not t or not has_text(t): return
         if any(s['tag'] == 'svg' for s in self.stack) and not any(s['tag'] == 'title' for s in self.stack) and not any(s['tag'] == 'text' for s in self.stack): return
         top = self.stack[-1] if self.stack else {'tag': '', 'class': '', 'id': '', 'role': '', 'type': '', 'hidden': False}
@@ -115,7 +116,7 @@ def html_fragment_rows(text, line):
     return p.out
 
 def is_html(t):
-    return bool(re.search(r'<[A-Za-z][\w-]*(\s[^<>]*)?/?>', t)) and bool(re.search(r'</[A-Za-z]|<[A-Za-z][^>]*>[^<]', t))
+    return bool(re.search(r'<[A-Za-z][\w-]*(\s[^<>]*)?/?>', t))
 
 # ------------------------------------------------------------------------------------------------------------------
 JS_SINK_CALLS = {'toast', 'btn', 'tag', 'emptyState', 'errorLine', 'loadingLine', 'inspSec', 'kv', 'section', 'setRow', 'setSel', 'row',
@@ -159,7 +160,7 @@ def js_decide(r):
         elif last in ('Error', 'TypeError'): return (True, 'error', 'new Error(...) message', '')
         elif last in JS_SINK_CALLS or JS_SINK_RE.search(last): strong, via = True, f'argument {arg} of {callee}()'
         elif JS_DEAD_CALLS_RE.search(callee) or last in ('then', 'catch', 'forEach', 'map', 'filter', 'find', 'some', 'every', 'reduce'):
-            if not (sentence_like(t) and last in ('push', 'then')): return (False, '', '', f'argument of {callee}()')
+            if not (sentence_like(t) and last in ('push', 'then', 'setItem')): return (False, '', '', f'argument of {callee}()')
         else: via = f'argument {arg} of {callee}()'
         if last == 'toast': kind = 'error' if r['extra'].get('bad') or re.match(r"(error|failed|couldn.t|could not|can.t|cannot)\b", t, re.I) else 'toast'
         elif last in ('confirm', 'alert', 'prompt'): kind = 'dialog'
@@ -170,11 +171,15 @@ def js_decide(r):
         elif last in ('inspSec', 'section'): kind = 'heading'
         elif last in ('tag', 'pl', 'chip', 'pill'): kind = 'label'
     elif c0 == 'key':
-        k = ctx[1]
+        k = ctx[1]; ec = ctx[2] if len(ctx) > 2 else ''
         if k in JS_KEY_DEAD and k not in JS_KEY_SINK: return (False, '', '', f'value of key "{k}"')
-        if k in JS_KEY_SINK: strong, via = True, f'key "{k}"'
-        else: via = f'key "{k}"'
-        kind = {'title': 'tooltip', 'label': 'button', 'error': 'error', 'placeholder': 'hint', 'message': 'toast', 'msg': 'toast', 'head': 'heading', 'heading': 'heading', 'empty': 'empty state'}.get(k)
+        if k in JS_KEY_SINK: strong, via = True, f'key "{k}"' + (f' of {ec}()' if ec else '')
+        else: via = f'key "{k}"' + (f' of {ec}()' if ec else '')
+        if re.match(r'(ask[A-Z]\w*|\w*[dD]ialog|\w*[mM]odal|\w*Dlg)$', ec.split('.')[-1] if ec else ''): kind = 'dialog'
+        elif ec.split('.')[-1] == 'btn' and k in ('title',): kind = 'tooltip'
+        elif ec.split('.')[-1] == 'toast': kind = 'toast'
+        if kind: pass
+        else: kind = {'title': 'tooltip', 'label': 'button', 'error': 'error', 'placeholder': 'hint', 'message': 'toast', 'msg': 'toast', 'head': 'heading', 'heading': 'heading', 'empty': 'empty state'}.get(k)
     elif c0 == 'assign':
         tg = ctx[1]
         if JS_ASSIGN_DEAD.search(tg): return (False, '', '', f'assigned to {tg}')
@@ -256,8 +261,8 @@ def py_decide(r, path):
     if not strong and not sentence_like(t):
         if not (len(t.strip()) > 2 and capital_word(t) and c0 in ('key', 'return', 'assign') and ctx[-1] != '' ):
             return (False, '', '', 'single word / fragment in a non-text position')
-    if not strong and re.fullmatch(r'[a-z ]+', t.strip()) and len(t.split()) >= 5 and base in ('turn_effects', 'serve', 'turn_truth', 'readiness') and c0 in ('assign', 'recv', 'other', 'top', 'stmt'):
-        return (False, '', '', 'lower-case word list (intent/keyword vocabulary)')
+    if not strong and re.search(r'[\u0590-\u05ff]', t):
+        return (False, '', '', 'Hebrew keyword vocabulary (intent matching)')
     if not kind:
         kind = 'chat system line' if base in ('turn_truth', 'turn_effects') else guess_kind(t)
     return (True, kind, via, '')
@@ -292,6 +297,9 @@ def js_rows(path, rows_out, excl):
                     excl.append((f'{rel(path)}:{ln}', 'text node', 'single short fragment', t2)); continue
                 if re.fullmatch(r'[{}\w.()\s]*', t2) and re.fullmatch(r'(\{[^{}]*\}\s*)+', t2): continue
                 trig = f"{how}; built by {trig_fn}"
+                if any(re.match(r'(ask[A-Z]\w*|\w*[dD]ialog\w*|\w*[mM]odal\w*|\w*Dlg\w*|\w*dlg\w*)$', x or '') for x in r['fn']):
+                    trig += ' (inside a dialog)'
+                    if k2 in ('label', 'hint'): k2 = 'dialog'
                 if info.get('hidden'): trig += ' (element starts hidden)'
                 rows_out.append((loc.split(':')[0] + ':' + str(ln), k2 if k2 else 'label', trig, t2, path))
         elif inc:
@@ -305,9 +313,8 @@ def py_rows(path, rows_out, excl, only_strong=False):
         loc = f"{rel(path)}:{r['line']}"
         if not inc:
             excl.append((loc, 'py string', why, r['text'])); continue
-        if only_strong and not (via.startswith("reply field") or via.startswith("keyword '")):
-            excl.append((loc, 'py string', 'file outside the core list: only reply-field strings are taken', r['text'])); continue
-        rows_out.append((loc, kind, f"{via}; in {fn_trigger(r['fn'])}()" if r['fn'] else f'{via}; module level', tidy(r['text']), path))
+        pre = '[outside core list] ' if only_strong else ''
+        rows_out.append((loc, kind, pre + (f"{via}; in {fn_trigger(r['fn'])}()" if r['fn'] else f'{via}; module level'), tidy(r['text']), path))
 
 def index_html(path, rows_out, excl):
     src = open(path, encoding='utf8').read()

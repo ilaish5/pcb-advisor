@@ -8,6 +8,13 @@ def short(node, n=28):
     m = re.match(r'^(?:self\.|str\()?([A-Za-z_][\w.]*)', s)
     if isinstance(node, ast.Name): return node.id
     if isinstance(node, ast.Attribute): return s[:n]
+    if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+        a = node.func.attr
+        if a == 'join' and node.args: return ('list:' + short(node.args[0], n - 5))[:n]
+        if a in ('strip', 'lstrip', 'rstrip', 'lower', 'upper', 'title', 'capitalize', 'replace', 'format', 'casefold', 'rstrip'): return short(node.func.value, n)
+        if a == 'get' and node.args: return short(node.func.value, n - 8) + '.' + (node.args[0].value if isinstance(node.args[0], ast.Constant) else '?')
+    if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in ('str', 'repr', 'int', 'float', 'len', 'abs', 'round', 'sorted', 'list', 'set', 'max', 'min', 'sum') and node.args:
+        return (node.func.id + ' ' + short(node.args[0], n - 4)) if node.func.id in ('len', 'sum', 'max', 'min') else short(node.args[0], n)
     if isinstance(node, ast.Call) and isinstance(node.func, (ast.Name, ast.Attribute)):
         f = ast.unparse(node.func); return (f.split('.')[-1] + '()')[:n]
     if isinstance(node, ast.Subscript): return s[:n]

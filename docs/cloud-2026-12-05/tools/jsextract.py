@@ -36,6 +36,9 @@ def expr_name(toks):
         if toks and toks[0].kind == 'p' and toks[0].val == '.': toks = toks[1:]
     if not toks or toks[0].kind != 'id':
         return 'expr'
+    if len(toks) > 2 and toks[0].val in ('esc', 'escapeHtml', 'String', 'Number', 'fmt', 'trunc', 'cap', 'plural', 'fmtN', 'attr', 'escAttr') and toks[1].val == '(':
+        inner = expr_name(toks[2:-1] if toks[-1].val == ')' else toks[2:])
+        if inner != 'expr': return inner
     parts, k = [toks[0].val], 1
     while k + 1 < len(toks) and toks[k].kind == 'p' and toks[k].val in ('.', '?.') and toks[k + 1].kind == 'id':
         parts.append(toks[k + 1].val); k += 2
@@ -152,15 +155,15 @@ class FileScan:
                     return ('block',)
                 if v == ':':
                     if k >= 2 and toks[k - 1].kind in ('id', 'str') and toks[k - 2].kind == 'p' and toks[k - 2].val in ('{', ','):
-                        return ('key', toks[k - 1].val)
+                        return ('key', toks[k - 1].val, self.enclosing_call(toks, m, k - 1))
                     k -= 1; continue
                 if v in ASSIGN:
                     tgt, j = [], k - 1
                     while j >= 0:
                         x = toks[j]
-                        if x.kind == 'id' and x.val not in ('const', 'let', 'var'): tgt.append(x.val)
+                        if x.kind == 'id' and x.val not in ('const', 'let', 'var', 'if', 'else', 'for', 'while', 'return', 'do', 'try', 'catch', 'finally'): tgt.append(x.val)
                         elif x.kind == 'p' and x.val in ('.', '?.'): tgt.append('.')
-                        elif x.kind == 'p' and x.val in CLOSE and j in m:
+                        elif x.kind == 'p' and x.val == ']' and j in m:
                             tgt.append('[]'); j = m[j]
                         else: break
                         j -= 1
@@ -179,6 +182,20 @@ class FileScan:
                     if k == s - 1: return ('cmp',)
             k -= 1
         return ('top',)
+
+    def enclosing_call(self, toks, m, j):
+        """callee of the call whose argument list holds the object literal that contains token j ('' if none)."""
+        k = j - 1
+        while k >= 0:
+            t = toks[k]
+            if t.kind == 'p':
+                if t.val in CLOSE and k in m: k = m[k] - 1; continue
+                if t.val == '(':
+                    return self.callee_at(toks, k) or ''
+                if t.val in ('{', '[', ',', ':', '?'): k -= 1; continue
+                if t.val in (';', '=') or t.val in ASSIGN: return ''
+            k -= 1
+        return ''
 
     def chain_bounds(self, toks, m, i):
         """(start, end) of the '+' chain that contains string token i."""
