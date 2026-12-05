@@ -277,3 +277,15 @@ def test_followup_ui_label_indicator_and_config_default():
     assert "S.followup_running" in js and "Checking the results" in js and "chat-followup-stop" in js
     assert "/api/chat/stop" in js[js.index("onAct('chat-followup-stop'"):][:200]
     assert workspace.get("chat.followup_on_refusal") is True
+
+
+def test_h15_a_card_with_fewer_refs_than_its_role_names_gets_a_followup():
+    """H15: the reply said "C1 and C2" while the card carried C1 only. The result string of that card is a warning the follow-up must correct."""
+    import serve
+    warn = ('bom.propose:C1 (warning: C1: the role "LDO input/output caps" names 2 parts but there is 1 (C1): '
+            'add the missing refs or change the role)')
+    assert serve.followup_worthy([warn], [])
+    assert not serve.followup_worthy(["bom.propose:R1 (warning: R1 has no value)"], [])        # a value-only warning is still not worth a turn
+    msg = serve.followup_message([warn], [], serve.warned_map([warn]))
+    assert "NOT in the proposal" in msg and "names 2 parts" in msg
+    assert "NOT in the proposal" not in serve.followup_message(["altium.draw_schematic WARNING: x"], [], {"altium.draw_schematic WARNING: x": "x"})
