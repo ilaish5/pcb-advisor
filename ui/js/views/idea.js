@@ -142,21 +142,24 @@ function ideaBulkCounts() {
   const cons = typeof constraintItems === 'function' ? constraintItems().filter(c => c.status !== 'confirmed').length : 0;
   return {accept: proposedItems + cons, dismiss: proposedItems};
 }
+/* H11: a confirmed idea with a draft that changes it (or a saved change since) is out of date: the header says so and offers ONE next step,
+   Confirm again (it saves the draft too). "Next: BOM" comes back once the idea is confirmed again. */
+const ideaDraftOpen = () => { const D = (S && S.idea_draft) || {}; return !!(D.active && (D.changes || 0) > 0); };
 function ideaHeaderHTML() {
   const I = (S && S.idea) || {}, items = ideaItems();
   const proposed = ideaOpenCount();
   const unverifiedN = ideaUnverifiedCount();     // C48: a part changed under it: not "proposed"
   const when = ideaDate(I.confirmed_at);
+  const D0 = (S && S.idea_draft) || {}, draftOpen = !!(D0.active && (D0.changes || 0) > 0);      // H11: a pending change to a confirmed idea
   const meta = metaLine([
     {n: items.length, label: items.length === 1 ? 'requirement' : 'requirements'},
     {n: proposed, label: 'proposed', tone: 'warn', title: 'The agent proposed these. Accept all, or one by one.'},
     {n: unverifiedN, label: 'unverified', tone: 'warn', title: 'A part changed. Check each against the new part, then click Still true.'},
-    I.confirmed ? (I.changed_since_confirm ? 'changed since confirm' : 'confirmed') + (when ? ' ' + when : '') : ''
+    I.confirmed ? (I.changed_since_confirm ? 'changed since confirm' : 'confirmed') + (when ? ' ' + when : '') + (!I.changed_since_confirm && draftOpen ? ', changes pending' : '') : ''
   ]);
   let primary = '', next = '';
-  if (I.confirmed && I.changed_since_confirm) {
-    primary = btn('Confirm again', {kind: proposed || unverifiedN ? 'line' : 'pri', act: 'confirmidea', title: 'An agreed requirement changed after you confirmed the idea: confirm it again'});
-    next = btn('Next: BOM', {kind: 'line', act: 'idea-next'});
+  if (I.confirmed && (I.changed_since_confirm || draftOpen)) {
+    primary = btn('Confirm again', {kind: proposed || unverifiedN ? 'line' : 'pri', act: 'confirmidea', title: I.changed_since_confirm ? 'An agreed requirement changed after you confirmed the idea: confirm it again' : 'The idea changed after you confirmed it: confirm it again (this saves the draft too)'});
   } else if (I.confirmed) {
     next = btn('Next: BOM', {kind: 'pri', act: 'idea-next'});       // in the header's Next slot, where every other page has its Next
   } else {
@@ -188,11 +191,22 @@ function ideaConflictsHTML() {
 /* The agent's open questions (its chat.ask, up to 3), answered in place: pick an answer per question, then one "Send answers" click puts them in the chat
    as one message. A question can also be answered by writing in the chat. Shown while the agent's newest chat message is the unanswered one. */
 let ideaPicks = {};      // {message ts: {question index: chosen answer}}
+const ideaAsksDismissed = new Set();      // message ts of questions the student closed with Dismiss
+/* H13: a question stays until it is answered or dismissed, also when the student asks something else first and the agent answers that.
+   The newest agent message that asked something is the one; a later message of the student's own that is not itself a question
+   (it does not end in "?") counts as the answer, as does one that repeats the question or equals a choice. */
 function ideaOpenAsks() {
-  const last = ((S && S.chat) || []).at(-1);
-  if (!last || last.role !== 'agent') return null;
-  const qs = Array.isArray(last.asks) && last.asks.length ? last.asks : [];
-  return qs.length ? {ts: String(last.ts), qs} : null;
+  const chat = (S && S.chat) || [];
+  let k = chat.length - 1;
+  while (k >= 0 && !(chat[k].role === 'agent' && Array.isArray(chat[k].asks) && chat[k].asks.length)) k--;
+  if (k < 0 || ideaAsksDismissed.has(String(chat[k].ts))) return null;
+  const qs = chat[k].asks;
+  const answered = chat.slice(k + 1).some(m => {
+    if (m.role !== 'user' || m.generated) return false;
+    const t = String(m.text || '').trim(), low = t.toLowerCase();
+    return !!t && (!/[?\u061f]\s*$/.test(t) || qs.some(q => low.includes(String(q.question).toLowerCase()) || (q.options || []).some(a => String(a).toLowerCase() === low)));
+  });
+  return answered ? null : {ts: String(chat[k].ts), qs};
 }
 function ideaQuestionsHTML() {
   const o = ideaOpenAsks();
@@ -204,7 +218,7 @@ function ideaQuestionsHTML() {
       : `<input type="text" class="idea-q-in" dir="auto" data-ts="${esc(o.ts)}" data-q="${i}" value="${esc(picks[i] || '')}" placeholder="Your answer" aria-label="${esc('Your answer to: ' + q.question)}">`}</span></div>`).join('');
   const n = Object.keys(picks).length;
   return `<div class="idea-questions" role="group" aria-label="Open questions"><p class="idea-q-head">${o.qs.length} ${o.qs.length === 1 ? 'question' : 'questions'} from the agent. ${o.qs.some(q => !(q.options || []).length) ? 'Pick or write an answer, or write in the chat.' : 'Pick an answer, or write in the chat.'}</p>${rows}
-    <div class="acts">${btn(n ? `Send ${n === 1 ? 'answer' : n + ' answers'}` : 'Send answers', {size: 'sm', kind: 'pri', act: 'idea-q-send', ts: o.ts, disabled: !n, title: 'Answer a question first'})}</div></div>`;
+    <div class="acts">${btn(n ? `Send ${n === 1 ? 'answer' : n + ' answers'}` : 'Send answers', {size: 'sm', kind: 'pri', act: 'idea-q-send', ts: o.ts, disabled: !n, title: 'Answer a question first'})}${btn('Dismiss', {size: 'sm', act: 'idea-q-dismiss', ts: o.ts, title: 'Close these questions without answering'})}</div></div>`;
 }
 function ideaQuestionTyped(el) {       // typing counts at once, without a redraw that would take the caret away
   const p = ideaPicks[el.dataset.ts] || (ideaPicks[el.dataset.ts] = {});
@@ -216,7 +230,7 @@ function ideaQuestionTyped(el) {       // typing counts at once, without a redra
 /* The next step in words: what is still open on this page, before Save and Confirm idea. */
 function ideaNextHTML() {
   const I = (S && S.idea) || {};
-  if (I.confirmed && !I.changed_since_confirm) return '';
+  if (I.confirmed && !I.changed_since_confirm && !ideaDraftOpen()) return '';
   const items = ideaItems();
   if (!items.length && !ideaOpenAsks()) return '';
   const open = ideaOpenCount(), unv = ideaUnverifiedCount();
@@ -225,7 +239,7 @@ function ideaNextHTML() {
   if (o) parts.push(`${o.qs.length} ${o.qs.length === 1 ? 'question' : 'questions'} to answer`);
   if (open) parts.push(`Accept the ${open} proposed ${open === 1 ? 'item' : 'items'}`);
   if (unv) parts.push(`check the ${unv} unverified ${unv === 1 ? 'item' : 'items'} against the new part (Still true on each)`);
-  parts.push((o || open || unv ? 'then ' : '') + 'Confirm idea (it saves the draft too)');
+  parts.push((o || open || unv ? 'then ' : '') + (I.confirmed ? 'Confirm again' : 'Confirm idea') + ' (it saves the draft too)');
   return `<p class="idea-nextstep" role="status"><strong>Next:</strong> ${esc(parts.join(', '))}.</p>`;
 }
 const ideaTopHTML = () => ideaNextHTML() + ideaQuestionsHTML() + draftBarHTML() + diagStaleHTML();
@@ -799,6 +813,7 @@ onAct('idea-q-pick', (el, d) => {
   if (p[d.q] === d.a) delete p[d.q]; else p[d.q] = d.a;
   ideaRedraw();
 });
+onAct('idea-q-dismiss', (el, d) => { ideaAsksDismissed.add(String(d.ts)); delete ideaPicks[d.ts]; ideaRedraw(); });
 onAct('idea-q-send', async (el, d) => {
   const o = ideaOpenAsks();
   const p = ideaPicks[d.ts] || {};

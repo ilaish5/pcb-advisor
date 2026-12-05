@@ -413,6 +413,13 @@ function pvAltiumLinked() {       // only when an Altium project is linked; the 
   if (!ALTIUM_DATA && !ALTIUM_ERR && typeof loadAltium === 'function') loadAltium().then(() => { if (ALTIUM_DATA && ALTIUM_DATA.linked) renderCenter(true); });
   return !!(ALTIUM_DATA && ALTIUM_DATA.linked && ALTIUM_DATA.linked.project_file);
 }
+/* X8: ONE next step per page. When shell.js firstStepEnsure adds the project's own first step to a page that has not been started
+   (e.g. "Review the BOM" on Layout), the stage's forward button ("Next: Rules") is not drawn beside it. undefined = the default. */
+function vhNext(stage) {
+  const here = typeof stageOf === 'function' ? stageOf(stage) : null;
+  const prim = S && Array.isArray(S.stages) ? S.stages.find(x => x && x.primary) : null;
+  return here && prim && here.state === 'not_started' && prim.id !== stage && typeof STAGE_TITLES !== 'undefined' && STAGE_TITLES[prim.id] ? '' : undefined;
+}
 function pvStepBtn(step, o) {       // o.disabled / o.title: the page can hold the button back with its reason (Outputs: unverified pins)
   const c = PV_STEPS[step];
   o = o || {};
@@ -697,12 +704,23 @@ function ercHTML() {
   const details = needs ? `<details class="pv-more" data-pvk="sch:erc"${pvMoreOpen['sch:erc'] ? ' open' : ''}><summary>Details</summary>${ercDetailsHTML(e)}</details>` : '';
   return `<div class="pv-note">${banner({tone, html: `${from}<b>${esc(title)}.</b>${esc(tail)}${details}`})}</div>`;
 }
+onAct('sch-ask-draw', () => {
+  if (typeof showChat === 'function') showChat();
+  setView('chat');
+  send('Draw the schematic from the approved parts.', {ctx: null, generated: true});
+});
 const SCH_LIMITS = 'Not drawn automatically yet: a part whose library symbol is split into several separate blocks (for example a chip drawn as a power block and a signal block), and a circuit too big for one A4 sheet (it is refused with a plan to split it). Wires that run between two sheets are not drawn either. For these, draw that part by hand in Altium.';
 const PCB_LIMITS = 'Not yet: the router is for small 2- and 4-layer boards (inner planes for ground and power), with no differential pairs or length matching.';
 const pvRealSheets = sheets => sheetCounts(sheets).total;       // the server's count (stage_sheets): the plan's sheets, else Altium's; one number on every page
 function schHTML(container) {
   const sheets = S.sheets || [];
-  if (!sheets.length) return `<div class="pv">${viewHeader({title: 'Schematic'})}${emptyState('No schematic yet', 'The agent draws the sheets once the parts are chosen.', '', SCH_LIMITS)}</div>`;
+  if (!sheets.length) {
+    // Parts approved: they ARE chosen, so the empty state names the one real next step (the agent draws the example sheets when asked,
+    // runtime/AGENTS.md "Schematic:") and does it with the chat's own send; before that the step is the BOM page.
+    const parts = (S.bom || []).some(l => !l.dnp && !l.nobuy);
+    const ask = parts ? btn('Ask the agent to draw the schematic', {kind: 'pri', act: 'sch-ask-draw', 'first-step': '1', title: 'Sends this to the agent in the chat: it draws the example sheets from the approved parts'}) : '';
+    return `<div class="pv">${viewHeader({title: 'Schematic'})}${emptyState('No schematic yet', parts ? 'The parts are chosen. Ask the agent to draw the example sheets from them.' : 'The agent draws the sheets once the parts are chosen.', ask, SCH_LIMITS)}</div>`;
+  }
   if (!sheetId || !sheets.find(s => s.id === sheetId)) pvSetSheet(sheets[0].id);
   const fresh = svgCache.text && svgCache.key.startsWith(sheetId + '|');
   const inner = fresh ? svgCache.text
@@ -824,6 +842,10 @@ function formatPcbPreview(raw) {
     const linked = raw.match(/data-linked-project="([^"]*)"/);
     if (linked) {                    // linked, but the project has no PcbDoc yet: say that, not "not linked"
       const name = linked[1].replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&#x27;/g, "'");
+      // the link points at files that are not on this computer (the project was made on another machine): the PcbDoc may well exist there
+      if (ALTIUM_DATA && ALTIUM_DATA.linked && ALTIUM_DATA.linked.exists === false) {
+        return `<div class="pcb-empty-state">${emptyState('The Altium files are not on this computer', `${name.split(/[\\/]/).pop()} is linked, but its files are not on this computer, so the layout cannot be shown here. Open the project on the computer that has it, or in Settings change the link to a project that is on this one.`, btn('Open Settings', {kind: 'line', page: 'settings'}), PCB_LIMITS)}</div>`;
+      }
       return `<div class="pcb-empty-state">${emptyState('No PCB file in the project yet', `${name} is linked but has no .PcbDoc. In Altium: File > New > PCB, save it in the project, then come back here.`, '', PCB_LIMITS)}</div>`;
     }
     return `<div class="pcb-empty-state">${emptyState('No PCB linked', 'Link an Altium project that has a PcbDoc to see the layout here.', btn('Link a project', {kind: 'pri', act: 'pv-link'}) + btn('Create an Altium project', {act: 'altium-create'}), PCB_LIMITS)}</div>`;
@@ -868,7 +890,7 @@ function pcbHTML(container) {
   const fix = (typeof constraintFixHTML === 'function' ? constraintFixHTML() : '') + (typeof constraintAltiumNoteHTML === 'function' ? constraintAltiumNoteHTML() : '');
   const fixNote = fix ? `<div class="pv-note">${fix}</div>` : '';
   const routeNotice = pcbRoutingNoticeHTML();
-  if (pvNoPcb(text)) return `<div class="pv pv-empty" data-pv="pcb">${viewHeader({title: 'Layout', actions: pvStepBtn('place')})}${pvStepNote('pcb')}${fixNote}<div class="pv-stage" id="pcbwrap">${formatPcbPreview(text)}</div></div>`;
+  if (pvNoPcb(text)) return `<div class="pv pv-empty" data-pv="pcb">${viewHeader({title: 'Layout', actions: pvStepBtn('place'), next: vhNext('pcb')})}${pvStepNote('pcb')}${fixNote}<div class="pv-stage" id="pcbwrap">${formatPcbPreview(text)}</div></div>`;
   const plan = pvPlan(), b = S.board || {}, cnt = k => plan && Array.isArray(plan[k]) ? plan[k].length : 0;
   const size = Array.isArray(b.size_mm) && b.size_mm.length === 2 ? b.size_mm.map(v => Math.round(v * 10) / 10).join(' × ') + ' mm' : '';
   const cu = text && text.match(/data-copper-layers="(\d+)"/), copper = cu ? +cu[1] : b.layers;
@@ -878,7 +900,7 @@ function pcbHTML(container) {
   const inner = pvPcbErr ? `<div class="pv-note">${errorLine('draw the layout', pvPcbErr, btn('Try again', {size: 'sm', act: 'pcb-retry'}))}</div>` : formatPcbPreview(text);
   const zoom = text || pvPcbErr ? pvZoomHTML('pcb') : '';
   return `<div class="pv" data-pv="pcb">` +
-    viewHeader({title: 'Layout', meta, actions: pvStepBtn('place') + pvStepBtn('route') + pvStepBtn('drc')}) + fixNote + routeNotice +
+    viewHeader({title: 'Layout', meta, actions: pvStepBtn('place') + pvStepBtn('route') + pvStepBtn('drc'), next: vhNext('pcb')}) + fixNote + routeNotice +
     `<div class="pv-stage"><div class="pv-canvas pcb-canvas" id="pcbwrap" tabindex="0" aria-label="PCB layout. Scroll to zoom, drag to pan.">${inner}</div>${zoom}${pvBarHTML('pcb', pvLayersHTML(layers))}</div>${typeof ledgerCardHTML === 'function' ? ledgerCardHTML('pcb') : ''}</div>`;
 }
 async function loadPcb(container) {

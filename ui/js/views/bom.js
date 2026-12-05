@@ -131,6 +131,7 @@ function bomHeader(t) {
   const build = btn(libBusyNow() === 'build' ? 'Building…' : 'Build library', {kind: t.lines ? 'pri' : 'line', act: 'libbuild', disabled: !!libBusyNow() || !t.lines,
     title: t.lines ? 'Download, convert and generate the models, compile the IntLib in Altium and install it' : 'Nothing to build yet: the BOM has no parts'});
   if (!t.lines) return viewHeader({title: 'BOM', actions: check, primary: build});
+  const nextDup = typeof bomLibraryOpen === 'function' && bomLibraryOpen() ? '' : undefined;       // the filled Build library IS the next step: not a second 'Next: Build library'
   const fee = t.extended_fee || 0, cost = t.cost_per_board ?? t.cost ?? 0;
   const meta = metaLine([
     {n: t.lines, label: t.lines === 1 ? 'line' : 'lines'},
@@ -154,7 +155,7 @@ function bomHeader(t) {
       bomLinked() && {label: 'Import from Altium', act: 'imp-open'},
       {label: 'Prepare library only', act: 'libprepare', disabled: !!libBusyNow(), title: 'Get and convert the models without touching Altium'}]) +
     check;
-  return viewHeader({title: 'BOM', meta, actions, primary: build});
+  return viewHeader({title: 'BOM', meta, actions, primary: build, next: nextDup});
 }
 /* what the Library page said above its table: the build's note, the pins waiting for a decision, the export's install steps, the icon legend */
 function bomLibNote() {
