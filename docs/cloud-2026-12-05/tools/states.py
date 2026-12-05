@@ -156,6 +156,21 @@ def failure_duplicate(b):
         ctx.close()
 
 
+def failure_altium_outputs(b, proj_by_w):
+    """On a project with a linked .PrjPcb and an OutJob: 'Generate outputs in Altium' on a computer that is not Windows."""
+    for w, proj in proj_by_w.items():
+        ctx, pg = new_page(b, w)
+        load(pg, proj, 'outputs')
+        pg.locator("[data-act=altium-step][data-step=outputs]").first.click(timeout=8000, force=True)
+        for t in (3, 8):
+            pg.wait_for_timeout(t * 1000)
+            shot(pg, proj, 'outputs', f'generate-in-altium-clicked-after-{t}s', w)
+        det = pg.locator('.toast-details summary')
+        if det.count() and det.first.is_visible():
+            det.first.click(); pg.wait_for_timeout(300); shot(pg, proj, 'outputs', 'altium-toast-details-open', w)
+        ctx.close()
+
+
 def failure_altium_import(b, prj_dir):
     """A project with a linked (fake) .PrjPcb whose BOM file is garbage: Import preview/apply; then Altium steps that cannot run on Linux."""
     proj = os.environ.get('STATES_PROJ', 'Import-Test')      # one project per width: the import fills the BOM
@@ -207,5 +222,5 @@ if __name__ == '__main__':
     mode = sys.argv[1] if len(sys.argv) > 1 else 'matrix'
     with sync_playwright() as p:
         b = p.chromium.launch()
-        {'matrix': matrix, 'dialogs': dialogs, 'engine': failure_engine, 'supplier': failure_supplier, 'duplicate': failure_duplicate}.get(mode, lambda b: failure_altium_import(b, sys.argv[3]))(b)
+        {'matrix': matrix, 'dialogs': dialogs, 'engine': failure_engine, 'supplier': failure_supplier, 'duplicate': failure_duplicate, 'altium_outputs': lambda b: failure_altium_outputs(b, {1366: 'Import-Test', 1024: 'Import-Test-1024'})}.get(mode, lambda b: failure_altium_import(b, sys.argv[3]))(b)
         b.close()
