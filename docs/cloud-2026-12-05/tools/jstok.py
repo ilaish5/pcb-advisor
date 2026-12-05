@@ -79,7 +79,7 @@ def tokenize(src, line0=1):
                     s, j = _unescape(src, j + 1); buf.append(s)
                 elif src.startswith('${', j):
                     parts.append(''.join(buf)); buf = []
-                    depth, k, ls = 1, j + 2, line
+                    depth, k, _ls = 1, j + 2, line
                     # find the matching close brace, skipping nested strings/templates/comments
                     while k < n and depth:
                         ch = src[k]

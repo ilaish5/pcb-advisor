@@ -2,7 +2,7 @@
 Usage: .venv/bin/python docs/cloud-2026-12-05/tools/states.py matrix|dialogs|failures [BASE_URL]
 Needs a server (default http://127.0.0.1:8931) on a clean PCB_ADVISOR_HOME. Never clicks cart/order.
 Files: docs/cloud-2026-12-05/states/<project>-<page>-<state>-<width>.png/.txt  (full page, device scale 1)."""
-import sys, os, re, pathlib
+import sys, os, pathlib
 from playwright.sync_api import sync_playwright
 
 OUT = pathlib.Path(__file__).resolve().parents[1] / 'states'

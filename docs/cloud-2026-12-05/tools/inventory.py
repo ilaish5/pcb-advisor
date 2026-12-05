@@ -4,7 +4,7 @@
     python3 docs/cloud-2026-12-05/tools/inventory.py            # writes texts.tsv, texts-excluded.tsv, inventory-stats.json
 Only the standard library is used (Python >= 3.9). JS is read with our own tokenizer (jstok.py), Python with ast.
 """
-import ast, collections, hashlib, html, json, os, re, sys
+import ast, collections, hashlib, json, os, re, sys
 from html.parser import HTMLParser
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -143,7 +143,7 @@ JS_KEY_SINK = {'title', 'label', 'text', 'msg', 'message', 'error', 'hint', 'why
 
 def js_decide(r):
     """-> (include?, kind, via, reason)"""
-    t, ctx, fn = r['text'], r['ctx'], r['fn']
+    t, ctx, _fn = r['text'], r['ctx'], r['fn']
     c0 = ctx[0]
     if not has_text(t): return (False, '', '', 'no letters')
     if c0 in ('cmp', 'keyof', 'case', 'index'): return (False, '', '', {'cmp': 'compared with', 'keyof': 'object key', 'case': 'switch case', 'index': 'property/index name'}[c0])
@@ -365,7 +365,7 @@ def main():
     for n in extra: py_rows(os.path.join(sd, n + '.py'), rows, excl, only_strong=True)
     # ids
     rows.sort(key=lambda x: (x[4], int(x[0].rsplit(':', 1)[1]), x[3]))
-    used, seen_text, out = {}, collections.Counter(), []
+    _used, seen_text, out = {}, collections.Counter(), []
     byfile_hashes = collections.defaultdict(dict)
     for loc, kind, trig, text, path in rows:
         key = (path, text)

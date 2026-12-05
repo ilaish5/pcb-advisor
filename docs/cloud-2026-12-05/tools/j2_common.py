@@ -4,7 +4,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[3]
 ROWS = {}
 import sys
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
-from j2_redo import R as REDO, NEWFAILS
+from j2_redo import R as REDO
 for r in list(csv.reader(open(ROOT / "docs/cloud-2026-12-05/texts.tsv"), delimiter="\t"))[1:]:
     ROWS[r[0]] = r
 _cache = {}

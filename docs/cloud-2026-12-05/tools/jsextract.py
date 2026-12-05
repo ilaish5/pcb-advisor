@@ -1,6 +1,5 @@
 """Find every string (or string built from parts) in a JavaScript file and the code context it sits in."""
-import re
-from jstok import tokenize, Tok
+from jstok import tokenize
 
 OPEN, CLOSE = {'(': ')', '[': ']', '{': '}'}, {')': '(', ']': '[', '}': '{'}
 KW_DELIM = {'return', 'case', 'throw', 'else', 'yield', 'await', 'in', 'of', 'typeof', 'instanceof', 'void', 'delete', 'do', 'new'}
@@ -63,7 +62,7 @@ class FileScan:
     # ---- structure ---------------------------------------------------------------------------------------------
     def fn_labels(self, toks, m):
         """for every token index, the stack of function labels around it."""
-        stack, out, lab = [], [], {}
+        _stack, out, lab = [], [], {}
         for i, t in enumerate(toks):
             if t.kind == 'p' and t.val == '{':
                 lab[i] = self.brace_label(toks, m, i)

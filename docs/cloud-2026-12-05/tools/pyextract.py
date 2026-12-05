@@ -5,7 +5,7 @@ def short(node, n=28):
     try: s = ast.unparse(node)
     except Exception: return 'expr'
     s = re.sub(r'\s+', ' ', s)
-    m = re.match(r'^(?:self\.|str\()?([A-Za-z_][\w.]*)', s)
+    re.match(r'^(?:self\.|str\()?([A-Za-z_][\w.]*)', s)
     if isinstance(node, ast.Name): return node.id
     if isinstance(node, ast.Attribute): return s[:n]
     if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
@@ -69,7 +69,7 @@ class Ext(ast.NodeVisitor):
             l = self.render(n.func.value)
             if l is None: return None
             self.consumed.add(n)
-            pos = iter(n.args); kw = {k.arg for k in n.keywords}
+            pos = iter(n.args); {k.arg for k in n.keywords}
             def sub(m):
                 f = m.group(1).split(':')[0].split('!')[0]
                 if f == '': 
