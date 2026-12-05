@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "name": "Final-E2E-4L",
+  "title": "Final-E2E-4L",
+  "brief": "",
+  "created": "2026-11-27T01:03:29",
+  "updated": "2026-12-05T14:28:19",
+  "owner": "",
+  "status": "draft",
+  "tags": [],
+  "board": {
+    "layers": 4,
+    "copper_oz": 1.0,
+    "trace_layer": "external",
+    "ambient_c": 25,
+    "max_temp_rise_c": 10,
+    "min_track_mm": 0.2,
+    "min_clearance_mm": 0.2,
+    "min_via_drill_mm": 0.3,
+    "board_finish": "HASL",
+    "mask_colour": "green",
+    "assembly": "reflow"
+  },
+  "altium": {
+    "project_file": "C:\\Users\\Public\\Documents\\Altium\\Final-E2E-4L\\Final-E2E-4L.PrjPcb",
+    "pcb_file": "C:\\Users\\Public\\Documents\\Altium\\Final-E2E-4L\\Final-E2E-4L.PcbDoc",
+    "outputs_dir": "C:\\Users\\Public\\Documents\\Altium\\Final-E2E-4L\\Outputs"
+  },
+  "notes": ""
+}

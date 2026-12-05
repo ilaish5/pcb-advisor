@@ -1,0 +1,1490 @@
+{
+ "seq": 46,
+ "items": [
+  {
+   "id": "F-001",
+   "key": "msg:4a70de6496784a",
+   "kind": "hand_step",
+   "title": "Approve it soon or plan to buy it yourself. (U2, U5)",
+   "detail": "Approve it soon or plan to buy it yourself.\n\nI've sent 31 BOM lines as cards to approve. The main parts come to about $46 per board at 5 boards; the IMU is $25.56 of that (jlc.py, 2026-11-27 01:32).\n\nTwo lines need a decision from you:\n- **ICM-42688-P {{ref:U2}}:** only 11 in stock. You need 5, plus a margin of 10, so it's short. Approve it soon or plan to buy it yourself.\n- **LDO {{ref:U5}}:** I proposed the AMS1117-3.3 because it's a Basic part. The ME6211C33M5G-N is an alternative: Extended, but its dropout is 120 mV at 100 mA instead of 1.1 V.\n\nThe 15 pF crystal load caps are my estimate (2 × (CL − about 5 pF stray)). I haven't checked the EasyEDA models yet.\n\nNext: approve or reject the cards on the BOM page.\n\n(Correction: this turn created 28 BOM cards, not 31; the cards below are the truth)",
+   "page": "",
+   "state": "open",
+   "severity": "warn",
+   "source": "agent (earlier chat)",
+   "check": {
+    "type": "manual"
+   },
+   "opened_sha256": "",
+   "last_check": null,
+   "reason": "",
+   "history": [
+    {
+     "ts": "2026-12-05T14:20:08",
+     "state": "open",
+     "note": "opened by agent (earlier chat)"
+    }
+   ],
+   "created": "2026-12-05T14:20:08",
+   "refs": [
+    "U2",
+    "U5"
+   ]
+  },
+  {
+   "id": "F-002",
+   "key": "msg:2e840185f34420",
+   "kind": "hand_step",
+   "title": "Next: press **Draw in Altium** on the Schematic page, redraw it by hand in Altium, or tell me to draw it. (J1, J2, J3)",
+   "detail": "Next: press **Draw in Altium** on the Schematic page, redraw it by hand in Altium, or tell me to draw it.\n\n**None** — all 30 BOM lines have a symbol, footprint, and 3D model from EasyEDA (27 ok, 3 warnings; nothing to download):\n\n- {{ref:J1}}: 3D body centred 2.2 mm from pads (limit 0.5 mm).\n- {{ref:J2}}: 3D body centred 2.8 mm from pads.\n- {{ref:J3}}: 3D body centred 1.0 mm from pads.\n\nCheck those three connectors in Altium's 3D view to confirm alignment.\n\nNext: press **Draw in Altium** on the Schematic page, redraw it by hand in Altium, or tell me to draw it.",
+   "page": "",
+   "state": "open",
+   "severity": "warn",
+   "source": "agent (earlier chat)",
+   "check": {
+    "type": "manual"
+   },
+   "opened_sha256": "",
+   "last_check": null,
+   "reason": "",
+   "history": [
+    {
+     "ts": "2026-12-05T14:20:08",
+     "state": "open",
+     "note": "opened by agent (earlier chat)"
+    }
+   ],
+   "created": "2026-12-05T14:20:08",
+   "refs": [
+    "J1",
+    "J2",
+    "J3"
+   ]
+  },
+  {
+   "id": "F-003",
+   "key": "msg:c1e6fa164efd7a",
+   "kind": "hand_step",
+   "title": "Next: press **Draw in Altium** on the Schematic page, redraw it by hand, or tell me to draw it. (D3, D4, J1, J2, J3, SW1, Y1)",
+   "detail": "Next: press **Draw in Altium** on the Schematic page, redraw it by hand, or tell me to draw it.\n\n**No**, the app cannot shift 3D offsets—it keeps EasyEDA's `(0, 0, 0)` and only warns above 0.5 mm.\n\n- **{{ref:J1}}, {{ref:J2}}, {{ref:J3}}:** Check in Altium's 3D view and shift the PcbLib 3D offset if misaligned.\n- **{{ref:Y1}}, {{ref:D3}}, {{ref:D4}}, {{ref:SW1}}:** Mechanical Layer 15 shows body size, not pads; placement uses pads (+0.25 mm), so leave them.\n- **{{ref:D3}}, {{ref:D4}}:** Attaching both LCSC datasheets—pin 1 is `+` (A), pin 2 `-` (K), matching the library {{src:KT-0805G.pdf|p. 2, Package Profile & Soldering PAD Suggested}} {{src:KT-0603R.pdf|p. 2, Package Profile & Soldering PAD Suggested}}. Confirm polarity before ordering.\n\nNext: press **Draw in Altium** on the Schematic page, redraw it by hand, or tell me to draw it.",
+   "page": "",
+   "state": "open",
+   "severity": "warn",
+   "source": "agent (earlier chat)",
+   "check": {
+    "type": "manual"
+   },
+   "opened_sha256": "",
+   "last_check": null,
+   "reason": "",
+   "history": [
+    {
+     "ts": "2026-12-05T14:20:08",
+     "state": "open",
+     "note": "opened by agent (earlier chat)"
+    }
+   ],
+   "created": "2026-12-05T14:20:08",
+   "refs": [
+    "D3",
+    "D4",
+    "J1",
+    "J2",
+    "J3",
+    "SW1",
+    "Y1"
+   ]
+  },
+  {
+   "id": "F-004",
+   "key": "msg:f7add0454a8301",
+   "kind": "hand_step",
+   "title": "Vias:** Add them in Altium; via-in-pad cannot be ink-plugged, and filled-and-capped is free only on 6+ layers {{src:jlc/ (A19, P1, P5)",
+   "detail": "Vias:** Add them in Altium; via-in-pad cannot be ink-plugged, and filled-and-capped is free only on 6+ layers {{src:jlc/pcb-capabilities.en.md|Via covering options [P5, P1]}}.\nNext: press **Draw in Altium** on the Schematic page, redraw by hand, or tell me to draw it.\n\n**GND** — p. 124, Figure 49 Note 3 says: *\"connect and solder this back-side pad to PCB ground.\"* {{src:STM32F411CEU6.pdf|solder this back-side pad to PCB ground.}}\n\n**No**, I cannot make a paste window or add thermal vias (the tool builds pad 49 as one solid pad and cannot edit footprints or place vias):\n- **Paste:** For PCBA, JLC optimizes stencil apertures from its own SMT data, not your paste Gerber {{src:jlc/assembly-capabilities.en.md|Stencil on assembly orders [A19]}}.\n- **Vias:** Add them in Altium; via-in-pad cannot be ink-plugged, and filled-and-capped is free only on 6+ layers {{src:jlc/pcb-capabilities.en.md|Via covering options [P5, P1]}}.\n\nNext: press **Draw in Altium** on the Schematic page, redraw by hand, or tell me to draw it.",
+   "page": "",
+   "state": "open",
+   "severity": "warn",
+   "source": "agent (earlier chat)",
+   "check": {
+    "type": "manual"
+   },
+   "opened_sha256": "",
+   "last_check": null,
+   "reason": "",
+   "history": [
+    {
+     "ts": "2026-12-05T14:20:08",
+     "state": "open",
+     "note": "opened by agent (earlier chat)"
+    }
+   ],
+   "created": "2026-12-05T14:20:08",
+   "conflict": {
+    "id": "via_in_pad_never",
+    "rule": "No via in an SMD pad (ViasUnderSMD is Not allowed)",
+    "why": "JLC makes via-in-pad only as filled and plated-over vias, which cost extra, and an open via in a pad wicks solder away. Put the thermal vias next to the pad instead, outside the paste window, or leave the pad to the top copper."
+   },
+   "refs": [
+    "A19",
+    "P1",
+    "P5"
+   ]
+  },
+  {
+   "id": "F-005",
+   "key": "msg:905567bec9a17b",
+   "kind": "hand_step",
+   "title": "Next: press **Draw in Altium** on the Schematic page, redraw it by hand in Altium, or tell me to draw it. (BME280, L2, SA0, U2, U3, W3)",
+   "detail": "Next: press **Draw in Altium** on the Schematic page, redraw it by hand in Altium, or tell me to draw it.\n\n- **{{ref:U2}} 3D model:** **No**—despite the `L2.5-W3.0` filename, the STEP body is 3.00 × 2.50 mm at 0° with pin 1 top-left `(-1.25, +1.00)` mm, matching the pads.\n- **{{ref:U2}} Pin 1:** **Top-right** (`SDO/SA0`) in Figure 3, which is a **bottom view** {{src:LSM6DSOTR.pdf|p. 6, Figure 3. Pin connections}}.\n- **{{ref:U3}} pads:** `0.65 mm` pitch and pinout match, but pads are longer (`0.77 × 0.36 mm` ovals, `3.29 mm` span) than Bosch's `0.50 × 0.35 mm` (`2.55 mm` span) {{src:BME280.pdf|p. 43, Figure 21: Recommended landing pattern (top view)}}; fine as-is, or edit in PcbLib.\n\nNext: press **Draw in Altium** on the Schematic page, redraw it by hand in Altium, or tell me to draw it.",
+   "page": "",
+   "state": "open",
+   "severity": "warn",
+   "source": "agent (earlier chat)",
+   "check": {
+    "type": "manual"
+   },
+   "opened_sha256": "",
+   "last_check": null,
+   "reason": "",
+   "history": [
+    {
+     "ts": "2026-12-05T14:20:08",
+     "state": "open",
+     "note": "opened by agent (earlier chat)"
+    }
+   ],
+   "created": "2026-12-05T14:20:08",
+   "refs": [
+    "BME280",
+    "L2",
+    "SA0",
+    "U2",
+    "U3",
+    "W3"
+   ]
+  },
+  {
+   "id": "F-006",
+   "key": "msg:ed5e3ee55e902c",
+   "kind": "hand_step",
+   "title": "Next: press **Draw in Altium** on the Schematic page, redraw by hand, or tell me to. (D3, D4, J1)",
+   "detail": "Next: press **Draw in Altium** on the Schematic page, redraw by hand, or tell me to.\n\n- **{{ref:J1}} pitch:** `0.50 mm` is right for the 8 inner pads (`0.65 mm` is only the step to `A4B9`/`B4A9`) {{src:TYPE-C-31-M-12.pdf|p. 1, RECOMMEND P.C.B LAYOUT(COMPONENT SIDE)}}.\n- **{{ref:J1}} locating holes:** Unplated (`0.60 mm` hole, zero ring, `5.80 mm` span), matching `Ø0.60 mm` at `5.78 mm` span.\n- **{{ref:J1}} shield slots:** `8.66` vs `8.65 mm` span; library drills `0.80×1.50` (rear) and `0.80×1.20 mm` (front) vs `0.60×1.40 mm` front (`0.80 mm` tab fits).\n- **{{ref:D3}}, {{ref:D4}} cathode:** **Page 2** (green corner mark and bottom T-bar at pin 2 `-`) {{src:KT-0805G.pdf|p. 2, Package Profile & Soldering PAD Suggested}} {{src:KT-0603R.pdf|p. 2, Package Profile & Soldering PAD Suggested}}.\n\nNext: press **Draw in Altium** on the Schematic page, redraw by hand, or tell me to.",
+   "page": "",
+   "state": "open",
+   "severity": "warn",
+   "source": "agent (earlier chat)",
+   "check": {
+    "type": "manual"
+   },
+   "opened_sha256": "",
+   "last_check": null,
+   "reason": "",
+   "history": [
+    {
+     "ts": "2026-12-05T14:20:08",
+     "state": "open",
+     "note": "opened by agent (earlier chat)"
+    }
+   ],
+   "created": "2026-12-05T14:20:08",
+   "refs": [
+    "D3",
+    "D4",
+    "J1"
+   ]
+  },
+  {
+   "id": "F-007",
+   "key": "msg:c3569bc4c85fdb",
+   "kind": "hand_step",
+   "title": "Edit them in Altium (`Edit » Set Reference`) {{src:m27-pcb-library.en.md|27.3.3 Setting Component Origin}} and check JLC (J1, J2, J3)",
+   "detail": "Edit them in Altium (`Edit » Set Reference`) {{src:m27-pcb-library.en.md|27.3.3 Setting Component Origin}} and check JLC's preview {{src:files-and-formats.en.md|CPL (pick and place) format}}.\nNext: press **Draw in Altium** on the Schematic page, redraw by hand, or tell me to draw it.\n\n**{{ref:J1}}** and **{{ref:J2}}** have both; **{{ref:J3}}** is centred:\n- **{{ref:J1}}, {{ref:J2}}:** Origin `(0,0)` (CPL centroid) is `1.42`/`2.32 mm` off the body centre; PcbLib 3D bodies sit `+1.35`/`+3.10 mm` the other way.\n- **{{ref:J3}}:** Origin, pads, courtyard, and PcbLib 3D body are at `(0,0)` (`1.0 mm` came from STEP axis points).\n\n**No**—the tool copies EasyEDA's courtyards and `(0,0,0)` 3D offsets as-is, and rebuilding overwrites `.PcbLib`. Edit them in Altium (`Edit » Set Reference`) {{src:m27-pcb-library.en.md|27.3.3 Setting Component Origin}} and check JLC's preview {{src:files-and-formats.en.md|CPL (pick and place) format}}.\n\nNext: press **Draw in Altium** on the Schematic page, redraw by hand, or tell me to draw it.",
+   "page": "",
+   "state": "open",
+   "severity": "warn",
+   "source": "agent (earlier chat)",
+   "check": {
+    "type": "manual"
+   },
+   "opened_sha256": "",
+   "last_check": null,
+   "reason": "",
+   "history": [
+    {
+     "ts": "2026-12-05T14:20:08",
+     "state": "open",
+     "note": "opened by agent (earlier chat)"
+    }
+   ],
+   "created": "2026-12-05T14:20:08",
+   "refs": [
+    "J1",
+    "J2",
+    "J3"
+   ]
+  },
+  {
+   "id": "F-008",
+   "key": "msg:3092b89f3fbe4b",
+   "kind": "hand_step",
+   "title": "Next: press **Draw in Altium** on the Schematic page (or redraw it by hand in Altium, or tell me to draw it). (D1, D4, J1, J3, U1, Y1, Y2)",
+   "detail": "Next: press **Draw in Altium** on the Schematic page (or redraw it by hand in Altium, or tell me to draw it).\n\nI've written the `Main` schematic netlist for all 30 BOM lines (52 parts in 6 sections), including `U1` EP pad 49 on `GND`, decoupling at every `VDD`/`VDDA`/`VBAT`, both crystals with load caps, USB-C `5.1k` CC/ESD/polyfuse/TVS, `BOOT0`/`BOOT1`/`NRST`, SDIO pull-ups, and `J3` on your 10-pin Cortex pinout.\n\nUnverified pinouts/polarity remain on `J1`–`J3`, `Y1`–`Y2`, and `D1`–`D4` (check before ordering).\n\nNext: press **Draw in Altium** on the Schematic page (or redraw it by hand in Altium, or tell me to draw it).",
+   "page": "",
+   "state": "open",
+   "severity": "warn",
+   "source": "agent (earlier chat)",
+   "check": {
+    "type": "manual"
+   },
+   "opened_sha256": "",
+   "last_check": null,
+   "reason": "",
+   "history": [
+    {
+     "ts": "2026-12-05T14:20:08",
+     "state": "open",
+     "note": "opened by agent (earlier chat)"
+    }
+   ],
+   "created": "2026-12-05T14:20:08",
+   "refs": [
+    "D1",
+    "D4",
+    "J1",
+    "J3",
+    "U1",
+    "Y1",
+    "Y2"
+   ]
+  },
+  {
+   "id": "F-009",
+   "key": "msg:ea630ab708cdac",
+   "kind": "hand_step",
+   "title": "Next: press **Draw in Altium** on the Schematic page, redraw it by hand in Altium, or tell me to draw it. (D1, D2, J1, J3, U1, U5)",
+   "detail": "Next: press **Draw in Altium** on the Schematic page, redraw it by hand in Altium, or tell me to draw it.\n\nCorrection: the `Main` netlist carries a warning that the pins on `J1`, `U1`–`U5`, `D1`, `D2`, and `J3` (8 parts in Unverified parts) are a guess rather than datasheet-verified, so confirm them in **DFM > Unverified parts > Confirm pins**.\n\nNext: press **Draw in Altium** on the Schematic page, redraw it by hand in Altium, or tell me to draw it.",
+   "page": "",
+   "state": "open",
+   "severity": "warn",
+   "source": "agent (earlier chat)",
+   "check": {
+    "type": "manual"
+   },
+   "opened_sha256": "",
+   "last_check": null,
+   "reason": "",
+   "history": [
+    {
+     "ts": "2026-12-05T14:20:08",
+     "state": "open",
+     "note": "opened by agent (earlier chat)"
+    }
+   ],
+   "created": "2026-12-05T14:20:08",
+   "refs": [
+    "D1",
+    "D2",
+    "J1",
+    "J3",
+    "U1",
+    "U5"
+   ]
+  },
+  {
+   "id": "F-010",
+   "key": "msg:d614c0c159a0c1",
+   "kind": "hand_step",
+   "title": "Next: press **Draw in Altium** on the Schematic page, redraw by hand in Altium, or tell me to draw it. (C10, C12, D1, D2, F1, J1, J2, J3)",
+   "detail": "Next: press **Draw in Altium** on the Schematic page, redraw by hand in Altium, or tell me to draw it.\n\n**0 power or ground errors** in `Main` (55 nets, 0 single-pin nets): `VBUS` → `F1` → `+5V` feeds `D2`, `D1` (pin 5) {{src:USBLC6-2SC6.pdf|p. 1, Figure 1. Functional diagram (top view)}}, `C12`, and `U5` (`VIN` pin 3); `U5` (`VOUT` pin 2 + tab 4) drives `+3V3` {{src:LDL1117S33R.pdf|p. 6, Table 1: Pin description}}. `U1` ties `VDD`/`VDDA`/`VBAT` to `+3V3`, `VSS`/`VSSA`/`PAD` (49) to `GND`, and `VCAP1` via `C10` (`4.7 µF`) to `GND` {{src:STM32F411CEU6.pdf|p. 64, Table 16. VCAP1/VCAP2 operating conditions}}, matching `U2`–`U4` and `J1`–`J3`.\n\nNot text-checked: `J1`/`J2` PDFs lack extractable pin tables; 8 parts (`U1`–`U5`, `D1`, `D2`, `J3`) remain unverified in **DFM > Unverified parts**.\n\nNext: press **Draw in Altium** on the Schematic page, redraw by hand in Altium, or tell me to draw it.",
+   "page": "",
+   "state": "open",
+   "severity": "warn",
+   "source": "agent (earlier chat)",
+   "check": {
+    "type": "manual"
+   },
+   "opened_sha256": "",
+   "last_check": null,
+   "reason": "",
+   "history": [
+    {
+     "ts": "2026-12-05T14:20:08",
+     "state": "open",
+     "note": "opened by agent (earlier chat)"
+    }
+   ],
+   "created": "2026-12-05T14:20:08",
+   "refs": [
+    "C10",
+    "C12",
+    "D1",
+    "D2",
+    "F1",
+    "J1",
+    "J2",
+    "J3",
+    "U1",
+    "U2",
+    "U4",
+    "U5"
+   ]
+  },
+  {
+   "id": "F-011",
+   "key": "msg:d2d555cf473aef",
+   "kind": "hand_step",
+   "title": "Next: press **Draw in Altium** on the Schematic page, redraw by hand, or tell me to draw it. (C13, D1, D2, D3, J1, J2, J3, R3)",
+   "detail": "Next: press **Draw in Altium** on the Schematic page, redraw by hand, or tell me to draw it.\n\n**0 errors, 3 warnings** on `Main` (55 nets, 0 single-pin nets).\n\n- **{{ref:D3}} / {{ref:R3}}:** `VF` is `2.6–3.1 V`, so `360 Ω` on `3.3 V` gives `≤1.9 mA` (may be dim) {{src:KT-0805G.pdf|p. 3, Forward Voltage VF 2.6 3.1 V IF = 5mA}}.\n- **{{ref:U4}}.1 (`FLASH_CS`):** `/CS` lacks a pull-up while {{ref:U1}} resets on shared `SPI1` {{src:W25Q128JVSIQ.pdf|p. 9, If needed a pull-up resister on the /CS pin can be used to accomplish this.}}.\n- **{{ref:U5}} / {{ref:C13}}:** `22 µF` exceeds the `4.7 µF` suggested output cap; confirm ESR stability {{src:LDL1117S33R.pdf|p. 10, 6.2 Input and output capacitor selection}}.\n\nNot text-checked (image/CJK PDFs): {{ref:J1}}, {{ref:J2}}, {{ref:J3}}, {{ref:Y1}}; unverified pins: `U1`, `U2`, `U4`, `U5`, `D1`, `D2`, `J3`.\nNext: press **Draw in Altium** on the Schematic page, redraw by hand, or tell me to draw it.",
+   "page": "",
+   "state": "open",
+   "severity": "warn",
+   "source": "agent (earlier chat)",
+   "check": {
+    "type": "manual"
+   },
+   "opened_sha256": "",
+   "last_check": null,
+   "reason": "",
+   "history": [
+    {
+     "ts": "2026-12-05T14:20:08",
+     "state": "open",
+     "note": "opened by agent (earlier chat)"
+    }
+   ],
+   "created": "2026-12-05T14:20:08",
+   "refs": [
+    "C13",
+    "D1",
+    "D2",
+    "D3",
+    "J1",
+    "J2",
+    "J3",
+    "R3",
+    "SPI1",
+    "U1",
+    "U2",
+    "U4",
+    "U5",
+    "Y1"
+   ]
+  },
+  {
+   "id": "F-012",
+   "key": "msg:36b10679f81bf8",
+   "kind": "hand_step",
+   "title": "Next: approve the BOM updates here, then press **Draw in Altium** on the Schematic page (or draw by hand, or tell me to  (C22, C23, R14, U1)",
+   "detail": "Next: approve the BOM updates here, then press **Draw in Altium** on the Schematic page (or draw by hand, or tell me to draw it).\n\n**No**—{{ref:U1}} pin 9 (`VDDA`) has {{ref:C22}} (`1 µF`) and a `100 nF` cap, without the `10 nF` cap {{src:STM32F411CEU6.pdf|p. 115, Figure 43. Power supply and reference decoupling}}.\n\nAdded to the `Main` netlist and proposed on the BOM:\n- **{{ref:R14}} (`10 kΩ`, 0402 Basic):** pull-up on `FLASH_CS` to `+3V3` {{src:W25Q128JVSIQ.pdf|p. 9, If needed a pull-up resister on the /CS pin can be used to accomplish this.}}.\n- **{{ref:C23}} (`10 nF`, `CL05B103KB5NNNC`, Basic, 3.99M stock, $0.0032, `jlc.py search` 2026-11-27 03:20):** on `VDDA` next to {{ref:C22}} (place both close to pin 9).\n\nNext: approve the BOM updates here, then press **Draw in Altium** on the Schematic page (or draw by hand, or tell me to draw it).",
+   "page": "",
+   "state": "open",
+   "severity": "warn",
+   "source": "agent (earlier chat)",
+   "check": {
+    "type": "manual"
+   },
+   "opened_sha256": "",
+   "last_check": null,
+   "reason": "",
+   "history": [
+    {
+     "ts": "2026-12-05T14:20:08",
+     "state": "open",
+     "note": "opened by agent (earlier chat)"
+    }
+   ],
+   "created": "2026-12-05T14:20:08",
+   "refs": [
+    "C22",
+    "C23",
+    "R14",
+    "U1"
+   ]
+  },
+  {
+   "id": "F-013",
+   "key": "msg:b137c3307ba25a",
+   "kind": "hand_step",
+   "title": "Approve those two BOM proposals here to clear the warnings, then press **Draw in Altium** on the Schematic page (or draw (C23, R14, R5)",
+   "detail": "Approve those two BOM proposals here to clear the warnings, then press **Draw in Altium** on the Schematic page (or draw by hand, or tell me to draw it).\n\nBoth {{ref:R14}} and {{ref:C23}} were written to the `Main` netlist with warnings because both still wait for your BOM approval (lines {{ref:R5}} and {{ref:C23}}). Approve those two BOM proposals here to clear the warnings, then press **Draw in Altium** on the Schematic page (or draw by hand, or tell me to draw it).",
+   "page": "",
+   "state": "open",
+   "severity": "warn",
+   "source": "agent (earlier chat)",
+   "check": {
+    "type": "manual"
+   },
+   "opened_sha256": "",
+   "last_check": null,
+   "reason": "",
+   "history": [
+    {
+     "ts": "2026-12-05T14:20:08",
+     "state": "open",
+     "note": "opened by agent (earlier chat)"
+    }
+   ],
+   "created": "2026-12-05T14:20:08",
+   "refs": [
+    "C23",
+    "R14",
+    "R5"
+   ]
+  },
+  {
+   "id": "F-014",
+   "key": "msg:692b2cb3002ae0",
+   "kind": "hand_step",
+   "title": "Draw in Altium** places matching **Net Labels** (`BOOT0`, `BOOT1`, `FLASH_CS`, `HSE_IN`/`HSE_OUT`, `I2C1_SCL`/`I2C1_SDA` (BME280)",
+   "detail": "Draw in Altium** places matching **Net Labels** (`BOOT0`, `BOOT1`, `FLASH_CS`, `HSE_IN`/`HSE_OUT`, `I2C1_SCL`/`I2C1_SDA`, `IMU_CS`, plus 19 others) and **Power Ports** (`+3V3`, `GND`)—no Ports.\nNext: press **Draw in Altium** on the Schematic page.\n\nSplitting the netlist into 3 sheets: **Main** (USB-C, LDO, MCU; 19 parts), **02** (Clocks, SWD, IMU, BME280; 20 parts), and **03** (Flash, microSD, LEDs; 15 parts).\n\n**Draw in Altium** places matching **Net Labels** (`BOOT0`, `BOOT1`, `FLASH_CS`, `HSE_IN`/`HSE_OUT`, `I2C1_SCL`/`I2C1_SDA`, `IMU_CS`, plus 19 others) and **Power Ports** (`+3V3`, `GND`)—no Ports. Because `Final-E2E-4L.PrjPcb` is flat without Sheet Symbols or Ports, matching Net Labels join globally across sheets (verify in **Navigator** > **Flattened Hierarchy** {{src:m04-navigating-schematics.en.md|4.3.4 Schematic Navigator}}). Don't mix in Ports unless you set **Net Identifier Scope** to **Global**.\n\nNext: press **Draw in Altium** on the Schematic page.",
+   "page": "",
+   "state": "open",
+   "severity": "warn",
+   "source": "agent (earlier chat)",
+   "check": {
+    "type": "manual"
+   },
+   "opened_sha256": "",
+   "last_check": null,
+   "reason": "",
+   "history": [
+    {
+     "ts": "2026-12-05T14:20:08",
+     "state": "open",
+     "note": "opened by agent (earlier chat)"
+    }
+   ],
+   "created": "2026-12-05T14:20:08",
+   "refs": [
+    "BME280"
+   ]
+  },
+  {
+   "id": "F-015",
+   "key": "msg:9db40d04de3246",
+   "kind": "hand_step",
+   "title": "Next: press **Draw in Altium** on the Schematic page. (D3, D4, J2, J3, U2, U4)",
+   "detail": "Next: press **Draw in Altium** on the Schematic page.\n\nAll three sheets saved, with pin warnings on sheet `02` ({{ref:J3}}, {{ref:U2}}) and sheet `03` ({{ref:U4}}, {{ref:J2}}, {{ref:D3}}, {{ref:D4}}): their pinouts are guesses, not from a datasheet, so confirm them under **DFM > Unverified parts > Confirm pins**.\n\nNext: press **Draw in Altium** on the Schematic page.",
+   "page": "",
+   "state": "open",
+   "severity": "warn",
+   "source": "agent (earlier chat)",
+   "check": {
+    "type": "manual"
+   },
+   "opened_sha256": "",
+   "last_check": null,
+   "reason": "",
+   "history": [
+    {
+     "ts": "2026-12-05T14:20:08",
+     "state": "open",
+     "note": "opened by agent (earlier chat)"
+    }
+   ],
+   "created": "2026-12-05T14:20:08",
+   "refs": [
+    "D3",
+    "D4",
+    "J2",
+    "J3",
+    "U2",
+    "U4"
+   ]
+  },
+  {
+   "id": "F-016",
+   "key": "msg:51dbbe31644c2d",
+   "kind": "hand_step",
+   "title": "Also run **Project » Validate PCB Project** in Altium {{src:m09-compiling.en.md|9.4 Running the Compiler}}. (D1, J1, J3, U1, U2)",
+   "detail": "Also run **Project » Validate PCB Project** in Altium {{src:m09-compiling.en.md|9.4 Running the Compiler}}.\nNext: place the parts yourself in Altium, press **Place parts** on the **Layout** page, or tell me to.\n\n**No—`GND` and `+5V` are not shorted.** That line across {{ref:D1}} pins 2–5 is a symbol graphic, not a wire: pin 2 is on `GND` and pin 5 on `+5V` {{src:USBLC6-2SC6.pdf|p. 1, Figure 1. Functional diagram (top view)}}.\n\n**Schematic check:** 0 errors, 0 warnings (55 nets, 0 single-pin nets; 17 unused pins on {{ref:J1}}, {{ref:J3}}, {{ref:U1}}, {{ref:U2}} have No ERC markers). Also run **Project » Validate PCB Project** in Altium {{src:m09-compiling.en.md|9.4 Running the Compiler}}.\n\n**Fix {{ref:D1}}:** No electrical fix needed; to remove the warning, delete that line in the `.SchLib` symbol, recompile, and run **Tools » Update From Libraries**.\n\nNext: place the parts yourself in Altium, press **Place parts** on the **Layout** page, or tell me to.",
+   "page": "",
+   "state": "open",
+   "severity": "warn",
+   "source": "agent (earlier chat)",
+   "check": {
+    "type": "manual"
+   },
+   "opened_sha256": "",
+   "last_check": null,
+   "reason": "",
+   "history": [
+    {
+     "ts": "2026-12-05T14:20:08",
+     "state": "open",
+     "note": "opened by agent (earlier chat)"
+    }
+   ],
+   "created": "2026-12-05T14:20:08",
+   "refs": [
+    "D1",
+    "J1",
+    "J3",
+    "U1",
+    "U2"
+   ]
+  },
+  {
+   "id": "F-017",
+   "key": "msg:38525ac9e75e52",
+   "kind": "hand_step",
+   "title": "Next: place the parts yourself in Altium, press **Place parts** on the **Layout** page, or tell me to. (A8, B8, INT2, J1, J3, PA0, PA10, PA15)",
+   "detail": "Next: place the parts yourself in Altium, press **Place parts** on the **Layout** page, or tell me to.\n\nAll 17 pins are already marked `NC` with No ERC markers (**0 errors, 0 warnings**), and **none must be connected**:\n\n| Part | Unused pins | Note |\n|---|---|---|\n| {{ref:J1}} | `A8` (`SBU1`), `B8` (`SBU2`) | Unused in USB 2.0 |\n| {{ref:J3}} | `7`, `8`, `9` | Unused on SWD (unverified pinout) |\n| {{ref:U1}} | `2` (`PC13`), `10`–`13` (`PA0`–`PA3`), `21` (`PB10`), `31` (`PA10`), `38` (`PA15`), `42` (`PB6`) | Set to analog/pull in firmware {{src:STM32F411CEU6.pdf|p. 77, Any floating input pin can also settle to an intermediate voltage level}} |\n| {{ref:U2}} | `9` (`INT2`), `10` (`OCS_AUX`), `11` (`SDO_AUX`) | Leave unconnected {{src:LSM6DSOTR.pdf|p. 7, Table 1. Pin description}} |\n\nNext: place the parts yourself in Altium, press **Place parts** on the **Layout** page, or tell me to.",
+   "page": "",
+   "state": "open",
+   "severity": "warn",
+   "source": "agent (earlier chat)",
+   "check": {
+    "type": "manual"
+   },
+   "opened_sha256": "",
+   "last_check": null,
+   "reason": "",
+   "history": [
+    {
+     "ts": "2026-12-05T14:20:08",
+     "state": "open",
+     "note": "opened by agent (earlier chat)"
+    }
+   ],
+   "created": "2026-12-05T14:20:08",
+   "refs": [
+    "A8",
+    "B8",
+    "INT2",
+    "J1",
+    "J3",
+    "PA0",
+    "PA10",
+    "PA15",
+    "PA3",
+    "PB10",
+    "PB6",
+    "PC13",
+    "SBU1",
+    "SBU2",
+    "U1",
+    "U2"
+   ]
+  },
+  {
+   "id": "F-018",
+   "key": "msg:06c3de3a5c2d2e",
+   "kind": "hand_step",
+   "title": "Next: place parts yourself in Altium, press **Place parts** on **Layout**, or tell me to. (D1)",
+   "detail": "Next: place parts yourself in Altium, press **Place parts** on **Layout**, or tell me to.\n\n**Yes, the 3 sheets are one circuit (55 nets).**\n\n- **Cross-sheet join:** With no Sheet Symbols, net scope is global—matching **Net Labels** and **Power Ports** join across sheets.\n- **Prove it:** Run **Project » Validate PCB Project** {{src:m09-compiling.en.md|9.4 Running the Compiler}}, then open **Navigator** › **Flattened Hierarchy** to inspect each net's pins {{src:m04-navigating-schematics.en.md|4.3.4 Schematic Navigator}}.\n- **17 NC pins:** Separate single-pin nets with **No ERC** markers, not one shared `NC` net.\n- **{{ref:D1}} pins 2 & 5:** Separate nets (`GND` and `+5V`).\n\nNext: place parts yourself in Altium, press **Place parts** on **Layout**, or tell me to.",
+   "page": "",
+   "state": "open",
+   "severity": "warn",
+   "source": "agent (earlier chat)",
+   "check": {
+    "type": "manual"
+   },
+   "opened_sha256": "",
+   "last_check": null,
+   "reason": "",
+   "history": [
+    {
+     "ts": "2026-12-05T14:20:08",
+     "state": "open",
+     "note": "opened by agent (earlier chat)"
+    }
+   ],
+   "created": "2026-12-05T14:20:08",
+   "refs": [
+    "D1"
+   ]
+  },
+  {
+   "id": "F-019",
+   "key": "msg:024f16a36f0253",
+   "kind": "hand_step",
+   "title": "Next: place parts yourself in Altium, press **Place parts** on **Layout**, or tell me to. (J2, PA4, PB1, PB12, U2, U4)",
+   "detail": "Next: place parts yourself in Altium, press **Place parts** on **Layout**, or tell me to.\n\nI saved the firmware bring-up sequence in [notes.md](file:///C:/Users/Public/Documents/Altium/pcb-advisor/projects/Final-E2E-4L/notes.md) under **Firmware Bring-Up**.\n\n- **Bring-up order:** Drive `IMU_CS` (`PA4`) and `FLASH_CS` (`PB1`) high first, write `I2C_disable = 1` in `CTRL4_C` (`13h`) {{src:LSM6DSOTR.pdf|p. 53, 9.15 CTRL4_C (13h)}} and `I3C_disable = 1` in `CTRL9_XL` (`18h`) {{src:LSM6DSOTR.pdf|p. 59, 9.20 CTRL9_XL (18h)}} on {{ref:U2}}, then access {{ref:U4}}.\n- **`PB12` (`SD_CD`):** Confirmed—there is no external pull-up on `SD_CD` ({{ref:J2}} pin 9), so the note specifies enabling `PB12`'s internal pull-up.\n\nNext: place parts yourself in Altium, press **Place parts** on **Layout**, or tell me to.",
+   "page": "",
+   "state": "open",
+   "severity": "warn",
+   "source": "agent (earlier chat)",
+   "check": {
+    "type": "manual"
+   },
+   "opened_sha256": "",
+   "last_check": null,
+   "reason": "",
+   "history": [
+    {
+     "ts": "2026-12-05T14:20:08",
+     "state": "open",
+     "note": "opened by agent (earlier chat)"
+    }
+   ],
+   "created": "2026-12-05T14:20:08",
+   "refs": [
+    "J2",
+    "PA4",
+    "PB1",
+    "PB12",
+    "U2",
+    "U4"
+   ]
+  },
+  {
+   "id": "F-020",
+   "key": "msg:1e3f2d316dd79d",
+   "kind": "hand_step",
+   "title": "Save the Idea draft on the **Idea** page, then place the parts yourself in Altium, press **Place parts** on the **Layout (M3)",
+   "detail": "Save the Idea draft on the **Idea** page, then place the parts yourself in Altium, press **Place parts** on the **Layout** page, or tell me to.\n\nUpdating the Idea summary and the **Board** requirement in the draft to `60 x 45 mm` (`2700 mm²`), keeping the 4-layer stackup and 4 corner M3 holes.\n\nSave the Idea draft on the **Idea** page, then place the parts yourself in Altium, press **Place parts** on the **Layout** page, or tell me to.",
+   "page": "",
+   "state": "open",
+   "severity": "warn",
+   "source": "agent (earlier chat)",
+   "check": {
+    "type": "manual"
+   },
+   "opened_sha256": "",
+   "last_check": null,
+   "reason": "",
+   "history": [
+    {
+     "ts": "2026-12-05T14:20:08",
+     "state": "open",
+     "note": "opened by agent (earlier chat)"
+    }
+   ],
+   "created": "2026-12-05T14:20:08",
+   "refs": [
+    "M3"
+   ]
+  },
+  {
+   "id": "F-021",
+   "key": "msg:aa4387c568dbb1",
+   "kind": "hand_step",
+   "title": "The app only checks generic distance (`<= 3 mm` at placement, `<= 5 mm` in the board check)—not `1–2 mm` or exact cap-to (C1, C19, C22, C23, C9, J2, U1, U2)",
+   "detail": "The app only checks generic distance (`<= 3 mm` at placement, `<= 5 mm` in the board check)—not `1–2 mm` or exact cap-to-pin pairing, so adjust them by hand in Altium.\nNext: place parts yourself in Altium, press **Place parts** on **Layout**, or tell me to.\n\n**The app only checks generic distance (`<= 3 mm` at placement, `<= 5 mm` in the board check)—not `1–2 mm` or exact cap-to-pin pairing, so adjust them by hand in Altium.**\n\n- **Auto-placement:** Targets one cap per IC supply pin (smallest value first), but ignores pin names like `VDDA` ({{ref:C22}}/{{ref:C23}}), skips connectors like {{ref:J2}} ({{ref:C19}}), and won't split `C1`–`C9` reliably across {{ref:U1}}/{{ref:U2}}/{{ref:U3}}.\n- **Board check:** Only flags ceramic caps `> 5 mm` from *any* IC or connector pad on `+3V3`.\n\nNext: place parts yourself in Altium, press **Place parts** on **Layout**, or tell me to.",
+   "page": "",
+   "state": "open",
+   "severity": "warn",
+   "source": "agent (earlier chat)",
+   "check": {
+    "type": "manual"
+   },
+   "opened_sha256": "",
+   "last_check": null,
+   "reason": "",
+   "history": [
+    {
+     "ts": "2026-12-05T14:20:08",
+     "state": "open",
+     "note": "opened by agent (earlier chat)"
+    }
+   ],
+   "created": "2026-12-05T14:20:08",
+   "refs": [
+    "C1",
+    "C19",
+    "C22",
+    "C23",
+    "C9",
+    "J2",
+    "U1",
+    "U2",
+    "U3"
+   ]
+  },
+  {
+   "id": "F-022",
+   "key": "msg:4c5f07e301a7af",
+   "kind": "hand_step",
+   "title": "You can add {{ref:R15}} by hand in Altium, or let me redraw `Main` (afterward, place parts on **Layout**). (PA10, R15, U1)",
+   "detail": "You can add {{ref:R15}} by hand in Altium, or let me redraw `Main` (afterward, place parts on **Layout**).\n\nUpdating `Main` to wire `PA10` ({{ref:U1}} pin 31) to `+3V3` through {{ref:R15}}.\n\n**Yes, `Main.SchDoc` needs an update.** It currently has 19 parts without {{ref:R15}} (`PA10` is `NC`), so it won't match the netlist or OutJob schematic PDF until updated. You can add {{ref:R15}} by hand in Altium, or let me redraw `Main` (afterward, place parts on **Layout**).\n\nReplace the drawing on sheet Main? This wipes what is drawn there (a backup is kept). Answer yes/no.",
+   "page": "",
+   "state": "open",
+   "severity": "warn",
+   "source": "agent (earlier chat)",
+   "check": {
+    "type": "manual"
+   },
+   "opened_sha256": "",
+   "last_check": null,
+   "reason": "",
+   "history": [
+    {
+     "ts": "2026-12-05T14:20:08",
+     "state": "open",
+     "note": "opened by agent (earlier chat)"
+    }
+   ],
+   "created": "2026-12-05T14:20:08",
+   "refs": [
+    "PA10",
+    "R15",
+    "U1"
+   ]
+  },
+  {
+   "id": "F-023",
+   "key": "msg:c8a0d7d6608c1d",
+   "kind": "hand_step",
+   "title": "Next: place the parts yourself in Altium, press **Place parts** on the **Layout** page, or tell me to. (PA10, R15, U1)",
+   "detail": "Next: place the parts yourself in Altium, press **Place parts** on the **Layout** page, or tell me to.\n\nRedrawing sheet `Main` in Altium with {{ref:R15}} on `PA10` (a backup of the old sheet is kept).\n\nUnverified pins (check in **DFM > Unverified parts** before ordering): {{ref:U1}}.\n\nNext: place the parts yourself in Altium, press **Place parts** on the **Layout** page, or tell me to.",
+   "page": "",
+   "state": "open",
+   "severity": "warn",
+   "source": "agent (earlier chat)",
+   "check": {
+    "type": "manual"
+   },
+   "opened_sha256": "",
+   "last_check": null,
+   "reason": "",
+   "history": [
+    {
+     "ts": "2026-12-05T14:20:08",
+     "state": "open",
+     "note": "opened by agent (earlier chat)"
+    }
+   ],
+   "created": "2026-12-05T14:20:08",
+   "refs": [
+    "PA10",
+    "R15",
+    "U1"
+   ]
+  },
+  {
+   "id": "F-024",
+   "key": "msg:e1999d889e5436",
+   "kind": "hand_step",
+   "title": "Next: place the parts yourself in Altium, press **Place parts** on the **Layout** page, or tell me to. (A3, A4, D1)",
+   "detail": "Next: place the parts yourself in Altium, press **Place parts** on the **Layout** page, or tell me to.\n\nSheet `Main` was redrawn (20 parts, 37 nets) with two warnings:\n- `Main` is drawn on an A3 sheet because its parts do not fit on A4.\n- {{ref:D1}} (`USBLC6-2SC6`): pins 2 and 5 are joined as one terminal in the library symbol, while the netlist puts them on `GND` and `+5V`—check the pin map against the datasheet.\n\nNext: place the parts yourself in Altium, press **Place parts** on the **Layout** page, or tell me to.",
+   "page": "",
+   "state": "open",
+   "severity": "warn",
+   "source": "agent (earlier chat)",
+   "check": {
+    "type": "manual"
+   },
+   "opened_sha256": "",
+   "last_check": null,
+   "reason": "",
+   "history": [
+    {
+     "ts": "2026-12-05T14:20:08",
+     "state": "open",
+     "note": "opened by agent (earlier chat)"
+    }
+   ],
+   "created": "2026-12-05T14:20:08",
+   "refs": [
+    "A3",
+    "A4",
+    "D1"
+   ]
+  },
+  {
+   "id": "F-025",
+   "key": "msg:a34159631fdc44",
+   "kind": "hand_step",
+   "title": "None of my Altium actions change layers, so you'll need to do it by hand. (L2, L3, M3)",
+   "detail": "None of my Altium actions change layers, so you'll need to do it by hand.\nThe project is set to 4 layers, but the PcbDoc in Altium still has the default 2-layer stack.\nIn Altium, open **Design » Layer Stack Manager** (D » K) and right-click **Top Layer » Insert layer below » Plane**.\nNext: set up the stack in Altium and save.\nThen place the parts yourself, press **Place parts** on **Layout**, or tell me to.\n\nI can't set the stack up for you. None of my Altium actions change layers, so you'll need to do it by hand. The project is set to 4 layers, but the PcbDoc in Altium still has the default 2-layer stack.\n\nProposed stack:\n- Top: signal and all parts\n- L2: GND plane\n- L3: +3V3 plane\n- Bottom: signal\n\nIn Altium, open **Design » Layer Stack Manager** (D » K) and right-click **Top Layer » Insert layer below » Plane**. Name the two new planes GND and 3V3 {{src:shared/reference/course/ad20-essentials/m17-pcb-layers.en.md|17.4.1 Modify Default Layer Stack}}.\n\nThe 4 M3 holes (3.2 mm, 3.5 mm in from each corner) are already a confirmed requirement. I'm adding a 7 × 7 mm keep-out at each corner (assumed: room for the M3 screw head). Save them on the **Idea** page.\n\nNext: set up the stack in Altium and save. Then place the parts yourself, press **Place parts** on **Layout**, or tell me to.",
+   "page": "",
+   "state": "open",
+   "severity": "warn",
+   "source": "agent (earlier chat)",
+   "check": {
+    "type": "manual"
+   },
+   "opened_sha256": "",
+   "last_check": null,
+   "reason": "",
+   "history": [
+    {
+     "ts": "2026-12-05T14:20:08",
+     "state": "open",
+     "note": "opened by agent (earlier chat)"
+    }
+   ],
+   "created": "2026-12-05T14:20:08",
+   "refs": [
+    "L2",
+    "L3",
+    "M3"
+   ]
+  },
+  {
+   "id": "F-026",
+   "key": "msg:1272c620844ed5",
+   "kind": "hand_step",
+   "title": "Placing again can't put single parts at a pin, so you'll move the caps, Y1 and C13 by hand afterwards. (C1, C10, C12, C13, C19, C2, C20, C22)",
+   "detail": "Placing again can't put single parts at a pin, so you'll move the caps, Y1 and C13 by hand afterwards.\n\nYour placement doesn't match your lecturer's list. Most caps sit at the wrong IC, and J1/J2 are on the two long edges (bottom and top). The short edges are left and right. I measured pad centre to pad centre on the same net, from the PcbDoc read this turn:\n\n| Part | At the pin you want (mm) | Where it actually sits (mm) |\n|---|---|---|\n| C1 | U1-36: 2.1 | yes |\n| C2 | U1-24: 2.1 | yes |\n| C3 / C4 | U1-1: 13.4 / 15.0 | U4-8: 2.6 / 3.0 |\n| C5 | U1-48: 10.2 | U2-8: 2.0 |\n| C22 / C23 | U1-9: 15.8 / 6.9 | U2-5: 2.4 / U1-48: 2.8 |\n| C10 | U1-22: 23.3 | – |\n| C6 / C7 | U2: 5.4 / 5.9 | U3: 1.8 / 2.0 |\n| C8 / C9 | U3: 4.1 / 3.9 | U1-48: 2.7 / U1-36: 2.8 |\n| C20 | U4-3: 7.4 | U1-9: 2.6 |\n| C19 | J2-4: 20.8 | – |\n| C12 / C13 | U5-3: 2.7 / U5 tab: 3.9 | yes |\n| Y1 | U1-5: 7.0, U1-6: 8.2 | – |\n| Y2 | U1-3: 4.7, U1-4: 3.7 | – |\n\nI'm building the library so the 4 corner keep-outs can be placed, and adding \"J1 on the left edge, J2 on the right edge\" to the Idea. Save the Idea. Placing again can't put single parts at a pin, so you'll move the caps, Y1 and C13 by hand afterwards.\n\nReplace the placement on the PcbDoc? This wipes what is placed there (a backup is kept). Answer yes/no.",
+   "page": "",
+   "state": "open",
+   "severity": "warn",
+   "source": "agent (earlier chat)",
+   "check": {
+    "type": "manual"
+   },
+   "opened_sha256": "",
+   "last_check": null,
+   "reason": "",
+   "history": [
+    {
+     "ts": "2026-12-05T14:20:08",
+     "state": "open",
+     "note": "opened by agent (earlier chat)"
+    }
+   ],
+   "created": "2026-12-05T14:20:08",
+   "refs": [
+    "C1",
+    "C10",
+    "C12",
+    "C13",
+    "C19",
+    "C2",
+    "C20",
+    "C22",
+    "C23",
+    "C3",
+    "C4",
+    "C5",
+    "C6",
+    "C7",
+    "C8",
+    "C9",
+    "J1",
+    "J2",
+    "U1",
+    "U2",
+    "U3",
+    "U4",
+    "U5",
+    "Y1",
+    "Y2"
+   ]
+  },
+  {
+   "id": "F-027",
+   "key": "msg:565dfe6b7c2bd1",
+   "kind": "hand_step",
+   "title": "Altium's DRC and anything you move by hand do not protect them, so draw the four rectangles on the Keep-Out layer yourse (J1, J2, J3)",
+   "detail": "Altium's DRC and anything you move by hand do not protect them, so draw the four rectangles on the Keep-Out layer yourself.\n\nA correction to my last reply: the library build does not add the 4 corner keep-outs to Altium. Altium dropped Keep-Out objects from the footprints. The tool's own placing and routing keep those 7×7 mm corners clear, and today they have no copper in them. Altium's DRC and anything you move by hand do not protect them, so draw the four rectangles on the Keep-Out layer yourself.\n\nThe library has 3 warnings: the 3D bodies of J1, J2 and J3 sit 2.2, 2.8 and 1.0 mm away from their pads (partlib status). Check them in the 3D view.\n\nDo you want me to replace the placement on the PcbDoc (a backup is kept)? Answer yes or no.",
+   "page": "",
+   "state": "open",
+   "severity": "warn",
+   "source": "agent (earlier chat)",
+   "check": {
+    "type": "drc_clean"
+   },
+   "opened_sha256": "",
+   "last_check": null,
+   "reason": "",
+   "history": [
+    {
+     "ts": "2026-12-05T14:20:08",
+     "state": "open",
+     "note": "opened by agent (earlier chat)"
+    }
+   ],
+   "created": "2026-12-05T14:20:08",
+   "refs": [
+    "J1",
+    "J2",
+    "J3"
+   ]
+  },
+  {
+   "id": "F-028",
+   "key": "msg:c353715b1b0dff",
+   "kind": "hand_step",
+   "title": "For those you'll need someone else to move them in Altium, or to ask your lecturer whether the automatic placement is ac (C13, J1, J2, U1, Y1)",
+   "detail": "For those you'll need someone else to move them in Altium, or to ask your lecturer whether the automatic placement is acceptable.\n\nI'm replacing the placement now, with J1 on the left edge and J2 on the right. The old board is kept in .advisor-backup.\n\nI can't move single parts. I can only place the whole board, and that can't put a given cap, Y1 or C13 next to a chosen pin. For those you'll need someone else to move them in Altium, or to ask your lecturer whether the automatic placement is acceptable.\n\n{{ref:U1}} pins are still unverified.\n\nWhen the placement is done, ask me to measure the distances again.\n\n(Not applied: altium.place_pcb: not run. student_said must be a verbatim quote (most of it) of ONE student message of this conversation since the last time this ran, and that message must tell you to place the parts (the message needs a place word); no such quote was found. If they already said so, send the quote; only if they never said who places: Ask the student first, place the parts on the board themselves in Altium or should you place them? Run this only after their answer. The quote was too short (it must be most of their message): re-send this action with student_said = the student's WHOLE message, copied verbatim, not only the sentence that tells you to place.)",
+   "page": "",
+   "state": "open",
+   "severity": "warn",
+   "source": "agent (earlier chat)",
+   "check": {
+    "type": "manual"
+   },
+   "opened_sha256": "",
+   "last_check": null,
+   "reason": "",
+   "history": [
+    {
+     "ts": "2026-12-05T14:20:08",
+     "state": "open",
+     "note": "opened by agent (earlier chat)"
+    }
+   ],
+   "created": "2026-12-05T14:20:08",
+   "refs": [
+    "C13",
+    "J1",
+    "J2",
+    "U1",
+    "Y1"
+   ]
+  },
+  {
+   "id": "F-029",
+   "key": "msg:ae2e896a3e9827",
+   "kind": "hand_step",
+   "title": "Next:** move Y1 and C13 in Altium, then press **Route board** on **Layout**, or tell me to route it. (C13, H1, H4, J3, KO1, KO4, U1, U5)",
+   "detail": "Next:** move Y1 and C13 in Altium, then press **Route board** on **Layout**, or tell me to route it.\n\nThe parts are placed, with **4 warnings**. The distances are measured below, so ignore my earlier \"I'll measure again\".\n\n- {{ref:Y1}} is 8.1 mm from U1 pin 6. Move it next to U1.\n- {{ref:C13}} is 4.9 mm from U5 VOUT. It should be within 3 mm.\n- {{ref:J3}}: in the 3D view, check that the opening faces out of the board. If it faces in, ask me to turn it 180°.\n- When Update PCB offers to remove H1–H4 and KO1–KO4, don't accept.\n\n**Next:** move Y1 and C13 in Altium, then press **Route board** on **Layout**, or tell me to route it.",
+   "page": "",
+   "state": "open",
+   "severity": "warn",
+   "source": "agent (earlier chat)",
+   "check": {
+    "type": "manual"
+   },
+   "opened_sha256": "",
+   "last_check": null,
+   "reason": "",
+   "history": [
+    {
+     "ts": "2026-12-05T14:20:08",
+     "state": "open",
+     "note": "opened by agent (earlier chat)"
+    }
+   ],
+   "created": "2026-12-05T14:20:08",
+   "refs": [
+    "C13",
+    "H1",
+    "H4",
+    "J3",
+    "KO1",
+    "KO4",
+    "U1",
+    "U5",
+    "Y1"
+   ]
+  },
+  {
+   "id": "F-030",
+   "key": "msg:6839b57ab31391",
+   "kind": "hand_step",
+   "title": "To fix C10 and Y1 without moving parts by hand, someone else would have to move them in Altium. (C1, C10, C12, C13, C19, C2, C20, C21)",
+   "detail": "To fix C10 and Y1 without moving parts by hand, someone else would have to move them in Altium.\n\nHere are the distances on the new placement, measured pad centre to pad centre on the same net from the PcbDoc. The worst is **{{ref:C10}} (VCAP1): 15.7 mm from U1-22**. My last check missed it.\n\n| Part | Target pin | mm |\n|---|---|---|\n| C1 | U1-36 | 2.1 |\n| C2 | U1-24 | 2.1 |\n| C3 / C4 | U1-36 | 6.5 / 8.0 |\n| C5 | U1-1 | 9.2 |\n| C22 / C23 | U1-9 | 20.9 / 7.0 |\n| C10 | U1-22 | 15.7 |\n| C6 / C7 | U2 VDD | 18.5 / 22.3 (both sit by U3, 2.5 / 2.2) |\n| C8 / C9 | U3 / U2 | 6.8 / 8.5 |\n| C20 | U4-8 | 15.9 (it sits by U1-9, 2.6) |\n| C19 | J2-4 | 28.5 |\n| C12 / C13 | U5-3 / U5 tab | 2.9 / 4.9 |\n| Y1 | U1-5 / U1-6 | 7.3 / 8.1 |\n| Y2 | U1-3 / U1-4 | 3.9 / 3.6 |\n\nEvery U1 VDD pin already has a 100 nF within 2–3 mm. Only the designators differ from your list: C21 is 2.1 mm from pin 48 and C20 is 2.6 mm from pin 9.\n\n**Can Place parts keep a part within 2 mm of a pin?** No. It only takes these constraints: mounting holes, edge parts, keep-apart distances, keep-outs and heat/RF attributes. There's no \"near a pin\" option. To fix C10 and Y1 without moving parts by hand, someone else would have to move them in Altium.\n\nNext: choose whether to route the board as it is now or wait until C10 and Y1 have been moved.",
+   "page": "",
+   "state": "open",
+   "severity": "warn",
+   "source": "agent (earlier chat)",
+   "check": {
+    "type": "manual"
+   },
+   "opened_sha256": "",
+   "last_check": null,
+   "reason": "",
+   "history": [
+    {
+     "ts": "2026-12-05T14:20:08",
+     "state": "open",
+     "note": "opened by agent (earlier chat)"
+    }
+   ],
+   "created": "2026-12-05T14:20:08",
+   "refs": [
+    "C1",
+    "C10",
+    "C12",
+    "C13",
+    "C19",
+    "C2",
+    "C20",
+    "C21",
+    "C22",
+    "C23",
+    "C3",
+    "C4",
+    "C5",
+    "C6",
+    "C7",
+    "C8",
+    "C9",
+    "J2",
+    "U1",
+    "U2",
+    "U3",
+    "U4",
+    "U5",
+    "Y1",
+    "Y2"
+   ]
+  },
+  {
+   "id": "F-031",
+   "key": "msg:985b1a0db66e18",
+   "kind": "hand_step",
+   "title": "To see the real stack, open **Design » Layer Stack Manager** in Altium.",
+   "detail": "To see the real stack, open **Design » Layer Stack Manager** in Altium.\n\nI couldn't read the layer stack from the PcbDoc, so which layers are signal or plane and the stack-up are **unknown**. My read-out of the file covers parts, pads, tracks and rules, but not the stack. The \"4 layers\" on Layout comes from the project setting (4 layers, 1 oz copper), not from the file. The file also has no polygons, so there is no GND or 3V3 pour yet.\n\nWhat I said earlier still holds: I can't change layers. To see the real stack, open **Design » Layer Stack Manager** in Altium. If it shows only 2 layers, add the planned Top / GND / 3V3 / Bottom there before routing.\n\n**Next:** check the Layer Stack Manager, then press **Route board** on **Layout**, or tell me to route it.",
+   "page": "",
+   "state": "open",
+   "severity": "warn",
+   "source": "agent (earlier chat)",
+   "check": {
+    "type": "manual"
+   },
+   "opened_sha256": "",
+   "last_check": null,
+   "reason": "",
+   "history": [
+    {
+     "ts": "2026-12-05T14:20:08",
+     "state": "open",
+     "note": "opened by agent (earlier chat)"
+    }
+   ],
+   "created": "2026-12-05T14:20:08",
+   "refs": []
+  },
+  {
+   "id": "F-032",
+   "key": "msg:f6ae9029c7cc1d",
+   "kind": "hand_step",
+   "title": "| Decap distance | {{ref:C10}} 15.7 mm from U1-22 | Move {{ref:C10}} within 5 mm in Altium | (C10, J1, U1, U2)",
+   "detail": "| Decap distance | {{ref:C10}} 15.7 mm from U1-22 | Move {{ref:C10}} within 5 mm in Altium |\nNext:** open **Panels » PCB Rules and Violations** in Altium to fix these, re-run DRC, and re-check on **Layout**.\nAltium is running and connected (`bridge.py status`: ok); open **Panels » PCB Rules and Violations** in Altium to fix the items above, re-run DRC, and re-check on **Layout**.\n\n0 unrouted nets, but 421 DRC violations plus **{{ref:C10}}** too far from `U1-22` (`checks/board.py`).\n\n| Finding | Where | Fix |\n|---|---|---|\n| Mask sliver (252) | {{ref:U1}}, {{ref:J1}}, {{ref:U2}} | Shrink pad mask expansion (<= 0.002 / 0.024 / 0.034 mm) |\n| Silk over copper (157) | 14 parts (tracks/vias under silk) | Move copper off silk or trim footprint silk |\n| Board clearance (7) | Unknown (inspect in Altium) | Check in **PCB Rules and Violations** {{src:m23-drc.en.md|23.4 PCB Rules and Violations Panel}} |\n| Annular ring (4) | {{ref:J1}} pads 1–4 (0.200 < 0.203 mm) | Enlarge pad to 1.206 mm or accept (JLC min 0.15 mm) |\n| Silk to silk (1) | Unknown (inspect in Altium) | Separate overlapping silk in Altium |\n| Decap distance | {{ref:C10}} 15.7 mm from U1-22 | Move {{ref:C10}} within 5 mm in Altium |\n\n**Next:** open **Panels » PCB Rules and Violations** in Altium to fix these, re-run DRC, and re-check on **Layout**.\nAltium is running and connected (`bridge.py status`: ok); open **Panels » PCB Rules and Violations** in Altium to fix the items above, re-run DRC, and re-check on **Layout**.",
+   "page": "",
+   "state": "open",
+   "severity": "warn",
+   "source": "agent (earlier chat)",
+   "check": {
+    "type": "drc_clean"
+   },
+   "opened_sha256": "",
+   "last_check": null,
+   "reason": "",
+   "history": [
+    {
+     "ts": "2026-12-05T14:20:08",
+     "state": "open",
+     "note": "opened by agent (earlier chat)"
+    }
+   ],
+   "created": "2026-12-05T14:20:08",
+   "refs": [
+    "C10",
+    "J1",
+    "U1",
+    "U2"
+   ]
+  },
+  {
+   "id": "F-033",
+   "key": "msg:ff5e7869a93d3e",
+   "kind": "hand_step",
+   "title": "Fix these in Altium in order (AD20 paths): (AD20, C10, J1, U1, U2)",
+   "detail": "Fix these in Altium in order (AD20 paths):\n\nFix these in Altium in order (AD20 paths):\n\n1. **{{ref:C10}}**: Move within 5 mm of `U1-22` (`15.7 mm` now, `checks/board.py`) and re-route `VCAP1`/`GND`.\n2. **Board Clearance (7), Silk to Silk (1)**: Inspect in **Panels » PCB Rules and Violations** (**Mask**) {{src:m23-drc.en.md|23.4 PCB Rules and Violations Panel}} and separate flagged pairs.\n3. **Mask slivers (252), {{ref:J1}} ring (4)**: Shrink pad mask expansion (`<= 0.002` {{ref:U1}}, `<= 0.024` {{ref:J1}}, `<= 0.034 mm` {{ref:U2}}); widen {{ref:J1}} pads 1–4 to `1.206 mm`.\n4. **Silk over copper (157)**: Remove/lower the extra `10 mil` `SilkToSolderMaskClearance` rule (`rules.py diff`) or move copper off silk.\n\n**Next:** run **Tools » Design Rule Check** {{src:m23-drc.en.md|23.5 Resolving Violations}}, then re-check on **Layout**.",
+   "page": "",
+   "state": "open",
+   "severity": "warn",
+   "source": "agent (earlier chat)",
+   "check": {
+    "type": "manual"
+   },
+   "opened_sha256": "",
+   "last_check": null,
+   "reason": "",
+   "history": [
+    {
+     "ts": "2026-12-05T14:20:08",
+     "state": "open",
+     "note": "opened by agent (earlier chat)"
+    }
+   ],
+   "created": "2026-12-05T14:20:08",
+   "refs": [
+    "AD20",
+    "C10",
+    "J1",
+    "U1",
+    "U2"
+   ]
+  },
+  {
+   "id": "F-034",
+   "key": "msg:d6addffcd43668",
+   "kind": "hand_step",
+   "title": "No** — I can only place or route the whole board and import rules; I can't move {{ref:C10}}, edit pads or mask expansion (AD20, AD26, C10)",
+   "detail": "No** — I can only place or route the whole board and import rules; I can't move {{ref:C10}}, edit pads or mask expansions, move silkscreen, or delete rules in Altium.\nNext:** open **Panels » PCB Rules and Violations** {{src:m23-drc.en.md|23.4 PCB Rules and Violations Panel}} in Altium and tell me which fix you want step-by-step clicks for.\n\n**No** — I can only place or route the whole board and import rules; I can't move {{ref:C10}}, edit pads or mask expansions, move silkscreen, or delete rules in Altium.\n\nI can walk you through each fix click by click. To clear 157 violations first, open **Design » Rules** {{src:m19-pcb-rules-and-panels.en.md|19.3.1 PCB Rules and Constraints Editor}} (AD20 path; AD26 may differ slightly) and disable the extra `10mil` `SilkToSolderMaskClearance` rule (`rules.py diff`), keeping the `6mil` JLC rule.\n\n**Next:** open **Panels » PCB Rules and Violations** {{src:m23-drc.en.md|23.4 PCB Rules and Violations Panel}} in Altium and tell me which fix you want step-by-step clicks for.",
+   "page": "",
+   "state": "open",
+   "severity": "warn",
+   "source": "agent (earlier chat)",
+   "check": {
+    "type": "drc_clean"
+   },
+   "opened_sha256": "",
+   "last_check": null,
+   "reason": "",
+   "history": [
+    {
+     "ts": "2026-12-05T14:20:08",
+     "state": "open",
+     "note": "opened by agent (earlier chat)"
+    }
+   ],
+   "created": "2026-12-05T14:20:08",
+   "refs": [
+    "AD20",
+    "AD26",
+    "C10"
+   ]
+  },
+  {
+   "id": "F-035",
+   "key": "msg:13d6e4b18c163d",
+   "kind": "hand_step",
+   "title": "Next:** Fix the `421` DRC violations in Altium, then re-check on **Layout**.",
+   "detail": "Next:** Fix the `421` DRC violations in Altium, then re-check on **Layout**.\n\n**Skipped rule:** The rule importer cannot write `PlaneClearance` rules yet, so it skipped `M3_Holes_Plane_Gap` (`19.685 mil`); your board already has a `20 mil` `PlaneClearance` rule (`rules.py diff`).\n\n**Via tenting:** **Yes** — all `153` vias (`0.3048 mm` hole, `rules.py diff`) meet JLC's `<= 0.4 mm` tented limit (read 2026-10-14) {{src:pcb-capabilities.en.md|Via covering options}}. Right-click a via » **Find Similar Objects** {{src:m15-pcb-global-editing.en.md|15.5.1.1 Selecting Vias}} and enable tenting in **Properties** (no course source for the checkbox; avoid \"Force complete tenting\" on pads {{src:pcb-capabilities.en.md|Solder mask}}).\n\n**Next:** Fix the `421` DRC violations in Altium, then re-check on **Layout**.",
+   "page": "",
+   "state": "open",
+   "severity": "warn",
+   "source": "agent (earlier chat)",
+   "check": {
+    "type": "drc_clean"
+   },
+   "opened_sha256": "",
+   "last_check": null,
+   "reason": "",
+   "history": [
+    {
+     "ts": "2026-12-05T14:20:08",
+     "state": "open",
+     "note": "opened by agent (earlier chat)"
+    }
+   ],
+   "created": "2026-12-05T14:20:08",
+   "refs": []
+  },
+  {
+   "id": "F-036",
+   "key": "msg:1f61ca9c987077",
+   "kind": "hand_step",
+   "title": "Next:** Tent vias and fix the DRC violations in Altium, then run **Tools » Design Rule Check** {{src:m23-drc.en.md|23.3  (J1, U1, U2)",
+   "detail": "Next:** Tent vias and fix the DRC violations in Altium, then run **Tools » Design Rule Check** {{src:m23-drc.en.md|23.3 Design Rule Check}} and re-check on **Layout**.\n\n- **160 silk-to-solder-mask:** All 160 are from the **6 mil JLC rule** (`Priority 1` overrides the `10 mil` rule, which has `0` in the 07:14 DRC). Disabling the `10 mil` rule will not clear them; most hit routed vias and tracks, plus some pads.\n- **252 mask slivers:** **Both** — pad-to-pad on {{ref:J1}}, {{ref:U1}}, and {{ref:U2}}, plus **pad-to-via** and **via-to-via** pairs from routing (07:14 DRC). Tenting vias removes the via slivers.\n\n**Next:** Tent vias and fix the DRC violations in Altium, then run **Tools » Design Rule Check** {{src:m23-drc.en.md|23.3 Design Rule Check}} and re-check on **Layout**.",
+   "page": "",
+   "state": "open",
+   "severity": "warn",
+   "source": "agent (earlier chat)",
+   "check": {
+    "type": "drc_clean"
+   },
+   "opened_sha256": "",
+   "last_check": null,
+   "reason": "",
+   "history": [
+    {
+     "ts": "2026-12-05T14:20:08",
+     "state": "open",
+     "note": "opened by agent (earlier chat)"
+    }
+   ],
+   "created": "2026-12-05T14:20:08",
+   "refs": [
+    "J1",
+    "U1",
+    "U2"
+   ]
+  },
+  {
+   "id": "F-037",
+   "key": "msg:844669998f2db4",
+   "kind": "hand_step",
+   "title": "Next:** in Altium, tent the vias and fix the DRC violations, then re-check on **Layout**. (C10, C13, U1, Y1)",
+   "detail": "Next:** in Altium, tent the vias and fix the DRC violations, then re-check on **Layout**.\n\nThe tool has no README or order-note button, so I added the missing parts to your project `notes.md`. It already had your firmware bring-up steps. I added **Open Risks** (the 424 DRC errors, the C10/Y1/C13 distances, the uncoupled USB pair, {{ref:U1}} pins not checked, parts to confirm before ordering) and a **JLC Order Note**.\n\n- **Layer stack:** your planned order is Signal / GND / +3V3 / Signal. You choose the stack code on the JLC order page; the four 1.6 mm options are listed in the note {{src:pcb-capabilities.en.md|Impedance control and stack-ups}}.\n\n**Next:** in Altium, tent the vias and fix the DRC violations, then re-check on **Layout**.",
+   "page": "",
+   "state": "open",
+   "severity": "warn",
+   "source": "agent (earlier chat)",
+   "check": {
+    "type": "drc_clean"
+   },
+   "opened_sha256": "",
+   "last_check": null,
+   "reason": "",
+   "history": [
+    {
+     "ts": "2026-12-05T14:20:08",
+     "state": "open",
+     "note": "opened by agent (earlier chat)"
+    }
+   ],
+   "created": "2026-12-05T14:20:08",
+   "refs": [
+    "C10",
+    "C13",
+    "U1",
+    "Y1"
+   ]
+  },
+  {
+   "id": "F-038",
+   "key": "msg:05852494005de1",
+   "kind": "hand_step",
+   "title": "Next:** in Altium, tent the vias and fix the DRC violations, then re-check on **Layout**. (C15, C16, C17, C18, J3, M3, Y1, Y2)",
+   "detail": "Next:** in Altium, tent the vias and fix the DRC violations, then re-check on **Layout**.\n\nI added all of it to `notes.md`:\n\n- **Open Risks:** I added six items: the VCAP1 path and what to measure, the 0.127 mm +3V3 tracks, the signals under Y1 and Y2 with the start-up tests, the inner pours about 0.16 mm from the M3 holes, the vias not tented, and the J3 pads 0.30 mm from the edge.\n- **Firmware notes:** I added step 6, tune the load caps (C15/C16 for Y1, C17/C18 for Y2), and step 7, RTC calibration. Both say to measure first.\n- **JLC Order Note:** it now says in bold that the board file uses Altium's default stack, so you must select JLC04161H-7628 on the order page.\n\n**Next:** in Altium, tent the vias and fix the DRC violations, then re-check on **Layout**.",
+   "page": "",
+   "state": "open",
+   "severity": "warn",
+   "source": "agent (earlier chat)",
+   "check": {
+    "type": "drc_clean"
+   },
+   "opened_sha256": "",
+   "last_check": null,
+   "reason": "",
+   "history": [
+    {
+     "ts": "2026-12-05T14:20:08",
+     "state": "open",
+     "note": "opened by agent (earlier chat)"
+    }
+   ],
+   "created": "2026-12-05T14:20:08",
+   "refs": [
+    "C15",
+    "C16",
+    "C17",
+    "C18",
+    "J3",
+    "M3",
+    "Y1",
+    "Y2"
+   ]
+  },
+  {
+   "id": "F-039",
+   "key": "adv:466db408d728",
+   "kind": "hand_step",
+   "title": "Verify U3 (BME280) pins against BME280.pdf",
+   "detail": "U3 shows unverified. Open DFM > Unverified parts, then verify, fix or accept it before ordering.",
+   "page": "dfm",
+   "state": "open",
+   "severity": "warn",
+   "source": "agent",
+   "check": {
+    "type": "manual"
+   },
+   "opened_sha256": "",
+   "last_check": null,
+   "reason": "",
+   "history": [
+    {
+     "ts": "2026-12-05T14:21:23",
+     "state": "open",
+     "note": "opened by agent"
+    }
+   ],
+   "created": "2026-12-05T14:21:23"
+  },
+  {
+   "id": "F-040",
+   "key": "msg:23bc1abc69330e",
+   "kind": "hand_step",
+   "title": "Next:** fix the board DRC violations in Altium, then re-check on Layout. (BME280, U3)",
+   "detail": "Next:** fix the board DRC violations in Altium, then re-check on Layout.\n\nU3 (BME280) is \"unverified\" because its pin names and numbers have not been matched to its datasheet. Its pins came from the symbol, not from a datasheet check. The datasheet `BME280.pdf` is already in Sources, so a verify run can check it.\n\nThe outputs are still made, and this only shows as a warning. Check it in DFM > Unverified parts: verify, fix or accept U3 before you order.\n\n**Next:** fix the board DRC violations in Altium, then re-check on Layout.\n\n(Not applied: changed while the agent worked, and none of the agent's own write calls names them, so the writer is unknown (nobody is blamed): docs/cloud-2026-12-05/shots/w3-06a.png; left exactly as they are, nothing was reverted or deleted)",
+   "page": "",
+   "state": "open",
+   "severity": "warn",
+   "source": "agent",
+   "check": {
+    "type": "drc_clean"
+   },
+   "opened_sha256": "",
+   "last_check": null,
+   "reason": "",
+   "history": [
+    {
+     "ts": "2026-12-05T14:21:23",
+     "state": "open",
+     "note": "opened by agent"
+    }
+   ],
+   "created": "2026-12-05T14:21:23",
+   "refs": [
+    "BME280",
+    "U3"
+   ]
+  },
+  {
+   "id": "F-041",
+   "key": "adv:4e179111fdd9",
+   "kind": "hand_step",
+   "title": "Fix J1 annular ring violations (4)",
+   "detail": "Enlarge the J1 pads or reduce the drill so the copper ring meets the JLC minimum, then run Tools > Design Rule Check and re-check on Layout.",
+   "page": "pcb",
+   "state": "open",
+   "severity": "warn",
+   "source": "agent",
+   "check": {
+    "type": "manual"
+   },
+   "opened_sha256": "",
+   "last_check": null,
+   "reason": "",
+   "history": [
+    {
+     "ts": "2026-12-05T14:22:47",
+     "state": "open",
+     "note": "opened by agent"
+    }
+   ],
+   "created": "2026-12-05T14:22:47"
+  },
+  {
+   "id": "F-042",
+   "key": "msg:dc2431d6ac4b55",
+   "kind": "hand_step",
+   "title": "Next:** in Altium, fix the 4 {{ref:J1}} annular rings, then tent the vias and re-check on **Layout**. (J1, U1, U2)",
+   "detail": "Next:** in Altium, fix the 4 {{ref:J1}} annular rings, then tent the vias and re-check on **Layout**.\n\nAltium reports 424 violations, and most are cosmetic:\n\n- **Mask slivers (252):** the green solder-mask strip between two openings is thinner than JLC can make. It sits mostly around {{ref:J1}}, {{ref:U1}} and {{ref:U2}} pads and vias. Tenting the vias removes the via ones.\n- **Silk to mask (160):** silkscreen text sits too close to a pad or via opening. It is cosmetic, because JLC clips silk off pads.\n- **Annular ring (4):** the copper ring around a drilled hole is too thin, at {{ref:J1}}. This one is real, so fix it first.\n- **Board clearance and silk/silk (8):** 7 are copper too near the board edge and 1 is silk touching silk, per my earlier notes.\n\n**Next:** in Altium, fix the 4 {{ref:J1}} annular rings, then tent the vias and re-check on **Layout**.",
+   "page": "",
+   "state": "open",
+   "severity": "warn",
+   "source": "agent",
+   "check": {
+    "type": "manual"
+   },
+   "opened_sha256": "",
+   "last_check": null,
+   "reason": "",
+   "history": [
+    {
+     "ts": "2026-12-05T14:22:47",
+     "state": "open",
+     "note": "opened by agent"
+    }
+   ],
+   "created": "2026-12-05T14:22:47",
+   "refs": [
+    "J1",
+    "U1",
+    "U2"
+   ]
+  },
+  {
+   "id": "F-043",
+   "key": "msg:1a2cb8918669e8",
+   "kind": "hand_step",
+   "title": "Next:** fix the 4 {{ref:J1}} annular rings in Altium, then press Route board or Check board on **Layout**. (J1)",
+   "detail": "Next:** fix the 4 {{ref:J1}} annular rings in Altium, then press Route board or Check board on **Layout**.\n\nAll four exported files are out of date or can't be traced:\n\n- **BOM CSV:** stale. The BOM changed after it was made.\n- **CPL:** stale. It couldn't be read again (missing `olefile` module).\n- **Gerber zip:** stale. The source Gerber and drill files and the PcbDoc are gone from the Altium folder.\n- **OutJob:** gone from the Altium folder.\n- **Order manifest:** no record of how it was made.\n\nThe board also changed after its last check, so the outputs are blocked until the copper is re-checked.\n\n**Next:** fix the 4 {{ref:J1}} annular rings in Altium, then press Route board or Check board on **Layout**.",
+   "page": "",
+   "state": "open",
+   "severity": "warn",
+   "source": "agent",
+   "check": {
+    "type": "manual"
+   },
+   "opened_sha256": "",
+   "last_check": null,
+   "reason": "",
+   "history": [
+    {
+     "ts": "2026-12-05T14:24:46",
+     "state": "open",
+     "note": "opened by agent"
+    }
+   ],
+   "created": "2026-12-05T14:24:46",
+   "refs": [
+    "J1"
+   ]
+  },
+  {
+   "id": "F-044",
+   "key": "msg:599c82762976e4",
+   "kind": "hand_step",
+   "title": "Fix the 4 J1 annular rings in Altium. (J1)",
+   "detail": "Fix the 4 J1 annular rings in Altium.\nNext:** fix the J1 annular rings in Altium.\n\nFour things are left before you can order:\n\n1. Fix the 4 J1 annular rings in Altium. Then press Check board or Route board on Layout. The board changed after its last check, so the outputs are blocked until the copper is re-checked.\n2. Regenerate the outputs: BOM, CPL, Gerbers and OutJob are all stale or gone.\n3. Check or accept the pins of 10 parts in DFM > Unverified parts. This is a warning, not a block.\n4. Re-run the stock check. It is stale (last run 2026-11-27).\n\n**Next:** fix the J1 annular rings in Altium.",
+   "page": "",
+   "state": "open",
+   "severity": "warn",
+   "source": "agent",
+   "check": {
+    "type": "manual"
+   },
+   "opened_sha256": "",
+   "last_check": null,
+   "reason": "",
+   "history": [
+    {
+     "ts": "2026-12-05T14:26:16",
+     "state": "open",
+     "note": "opened by agent"
+    }
+   ],
+   "created": "2026-12-05T14:26:16",
+   "refs": [
+    "J1"
+   ]
+  },
+  {
+   "id": "F-045",
+   "key": "msg:f3ecb0cf2af616",
+   "kind": "hand_step",
+   "title": "Next:** fix the 4 J1 annular rings in Altium, then press Check board on **Layout**. (D3, D4, F1, J1, J2, SW1, SW2, U1)",
+   "detail": "Next:** fix the 4 J1 annular rings in Altium, then press Check board on **Layout**.\n\nI can't find any part you accepted as a risk. The current state lists 10 parts whose pins nobody has checked against a datasheet or accepted: U1, U3, F1, J1, J2, Y1, Y2, SW1/SW2, D3 and D4. A reason for an acceptance would only be recorded with the acceptance itself, so I have no reasons to give. If you did accept one in DFM > Unverified parts, I can't see it from here.\n\n**Next:** fix the 4 J1 annular rings in Altium, then press Check board on **Layout**.",
+   "page": "",
+   "state": "open",
+   "severity": "warn",
+   "source": "agent",
+   "check": {
+    "type": "manual"
+   },
+   "opened_sha256": "",
+   "last_check": null,
+   "reason": "",
+   "history": [
+    {
+     "ts": "2026-12-05T14:27:19",
+     "state": "open",
+     "note": "opened by agent"
+    }
+   ],
+   "created": "2026-12-05T14:27:19",
+   "refs": [
+    "D3",
+    "D4",
+    "F1",
+    "J1",
+    "J2",
+    "SW1",
+    "SW2",
+    "U1",
+    "U3",
+    "Y1",
+    "Y2"
+   ]
+  },
+  {
+   "id": "F-046",
+   "key": "msg:4e9d46d14f4848",
+   "kind": "hand_step",
+   "title": "Next:** fix the 4 J1 annular rings in Altium, then press Check board on **Layout**. (J1, Y1)",
+   "detail": "Next:** fix the 4 J1 annular rings in Altium, then press Check board on **Layout**.\n\nYes, Y1 (S3225000081040) is in stock: 191 units at LCSC, $0.0833 each (check_availability, 2026-12-05 14:28). Stock was 302 on 2026-11-27, so it is falling. 5 boards need 5 units, so it is fine for now.\n\n**Next:** fix the 4 J1 annular rings in Altium, then press Check board on **Layout**.",
+   "page": "",
+   "state": "open",
+   "severity": "warn",
+   "source": "agent",
+   "check": {
+    "type": "manual"
+   },
+   "opened_sha256": "",
+   "last_check": null,
+   "reason": "",
+   "history": [
+    {
+     "ts": "2026-12-05T14:28:19",
+     "state": "open",
+     "note": "opened by agent"
+    }
+   ],
+   "created": "2026-12-05T14:28:19",
+   "refs": [
+    "J1",
+    "Y1"
+   ]
+  }
+ ]
+}
