@@ -1,0 +1,460 @@
+[
+  {
+    "n": 1,
+    "ts": "2026-12-05T16:27:16",
+    "by": "before first save",
+    "summary": "the idea as it was before drafts",
+    "idea": {
+      "goal": "",
+      "agreed": [],
+      "blocks": [],
+      "links": [],
+      "confirmed": false,
+      "diagram": {
+        "shapes": [],
+        "connectors": [],
+        "frames": []
+      }
+    }
+  },
+  {
+    "n": 2,
+    "ts": "2026-12-05T16:27:16",
+    "by": "confirm",
+    "summary": "12 changes saved",
+    "idea": {
+      "goal": "Small board that measures temperature and turns on a lamp (LED) when it gets too hot (assumed). Temp sensor -> small MCU -> LED driver; USB 5V input with a 3.3V regulator (assumed).",
+      "agreed": [
+        {
+          "topic": "Power input",
+          "text": "USB 5V, 3.3V regulator (assumed)",
+          "by": "agent",
+          "status": "confirmed",
+          "assumed": true,
+          "ts": "2026-12-05T16:27:05.630"
+        },
+        {
+          "topic": "Sensor",
+          "text": "Digital or analog temperature sensor on the board (assumed)",
+          "by": "agent",
+          "status": "confirmed",
+          "assumed": true,
+          "ts": "2026-12-05T16:27:05.630"
+        },
+        {
+          "topic": "Lamp",
+          "text": "One on-board LED with a current-limiting resistor (assumed)",
+          "by": "agent",
+          "status": "confirmed",
+          "assumed": true,
+          "ts": "2026-12-05T16:27:05.630"
+        }
+      ],
+      "blocks": [
+        {
+          "id": "pwr",
+          "label": "Power",
+          "role": "5V USB -> 3.3V",
+          "domain": "power",
+          "x": 80.0,
+          "y": 80.0
+        },
+        {
+          "id": "sens",
+          "label": "Temp sensor",
+          "role": "",
+          "domain": "",
+          "x": 326.0,
+          "y": 80.0
+        },
+        {
+          "id": "mcu",
+          "label": "MCU",
+          "role": "threshold compare",
+          "domain": "",
+          "x": 572.0,
+          "y": 80.0
+        },
+        {
+          "id": "lamp",
+          "label": "Lamp LED + resistor",
+          "role": "",
+          "domain": "",
+          "x": 818.0,
+          "y": 80.0
+        }
+      ],
+      "links": [],
+      "confirmed": false,
+      "diagram": {
+        "shapes": [
+          {
+            "id": "pwr",
+            "type": "block",
+            "x": 80.0,
+            "y": 80.0,
+            "w": 160.0,
+            "h": 68.0,
+            "text": "Power\n5V USB -> 3.3V",
+            "fill": "#fef3e2",
+            "stroke": "#e67e22",
+            "strokeStyle": "solid",
+            "strokeWidth": 2.0,
+            "fontSize": "M",
+            "bold": true,
+            "align": "center",
+            "z": 1.0,
+            "locked": false,
+            "domain": "power"
+          },
+          {
+            "id": "sens",
+            "type": "block",
+            "x": 326.0,
+            "y": 80.0,
+            "w": 160.0,
+            "h": 68.0,
+            "text": "Temp sensor",
+            "fill": "#ffffff",
+            "stroke": "#1e293b",
+            "strokeStyle": "solid",
+            "strokeWidth": 2.0,
+            "fontSize": "M",
+            "bold": true,
+            "align": "center",
+            "z": 2.0,
+            "locked": false
+          },
+          {
+            "id": "mcu",
+            "type": "block",
+            "x": 572.0,
+            "y": 80.0,
+            "w": 160.0,
+            "h": 68.0,
+            "text": "MCU\nthreshold compare",
+            "fill": "#ffffff",
+            "stroke": "#1e293b",
+            "strokeStyle": "solid",
+            "strokeWidth": 2.0,
+            "fontSize": "M",
+            "bold": true,
+            "align": "center",
+            "z": 3.0,
+            "locked": false
+          },
+          {
+            "id": "lamp",
+            "type": "block",
+            "x": 818.0,
+            "y": 80.0,
+            "w": 160.0,
+            "h": 68.0,
+            "text": "Lamp LED + resistor",
+            "fill": "#ffffff",
+            "stroke": "#1e293b",
+            "strokeStyle": "solid",
+            "strokeWidth": 2.0,
+            "fontSize": "M",
+            "bold": true,
+            "align": "center",
+            "z": 4.0,
+            "locked": false
+          }
+        ],
+        "connectors": [
+          {
+            "id": "conn_1",
+            "from": {
+              "shape": "pwr",
+              "side": "right"
+            },
+            "to": {
+              "shape": "mcu",
+              "side": "left"
+            },
+            "label": "3V3",
+            "stroke": "#64748b",
+            "style": "solid",
+            "arrows": "end",
+            "route": "elbow"
+          },
+          {
+            "id": "conn_2",
+            "from": {
+              "shape": "pwr",
+              "side": "right"
+            },
+            "to": {
+              "shape": "sens",
+              "side": "left"
+            },
+            "label": "3V3",
+            "stroke": "#64748b",
+            "style": "solid",
+            "arrows": "end",
+            "route": "elbow"
+          },
+          {
+            "id": "conn_3",
+            "from": {
+              "shape": "sens",
+              "side": "right"
+            },
+            "to": {
+              "shape": "mcu",
+              "side": "left"
+            },
+            "label": "temp",
+            "stroke": "#64748b",
+            "style": "solid",
+            "arrows": "end",
+            "route": "elbow"
+          },
+          {
+            "id": "conn_4",
+            "from": {
+              "shape": "mcu",
+              "side": "right"
+            },
+            "to": {
+              "shape": "lamp",
+              "side": "left"
+            },
+            "label": "GPIO",
+            "stroke": "#64748b",
+            "style": "solid",
+            "arrows": "end",
+            "route": "elbow"
+          }
+        ],
+        "frames": []
+      },
+      "goal_by": "agent",
+      "goal_status": "confirmed",
+      "goal_ts": "2026-12-05T16:25:39"
+    }
+  },
+  {
+    "n": 3,
+    "ts": "2026-12-05T16:28:27",
+    "by": "student",
+    "summary": "2 changes saved",
+    "idea": {
+      "goal": "Small battery-powered board that measures temperature and turns on a lamp (LED) when it gets too hot (assumed). Temp sensor -> small MCU -> LED with resistor; 1S Li-ion battery with a 3.3V regulator (assumed).",
+      "agreed": [
+        {
+          "topic": "Power input",
+          "text": "Battery powered, no USB: 1S Li-ion/LiPo (3.7V) with a 3.3V regulator",
+          "by": "student",
+          "status": "confirmed",
+          "assumed": false,
+          "ts": "2026-12-05T16:28:14.121",
+          "prev_text": "USB 5V, 3.3V regulator (assumed)",
+          "agent_origin": true
+        },
+        {
+          "topic": "Sensor",
+          "text": "Digital or analog temperature sensor on the board (assumed)",
+          "by": "agent",
+          "status": "confirmed",
+          "assumed": true,
+          "ts": "2026-12-05T16:27:05.630"
+        },
+        {
+          "topic": "Lamp",
+          "text": "One on-board LED with a current-limiting resistor (assumed)",
+          "by": "agent",
+          "status": "confirmed",
+          "assumed": true,
+          "ts": "2026-12-05T16:27:05.630"
+        }
+      ],
+      "blocks": [
+        {
+          "id": "pwr",
+          "label": "Power",
+          "role": "5V USB -> 3.3V",
+          "domain": "power",
+          "x": 80.0,
+          "y": 80.0
+        },
+        {
+          "id": "sens",
+          "label": "Temp sensor",
+          "role": "",
+          "domain": "",
+          "x": 326.0,
+          "y": 80.0
+        },
+        {
+          "id": "mcu",
+          "label": "MCU",
+          "role": "threshold compare",
+          "domain": "",
+          "x": 572.0,
+          "y": 80.0
+        },
+        {
+          "id": "lamp",
+          "label": "Lamp LED + resistor",
+          "role": "",
+          "domain": "",
+          "x": 818.0,
+          "y": 80.0
+        }
+      ],
+      "links": [],
+      "confirmed": true,
+      "diagram": {
+        "shapes": [
+          {
+            "id": "pwr",
+            "type": "block",
+            "x": 80.0,
+            "y": 80.0,
+            "w": 160.0,
+            "h": 68.0,
+            "text": "Power\n5V USB -> 3.3V",
+            "fill": "#fef3e2",
+            "stroke": "#e67e22",
+            "strokeStyle": "solid",
+            "strokeWidth": 2.0,
+            "fontSize": "M",
+            "bold": true,
+            "align": "center",
+            "z": 1.0,
+            "locked": false,
+            "domain": "power"
+          },
+          {
+            "id": "sens",
+            "type": "block",
+            "x": 326.0,
+            "y": 80.0,
+            "w": 160.0,
+            "h": 68.0,
+            "text": "Temp sensor",
+            "fill": "#ffffff",
+            "stroke": "#1e293b",
+            "strokeStyle": "solid",
+            "strokeWidth": 2.0,
+            "fontSize": "M",
+            "bold": true,
+            "align": "center",
+            "z": 2.0,
+            "locked": false
+          },
+          {
+            "id": "mcu",
+            "type": "block",
+            "x": 572.0,
+            "y": 80.0,
+            "w": 160.0,
+            "h": 68.0,
+            "text": "MCU\nthreshold compare",
+            "fill": "#ffffff",
+            "stroke": "#1e293b",
+            "strokeStyle": "solid",
+            "strokeWidth": 2.0,
+            "fontSize": "M",
+            "bold": true,
+            "align": "center",
+            "z": 3.0,
+            "locked": false
+          },
+          {
+            "id": "lamp",
+            "type": "block",
+            "x": 818.0,
+            "y": 80.0,
+            "w": 160.0,
+            "h": 68.0,
+            "text": "Lamp LED + resistor",
+            "fill": "#ffffff",
+            "stroke": "#1e293b",
+            "strokeStyle": "solid",
+            "strokeWidth": 2.0,
+            "fontSize": "M",
+            "bold": true,
+            "align": "center",
+            "z": 4.0,
+            "locked": false
+          }
+        ],
+        "connectors": [
+          {
+            "id": "conn_1",
+            "from": {
+              "shape": "pwr",
+              "side": "right"
+            },
+            "to": {
+              "shape": "mcu",
+              "side": "left"
+            },
+            "label": "3V3",
+            "stroke": "#64748b",
+            "style": "solid",
+            "arrows": "end",
+            "route": "elbow"
+          },
+          {
+            "id": "conn_2",
+            "from": {
+              "shape": "pwr",
+              "side": "right"
+            },
+            "to": {
+              "shape": "sens",
+              "side": "left"
+            },
+            "label": "3V3",
+            "stroke": "#64748b",
+            "style": "solid",
+            "arrows": "end",
+            "route": "elbow"
+          },
+          {
+            "id": "conn_3",
+            "from": {
+              "shape": "sens",
+              "side": "right"
+            },
+            "to": {
+              "shape": "mcu",
+              "side": "left"
+            },
+            "label": "temp",
+            "stroke": "#64748b",
+            "style": "solid",
+            "arrows": "end",
+            "route": "elbow"
+          },
+          {
+            "id": "conn_4",
+            "from": {
+              "shape": "mcu",
+              "side": "right"
+            },
+            "to": {
+              "shape": "lamp",
+              "side": "left"
+            },
+            "label": "GPIO",
+            "stroke": "#64748b",
+            "style": "solid",
+            "arrows": "end",
+            "route": "elbow"
+          }
+        ],
+        "frames": []
+      },
+      "goal_by": "agent",
+      "goal_status": "confirmed",
+      "goal_ts": "2026-12-05T16:27:33",
+      "confirmed_at": "2026-12-05T16:27:16",
+      "changed_since_confirm": true
+    }
+  }
+]

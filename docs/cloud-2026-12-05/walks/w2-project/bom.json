@@ -1,0 +1,263 @@
+[
+  {
+    "key": "U1",
+    "refs": [
+      "U1"
+    ],
+    "mpn": "STM32G030F6P6",
+    "manufacturer": "STMicroelectronics",
+    "package": "TSSOP-20",
+    "value": "STM32G030F6P6",
+    "role": "MCU, compares temperature to threshold",
+    "supply": {
+      "LCSC": {
+        "stock": 6719,
+        "unit_price": 1.3087,
+        "qty_break": 10,
+        "checked_at": "2026-12-05T16:32:58.483",
+        "source": "LCSC C724040",
+        "library_type": "Extended",
+        "package": "TSSOP-20",
+        "code": "C724040",
+        "datasheet_url": "https://www.lcsc.com/datasheet/lcsc_datasheet_2304140030_STMicroelectronics-STM32G030F6P6_C724040.pdf",
+        "exact": true
+      }
+    },
+    "library": "missing",
+    "library_entry": null,
+    "pins_status": "not_checked",
+    "pins_issues": "no pin of this part is wired on a sheet yet: its pins were not checked",
+    "pins_basis": "",
+    "pins_evidence": null,
+    "pin_decision": null,
+    "on_sheet": [],
+    "off_sheet": [],
+    "availability": "low",
+    "library_type": "Extended",
+    "cost_per_board": 1.3087,
+    "risk": [
+      "Extended fee"
+    ],
+    "code": "C724040",
+    "datasheet_url": "https://www.lcsc.com/datasheet/lcsc_datasheet_2304140030_STMicroelectronics-STM32G030F6P6_C724040.pdf",
+    "role_finding": "",
+    "lcsc": "C724040"
+  },
+  {
+    "key": "U2",
+    "refs": [
+      "U2"
+    ],
+    "mpn": "TMP36GRTZ-REEL7",
+    "manufacturer": "Analog Devices",
+    "package": "SOT-23-5",
+    "value": "TMP36",
+    "role": "Analog temperature sensor",
+    "supply": {
+      "LCSC": {
+        "stock": 5015,
+        "unit_price": 1.7444,
+        "qty_break": 10,
+        "checked_at": "2026-12-05T16:32:58.483",
+        "source": "LCSC C129489",
+        "library_type": "Extended",
+        "package": "SOT-23-5",
+        "code": "C129489",
+        "datasheet_url": "https://www.lcsc.com/datasheet/lcsc_datasheet_2304140030_Analog-Devices-TMP36GRTZ-REEL7_C129489.pdf",
+        "exact": true
+      }
+    },
+    "library": "missing",
+    "library_entry": null,
+    "pins_status": "not_checked",
+    "pins_issues": "no pin of this part is wired on a sheet yet: its pins were not checked",
+    "pins_basis": "",
+    "pins_evidence": null,
+    "pin_decision": null,
+    "on_sheet": [],
+    "off_sheet": [],
+    "availability": "low",
+    "library_type": "Extended",
+    "cost_per_board": 1.7444,
+    "risk": [
+      "Extended fee"
+    ],
+    "code": "C129489",
+    "datasheet_url": "https://www.lcsc.com/datasheet/lcsc_datasheet_2304140030_Analog-Devices-TMP36GRTZ-REEL7_C129489.pdf",
+    "role_finding": "",
+    "lcsc": "C129489"
+  },
+  {
+    "key": "U3",
+    "refs": [
+      "U3"
+    ],
+    "mpn": "XC6206P332MR",
+    "manufacturer": "UMW(Youtai Semiconductor Co., Ltd.)",
+    "package": "SOT-23",
+    "value": "3.3V LDO",
+    "role": "Battery to 3.3V regulator",
+    "supply": {
+      "LCSC": {
+        "stock": 1187584,
+        "unit_price": 0.0187,
+        "qty_break": 10,
+        "checked_at": "2026-12-05T16:32:58.484",
+        "source": "LCSC C347376",
+        "library_type": "Extended",
+        "package": "SOT-23",
+        "code": "C347376",
+        "datasheet_url": "https://www.lcsc.com/datasheet/lcsc_datasheet_2407250919_UMW-Youtai-Semiconductor-Co---Ltd--XC6206P332MR_C347376.pdf",
+        "exact": true
+      }
+    },
+    "library": "missing",
+    "library_entry": null,
+    "pins_status": "not_checked",
+    "pins_issues": "no pin of this part is wired on a sheet yet: its pins were not checked",
+    "pins_basis": "",
+    "pins_evidence": null,
+    "pin_decision": null,
+    "on_sheet": [],
+    "off_sheet": [],
+    "availability": "low",
+    "library_type": "Extended",
+    "cost_per_board": 0.0187,
+    "risk": [
+      "Extended fee"
+    ],
+    "code": "C347376",
+    "datasheet_url": "https://www.lcsc.com/datasheet/lcsc_datasheet_2407250919_UMW-Youtai-Semiconductor-Co---Ltd--XC6206P332MR_C347376.pdf",
+    "role_finding": "",
+    "lcsc": "C347376"
+  },
+  {
+    "key": "D1",
+    "refs": [
+      "D1"
+    ],
+    "value": "LED red",
+    "package": "0603",
+    "role": "Over-temperature lamp",
+    "supply": null,
+    "library": "missing",
+    "library_entry": null,
+    "pins_status": "not_checked",
+    "pins_issues": "no pin of this part is wired on a sheet yet: its pins were not checked",
+    "pins_basis": "",
+    "pins_evidence": null,
+    "pin_decision": null,
+    "on_sheet": [],
+    "off_sheet": [],
+    "availability": "unchecked",
+    "library_type": "",
+    "cost_per_board": 0.0,
+    "risk": [
+      "not checked"
+    ],
+    "role_finding": ""
+  },
+  {
+    "key": "R1",
+    "refs": [
+      "R1"
+    ],
+    "value": "270",
+    "package": "0603",
+    "role": "D1 current limit",
+    "supply": null,
+    "library": "missing",
+    "library_entry": null,
+    "pins_status": "not_applicable",
+    "pins_issues": "",
+    "pins_basis": "",
+    "pins_evidence": null,
+    "pin_decision": null,
+    "on_sheet": [],
+    "off_sheet": [],
+    "availability": "unchecked",
+    "library_type": "",
+    "cost_per_board": 0.0,
+    "risk": [
+      "not checked"
+    ],
+    "role_finding": ""
+  },
+  {
+    "key": "C1",
+    "refs": [
+      "C1"
+    ],
+    "value": "1uF",
+    "package": "0603",
+    "role": "LDO input/output caps",
+    "supply": null,
+    "library": "missing",
+    "library_entry": null,
+    "pins_status": "not_applicable",
+    "pins_issues": "",
+    "pins_basis": "",
+    "pins_evidence": null,
+    "pin_decision": null,
+    "on_sheet": [],
+    "off_sheet": [],
+    "availability": "unchecked",
+    "library_type": "",
+    "cost_per_board": 0.0,
+    "risk": [
+      "not checked"
+    ],
+    "role_finding": "C1: the role \"LDO input/output caps\" names 2 parts but there is 1 (C1): add the missing refs or change the role"
+  },
+  {
+    "key": "C3",
+    "refs": [
+      "C3"
+    ],
+    "value": "100nF",
+    "package": "0603",
+    "role": "U1 VDD decoupling",
+    "supply": null,
+    "library": "missing",
+    "library_entry": null,
+    "pins_status": "not_applicable",
+    "pins_issues": "",
+    "pins_basis": "",
+    "pins_evidence": null,
+    "pin_decision": null,
+    "on_sheet": [],
+    "off_sheet": [],
+    "availability": "unchecked",
+    "library_type": "",
+    "cost_per_board": 0.0,
+    "risk": [
+      "not checked"
+    ],
+    "role_finding": ""
+  },
+  {
+    "key": "J1",
+    "refs": [
+      "J1"
+    ],
+    "value": "Battery connector 2-pin",
+    "role": "1S Li-ion battery input",
+    "supply": null,
+    "library": "missing",
+    "library_entry": null,
+    "pins_status": "not_checked",
+    "pins_issues": "no pin of this part is wired on a sheet yet: its pins were not checked",
+    "pins_basis": "",
+    "pins_evidence": null,
+    "pin_decision": null,
+    "on_sheet": [],
+    "off_sheet": [],
+    "availability": "unchecked",
+    "library_type": "",
+    "cost_per_board": 0.0,
+    "risk": [
+      "not checked"
+    ],
+    "role_finding": ""
+  }
+]
