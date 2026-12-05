@@ -1,0 +1,631 @@
+[
+  {
+    "key": "U2",
+    "refs": [
+      "U2"
+    ],
+    "mpn": "STM32G030F6P6",
+    "manufacturer": "STMicroelectronics",
+    "package": "TSSOP-20",
+    "lcsc": "C724040",
+    "value": "STM32G030F6P6",
+    "role": "Microcontroller (SWD, 32 KB flash)",
+    "supply": {
+      "LCSC": {
+        "stock": 6719,
+        "unit_price": 1.3087,
+        "qty_break": 10,
+        "checked_at": "2026-12-05T16:30:52.010",
+        "source": "LCSC C724040",
+        "library_type": "Extended",
+        "package": "TSSOP-20",
+        "code": "C724040",
+        "datasheet_url": "https://www.lcsc.com/datasheet/lcsc_datasheet_2304140030_STMicroelectronics-STM32G030F6P6_C724040.pdf",
+        "exact": true
+      }
+    },
+    "library": "review",
+    "library_entry": {
+      "line": "U2",
+      "symbol": true,
+      "footprint": true,
+      "step": false
+    },
+    "pins_status": "not_checked",
+    "pins_issues": "no pin of this part is wired on a sheet yet: its pins were not checked",
+    "pins_basis": "",
+    "pins_evidence": null,
+    "pin_decision": null,
+    "on_sheet": [],
+    "off_sheet": [],
+    "availability": "low",
+    "library_type": "Extended",
+    "cost_per_board": 1.3087,
+    "risk": [
+      "Extended fee"
+    ],
+    "code": "C724040",
+    "datasheet_url": "https://www.lcsc.com/datasheet/lcsc_datasheet_2304140030_STMicroelectronics-STM32G030F6P6_C724040.pdf",
+    "role_finding": ""
+  },
+  {
+    "key": "J1",
+    "refs": [
+      "J1"
+    ],
+    "mpn": "TYPE-C-31-M-12",
+    "manufacturer": "Korean Hroparts Elec",
+    "package": "SMD",
+    "lcsc": "C165948",
+    "value": "USB-C 16P",
+    "role": "5 V power input",
+    "supply": {
+      "LCSC": {
+        "stock": 360461,
+        "unit_price": 0.1871,
+        "qty_break": 10,
+        "checked_at": "2026-12-05T16:30:52.010",
+        "source": "LCSC C165948",
+        "library_type": "Extended",
+        "package": "SMD",
+        "code": "C165948",
+        "datasheet_url": "https://www.lcsc.com/datasheet/lcsc_datasheet_2205251630_Korean-Hroparts-Elec-TYPE-C-31-M-12_C165948.pdf",
+        "exact": true
+      }
+    },
+    "library": "review",
+    "library_entry": {
+      "line": "J1",
+      "symbol": true,
+      "footprint": true,
+      "step": false
+    },
+    "pins_status": "not_checked",
+    "pins_issues": "no pin of this part is wired on a sheet yet: its pins were not checked",
+    "pins_basis": "",
+    "pins_evidence": null,
+    "pin_decision": null,
+    "on_sheet": [],
+    "off_sheet": [],
+    "availability": "low",
+    "library_type": "Extended",
+    "cost_per_board": 0.1871,
+    "risk": [
+      "Extended fee"
+    ],
+    "code": "C165948",
+    "datasheet_url": "https://www.lcsc.com/datasheet/lcsc_datasheet_2205251630_Korean-Hroparts-Elec-TYPE-C-31-M-12_C165948.pdf",
+    "role_finding": ""
+  },
+  {
+    "key": "U1",
+    "refs": [
+      "U1"
+    ],
+    "mpn": "ME6211C33M5G-N",
+    "manufacturer": "MICRONE",
+    "package": "SOT-23-5",
+    "lcsc": "C82942",
+    "value": "3.3 V LDO",
+    "role": "5 V to 3.3 V regulator",
+    "supply": {
+      "LCSC": {
+        "stock": 263747,
+        "unit_price": 0.0541,
+        "qty_break": 10,
+        "checked_at": "2026-12-05T16:30:52.011",
+        "source": "LCSC C82942",
+        "library_type": "Extended",
+        "package": "SOT-23-5",
+        "code": "C82942",
+        "datasheet_url": "https://www.lcsc.com/datasheet/lcsc_datasheet_1811131510_MICRONE-Nanjing-Micro-One-Elec-ME6211C33M5G-N_C82942.pdf",
+        "exact": true
+      }
+    },
+    "library": "review",
+    "library_entry": {
+      "line": "U1",
+      "symbol": true,
+      "footprint": true,
+      "step": false
+    },
+    "pins_status": "not_checked",
+    "pins_issues": "no pin of this part is wired on a sheet yet: its pins were not checked",
+    "pins_basis": "",
+    "pins_evidence": null,
+    "pin_decision": null,
+    "on_sheet": [],
+    "off_sheet": [],
+    "availability": "low",
+    "library_type": "Extended",
+    "cost_per_board": 0.0541,
+    "risk": [
+      "Extended fee"
+    ],
+    "code": "C82942",
+    "datasheet_url": "https://www.lcsc.com/datasheet/lcsc_datasheet_1811131510_MICRONE-Nanjing-Micro-One-Elec-ME6211C33M5G-N_C82942.pdf",
+    "role_finding": ""
+  },
+  {
+    "key": "Q1",
+    "refs": [
+      "Q1"
+    ],
+    "mpn": "MMBT3904",
+    "manufacturer": "ST(Semtech)",
+    "package": "SOT-23",
+    "lcsc": "C84104",
+    "value": "NPN",
+    "role": "Buzzer switch",
+    "supply": {
+      "LCSC": {
+        "stock": 64498,
+        "unit_price": 0.0114,
+        "qty_break": 10,
+        "checked_at": "2026-12-05T16:30:52.011",
+        "source": "LCSC C84104",
+        "library_type": "Extended",
+        "package": "SOT-23",
+        "code": "C84104",
+        "datasheet_url": "https://www.lcsc.com/datasheet/lcsc_datasheet_1811142212_ST-Semtech-MMBT3904_C84104.pdf",
+        "exact": true
+      }
+    },
+    "library": "review",
+    "library_entry": {
+      "line": "Q1",
+      "symbol": true,
+      "footprint": true,
+      "step": false
+    },
+    "pins_status": "not_checked",
+    "pins_issues": "no pin of this part is wired on a sheet yet: its pins were not checked",
+    "pins_basis": "",
+    "pins_evidence": null,
+    "pin_decision": null,
+    "on_sheet": [],
+    "off_sheet": [],
+    "availability": "low",
+    "library_type": "Extended",
+    "cost_per_board": 0.0114,
+    "risk": [
+      "Extended fee"
+    ],
+    "code": "C84104",
+    "datasheet_url": "https://www.lcsc.com/datasheet/lcsc_datasheet_1811142212_ST-Semtech-MMBT3904_C84104.pdf",
+    "role_finding": ""
+  },
+  {
+    "key": "R1",
+    "refs": [
+      "R1",
+      "R2"
+    ],
+    "value": "5.1k",
+    "package": "0603",
+    "role": "CC1/CC2 pull-downs",
+    "mpn": "0603WAF5101T5E",
+    "manufacturer": "UNI-ROYAL(Uniroyal Elec)",
+    "supply": {
+      "LCSC": {
+        "stock": 15164768,
+        "unit_price": 0.0015,
+        "qty_break": 10,
+        "checked_at": "2026-12-05T16:33:48.493",
+        "source": "LCSC C23186",
+        "library_type": "Basic",
+        "package": "0603",
+        "code": "C23186",
+        "datasheet_url": "https://www.lcsc.com/datasheet/lcsc_datasheet_2206010116_UNI-ROYAL-Uniroyal-Elec-0603WAF5101T5E_C23186.pdf",
+        "exact": true
+      }
+    },
+    "library": "missing",
+    "library_entry": null,
+    "pins_status": "not_applicable",
+    "pins_issues": "",
+    "pins_basis": "",
+    "pins_evidence": null,
+    "pin_decision": null,
+    "on_sheet": [],
+    "off_sheet": [],
+    "availability": "ok",
+    "library_type": "Basic",
+    "cost_per_board": 0.003,
+    "risk": [],
+    "code": "C23186",
+    "datasheet_url": "https://www.lcsc.com/datasheet/lcsc_datasheet_2206010116_UNI-ROYAL-Uniroyal-Elec-0603WAF5101T5E_C23186.pdf",
+    "role_finding": "",
+    "lcsc": "C23186"
+  },
+  {
+    "key": "R3",
+    "refs": [
+      "R3"
+    ],
+    "value": "1k",
+    "package": "0603",
+    "role": "Q1 base resistor",
+    "mpn": "0603WAF1001T5E",
+    "manufacturer": "UNI-ROYAL(Uniroyal Elec)",
+    "supply": {
+      "LCSC": {
+        "stock": 31128801,
+        "unit_price": 0.0015,
+        "qty_break": 10,
+        "checked_at": "2026-12-05T16:33:49.495",
+        "source": "LCSC C21190",
+        "library_type": "Basic",
+        "package": "0603",
+        "code": "C21190",
+        "datasheet_url": "https://www.lcsc.com/datasheet/lcsc_datasheet_2206010130_UNI-ROYAL-Uniroyal-Elec-0603WAF1001T5E_C21190.pdf",
+        "exact": true
+      }
+    },
+    "library": "missing",
+    "library_entry": null,
+    "pins_status": "not_applicable",
+    "pins_issues": "",
+    "pins_basis": "",
+    "pins_evidence": null,
+    "pin_decision": null,
+    "on_sheet": [],
+    "off_sheet": [],
+    "availability": "ok",
+    "library_type": "Basic",
+    "cost_per_board": 0.0015,
+    "risk": [],
+    "code": "C21190",
+    "datasheet_url": "https://www.lcsc.com/datasheet/lcsc_datasheet_2206010130_UNI-ROYAL-Uniroyal-Elec-0603WAF1001T5E_C21190.pdf",
+    "role_finding": "",
+    "lcsc": "C21190"
+  },
+  {
+    "key": "R4",
+    "refs": [
+      "R4",
+      "R5",
+      "R6",
+      "R7"
+    ],
+    "value": "1k",
+    "package": "0603",
+    "role": "LED series resistors",
+    "mpn": "0603WAF1001T5E",
+    "manufacturer": "UNI-ROYAL(Uniroyal Elec)",
+    "supply": {
+      "LCSC": {
+        "stock": 31128801,
+        "unit_price": 0.0015,
+        "qty_break": 10,
+        "checked_at": "2026-12-05T16:33:50.497",
+        "source": "LCSC C21190",
+        "library_type": "Basic",
+        "package": "0603",
+        "code": "C21190",
+        "datasheet_url": "https://www.lcsc.com/datasheet/lcsc_datasheet_2206010130_UNI-ROYAL-Uniroyal-Elec-0603WAF1001T5E_C21190.pdf",
+        "exact": true
+      }
+    },
+    "library": "missing",
+    "library_entry": null,
+    "pins_status": "not_applicable",
+    "pins_issues": "",
+    "pins_basis": "",
+    "pins_evidence": null,
+    "pin_decision": null,
+    "on_sheet": [],
+    "off_sheet": [],
+    "availability": "ok",
+    "library_type": "Basic",
+    "cost_per_board": 0.006,
+    "risk": [],
+    "code": "C21190",
+    "datasheet_url": "https://www.lcsc.com/datasheet/lcsc_datasheet_2206010130_UNI-ROYAL-Uniroyal-Elec-0603WAF1001T5E_C21190.pdf",
+    "role_finding": "",
+    "lcsc": "C21190"
+  },
+  {
+    "key": "D1",
+    "refs": [
+      "D1",
+      "D2",
+      "D3",
+      "D4"
+    ],
+    "value": "LED red",
+    "package": "0603",
+    "role": "Status LEDs",
+    "mpn": "KT-0603R",
+    "manufacturer": "Hubei KENTO Elec",
+    "supply": {
+      "LCSC": {
+        "stock": 9476487,
+        "unit_price": 0.0077,
+        "qty_break": 10,
+        "checked_at": "2026-12-05T16:33:51.499",
+        "source": "LCSC C2286",
+        "library_type": "Basic",
+        "package": "0603",
+        "code": "C2286",
+        "datasheet_url": "https://www.lcsc.com/datasheet/lcsc_datasheet_1810231112_Hubei-KENTO-Elec-KT-0603R_C2286.pdf",
+        "exact": true
+      }
+    },
+    "library": "missing",
+    "library_entry": null,
+    "pins_status": "not_checked",
+    "pins_issues": "no pin of this part is wired on a sheet yet: its pins were not checked",
+    "pins_basis": "",
+    "pins_evidence": null,
+    "pin_decision": null,
+    "on_sheet": [],
+    "off_sheet": [],
+    "availability": "ok",
+    "library_type": "Basic",
+    "cost_per_board": 0.0308,
+    "risk": [],
+    "code": "C2286",
+    "datasheet_url": "https://www.lcsc.com/datasheet/lcsc_datasheet_1810231112_Hubei-KENTO-Elec-KT-0603R_C2286.pdf",
+    "role_finding": "",
+    "lcsc": "C2286"
+  },
+  {
+    "key": "C1",
+    "refs": [
+      "C1",
+      "C2"
+    ],
+    "value": "1uF",
+    "package": "0603",
+    "role": "LDO input/output caps",
+    "mpn": "CL10A105KB8NNNC",
+    "manufacturer": "Samsung Electro-Mechanics",
+    "supply": {
+      "LCSC": {
+        "stock": 14184746,
+        "unit_price": 0.0087,
+        "qty_break": 10,
+        "checked_at": "2026-12-05T16:33:52.501",
+        "source": "LCSC C15849",
+        "library_type": "Basic",
+        "package": "0603",
+        "code": "C15849",
+        "datasheet_url": "https://www.lcsc.com/datasheet/lcsc_datasheet_2304140030_Samsung-Electro-Mechanics-CL10A105KB8NNNC_C15849.pdf",
+        "exact": true
+      }
+    },
+    "library": "missing",
+    "library_entry": null,
+    "pins_status": "not_applicable",
+    "pins_issues": "",
+    "pins_basis": "",
+    "pins_evidence": null,
+    "pin_decision": null,
+    "on_sheet": [],
+    "off_sheet": [],
+    "availability": "ok",
+    "library_type": "Basic",
+    "cost_per_board": 0.0174,
+    "risk": [],
+    "code": "C15849",
+    "datasheet_url": "https://www.lcsc.com/datasheet/lcsc_datasheet_2304140030_Samsung-Electro-Mechanics-CL10A105KB8NNNC_C15849.pdf",
+    "role_finding": "",
+    "lcsc": "C15849"
+  },
+  {
+    "key": "C3",
+    "refs": [
+      "C3"
+    ],
+    "value": "100nF",
+    "package": "0603",
+    "role": "MCU decoupling",
+    "mpn": "CC0603KRX7R9BB104",
+    "manufacturer": "YAGEO",
+    "supply": {
+      "LCSC": {
+        "stock": 33682384,
+        "unit_price": 0.0051,
+        "qty_break": 10,
+        "checked_at": "2026-12-05T16:33:53.502",
+        "source": "LCSC C14663",
+        "library_type": "Basic",
+        "package": "0603",
+        "code": "C14663",
+        "datasheet_url": "https://www.lcsc.com/datasheet/lcsc_datasheet_2211101700_YAGEO-CC0603KRX7R9BB104_C14663.pdf",
+        "exact": true
+      }
+    },
+    "library": "missing",
+    "library_entry": null,
+    "pins_status": "not_applicable",
+    "pins_issues": "",
+    "pins_basis": "",
+    "pins_evidence": null,
+    "pin_decision": null,
+    "on_sheet": [],
+    "off_sheet": [],
+    "availability": "ok",
+    "library_type": "Basic",
+    "cost_per_board": 0.0051,
+    "risk": [],
+    "code": "C14663",
+    "datasheet_url": "https://www.lcsc.com/datasheet/lcsc_datasheet_2211101700_YAGEO-CC0603KRX7R9BB104_C14663.pdf",
+    "role_finding": "",
+    "lcsc": "C14663"
+  },
+  {
+    "key": "C4",
+    "refs": [
+      "C4"
+    ],
+    "value": "4.7uF",
+    "package": "0603",
+    "role": "MCU bulk cap",
+    "mpn": "CL10A475KO8NNNC",
+    "manufacturer": "Samsung Electro-Mechanics",
+    "supply": {
+      "LCSC": {
+        "stock": 3561329,
+        "unit_price": 0.0156,
+        "qty_break": 10,
+        "checked_at": "2026-12-05T16:33:54.504",
+        "source": "LCSC C19666",
+        "library_type": "Basic",
+        "package": "0603",
+        "code": "C19666",
+        "datasheet_url": "https://www.lcsc.com/datasheet/lcsc_datasheet_2304140030_Samsung-Electro-Mechanics-CL10A475KO8NNNC_C19666.pdf",
+        "exact": true
+      }
+    },
+    "library": "missing",
+    "library_entry": null,
+    "pins_status": "not_applicable",
+    "pins_issues": "",
+    "pins_basis": "",
+    "pins_evidence": null,
+    "pin_decision": null,
+    "on_sheet": [],
+    "off_sheet": [],
+    "availability": "ok",
+    "library_type": "Basic",
+    "cost_per_board": 0.0156,
+    "risk": [],
+    "code": "C19666",
+    "datasheet_url": "https://www.lcsc.com/datasheet/lcsc_datasheet_2304140030_Samsung-Electro-Mechanics-CL10A475KO8NNNC_C19666.pdf",
+    "role_finding": "",
+    "lcsc": "C19666"
+  },
+  {
+    "key": "SW1",
+    "refs": [
+      "SW1"
+    ],
+    "value": "Tactile button",
+    "package": "SMD,5.2x5.2mm",
+    "role": "User button to GND",
+    "mpn": "HX 5.2x5.2x2.0H SWITCH TACTILE SPST-NO 0.05A 12V",
+    "manufacturer": "hanxia",
+    "supply": {
+      "LCSC": {
+        "stock": 18014,
+        "unit_price": 0.0258,
+        "qty_break": 10,
+        "checked_at": "2026-12-05T16:33:55.506",
+        "source": "LCSC C49234134",
+        "library_type": "Extended",
+        "package": "SMD,5.2x5.2mm",
+        "code": "C49234134",
+        "datasheet_url": "",
+        "exact": true
+      }
+    },
+    "library": "missing",
+    "library_entry": null,
+    "pins_status": "not_checked",
+    "pins_issues": "no pin of this part is wired on a sheet yet: its pins were not checked",
+    "pins_basis": "",
+    "pins_evidence": null,
+    "pin_decision": null,
+    "on_sheet": [],
+    "off_sheet": [],
+    "availability": "low",
+    "library_type": "Extended",
+    "cost_per_board": 0.0258,
+    "risk": [
+      "Extended fee"
+    ],
+    "code": "C49234134",
+    "role_finding": "",
+    "lcsc": "C49234134"
+  },
+  {
+    "key": "J2",
+    "refs": [
+      "J2"
+    ],
+    "value": "1x4 header 2.54mm",
+    "package": "Plugin,P=2.54mm",
+    "role": "Programming header (3V3, GND, SWDIO, SWCLK)",
+    "mpn": "A2541WV-4P",
+    "manufacturer": "CJT(Changjiang Connectors)",
+    "supply": {
+      "LCSC": {
+        "stock": 15374,
+        "unit_price": 0.081,
+        "qty_break": 10,
+        "checked_at": "2026-12-05T16:33:56.508",
+        "source": "LCSC C5346656",
+        "library_type": "Extended",
+        "package": "Plugin,P=2.54mm",
+        "code": "C5346656",
+        "datasheet_url": "https://wmsc.lcsc.com/wmsc/upload/file/pdf/v2/lcsc/2301100930_CJT-Changjiang-Connectors-A2541WV-4P_C5346656.pdf",
+        "exact": true
+      }
+    },
+    "library": "missing",
+    "library_entry": null,
+    "pins_status": "not_checked",
+    "pins_issues": "no pin of this part is wired on a sheet yet: its pins were not checked",
+    "pins_basis": "",
+    "pins_evidence": null,
+    "pin_decision": null,
+    "on_sheet": [],
+    "off_sheet": [],
+    "availability": "low",
+    "library_type": "Extended",
+    "cost_per_board": 0.081,
+    "risk": [
+      "Extended fee"
+    ],
+    "code": "C5346656",
+    "datasheet_url": "https://wmsc.lcsc.com/wmsc/upload/file/pdf/v2/lcsc/2301100930_CJT-Changjiang-Connectors-A2541WV-4P_C5346656.pdf",
+    "role_finding": "",
+    "lcsc": "C5346656"
+  },
+  {
+    "key": "BZ1",
+    "refs": [
+      "BZ1"
+    ],
+    "mpn": "FUET-9650B-5V",
+    "manufacturer": "FUET",
+    "package": "SMD,9.6x9.6mm",
+    "value": "Active buzzer 5V",
+    "role": "Timer alarm, switched by Q1",
+    "supply": {
+      "LCSC": {
+        "stock": 1595,
+        "unit_price": 0.4865,
+        "qty_break": 10,
+        "checked_at": "2026-12-05T16:33:57.509",
+        "source": "LCSC C391033",
+        "library_type": "Extended",
+        "package": "SMD,9.6x9.6mm",
+        "code": "C391033",
+        "datasheet_url": "https://www.lcsc.com/datasheet/lcsc_datasheet_1912111437_FUET-FUET-9650B-5V_C391033.pdf",
+        "exact": true
+      }
+    },
+    "library": "missing",
+    "library_entry": null,
+    "pins_status": "not_checked",
+    "pins_issues": "no pin of this part is wired on a sheet yet: its pins were not checked",
+    "pins_basis": "",
+    "pins_evidence": null,
+    "pin_decision": null,
+    "on_sheet": [],
+    "off_sheet": [],
+    "availability": "low",
+    "library_type": "Extended",
+    "cost_per_board": 0.4865,
+    "risk": [
+      "Extended fee"
+    ],
+    "code": "C391033",
+    "datasheet_url": "https://www.lcsc.com/datasheet/lcsc_datasheet_1912111437_FUET-FUET-9650B-5V_C391033.pdf",
+    "role_finding": "",
+    "lcsc": "C391033"
+  }
+]
