@@ -58,3 +58,13 @@ Under it: tags `Idea proposal: Power input` `Idea described`; "Other files chang
 > לא השתנה דבר בתור הזה. לא רץ: changed while the agent worked, ... (docs/cloud-2026-12-05/shots/w2-19.png; ...)
 
 Under it: "Other files changed while the agent worked (not part of your board). Nothing was changed back or deleted."; chips `Help me with the next step: Confirm the idea` `What is still open?` `What should I decide first?`. The "1 question from the agent" battery card disappeared from the page.
+
+## Turn 5 (button on BOM page; Stop pressed after ~9 s, required action 5)
+**Me (sent by the page, in English):** Propose the parts for the confirmed idea.
+
+**Agent (after I pressed Stop):**
+> (לא הוחל: changed while the agent worked, and none of the agent's own write calls names them, so the writer is unknown (nobody is blamed): docs/cloud-2026-12-05/shots/w2-27.png, docs/cloud-2026-12-05/walks/w2.md; left exactly as they are, nothing was reverted or deleted)
+>
+> לא השתנה דבר בתור הזה. לא רץ: changed while the agent worked, ... (docs/cloud-2026-12-05/shots/w2-27.png, docs/cloud-2026-12-05/walks/w2.md; left exactly as they are, nothing was reverted or deleted). לחצת עצור: שום דבר לא התחיל אחרי זה.
+
+Under it: "Stopped after 9 s · steps: Searching JLC, Searching JLC, Searching JLC"; buttons `Continue` `Retry`; chips `Help me with the next step: Propose the parts` `Check stock for the whole BOM` `Which parts still need models?`.
