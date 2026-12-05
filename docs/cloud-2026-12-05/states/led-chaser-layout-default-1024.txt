@@ -1,0 +1,12 @@
+LC
+Layout
+Review the BOM
+Next: Rules
+No PCB linked
+
+Link an Altium project that has a PcbDoc to see the layout here.
+
+Not yet: the router is for small 2- and 4-layer boards (inner planes for ground and power), with no differential pairs or length matching.
+
+Link a project
+Create an Altium project

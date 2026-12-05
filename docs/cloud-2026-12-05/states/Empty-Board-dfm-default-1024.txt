@@ -1,0 +1,38 @@
+EB
+DFM
+Upload report
+Confirm the idea
+JLC's own verdict needs your sign-in.
+The tool cannot fetch it. Upload the Gerbers on JLC's DFM page, sign in there, save the JLCDFM report as a PDF, then add that PDF here with Upload report.
+How to check at JLC
+Ask
+
+No report yet. The advisor prepares the files and picks up the report; you sign in and upload at JLC.
+
+Get the Gerber zip
+Get the zip
+Not made yet: the board was never checked: no route or design rule check of the PcbDoc is on record. Next: press Route board, or route by hand in Altium and press Check board.
+
+Writes one zip with the newest Gerber and NC drill files of your Altium project. Altium's own folder is only read.
+
+Open jlcdfm.com and sign in
+Open jlcdfm.com
+
+Use your own JLCPCB account. The advisor never asks for your password.
+
+Upload and run the checks
+
+Upload the zip and run PCB DFM. For assembly, also run SMT DFM with the BOM and CPL. Then export the PDF report.
+
+Find my report
+Find my report
+
+Save the PDF in /root/Downloads. The advisor looks there when you come back to this window.
+
+Findings on this page
+What the tool does not do here (1)
+JLC's own DFM verdict Not automated
+
+JLC shows its DFM verdict only after you sign in on their site, so the tool cannot fetch it. Upload the Gerbers on JLC's page, save the JLCDFM report as a PDF, and add that PDF here.
+
+Add to my list

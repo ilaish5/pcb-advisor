@@ -1,0 +1,67 @@
+EB
+Empty Board
+Collapse
+Idea
+BOM
+Schematic
+Layout
+Rules
+Outputs
+DFM
+Sources
+Search
+Ctrl K
+Chat
+Ctrl J
+Settings
+Rules
+13 JLC 2-layer 1 oz preset rules
+No board linked
+Download .RUL
+Confirm the idea
+Next: Outputs
+Rules
+Calculators
+No board linked. Link a project in 
+Settings
+ to compare its rules.
+How to import in Altium
+JLC preset (13 of 13 rules on)
+
+13 of 13 preset rules on. A rule turned off is left out of the .RUL and the comparison.
+
+On	Rule	Constraints	Scope	Description
+	Clearance	6mil	All	Copper to copper. JLC absolute minimum 0.1 mm (1-2 layer, 1 oz) [P1, P3] is the fab floor; JLCDFM flags Danger below 4 mil and Warning below 6 mil, so the preset is 6 mil.
+	Width	Min: 5mil, Pref: 8mil, Max: 40mil	All	Track width. JLC absolute minimum 0.1 mm (1-2 layer, 1 oz) [P1, P3] is the fab floor; JLCDFM flags Danger below 4 mil and Warning below 5 mil, so the minimum is 5 mil. Width tolerance is +/-20 % [P1].
+	RoutingVias	Hole: 12mil, Dia: 24mil	All	Routing via. JLC's smallest via is 0.15 / 0.25 mm hole / diameter, diameter >= hole + 0.1 mm, hole 0.2 mm or more preferred [P1]. 0.3 / 0.6 mm avoids JLC's via price steps [P1]; as 12 / 24 mil its ring is 6 mil, the least JLCDFM rates Good.
+	MinimumAnnularRing_PTH	10mil	IsPad	Annular ring of plated component holes (pads). JLC 1-2 layer, 1 oz: absolute minimum 0.18 mm [P1]; the preset is JLC's recommended ring in whole mils. JLCDFM flags Danger below 4 mil and Warning below 6 mil.
+	MinimumAnnularRing_Via	6mil	IsVia	Annular ring of vias. A via at JLC's minimum (0.15 / 0.25 mm) has a 0.05 mm ring: via rings follow the via diameter rule, not the PTH rule [P1]. JLCDFM rates a ring below 4 mil Danger and below 6 mil Warning, so the preset is 6 mil.
+	HoleSize	Min: 12mil, Max: 248.0315mil	All	Drill range. JLC drills 0.15 to 6.3 mm; larger holes are CNC-routed from a smaller drill [P1]. The preset minimum is the standard 0.3 mm drill: holes below it can add a surcharge [P13].
+	SilkToSolderMaskClearance	6mil	All	Silkscreen to mask opening. JLC: pad to silkscreen 0.15 mm, silk line >= 0.15 mm [P1]. Altium measures to the mask opening, so silk to pad is this plus the mask expansion; JLCDFM flags silk to pad Danger below 5 mil, Warning below 7 mil.
+	SolderMaskExpansion	2mil	All	Mask opening beyond the pad, per side. JLC accepts 1:1 openings (zero expansion) since the June 2025 LDI upgrade, calls 0.1 mm generally recommended and asks >= 0.09 mm between an opening and a neighbouring trace; a negative expansion covers the pad [P1, P7]. 2 mil (0.05 mm) is the advisor's start value inside that range, not a JLC standard.
+	MinimumSolderMaskSliver	6mil	All	Mask dam between two openings. JLC minimum bridge 0.1 mm (1 oz, green mask; green, red, yellow, blue, purple 0.10 mm, black, white 0.13 mm at 1 oz; 2 oz 0.20 mm) [P1]. JLCDFM flags Danger below 4 mil and Warning below 6 mil, so the preset is 6 mil.
+	BoardOutlineClearance	12mil	All	Copper to board edge. JLC: routed edge >= 0.2 mm, V-cut edge >= 0.4 mm [P1]; Economic assembly asks > 0.3 mm [P24 #14]. JLCDFM flags trace to edge Danger below 6 mil, Warning below 8 mil (0.2 mm is a Warning) and pad to edge Warning below 8 mil, so the preset is 12 mil (0.3 mm). Use 16 mil on V-cut edges.
+	HoleToHoleClearance_PTH	18mil	IsPad	Hole edge to hole edge, component hole to component hole. JLC pad to pad 0.45 mm [P1]. JLCDFM only flags plated holes closer than 10 mil, so it does not catch a 0.40 mm gap that JLC's page forbids.
+	HoleToHoleClearance	8mil	All	Hole edge to hole edge, every other pair (via to via). JLC via to via 0.2 mm [P1]. JLCDFM flags plated hole spacing Danger below 7 mil and Warning below 8 mil, so the preset is 8 mil.
+	ViasUnderSMD	Not allowed	All	No via in an SMD pad. JLC makes via-in-pad only as epoxy- or copper-filled and plated-over vias, which cost extra on boards under 6 layers [P1, P5]; JLCDFM warns about a via placed within a pad.
+
+Values from JLC’s capabilities page, summarised in jlc/pcb-capabilities.en.md.
+
+By a standard (IPC)
+Net currents
+Extra rules
+Findings on this page
+What the tool does not do here (1)
+Plane clearance and differential pair rules in Altium Not automated
+
+These kinds go into the downloaded .RUL file, but 'Apply rules in Altium' cannot write them to the board yet. Import the downloaded .RUL in Altium (Design > Rules > Import Rules), or add the rule there by hand.
+
+Add to my list
+First conversation
+
+Ask about parts, nets or rules. Routine changes are done for you and can be undone; important ones (parts, Altium, ordering) wait for your approval.
+
+Help me with the next step: Rules
+Which rules are below the JLC minimum?
+Why do my rules differ from the preset?
+Claude Code CLI · sonnet

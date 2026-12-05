@@ -1,0 +1,203 @@
+LC
+This project is not linked to an Altium project, so nothing can be drawn or read from Altium. In Settings, create an Altium project or link the .PrjPcb file. Open Settings
+Dismiss
+Schematic
+1 sheet
+20 nets (one is the no-connect name NC)
+Next: Layout
+Sheet 01 LED chaser
+rendered from the netlist · short stubs + labels
+PWR. USB-C 5 V in
+J1
+USB-C
+A4B9
+VBUS
++5V
+A1B12
+GND
+GND
+A5
+CC1
+CC1
+B5
+CC2
+CC2
+S1
+SHIELD
+GND
+R4 5.1k
+CC1
+GND
+R5 5.1k
+CC2
+GND
++5V
+GND
+C5
+10uF
+CNT. U2 CD4017 decade counter
+U2
+CD4017BM96
+8
+VSS
+GND
+14
+CLK
+CLK
+13
+CLK INH
+GND
+15
+RESET
+GND
+12
+CO
+No ERC
+16
+VDD
++5V
+3
+Q0
+Q0
+2
+Q1
+Q1
+4
+Q2
+Q2
+7
+Q3
+Q3
+10
+Q4
+Q4
+1
+Q5
+Q5
+5
+Q6
+Q6
+6
+Q7
+Q7
+9
+Q8
+Q8
+11
+Q9
+Q9
++5V
+GND
+C4
+100nF
+CLK. U1 NE555 clock, about 2 Hz
+U1
+NE555DR
+1
+GND
+GND
+2
+TRIG
+THR
+3
+OUT
+CLK
+4
+RESET
++5V
+5
+CTRL
+CTRL
+6
+THR
+THR
+7
+DIS
+DIS
+8
+VCC
++5V
+R1 10k
++5V
+DIS
+R2 68k
+DIS
+THR
+THR
+GND
+C1
+4.7uF
+CTRL
+GND
+C2
+10nF
++5V
+GND
+C3
+100nF
+f = 1.44 / ((R1 + 2*R2) * C1), about 2.1 Hz. THR and TRIG are one
+net.
+LED. D1..D10 and the shared resistor R3
+R3 470R
+LED_K
+GND
+Q0
+LED_K
+D1
+red
+Q1
+LED_K
+D2
+red
+Q2
+LED_K
+D3
+red
+Q3
+LED_K
+D4
+red
+Q4
+LED_K
+D5
+red
+Q5
+LED_K
+D6
+red
+Q6
+LED_K
+D7
+red
+Q7
+LED_K
+D8
+red
+Q8
+LED_K
+D9
+red
+Q9
+LED_K
+D10
+red
+All cathodes meet at LED_K; one LED is on at a time, so one
+resistor is enough.
+Fit
+Findings on this page
+What the tool does not do here (3)
+Ports and nets that cross sheets Not automated
+
+The drawer does not draw ports or wires between sheets; a circuit that needs more than one sheet is refused with a plan. Draw that part by hand in Altium, or split the design as the plan says.
+
+Add to my list
+Compile and ERC in Altium Not automated
+
+There is no Compile or ERC step: the tool cannot prove the drawn connectivity in Altium. In Altium run Project > Compile and read the Messages panel, then fix or accept what it lists.
+
+Add to my list
+Updating one part of a drawn schematic Not automated
+
+There is no incremental update: changing one part means redrawing the sheet, which replaces what is drawn. Edit the one part in Altium by hand, or accept the redraw.
+
+Add to my list

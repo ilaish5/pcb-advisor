@@ -1,0 +1,27 @@
+DE
+The AI engine is not available (`no-such-engine` is not on PATH). Chat and the agent will not answer. Open Settings, then Engine, and follow the setup there. Open Settings
+Dismiss
+Idea
+Confirm idea
+Describe the board in a few sentences
+Board size
+x
+mm
+Set
+Copper layers
+2
+4
+
+Nothing agreed yet. Describe your idea in the chat, or add a requirement yourself.
+
+Board constraints
+Holes
+mm,
+mm from the corners
+Add 4 mounting holes
++ Add requirement
+100%
+Fit
+Double-click to add a block
+or press B. Connect blocks by dragging from their edge.
+Start from template

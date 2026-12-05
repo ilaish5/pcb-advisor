@@ -1,0 +1,187 @@
+FE
+Outputs
+4 files
+in /home/user/pcb-advisor/local/ux-home/projects/final-e2e-4l/exports
+3 out of date
+Generate OutJob
+Export
+Generate outputs in Altium
+Route the board
+Not made again yet: the board changed since its last check (that check counted DRC Un-Routed 0), so nothing on record says the copper is complete. Next: press Route board, or route by hand in Altium and press Check board.
+Open Layout
+Name	Modified	Status	Size	
+Actions
+
+Final-E2E-4L_BOM_jlc.csv	5 min ago	Out of date	1.0 KB	
+Make again
+
+Final-E2E-4L_cpl.csv	5 min ago	Out of date	1.8 KB	
+Make again
+
+Final-E2E-4L_gerbers.zip	5 min ago	Out of date	53 KB	
+Generate the outputs in Altium first
+
+Final-E2E-4L_order_manifest.json	5 min ago	No record	256 KB	
+Warning (this does not stop the outputs): 10 parts have (11 designators) pins nobody checked against a datasheet: U1, U3, F1, J1, J2, Y1, Y2, SW1, SW2, D3, D4. Check them in DFM > Unverified parts before you order: verify, fix or accept each.
+Confirm all (10)
+Open DFM
+Before you order
+DRC: the board check is stale. the PcbDoc changed since this check: it says nothing about the file as it is now
+Open Layout
+Make anyway (99 JLC-reject)
+10 unverified parts: pins not checked against a datasheet (U1, U3, F1, J1, J2, Y1, Y2, SW1, D3, D4).
+Open DFM
+3 open conditions: requirements not met or not measured on this board (h1, edge_j1, edge_j2).
+Open Layout
+Checked by you (3) pins you checked against a datasheet page
+U2
+LSM6DSOTR
+checked against a datasheet page on 27 Nov 2026: pins checked against LSM6DSOTR.pdf, page 6
+Revoke
+U4
+W25Q128JVSIQ
+checked against a datasheet page on 27 Nov 2026: pins checked against W25Q128JVSIQ.pdf, page 6
+Revoke
+U5
+LDL1117S33R
+checked against a datasheet page on 27 Nov 2026: pins checked against LDL1117S33R.pdf, page 6
+Revoke
+Accepted risks (3) pins you accepted without checking a datasheet page
+D1
+USBLC6-2SC6
+polarity accepted by you on 27 Nov 2026 (accepted on 2026-11-27, no reason recorded)
+Revoke
+D2
+SMF5.0A
+polarity accepted by you on 27 Nov 2026 (accepted on 2026-11-27, no reason recorded)
+Revoke
+J3
+HX PZ1.27-2x5P TP
+accepted without a datasheet on 27 Nov 2026 (accepted on 2026-11-27, no reason recorded)
+Revoke
+Findings: 38 open
+F-001 Approve it soon or plan to buy it yourself. (U2, U5) Open
+Details
+I did it
+F-002 Next: press **Draw in Altium** on the Schematic page, redraw it by hand in Altium, or tell me to draw it. (J1, J2, J3) Open
+Details
+I did it
+F-003 Next: press **Draw in Altium** on the Schematic page, redraw it by hand, or tell me to draw it. (D3, D4, J1, J2, J3, SW1, Y1) Open
+Details
+I did it
+F-004 Vias:** Add them in Altium; via-in-pad cannot be ink-plugged, and filled-and-capped is free only on 6+ layers {{src:jlc/ (A19, P1, P5) Open
+
+Do not do this: it breaks a rule of this tool (No via in an SMD pad (ViasUnderSMD is Not allowed)). JLC makes via-in-pad only as filled and plated-over vias, which cost extra, and an open via in a pad wicks solder away. Put the thermal vias next to the pad instead, outside the paste window, or leave the pad to the top copper.
+
+Details
+I did it
+F-005 Next: press **Draw in Altium** on the Schematic page, redraw it by hand in Altium, or tell me to draw it. (BME280, L2, SA0, U2, U3, W3) Open
+Details
+I did it
+F-006 Next: press **Draw in Altium** on the Schematic page, redraw by hand, or tell me to. (D3, D4, J1) Open
+Details
+I did it
+F-007 Edit them in Altium (`Edit » Set Reference`) {{src:m27-pcb-library.en.md|27.3.3 Setting Component Origin}} and check JLC (J1, J2, J3) Open
+Details
+I did it
+F-008 Next: press **Draw in Altium** on the Schematic page (or redraw it by hand in Altium, or tell me to draw it). (D1, D4, J1, J3, U1, Y1, Y2) Open
+Details
+I did it
+F-009 Next: press **Draw in Altium** on the Schematic page, redraw it by hand in Altium, or tell me to draw it. (D1, D2, J1, J3, U1, U5) Open
+Details
+I did it
+F-010 Next: press **Draw in Altium** on the Schematic page, redraw by hand in Altium, or tell me to draw it. (C10, C12, D1, D2, F1, J1, J2, J3) Open
+Details
+I did it
+F-011 Next: press **Draw in Altium** on the Schematic page, redraw by hand, or tell me to draw it. (C13, D1, D2, D3, J1, J2, J3, R3) Open
+Details
+I did it
+F-012 Next: approve the BOM updates here, then press **Draw in Altium** on the Schematic page (or draw by hand, or tell me to (C22, C23, R14, U1) Open
+Details
+I did it
+F-013 Approve those two BOM proposals here to clear the warnings, then press **Draw in Altium** on the Schematic page (or draw (C23, R14, R5) Open
+Details
+I did it
+F-014 Draw in Altium** places matching **Net Labels** (`BOOT0`, `BOOT1`, `FLASH_CS`, `HSE_IN`/`HSE_OUT`, `I2C1_SCL`/`I2C1_SDA` (BME280) Open
+Details
+I did it
+F-015 Next: press **Draw in Altium** on the Schematic page. (D3, D4, J2, J3, U2, U4) Open
+Details
+I did it
+F-016 Also run **Project » Validate PCB Project** in Altium {{src:m09-compiling.en.md|9.4 Running the Compiler}}. (D1, J1, J3, U1, U2) Open
+Details
+I did it
+F-017 Next: place the parts yourself in Altium, press **Place parts** on the **Layout** page, or tell me to. (A8, B8, INT2, J1, J3, PA0, PA10, PA15) Open
+Details
+I did it
+F-018 Next: place parts yourself in Altium, press **Place parts** on **Layout**, or tell me to. (D1) Open
+Details
+I did it
+F-019 Next: place parts yourself in Altium, press **Place parts** on **Layout**, or tell me to. (J2, PA4, PB1, PB12, U2, U4) Open
+Details
+I did it
+F-020 Save the Idea draft on the **Idea** page, then place the parts yourself in Altium, press **Place parts** on the **Layout (M3) Open
+Details
+I did it
+F-021 The app only checks generic distance (`<= 3 mm` at placement, `<= 5 mm` in the board check)—not `1–2 mm` or exact cap-to (C1, C19, C22, C23, C9, J2, U1, U2) Open
+Details
+I did it
+F-022 You can add {{ref:R15}} by hand in Altium, or let me redraw `Main` (afterward, place parts on **Layout**). (PA10, R15, U1) Open
+Details
+I did it
+F-023 Next: place the parts yourself in Altium, press **Place parts** on the **Layout** page, or tell me to. (PA10, R15, U1) Open
+Details
+I did it
+F-024 Next: place the parts yourself in Altium, press **Place parts** on the **Layout** page, or tell me to. (A3, A4, D1) Open
+Details
+I did it
+F-025 None of my Altium actions change layers, so you'll need to do it by hand. (L2, L3, M3) Open
+Details
+I did it
+F-026 Placing again can't put single parts at a pin, so you'll move the caps, Y1 and C13 by hand afterwards. (C1, C10, C12, C13, C19, C2, C20, C22) Open
+Details
+I did it
+F-027 Altium's DRC and anything you move by hand do not protect them, so draw the four rectangles on the Keep-Out layer yourse (J1, J2, J3) Open
+Details
+Done, check again
+Accept with a reason
+F-028 For those you'll need someone else to move them in Altium, or to ask your lecturer whether the automatic placement is ac (C13, J1, J2, U1, Y1) Open
+Details
+I did it
+F-029 Next:** move Y1 and C13 in Altium, then press **Route board** on **Layout**, or tell me to route it. (C13, H1, H4, J3, KO1, KO4, U1, U5) Open
+Details
+I did it
+F-030 To fix C10 and Y1 without moving parts by hand, someone else would have to move them in Altium. (C1, C10, C12, C13, C19, C2, C20, C21) Open
+Details
+I did it
+F-031 To see the real stack, open **Design » Layer Stack Manager** in Altium. Open
+Details
+I did it
+F-032 | Decap distance | {{ref:C10}} 15.7 mm from U1-22 | Move {{ref:C10}} within 5 mm in Altium | (C10, J1, U1, U2) Open
+Details
+Done, check again
+Accept with a reason
+F-033 Fix these in Altium in order (AD20 paths): (AD20, C10, J1, U1, U2) Open
+Details
+I did it
+F-034 No** — I can only place or route the whole board and import rules; I can't move {{ref:C10}}, edit pads or mask expansion (AD20, AD26, C10) Open
+Details
+Done, check again
+Accept with a reason
+F-035 Next:** Fix the `421` DRC violations in Altium, then re-check on **Layout**. Open
+Details
+Done, check again
+Accept with a reason
+F-036 Next:** Tent vias and fix the DRC violations in Altium, then run **Tools » Design Rule Check** {{src:m23-drc.en.md|23.3 (J1, U1, U2) Open
+Details
+Done, check again
+Accept with a reason
+F-037 Next:** in Altium, tent the vias and fix the DRC violations, then re-check on **Layout**. (C10, C13, U1, Y1) Open
+Details
+Done, check again
+Accept with a reason
+F-038 Next:** in Altium, tent the vias and fix the DRC violations, then re-check on **Layout**. (C15, C16, C17, C18, J3, M3, Y1, Y2) Open
+Details
+Done, check again
+Accept with a reason
+What the tool does not do here (2)

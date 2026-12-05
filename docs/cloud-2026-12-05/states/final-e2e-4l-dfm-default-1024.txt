@@ -1,0 +1,272 @@
+FE
+DFM
+Make all again
+Upload report
+Fix the board
+JLC's own verdict needs your sign-in.
+The tool cannot fetch it. Upload the Gerbers on JLC's DFM page, sign in there, save the JLCDFM report as a PDF, then add that PDF here with Upload report.
+Unverified parts (10) to resolve before ordering (11 designators)
+10 parts wait for your confirmation U1, U3, F1, J1, J2, Y1 and 4 more
+Confirm all (10)
+U1
+STM32F411CEU6
+accepted on 2026-11-27, pins changed since: STM32F411CEU6.pdf is linked, but its pins could not be checked against it: U1: no pin table of the datasheet lists this part's pins (the best names 6 of its 49): a pin diagram, a function table or a partial list is not compared
+Confirm pins
+Change datasheet
+7V25080026.pdf
+AMS1117-3.3.pdf
+AN2606.pdf
+BME280.pdf
+HX-PZ1.27-2x5P.pdf
+KT-0603R.pdf
+KT-0805G.pdf
+LDL1117S33R.pdf
+LSM6DSOTR.pdf
+ME6211C33M5G-N.pdf
+Q13FC13500004.pdf
+S3225000081040.pdf
+SC-32S-6pF.pdf
+SD-PhysicalLayer-Simplified.pdf
+SMF5.0A.pdf
+STM32F411CEU6.pdf
+TF-01A.pdf
+TYPE-C-31-M-12.pdf
+USBLC6-2SC6.pdf
+W25Q128JVSIQ.pdf
+X322525MOB4SI.pdf
+nSMD050-16V.pdf
+U3
+BME280
+checked before evidence records existed: press Re-check datasheets to verify the pins again
+Confirm pins
+Change datasheet
+7V25080026.pdf
+AMS1117-3.3.pdf
+AN2606.pdf
+BME280.pdf
+HX-PZ1.27-2x5P.pdf
+KT-0603R.pdf
+KT-0805G.pdf
+LDL1117S33R.pdf
+LSM6DSOTR.pdf
+ME6211C33M5G-N.pdf
+Q13FC13500004.pdf
+S3225000081040.pdf
+SC-32S-6pF.pdf
+SD-PhysicalLayer-Simplified.pdf
+SMF5.0A.pdf
+STM32F411CEU6.pdf
+TF-01A.pdf
+TYPE-C-31-M-12.pdf
+USBLC6-2SC6.pdf
+W25Q128JVSIQ.pdf
+X322525MOB4SI.pdf
+nSMD050-16V.pdf
+F1
+nSMD050-16V
+no datasheet pin check exists for this kind of part: confirm its pins yourself or accept them
+Confirm pins
+Change datasheet
+7V25080026.pdf
+AMS1117-3.3.pdf
+AN2606.pdf
+BME280.pdf
+HX-PZ1.27-2x5P.pdf
+KT-0603R.pdf
+KT-0805G.pdf
+LDL1117S33R.pdf
+LSM6DSOTR.pdf
+ME6211C33M5G-N.pdf
+Q13FC13500004.pdf
+S3225000081040.pdf
+SC-32S-6pF.pdf
+SD-PhysicalLayer-Simplified.pdf
+SMF5.0A.pdf
+STM32F411CEU6.pdf
+TF-01A.pdf
+TYPE-C-31-M-12.pdf
+USBLC6-2SC6.pdf
+W25Q128JVSIQ.pdf
+X322525MOB4SI.pdf
+nSMD050-16V.pdf
+J1
+TYPE-C-31-M-12
+the pins agree with the library model of the LCSC part, but no datasheet pin table was compared with them: check them yourself or accept them
+Confirm pins
+J2
+TF-01A
+the pins agree with the library model of the LCSC part, but no datasheet pin table was compared with them: check them yourself or accept them
+Confirm pins
+Y1
+S3225000081040
+no datasheet pin check exists for this kind of part: confirm its pins yourself or accept them
+Confirm pins
+Change datasheet
+7V25080026.pdf
+AMS1117-3.3.pdf
+AN2606.pdf
+BME280.pdf
+HX-PZ1.27-2x5P.pdf
+KT-0603R.pdf
+KT-0805G.pdf
+LDL1117S33R.pdf
+LSM6DSOTR.pdf
+ME6211C33M5G-N.pdf
+Q13FC13500004.pdf
+S3225000081040.pdf
+SC-32S-6pF.pdf
+SD-PhysicalLayer-Simplified.pdf
+SMF5.0A.pdf
+STM32F411CEU6.pdf
+TF-01A.pdf
+TYPE-C-31-M-12.pdf
+USBLC6-2SC6.pdf
+W25Q128JVSIQ.pdf
+X322525MOB4SI.pdf
+nSMD050-16V.pdf
+Y2
+SC-32S32.768kHz20PPM6pF
+no datasheet pin check exists for this kind of part: confirm its pins yourself or accept them
+Confirm pins
+Change datasheet
+7V25080026.pdf
+AMS1117-3.3.pdf
+AN2606.pdf
+BME280.pdf
+HX-PZ1.27-2x5P.pdf
+KT-0603R.pdf
+KT-0805G.pdf
+LDL1117S33R.pdf
+LSM6DSOTR.pdf
+ME6211C33M5G-N.pdf
+Q13FC13500004.pdf
+S3225000081040.pdf
+SC-32S-6pF.pdf
+SD-PhysicalLayer-Simplified.pdf
+SMF5.0A.pdf
+STM32F411CEU6.pdf
+TF-01A.pdf
+TYPE-C-31-M-12.pdf
+USBLC6-2SC6.pdf
+W25Q128JVSIQ.pdf
+X322525MOB4SI.pdf
+nSMD050-16V.pdf
+SW1, SW2
+HX 5.2x5.2x2.0H SWITCH TACTILE SPST-NO 0.05A 12V
+×2
+no datasheet pin check exists for this kind of part: confirm its pins yourself or accept them
+Confirm pins
+Pick datasheet
+7V25080026.pdf
+AMS1117-3.3.pdf
+AN2606.pdf
+BME280.pdf
+HX-PZ1.27-2x5P.pdf
+KT-0603R.pdf
+KT-0805G.pdf
+LDL1117S33R.pdf
+LSM6DSOTR.pdf
+ME6211C33M5G-N.pdf
+Q13FC13500004.pdf
+S3225000081040.pdf
+SC-32S-6pF.pdf
+SD-PhysicalLayer-Simplified.pdf
+SMF5.0A.pdf
+STM32F411CEU6.pdf
+TF-01A.pdf
+TYPE-C-31-M-12.pdf
+USBLC6-2SC6.pdf
+W25Q128JVSIQ.pdf
+X322525MOB4SI.pdf
+nSMD050-16V.pdf
+D3
+KT-0805G
+the pins agree with the library model of the LCSC part, but no datasheet pin table was compared with them: check them yourself or accept them
+Confirm polarity
+D4
+KT-0603R
+the pins agree with the library model of the LCSC part, but no datasheet pin table was compared with them: check them yourself or accept them
+Confirm polarity
+Check datasheets
+Checked by you (3) pins you checked against a datasheet page
+U2
+LSM6DSOTR
+checked against a datasheet page on 27 Nov 2026: pins checked against LSM6DSOTR.pdf, page 6
+Revoke
+U4
+W25Q128JVSIQ
+checked against a datasheet page on 27 Nov 2026: pins checked against W25Q128JVSIQ.pdf, page 6
+Revoke
+U5
+LDL1117S33R
+checked against a datasheet page on 27 Nov 2026: pins checked against LDL1117S33R.pdf, page 6
+Revoke
+Accepted risks (3) pins you accepted without checking a datasheet page
+D1
+USBLC6-2SC6
+polarity accepted by you on 27 Nov 2026 (accepted on 2026-11-27, no reason recorded)
+Revoke
+D2
+SMF5.0A
+polarity accepted by you on 27 Nov 2026 (accepted on 2026-11-27, no reason recorded)
+Revoke
+J3
+HX PZ1.27-2x5P TP
+accepted without a datasheet on 27 Nov 2026 (accepted on 2026-11-27, no reason recorded)
+Revoke
+Outputs out of date (3) to export again before ordering
+
+Each was made from a design that has changed since, or was edited after the tool wrote it. Make each again here (Gerbers: Altium writes them first).
+
+Final-E2E-4L_BOM_jlc.csv
+Out of date
+the BOM changed since
+Make again
+Final-E2E-4L_cpl.csv
+Out of date
+the placement changed since (PcbDoc or BOM)
+Make again
+Final-E2E-4L_gerbers.zip
+Out of date
+C:\Users\Public\Documents\Altium\Final-E2E-4L\Project Outputs for Final-E2E-4L\Gerber\Final-E2E-4L.G1 is gone; C:\Users\Public\Documents\Altium\Final-E2E-4L\Project Outputs for Final-E2E-4L\Gerber\Final-E2E-4L.G2 is gone; C:\Users\Public\Documents\Altium\Final-E2E-4L\Project Outputs for Final-E2E-4L\Gerber\Final-E2E-4L.GBL is gone; C:\Users\Public\Documents\Altium\Final-E2E-4L\Project Outputs for Final-E2E-4L\Gerber\Final-E2E-4L.GBO is gone; C:\Users\Public\Documents\Altium\Final-E2E-4L\Project Outputs for Final-E2E-4L\Gerber\Final-E2E-4L.GBP is gone; C:\Users\Public\Documents\Altium\Final-E2E-4L\Project Outputs for Final-E2E-4L\Gerber\Final-E2E-4L.GBS is gone; C:\Users\Public\Documents\Altium\Final-E2E-4L\Project Outputs for Final-E2E-4L\Gerber\Final-E2E-4L.GM1 is gone; C:\Users\Public\Documents\Altium\Final-E2E-4L\Project Outputs for Final-E2E-4L\Gerber\Final-E2E-4L.GTL is gone; C:\Users\Public\Documents\Altium\Final-E2E-4L\Project Outputs for Final-E2E-4L\Gerber\Final-E2E-4L.GTO is gone; C:\Users\Public\Documents\Altium\Final-E2E-4L\Project Outputs for Final-E2E-4L\Gerber\Final-E2E-4L.GTP is gone; C:\Users\Public\Documents\Altium\Final-E2E-4L\Project Outputs for Final-E2E-4L\Gerber\Final-E2E-4L.GTS is gone; C:\Users\Public\Documents\Altium\Final-E2E-4L\Project Outputs for Final-E2E-4L\NC Drill\Final-E2E-4L-RoundHoles-NonPlated.TXT is gone; C:\Users\Public\Documents\Altium\Final-E2E-4L\Project Outputs for Final-E2E-4L\NC Drill\Final-E2E-4L-RoundHoles-Plated.TXT is gone; C:\Users\Public\Documents\Altium\Final-E2E-4L\Project Outputs for Final-E2E-4L\NC Drill\Final-E2E-4L-SlotHoles-Plated.TXT is gone; C:\Users\Public\Documents\Altium\Final-E2E-4L\Final-E2E-4L.PcbDoc is gone
+Generate the outputs in Altium first
+Design review (1) from the netlist and the Idea
+
+Interface pins left NC, and requirements whose parts are in the BOM but on no sheet.
+
+U1
+U1: boot/strap pin BOOT0 (pin 44) is not tied at a level: nothing sets it, so it floats to whatever it reads at reset. Tie it with a resistor to ground or the supply, or to the part that drives it
+Tie the pin with a resistor to ground or the supply (or the part that drives it), or mark this intended.
+Intended
+How to check at JLC
+Ask
+
+No report yet. The advisor prepares the files and picks up the report; you sign in and upload at JLC.
+
+Get the Gerber zip
+Get the zip
+Not made yet: the board changed since its last check (that check counted DRC Un-Routed 0), so nothing on record says the copper is complete. Next: press Route board, or route by hand in Altium and press Check board.
+
+Writes one zip with the newest Gerber and NC drill files of your Altium project. Altium's own folder is only read.
+
+Open jlcdfm.com and sign in
+Open jlcdfm.com
+
+Use your own JLCPCB account. The advisor never asks for your password.
+
+Upload and run the checks
+
+Upload the zip and run PCB DFM. For assembly, also run SMT DFM with the BOM and CPL. Then export the PDF report.
+
+Find my report
+Find my report
+
+Save the PDF in /root/Downloads. The advisor looks there when you come back to this window.
+
+Findings on this page
+What the tool does not do here (1)
+JLC's own DFM verdict Not automated
+
+JLC shows its DFM verdict only after you sign in on their site, so the tool cannot fetch it. Upload the Gerbers on JLC's page, save the JLCDFM report as a PDF, and add that PDF here.
+
+Add to my list

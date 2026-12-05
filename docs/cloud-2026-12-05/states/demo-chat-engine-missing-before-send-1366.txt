@@ -1,0 +1,49 @@
+DE
+demo
+Collapse
+Idea
+BOM
+Schematic
+Layout
+Rules
+Outputs
+DFM
+Sources
+Search
+Ctrl K
+Chat
+Ctrl J
+Settings
+The AI engine is not available (`no-such-engine` is not on PATH). Chat and the agent will not answer. Open Settings, then Engine, and follow the setup there. Open Settings
+Dismiss
+Idea
+Confirm idea
+Describe the board in a few sentences
+Board size
+x
+mm
+Set
+Copper layers
+2
+4
+
+Nothing agreed yet. Describe your idea in the chat, or add a requirement yourself.
+
+Board constraints
+Holes
+mm,
+mm from the corners
+Add 4 mounting holes
++ Add requirement
+100%
+Fit
+Double-click to add a block
+or press B. Connect blocks by dragging from their edge.
+Start from template
+Hello, can you help me start a small LED board?
+Hello, can you help me start a small LED board?
+Claude Code is not installed. See the install steps, or pick another engine.
+Run checks
+Open Settings › Engine
+Retry
+Claude Code CLI · sonnet
