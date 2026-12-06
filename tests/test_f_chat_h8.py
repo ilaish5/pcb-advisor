@@ -51,3 +51,29 @@ def test_a_picture_nobody_wrote_through_a_call_is_not_announced_at_all(server, e
     assert wait_for(lambda: _agent_texts(empty)) and idle(server, empty)
     rec = _agent_texts(empty)[0]
     assert rec["text"].strip() == "Hello." and not rec.get("refused")
+
+
+def _node(script, tmp_path):
+    import json
+    import subprocess
+    from test_wave4_verify_fixes import _node_bin
+    node = _node_bin()
+    if not node:
+        import pytest
+        pytest.skip("node is not installed")
+    (tmp_path / "t.js").write_text(script, encoding="utf-8")
+    r = subprocess.run([node, str(tmp_path / "t.js")], capture_output=True, text=True, encoding="utf-8")
+    assert r.returncode == 0, r.stderr
+    return json.loads(r.stdout)
+
+
+def test_a_button_message_is_a_marker_in_the_conversations_language(tmp_path):
+    import pathlib
+    chat = (pathlib.Path(__file__).resolve().parent.parent / "ui" / "js" / "chat.js").read_text(encoding="utf-8")
+    i = chat.index("const CHAT_MARKER_HE")
+    src = chat[i:chat.index("function msgHTML", i)]
+    o = _node(src + """
+const t = 'Propose the parts for the confirmed idea.';
+console.log(JSON.stringify([chatMarkerText(t, [{role:'user', text:'שלום, אני רוצה לבנות לוח'}]), chatMarkerText(t, [{role:'user', text:'hello there'}]),
+  chatMarkerText(t, [{role:'user', text:'שלום'}, {role:'user', generated:true, text:t}, {role:'user', text:'ok'}]), chatMarkerText('Something new.', [{role:'user', text:'שלום'}])]));""", tmp_path)
+    assert o == ["הצעת חלקים לרעיון שאושר", "Propose the parts for the confirmed idea", "הצעת חלקים לרעיון שאושר", "Something new"]

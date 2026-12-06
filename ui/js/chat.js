@@ -696,7 +696,23 @@ function chatEngineFoot(m) {
   const scope = claim ? '<div class="eng" title="R2/W22">No check ran behind this sentence: the model read the sheet and wrote it. It is not a statement that the sheet is correct.</div>' : '';
   return (l ? `<div class="eng" title="The engine and model that wrote this answer">${esc(l)}</div>` : '') + scope;
 }
+/* A message a button sent (generated: true) is not the student's own words: it shows as a small action marker, in the language of the conversation
+   (the text sent to the engine stays as it is; the reply language follows what the student typed). */
+const CHAT_MARKER_HE = {
+  'Propose the parts for the confirmed idea.': 'הצעת חלקים לרעיון שאושר',
+  'Draw the schematic from the approved parts.': 'ציור הסכמה מהחלקים שאושרו',
+  'List the findings of this report in the DFM table, then tell me which ones look real.': 'רישום הממצאים של הדוח בטבלת DFM',
+};
+function chatMarkerText(text, history) {
+  const typed = (history || []).filter(x => x.role === 'user' && !x.generated && x.text).map(x => x.text);
+  const he = /[\u0590-\u05ff]/.test(typed.slice(-3).join(' '));
+  return he && CHAT_MARKER_HE[text] ? CHAT_MARKER_HE[text] : String(text).replace(/\.$/, '');
+}
 function msgHTML(m, undoTs) {
+  if (m.role === 'user' && m.generated) {
+    const about = m.about ? ` <span${(CHAT_CHIPS[m.about.kind] || {}).mono ? ' class="m"' : ''}>${esc(m.about.label)}</span>` : '';
+    return `<div class="msg agent note"><div class="acts"><span class="chat-act" dir="auto" title="Sent by a button">${esc(chatMarkerText(m.text, S.chat))}${about}</span></div></div>`;
+  }
   if (m.role === 'user') {
     const about = m.source ? `<div class="about">About ${chip(m.source, '')}</div>`
       : m.about ? `<div class="about">About <span${(CHAT_CHIPS[m.about.kind] || {}).mono ? ' class="m"' : ''}>${esc(m.about.label)}</span></div>` : '';
