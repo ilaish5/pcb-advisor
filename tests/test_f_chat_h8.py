@@ -95,3 +95,24 @@ def test_the_chat_does_not_repeat_the_pages_own_next_step(tmp_path):
     assert "What is wrong in the layout (424 open), and how do I fix it?" in with_page_next
     last_stage = _chips("() => ''", tmp_path)                  # a page with no Next of its own (DFM) keeps the chip
     assert "Help me with the next step: Fix the board" in last_stage
+
+
+def _card(err, tmp_path):
+    import pathlib
+    chat = (pathlib.Path(__file__).resolve().parent.parent / "ui" / "js" / "chat.js").read_text(encoding="utf-8")
+    src = chat[chat.index("function chatErrorCard"):chat.index("function renderComposer")]
+    stub = ("const esc = s => String(s); const btn = (label, o) => `<button data-act=\"${o.act}\">${label}</button>`; const chatResetAt = () => '';\n")
+    return _node(stub + src + "\nconsole.log(JSON.stringify(chatErrorCard(" + __import__("json").dumps(err) + ")));", tmp_path)
+
+
+def test_a_missing_engine_card_names_the_same_cause_as_the_banner_and_one_next_step(tmp_path):
+    html = _card({"kind": "not_installed", "message": "`no-such-engine` is not on PATH", "text": "hi"}, tmp_path)
+    assert "no-such-engine" in html and "was not found" in html and "is not installed" not in html
+    assert html.count("<button") == 2 and "chat-settings" in html and 'data-act="retry"' in html and "chat-checks" not in html   # the one step + the Retry every card has
+    default = _card({"kind": "not_installed", "message": "`claude` is not on PATH", "text": "hi"}, tmp_path)
+    assert "Install it" in default and "chat-checks" not in default and "chat-settings" not in default
+
+
+def test_the_card_finds_the_command_when_the_message_lost_its_backticks(tmp_path):
+    html = _card({"kind": "not_installed", "message": "no-such-engine is not on PATH", "text": "hi"}, tmp_path)
+    assert "no-such-engine" in html and "chat-settings" in html

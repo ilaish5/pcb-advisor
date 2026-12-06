@@ -968,7 +968,12 @@ function chatErrorCard(err) {
   const checks = btn('Run checks', {kind: 'link', size: 'sm', act: 'chat-checks', title: 'Check what is missing and how to fix it'});
   if (err.kind === 'not_logged_in') return card('Claude Code is not signed in. Open a terminal, run <span class="m">claude auth login</span>, then press Retry.', checks);
   if (err.kind === 'not_installed') {
-    return card('Claude Code is not installed. See the <a href="https://github.com/ilaish5/pcb-advisor#install-about-5-minutes" target="_blank" rel="noopener">install steps</a>, or pick another engine.', checks + settings('Open Settings › Engine'));
+    // one cause (the same one the page banner names: the engine command is not found), one next step
+    const cmd = (/`?([^`\s]+)`? is not on PATH/.exec(err.message || '') || [])[1] || '';
+    if (cmd && !/^claude(\.exe|\.cmd)?$/i.test(cmd)) {
+      return card(`The AI engine command <span class="m">${esc(cmd)}</span> was not found on this computer. Correct it in Settings › Engine, then press Retry.`, settings('Open Settings › Engine'));
+    }
+    return card('Claude Code was not found on this computer. <a href="https://github.com/ilaish5/pcb-advisor#install-about-5-minutes" target="_blank" rel="noopener">Install it</a>, then press Retry.');
   }
   if (err.kind === 'usage_limit') {
     const at = chatResetAt(err.retry_at);
