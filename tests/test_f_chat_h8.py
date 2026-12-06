@@ -1,5 +1,4 @@
 """H8/H14: files that changed in the install folder while the agent worked are a quiet one-line notice, never a "(Not applied: ...)" paragraph."""
-import session as session_mod
 from test_chat_followup import chat_records, idle, scripted_respond
 from test_chat_turns import call, server, wait_for  # noqa: F401  (server is a fixture)
 

@@ -558,7 +558,7 @@ function chatRefusedSplit(refused) {
 function chatNoticeHTML(a) {
   const s = String(a), i = s.indexOf(':', s.search(/not part of your board|unknown/)), files = i >= 0 ? s.slice(i + 1).replace(/\.?\s*(?:Nothing was changed back|;\s*left exactly)[\s\S]*$/i, '').trim() : '';
   const he = /[\u0590-\u05ff]/.test(arguments[1] || '');       // the notice follows the language of the reply it sits under
-  const head = he ? 'קבצים אחרים השתנו בזמן שהסוכן עבד (לא חלק מהלוח שלך). שום דבר לא הוחזר או נמחק, ואין צורך בפעולה.'
+  const head = he ? '\u05e7\u05d1\u05e6\u05d9\u05dd \u05d0\u05d7\u05e8\u05d9\u05dd \u05d4\u05e9\u05ea\u05e0\u05d5 \u05d1\u05d6\u05de\u05df \u05e9\u05d4\u05e1\u05d5\u05db\u05df \u05e2\u05d1\u05d3 (\u05dc\u05d0 \u05d7\u05dc\u05e7 \u05de\u05d4\u05dc\u05d5\u05d7 \u05e9\u05dc\u05da). \u05e9\u05d5\u05dd \u05d3\u05d1\u05e8 \u05dc\u05d0 \u05d4\u05d5\u05d7\u05d6\u05e8 \u05d0\u05d5 \u05e0\u05de\u05d7\u05e7, \u05d5\u05d0\u05d9\u05df \u05e6\u05d5\u05e8\u05da \u05d1\u05e4\u05e2\u05d5\u05dc\u05d4.'
     : 'Other files changed while the agent worked (not part of your board). Nothing was changed back or deleted, and nothing is needed from you.';
   return files ? `<details class="chat-act" title="Not part of your board"><summary>${esc(head)}</summary>${esc(files)}</details>`
     : `<span class="chat-act" title="Not part of your board">${esc(head)}</span>`;
@@ -699,9 +699,9 @@ function chatEngineFoot(m) {
 /* A message a button sent (generated: true) is not the student's own words: it shows as a small action marker, in the language of the conversation
    (the text sent to the engine stays as it is; the reply language follows what the student typed). */
 const CHAT_MARKER_HE = {
-  'Propose the parts for the confirmed idea.': 'הצעת חלקים לרעיון שאושר',
-  'Draw the schematic from the approved parts.': 'ציור הסכמה מהחלקים שאושרו',
-  'List the findings of this report in the DFM table, then tell me which ones look real.': 'רישום הממצאים של הדוח בטבלת DFM',
+  'Propose the parts for the confirmed idea.': '\u05d4\u05e6\u05e2\u05ea \u05d7\u05dc\u05e7\u05d9\u05dd \u05dc\u05e8\u05e2\u05d9\u05d5\u05df \u05e9\u05d0\u05d5\u05e9\u05e8',
+  'Draw the schematic from the approved parts.': '\u05e6\u05d9\u05d5\u05e8 \u05d4\u05e1\u05db\u05de\u05d4 \u05de\u05d4\u05d7\u05dc\u05e7\u05d9\u05dd \u05e9\u05d0\u05d5\u05e9\u05e8\u05d5',
+  'List the findings of this report in the DFM table, then tell me which ones look real.': '\u05e8\u05d9\u05e9\u05d5\u05dd \u05d4\u05de\u05de\u05e6\u05d0\u05d9\u05dd \u05e9\u05dc \u05d4\u05d3\u05d5\u05d7 \u05d1\u05d8\u05d1\u05dc\u05ea DFM',
 };
 function chatMarkerText(text, history) {
   const typed = (history || []).filter(x => x.role === 'user' && !x.generated && x.text).map(x => x.text);
