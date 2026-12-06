@@ -71,7 +71,7 @@ def test_refusal_names_the_file_and_the_call_and_never_blames_for_foreign_files(
     assert "scripts/a.py (Write call (Write a.py))" in msg and "docs/x.md" in msg
     assert "the agent edited system files: docs/x.md" not in msg
     only_foreign = tool_guard.refusal([], [], ["docs/x.md"])
-    assert "the agent edited" not in only_foreign and "left exactly as they are" in only_foreign
+    assert "the agent edited" not in only_foreign and "Nothing was changed back or deleted" in only_foreign
 
 
 def test_end_with_calls_leaves_foreign_alone_and_no_record_keeps_the_old_restore(clone, monkeypatch):
@@ -107,7 +107,7 @@ def test_no_usable_record_reverts_nothing_and_names_every_change(clone):
     assert (clone / "scripts" / "a.py").read_text() == "hacked\n"
     assert (clone / "docs" / "kept.md").read_text() == "by someone\n" and (clone / "docs" / "new.md").exists()
     assert sorted(snap["unknown"]) == ["docs/kept.md", "docs/new.md", "scripts/a.py"]
-    assert "writer is unknown" in tool_guard.refusal([], [], [], None, snap["unknown"])
+    assert "Other files changed while the agent worked" in tool_guard.refusal([], [], [], None, snap["unknown"])
 
 
 def test_calls_as_the_real_claude_gateway_records_them_attribute_the_write(clone):

@@ -278,9 +278,24 @@ def actions_line(reply, applied, lang="en"):
     return msg("acts_none", lang)
 
 
+_FILE_NOTICE = re.compile(r"^(?:Other files changed while the agent worked|changed while the agent worked)", re.I)
+
+
+def real_refusals(refused):
+    """The refusals that mean something failed: a note that other files changed while the agent worked is a notice, not a failure (H8)."""
+    return [r for r in refused or [] if not _FILE_NOTICE.match(str(r).strip())]
+
+
+def not_applied_text(lang, refused):
+    """The "(Not applied: ...)" paragraph for the real refusals, '' when there are none."""
+    real = real_refusals(refused)
+    return msg("not_applied", lang, what="; ".join(real)) if real else ""
+
+
 def stopped_line(refused, applied=None, reply="", lang="en", proposals=None):
     """The one line that replaces a promise nothing keeps. Nothing ran: why the turn stopped, from the server's own refusal.
     Something ran: what did (Done) and what did not (Not done), so 'nothing ran' is never claimed falsely."""
+    refused = real_refusals(refused)
     done = _ran(applied, lang)
     if done:
         key = _promised(reply)
@@ -306,6 +321,7 @@ def closing_lines(reply, applied, proposals, refused, retry_follows=False, lang=
     """The correction lines to append to a stored reply ([] when the text and the records agree). A promise is left alone while a
     retry round is about to do the work (its own record tells the outcome)."""
     out = []
+    refused = real_refusals(refused)
     fix = card_correction(reply, applied, proposals, lang)
     if fix:
         out.append(fix)

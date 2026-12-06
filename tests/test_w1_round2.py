@@ -59,7 +59,7 @@ def test_a_clearly_writing_command_owns_its_target(clone, cmd, tool):
 
 def test_a_change_no_call_accounts_for_is_writer_unknown_never_another_program():
     msg = tool_guard.refusal([], [], ["docs/x.md"])
-    assert "another program" not in msg and "writer is unknown" in msg
+    assert "another program" not in msg and "Other files changed while the agent worked" in msg and "nobody is blamed" not in msg
 
 
 def test_no_record_reverts_nothing_even_a_tracked_code_file(clone):

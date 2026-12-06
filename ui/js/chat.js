@@ -549,15 +549,17 @@ function chatActLabel(a) {
 }
 /* A notice about files that changed outside the project while the agent worked is not a failed step: it is told once, in neutral words,
    and the file list opens on a click. A notice that also says the agent edited system files stays a failure (it has a Restore button). */
-const CHAT_FILE_NOTICE = /^changed while the agent worked/i;
+const CHAT_FILE_NOTICE = /^(?:Other files changed|changed) while the agent worked/i;
 function chatRefusedSplit(refused) {
   const notices = [], fails = [];
   for (const a of refused || []) (CHAT_FILE_NOTICE.test(String(a).trim()) && !/edited system files/i.test(String(a)) ? notices : fails).push(a);
   return {notices, fails};
 }
 function chatNoticeHTML(a) {
-  const s = String(a), i = s.indexOf(':', s.indexOf('unknown')), files = i >= 0 ? s.slice(i + 1).replace(/;\s*left exactly[\s\S]*$/i, '').trim() : '';
-  const head = 'Other files changed while the agent worked (not part of your board). Nothing was changed back or deleted.';
+  const s = String(a), i = s.indexOf(':', s.search(/not part of your board|unknown/)), files = i >= 0 ? s.slice(i + 1).replace(/\.?\s*(?:Nothing was changed back|;\s*left exactly)[\s\S]*$/i, '').trim() : '';
+  const he = /[\u0590-\u05ff]/.test(arguments[1] || '');       // the notice follows the language of the reply it sits under
+  const head = he ? 'קבצים אחרים השתנו בזמן שהסוכן עבד (לא חלק מהלוח שלך). שום דבר לא הוחזר או נמחק, ואין צורך בפעולה.'
+    : 'Other files changed while the agent worked (not part of your board). Nothing was changed back or deleted, and nothing is needed from you.';
   return files ? `<details class="chat-act" title="Not part of your board"><summary>${esc(head)}</summary>${esc(files)}</details>`
     : `<span class="chat-act" title="Not part of your board">${esc(head)}</span>`;
 }
@@ -723,7 +725,7 @@ function msgHTML(m, undoTs) {
     const done = chatActsGrouped((m.applied || []).filter(a => a !== 'idea.ready'), warned).map(g => warned[g.a]
       ? chatWarnHTML(chatActLabel(g.a.split(/[:( ]/)[0]), warned[g.a])
       : chatActGroupChip(g))
-      .concat(chatNotices.map(chatNoticeHTML), fails.map(a => chatRefusedHTML(a) +
+      .concat(chatNotices.map(a => chatNoticeHTML(a, m.text)), fails.map(a => chatRefusedHTML(a) +
         (/^(altium|library)\./.test(a) && live ? btn('Retry', {kind: 'link', size: 'sm', act: 'suggest', answer: '1', text: 'Run this again: ' + String(a).slice(0, 300)}) : '') +
         (/the agent edited system files/.test(a) && /could NOT be restored|the rest could NOT be/.test(a) ? btn('Restore system files', {kind: 'pri', size: 'sm', act: 'tool-restore', title: 'Puts the tool\'s own files that the agent changed back to the installed version. Your projects are not touched.'}) : '')));
     const acts = done.length ? `<div class="acts">${done.join('')}</div>` : '';

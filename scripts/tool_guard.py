@@ -456,6 +456,19 @@ def restore_system_files():
     return {"restored": restored, "failed": failed, "message": msg}
 
 
+FILE_NOTICE = "Other files changed while the agent worked"
+
+
+def notice_files(files):
+    """The changed files worth telling the student about: code and notes of the tool. A picture, a log or a data file that nobody's call names
+    is not the tool's behaviour and the guard could not put it back anyway: it stays in the server log only."""
+    seen = []
+    for f in files:
+        if str(f).lower().endswith(CODE_SUFFIX) and f not in seen:
+            seen.append(f)
+    return seen
+
+
 def refusal(restored, unrestored=(), foreign=(), writers=None, unknown=()):
     """The message for a guarded turn. The agent is blamed only for a file one of its own tool calls wrote, and the file and the call are named;
     a file somebody else wrote is said to be left as it is (W1)."""
@@ -471,10 +484,7 @@ def refusal(restored, unrestored=(), foreign=(), writers=None, unknown=()):
         else:
             how = "; they were restored"
         parts.append(f"the agent edited system files: {files}{how}. System bugs go to the student as a report, not a patch")
-    if unknown:
-        parts.append("changed while the agent worked and the engine kept no record of its tool calls, so the writer is unknown; left exactly as they are: "
-                     + ", ".join(list(unknown)[:6]))
-    if foreign:
-        parts.append("changed while the agent worked, and none of the agent's own write calls names them, so the writer is unknown (nobody is blamed): "
-                     f"{', '.join(list(foreign)[:6])}; left exactly as they are, nothing was reverted or deleted")
+    other = notice_files(list(unknown) + list(foreign))
+    if other:
+        parts.append(f"{FILE_NOTICE} (not part of your board): {', '.join(other[:6])}. Nothing was changed back or deleted; nothing is needed from you")
     return ". ".join(parts)
