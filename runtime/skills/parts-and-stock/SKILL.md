@@ -31,6 +31,13 @@ description: Checks BOM lines against JLC: stock, price at quantity, Basic/Exten
    ("CC1 pull-down"): the student sees those, not the MPN.
    Before proposing a part with a non-generated package (IC, connector, module), run `python <repo>/scripts/partlib.py model <LCSC code>`
    (EasyEDA symbol, footprint, 3D); prefer a part that has a model. Not checked: say so in the proposal note.
+8a. Needed parts, proposed in the first parts turn as cards (`role` starting "needed:", one line of why). The idea not naming them is no reason to skip a card or to ask first: the student rejects what they do not want. Only what the idea needs, nothing else:
+    - an MCU: a programming header (SWD, or UPDI/UART per its datasheet) unless the idea names another way to load firmware;
+    - a rechargeable cell (LiPo, Li-ion): a charger IC with its charge input connector, and cell protection (over-discharge, short);
+      one line of why says a bare cell needs both, and the student rejects them if the pack has its own; never ask about it INSTEAD of proposing the card;
+    - a battery or an external supply connector: reverse-polarity protection (a series diode or a P-FET) as its own card; a power switch only when the idea says the board must be turned off;
+    - every regulator: ONE CARD PER CAP, never one card for "input/output caps": C1 "needed: U3 input cap", C2 "needed: U3 output cap" (values from its datasheet).
+    A USB-powered board with no cell gets only the header and the regulator caps from this list.
 9. For "Standard only" or any assembly-service question say what is known: the scripts do not return that field. Tell the student where
    to look on the JLC parts or BOM-upload page, and mark it "unknown until checked".
     A substitute always gets its reason in the card and the reply: what the original lacks (stock, price, type) and what is the same.
