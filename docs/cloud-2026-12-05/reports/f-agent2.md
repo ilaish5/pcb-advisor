@@ -71,7 +71,7 @@ Conclusion: a prose rule cannot make this reliable (1 of 3 at best, and the repl
 - `pcb.py skills lint`: ok (after wrapping step 8a to the 160-character limit; first push had one 258-character line, fixed in a second commit with identical words).
 - `docs/cloud-2026-12-05/tools` ruff: all checks passed.
 - Tests that read `runtime/` or the skills (`test_skills`, `test_skills_lint`, `test_runtime_pack`, `test_agent_context`, `test_docs`, `test_diagram_agent`, `test_chat_experience`, `test_idea_description`, `test_u9_u11`): all pass (just run).
-- Full suite (`pytest -m "not windows and not altium"`): started, but at the time of this report it was at about 13% (the container is slow: the brief's 15 minutes did not hold). NOT finished: the totals are NOT reported here. No Python or UI file changed in this branch (only `runtime/AGENTS.md`, `runtime/skills/parts-and-stock/SKILL.md` and docs), so a failure elsewhere would not come from these commits; the orchestrator's merge suite decides.
+- Full suite (`pytest -m "not windows and not altium"`) finished after the first report commit: reached 100%, no FAILED or ERROR line, only skips and one expected failure (`x`). The summary count line was not written (output ends at the warnings summary), so there is no pass total. Run on the final commit 2ae4c8a (the report commit adds only docs).
 
 ## Not verified
 - H19's final wording on a complete BOM; H19 after a real approval flow in a browser (I approved by the batch API, then sent the chip text by API, never clicked in the page).
