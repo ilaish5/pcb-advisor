@@ -60,7 +60,6 @@ def test_the_same_text_without_the_answer_flag_is_a_question(server, empty, monk
 
 
 def test_the_card_and_the_quick_replies_send_the_answer_flag_a_chip_does_not(tmp_path):
-    import json as _json
     from ux_node import run_ui
     script = r"""
 (async () => {
