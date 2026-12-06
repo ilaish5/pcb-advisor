@@ -1,0 +1,21 @@
+AGENT>> I'm proposing 10 cards from JLC searches run at 2026-12-06 00:05. The unit prices below are the 1 pc break.
+
+- **U1** is an STM32G031F6P6 MCU, $2.6158. Only 253 are in stock, and it is Extended.
+- **U2** is a TMP102AIDRLR temperature sensor, $0.5864, Extended.
+- **U3** is an AP2112K-3.3TRG1 3.3 V LDO, $0.1669, Extended.
+- **C1 and C2** are the LDO input and output capacitors, 1 µF.
+- **C3 and C4** are 100 nF decoupling capacitors, one for the MCU and one for the sensor.
+- **D1 and R1** are the lamp LED and its resistor. R1 is 1k because it is Basic. For 1.5 mA the calculator gives 910 Ω, so 1k makes the LED a little dimmer.
+- **Q1** is an AO3401A P-FET for reverse-battery protection, Basic.
+- **J1** is the battery connector, a 2-pin PH SMD.
+- **J2** is the 4-pin SWD programming header.
+
+I did not read any datasheets, so the pin and cap values are unchecked. The lines are not assigned to schematic sheets yet. Pins for U1, U2 and U3 are unverified until I run the datasheet check.
+
+I left out a charger and cell protection because the idea has no USB or charging input. Does your Li-ion pack come with its own protection? Do you want a charge input on this board?
+
+Approve the 10 cards (U1, U2, U3, C1, C3, R1, D1, Q1, J1, J2).
+
+Changed in this turn: proposed a BOM change (U1); proposed a BOM change (U2); proposed a BOM change (U3); proposed a BOM change (C1); proposed a BOM change (C3); proposed a BOM change (R1); proposed a BOM change (D1); proposed a BOM change (Q1); proposed a BOM change (J1); proposed a BOM change (J2).
+
+CARDS>> [["U1", "pending", "STM32G031F6P6", "MCU: reads temperature, drives the LED", ["U1"], "Small 1.7-3.6 V Cortex-M0+, fits a 3.3 V board. Extended type. Stock 253 (low)."], ["U2", "pending", "TMP102", "I2C temperature sensor", ["U2"], "Digital sensor, 1.4-3.6 V, 17716 in stock at JLC. Extended type."], ["U3", "pending", "3.3V LDO", "needed: 3.3 V regulator from the battery", ["U3"], "Needed: 600 mA LDO, a Li-ion cell (3.0-4.2 V) can feed it. Extended type."], ["C1", "pending", "1uF", "needed: LDO input cap (C1) and output cap (C2)", ["C1"], "Needed: regulator caps. 1 uF is a typical value, check it in the AP2112K datasheet. Basic type."], ["C3", "pending", "100nF", "decoupling: C3 for the MCU VDD, C4 for the sensor V+", ["C3"], "One 100 nF next to each IC supply pin. Extended type."], ["R1", "pending", "1k", "lamp LED current-limiting resistor", ["R1"], "Basic 1k; the calculator gives 910 ohm for 1.5 mA, so 1k is slightly dimmer."], ["D1", "pending", "LED red", "lamp LED (too hot)", ["D1"], "Basic red 0603 LED, 9.4M in stock."], ["Q1", "pending", "P-FET", "needed: reverse-battery protection", ["Q1"], "Needed: battery connector can be plugged in reversed. Basic type."], ["J1", "pending", "Battery 2P", "battery connector (confirm polarity before ordering)", ["J1"], "2-pin PH 2.0 mm battery connector, 11617 in stock. Extended type."], ["J2", "pending", "SWD 1x4", "needed: programming header (3V3, GND, SWDIO, SWCLK)", ["J2"], "Needed: MCU needs a way to load firmware. Extended type."]]

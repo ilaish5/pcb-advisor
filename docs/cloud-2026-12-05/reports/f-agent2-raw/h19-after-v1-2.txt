@@ -1,0 +1,10 @@
+APPROVED 13 BOMSTAGE {"state": "in_progress", "reason": "13 not checked yet", "next": {"label": "Review the BOM", "act": "go:bom"}} SENT Help me with the next step: Review the BOM
+AGENT>> Your BOM has 13 lines, and 10 of them have no part number yet: D1, R1, C1, C2, J1, J2, J3, U4, U5 and Q1. JLC can't check stock or price for those until each has an MPN. The stock check for U1, U2 and U3 is still running, so I have no numbers to quote yet.
+
+The pins of U1, U2 and U3 are unverified.
+
+Next: should I search JLC for those 10 and propose them as cards for you to approve?
+
+Nothing was changed in this turn. 
+ASK>> {"question": "Search JLC for the 10 lines without a part number and propose them?", "yes": "Yes, propose them", "no": "Not yet"} 
+

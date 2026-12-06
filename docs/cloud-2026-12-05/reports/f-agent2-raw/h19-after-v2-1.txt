@@ -1,0 +1,10 @@
+APPROVED 19 BOMSTAGE {"state": "in_progress", "reason": "19 not checked yet", "next": {"label": "Review the BOM", "act": "go:bom"}} SENT Help me with the next step: Review the BOM
+AGENT>> I found two BOM lines that are incomplete. R2 ("I2C pull-ups") holds only R2, and C4 ("U4 input and output caps") holds only C4. I've proposed R2 with R2 and R3, and C4 with C4 and C5.
+
+Stock and price for the core parts are still being checked, so I can't quote them yet. The ICs (U1–U5) and Q1 have no verified pins yet, and I'll fetch their datasheets before the schematic.
+
+Next: approve the cards for R2 and C4 on the BOM page.
+
+Changed in this turn: proposed a BOM change (R2); proposed a BOM change (C4). 
+ASK>> null 
+

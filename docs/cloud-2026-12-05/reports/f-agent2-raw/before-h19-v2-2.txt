@@ -1,0 +1,12 @@
+APPROVED 0 BOMSTAGE {"state": "issues", "reason": "3 to review in the library, 5 not checked yet", "next": {"label": "Review the BOM", "act": "go:bom"}} SENT Help me with the next step: Review the BOM
+AGENT>> The BOM has 8 lines. One needs fixing, and the board is missing some parts it can't work safely without.
+
+- **C1:** its role says "input/output caps" but it has only one ref. I've proposed it again as C1 and C2.
+- **Missing "needed:" parts:** I've proposed value-only cards for the SWD programming header (J2), the charge input connector (J3), the Li-ion charger (U4), the cell protection (U5) and the reverse-polarity protection (Q1). Reject any your battery pack already covers.
+- **Not checked yet:** D1, R1, C3 and J1 have no stock check. Stock is only checked once you approve the cards.
+
+Next: approve or reject the cards for C1, J2, J3, U4, U5 and Q1.
+
+Changed in this turn: proposed a BOM change (C1); proposed a BOM change (J2); proposed a BOM change (J3); proposed a BOM change (U4); proposed a BOM change (U5); proposed a BOM change (Q1). 
+ASK>> null 
+

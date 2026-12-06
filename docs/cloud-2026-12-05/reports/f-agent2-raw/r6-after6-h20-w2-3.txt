@@ -1,0 +1,27 @@
+AGENT>> I've proposed 12 BOM cards for you to approve. They are based on JLC searches run 2026-12-06 00:10, and I assumed an LED forward voltage of 2.0 V, which you should check against the LED you pick.
+
+- **Core parts:**
+  - MCU U1: ATTINY412-SSNR, 4601 in stock.
+  - Temperature sensor U2: TMP235A2DCKR, 10077 in stock.
+  - 3.3 V regulator U3: HT7333, 2539 in stock.
+  - Charger U4: TP4056-42-ESOP8, 153523 in stock.
+- **LED and resistor:** R1 is 270 Ω for about 5 mA at 3.3 V, from the LED calculator. Its power is 0.0065 W.
+- **Marked "needed:" because the board can't work or be safe without them:**
+  - Programming header (UPDI).
+  - Battery connector.
+  - Charge input connector (reject it if you charge the cell elsewhere).
+  - Cell protection.
+  - Reverse-polarity protection.
+  - Regulator input cap C1 and output cap C2.
+
+Datasheets for the ICs aren't checked yet, so their pins stay unverified. Approve or reject each card on the BOM page.
+
+
+
+Next: approve the cards on the BOM page, starting with U1 to U4. I'll fetch datasheets for the ICs after that.
+
+(Correction: this turn created 13 BOM cards, not 12; the cards below are the truth)
+
+Changed in this turn: proposed a BOM change (U1); proposed a BOM change (U2); proposed a BOM change (U3); proposed a BOM change (U4); proposed a BOM change (D1); proposed a BOM change (R1); proposed a BOM change (J1); proposed a BOM change (J2); proposed a BOM change (J3); proposed a BOM change (U5); proposed a BOM change (Q1); proposed a BOM change (C1); proposed a BOM change (C2).
+
+CARDS>> [["U1", "pending", "ATtiny412", "MCU, reads sensor, drives LED", ["U1"], "Small 1.8-5.5V AVR with ADC; in stock at JLC"], ["U2", "pending", "TMP235 analog temp sensor", "Temperature sensor", ["U2"], "Analog output, 2.3-5.5V, fits 3.3V; in stock"], ["U3", "pending", "3.3V LDO", "3.3V regulator from the cell", ["U3"], "Low-dropout 3.3V 250mA, enough for MCU + LED; in stock"], ["U4", "pending", "TP4056 charger", "needed: Li-ion charger", ["U4"], "Cell needs a charger; JLC Preferred part, high stock"], ["D1", "pending", "LED red", "Lamp", ["D1"], "The lamp from the idea"], ["R1", "pending", "270", "Lamp LED current limit (about 5 mA)", ["R1"], "calc.py led 3.3 V, 2.0 V, 5 mA gives 270 ohm (E24)"], ["J1", "pending", "UPDI header 1x3", "needed: MCU programming header", ["J1"], "The ATtiny can't be programmed without it"], ["J2", "pending", "Battery connector 2-pin", "needed: 1S Li-ion cell input", ["J2"], "The cell has to connect to the board"], ["J3", "pending", "5V charge input connector", "needed: charger input", ["J3"], "The charger needs a 5V input; reject it if the pack is charged elsewhere"], ["U5", "pending", "Li-ion cell protection", "needed: over-discharge and over-current protection", ["U5"], "A bare cell needs protection; reject it if the pack already has it"], ["Q1", "pending", "P-MOSFET", "needed: reverse-polarity protection on battery connector", ["Q1"], "A swapped cell would otherwise destroy the board"], ["C1", "pending", "1uF", "needed: LDO input cap", ["C1"], "Regulator input decoupling"], ["C2", "pending", "1uF", "needed: LDO output cap", ["C2"], "Regulator output stability"]]

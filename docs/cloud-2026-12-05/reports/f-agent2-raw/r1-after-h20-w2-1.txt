@@ -1,0 +1,19 @@
+AGENT>> I've proposed 11 parts as cards for you to approve. I did not add a charger. The idea has no USB or charging input, so I'm assuming a pack with its own protection that you charge outside the board.
+
+- **Core parts:** The MCU is an ATtiny412 (U1). The sensor is an analog TMP36 (U2). The regulator is an AP2112K-3.3 (U3).
+- **Battery side:** J1 is the battery connector and D2 is an SS14 diode for reverse-polarity protection. J2 is a 3-pin UPDI header for programming.
+- **Lamp and caps:** The lamp is a red LED (D1) with a 270 Ω resistor (R1), from `calc.py led` at about 5 mA. C1 and C2 are the regulator's input and output caps. C3 and C4 are the bypass caps for the MCU and sensor.
+
+Check these before ordering:
+- The 270 Ω resistor and the CAX 2-pin connector (J1) are not from a JLC query this turn, so they are (unverified - check).
+- The cap values are my assumption. I have not read the AP2112K or TMP36 datasheets.
+- The JST PH connector showed stock 0 on JLC, so I used a CAX connector instead.
+- The stock check runs after you approve.
+
+JLC queries ran at 2026-12-06 00:02 to 00:05.
+
+Next: approve or reject the cards on the BOM page.
+
+Changed in this turn: proposed a BOM change (U1); proposed a BOM change (U2); proposed a BOM change (U3); proposed a BOM change (C1); proposed a BOM change (C3); proposed a BOM change (D1); proposed a BOM change (R1); proposed a BOM change (D2); proposed a BOM change (J1); proposed a BOM change (J2).
+
+CARDS>> [["U1", "pending", "ATtiny412", null, ["U1"], "Small MCU with ADC and UPDI, 1.8-5.5V; stock 4601 (JLC 2026-12-06 00:02)"], ["U2", "pending", "TMP36", null, ["U2"], "Analog temperature sensor, 2.7-5.5V; stock 5015 (JLC 2026-12-06 00:05)"], ["U3", "pending", "3.3V LDO", null, ["U3"], "needed: 3.3V from 1S Li-ion (3.0-4.2V), 6V max input; stock 25303 (JLC 2026-12-06 00:05)"], ["C1", "pending", "1uF", null, ["C1"], "needed: LDO input and output caps (value assumed, datasheet not read)"], ["C3", "pending", "100nF", null, ["C3"], "needed: decoupling for the MCU and the sensor supply pins"], ["D1", "pending", "LED red", null, ["D1"], "The lamp; Basic part, stock 9462948 (JLC 2026-12-06 00:03)"], ["R1", "pending", "270R", null, ["R1"], "LED current about 5 mA from 3.3V, Vf 2.0V (calc.py led); MPN (unverified - check)"], ["D2", "pending", "SS14", null, ["D2"], "needed: reverse-polarity protection on the battery input; Basic, stock 2079156 (JLC 2026-12-06 00:05)"], ["J1", "pending", "Battery 2-pin", null, ["J1"], "Battery connector; JST B2B-PH-K-S showed stock 0 on JLC, so a CAX 2-pin is proposed; MPN (unverified - check). Through-hole: confirm assembly on JLC"], ["J2", "pending", "UPDI header 3-pin", null, ["J2"], "needed: programming header for the ATtiny412 (UPDI, GND, VCC); stock 4170 (JLC 2026-12-06 00:05). Through-hole: confirm assembly on JLC"]]

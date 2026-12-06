@@ -1,0 +1,14 @@
+AGENT>> I've proposed 6 parts, each checked on JLC (jlc.py, 2026-12-06 00:02–00:07). Approve the cards for U1–U5 and Q1 if you agree.
+
+- **U1** is an ATtiny412 MCU, in stock (4601), with I2C and UPDI programming.
+- **U2** is a TMP117 temperature sensor. It's the priciest line at about $1.47, so say so if you want a cheaper sensor.
+- **U3** is the 3.3 V LDO (voltage regulator). It takes the cell's 4.2 V, which is inside its 5.5 V maximum input.
+- **U4, U5 and Q1** are the charger, the cell protection and its dual FET. A bare Li-ion cell needs both. Reject them if your pack has its own.
+
+Still to propose: the LDO input and output caps, the programming header, the battery and charge connectors, the LED and its resistor. I haven't looked up their part numbers yet. All six lines are JLC Extended parts, so each adds a fee. I haven't checked pin numbers against datasheets, and lifecycle status is unknown.
+
+Next: approve the six cards.
+
+Changed in this turn: proposed a BOM change (U1); proposed a BOM change (U2); proposed a BOM change (U3); proposed a BOM change (U4); proposed a BOM change (U5); proposed a BOM change (Q1).
+
+CARDS>> [["U1", "pending", "ATtiny412", "MCU: threshold compare, LED drive", ["U1"], "Small AVR with I2C and UPDI; 1.8-5.5 V; in stock on JLC"], ["U2", "pending", "TMP117", "Temperature sensor (I2C)", ["U2"], "Digital sensor, 1.7-5.5 V, in stock on JLC; pricey, cheaper options possible"], ["U3", "pending", "3.3V LDO", "3.3 V regulator from the cell", ["U3"], "600 mA LDO, 5.5 V max input covers 4.2 V cell; in stock"], ["U4", "pending", "Li-ion charger", "needed: charger for the bare cell", ["U4"], "A bare Li-ion cell needs a charger; reject if the pack has its own"], ["U5", "pending", "DW01A", "needed: cell protection (over-discharge, short)", ["U5"], "A bare cell needs over-discharge and short protection; reject if the pack has its own"], ["Q1", "pending", "FS8205A", "needed: dual FET for U5 protection", ["Q1"], "The DW01A switches this dual N-FET in the cell path"]]

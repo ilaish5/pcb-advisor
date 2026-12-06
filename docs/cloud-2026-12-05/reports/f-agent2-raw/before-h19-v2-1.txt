@@ -1,0 +1,12 @@
+APPROVED 0 BOMSTAGE {"state": "issues", "reason": "3 to review in the library, 5 not checked yet", "next": {"label": "Review the BOM", "act": "go:bom"}} SENT Help me with the next step: Review the BOM
+AGENT>> Your 3 ICs have stock and prices. The other 5 lines have no part number yet, so they show "not checked". C1's role says input and output caps, but it only has one ref, so I'm proposing C1 and C2. The diagram still says "5V USB", which no longer matches your battery power.
+
+I've proposed cards for C1/C2, a charger with its charge connector, cell protection, reverse-polarity protection and an SWD programming header. Approve or reject each one.
+
+
+
+Next: approve or reject these cards.
+
+Changed in this turn: proposed a BOM change (C1); proposed a BOM change (J2); proposed a BOM change (U4); proposed a BOM change (J3); proposed a BOM change (U5); proposed a BOM change (Q1). 
+ASK>> null 
+

@@ -1,0 +1,13 @@
+APPROVED 13 BOMSTAGE {"state": "in_progress", "reason": "13 not checked yet", "next": {"label": "Review the BOM", "act": "go:bom"}} SENT Help me with the next step: Review the BOM
+AGENT>> All 13 lines are in the BOM, but none has a part number yet, so there's no stock or price to review ("13 not checked yet").
+
+The review has three steps:
+1. I search JLC for in-stock parts for the core lines: MCU (U4), temp sensor (U5), LDO (U3), charger (U1), protection (U2) and Q1.
+2. I propose a part number for each, with its JLC type and price. You approve or reject each card.
+3. You decide whether to keep the charger (U1), J2 and U2 if your battery pack already has them.
+
+Want me to start the JLC search?
+
+Nothing was changed in this turn. 
+ASK>> {"question": "Search JLC for in-stock part numbers for the BOM lines now?", "yes": "Yes, search", "no": "Not yet"} 
+

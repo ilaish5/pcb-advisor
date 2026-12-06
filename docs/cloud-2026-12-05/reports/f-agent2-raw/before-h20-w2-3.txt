@@ -1,0 +1,14 @@
+AGENT>> I've proposed 7 cards: the main ICs with MPNs, and the passives and connector as value-only lines. Approve or reject each one.
+
+- **MCU, U1:** STM32G030F6P6 (TSSOP-20). JLC shows 6716 in stock, $1.4938 at 1 pc, Extended (check_availability, 2026-12-06 00:02). Source: {{src:lcsc_datasheet_2304140030_STMicroelectronics-STM32G030F6P6_C724040.pdf|JLC datasheet link}}. Its datasheet isn't downloaded yet, so its pins are unverified.
+- **Temp sensor, U2:** TMP235A2DBZR (SOT-23, analog output, 2.3–5.5 V). 7093 in stock, $0.4767 at 1 pc, Extended.
+- **LDO, U3:** XC6206P332MR from UMW (3.3 V, 250 mA). 1,187,569 in stock, $0.0187 at 1 pc, Extended. Its dropout is 240 mV at 50 mA, so it holds 3.3 V until the cell falls to about 3.55 V.
+- **LED, D1 and R1:** a red LED with a 270 Ω resistor. `calc.py led 3.3 2.0 5` gives 260 Ω, and 270 Ω is the nearest E24 value. This assumes Vf = 2.0 V and 5 mA, which is my guess.
+- **Caps, C1/C2/C3:** 1 µF at the LDO input and output, and 100 nF on the MCU supply.
+- **Battery connector, J1:** a 2-pin JST-PH. The idea doesn't say whether the battery has a plug, so tell me if you want solder pads instead.
+
+Next: approve the cards, then I'll fetch the datasheets for U1 and U2 and verify their pins.
+
+Changed in this turn: proposed a BOM change (U1); proposed a BOM change (U2); proposed a BOM change (U3); proposed a BOM change (D1); proposed a BOM change (R1); proposed a BOM change (C1); proposed a BOM change (J1).
+
+CARDS>> [["U1", "pending", "STM32G030F6P6", "MCU, compares temperature to threshold", ["U1"], "Small 3.3 V Cortex-M0+ with ADC, in stock at JLC"], ["U2", "pending", "TMP235", "Analog temperature sensor", ["U2"], "Analog output goes straight to the MCU ADC, no firmware bus needed"], ["U3", "pending", "3.3V LDO", "3.3 V regulator from 1S Li-ion", ["U3"], "250 mA is plenty; very high stock"], ["D1", "pending", "LED red", "Lamp LED", ["D1"], "The lamp from the idea"], ["R1", "pending", "270", "D1 current-limit resistor", ["R1"], "About 5 mA at 3.3 V, per calc.py led"], ["C1", "pending", "1uF / 1uF / 100nF", "C1 LDO input, C2 LDO output, C3 MCU decoupling", ["C1"], "Standard decoupling"], ["J1", "pending", "JST-PH 2-pin", "Battery connector", ["J1"], "Battery input"]]

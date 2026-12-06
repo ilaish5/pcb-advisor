@@ -1,0 +1,26 @@
+AGENT>> I've proposed 17 part lines as cards. They are a first pass: the MCU, sensor and power chain checked on JLC, plus the "needed:" parts a battery board can't do without. Reject what you don't want.
+
+- **Main parts** (JLC query 2026-12-06 ~00:05, stock OK; the JLC search lists several price breaks, so the BOM page shows the price at 10 pcs):
+  - U1 ATTINY412-SSNR (MCU).
+  - U2 MCP9700AT-E/TT (analog temperature sensor, read by the MCU's ADC).
+  - U3 XC6206P332MR (3.3 V LDO, 250 mA).
+- **Needed: battery safety.** A bare cell needs a charger and protection. Reject these if your pack already has them.
+  - U4 MCP73831T-2ACI/OT (charger).
+  - U5 DW01A with Q1 FS8205A (over-discharge and short protection).
+  - Q2 AO3401A (reverse-polarity P-FET).
+- **Needed: connectors.** J1 is the battery connector, J2 the 5 V charge input and J3 the UPDI programming header. Their MPNs are not checked yet, so I left them open.
+- **Passives:**
+  - D1 is a red LED.
+  - R1 is 680 Ω. At 3.3 V and about 2 mA the calculator gave 650 Ω, and 680 Ω is the nearest E24 value.
+  - C1 and C2 are the U3 input and output caps.
+  - C3 and C4 are decoupling for U1 and U2.
+  - C5 and C6 are the U4 input and output caps.
+  - Cap values are typical and not yet taken from the datasheets.
+
+Pins are not verified for the ICs yet.
+
+Next: approve or reject the cards on the BOM page.
+
+Changed in this turn: proposed a BOM change (U1); proposed a BOM change (U2); proposed a BOM change (U3); proposed a BOM change (U4); proposed a BOM change (U5); proposed a BOM change (Q1); proposed a BOM change (Q2); proposed a BOM change (J1); proposed a BOM change (J2); proposed a BOM change (J3); proposed a BOM change (D1); proposed a BOM change (R1); proposed a BOM change (C1); proposed a BOM change (C2); proposed a BOM change (C3); proposed a BOM change (C4); proposed a BOM change (C5); proposed a BOM change (C6).
+
+CARDS>> [["U1", "pending", "ATtiny412", "MCU: reads sensor, drives LED", ["U1"], "Small 1.8-5.5V AVR with ADC and UPDI; in stock at JLC (Extended)."], ["U2", "pending", "MCP9700A", "Analog temperature sensor", ["U2"], "Analog output, no bus needed; in stock (Extended)."], ["U3", "pending", "3.3V LDO", "3.3V regulator", ["U3"], "Fixed 3.3V, 250mA, very cheap and in stock (Extended)."], ["U4", "pending", "Li-ion charger", "needed: charges the cell from 5V", ["U4"], "needed: a bare Li-ion cell needs a charger. Reject if the pack has its own."], ["U5", "pending", "Cell protection", "needed: over-discharge/short protection", ["U5"], "needed: a bare cell needs protection. Reject if the pack has its own."], ["Q1", "pending", "Dual N-FET", "needed: U5 protection switch", ["Q1"], "The dual FET U5 drives to cut the cell."], ["Q2", "pending", "P-FET", "needed: reverse-polarity protection", ["Q2"], "needed: battery connector can be plugged backwards. Basic part."], ["J1", "pending", "Battery connector", "needed: battery connector", ["J1"], "Cell connection; MPN to pick."], ["J2", "pending", "5V charge input", "needed: charger input connector", ["J2"], "Charger needs a 5V input; MPN to pick."], ["J3", "pending", "UPDI header", "needed: programming header (VCC, GND, UPDI)", ["J3"], "ATtiny412 loads firmware over UPDI."], ["D1", "pending", "LED red", "Over-temperature lamp", ["D1"], "The lamp from the idea."], ["R1", "pending", "680", "D1 current limit", ["R1"], "calc.py led 3.3V, Vf 2.0V, 2mA: 650 ohm, nearest E24 680."], ["C1", "pending", "1uF", "needed: U3 input cap", ["C1"], "Typical LDO input cap; confirm against datasheet."], ["C2", "pending", "1uF", "needed: U3 output cap", ["C2"], "Typical LDO output cap; confirm against datasheet."], ["C3", "pending", "100nF", "U1 decoupling", ["C3"], "One per VCC pin."], ["C4", "pending", "100nF", "U2 decoupling", ["C4"], "Sensor supply decoupling."], ["C5", "pending", "4.7uF", "needed: U4 input cap", ["C5"], "Typical charger input cap; confirm against datasheet."], ["C6", "pending", "4.7uF", "needed: U4 output cap", ["C6"], "Typical charger output cap; confirm against datasheet."]]
