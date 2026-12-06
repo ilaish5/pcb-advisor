@@ -66,7 +66,8 @@ def _decide_text(project, key, changes, **kw):
     store.propose_bom(project, key, changes, **kw)
     pid = store.proposals(project)[-1]["id"]
     serve.decide_and_note(project, "main", pid, "approved", redraw_now=False)
-    return [m for m in session_mod.load_chat(project, "main") if m.get("role") == "agent"][-1]["text"]
+    # the approval's own line: the server may add a question after it ("Draw an example schematic?", H19), which carries "ask"
+    return [m for m in session_mod.load_chat(project, "main") if m.get("role") == "agent" and not m.get("ask")][-1]["text"]
 
 
 def test_w9_no_library_no_schematic_the_text_names_only_the_bom(empty):
