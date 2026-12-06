@@ -1,0 +1,90 @@
+## Video highlights
+
+- `S4-41-main-not-drawn-warning` | MCU sheet not drawn, yet the Schematic dot turned green.
+- `S4-22-y2-drawn-as-resistor` | The 32 kHz crystal is drawn as a resistor.
+- `S4-36-u5-accepted-risk` | Checked against datasheet, recorded as accepted without one.
+- `S4-32-confirm-pins-u6-dialog` | Good: datasheet page beside the pins, one-click confirm.
+
+# Designer, stage 4 (Schematic)
+
+Scope: what the student sees. Screenshots are in `../screens/`. Notes (C101, C104, C124, C127, C132, C133) are folded into their entries. File lines are as of this review; "views" files are under `ui/js/views/`.
+
+## Per-entry answers (C91..C135)
+
+- **C91** | Theme **H** | **FRICTION** | UI cause: `bom.js:123` makes Build library primary whenever the BOM has lines; `ui/js/shell.js:110-116` draws Next outlined (`S4-04`). | Concrete fix: When every line is built, show "Library built" and make Next: Schematic the primary button.
+- **C92** | Theme **H** | **FRICTION** | UI cause: The "No schematic yet" state needs zero sheets (`ui/js/views/previews.js:705`); Altium's empty Main.SchDoc counts as one ("1 sheet", `S4-05`), so (inferred) a blank canvas shows; Next stays active (`shell.js:116`). | Concrete fix: Show the empty state while no netlist sheet exists, with one button "Write the schematic from the BOM"; hide Next until drawn.
+- **C93** | Theme **B** | **WRONG** | UI cause: The limit text "There is no Compile or ERC step" (`scripts/limits.py:57`) is stale: the same page has Check in Altium, which runs Compile (`previews.js:341, 687`) (`S4-06`). | Concrete fix: Delete or rewrite that limit: ERC runs; only cross-sheet joins are not proven.
+- **C94** | Theme **H** | **FRICTION** | UI cause: Draw in Altium is offered with no netlist and answers with an error that says to type in the chat (`previews.js:454`, `S4-07`); "netlist sheet" is never explained. | Concrete fix: Without a netlist, replace the button with "Write the schematic", which sends the request.
+- **C95** | Theme **A** | **FRICTION** | UI cause: `send()` (`ui/js/chat.js:989-1013`) does not set `chatAtEnd = true` as the queued path does (`:407`); `S4-09` shows only Jump to latest. Why `:774` did not catch it is unverified. | Concrete fix: Set `chatAtEnd = true` in `send()` and scroll to the working row.
+- **C96** | Theme **A** | **FRICTION** | UI cause: The waiting row is one label plus seconds (`chat.js:899-904`); steps stayed at 12 with "Thinking 217 s" (`S4-11`). | Concrete fix: Show the current work ("Writing sheet Power"), last-activity age and a typical duration.
+- **C97** | Theme **E** | **FRICTION** | UI cause: `scripts/tool_guard.py:477-479` puts raw file paths into the answer and a red chip (`chat.js:496-501`) for files outside the project (`S4-12`). Here they were the run's own notes. | Concrete fix: Report only changes inside the project and tool folders; collapse paths behind "n other files changed".
+- **C98** | Theme **F** | **WRONG** | UI cause: The answer claims pins were read from datasheets, then a server follow-up retracts it lower down (`scripts/serve.py:4279`, label at `chat.js:655`; `S4-29`). The false sentence stays unmarked. | Concrete fix: Check pin claims before showing the answer, or strike the claim in place and put the correction first.
+- **C99** | Theme **B** | **FRICTION** | UI cause: The card is titled by the line's first ref (R7) while the prose says R11 (`S4-15`); a file-guard notice counts as "1 step failed" (`chat.js:656`). | Concrete fix: Title it "Add R11 (10k line R7-R11)"; do not count file notices as failed steps.
+- **C100** | Theme **G** | **FRICTION** | UI cause: Tabs are sorted by file stem, so "02" and "03" precede "Main" (`scripts/store.py:3307-3309`, `previews.js:711`); Fit shows the whole tall sheet in a wide frame, text unreadable (`S4-15`, `S4-17`). | Concrete fix: Order Main first; open at fit-width (or at the first section) with section jump buttons.
+- **C101** | Theme **G** | **WRONG** | UI cause: Prefix Y is not in `_BY_PREFIX` and a two-pin part falls back to a resistor (`scripts/skills/render_sheet.py:218-237`); Y2 is a zigzag with text over the nets (`S4-22`). Not asked of the agent later; still so. | Concrete fix: Add a crystal drawing for Y/X, and never fall back to a resistor: use a generic box.
+- **C102** | Theme **G** | **FRICTION** | UI cause: Left-drag pans only on empty canvas; a press on `g.part` or a label is excluded (`previews.js:108-113`). | Concrete fix: Pan on any left-drag past a few pixels; select only on a click without movement.
+- **C103** | Theme **H** | **FRICTION** | UI cause: The waiting-pins bar is rendered on Library, DFM and Outputs, not Schematic (`ui/js/views/pins.js:50-80`); the chat names a third place, "DFM > Unverified parts" (`store.py:3462`; `S4-27`). | Concrete fix: Show the same bar on Schematic and use one name and link everywhere.
+- **C104** | Theme **B** | **WRONG** | UI cause: A stale check result is shown as the current reason: U5 got "no pins of this part on a sheet" at 14:36:17 (`library-log.jsonl`), the sheets were first written at 14:40:49 (`sheet-log.jsonl`); `store.py:3696-3710` repeats it. Verify replaced it (C104-note). | Concrete fix: Re-run or drop pin-check results when a sheet changes.
+- **C105** | Theme **D** | **FRICTION** | UI cause: The panel gives a generic sentence (`ui/js/views/bom.js:69`) and a Pin/Name/Net table with no marked row (`S4-30`); the differing pin appears only as small text inside Confirm pins (`pins.js:108`, `S4-32`). | Concrete fix: Highlight the row and show "sheet: IO3 / datasheet: /HOLD or /RESET" in the panel.
+- **C106** | Theme **B** | **WRONG** | UI cause: A naming-only difference (IO3 vs /HOLD or /RESET (IO3)) is shown as a red "Pins conflict" (`bom.js:69`, `scripts/pintable.py:727-744`: a name that is not matched and not a near spelling is filed as conflict, so the alternate function name is not accepted; `S4-29`, `S4-32`). | Concrete fix: Match alternate pin functions; otherwise show amber "names differ".
+- **C107** | Theme **D** | **FRICTION** | UI cause: Confirm all asks for one reason for all and opens no pin or page (`pins.js:169-181`); it names only the "blind" parts, so J3 is absent from the list. | Concrete fix: List every part covered, or replace with a next-part walk through the Confirm pins dialog.
+- **C108** | Theme **B** | **WRONG** | UI cause: Same stale result as C104, printed under the full 49-pin sheet table (`pins.js:108`, `store.py:3706-3710`). | Concrete fix: Same fix; the dialog must never say "no pins" while it lists them.
+- **C109** | Theme **B** | **WRONG** | UI cause: With no citable evidence the client silently asks "Accept on your word?" (`pins.js:147-151`), offering "Matches the datasheet pin table" (`:116`); the log stores basis `blind`, evidence `[]`, and the part reads "without a datasheet pin table" (`bom.js:74`; `S4-35`, `S4-36`). Why U5's PDF was not citable is unverified. | Concrete fix: Pins match with a page open records page evidence; if the file cannot be cited, say why before asking, and never offer a reason that contradicts the stored basis.
+- **C110** | Theme **A** | **FRICTION** | UI cause: Cause unverified (student says it may be the browser tool). Candidate: the embedded PDF iframe (`pins.js:101`, `ui/js/viewer.js:144`). | Concrete fix: Reproduce by hand; if real, render the single pin page as an image.
+- **C111** | Theme **A** | **FRICTION** | UI cause: Details repeats one static `busy` sentence (`previews.js:333, 509-514`; `S4-39`). | Concrete fix: Stream "Sheet 1 of 2, part 17 of 50" from the draw step.
+- **C112** | Theme **C** | **WRONG** | UI cause: The stage is "clean" once any sheet is drawn (`scripts/stages.py:136-139`): green dot, Next active with Main missing. The amber note leads with success; the failure is inside "Show 2 warnings" (`previews.js:495`; `S4-40`, `S4-41`). | Concrete fix: Compare drawn sheets with netlist sheets; head the note in red "Main NOT drawn"; dot not green, no Next.
+- **C113** | Theme **D** | **FRICTION** | UI cause: The skipped-sheet text asks for a split and says the tool cannot draw nets between sheets, as one long paragraph (`scripts/altium/bridge.py:2159`, `draw.py:850`; `S4-41`); no word on nets already shared. | Concrete fix: Offer "Split and redraw" and a short table of cross-sheet nets: joined by label / not proven.
+- **C114** | Theme **A** | **FRICTION** | UI cause: A fit check exists (`bridge.py:2009`, `serve.py:3795`) but the student learned of the misfit only after the draw run. | Concrete fix: Run it when the netlist is written and mark the sheet "too big to draw" at once.
+- **C115** | Theme **B** | **FRICTION** | UI cause: The turn summary joins action names without merging repeats (`scripts/turn_effects.py:116`); the prose names F-005 while this page lists F-002 and F-004 (`S4-44` prose, `S4-47` list). | Concrete fix: Merge repeats with a count; link each finding id to the page that holds it.
+- **C116** | Theme **A** | **FRICTION** | UI cause: The agent's turn ran `library.build`; the chat shows only the step label and seconds (`serve.py:1630`, `chat.js:904`; `S4-43`). | Concrete fix: Say why ("rebuilding: 2 parts had issues"), or skip when the library is unchanged.
+- **C117** | Theme **I** | **FRICTION** | UI cause: The ERC table prints Altium's message only (`previews.js:671-681`; `S4-47`). | Concrete fix: Add a plain "what it means / what to do" per message type, e.g. no driving source on passive-driven nets.
+- **C118** | Theme **D** | **FRICTION** | UI cause: F-004 is a manual item (`ui/js/views/ledger.js:28-31`); Check in Altium's result is not linked to it. | Concrete fix: Check the compiled netlist for those joins and close each net, or say which could not be proven.
+- **C119** | Theme **G** | **COSMETIC** | UI cause: `.pv-stage` is `flex:1;min-height:0` (`ui/styles/previews.css:23`) and collapses under tall notes while the zoom box stays absolute (`:69`), covering the tabs; the green step note inside the same collapsed stage (`previews.js:520-523`) spills over what follows (`S4-47`). Same cause as C121. | Concrete fix: Give the stage a min height and let the page scroll; hide zoom controls when it is not visible.
+- **C120** | Theme **G** | **FRICTION** | UI cause: The student saw only netlist drawings ("rendered from the netlist"); `previews.js:712` can label a tab "read from Altium", so why these were not is unchecked. | Concrete fix: Export the drawn SchDocs to PDF/image and add a "Netlist / Altium" switch.
+- **C121** | Theme **G** | **FRICTION** | UI cause: `.pv` is fixed at `height:100%` (`previews.css:7`) and the open note details take it all; the `min-height:0` stage shrinks to a line (`:23`; `S4-49`). | Concrete fix: `min-height:360px` on the stage; cap Details height with inner scroll.
+- **C122** | Theme **B** | **FRICTION** | UI cause: A line with no stored file shows "None stored" + Get datasheet (`ui/js/views/inspector.js:215`; `S4-55`); the file is not fetched with the library. | Concrete fix: Fetch datasheets for every non-generic part, or show the supplier link.
+- **C123** | Theme **G** | **FRICTION** | UI cause: The side viewer is a narrow iframe with only `#page` and no fit parameters (`ui/js/viewer.js:130, 144`; `S4-57`). | Concrete fix: Open at page width, add "Open large".
+- **C124** | Theme **D** | **WRONG** | UI cause: The text says "confirm its pins yourself or accept them" (`store.py:3617`) but `pinsOpen_` allows the button only for unverified/mismatch (`pins.js:34`), not `not_checked`. A free Note field exists (C124-note) and changes no status (`S4-72`). | Concrete fix: Add Confirm pins for `not_checked` parts with a datasheet, or remove the instruction.
+- **C125** | Theme **B** | **FRICTION** | UI cause: The panel says "nothing to confirm" from the library-model match (`pins.js:28`; `S4-60`) while F-002 asks to check D1/D2 polarity. | Concrete fix: Say what the match does not cover ("polarity not checked against the datasheet") and link F-002.
+- **C126** | Theme **A** | **FRICTION** | UI cause: Same as C110: cause unverified (possibly the browser tool); candidate the embedded PDF iframe (`pins.js:101`) or the large preview. | Concrete fix: Same as C110.
+- **C127** | Theme **B** | **WRONG** | UI cause: Stale result as in C104 for U1, U3, U4 (`store.py:3706-3710`); the same button then gave "Checked by you" here and "Accepted risk" for U5 (`pins.js:147-151`). Verify was not pressed on these (C127-note). | Concrete fix: Re-check on sheet change; one action, one recorded result, shown before the click.
+- **C128** | Theme **B** | **FRICTION** | UI cause: The icon label reads `pins_status == accepted` as "no datasheet pin table checked" and ignores `pin_decision.basis` (`ui/js/views/pages.js:77`), unlike `bom.js:73`. | Concrete fix: Use the basis in `libPinsState`.
+- **C129** | Theme **B** | **WRONG** | UI cause: The sheet stamps every `pins_source == student` part "accepted, not verified" (`render_sheet.py:270-273`), also those checked on a datasheet page (`S4-70`). | Concrete fix: Stamp from the decision basis; no stamp, or "checked by you", for a page check.
+- **C130** | Theme **G** | **FRICTION** | UI cause: The page buttons come from a text heuristic (`scripts/pin_decisions.py:446, 532`) and omit the package pinout figure (`student.md` 14:54 row; the dialog itself has no screenshot). | Concrete fix: Rank the pinout figure of this package first.
+- **C131** | Theme **D** | **FRICTION** | UI cause: "Does not mention the part" is a head-of-file name match (`scripts/skills/verify_part.py:58-60`), so a family drawing fails; the one Pins match button covers pad numbers and nets together (`pins.js:106-113`). | Concrete fix: Match family codes or say "family drawing?"; split into "pad numbering ok" and "signal order ok".
+- **C132** | Theme **D** | **FRICTION** | UI cause: "I did it" does open choices plus "Other" (C132-note), but nothing on the item shows that, and none of the choices fits a datasheet check (`ledger.js:28-31, 78`). The chat-written note blurs who checked (`S4-69`). | Concrete fix: Inline note field on the item, add "Checked against the datasheet", store notes labelled "You:".
+- **C133** | Theme **D** | **FRICTION** | UI cause: F-002 asks for a comparison with a document that its own text says is not in Sources (`S4-69`); the item renders title and detail text only, with no source link (`ui/js/views/ledger.js:38-40`). Later closed from memory (C133-note). | Concrete fix: A finding that needs a reference must fetch or link it.
+- **C134** | Theme **F** | **WRONG** | UI cause: The reply says "Next: press Place parts" with F-002 and F-004 open and J3 unverified (`S4-68`); the stage is clean once drawn (`stages.py:139`), so dot and chip agree with it. | Concrete fix: Derive Next from open findings and unverified pins.
+- **C135** | Theme **D** | **FRICTION** | UI cause: Both buttons use the accept path; the state shows as "Accepted" and "Accepted because:" (`ledger.js:9, 26, 80-92`; `S4-76`). | Concrete fix: Record "did" separately: "Done by you" and "What you did:".
+
+## Other findings
+
+- [FRICTION] Internal action names in the chat: chips read `library.build`, `netlist.write`, `altium.draw_schematic` "applied with warnings" (`S4-15`, `S4-44`; `ui/js/chat.js:503-510, 644-646`). A student cannot read these; use the button wording.
+- [FRICTION] Green check note "0 errors, 5 warnings" on the canvas under an amber ERC banner (`S4-46`): `pvResultTone` has no `erc` branch and falls to `previews.js:594`, which reads only the answer's `warnings` list (that field was not inspected).
+- [FRICTION] The red "no netlist sheet" step note stays through the whole agent turn that is writing the sheets (`S4-08`..`S4-11`). It is kept until its cause is gone (`previews.js:445-454, 483`); retire it when the request is sent.
+- [FRICTION] Stale chips: "Which parts still need models?" is still offered after the library was built (`S4-72`); "Help me with the next step: Draw in Altium" on a page with nothing to draw (`S4-05`).
+- [FRICTION] The app reopened on the "demo" project, not the student's (`S4-01`).
+- [FRICTION] Coming back to the Schematic page keeps the old zoom and pan: half the canvas is blank and the sheet is cut off (`S4-37`). Fit on page entry.
+- [FRICTION] The reason a datasheet check could not decide is a long parser sentence ("numbering columns for SO-8, SOT-25, SOT-89-5 that its text does not tie to one package...", `S4-51`). Say "Check the SOT-25 column yourself".
+- [COSMETIC] The running-step line is cut mid-word ("electrical rules c...", `S4-45`; `previews.js:515`).
+- [COSMETIC] The part panel's Note is a one-line field, so a typed finding is cut off (`S4-72`, `S4-74`).
+- [COSMETIC] Grammar: "Pins matches the library model" (`S4-60`; `pins.js:28` joins "Pins " with a "matches ..." label).
+- Worked well: the Confirm pins dialog (`S4-32`), the ERC table with net and pin locations (`S4-46`), the "cannot be cut short" run line with a clock (`S4-39`), and the split warning naming the crossing nets (`S4-41`).
+
+## Count per theme (C91..C135)
+
+| Theme | Count | Entries |
+|---|---|---|
+| A Silent / long waits, no progress or no end message | 7 | C95 C96 C110 C111 C114 C116 C126 |
+| B Page, chat and numbers disagree (stale or contradicting state) | 12 | C93 C99 C104 C106 C108 C109 C115 C122 C125 C127 C128 C129 |
+| C Green / "done" over unverified, failed or not-gated state | 1 | C112 |
+| D Tool cannot do it; fix is manual in Altium; no tracked state or accept | 9 | C105 C107 C113 C118 C124 C131 C132 C133 C135 |
+| E Chat format: long answers, tables, internal leaks, consent mismatch | 1 | C97 |
+| F Agent answers contradict earlier ones or drop decisions | 2 | C98 C134 |
+| G Previews cannot be inspected or judged by a student | 8 | C100 C101 C102 C119 C120 C121 C123 C130 |
+| H Start-up, navigation, first use | 4 | C91 C92 C94 C103 |
+| I Rules, route result, numbers that need explaining | 1 | C117 |
+| J Missing output / export features | 0 | — |
+| **Total** | **45** | **C91–C135** |
+
+Severity: BLOCKER 0, WRONG 12, FRICTION 32, COSMETIC 1.

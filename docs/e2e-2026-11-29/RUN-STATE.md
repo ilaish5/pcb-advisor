@@ -24,3 +24,19 @@
 - Pending reviews: designer for C49-C70 (the S2 fix part) - batch with S3.
 - Cron wake-ups are session-only and are lost on reboot: set a new one after the next 5h reset.
 - 10:30 UX item 15 committed (9c44893). Before item 16, fix tests test_ux9_skipped_pin_checks.py and test_wave4_verify_fixes.py (same node error on the branch). Safe to reboot.
+
+## Resumed 29/11 ~10:55 (code-mode orchestrator, private Pro account)
+- Student ran as nested `claude -p --chrome` (code mode off). S3 done ~11:10: library 24/24, J1/J3/BME280 match, parked before Next: Schematic.
+- UX branch: item 16 (b5944dd) and stale tests (686a7ad, eea3e79) committed; queue empty; review pending.
+- S3 reviews started 11:13: designer, lecturer (agy tabs), engineer (Opus), alti (Sonnet). Next: gate, then S4.
+- 11:17 agy individual quota exhausted for all models (429, resets in ~167h, ~6/12). Lecturer-S3 completed before it (GATE: PASS). Designer-S3 moved to claude -p Sonnet. Antigravity engine stages (4, 6) cannot use agy until then.
+- 14:31 5h quota reset. S3 gate: PASS (lecturer PASS, engineer no BLOCKER). Alti WRONG (J1/J2 3D offset, U3 symbol) non-blocking, queued as UX/fix items 17-22. S4 started, engine Claude Code (deviation: agy quota out).
+- 15:23 S4 student done (confusions C91-C121), parked before Placement. Fix items 17-21 committed on the UX branch, 22 running. S4 reviews started: engineer, alti, lecturer (claude -p); designer after them. Chrome browser now shows as "Browser 2".
+- 19:31 5h limit hit ~15:46 (student S4 fix round, designer-S4 and fix items 23-28 did not run); reset. Relaunched student fix round and fix loop 23-28; designer-S4 after them.
+- 29/11 evening, OWNER: STOP before stage 5 (Placement). Close S4 (student fix round, lecturer re-check, designer-S4, fix items 23-28), then wait for the owner.
+
+## STOPPED before stage 5 (owner), 29/11 ~20:31
+- S4 closed: lecturer re-check GATE PASS (lecturer-S4b.md); alti-S4, engineer-S4, designer-S4 written. J3 stays unconfirmed (no SWD order document in Sources); SW1/SW2 line has no confirm button; PA10/DFU open.
+- UX branch: items 17-28 committed (4ab1f48), tree clean, 16 commits not pushed, NOT reviewed, not merged. Only touched tests were run; nothing from 17-28 checked live in Altium or a browser.
+- Before merge: Opus review of the whole branch (watch item 21 narrowing un-verify), leak scan, install 'cryptography' into the main .venv (items 15/26), rebuild libraries to get items 17/18; queue designer-S4 real problems.
+- Resume at S5: engine Claude Code (agy quota out until ~6/12). Server on 8931 was left running.
