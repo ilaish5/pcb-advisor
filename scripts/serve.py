@@ -5693,7 +5693,7 @@ def readiness(project):
             problems.append({"id": "altium", "title": "Altium Designer was not found, so the Make in Altium steps cannot run.",
                              "fix": "Open Settings and set the Altium folder (altium.install_path).", "page": "settings"})
     if not linked:       # T-H: the banner shows iff the project has no Altium path (the page shows it on Altium steps only)
-        problems.append({"id": "link", "title": "This project is not linked to an Altium project, so nothing can be drawn or read from Altium.",
+        problems.append({"id": "link", "title": "This project is not linked to an Altium project. Drawing in Altium and reading Altium files need one; planning the sheets does not.",
                          "fix": "In Settings, create an Altium project or link the .PrjPcb file.", "page": "settings"})
     try:
         mp = project_mod.meta_problem(project)
