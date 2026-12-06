@@ -77,3 +77,21 @@ const t = 'Propose the parts for the confirmed idea.';
 console.log(JSON.stringify([chatMarkerText(t, [{role:'user', text:'שלום, אני רוצה לבנות לוח'}]), chatMarkerText(t, [{role:'user', text:'hello there'}]),
   chatMarkerText(t, [{role:'user', text:'שלום'}, {role:'user', generated:true, text:t}, {role:'user', text:'ok'}]), chatMarkerText('Something new.', [{role:'user', text:'שלום'}])]));""", tmp_path)
     assert o == ["הצעת חלקים לרעיון שאושר", "Propose the parts for the confirmed idea", "הצעת חלקים לרעיון שאושר", "Something new"]
+
+
+def _chips(stub_next, tmp_path):
+    import json
+    import pathlib
+    chat = (pathlib.Path(__file__).resolve().parent.parent / "ui" / "js" / "chat.js").read_text(encoding="utf-8")
+    src = chat[chat.index("const CHAT_PROMPTS"):chat.index("function chatAnnounce(")]
+    state = {"chat": [], "stage": "pcb", "stages": [{"id": "pcb", "state": "issues", "open": 424, "next": {"label": "Fix the board", "act": "go:pcb"}}]}
+    stub = ("const S = " + json.dumps(state) + "; const currentRow = () => ({}); const chatStage = () => 'pcb'; const stageNextBtn = " + stub_next + ";\n")
+    return _node(stub + src + "\nconsole.log(JSON.stringify(chatSuggestionItems().map(i => i.text)));", tmp_path)
+
+
+def test_the_chat_does_not_repeat_the_pages_own_next_step(tmp_path):
+    with_page_next = _chips("() => '<button>Next: Rules</button>'", tmp_path)
+    assert not any("next step" in t for t in with_page_next)
+    assert "What is wrong in the layout (424 open), and how do I fix it?" in with_page_next
+    last_stage = _chips("() => ''", tmp_path)                  # a page with no Next of its own (DFM) keeps the chip
+    assert "Help me with the next step: Fix the board" in last_stage

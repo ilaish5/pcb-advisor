@@ -823,7 +823,9 @@ function chatSuggestionItems() {
   const name = here && (CHAT_STAGE_NAMES[here.id] || here.id);
   if (here && here.state === 'issues') items.push({text: `What is wrong in ${name}${here.open ? ` (${here.open} open)` : ''}, and how do I fix it?`});
   const nxt = chatNextText(here && here.next);
-  if (nxt) items.push({text: `Help me with the next step: ${nxt}`});
+  // one next step per screen: a page that has its own Next button (every stage page but the last) is not given a second one here (X8)
+  const pageNext = here && typeof stageNextBtn === 'function' ? stageNextBtn(here.id) : '';
+  if (nxt && !pageNext) items.push({text: `Help me with the next step: ${nxt}`});
   const stocked = !!(S.totals && S.totals.buy > 0 && S.totals.checking === 0);       // UX 10: stock was checked for every line: the chip would repeat it
   items.push(...(CHAT_PROMPTS[chatStage()] || CHAT_PROMPTS.checks).filter(text => !(stocked && text === 'Check stock for the whole BOM')).map(text => ({text})));
   const seen = new Set();
