@@ -322,6 +322,6 @@ def test_an_answer_button_and_retry_send_without_the_read_only_chip_flag():
           "(async () => { await ACTIONS.suggest({}, {answer: '1', text: 'Yes'}); await ACTIONS.retry({}, {}); await ACTIONS.suggest({}, {text: 'What is wrong?'});\n"
           "console.log(JSON.stringify(calls)); })();")
     calls = _node(js)
-    assert calls[0] == ["Yes", {}]                          # an answer acts
+    assert calls[0] == ["Yes", {"answer": True}]          # an answer acts, and says it is the student's answer to the agent's question (H23)
     assert calls[1][0] == "ask again" and not (calls[1][1] or {}).get("chip")       # Retry acts
     assert calls[2][1] == {"chip": True}                    # a suggestion chip is read-only

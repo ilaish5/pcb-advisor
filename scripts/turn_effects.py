@@ -25,8 +25,12 @@ _DOES = re.compile(r"\b(?:please|go ahead|do it|just do|(?:can|could|would|will)
                    r"(?:^|\s|[.!;,])(?:ואז |ו)?(?:" + _ORDER_HE + r")(?!\w)", re.I)
 
 
-def is_review(text, chip=False):
-    """True for a message that asks and orders nothing: every suggestion chip, and a typed question with no order in it."""
+def is_review(text, chip=False, answer=False):
+    """True for a message that asks and orders nothing: every suggestion chip, and a typed question with no order in it.
+    An answer the student gave with a button to a question the agent asked (its question card, its Yes / No buttons) is their decision,
+    never a question: the card's text repeats the agent's question mark ("<question>? <answer>")."""
+    if answer:
+        return False
     if chip:
         return True
     t = str(text or "").strip()

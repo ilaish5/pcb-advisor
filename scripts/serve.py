@@ -4424,7 +4424,7 @@ class Handler(BaseHTTPRequestHandler):
                     print(f"[review] the tool's own check failed: {type(exc).__name__}: {exc}", file=sys.stderr, flush=True)
                 m = model.build(project=proj, session=sess)
                 ask = text
-                review = turn_effects.is_review(text, chip=_truthy(data.get("chip")))      # a suggestion chip or a bare question: answer or propose only (W11)
+                review = turn_effects.is_review(text, chip=_truthy(data.get("chip")), answer=_truthy(data.get("answer")))      # a suggestion chip or a bare question: answer or propose only (W11)
                 if _review:
                     ask = ("[the tool already checked this sheet and showed the student the result below; build on it, "
                            "never say there are no errors beyond its scope]\n" + _review["text"] + "\n\n" + text)
@@ -5693,7 +5693,7 @@ def readiness(project):
             problems.append({"id": "altium", "title": "Altium Designer was not found, so the Make in Altium steps cannot run.",
                              "fix": "Open Settings and set the Altium folder (altium.install_path).", "page": "settings"})
     if not linked:       # T-H: the banner shows iff the project has no Altium path (the page shows it on Altium steps only)
-        problems.append({"id": "link", "title": "This project is not linked to an Altium project, so nothing can be drawn or read from Altium.",
+        problems.append({"id": "link", "title": "This project is not linked to an Altium project. Drawing in Altium and reading Altium files need one; planning the sheets does not.",
                          "fix": "In Settings, create an Altium project or link the .PrjPcb file.", "page": "settings"})
     try:
         mp = project_mod.meta_problem(project)
