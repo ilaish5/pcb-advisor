@@ -1,0 +1,323 @@
+[
+  {
+    "n": 1,
+    "ts": "2026-12-06T05:14:13",
+    "by": "before first save",
+    "summary": "the idea as it was before drafts",
+    "idea": {
+      "goal": "",
+      "agreed": [],
+      "blocks": [],
+      "links": [],
+      "confirmed": false,
+      "diagram": {
+        "shapes": [],
+        "connectors": [],
+        "frames": []
+      }
+    }
+  },
+  {
+    "n": 2,
+    "ts": "2026-12-06T05:14:13",
+    "by": "confirm",
+    "summary": "17 changes saved",
+    "idea": {
+      "goal": "A USB-C powered desk timer. A small microcontroller counts time and drives a buzzer and four LEDs for status. One button starts and stops it. Power comes only from USB-C, regulated down to 3.3 V.",
+      "agreed": [
+        {
+          "topic": "Power input",
+          "text": "USB-C, 5 V only, no data (assumed)",
+          "by": "agent",
+          "status": "confirmed",
+          "assumed": true,
+          "ts": "2026-12-06T05:14:08.760"
+        },
+        {
+          "topic": "Regulator",
+          "text": "5 V to 3.3 V LDO for the MCU (assumed)",
+          "by": "agent",
+          "status": "confirmed",
+          "assumed": true,
+          "ts": "2026-12-06T05:14:08.760"
+        },
+        {
+          "topic": "Buzzer",
+          "text": "Small passive or active buzzer driven from a GPIO through a transistor (assumed)",
+          "by": "agent",
+          "status": "confirmed",
+          "assumed": true,
+          "ts": "2026-12-06T05:14:08.760"
+        },
+        {
+          "topic": "LEDs",
+          "text": "4 LEDs, one GPIO each, with series resistors (assumed)",
+          "by": "agent",
+          "status": "confirmed",
+          "assumed": true,
+          "ts": "2026-12-06T05:14:08.760"
+        },
+        {
+          "topic": "Button",
+          "text": "One tactile button to a GPIO with a pull-up (assumed)",
+          "by": "agent",
+          "status": "confirmed",
+          "assumed": true,
+          "ts": "2026-12-06T05:14:08.760"
+        }
+      ],
+      "blocks": [
+        {
+          "id": "usb",
+          "label": "USB-C",
+          "role": "connector",
+          "domain": "power",
+          "x": 80.0,
+          "y": 80.0
+        },
+        {
+          "id": "reg",
+          "label": "3.3 V",
+          "role": "regulator",
+          "domain": "power",
+          "x": 333.5,
+          "y": 80.0
+        },
+        {
+          "id": "mcu",
+          "label": "Microcontroller",
+          "role": "",
+          "domain": "",
+          "x": 587.0,
+          "y": 80.0
+        },
+        {
+          "id": "btn",
+          "label": "Button",
+          "role": "",
+          "domain": "",
+          "x": 80.0,
+          "y": 204.0
+        },
+        {
+          "id": "bz",
+          "label": "Buzzer",
+          "role": "",
+          "domain": "",
+          "x": 840.5,
+          "y": 80.0
+        },
+        {
+          "id": "led",
+          "label": "4 LEDs",
+          "role": "",
+          "domain": "",
+          "x": 840.5,
+          "y": 204.0
+        }
+      ],
+      "links": [],
+      "confirmed": false,
+      "diagram": {
+        "shapes": [
+          {
+            "id": "usb",
+            "type": "block",
+            "x": 80.0,
+            "y": 80.0,
+            "w": 160.0,
+            "h": 68.0,
+            "text": "USB-C\nconnector",
+            "fill": "#fef3e2",
+            "stroke": "#e67e22",
+            "strokeStyle": "solid",
+            "strokeWidth": 2.0,
+            "fontSize": "M",
+            "bold": true,
+            "align": "center",
+            "z": 1.0,
+            "locked": false,
+            "domain": "power"
+          },
+          {
+            "id": "reg",
+            "type": "block",
+            "x": 333.5,
+            "y": 80.0,
+            "w": 160.0,
+            "h": 68.0,
+            "text": "3.3 V\nregulator",
+            "fill": "#fef3e2",
+            "stroke": "#e67e22",
+            "strokeStyle": "solid",
+            "strokeWidth": 2.0,
+            "fontSize": "M",
+            "bold": true,
+            "align": "center",
+            "z": 2.0,
+            "locked": false,
+            "domain": "power"
+          },
+          {
+            "id": "mcu",
+            "type": "block",
+            "x": 587.0,
+            "y": 80.0,
+            "w": 160.0,
+            "h": 68.0,
+            "text": "Microcontroller",
+            "fill": "#ffffff",
+            "stroke": "#1e293b",
+            "strokeStyle": "solid",
+            "strokeWidth": 2.0,
+            "fontSize": "M",
+            "bold": true,
+            "align": "center",
+            "z": 3.0,
+            "locked": false
+          },
+          {
+            "id": "btn",
+            "type": "block",
+            "x": 80.0,
+            "y": 204.0,
+            "w": 160.0,
+            "h": 68.0,
+            "text": "Button",
+            "fill": "#ffffff",
+            "stroke": "#1e293b",
+            "strokeStyle": "solid",
+            "strokeWidth": 2.0,
+            "fontSize": "M",
+            "bold": true,
+            "align": "center",
+            "z": 4.0,
+            "locked": false
+          },
+          {
+            "id": "bz",
+            "type": "block",
+            "x": 840.5,
+            "y": 80.0,
+            "w": 160.0,
+            "h": 68.0,
+            "text": "Buzzer",
+            "fill": "#ffffff",
+            "stroke": "#1e293b",
+            "strokeStyle": "solid",
+            "strokeWidth": 2.0,
+            "fontSize": "M",
+            "bold": true,
+            "align": "center",
+            "z": 5.0,
+            "locked": false
+          },
+          {
+            "id": "led",
+            "type": "block",
+            "x": 840.5,
+            "y": 204.0,
+            "w": 160.0,
+            "h": 68.0,
+            "text": "4 LEDs",
+            "fill": "#ffffff",
+            "stroke": "#1e293b",
+            "strokeStyle": "solid",
+            "strokeWidth": 2.0,
+            "fontSize": "M",
+            "bold": true,
+            "align": "center",
+            "z": 6.0,
+            "locked": false
+          }
+        ],
+        "connectors": [
+          {
+            "id": "conn_1",
+            "from": {
+              "shape": "usb",
+              "side": "right"
+            },
+            "to": {
+              "shape": "reg",
+              "side": "left"
+            },
+            "label": "5V",
+            "stroke": "#64748b",
+            "style": "solid",
+            "arrows": "end",
+            "route": "elbow"
+          },
+          {
+            "id": "conn_2",
+            "from": {
+              "shape": "reg",
+              "side": "right"
+            },
+            "to": {
+              "shape": "mcu",
+              "side": "left"
+            },
+            "label": "3V3",
+            "stroke": "#64748b",
+            "style": "solid",
+            "arrows": "end",
+            "route": "elbow"
+          },
+          {
+            "id": "conn_3",
+            "from": {
+              "shape": "btn",
+              "side": "right"
+            },
+            "to": {
+              "shape": "mcu",
+              "side": "left"
+            },
+            "label": "input",
+            "stroke": "#64748b",
+            "style": "solid",
+            "arrows": "end",
+            "route": "elbow"
+          },
+          {
+            "id": "conn_4",
+            "from": {
+              "shape": "mcu",
+              "side": "right"
+            },
+            "to": {
+              "shape": "bz",
+              "side": "left"
+            },
+            "label": "drive",
+            "stroke": "#64748b",
+            "style": "solid",
+            "arrows": "end",
+            "route": "elbow"
+          },
+          {
+            "id": "conn_5",
+            "from": {
+              "shape": "mcu",
+              "side": "right"
+            },
+            "to": {
+              "shape": "led",
+              "side": "left"
+            },
+            "label": "GPIO",
+            "stroke": "#64748b",
+            "style": "solid",
+            "arrows": "end",
+            "route": "elbow"
+          }
+        ],
+        "frames": []
+      },
+      "goal_by": "agent",
+      "goal_status": "confirmed",
+      "goal_ts": "2026-12-06T05:12:47"
+    }
+  }
+]

@@ -1,0 +1,666 @@
+{
+  "id": "01",
+  "title": "Desk timer",
+  "sections": [
+    {
+      "id": "PWR",
+      "title": "USB-C in and 3.3 V"
+    },
+    {
+      "id": "MCU",
+      "title": "U1 STM32C071 and USB"
+    },
+    {
+      "id": "UI",
+      "title": "LEDs, button, buzzer"
+    }
+  ],
+  "parts": [
+    {
+      "ref": "J1",
+      "section": "PWR",
+      "kind": "conn",
+      "pins_source": "agent",
+      "pins": [
+        {
+          "name": "VBUS",
+          "num": "A4B9",
+          "net": "+5V"
+        },
+        {
+          "name": "GND",
+          "num": "A1B12",
+          "net": "GND"
+        },
+        {
+          "name": "CC1",
+          "num": "A5",
+          "net": "CC1"
+        },
+        {
+          "name": "CC2",
+          "num": "B5",
+          "net": "CC2"
+        },
+        {
+          "name": "DP",
+          "num": "A6",
+          "net": "USB_DP"
+        },
+        {
+          "name": "DM",
+          "num": "A7",
+          "net": "USB_DM"
+        },
+        {
+          "name": "SHIELD",
+          "num": "S1",
+          "net": "GND"
+        }
+      ]
+    },
+    {
+      "ref": "R1",
+      "section": "PWR",
+      "kind": "res",
+      "pins": [
+        {
+          "name": "1",
+          "num": "1",
+          "net": "CC1"
+        },
+        {
+          "name": "2",
+          "num": "2",
+          "net": "GND"
+        }
+      ]
+    },
+    {
+      "ref": "R2",
+      "section": "PWR",
+      "kind": "res",
+      "pins": [
+        {
+          "name": "1",
+          "num": "1",
+          "net": "CC2"
+        },
+        {
+          "name": "2",
+          "num": "2",
+          "net": "GND"
+        }
+      ]
+    },
+    {
+      "ref": "C1",
+      "section": "PWR",
+      "kind": "cap",
+      "pins": [
+        {
+          "name": "1",
+          "num": "1",
+          "net": "+5V"
+        },
+        {
+          "name": "2",
+          "num": "2",
+          "net": "GND"
+        }
+      ]
+    },
+    {
+      "ref": "U2",
+      "section": "PWR",
+      "kind": "ic",
+      "pins_source": "agent",
+      "pins": [
+        {
+          "name": "GND",
+          "num": "1",
+          "net": "GND",
+          "side": "left"
+        },
+        {
+          "name": "VIN",
+          "num": "3",
+          "net": "+5V",
+          "side": "left"
+        },
+        {
+          "name": "VOUT",
+          "num": "2",
+          "net": "+3V3",
+          "side": "right"
+        },
+        {
+          "name": "TAB",
+          "num": "4",
+          "net": "+3V3",
+          "side": "right"
+        }
+      ]
+    },
+    {
+      "ref": "C2",
+      "section": "PWR",
+      "kind": "cap",
+      "pins": [
+        {
+          "name": "1",
+          "num": "1",
+          "net": "+3V3"
+        },
+        {
+          "name": "2",
+          "num": "2",
+          "net": "GND"
+        }
+      ]
+    },
+    {
+      "ref": "C3",
+      "section": "MCU",
+      "kind": "cap",
+      "pins": [
+        {
+          "name": "1",
+          "num": "1",
+          "net": "+3V3"
+        },
+        {
+          "name": "2",
+          "num": "2",
+          "net": "GND"
+        }
+      ]
+    },
+    {
+      "ref": "C4",
+      "section": "MCU",
+      "kind": "cap",
+      "pins": [
+        {
+          "name": "1",
+          "num": "1",
+          "net": "+3V3"
+        },
+        {
+          "name": "2",
+          "num": "2",
+          "net": "GND"
+        }
+      ]
+    },
+    {
+      "ref": "C5",
+      "section": "MCU",
+      "kind": "cap",
+      "pins": [
+        {
+          "name": "1",
+          "num": "1",
+          "net": "NRST"
+        },
+        {
+          "name": "2",
+          "num": "2",
+          "net": "GND"
+        }
+      ]
+    },
+    {
+      "ref": "R9",
+      "section": "MCU",
+      "kind": "res",
+      "pins": [
+        {
+          "name": "1",
+          "num": "1",
+          "net": "BOOT0"
+        },
+        {
+          "name": "2",
+          "num": "2",
+          "net": "GND"
+        }
+      ]
+    },
+    {
+      "ref": "U1",
+      "section": "MCU",
+      "kind": "ic",
+      "pins_source": "agent",
+      "pins": [
+        {
+          "name": "VDD/VDDA",
+          "num": "4",
+          "net": "+3V3",
+          "side": "left"
+        },
+        {
+          "name": "VSS/VSSA",
+          "num": "5",
+          "net": "GND",
+          "side": "left"
+        },
+        {
+          "name": "PF2-NRST",
+          "num": "6",
+          "net": "NRST",
+          "side": "left"
+        },
+        {
+          "name": "PA14-BOOT0",
+          "num": "25",
+          "net": "BOOT0",
+          "side": "left"
+        },
+        {
+          "name": "PA11 [PA9]",
+          "num": "22",
+          "net": "USB_DM",
+          "side": "left"
+        },
+        {
+          "name": "PA12 [PA10]",
+          "num": "23",
+          "net": "USB_DP",
+          "side": "left"
+        },
+        {
+          "name": "PA0",
+          "num": "7",
+          "net": "LED1_PIN",
+          "side": "right"
+        },
+        {
+          "name": "PA1",
+          "num": "8",
+          "net": "LED2_PIN",
+          "side": "right"
+        },
+        {
+          "name": "PA2",
+          "num": "9",
+          "net": "LED3_PIN",
+          "side": "right"
+        },
+        {
+          "name": "PA3",
+          "num": "10",
+          "net": "LED4_PIN",
+          "side": "right"
+        },
+        {
+          "name": "PA4",
+          "num": "11",
+          "net": "BTN",
+          "side": "right"
+        },
+        {
+          "name": "PA5",
+          "num": "12",
+          "net": "BZ_DRV",
+          "side": "right"
+        },
+        {
+          "name": "PB9",
+          "num": "1",
+          "net": "NC",
+          "side": "right"
+        },
+        {
+          "name": "PC14-OSCX_IN",
+          "num": "2",
+          "net": "NC",
+          "side": "right"
+        },
+        {
+          "name": "PC15-OSCX_OUT",
+          "num": "3",
+          "net": "NC",
+          "side": "right"
+        },
+        {
+          "name": "PA6",
+          "num": "13",
+          "net": "NC",
+          "side": "right"
+        },
+        {
+          "name": "PA7",
+          "num": "14",
+          "net": "NC",
+          "side": "right"
+        },
+        {
+          "name": "PB0",
+          "num": "15",
+          "net": "NC",
+          "side": "right"
+        },
+        {
+          "name": "PB1",
+          "num": "16",
+          "net": "NC",
+          "side": "right"
+        },
+        {
+          "name": "PB2",
+          "num": "17",
+          "net": "NC",
+          "side": "right"
+        },
+        {
+          "name": "PA8",
+          "num": "18",
+          "net": "NC",
+          "side": "right"
+        },
+        {
+          "name": "PA9",
+          "num": "19",
+          "net": "NC",
+          "side": "right"
+        },
+        {
+          "name": "PC6",
+          "num": "20",
+          "net": "NC",
+          "side": "right"
+        },
+        {
+          "name": "PA10",
+          "num": "21",
+          "net": "NC",
+          "side": "right"
+        },
+        {
+          "name": "PA13",
+          "num": "24",
+          "net": "NC",
+          "side": "right"
+        },
+        {
+          "name": "PA15",
+          "num": "26",
+          "net": "NC",
+          "side": "right"
+        },
+        {
+          "name": "PB3",
+          "num": "27",
+          "net": "NC",
+          "side": "right"
+        },
+        {
+          "name": "PB4",
+          "num": "28",
+          "net": "NC",
+          "side": "right"
+        },
+        {
+          "name": "PB5",
+          "num": "29",
+          "net": "NC",
+          "side": "right"
+        },
+        {
+          "name": "PB6",
+          "num": "30",
+          "net": "NC",
+          "side": "right"
+        },
+        {
+          "name": "PB7",
+          "num": "31",
+          "net": "NC",
+          "side": "right"
+        },
+        {
+          "name": "PB8",
+          "num": "32",
+          "net": "NC",
+          "side": "right"
+        }
+      ]
+    },
+    {
+      "ref": "R3",
+      "section": "UI",
+      "kind": "res",
+      "pins": [
+        {
+          "name": "1",
+          "num": "1",
+          "net": "LED1_PIN"
+        },
+        {
+          "name": "2",
+          "num": "2",
+          "net": "LED1_A"
+        }
+      ]
+    },
+    {
+      "ref": "R4",
+      "section": "UI",
+      "kind": "res",
+      "pins": [
+        {
+          "name": "1",
+          "num": "1",
+          "net": "LED2_PIN"
+        },
+        {
+          "name": "2",
+          "num": "2",
+          "net": "LED2_A"
+        }
+      ]
+    },
+    {
+      "ref": "R5",
+      "section": "UI",
+      "kind": "res",
+      "pins": [
+        {
+          "name": "1",
+          "num": "1",
+          "net": "LED3_PIN"
+        },
+        {
+          "name": "2",
+          "num": "2",
+          "net": "LED3_A"
+        }
+      ]
+    },
+    {
+      "ref": "R6",
+      "section": "UI",
+      "kind": "res",
+      "pins": [
+        {
+          "name": "1",
+          "num": "1",
+          "net": "LED4_PIN"
+        },
+        {
+          "name": "2",
+          "num": "2",
+          "net": "LED4_A"
+        }
+      ]
+    },
+    {
+      "ref": "D1",
+      "section": "UI",
+      "kind": "led",
+      "pins_source": "agent",
+      "pins": [
+        {
+          "name": "A",
+          "num": "2",
+          "net": "LED1_A"
+        },
+        {
+          "name": "K",
+          "num": "1",
+          "net": "GND"
+        }
+      ]
+    },
+    {
+      "ref": "D2",
+      "section": "UI",
+      "kind": "led",
+      "pins_source": "agent",
+      "pins": [
+        {
+          "name": "A",
+          "num": "2",
+          "net": "LED2_A"
+        },
+        {
+          "name": "K",
+          "num": "1",
+          "net": "GND"
+        }
+      ]
+    },
+    {
+      "ref": "D3",
+      "section": "UI",
+      "kind": "led",
+      "pins_source": "agent",
+      "pins": [
+        {
+          "name": "A",
+          "num": "2",
+          "net": "LED3_A"
+        },
+        {
+          "name": "K",
+          "num": "1",
+          "net": "GND"
+        }
+      ]
+    },
+    {
+      "ref": "D4",
+      "section": "UI",
+      "kind": "led",
+      "pins_source": "agent",
+      "pins": [
+        {
+          "name": "A",
+          "num": "2",
+          "net": "LED4_A"
+        },
+        {
+          "name": "K",
+          "num": "1",
+          "net": "GND"
+        }
+      ]
+    },
+    {
+      "ref": "R7",
+      "section": "UI",
+      "kind": "res",
+      "pins": [
+        {
+          "name": "1",
+          "num": "1",
+          "net": "+3V3"
+        },
+        {
+          "name": "2",
+          "num": "2",
+          "net": "BTN"
+        }
+      ]
+    },
+    {
+      "ref": "SW1",
+      "section": "UI",
+      "kind": "sw",
+      "pins": [
+        {
+          "name": "1",
+          "num": "1",
+          "net": "BTN"
+        },
+        {
+          "name": "2",
+          "num": "2",
+          "net": "GND"
+        }
+      ]
+    },
+    {
+      "ref": "R8",
+      "section": "UI",
+      "kind": "res",
+      "pins": [
+        {
+          "name": "1",
+          "num": "1",
+          "net": "BZ_DRV"
+        },
+        {
+          "name": "2",
+          "num": "2",
+          "net": "Q1_B"
+        }
+      ]
+    },
+    {
+      "ref": "Q1",
+      "section": "UI",
+      "kind": "ic",
+      "pins_source": "agent",
+      "pins": [
+        {
+          "name": "B",
+          "num": "1",
+          "net": "Q1_B",
+          "side": "left"
+        },
+        {
+          "name": "E",
+          "num": "2",
+          "net": "GND",
+          "side": "left"
+        },
+        {
+          "name": "C",
+          "num": "3",
+          "net": "BZ_N",
+          "side": "right"
+        }
+      ]
+    },
+    {
+      "ref": "BZ1",
+      "section": "UI",
+      "kind": "conn",
+      "pins_source": "agent",
+      "pins": [
+        {
+          "name": "+",
+          "num": "1",
+          "net": "+3V3"
+        },
+        {
+          "name": "-",
+          "num": "2",
+          "net": "BZ_N"
+        }
+      ]
+    }
+  ]
+}
