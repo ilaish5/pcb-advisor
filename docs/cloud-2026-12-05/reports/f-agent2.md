@@ -81,3 +81,13 @@ Conclusion: a prose rule cannot make this reliable (1 of 3 at best, and the repl
 - The BOM page's own count warning for roles that name two parts other than the regulator caps ("I2C pull-ups (SDA, SCL)" with refs ["R2"], "decoupling: C3 MCU, C4 sensor" with refs ["C3"]) still appears (H15, previous round); not touched.
 - Nothing in `ui/`, `turn_truth.py`, `tool_guard.py`, `serve.py` was changed.
 - JLC data in the runs is live data of 2026-12-06 ~00:02-00:12 (container clock).
+
+## Addendum: the H19 server change (made at the orchestrator's request)
+`scripts/serve.py` `schematic_question()` (called after `board_fit_note` in `decide_and_note` and at the end of the batch endpoint) says one agent line
+"Parts chosen. Draw an example schematic?" with `ask` yes "Yes, draw it" / no "Not yet", when: BOM lines exist, no BOM card is pending, no sheet exists,
+and no earlier chat message carries that question (either language). Language by `_lang_of`; texts in `turn_truth.MSG` (`schematic_ask*`, Hebrew "כן, תצייר" carries a draw word).
+AGENTS.md bullet reduced to "the server asks it; do not ask again".
+Tests `tests/test_h19_schematic_question.py` (real server, empty project): last single approval asks once and a later one does not repeat; batch approval with a card
+left asks nothing, then asks once; a rejection asks nothing; a project with a sheet asks nothing; Hebrew chat gets the Hebrew question. The 3 positive tests fail on the base
+(serve.py and turn_truth.py stashed) and pass after. Touched + `test_chat*`, `test_server`, `test_autonomy`, `test_bom_proposals_s4a`, `test_runtime_pack`, `test_skills_lint`,
+`test_static_gates` and the 9 other files that mention approvals: all pass; ruff clean. Not checked in a browser. The prose-only H19 measurements above no longer describe the final behaviour.
