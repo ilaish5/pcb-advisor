@@ -1,0 +1,17 @@
+AGENT>> I've proposed 7 cards for the 3.3 V temperature-to-LED board. Approve or reject each one: U1, U2, U3, D1, R1, C1 and C3.
+
+- **U1:** TMP36GRTZ-REEL7, analog temperature sensor (JLC 5015 in stock, $2.05 at 1 pc, 2026-12-06 00:05).
+- **U2:** ATTINY412-SSNR, 8-pin MCU with an ADC to read the sensor (4601 in stock, $0.75 at 1 pc).
+- **U3:** AP2112K-3.3TRG1, 3.3 V regulator for the battery (25303 in stock, $0.17 at 1 pc).
+- **D1 and R1:** red LED and a 1 kΩ resistor. The calculator gives 680 Ω for 2 mA. I chose 1 kΩ, which gives about 1.3 mA, enough for an indicator.
+- **C1, C2 and C3:** the regulator's 1 µF input and output caps, and a 100 nF cap by the MCU.
+
+The cards are marked "needed" for the regulator caps and the MCU decoupling cap.
+
+I found no JST battery connector and no programming header on JLC. Tell me which battery connector you want. I'd add a 3-pin UPDI header so you can program the MCU.
+
+Pins for U1, U2 and U3 are not yet checked against datasheets. Next: approve the cards.
+
+Changed in this turn: proposed a BOM change (U1); proposed a BOM change (U2); proposed a BOM change (U3); proposed a BOM change (D1); proposed a BOM change (R1); proposed a BOM change (C1); proposed a BOM change (C3).
+
+CARDS>> [["U1", "pending", "TMP36", "Analog temperature sensor", ["U1"], "Analog output read by MCU ADC; 2.7-5.5 V; in stock at JLC (check 2026-12-06 00:05)"], ["U2", "pending", "ATtiny412", "MCU: reads sensor, drives LED", ["U2"], "Small 1.8-5.5 V MCU with ADC; in stock at JLC (check 2026-12-06 00:02)"], ["U3", "pending", "3.3V LDO", "Battery to 3.3 V regulator", ["U3"], "Needed: 3.3 V from 1S Li-ion; 600 mA LDO, in stock at JLC (check 2026-12-06 00:05)"], ["D1", "pending", "LED red", "Over-temperature lamp", ["D1"], "Basic part at JLC; 2 V forward voltage at 20 mA"], ["R1", "pending", "1k", "D1 current limit", ["R1"], "(3.3-2.0)/1k = 1.3 mA, enough for an indicator; Basic part"], ["C1", "pending", "1uF", "U3 input cap (C1) and output cap (C2)", ["C1"], "Needed: LDO input and output capacitors; Basic part"], ["C3", "pending", "100nF", "U2 decoupling", ["C3"], "Needed: decouple the MCU supply pin; Basic part"]]

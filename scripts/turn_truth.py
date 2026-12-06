@@ -183,6 +183,10 @@ MSG = {
     "followup_no_actions": {"en": "follow-up replies do not run actions: {what}", "he": "תשובות המשך לא מריצות פעולות: {what}"},
     "denied_not_rerun": {"en": "the denied command was not run again; no script ran in this reply",
                          "he": "הפקודה שנדחתה לא הורצה שוב; אף סקריפט לא רץ בתשובה הזו"},
+    "schematic_ask": {"en": "Parts chosen. Draw an example schematic?", "he": "הרכיבים נבחרו. לצייר סכמה לדוגמה?"},
+    "schematic_ask_q": {"en": "Draw an example schematic?", "he": "לצייר סכמה לדוגמה?"},
+    "schematic_ask_yes": {"en": "Yes, draw it", "he": "כן, תצייר"},
+    "schematic_ask_no": {"en": "Not yet", "he": "עוד לא"},
     "acts_none": {"en": "No action ran in this reply", "he": "לא רצה שום פעולה בתשובה הזו"},
     "no_followup": {"en": "the follow-up that was to fix this could not start", "he": "תשובת ההמשך שהייתה אמורה לתקן את זה לא יכלה להתחיל"},
 }

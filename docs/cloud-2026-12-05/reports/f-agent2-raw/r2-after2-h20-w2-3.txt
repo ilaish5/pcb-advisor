@@ -1,0 +1,18 @@
+AGENT>> I've proposed 9 parts as cards, so approve or reject each one. I ran JLC searches at 2026-12-06 00:02–00:06 for the ICs and the charger. Prices below are the 10-piece break (the first break for the LDO and charger).
+
+- **MCU (U1):** ATTINY412-SSNR, C1337190, in stock, Extended, $0.6012 at 10 pcs.
+- **Temp sensor (U2):** TMP235A2DBZR, C2868808, in stock, Extended, $0.3817 at 10 pcs.
+- **3.3 V LDO (U3):** XC6220B331MR, C3040644, in stock, Extended, $0.2018 at 1–49 pcs.
+- **Charger (U4):** TP4056, C725790, in stock, Extended, $0.077 at 1–49 pcs. A bare cell needs a charger, so reject this card if your pack has its own.
+- **LED resistor (R1):** 270 Ω, for about 5 mA with a red LED at about 2 V (`calc.py led`).
+- **LDO caps (C1, C2):** the MPNs I put on the cards for the LED, resistor and capacitors are from memory (unverified - check). I haven't checked JLC stock for them or for the UPDI header. The 1 µF values are a common default, so check them against the XC6220 datasheet.
+
+I did not propose cell protection, a charge-input connector or a battery connector. I haven't searched JLC for them. Does your pack have its own protection board?
+
+
+
+Next: approve or reject each card on the BOM page.
+
+Changed in this turn: proposed a BOM change (U1); proposed a BOM change (U2); proposed a BOM change (U3); proposed a BOM change (C1); proposed a BOM change (C2); proposed a BOM change (U4); proposed a BOM change (D1); proposed a BOM change (R1); proposed a BOM change (J1).
+
+CARDS>> [["U1", "pending", "ATtiny412", "MCU: threshold compare", ["U1"], "Small 1.8-5.5V AVR, in stock at JLC 2026-12-06, UPDI programming"], ["U2", "pending", "TMP235", "Temperature sensor (analog)", ["U2"], "Analog output read by the MCU ADC, 2.3-5.5V, in stock"], ["U3", "pending", "3.3V LDO", "Battery to 3.3V regulator", ["U3"], "3.3V LDO, 900mA, in stock"], ["C1", "pending", "1uF", "needed: U3 input cap", ["C1"], "LDO input decoupling; confirm the value in the datasheet (unverified - check)"], ["C2", "pending", "1uF", "needed: U3 output cap", ["C2"], "LDO output stability; confirm the value in the datasheet (unverified - check)"], ["U4", "pending", "TP4056", "needed: Li-ion charger", ["U4"], "A bare Li-ion cell needs a charger; reject if the pack has its own"], ["D1", "pending", "LED red", "Over-temperature lamp", ["D1"], "Lamp LED (unverified - check)"], ["R1", "pending", "270", "D1 current limit, about 5 mA", ["R1"], "(3.3-2.0)/5mA = 260 ohm, nearest E24 is 270 (unverified - check)"], ["J1", "pending", "UPDI header", "needed: MCU programming (UPDI)", ["J1"], "The ATtiny412 loads firmware over UPDI; no MPN chosen yet"]]

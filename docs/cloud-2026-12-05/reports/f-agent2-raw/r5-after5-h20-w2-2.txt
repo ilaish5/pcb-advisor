@@ -1,0 +1,19 @@
+AGENT>> I've proposed 12 parts as cards for you to approve. The three main ones come from JLC searches run on 2026-12-06 (00:02–00:09). Stock and price get checked after you approve.
+
+- **U1 MCU:** ATTINY412-SSNR (4601 in stock at JLC). It runs from 1.8–5.5 V and has an ADC for the sensor.
+- **U2 sensor:** TMP235A2DCKR is an analog temperature sensor (±0.5 °C, 10077 in stock). The MCU reads it with the ADC.
+- **U3 regulator:** AP2112K-3.3TRG1 (25303 in stock), with its input and output caps as C1 and C2.
+- **LED and resistor:** R1 is 270 Ω, from my calculation of 3.3 V, 2.0 V forward voltage (my assumption for a red LED) and 5 mA.
+- **"needed:" cards, value only:**
+  - a UPDI programming header (J1)
+  - a battery connector (J2) and a charge input connector (J3)
+  - a Li-ion charger (U4) and cell protection (U5)
+  - reverse-polarity protection (Q1)
+
+  I haven't searched JLC for these yet, so they have no part numbers.
+
+Next: approve or reject the cards, starting with U1, U2 and U3.
+
+Changed in this turn: proposed a BOM change (U1); proposed a BOM change (U2); proposed a BOM change (U3); proposed a BOM change (C1); proposed a BOM change (C2); proposed a BOM change (D1); proposed a BOM change (R1); proposed a BOM change (J1); proposed a BOM change (J2); proposed a BOM change (J3); proposed a BOM change (U4); proposed a BOM change (U5); proposed a BOM change (Q1).
+
+CARDS>> [["U1", "pending", "ATtiny412", "MCU, threshold compare", ["U1"], "1.8-5.5 V, 10-bit ADC, in stock at JLC"], ["U2", "pending", "TMP235A2", "analog temperature sensor", ["U2"], "Analog output to MCU ADC, 2.3-5.5 V, ±0.5 C, in stock"], ["U3", "pending", "3.3V LDO", "3.3V regulator", ["U3"], "600 mA LDO, in stock at JLC"], ["C1", "pending", "1uF", "needed: LDO input cap", ["C1"], "Regulator input decoupling"], ["C2", "pending", "1uF", "needed: LDO output cap", ["C2"], "Regulator output stability"], ["D1", "pending", "LED red", "overheat lamp", ["D1"], "The lamp"], ["R1", "pending", "270", "LED current limit", ["R1"], "About 5 mA at 3.3 V (calc.py led, Vf 2.0 V assumed)"], ["J1", "pending", "1x3 header", "needed: UPDI programming header", ["J1"], "The MCU cannot be programmed without it"], ["J2", "pending", "battery connector", "needed: 1S Li-ion connector", ["J2"], "Battery input"], ["J3", "pending", "charge input connector", "needed: charger input", ["J3"], "Charger input for the cell"], ["U4", "pending", "Li-ion charger IC", "needed: 1S charger", ["U4"], "A rechargeable cell needs a charger"], ["U5", "pending", "Li-ion protection IC", "needed: cell protection", ["U5"], "Over/under-voltage and short protection for the cell"], ["Q1", "pending", "P-MOSFET", "needed: reverse-polarity protection", ["Q1"], "Protects against a reversed battery or supply"]]

@@ -1,0 +1,38 @@
+AGENT>> I've proposed 11 cards: the core parts and the "needed:" extras. Approve them on the BOM page. JLC data was queried on 2026-12-06 at 00:12, and the stock check runs after you approve.
+
+- **J1, USB-C:** TYPEC-16P (JXTCONN, C53207802), 8,940 in stock, $0.11 at 1 pc, Extended.
+- **U1, MCU:** CH32V003F4P6 (C5187096), 7,575 in stock, $0.305 at 1 pc. It programs over one wire (SWIO), so the header carries 3V3, GND, SWIO and NRST (my assumption, to confirm against its datasheet).
+- **U2, LDO:** AP2112K-3.3TRG1 (C51118), 25,303 in stock, $0.1669 at 1 pc.
+- **BZ1, buzzer:** MLT-9650 active 5 V (C96127), 18,694 in stock, $0.5111 at 1 pc.
+- **Q1, switch:** S8050 NPN (C364312), 1.5 M in stock, $0.013 at 1 pc. It's driven from a GPIO through a base resistor and switches the buzzer's 30 mA.
+- **R1/R2:** 5.1k CC pull-downs.
+- **R3–R6:** 680 Ω LED resistors, about 2 mA per LED at 3.3 V (calc.py).
+- **R7:** 4.7k base resistor.
+- **D1–D4:** red LEDs.
+- **SW1:** tactile button.
+- **J2:** 4-pin programming header.
+- **C1/C2:** 1 µF LDO input and output caps.
+
+The USB-C connector, LDO and MCU need datasheet pin checks before you order.
+
+
+
+Next: approve the cards on the BOM page.
+
+(Correction: this turn created 13 BOM cards, not 11; the cards below are the truth)
+
+Changed in this turn: proposed a BOM change (J1); proposed a BOM change (U1); proposed a BOM change (U2); proposed a BOM change (BZ1); proposed a BOM change (Q1); proposed a BOM change (R1 (warning: R1: the role "CC1/CC2 pull-downs" names 2 parts); proposed a BOM change (R3); proposed a BOM change (R7); proposed a BOM change (D1); proposed a BOM change (SW1); proposed a BOM change (J2); proposed a BOM change (C1); proposed a BOM change (C2).
+
+AGENT>> Correction: several cards carry fewer refs than their role names, so those parts are not proposed yet.
+
+- **R1:** the card holds only R1, but "CC1/CC2 pull-downs" needs R2 too.
+- **R3:** holds only R3, but the LED resistors need R4, R5 and R6.
+- **D1:** holds only D1, but the LEDs need D2, D3 and D4.
+
+The 13 cards (not 11) are the truth. R2, R4, R5, R6, D2, D3 and D4 are not in the BOM yet. Want me to re-propose R1, R3 and D1 with all their refs, in one card each?
+
+Next: approve the other cards on the BOM page, then answer here.
+
+(Not run: follow-up replies do not run actions: chat.ask)
+
+CARDS>> [["J1", "pending", "USB-C 16P", "5 V power input", ["J1"], "In stock at JLC, USB-C receptacle for 5 V."], ["U1", "pending", "CH32V003", "MCU 3.3 V", ["U1"], "Small 3.3 V MCU with 18 GPIO, cheap and in stock."], ["U2", "pending", "3.3 V LDO", "5 V to 3.3 V regulator", ["U2"], "600 mA LDO, in stock."], ["BZ1", "pending", "Active buzzer 5 V", "Buzzer", ["BZ1"], "Active buzzer, on/off from one GPIO."], ["Q1", "pending", "S8050 NPN", "Buzzer switch", ["Q1"], "Switches the buzzer's 30 mA from a 3.3 V GPIO."], ["R1", "pending", "5.1k", "CC1/CC2 pull-downs", ["R1"], "USB-C sink pull-downs on CC1 and CC2."], ["R3", "pending", "680", "LED series resistors", ["R3"], "About 2 mA per LED at 3.3 V (calc.py led)."], ["R7", "pending", "4.7k", "Q1 base resistor", ["R7"], "Drives Q1 into saturation with margin."], ["D1", "pending", "LED red", "Status LEDs", ["D1"], "Four LEDs, one per GPIO."], ["SW1", "pending", "Tactile button", "User button", ["SW1"], "One button to GND, MCU pull-up."], ["J2", "pending", "1x4 header", "needed: programming header (3V3, GND, SWIO, NRST)", ["J2"], "The board cannot be programmed without it."], ["C1", "pending", "1uF", "needed: LDO input cap", ["C1"], "The regulator needs an input cap."], ["C2", "pending", "1uF", "needed: LDO output cap", ["C2"], "The regulator needs an output cap for stability."]]

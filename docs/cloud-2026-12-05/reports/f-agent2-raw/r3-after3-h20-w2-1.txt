@@ -1,0 +1,16 @@
+AGENT>> I've proposed 7 parts, with a stock check from JLC at 2026-12-06 00:08. Approve or reject each card:
+
+- **J1:** JST 2-pin battery connector. Confirm its polarity before ordering.
+- **U1:** AP2112K-3.3 regulator.
+- **U2:** ATtiny412 MCU.
+- **U3:** TMP235 analog sensor, read by the MCU's ADC.
+- **C1:** four 1 µF caps for regulator input and output, and MCU and sensor decoupling.
+- **D1 and R1:** red LED with a 330 Ω resistor, about 4 mA from `calc.py led`.
+
+The ATtiny412 is programmed over UPDI, so the board needs a small programming header. I haven't searched for one yet.
+
+Next: approve the cards, then tell me if you want the header.
+
+Changed in this turn: proposed a BOM change (J1); proposed a BOM change (U1); proposed a BOM change (U2); proposed a BOM change (U3); proposed a BOM change (C1); proposed a BOM change (R1); proposed a BOM change (D1).
+
+CARDS>> [["J1", "pending", "JST PH 2-pin", "Battery connector", ["J1"], "Needed: 1S Li-ion input. JLC C131337, in stock."], ["U1", "pending", "3.3V LDO", "Battery to 3.3V regulator", ["U1"], "Needed: 3.3V rail from 3.7V cell, 600 mA. JLC C51118."], ["U2", "pending", "ATtiny412", "MCU: reads sensor, drives LED", ["U2"], "Small MCU with 10-bit ADC, 1.8-5.5V. JLC C1337190."], ["U3", "pending", "TMP235 analog temp", "Temperature sensor", ["U3"], "Analog output, no bus needed. JLC C2868808."], ["C1", "pending", "1uF", "C1 LDO input, C2 LDO output, C3 MCU decoupling, C4 sensor decoupling", ["C1"], "Needed: supply decoupling. JLC C15849, Basic."], ["R1", "pending", "330R", "LED current limit", ["R1"], "(3.3V - 2.0V) / 4 mA = 325 R, nearest E24 330 R. JLC C23138, Basic."], ["D1", "pending", "LED red", "Over-temperature lamp", ["D1"], "Red 0603, Vf 1.8-2.4V. JLC C2286, Basic."]]

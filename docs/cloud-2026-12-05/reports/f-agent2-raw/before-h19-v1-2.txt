@@ -1,0 +1,12 @@
+APPROVED 13 BOMSTAGE {"state": "issues", "reason": "1 to review in the library, 12 not checked yet", "next": {"label": "Review the BOM", "act": "go:bom"}} SENT Help me with the next step: Review the BOM
+AGENT>> Two of the 13 lines are checked or being checked, and 10 still have no part number.
+
+- **U1** (ATTINY412-SSNR) is checked: 4601 in stock, $0.6012 at 10 pcs, Extended type.
+- **U2 and U3** are still being checked for stock.
+- **No MPN yet:** C1, C2, D1, R1, J1, J2, J3, U4 (charger), U5 (cell protection) and Q1 (reverse-polarity). Without an MPN there is no stock or price check.
+
+Next: I can search JLC for in-stock Basic parts for these 10 lines, starting with U4, U5 and Q1.
+
+Nothing was changed in this turn. 
+ASK>> {"question": "Search JLC for parts for the 10 lines without a part number?", "yes": "Yes, search", "no": "Not yet"} 
+

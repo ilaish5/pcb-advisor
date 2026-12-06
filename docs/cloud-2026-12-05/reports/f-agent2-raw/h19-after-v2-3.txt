@@ -1,0 +1,18 @@
+APPROVED 6 BOMSTAGE {"state": "in_progress", "reason": "6 not checked yet", "next": {"label": "Review the BOM", "act": "go:bom"}} SENT Help me with the next step: Review the BOM
+AGENT>> Your 6 lines are in, but stock and price are still being checked, so I have no numbers to quote yet. C1 and C2 are value-only, so there is nothing to check for them.
+
+The BOM still lacks what the board needs to work safely, so I've proposed these value-only cards (no MPN yet):
+- **J1:** UPDI programming header.
+- **J2:** battery connector.
+- **J3:** charge input connector.
+- **Q1:** reverse-polarity protection.
+- **U5:** cell protection.
+- **D1:** the lamp LED.
+
+The LED resistor comes after the LED is chosen, since its value depends on the LED's forward voltage.
+
+Next: approve the cards for J1, J2, J3, Q1, U5 and D1, or reject any your battery pack already covers.
+
+Changed in this turn: proposed a BOM change (J1); proposed a BOM change (J2); proposed a BOM change (J3); proposed a BOM change (Q1); proposed a BOM change (U5); proposed a BOM change (D1). 
+ASK>> null 
+

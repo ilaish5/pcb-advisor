@@ -1,0 +1,28 @@
+AGENT>> I've proposed 20 cards, one for each part the idea needs. The first ones are the core parts, with stock checked on JLC at 2026-12-06 00:02–00:08:
+- **MCU:** STM32G030F6P6, TSSOP-20, Extended, $1.4938 at 1 pc, 6716 in stock.
+- **Temperature sensor:** TMP102, I2C.
+- **Regulator:** AP2112K-3.3, with a separate input cap and output cap.
+- **Charger:** MCP73831.
+- **Cell protection:** DW01A with FS8205A.
+- **Reverse-polarity diode:** SS14.
+
+Two things to know:
+- The connectors, SWD header and passives have no MPN yet, because I haven't verified one. The connector parts, the 2k charge-current resistor and the 270 Ω LED resistor (5 mA, from the calculator) still need checking against their datasheets.
+- The diode drops about 0.5 V, which may leave the 3.3 V rail short when the cell is low. I haven't checked this against the datasheets.
+
+Next: approve or reject the 20 cards on the BOM page.
+
+(Correction: this turn created 19 BOM cards, not 20; the cards below are the truth)
+
+Changed in this turn: proposed a BOM change (U1); proposed a BOM change (U2); proposed a BOM change (U3); proposed a BOM change (C1); proposed a BOM change (C2); proposed a BOM change (C3); proposed a BOM change (C6); proposed a BOM change (R1); proposed a BOM change (D2); proposed a BOM change (R2 (warning: R2: the role "I2C pull-ups (SDA, SCL)" names 2 ); proposed a BOM change (U4); proposed a BOM change (R4); proposed a BOM change (C4 (warning: C4: the role "needed: U4 input and output caps"); proposed a BOM change (U5); proposed a BOM change (Q1); proposed a BOM change (D1); proposed a BOM change (J1); proposed a BOM change (J2); proposed a BOM change (J3).
+
+AGENT>> Correction: I proposed 19 cards, not 20. Two of them are incomplete:
+
+- **R2** (I2C pull-ups): the card holds only R2. The second pull-up is not proposed yet.
+- **C4** (U4 input and output caps): the card holds only C4. The second cap is not proposed yet.
+
+I can propose both in one card each, with all their refs (R2 and R3 for the pull-ups, C4 and C5 for the U4 caps). Should I?
+
+Next: approve or reject the waiting cards on the BOM page. I'd leave R2 and C4 until they are fixed.
+
+CARDS>> [["U1", "pending", "STM32G030F6P6", "MCU: threshold compare, drives LED", ["U1"], "Small 3.3 V Cortex-M0+ with ADC and I2C, in stock at JLC."], ["U2", "pending", "TMP102", "Temperature sensor (I2C)", ["U2"], "Digital sensor, 1.4-3.6 V, in stock at JLC."], ["U3", "pending", "3.3V LDO", "3.3 V regulator from the cell", ["U3"], "600 mA LDO, in stock at JLC."], ["C1", "pending", "1uF", "needed: U3 input cap", ["C1"], "The regulator needs an input cap; check the value in the datasheet."], ["C2", "pending", "1uF", "needed: U3 output cap", ["C2"], "The regulator needs an output cap for stability; check the value in the datasheet."], ["C3", "pending", "100nF", "U1 decoupling", ["C3"], "One decoupling cap per MCU supply pin."], ["C6", "pending", "100nF", "U2 decoupling", ["C6"], "Decoupling for the sensor supply pin."], ["R1", "pending", "270", "D2 current limit", ["R1"], "(3.3-2.0 V)/5 mA = 260 ohm, nearest E24 270 (calc.py led)."], ["D2", "pending", "LED red", "Lamp: over-temperature", ["D2"], "The lamp from the idea."], ["R2", "pending", "4.7k", "I2C pull-ups (SDA, SCL)", ["R2"], "I2C lines need pull-ups to 3V3."], ["U4", "pending", "Li-ion charger", "needed: charger for the 1S cell", ["U4"], "A bare cell needs a charger. Reject it if your pack has its own."], ["R4", "pending", "2k", "needed: U4 PROG (charge current), check datasheet", ["R4"], "Sets the charge current; the value must be confirmed from the U4 datasheet."], ["C4", "pending", "4.7uF", "needed: U4 input and output caps", ["C4"], "Charger input and output caps; confirm the value from the datasheet."], ["U5", "pending", "Cell protection", "needed: over-discharge, over-current and short protection", ["U5"], "A bare cell needs protection. Reject it if your pack has its own."], ["Q1", "pending", "Dual N-FET", "needed: U5 protection switch", ["Q1"], "The dual FET that the DW01A drives."], ["D1", "pending", "SS14", "needed: reverse-polarity protection on J1", ["D1"], "A Basic part with large stock; the drop is about 0.5 V."], ["J1", "pending", "JST PH 2-pin", "Battery connector", ["J1"], "The cell connector; MPN to be chosen."], ["J2", "pending", "USB-C or micro-USB, power only", "needed: charge input connector", ["J2"], "The charger needs an input; MPN to be chosen."], ["J3", "pending", "SWD header 1x4", "needed: MCU programming header", ["J3"], "Needed to flash the MCU; MPN to be chosen."]]

@@ -1,0 +1,20 @@
+AGENT>> I've proposed four ICs, all found by JLC search at 2026-12-06 00:05 (price breaks are on the cards):
+
+- **U1:** ATTINY412-SSNR (C1337190), the MCU. It is Extended, with 4601 in stock.
+- **U2:** TMP102AIDRLR (C99269), the temperature sensor. It is Extended, with 17716 in stock. I chose a 3.3 V digital I2C sensor.
+- **U3:** AP2112K-3.3TRG1 (C51118), the 3.3 V regulator. It is Extended, with 25303 in stock.
+- **U4:** TP4056 (UMW, C725790), the Li-ion charger. It is Extended, with 238168 in stock.
+
+I also proposed C1 (input) and C2 (output) as 1 µF caps for U3. These are my assumed values, not read from the datasheet yet.
+
+I haven't searched JLC for the rest of the needed parts, so there are no cards for them yet:
+- Cell protection
+- Reverse-polarity protection
+- The UPDI programming header
+- The LED and its resistor
+
+Approve the cards for U1–U4, C1 and C2.
+
+Changed in this turn: proposed a BOM change (U1); proposed a BOM change (U2); proposed a BOM change (U3); proposed a BOM change (U4); proposed a BOM change (C1); proposed a BOM change (C2).
+
+CARDS>> [["U1", "pending", "ATtiny412", "MCU: reads sensor, drives LED", ["U1"], "Small 1.8-5.5 V AVR with UPDI; enough for a threshold compare."], ["U2", "pending", "TMP102", "Temperature sensor (I2C)", ["U2"], "Digital, +/-0.5 C, 1.4-3.6 V so it fits the 3.3 V rail."], ["U3", "pending", "3.3V LDO", "3.3 V regulator from the cell", ["U3"], "600 mA LDO, 3.3 V fixed, in stock."], ["U4", "pending", "TP4056", "needed: Li-ion charger", ["U4"], "A bare Li-ion cell needs a charger; reject it if your pack already has one."], ["C1", "pending", "1uF", "needed: U3 input cap", ["C1"], "Regulator input cap (value assumed, to check against the datasheet)."], ["C2", "pending", "1uF", "needed: U3 output cap", ["C2"], "Regulator output cap (value assumed, to check against the datasheet)."]]

@@ -1,0 +1,23 @@
+AGENT>> I've proposed 14 cards, the core parts first. Stock and price show on each card once the check finishes. JLC search, 2026-12-06 00:02 to 00:10:
+
+- **MCU, {{ref:U1}}:** ATTINY412-SSNR, 4601 in stock.
+- **Sensor, {{ref:U2}}:** TMP235A2DCKR, analog output, 10077 in stock.
+- **Regulator, {{ref:U3}}:** AP2112K-3.3TRG1, 25303 in stock.
+- **Charger, {{ref:U4}}:** TP4056 (UMW), 238168 in stock.
+
+The "needed:" cards have no MPN yet:
+- Charge input connector
+- Battery connector
+- Cell protection
+- Reverse-polarity protection
+- Programming header
+- Regulator caps (input C1, output C2)
+- Decoupling for the MCU and sensor
+
+I haven't verified pins for the ICs yet. Approve or reject the cards on the BOM page. The next step is the datasheet check once the core parts are approved.
+
+(Correction: this turn created 15 BOM cards, not 14; the cards below are the truth)
+
+Changed in this turn: proposed a BOM change (U1); proposed a BOM change (U2); proposed a BOM change (U3); proposed a BOM change (C1); proposed a BOM change (C2); proposed a BOM change (C3); proposed a BOM change (D1); proposed a BOM change (R1); proposed a BOM change (U4); proposed a BOM change (R2); proposed a BOM change (J1); proposed a BOM change (J2); proposed a BOM change (U5); proposed a BOM change (Q1); proposed a BOM change (J3).
+
+CARDS>> [["U1", "pending", "ATtiny412", "MCU: reads sensor, drives LED", ["U1"], "Small, cheap, in stock; 1.8-5.5V works from the 3.3V rail"], ["U2", "pending", "TMP235", "Analog temperature sensor", ["U2"], "Analog output, so the MCU ADC reads it; no bus needed"], ["U3", "pending", "3.3V LDO", "3.3V regulator from the cell", ["U3"], "Low-dropout, so it keeps 3.3V as the cell drops"], ["C1", "pending", "1uF", "needed: LDO input cap", ["C1"], "The regulator needs an input cap"], ["C2", "pending", "1uF", "needed: LDO output cap", ["C2"], "The regulator needs an output cap for stability"], ["C3", "pending", "100nF", "decoupling: C3 MCU, C4 sensor", ["C3"], "One cap at each IC's supply pin"], ["D1", "pending", "LED red", "Over-temperature lamp", ["D1"], "The lamp from the idea"], ["R1", "pending", "330R (assumed)", "D1 current limit", ["R1"], "Limits LED current; value to be checked with the calculator"], ["U4", "pending", "TP4056", "needed: Li-ion charger", ["U4"], "Charges the 1S cell from USB 5V"], ["R2", "pending", "to set from datasheet", "needed: U4 PROG charge-current resistor", ["R2"], "Sets the charge current"], ["J1", "pending", "USB-C receptacle", "needed: charge input connector", ["J1"], "The charger needs a 5V input"], ["J2", "pending", "2-pin battery connector", "needed: battery connector", ["J2"], "The cell has to plug in"], ["U5", "pending", "Li-ion protection IC + dual MOSFET", "needed: cell protection (over-discharge, short)", ["U5"], "A bare 1S cell needs protection; reject it if the pack already has it"], ["Q1", "pending", "P-MOSFET", "needed: reverse-polarity protection on J2", ["Q1"], "A swapped cell would damage the board"], ["J3", "pending", "3-pin header (UPDI, VCC, GND)", "needed: MCU programming header", ["J3"], "Without it the MCU cannot be programmed"]]

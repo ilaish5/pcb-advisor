@@ -1,0 +1,15 @@
+APPROVED 6 BOMSTAGE {"state": "in_progress", "reason": "6 not checked yet", "next": {"label": "Review the BOM", "act": "go:bom"}} SENT Help me with the next step: Review the BOM
+AGENT>> Your BOM is only half there. One line is checked on JLC, and the rest are still waiting for stock checks.
+
+- **Checked:** U1 (ATtiny412) has 4601 in stock at $0.6012 (at 10 pcs). The other five lines are still "checking", so I have no price or stock for them yet.
+- **Library:** all six parts are missing from the library, so the tool still has to build the symbols and footprints.
+- **Fees:** the Extended fee is $3.07, from CURRENT STATE.
+- **Missing parts:** the LDO needs its input and output caps, and the MCU needs a programming header. The battery and the charge input each need a connector, and the battery connector needs reverse-polarity protection.
+
+I've proposed cards for C1/C2 (LDO caps), J1 (UPDI header), J2 (battery connector), J3 (charge input connector) and Q2 (reverse-polarity FET). They are value-only for now, with no part numbers.
+
+Next: approve or reject the cards for C1, C2, J1, J2, J3 and Q2.
+
+Changed in this turn: proposed a BOM change (C1); proposed a BOM change (C2); proposed a BOM change (J1); proposed a BOM change (J2); proposed a BOM change (J3); proposed a BOM change (Q2). 
+ASK>> null 
+

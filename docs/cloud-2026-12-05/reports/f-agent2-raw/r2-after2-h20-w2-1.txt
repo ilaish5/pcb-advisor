@@ -1,0 +1,20 @@
+AGENT>> I've proposed 17 cards. The JLC data below is from jlc.py searches run 2026-12-06, around 00:02–00:06, and all four ICs are Extended parts:
+
+- {{ref:U1}} ATtiny412-SSNR: 4601 in stock, $0.6012 at 10 pcs. It has a UPDI header for firmware, so {{ref:J3}} is on the list.
+- {{ref:U2}} TMP235A2DBZR: 7093 in stock, $0.3817 at 10 pcs.
+- {{ref:U3}} AP2112K-3.3TRG1 (3.3 V LDO): 25303 in stock, $0.1669 at 1 pcs.
+- {{ref:U4}} MCP73831T-2ACI/OT (charger): 10869 in stock, $0.6503 at 10 pcs.
+
+The 270 Ω LED resistor ({{ref:R1}}) is about 5 mA, from calc.py. The rest are marked "needed" because a bare Li-ion cell needs a charger, protection and a power switch ({{ref:SW1}}). Reject any you don't want, for example if your pack already has protection.
+
+- **Cap values:** I haven't read the datasheets yet, so the cap values (1 µF, 100 nF, 4.7 µF) are assumed.
+- **Charge current:** The 10 kΩ PROG resistor ({{ref:R2}}) sets the charge current. I haven't checked it against the datasheet, so confirm it.
+- **Protection ICs:** DW01A and FS8205A ({{ref:U5}}, {{ref:Q1}}) are not from a JLC result (unverified - check).
+
+Next: approve the cards, starting with U1.
+
+(Correction: this turn created 19 BOM cards, not 17; the cards below are the truth)
+
+Changed in this turn: proposed a BOM change (U1); proposed a BOM change (U2); proposed a BOM change (U3); proposed a BOM change (C1); proposed a BOM change (C2); proposed a BOM change (C3); proposed a BOM change (C4); proposed a BOM change (R1); proposed a BOM change (D1); proposed a BOM change (J3); proposed a BOM change (J1); proposed a BOM change (J2); proposed a BOM change (U4); proposed a BOM change (R2); proposed a BOM change (C5); proposed a BOM change (C6); proposed a BOM change (U5); proposed a BOM change (Q1); proposed a BOM change (SW1).
+
+CARDS>> [["U1", "pending", "ATtiny412", "MCU: reads sensor, drives LED", ["U1"], "Small AVR with 10-bit ADC and UPDI, 1.8-5.5V; in stock at JLC"], ["U2", "pending", "TMP235", "Analog temperature sensor", ["U2"], "Analog output, 2.3-5.5V; one ADC pin reads it"], ["U3", "pending", "3.3V LDO", "3.3V regulator from the cell", ["U3"], "600 mA LDO, 250 mV dropout, input up to 6V"], ["C1", "pending", "1uF", "needed: U3 input cap", ["C1"], "LDO input decoupling (value to confirm in datasheet)"], ["C2", "pending", "1uF", "needed: U3 output cap", ["C2"], "LDO output stability (value to confirm in datasheet)"], ["C3", "pending", "100nF", "U1 decoupling", ["C3"], "Standard MCU supply decoupling"], ["C4", "pending", "100nF", "U2 decoupling", ["C4"], "Sensor supply decoupling"], ["R1", "pending", "270", "LED current limit (about 5 mA)", ["R1"], "calc.py led 3.3 2.0 5 gives 270 ohm"], ["D1", "pending", "LED red", "Over-temperature lamp", ["D1"], "The lamp in the idea"], ["J3", "pending", "1x3 header 2.54mm", "needed: UPDI programming header for U1", ["J3"], "The MCU needs a way to load firmware"], ["J1", "pending", "JST PH 2-pin", "needed: battery connector", ["J1"], "Keyed connector for the 1S cell"], ["J2", "pending", "USB-C power only", "needed: charge input for U4", ["J2"], "A Li-ion cell needs a charge input"], ["U4", "pending", "Li-ion charger", "needed: cell charger", ["U4"], "A bare cell needs a charger; 4.2V, up to 550 mA"], ["R2", "pending", "10k", "needed: U4 PROG resistor (sets charge current)", ["R2"], "Value to confirm in the datasheet"], ["C5", "pending", "4.7uF", "needed: U4 input cap", ["C5"], "Charger input decoupling (confirm in datasheet)"], ["C6", "pending", "4.7uF", "needed: U4 output cap", ["C6"], "Charger battery-side decoupling (confirm in datasheet)"], ["U5", "pending", "Cell protection IC", "needed: over-discharge/short protection", ["U5"], "A bare cell needs protection (MPN unverified - check)"], ["Q1", "pending", "Dual N-MOSFET", "needed: U5 protection switch", ["Q1"], "Pairs with DW01A (MPN unverified - check)"], ["SW1", "pending", "Slide switch SPDT", "needed: power switch", ["SW1"], "Turns the battery off"]]

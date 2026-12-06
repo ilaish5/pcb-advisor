@@ -398,6 +398,28 @@ def _agent_may_set_library(changes):
     return {k: v for k, v in (changes or {}).items() if k in allowed}
 
 
+def schematic_question(project, sess):
+    """After the last pending BOM card is decided: once per chat, ask "Draw an example schematic?" with the two answers as buttons. Only when
+    BOM lines exist, no BOM card still waits and no sheet exists yet. No engine turn follows an approval, so the server asks (the line
+    follows the chat's language). A click sends the yes label, which carries a draw word (the draw guard reads it as the student's word)."""
+    try:
+        if not store.bom_lines(project) or store.sheet_ids(project):
+            return False
+        if any(p.get("status") == "pending" and p.get("kind", "bom") == "bom" for p in store.proposals(project)):
+            return False
+        qs = {turn_truth.msg("schematic_ask_q", lg) for lg in ("en", "he")}
+        if any(((r.get("ask") or {}).get("question") in qs) for r in session_mod.load_chat(project, sess) if isinstance(r, dict)):
+            return False
+        lang = _lang_of(project, sess)
+        say(project, sess, {"ts": now(), "role": "agent", "text": turn_truth.msg("schematic_ask", lang),
+                            "ask": {"question": turn_truth.msg("schematic_ask_q", lang), "yes": turn_truth.msg("schematic_ask_yes", lang),
+                                    "no": turn_truth.msg("schematic_ask_no", lang)}})
+        return True
+    except Exception as exc:          # noqa: BLE001 - the approval stands; the question is a convenience
+        runlog.exception("exception", exc, where="schematic_question", project=project)
+        return False
+
+
 def board_fit_note(project, sess):
     """After a BOM approval: when the parts clearly do not fit the board size (the idea's size; altium.bridge.board_fit_check), tell the
     student once per (tight or may be tight, suggested size), with a size to try. What was said is kept in the project folder
@@ -556,6 +578,7 @@ def decide_and_note(project, sess, pid, decision, by="student", note=True, redra
                    prop["line"])
         say(project, sess, {"ts": now(), "role": "agent", "text": approval_text(project, prop, ref, pre_state), **decided})
         board_fit_note(project, sess)
+        schematic_question(project, sess)
     return prop
 
 
@@ -4652,6 +4675,7 @@ class Handler(BaseHTTPRequestHandler):
                                          + ", ".join(done)})
                 if decision == "approved":
                     board_fit_note(proj, sess)
+                    schematic_question(proj, sess)
             out = state()
             out["results"] = results
             return self._send(200, out)

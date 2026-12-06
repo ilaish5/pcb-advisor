@@ -1,0 +1,8 @@
+APPROVED 12 BOMSTAGE {"state": "in_progress", "reason": "12 not checked yet", "next": {"label": "Review the BOM", "act": "go:bom"}} SENT Help me with the next step: Review the BOM
+AGENT>> Your BOM has 12 lines, all value-only: none has a part number yet, so stock and price show "not checked". One gap: the charge input connector (J3) is named in U4's role but has no line of its own, so I've proposed it as a card.
+
+Next: approve the card for J3. Then I can search JLC for in-stock part numbers, starting with U1, U2, U3 and U4.
+
+Changed in this turn: proposed a BOM change (J3). 
+ASK>> {"question": "Search JLC for in-stock part numbers for the core parts now?", "yes": "Yes, search JLC", "no": "Not yet"} 
+

@@ -1,0 +1,14 @@
+APPROVED 13 BOMSTAGE {"state": "in_progress", "reason": "13 not checked yet", "next": {"label": "Review the BOM", "act": "go:bom"}} SENT Help me with the next step: Review the BOM
+AGENT>> All 13 cards are approved. Stock checks are still running for the four ICs (U1-U4), so I have no stock or price numbers to quote yet.
+
+- **Lines with no part number:** D1, R1, J1, J2, J3, U5, Q1, C1 and C2 are value-only. JLC can't check stock or price for them until each has an MPN.
+- **IC datasheets:** The pins of U1-U4 are unverified until I fetch their datasheets.
+- **Check yourself:** Remove J3 if you charge the cell elsewhere, and remove U5 and Q1 if your cell pack already has protection.
+
+Next: on the BOM page, pick an MPN for each value-only line. Tell me if you want me to suggest them.
+
+Tracked on your Findings list: F-002. Press Done there when you have done it and the tool checks the file again.
+
+Changed in this turn: added a step to your list. 
+ASK>> {"question": "Draw an example schematic?", "yes": "Yes, draw it", "no": "Not yet"} 
+

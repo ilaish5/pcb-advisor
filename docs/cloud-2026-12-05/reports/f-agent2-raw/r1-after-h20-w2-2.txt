@@ -1,0 +1,21 @@
+AGENT>> I searched JLC for each part and I'm proposing 10 cards, all waiting for your Approve. JLC query times are 2026-12-06 00:02 to 00:05.
+
+- **U1:** STM32G030F6P6 MCU.
+- **U2:** TMP102AIDRLR temperature sensor (I2C).
+- **U3:** AP2112K-3.3 regulator.
+- **C1/C2:** 1 µF regulator input and output caps.
+- **C3/C4:** 100 nF caps for the MCU and the sensor.
+- **R1/D1:** 330 Ω resistor and red LED.
+- **J1:** battery connector.
+- **Q1:** AO3401A P-MOSFET for reverse-polarity protection.
+- **J2:** SWD programming header.
+
+The cards for U1, U2 and U3 are not datasheet-checked yet. The cap values and the Q1 and J2 choices are not datasheet-checked either, so check them before ordering. J1 and J2 are through-hole, and the BOM page shows stock and price.
+
+There is no charging input in the idea, so I added no charger. Do you want to charge the cell on the board (for example from USB), or charge it outside?
+
+Next: approve the cards for U1, U2, U3, C1, C3, R1, D1, J1, Q1 and J2, then answer here.
+
+Changed in this turn: proposed a BOM change (U1); proposed a BOM change (U2); proposed a BOM change (U3); proposed a BOM change (C1); proposed a BOM change (C3); proposed a BOM change (R1); proposed a BOM change (D1); proposed a BOM change (J1); proposed a BOM change (Q1); proposed a BOM change (J2).
+
+CARDS>> [["U1", "pending", "STM32G030F6P6", "MCU: reads the sensor, drives the LED", ["U1"], "Small 3.3 V Cortex-M0+, in stock on JLC (Extended)"], ["U2", "pending", "TMP102", "Temperature sensor (I2C)", ["U2"], "Digital sensor, 1.4-3.6 V, no calibration needed"], ["U3", "pending", "3.3V LDO", "3.3 V regulator from the 1S Li-ion", ["U3"], "600 mA LDO, low dropout for a 3.7 V cell"], ["C1", "pending", "1uF", "needed: U3 input cap (C1) and output cap (C2)", ["C1"], "needed: the LDO needs input and output caps (value to confirm in its datasheet)"], ["C3", "pending", "100nF", "needed: decoupling for U1 (C3) and U2 (C4)", ["C3"], "needed: one decoupling cap per IC supply pin; Basic part"], ["R1", "pending", "330R", "D1 current-limiting resistor", ["R1"], "Limits LED current at 3.3 V; calc.py gives 270 R for 5 mA, 330 R is a bit dimmer"], ["D1", "pending", "LED red", "Lamp: over-temperature indicator", ["D1"], "Red 0603, Basic part; confirm polarity before ordering"], ["J1", "pending", "JST PH 2P", "Battery connector (1S Li-ion)", ["J1"], "Common 2-pin cell connector; through-hole, so check assembly. Confirm the cell's plug and polarity"], ["Q1", "pending", "P-MOSFET", "needed: reverse-polarity protection on the battery input", ["Q1"], "needed: a wrongly plugged cell would damage the board; Basic part, 30 V, 4 A"], ["J2", "pending", "SWD 1x4", "needed: SWD programming header (3V3, GND, SWDIO, SWCLK)", ["J2"], "needed: no USB, so the MCU is loaded over SWD; through-hole"]]

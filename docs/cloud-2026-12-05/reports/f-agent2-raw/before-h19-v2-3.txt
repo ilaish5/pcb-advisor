@@ -1,0 +1,15 @@
+APPROVED 0 BOMSTAGE {"state": "issues", "reason": "3 to review in the library, 5 not checked yet", "next": {"label": "Review the BOM", "act": "go:bom"}} SENT Help me with the next step: Review the BOM
+AGENT>> Your BOM has 8 lines. 5 still have no stock check, and none has a library part yet. C1 is also wrong: its role names two caps (input and output) but it has one ref.
+
+I've proposed cards for C1 (adding C2) and these "needed:" parts:
+- J2: SWD programming header for U1.
+- U4, J3, U5: Li-ion charger, its charge connector and cell protection. Reject these if your pack already has them.
+- D2: reverse-polarity protection on J1.
+
+The Power block on the diagram still says "5V USB", but you chose a battery. Stock and price for the passives and LED will come once they have an MPN.
+
+Next: approve or reject the cards for C1, J2, U4, J3, U5 and D2.
+
+Changed in this turn: proposed a BOM change (C1); proposed a BOM change (J2); proposed a BOM change (U4); proposed a BOM change (J3); proposed a BOM change (U5); proposed a BOM change (D2). 
+ASK>> null 
+

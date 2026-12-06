@@ -1,0 +1,16 @@
+AGENT>> I've proposed 9 parts for the confirmed idea, one card per line. Prices are JLC at 1 pc (jlc.py search, 2026-12-06 00:02):
+
+- **U1, 3.3 V regulator:** HT7333-1, SOT-89-3, 42,500 in stock, $0.2903.
+- **U2, MCU:** ATTINY412-SSNR, SOIC-8, 4,601 in stock, $0.7453.
+- **U3, temperature sensor:** MCP9700AT-E/TT, SOT-23, 12,397 in stock, $0.3931.
+- **D1 and R1, lamp:** a red 0603 LED with a 330 Ω resistor. The LED calculator gives 270 Ω for 5 mA, so 330 Ω is a bit dimmer.
+- **C1–C4, decoupling:** four 100 nF caps, one each for the regulator input, the regulator output, the MCU and the sensor.
+- **J1, battery connector:** a 2-pin JST PH.
+
+All of these are Extended parts except the Basic LED. The regulator's required capacitor values and the MCU and sensor pin names are not verified yet. I'll check both against the datasheets once you approve.
+
+Next: approve or reject the cards, starting with U1, U2 and U3.
+
+Changed in this turn: proposed a BOM change (U1); proposed a BOM change (U2); proposed a BOM change (U3); proposed a BOM change (D1); proposed a BOM change (R1); proposed a BOM change (C1); proposed a BOM change (J1).
+
+CARDS>> [["U1", "pending", "3.3V LDO", "3.3V regulator from 1S Li-ion", ["U1"], "Fixed 3.3 V LDO, 250 mA, in stock at JLC (C77777)"], ["U2", "pending", "ATtiny412", "MCU: threshold compare, drives LED", ["U2"], "Small 8-pin MCU with ADC, 1.8-5.5 V, in stock (C1337190)"], ["U3", "pending", "MCP9700A", "Analog temperature sensor", ["U3"], "Analog output reads straight on the MCU ADC, in stock (C127949)"], ["D1", "pending", "LED red", "Over-temperature lamp", ["D1"], "Basic part, in stock (C2286)"], ["R1", "pending", "330R", "D1 current-limit resistor", ["R1"], "LED series resistor (C105881)"], ["C1", "pending", "100nF", "C1 LDO input, C2 LDO output, C3 MCU decoupling, C4 sensor decoupling", ["C1"], "Standard decoupling (C1591)"], ["J1", "pending", "JST PH 2-pin", "Battery connector", ["J1"], "Common Li-ion battery plug (C131337). Check the pin polarity against your battery cable before ordering."]]
