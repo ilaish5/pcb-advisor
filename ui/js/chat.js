@@ -1149,6 +1149,7 @@ async function send(text, opts) {
     if (entry.generated) payload.generated = true;
     if (opts && opts.queued) payload.queued = true;
     if (opts && opts.chip) payload.chip = true;
+    if (opts && opts.answer) payload.answer = true;      // a button answered the agent's question: the student's decision, not a question
     const res = await api('/api/chat', payload, {soft: true});      // soft: the error is drawn under the box, not toasted
     if (!res || res.error) throw new Error((res && res.error) || 'no answer');
     setState(res);
@@ -1256,7 +1257,7 @@ onAct('tool-restore', async el => {       // one click: the files the agent chan
   if (!r) { toast("Couldn't restore the system files.", null, {bad: true}); return; }
   toast(r.message || r.error || 'Done.', null, r.error ? {bad: true} : {});
 });
-onAct('suggest', async (el, d, e) => { send(d.text, d.answer ? {} : {chip: true}); });
+onAct('suggest', async (el, d, e) => { send(d.text, d.answer ? {answer: true} : {chip: true}); });
 onAct('retry', async (el, d, e) => {
   let err = chatCurrentError();
   if (!err || !err.text) {                                  // a partial record or a denial: the last student message again

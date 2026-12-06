@@ -4424,7 +4424,7 @@ class Handler(BaseHTTPRequestHandler):
                     print(f"[review] the tool's own check failed: {type(exc).__name__}: {exc}", file=sys.stderr, flush=True)
                 m = model.build(project=proj, session=sess)
                 ask = text
-                review = turn_effects.is_review(text, chip=_truthy(data.get("chip")))      # a suggestion chip or a bare question: answer or propose only (W11)
+                review = turn_effects.is_review(text, chip=_truthy(data.get("chip")), answer=_truthy(data.get("answer")))      # a suggestion chip or a bare question: answer or propose only (W11)
                 if _review:
                     ask = ("[the tool already checked this sheet and showed the student the result below; build on it, "
                            "never say there are no errors beyond its scope]\n" + _review["text"] + "\n\n" + text)

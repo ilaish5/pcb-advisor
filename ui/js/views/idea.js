@@ -820,7 +820,7 @@ onAct('idea-q-send', async (el, d) => {
   if (!o || o.ts !== d.ts || !Object.keys(p).length) return;
   const text = o.qs.map((q, i) => p[i] ? `${q.question} ${p[i]}` : '').filter(Boolean).join('\n');
   delete ideaPicks[d.ts];
-  await send(text, {});
+  await send(text, {answer: true});
 });
 onAct('draft-save', async () => {
   if (await ideaPost('/api/idea/draft/save', {})) { ideaRedraw(); toast('Saved'); }
