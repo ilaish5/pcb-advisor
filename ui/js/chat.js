@@ -549,15 +549,17 @@ function chatActLabel(a) {
 }
 /* A notice about files that changed outside the project while the agent worked is not a failed step: it is told once, in neutral words,
    and the file list opens on a click. A notice that also says the agent edited system files stays a failure (it has a Restore button). */
-const CHAT_FILE_NOTICE = /^changed while the agent worked/i;
+const CHAT_FILE_NOTICE = /^(?:Other files changed|changed) while the agent worked/i;
 function chatRefusedSplit(refused) {
   const notices = [], fails = [];
   for (const a of refused || []) (CHAT_FILE_NOTICE.test(String(a).trim()) && !/edited system files/i.test(String(a)) ? notices : fails).push(a);
   return {notices, fails};
 }
 function chatNoticeHTML(a) {
-  const s = String(a), i = s.indexOf(':', s.indexOf('unknown')), files = i >= 0 ? s.slice(i + 1).replace(/;\s*left exactly[\s\S]*$/i, '').trim() : '';
-  const head = 'Other files changed while the agent worked (not part of your board). Nothing was changed back or deleted.';
+  const s = String(a), i = s.indexOf(':', s.search(/not part of your board|unknown/)), files = i >= 0 ? s.slice(i + 1).replace(/\.?\s*(?:Nothing was changed back|;\s*left exactly)[\s\S]*$/i, '').trim() : '';
+  const he = /[\u0590-\u05ff]/.test(arguments[1] || '');       // the notice follows the language of the reply it sits under
+  const head = he ? '\u05e7\u05d1\u05e6\u05d9\u05dd \u05d0\u05d7\u05e8\u05d9\u05dd \u05d4\u05e9\u05ea\u05e0\u05d5 \u05d1\u05d6\u05de\u05df \u05e9\u05d4\u05e1\u05d5\u05db\u05df \u05e2\u05d1\u05d3 (\u05dc\u05d0 \u05d7\u05dc\u05e7 \u05de\u05d4\u05dc\u05d5\u05d7 \u05e9\u05dc\u05da). \u05e9\u05d5\u05dd \u05d3\u05d1\u05e8 \u05dc\u05d0 \u05d4\u05d5\u05d7\u05d6\u05e8 \u05d0\u05d5 \u05e0\u05de\u05d7\u05e7, \u05d5\u05d0\u05d9\u05df \u05e6\u05d5\u05e8\u05da \u05d1\u05e4\u05e2\u05d5\u05dc\u05d4.'
+    : 'Other files changed while the agent worked (not part of your board). Nothing was changed back or deleted, and nothing is needed from you.';
   return files ? `<details class="chat-act" title="Not part of your board"><summary>${esc(head)}</summary>${esc(files)}</details>`
     : `<span class="chat-act" title="Not part of your board">${esc(head)}</span>`;
 }
@@ -694,7 +696,23 @@ function chatEngineFoot(m) {
   const scope = claim ? '<div class="eng" title="R2/W22">No check ran behind this sentence: the model read the sheet and wrote it. It is not a statement that the sheet is correct.</div>' : '';
   return (l ? `<div class="eng" title="The engine and model that wrote this answer">${esc(l)}</div>` : '') + scope;
 }
+/* A message a button sent (generated: true) is not the student's own words: it shows as a small action marker, in the language of the conversation
+   (the text sent to the engine stays as it is; the reply language follows what the student typed). */
+const CHAT_MARKER_HE = {
+  'Propose the parts for the confirmed idea.': '\u05d4\u05e6\u05e2\u05ea \u05d7\u05dc\u05e7\u05d9\u05dd \u05dc\u05e8\u05e2\u05d9\u05d5\u05df \u05e9\u05d0\u05d5\u05e9\u05e8',
+  'Draw the schematic from the approved parts.': '\u05e6\u05d9\u05d5\u05e8 \u05d4\u05e1\u05db\u05de\u05d4 \u05de\u05d4\u05d7\u05dc\u05e7\u05d9\u05dd \u05e9\u05d0\u05d5\u05e9\u05e8\u05d5',
+  'List the findings of this report in the DFM table, then tell me which ones look real.': '\u05e8\u05d9\u05e9\u05d5\u05dd \u05d4\u05de\u05de\u05e6\u05d0\u05d9\u05dd \u05e9\u05dc \u05d4\u05d3\u05d5\u05d7 \u05d1\u05d8\u05d1\u05dc\u05ea DFM',
+};
+function chatMarkerText(text, history) {
+  const typed = (history || []).filter(x => x.role === 'user' && !x.generated && x.text).map(x => x.text);
+  const he = /[\u0590-\u05ff]/.test(typed.slice(-3).join(' '));
+  return he && CHAT_MARKER_HE[text] ? CHAT_MARKER_HE[text] : String(text).replace(/\.$/, '');
+}
 function msgHTML(m, undoTs) {
+  if (m.role === 'user' && m.generated) {
+    const about = m.about ? ` <span${(CHAT_CHIPS[m.about.kind] || {}).mono ? ' class="m"' : ''}>${esc(m.about.label)}</span>` : '';
+    return `<div class="msg agent note"><div class="acts"><span class="chat-act" dir="auto" title="Sent by a button">${esc(chatMarkerText(m.text, S.chat))}${about}</span></div></div>`;
+  }
   if (m.role === 'user') {
     const about = m.source ? `<div class="about">About ${chip(m.source, '')}</div>`
       : m.about ? `<div class="about">About <span${(CHAT_CHIPS[m.about.kind] || {}).mono ? ' class="m"' : ''}>${esc(m.about.label)}</span></div>` : '';
@@ -723,7 +741,7 @@ function msgHTML(m, undoTs) {
     const done = chatActsGrouped((m.applied || []).filter(a => a !== 'idea.ready'), warned).map(g => warned[g.a]
       ? chatWarnHTML(chatActLabel(g.a.split(/[:( ]/)[0]), warned[g.a])
       : chatActGroupChip(g))
-      .concat(chatNotices.map(chatNoticeHTML), fails.map(a => chatRefusedHTML(a) +
+      .concat(chatNotices.map(a => chatNoticeHTML(a, m.text)), fails.map(a => chatRefusedHTML(a) +
         (/^(altium|library)\./.test(a) && live ? btn('Retry', {kind: 'link', size: 'sm', act: 'suggest', answer: '1', text: 'Run this again: ' + String(a).slice(0, 300)}) : '') +
         (/the agent edited system files/.test(a) && /could NOT be restored|the rest could NOT be/.test(a) ? btn('Restore system files', {kind: 'pri', size: 'sm', act: 'tool-restore', title: 'Puts the tool\'s own files that the agent changed back to the installed version. Your projects are not touched.'}) : '')));
     const acts = done.length ? `<div class="acts">${done.join('')}</div>` : '';
@@ -805,7 +823,9 @@ function chatSuggestionItems() {
   const name = here && (CHAT_STAGE_NAMES[here.id] || here.id);
   if (here && here.state === 'issues') items.push({text: `What is wrong in ${name}${here.open ? ` (${here.open} open)` : ''}, and how do I fix it?`});
   const nxt = chatNextText(here && here.next);
-  if (nxt) items.push({text: `Help me with the next step: ${nxt}`});
+  // one next step per screen: a page that has its own Next button (every stage page but the last) is not given a second one here (X8)
+  const pageNext = here && typeof stageNextBtn === 'function' ? stageNextBtn(here.id) : '';
+  if (nxt && !pageNext) items.push({text: `Help me with the next step: ${nxt}`});
   const stocked = !!(S.totals && S.totals.buy > 0 && S.totals.checking === 0);       // UX 10: stock was checked for every line: the chip would repeat it
   items.push(...(CHAT_PROMPTS[chatStage()] || CHAT_PROMPTS.checks).filter(text => !(stocked && text === 'Check stock for the whole BOM')).map(text => ({text})));
   const seen = new Set();
@@ -948,7 +968,12 @@ function chatErrorCard(err) {
   const checks = btn('Run checks', {kind: 'link', size: 'sm', act: 'chat-checks', title: 'Check what is missing and how to fix it'});
   if (err.kind === 'not_logged_in') return card('Claude Code is not signed in. Open a terminal, run <span class="m">claude auth login</span>, then press Retry.', checks);
   if (err.kind === 'not_installed') {
-    return card('Claude Code is not installed. See the <a href="https://github.com/ilaish5/pcb-advisor#install-about-5-minutes" target="_blank" rel="noopener">install steps</a>, or pick another engine.', checks + settings('Open Settings › Engine'));
+    // one cause (the same one the page banner names: the engine command is not found), one next step
+    const cmd = (/`?([^`\s]+)`? is not on PATH/.exec(err.message || '') || [])[1] || '';
+    if (cmd && !/^claude(\.exe|\.cmd)?$/i.test(cmd)) {
+      return card(`The AI engine command <span class="m">${esc(cmd)}</span> was not found on this computer. Correct it in Settings › Engine, then press Retry.`, settings('Open Settings › Engine'));
+    }
+    return card('Claude Code was not found on this computer. <a href="https://github.com/ilaish5/pcb-advisor#install-about-5-minutes" target="_blank" rel="noopener">Install it</a>, then press Retry.');
   }
   if (err.kind === 'usage_limit') {
     const at = chatResetAt(err.retry_at);

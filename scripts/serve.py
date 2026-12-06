@@ -3083,11 +3083,23 @@ def _stop_note(proj, sess, reply, applied, refused, lang):
         pass
 
 
+_ANNOUNCED = {}          # (project, chat) -> the changed files already announced as a notice: the same files are told once
+
+
+def _guard_refusal(proj, sess, edited, unrestored, gv):
+    """tool_guard.refusal with the "other files changed" notice limited to files not announced before in this chat (H8)."""
+    seen = _ANNOUNCED.setdefault((proj, sess), set())
+    new = [f for f in tool_guard.notice_files(list(gv["unknown"]) + list(gv["foreign"])) if f not in seen]
+    seen.update(new)
+    return tool_guard.refusal(edited, unrestored, new, gv["writers"], ())
+
+
 def _followup_guard_note(proj, sess, notes):
     """A discarded follow-up that still edited files: the student hears of it (a record that carries only that refusal)."""
+    notes = turn_truth.real_refusals(notes)          # a "other files changed" notice alone is not worth a record of its own
     if notes:
         say(proj, sess, {"ts": now(), "role": "agent", "followup": True, "applied": [], "refused": notes,
-                         "text": turn_truth.msg("not_applied", _lang_of(proj, sess), what="; ".join(notes))})
+                         "text": turn_truth.not_applied_text(_lang_of(proj, sess), notes)})
 
 
 def _bom_facts(project):
@@ -3149,7 +3161,8 @@ def _run_followup(proj, sess, tkey, fturn, user_text, orig_rec, applied, refused
             data_edited, data_unrestored = project_guard.end(pguard)
         if edited or unrestored or gv["foreign"] or gv["unknown"]:
             print(f"[guard] the follow-up edited system files: restored {edited}, not restorable {unrestored}", file=sys.stderr, flush=True)
-            notes.append(tool_guard.refusal(edited, unrestored, gv["foreign"], gv["writers"], gv["unknown"]))
+            if (g_note := _guard_refusal(proj, sess, edited, unrestored, gv)):
+                notes.append(g_note)
         if data_edited or data_unrestored:
             print(f"[guard] the follow-up edited project files: restored {data_edited}, not restorable {data_unrestored}", file=sys.stderr, flush=True)
             notes.append(project_guard.refusal(data_edited, data_unrestored))
@@ -3177,7 +3190,8 @@ def _run_followup(proj, sess, tkey, fturn, user_text, orig_rec, applied, refused
                 rec["model"] = res["model"]
         if f_refused:
             rec["refused"] = f_refused
-            rec["text"] += "\n\n" + turn_truth.msg("not_applied", lang, what="; ".join(f_refused))
+            if turn_truth.real_refusals(f_refused):
+                rec["text"] += "\n\n" + turn_truth.not_applied_text(lang, f_refused)
         if dropped:                                 # its text must not pass as a claim that something ran
             rec["text"] += "\n\n" + turn_truth.msg("not_run", lang, what=turn_truth.msg("followup_no_actions", lang, what=", ".join(dict.fromkeys(dropped))))
         rec["text"] += "".join("\n\n" + x for x in turn_truth.fact_lines(reply, _bom_facts(proj), lang))      # W8: a total the follow-up states is checked too
@@ -3244,7 +3258,8 @@ def _run_retry(proj, sess, tkey, fturn, user_text, orig_rec, applied, refused, f
             edited, unrestored = gv["restored"], gv["unrestored"]
             data_edited, data_unrestored = project_guard.end(pguard)
         if edited or unrestored or gv["foreign"] or gv["unknown"]:
-            notes.append(tool_guard.refusal(edited, unrestored, gv["foreign"], gv["writers"], gv["unknown"]))
+            if (g_note := _guard_refusal(proj, sess, edited, unrestored, gv)):
+                notes.append(g_note)
         if data_edited or data_unrestored:
             notes.append(project_guard.refusal(data_edited, data_unrestored))
         reply = (res.get("reply") or "").strip()
@@ -3264,8 +3279,8 @@ def _run_retry(proj, sess, tkey, fturn, user_text, orig_rec, applied, refused, f
             chat=ctx["chat"], allow_auto=False, fixables=r_fix, review=bool(ctx.get("review")))
         r_refused = [*(res.get("parse_refused") or []), *dropped, *r_refused, *notes]
         text = reply
-        if r_refused:
-            text = (text + "\n\n" + turn_truth.msg("not_applied", lang, what="; ".join(r_refused))).strip()
+        if turn_truth.real_refusals(r_refused):
+            text = (text + "\n\n" + turn_truth.not_applied_text(lang, r_refused)).strip()
         retry_next = bool(r_refused) and retry_expected({}, r_fix, fturn["cancel"].is_set(), rnd)
         lines = turn_truth.closing_lines(reply, r_applied, r_proposals, r_refused, retry_follows=retry_next, lang=lang, facts=_bom_facts(proj))
         text = (text + "".join("\n\n" + x for x in lines)).strip() or "(Retry: nothing to report)"
@@ -4466,7 +4481,8 @@ class Handler(BaseHTTPRequestHandler):
             refused.extend(res.get("parse_refused") or [])
             lang = agent.language_code(text, m["chat"], generated) or "en"        # the server's own lines follow the student's language
             if tool_edited or tool_unrestored or gv["foreign"] or gv["unknown"]:
-                refused.append(tool_guard.refusal(tool_edited, tool_unrestored, gv["foreign"], gv["writers"], gv["unknown"]))
+                if (g_note := _guard_refusal(proj, sess, tool_edited, tool_unrestored, gv)):
+                    refused.append(g_note)
             if data_edited or data_unrestored:
                 print(f"[guard] the agent edited project files: restored {data_edited}, not restorable {data_unrestored}", file=sys.stderr, flush=True)
                 refused.append(project_guard.refusal(data_edited, data_unrestored))
@@ -4489,8 +4505,8 @@ class Handler(BaseHTTPRequestHandler):
             will_retry = False
             if res.get("reply") or refused or partial or applied:       # an action that ran leaves its marker: it uses up the consent
                 reply = res.get("reply") or ""
-                if refused:
-                    reply += "\n\n" + turn_truth.msg("not_applied", lang, what="; ".join(refused))
+                if turn_truth.real_refusals(refused):
+                    reply += "\n\n" + turn_truth.not_applied_text(lang, refused)
                 if not partial and not res.get("error"):     # the text was written before the actions ran: the server's records win (ledger 31, 39)
                     will_retry = retry_expected({}, fixables, turn["cancel"].is_set(), 0)
                     reply += "".join("\n\n" + x for x in turn_truth.closing_lines(res.get("reply"), applied, proposals, refused, will_retry, lang, facts=_bom_facts(proj), first_reply=True))

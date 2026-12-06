@@ -51,3 +51,15 @@ def test_source_wiring():
     assert "chatWarnHTML(g.a.split(" not in CHAT and CHAT.count("chatWarnHTML(chatActLabel(g.a.split(") == 2
     assert "const nRef = fails.length" in CHAT
     assert "label: 'quote not found'" in CORE and "where + ' · ' + cs.label" in CORE
+
+
+def test_new_file_notice_is_neutral_and_follows_the_reply_language(tmp_path):
+    src = _cut("const CHAT_FILE_NOTICE", "/* A refused action")
+    o = _run("const esc = s => String(s);\n" + src + """
+const note = "Other files changed while the agent worked (not part of your board): docs/a.md. Nothing was changed back or deleted; nothing is needed from you";
+const sp = chatRefusedSplit([note]);
+console.log(JSON.stringify({n: sp.notices.length, f: sp.fails.length, en: chatNoticeHTML(note, 'Hello'), he: chatNoticeHTML(note, 'שלום, מה שלומך')}));
+""", tmp_path)
+    assert o["n"] == 1 and o["f"] == 0
+    assert "docs/a.md" in o["en"] and "needed from you" in o["en"] and "Nothing was changed back" in o["en"]
+    assert "קבצים אחרים" in o["he"] and "docs/a.md" in o["he"] and "Nothing" not in o["he"]
