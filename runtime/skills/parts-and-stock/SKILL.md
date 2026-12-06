@@ -32,14 +32,19 @@ description: Checks BOM lines against JLC: stock, price at quantity, Basic/Exten
    Before proposing a part with a non-generated package (IC, connector, module), run `python <repo>/scripts/partlib.py model <LCSC code>`
    (EasyEDA symbol, footprint, 3D); prefer a part that has a model. Not checked: say so in the proposal note.
 8a. Needed parts, proposed in the first parts turn as cards (`role` starting "needed:", one line of why). The idea not naming them is
-    no reason to skip a card or to ask first: the student rejects what they do not want. Only what the idea needs, nothing else:
-    - an MCU: a programming header (SWD, or UPDI/UART per its datasheet) unless the idea names another way to load firmware;
+    no reason to skip a card or to ask first: the student rejects what they do not want. Only what the idea needs, and one card per part:
+    - an MCU: a programming header (SWD, UPDI or UART, from its datasheet), not when the MCU or module loads firmware over a USB port
+      on this board (RP2040, ESP32-S3, STM32 DFU, a dev module);
     - a rechargeable cell (LiPo, Li-ion): a charger IC with its charge input connector, and cell protection (over-discharge, short);
       the why says a bare cell needs both and the student rejects them if the pack has its own; never ask INSTEAD of proposing;
-    - a battery or an external supply connector: reverse-polarity protection (a series diode or a P-FET) as its own card; a power
-      switch only when the idea says the board must be turned off;
-    - every regulator: ONE CARD PER CAP, never one card for "input/output caps": C1 "needed: U3 input cap", C2 "needed: U3 output cap".
-    A USB-powered board with no cell gets only the header and the regulator caps from this list.
+    - a cell or a low-voltage battery rail: reverse-polarity protection as a P-FET (body diode toward the load), never a series diode
+      ahead of an LDO or a charger (it blocks charging and eats the headroom); a polarized holder (coin cell, keyed AA holder) needs none;
+      a power switch only when the idea says the board must be turned off;
+    - every regulator on this board (not one inside a module): its input AND output cap, one card each: C1 "needed: U3 input cap",
+      C2 "needed: U3 output cap"; values from the regulator's datasheet, else marked "(assumed)" (an AMS1117-type LDO needs more on the output);
+    - a protection IC and its MOSFET are two cards, each with its own ref.
+    This list adds to the usual per-IC decoupling, never replaces it. A USB-powered board with no cell gets only the header and the
+    regulator caps from it. The "needed:" lines are value-only: the next parts turn searches JLC for them and the reply's Next says so.
 9. For "Standard only" or any assembly-service question say what is known: the scripts do not return that field. Tell the student where
    to look on the JLC parts or BOM-upload page, and mark it "unknown until checked".
     A substitute always gets its reason in the card and the reply: what the original lacks (stock, price, type) and what is the same.
