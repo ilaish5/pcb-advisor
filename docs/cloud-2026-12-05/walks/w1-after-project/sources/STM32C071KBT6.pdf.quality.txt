@@ -1,0 +1,12 @@
+{
+  "v": 2,
+  "pages": 129,
+  "readable_pages": 129,
+  "chars_per_page": 1217,
+  "cjk_ratio": 0.0,
+  "lang": "en",
+  "has_pin_heading": true,
+  "state": "good",
+  "why": "",
+  "score": 1.0
+}

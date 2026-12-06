@@ -1,0 +1,13 @@
+{
+  "2026-12-06T05:21:24": {
+    "state": "done",
+    "at": "2026-12-06T05:21:24",
+    "items": {
+      "STM32C071KBT6.pdf|BOOT0": {
+        "status": "file_only",
+        "reason": "file found; no quote given, so the claim was not compared to the file",
+        "page": false
+      }
+    }
+  }
+}
