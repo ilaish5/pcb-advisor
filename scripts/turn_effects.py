@@ -128,6 +128,7 @@ def text(applied, refused, lang="en", stopped=False, review=False):
     nothing refused (a plain answer needs no such line)."""
     did = items(applied)
     parts = []
+    refused = [r for r in refused or [] if not re.match(r"\s*(?:Other files changed while the agent worked|changed while the agent worked)", str(r), re.I)]      # a notice about other files is not a step that failed (H8)
     if did:
         names = "; ".join(_grouped(did, lang))
         parts.append(("Changed in this turn: " if lang != "he" else "השתנה בתור הזה: ") + names + ".")
