@@ -130,13 +130,20 @@ def test_a_failed_read_back_leaves_the_file(board, monkeypatch):
     assert sha(board) == h and list(board.parent.iterdir()) == [board]
 
 
+GOOD_ALTIUM = ["stackdiel Top Layer|copper_mil=1.6|type=2|height_mil=8.284|er=4.4",
+               "stackdiel Mid-Layer 1|copper_mil=0.6|type=1|height_mil=41.929|er=4.6",
+               "stackdiel Mid-Layer 2|copper_mil=0.6|type=2|height_mil=8.284|er=4.4", "stackdiel Bottom Layer|copper_mil=1.6"]
+
+
 # ---- ensure_stack (no Altium: run_commands only records) -----------------------------------------------------------------------------
 @pytest.fixture
 def altium(monkeypatch):
-    sent, state = [], {"doc": "docstate closed"}
+    sent, state = [], {"doc": "docstate closed", "diel": list(GOOD_ALTIUM)}
 
     def run(commands, **kw):
         sent.extend(c[0] for c in commands)
+        if any(c[0] == "STACKDIEL" for c in commands):
+            return state["diel"]
         return [state["doc"]] if any(c[0] == "DOCSTATE" for c in commands) else []
     monkeypatch.setattr(bridge, "run_commands", run)
     return sent, state
@@ -145,7 +152,7 @@ def altium(monkeypatch):
 def test_a_default_four_layer_board_gets_the_values_without_adding_layers(board, altium):
     assert bridge.ensure_stack("p.PrjPcb", board, 4) is False
     assert stack_check.compare(pcbdoc.stack_layers(board), 4)["ok"] is True
-    assert altium[0] == ["PROJECT", "DOCSTATE", "PROJECT", "REVERT"]
+    assert altium[0] == ["PROJECT", "DOCSTATE", "PROJECT", "REVERT", "PROJECT", "STACKDIEL"]     # the last two: Altium's own read of what was written
     altium[0].clear()
     h = sha(board)
     assert bridge.ensure_stack("p.PrjPcb", board, 4) is False and altium[0] == [] and sha(board) == h      # already right: nothing sent
@@ -171,6 +178,27 @@ def test_a_difference_in_an_older_family_alone_also_fails(board, altium):
     rewrite(board, "LAYER1DIELCONST", "4.800")
     with pytest.raises(bridge.StackNotVerified):
         bridge.ensure_stack("p.PrjPcb", board, 4)
+
+
+def test_altium_reading_something_else_after_the_write_fails(board, altium):
+    altium[1]["diel"][1] = "stackdiel Mid-Layer 1|copper_mil=0.6|type=0|height_mil=12.6|er=4.8"
+    with pytest.raises(bridge.StackNotVerified) as e:
+        bridge.ensure_stack("p.PrjPcb", board, 4)
+    assert "Altium does not read" in str(e.value) and "L2-L3" in str(e.value)
+    assert stack_check.compare(pcbdoc.stack_layers(board), 4)["ok"] is True        # the file itself was written right
+
+
+def test_altium_not_answering_after_the_write_is_not_verified(board, altium, monkeypatch):
+    real = bridge.run_commands
+
+    def run(commands, **kw):
+        if any(c[0] == "STACKDIEL" for c in commands):
+            raise bridge.BridgeError("no answer")
+        return real(commands, **kw)
+    monkeypatch.setattr(bridge, "run_commands", run)
+    with pytest.raises(bridge.StackNotVerified) as e:
+        bridge.ensure_stack("p.PrjPcb", board, 4)
+    assert "could not be asked to confirm" in str(e.value)
 
 
 def test_unsaved_changes_stop_before_anything_is_closed_or_written(board, altium):
@@ -212,5 +240,5 @@ def test_the_altium_side_check_compares_what_altium_reports(monkeypatch):
 
 def test_the_stack_is_read_through_typed_layer_objects():
     pas = (pathlib.Path(bridge.__file__).parent / "bridge" / "AdvisorBridge.pas").read_text(encoding="ascii")
-    body = pas[pas.index("procedure PcbStackDiel("):pas.index("procedure StackLayerProps(")]
+    body = pas[pas.index("procedure PcbStackDiel("):pas.index("procedure PcbStack(")]
     assert "L    : IPCB_LayerObject;" in body and "B.ElectricalLayerIterator" in body and "L.CopperThickness" in body

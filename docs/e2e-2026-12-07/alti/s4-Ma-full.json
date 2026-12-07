@@ -1,0 +1,5469 @@
+{
+  "file": "Main.SchDoc",
+  "components": [
+    {
+      "ref": "J1",
+      "unique_id": "VGNTFQBL",
+      "lib_ref": "TYPE-C-31-M-12",
+      "comment": "TYPE-C-31-M-12",
+      "description": "USB-C 2.0 receptacle LCSC C165948",
+      "footprint": "USB-C_SMD-TYPE-C-31-M-12_1",
+      "params": {
+        "MPN": "TYPE-C-31-M-12",
+        "Manufacturer": "Korean Hroparts Elec",
+        "LCSC": "C165948",
+        "Comment": "TYPE-C-31-M-12"
+      },
+      "part_count": 2,
+      "current_part_id": 1,
+      "x": 220,
+      "y": 900,
+      "orientation": 0,
+      "mirrored": false,
+      "pins": [
+        {
+          "number": "A1B12",
+          "name": "GND",
+          "electrical": 4,
+          "x": 200,
+          "y": 950,
+          "length": 10,
+          "orientation": 2,
+          "hidden": false,
+          "show_name": true,
+          "show_number": true,
+          "part_id": 1
+        },
+        {
+          "number": "A4B9",
+          "name": "VBUS",
+          "electrical": 4,
+          "x": 200,
+          "y": 940,
+          "length": 10,
+          "orientation": 2,
+          "hidden": false,
+          "show_name": true,
+          "show_number": true,
+          "part_id": 1
+        },
+        {
+          "number": "B8",
+          "name": "SBU2",
+          "electrical": 4,
+          "x": 200,
+          "y": 930,
+          "length": 10,
+          "orientation": 2,
+          "hidden": false,
+          "show_name": true,
+          "show_number": true,
+          "part_id": 1
+        },
+        {
+          "number": "A5",
+          "name": "CC1",
+          "electrical": 4,
+          "x": 200,
+          "y": 920,
+          "length": 10,
+          "orientation": 2,
+          "hidden": false,
+          "show_name": true,
+          "show_number": true,
+          "part_id": 1
+        },
+        {
+          "number": "B7",
+          "name": "DN2",
+          "electrical": 4,
+          "x": 200,
+          "y": 910,
+          "length": 10,
+          "orientation": 2,
+          "hidden": false,
+          "show_name": true,
+          "show_number": true,
+          "part_id": 1
+        },
+        {
+          "number": "A6",
+          "name": "DP1",
+          "electrical": 4,
+          "x": 200,
+          "y": 900,
+          "length": 10,
+          "orientation": 2,
+          "hidden": false,
+          "show_name": true,
+          "show_number": true,
+          "part_id": 1
+        },
+        {
+          "number": "A7",
+          "name": "DN1",
+          "electrical": 4,
+          "x": 200,
+          "y": 890,
+          "length": 10,
+          "orientation": 2,
+          "hidden": false,
+          "show_name": true,
+          "show_number": true,
+          "part_id": 1
+        },
+        {
+          "number": "B6",
+          "name": "DP2",
+          "electrical": 4,
+          "x": 200,
+          "y": 880,
+          "length": 10,
+          "orientation": 2,
+          "hidden": false,
+          "show_name": true,
+          "show_number": true,
+          "part_id": 1
+        },
+        {
+          "number": "A8",
+          "name": "SBU1",
+          "electrical": 4,
+          "x": 200,
+          "y": 870,
+          "length": 10,
+          "orientation": 2,
+          "hidden": false,
+          "show_name": true,
+          "show_number": true,
+          "part_id": 1
+        },
+        {
+          "number": "B5",
+          "name": "CC2",
+          "electrical": 4,
+          "x": 200,
+          "y": 860,
+          "length": 10,
+          "orientation": 2,
+          "hidden": false,
+          "show_name": true,
+          "show_number": true,
+          "part_id": 1
+        },
+        {
+          "number": "B4A9",
+          "name": "VBUS",
+          "electrical": 4,
+          "x": 200,
+          "y": 850,
+          "length": 10,
+          "orientation": 2,
+          "hidden": false,
+          "show_name": true,
+          "show_number": true,
+          "part_id": 1
+        },
+        {
+          "number": "B1A12",
+          "name": "GND",
+          "electrical": 4,
+          "x": 200,
+          "y": 840,
+          "length": 10,
+          "orientation": 2,
+          "hidden": false,
+          "show_name": true,
+          "show_number": true,
+          "part_id": 1
+        },
+        {
+          "number": "4",
+          "name": "EH",
+          "electrical": 4,
+          "x": 250,
+          "y": 870,
+          "length": 10,
+          "orientation": 0,
+          "hidden": false,
+          "show_name": true,
+          "show_number": true,
+          "part_id": 1
+        },
+        {
+          "number": "3",
+          "name": "EH",
+          "electrical": 4,
+          "x": 250,
+          "y": 860,
+          "length": 10,
+          "orientation": 0,
+          "hidden": false,
+          "show_name": true,
+          "show_number": true,
+          "part_id": 1
+        },
+        {
+          "number": "2",
+          "name": "EH",
+          "electrical": 4,
+          "x": 250,
+          "y": 850,
+          "length": 10,
+          "orientation": 0,
+          "hidden": false,
+          "show_name": true,
+          "show_number": true,
+          "part_id": 1
+        },
+        {
+          "number": "1",
+          "name": "EH",
+          "electrical": 4,
+          "x": 250,
+          "y": 840,
+          "length": 10,
+          "orientation": 0,
+          "hidden": false,
+          "show_name": true,
+          "show_number": true,
+          "part_id": 1
+        }
+      ],
+      "graphics": [
+        {
+          "part_id": 1,
+          "kind": "rect",
+          "x1": 200,
+          "y1": 830,
+          "x2": 250,
+          "y2": 960,
+          "solid": false
+        }
+      ],
+      "designator_text": {
+        "text": "J1",
+        "x": 200,
+        "y": 980,
+        "justification": 0,
+        "orientation": 0,
+        "font": 1,
+        "hidden": false
+      },
+      "comment_text": {
+        "text": "TYPE-C-31-M-12",
+        "x": 200,
+        "y": 965,
+        "justification": 0,
+        "orientation": 0,
+        "font": 1,
+        "hidden": false
+      }
+    },
+    {
+      "ref": "U3",
+      "unique_id": "KBTNPLMI",
+      "lib_ref": "USBLC6-2SC6",
+      "comment": "USBLC6-2SC6",
+      "description": "USBLC6-2SC6 LCSC C7519",
+      "footprint": "SOT-23-6_L2.9-W1.6-P0.95-LS2.8-BL",
+      "params": {
+        "MPN": "USBLC6-2SC6",
+        "Manufacturer": "STMicroelectronics",
+        "LCSC": "C7519",
+        "Comment": "USBLC6-2SC6"
+      },
+      "part_count": 2,
+      "current_part_id": 1,
+      "x": 510,
+      "y": 910,
+      "orientation": 0,
+      "mirrored": false,
+      "pins": [
+        {
+          "number": "1",
+          "name": "1",
+          "electrical": 0,
+          "x": 460,
+          "y": 940,
+          "length": 20,
+          "orientation": 2,
+          "hidden": false,
+          "show_name": false,
+          "show_number": true,
+          "part_id": 1
+        },
+        {
+          "number": "2",
+          "name": "2",
+          "electrical": 0,
+          "x": 460,
+          "y": 910,
+          "length": 20,
+          "orientation": 2,
+          "hidden": false,
+          "show_name": false,
+          "show_number": true,
+          "part_id": 1
+        },
+        {
+          "number": "3",
+          "name": "3",
+          "electrical": 0,
+          "x": 460,
+          "y": 880,
+          "length": 20,
+          "orientation": 2,
+          "hidden": false,
+          "show_name": false,
+          "show_number": true,
+          "part_id": 1
+        },
+        {
+          "number": "4",
+          "name": "4",
+          "electrical": 0,
+          "x": 550,
+          "y": 880,
+          "length": 20,
+          "orientation": 0,
+          "hidden": false,
+          "show_name": false,
+          "show_number": true,
+          "part_id": 1
+        },
+        {
+          "number": "5",
+          "name": "5",
+          "electrical": 0,
+          "x": 550,
+          "y": 910,
+          "length": 20,
+          "orientation": 0,
+          "hidden": false,
+          "show_name": false,
+          "show_number": true,
+          "part_id": 1
+        },
+        {
+          "number": "6",
+          "name": "6",
+          "electrical": 0,
+          "x": 550,
+          "y": 940,
+          "length": 20,
+          "orientation": 0,
+          "hidden": false,
+          "show_name": false,
+          "show_number": true,
+          "part_id": 1
+        }
+      ],
+      "graphics": [
+        {
+          "part_id": 1,
+          "kind": "rect",
+          "x1": 460,
+          "y1": 860,
+          "x2": 550,
+          "y2": 960,
+          "solid": false
+        },
+        {
+          "part_id": 1,
+          "kind": "arc",
+          "x": 505,
+          "y": 940,
+          "radius": 1,
+          "start": 0.0,
+          "end": 360.0
+        },
+        {
+          "part_id": 1,
+          "kind": "arc",
+          "x": 505,
+          "y": 930,
+          "radius": 1,
+          "start": 0.0,
+          "end": 360.0
+        },
+        {
+          "part_id": 1,
+          "kind": "arc",
+          "x": 471,
+          "y": 910,
+          "radius": 1,
+          "start": 0.0,
+          "end": 360.0
+        },
+        {
+          "part_id": 1,
+          "kind": "arc",
+          "x": 538,
+          "y": 910,
+          "radius": 1,
+          "start": 0.0,
+          "end": 360.0
+        },
+        {
+          "part_id": 1,
+          "kind": "arc",
+          "x": 505,
+          "y": 890,
+          "radius": 1,
+          "start": 0.0,
+          "end": 360.0
+        },
+        {
+          "part_id": 1,
+          "kind": "arc",
+          "x": 505,
+          "y": 880,
+          "radius": 1,
+          "start": 0.0,
+          "end": 360.0
+        },
+        {
+          "part_id": 1,
+          "kind": "polygon",
+          "points": [
+            [
+              498,
+              904
+            ],
+            [
+              508,
+              910
+            ],
+            [
+              498,
+              917
+            ],
+            [
+              498,
+              904
+            ]
+          ],
+          "solid": true
+        },
+        {
+          "part_id": 1,
+          "kind": "polygon",
+          "points": [
+            [
+              482,
+              924
+            ],
+            [
+              492,
+              930
+            ],
+            [
+              482,
+              937
+            ],
+            [
+              482,
+              924
+            ]
+          ],
+          "solid": true
+        },
+        {
+          "part_id": 1,
+          "kind": "polygon",
+          "points": [
+            [
+              516,
+              924
+            ],
+            [
+              526,
+              930
+            ],
+            [
+              516,
+              937
+            ],
+            [
+              516,
+              924
+            ]
+          ],
+          "solid": true
+        },
+        {
+          "part_id": 1,
+          "kind": "polygon",
+          "points": [
+            [
+              481,
+              884
+            ],
+            [
+              491,
+              890
+            ],
+            [
+              481,
+              897
+            ],
+            [
+              481,
+              884
+            ]
+          ],
+          "solid": true
+        },
+        {
+          "part_id": 1,
+          "kind": "polygon",
+          "points": [
+            [
+              516,
+              884
+            ],
+            [
+              526,
+              890
+            ],
+            [
+              516,
+              897
+            ],
+            [
+              516,
+              884
+            ]
+          ],
+          "solid": true
+        },
+        {
+          "part_id": 1,
+          "kind": "polyline",
+          "points": [
+            [
+              460,
+              940
+            ],
+            [
+              550,
+              940
+            ]
+          ]
+        },
+        {
+          "part_id": 1,
+          "kind": "polyline",
+          "points": [
+            [
+              460,
+              880
+            ],
+            [
+              550,
+              880
+            ]
+          ]
+        },
+        {
+          "part_id": 1,
+          "kind": "polyline",
+          "points": [
+            [
+              460,
+              910
+            ],
+            [
+              550,
+              910
+            ]
+          ]
+        },
+        {
+          "part_id": 1,
+          "kind": "polyline",
+          "points": [
+            [
+              510,
+              918
+            ],
+            [
+              508,
+              918
+            ],
+            [
+              508,
+              903
+            ],
+            [
+              505,
+              903
+            ]
+          ]
+        },
+        {
+          "part_id": 1,
+          "kind": "polygon",
+          "points": [
+            [
+              471,
+              910
+            ],
+            [
+              471,
+              930
+            ],
+            [
+              538,
+              930
+            ],
+            [
+              538,
+              890
+            ],
+            [
+              471,
+              890
+            ],
+            [
+              471,
+              910
+            ]
+          ],
+          "solid": true
+        },
+        {
+          "part_id": 1,
+          "kind": "polyline",
+          "points": [
+            [
+              505,
+              940
+            ],
+            [
+              505,
+              930
+            ]
+          ]
+        },
+        {
+          "part_id": 1,
+          "kind": "polyline",
+          "points": [
+            [
+              505,
+              880
+            ],
+            [
+              505,
+              890
+            ]
+          ]
+        },
+        {
+          "part_id": 1,
+          "kind": "polyline",
+          "points": [
+            [
+              492,
+              938
+            ],
+            [
+              492,
+              938
+            ],
+            [
+              492,
+              923
+            ],
+            [
+              492,
+              923
+            ]
+          ]
+        },
+        {
+          "part_id": 1,
+          "kind": "polyline",
+          "points": [
+            [
+              526,
+              938
+            ],
+            [
+              526,
+              938
+            ],
+            [
+              526,
+              923
+            ],
+            [
+              526,
+              923
+            ]
+          ]
+        },
+        {
+          "part_id": 1,
+          "kind": "polyline",
+          "points": [
+            [
+              491,
+              898
+            ],
+            [
+              491,
+              898
+            ],
+            [
+              491,
+              883
+            ],
+            [
+              491,
+              883
+            ]
+          ]
+        },
+        {
+          "part_id": 1,
+          "kind": "polyline",
+          "points": [
+            [
+              526,
+              898
+            ],
+            [
+              526,
+              898
+            ],
+            [
+              526,
+              883
+            ],
+            [
+              526,
+              883
+            ]
+          ]
+        }
+      ],
+      "designator_text": {
+        "text": "U3",
+        "x": 460,
+        "y": 980,
+        "justification": 0,
+        "orientation": 0,
+        "font": 1,
+        "hidden": false
+      },
+      "comment_text": {
+        "text": "USBLC6-2SC6",
+        "x": 460,
+        "y": 965,
+        "justification": 0,
+        "orientation": 0,
+        "font": 1,
+        "hidden": false
+      }
+    },
+    {
+      "ref": "R1",
+      "unique_id": "SDSRLOBD",
+      "lib_ref": "0402WGF5101TCE",
+      "comment": "5.1k",
+      "description": "5.1k LCSC C25905",
+      "footprint": "R0402",
+      "params": {
+        "MPN": "0402WGF5101TCE",
+        "Manufacturer": "UNI-ROYAL(Uniroyal Elec)",
+        "LCSC": "C25905",
+        "Comment": "5.1k"
+      },
+      "part_count": 2,
+      "current_part_id": 1,
+      "x": 750,
+      "y": 970,
+      "orientation": 0,
+      "mirrored": false,
+      "pins": [
+        {
+          "number": "2",
+          "name": "2",
+          "electrical": 4,
+          "x": 760,
+          "y": 970,
+          "length": 10,
+          "orientation": 0,
+          "hidden": false,
+          "show_name": false,
+          "show_number": true,
+          "part_id": 1
+        },
+        {
+          "number": "1",
+          "name": "1",
+          "electrical": 4,
+          "x": 740,
+          "y": 970,
+          "length": 10,
+          "orientation": 2,
+          "hidden": false,
+          "show_name": false,
+          "show_number": true,
+          "part_id": 1
+        }
+      ],
+      "graphics": [
+        {
+          "part_id": 1,
+          "kind": "rect",
+          "x1": 740,
+          "y1": 966,
+          "x2": 760,
+          "y2": 974,
+          "solid": false
+        }
+      ],
+      "designator_text": {
+        "text": "R1",
+        "x": 711,
+        "y": 985,
+        "justification": 0,
+        "orientation": 0,
+        "font": 1,
+        "hidden": false
+      },
+      "comment_text": {
+        "text": "5.1k",
+        "x": 734,
+        "y": 985,
+        "justification": 0,
+        "orientation": 0,
+        "font": 1,
+        "hidden": false
+      }
+    },
+    {
+      "ref": "R2",
+      "unique_id": "HMJVSQOO",
+      "lib_ref": "0402WGF5101TCE",
+      "comment": "5.1k",
+      "description": "5.1k LCSC C25905",
+      "footprint": "R0402",
+      "params": {
+        "MPN": "0402WGF5101TCE",
+        "Manufacturer": "UNI-ROYAL(Uniroyal Elec)",
+        "LCSC": "C25905",
+        "Comment": "5.1k"
+      },
+      "part_count": 2,
+      "current_part_id": 1,
+      "x": 910,
+      "y": 970,
+      "orientation": 0,
+      "mirrored": false,
+      "pins": [
+        {
+          "number": "2",
+          "name": "2",
+          "electrical": 4,
+          "x": 920,
+          "y": 970,
+          "length": 10,
+          "orientation": 0,
+          "hidden": false,
+          "show_name": false,
+          "show_number": true,
+          "part_id": 1
+        },
+        {
+          "number": "1",
+          "name": "1",
+          "electrical": 4,
+          "x": 900,
+          "y": 970,
+          "length": 10,
+          "orientation": 2,
+          "hidden": false,
+          "show_name": false,
+          "show_number": true,
+          "part_id": 1
+        }
+      ],
+      "graphics": [
+        {
+          "part_id": 1,
+          "kind": "rect",
+          "x1": 900,
+          "y1": 966,
+          "x2": 920,
+          "y2": 974,
+          "solid": false
+        }
+      ],
+      "designator_text": {
+        "text": "R2",
+        "x": 871,
+        "y": 985,
+        "justification": 0,
+        "orientation": 0,
+        "font": 1,
+        "hidden": false
+      },
+      "comment_text": {
+        "text": "5.1k",
+        "x": 894,
+        "y": 985,
+        "justification": 0,
+        "orientation": 0,
+        "font": 1,
+        "hidden": false
+      }
+    },
+    {
+      "ref": "C15",
+      "unique_id": "ZHALGPFP",
+      "lib_ref": "CL10A475KO8NNNC",
+      "comment": "4.7uF",
+      "description": "4.7uF LCSC C19666",
+      "footprint": "C0603",
+      "params": {
+        "MPN": "CL10A475KO8NNNC",
+        "Manufacturer": "Samsung Electro-Mechanics",
+        "LCSC": "C19666",
+        "Comment": "4.7uF"
+      },
+      "part_count": 2,
+      "current_part_id": 1,
+      "x": 1050,
+      "y": 950,
+      "orientation": 0,
+      "mirrored": false,
+      "pins": [
+        {
+          "number": "1",
+          "name": "1",
+          "electrical": 4,
+          "x": 1040,
+          "y": 950,
+          "length": 10,
+          "orientation": 2,
+          "hidden": false,
+          "show_name": false,
+          "show_number": true,
+          "part_id": 1
+        },
+        {
+          "number": "2",
+          "name": "2",
+          "electrical": 4,
+          "x": 1060,
+          "y": 950,
+          "length": 10,
+          "orientation": 0,
+          "hidden": false,
+          "show_name": false,
+          "show_number": true,
+          "part_id": 1
+        }
+      ],
+      "graphics": [
+        {
+          "part_id": 1,
+          "kind": "polyline",
+          "points": [
+            [
+              1048,
+              942
+            ],
+            [
+              1048,
+              958
+            ]
+          ]
+        },
+        {
+          "part_id": 1,
+          "kind": "polyline",
+          "points": [
+            [
+              1060,
+              950
+            ],
+            [
+              1052,
+              950
+            ]
+          ]
+        },
+        {
+          "part_id": 1,
+          "kind": "polyline",
+          "points": [
+            [
+              1052,
+              958
+            ],
+            [
+              1052,
+              942
+            ]
+          ]
+        },
+        {
+          "part_id": 1,
+          "kind": "polyline",
+          "points": [
+            [
+              1048,
+              950
+            ],
+            [
+              1040,
+              950
+            ]
+          ]
+        }
+      ],
+      "designator_text": {
+        "text": "C15",
+        "x": 1040,
+        "y": 980,
+        "justification": 0,
+        "orientation": 0,
+        "font": 1,
+        "hidden": false
+      },
+      "comment_text": {
+        "text": "4.7uF",
+        "x": 1040,
+        "y": 965,
+        "justification": 0,
+        "orientation": 0,
+        "font": 1,
+        "hidden": false
+      }
+    },
+    {
+      "ref": "C16",
+      "unique_id": "EYBBDDFH",
+      "lib_ref": "CL05A105KA5NQNC",
+      "comment": "1uF",
+      "description": "1uF LCSC C52923",
+      "footprint": "C0402",
+      "params": {
+        "MPN": "CL05A105KA5NQNC",
+        "Manufacturer": "Samsung Electro-Mechanics",
+        "LCSC": "C52923",
+        "Comment": "1uF"
+      },
+      "part_count": 2,
+      "current_part_id": 1,
+      "x": 1190,
+      "y": 950,
+      "orientation": 0,
+      "mirrored": false,
+      "pins": [
+        {
+          "number": "1",
+          "name": "1",
+          "electrical": 4,
+          "x": 1180,
+          "y": 950,
+          "length": 10,
+          "orientation": 2,
+          "hidden": false,
+          "show_name": false,
+          "show_number": true,
+          "part_id": 1
+        },
+        {
+          "number": "2",
+          "name": "2",
+          "electrical": 4,
+          "x": 1200,
+          "y": 950,
+          "length": 10,
+          "orientation": 0,
+          "hidden": false,
+          "show_name": false,
+          "show_number": true,
+          "part_id": 1
+        }
+      ],
+      "graphics": [
+        {
+          "part_id": 1,
+          "kind": "polyline",
+          "points": [
+            [
+              1188,
+              942
+            ],
+            [
+              1188,
+              958
+            ]
+          ]
+        },
+        {
+          "part_id": 1,
+          "kind": "polyline",
+          "points": [
+            [
+              1200,
+              950
+            ],
+            [
+              1192,
+              950
+            ]
+          ]
+        },
+        {
+          "part_id": 1,
+          "kind": "polyline",
+          "points": [
+            [
+              1192,
+              958
+            ],
+            [
+              1192,
+              942
+            ]
+          ]
+        },
+        {
+          "part_id": 1,
+          "kind": "polyline",
+          "points": [
+            [
+              1188,
+              950
+            ],
+            [
+              1180,
+              950
+            ]
+          ]
+        }
+      ],
+      "designator_text": {
+        "text": "C16",
+        "x": 1180,
+        "y": 980,
+        "justification": 0,
+        "orientation": 0,
+        "font": 1,
+        "hidden": false
+      },
+      "comment_text": {
+        "text": "1uF",
+        "x": 1180,
+        "y": 965,
+        "justification": 0,
+        "orientation": 0,
+        "font": 1,
+        "hidden": false
+      }
+    },
+    {
+      "ref": "U2",
+      "unique_id": "QFUVQFTM",
+      "lib_ref": "AP2112K-3.3TRG1",
+      "comment": "AP2112K-3.3TRG1",
+      "description": "AP2112K-3.3 LCSC C51118",
+      "footprint": "SOT-25-5_L2.9-W1.6-P0.95-LS2.8-BL",
+      "params": {
+        "MPN": "AP2112K-3.3TRG1",
+        "Manufacturer": "Diodes Incorporated",
+        "LCSC": "C51118",
+        "Comment": "AP2112K-3.3TRG1"
+      },
+      "part_count": 2,
+      "current_part_id": 1,
+      "x": 1380,
+      "y": 960,
+      "orientation": 0,
+      "mirrored": false,
+      "pins": [
+        {
+          "number": "1",
+          "name": "VIN",
+          "electrical": 7,
+          "x": 1340,
+          "y": 970,
+          "length": 10,
+          "orientation": 2,
+          "hidden": false,
+          "show_name": true,
+          "show_number": true,
+          "part_id": 1
+        },
+        {
+          "number": "2",
+          "name": "GND",
+          "electrical": 7,
+          "x": 1340,
+          "y": 960,
+          "length": 10,
+          "orientation": 2,
+          "hidden": false,
+          "show_name": true,
+          "show_number": true,
+          "part_id": 1
+        },
+        {
+          "number": "3",
+          "name": "EN",
+          "electrical": 4,
+          "x": 1340,
+          "y": 950,
+          "length": 10,
+          "orientation": 2,
+          "hidden": false,
+          "show_name": true,
+          "show_number": true,
+          "part_id": 1
+        },
+        {
+          "number": "4",
+          "name": "NC",
+          "electrical": 4,
+          "x": 1420,
+          "y": 950,
+          "length": 10,
+          "orientation": 0,
+          "hidden": false,
+          "show_name": true,
+          "show_number": true,
+          "part_id": 1
+        },
+        {
+          "number": "5",
+          "name": "VOUT",
+          "electrical": 4,
+          "x": 1420,
+          "y": 970,
+          "length": 10,
+          "orientation": 0,
+          "hidden": false,
+          "show_name": true,
+          "show_number": true,
+          "part_id": 1
+        }
+      ],
+      "graphics": [
+        {
+          "part_id": 1,
+          "kind": "rect",
+          "x1": 1340,
+          "y1": 940,
+          "x2": 1420,
+          "y2": 980,
+          "solid": false
+        },
+        {
+          "part_id": 1,
+          "kind": "arc",
+          "x": 1345,
+          "y": 975,
+          "radius": 1.496,
+          "start": 0.0,
+          "end": 360.0
+        }
+      ],
+      "designator_text": {
+        "text": "U2",
+        "x": 1340,
+        "y": 920,
+        "justification": 0,
+        "orientation": 0,
+        "font": 1,
+        "hidden": false
+      },
+      "comment_text": {
+        "text": "AP2112K-3.3TRG1",
+        "x": 1340,
+        "y": 905,
+        "justification": 0,
+        "orientation": 0,
+        "font": 1,
+        "hidden": false
+      }
+    },
+    {
+      "ref": "C17",
+      "unique_id": "WVBRIVJV",
+      "lib_ref": "CL21A226MAQNNNE",
+      "comment": "22uF",
+      "description": "22uF LCSC C45783",
+      "footprint": "C0805",
+      "params": {
+        "MPN": "CL21A226MAQNNNE",
+        "Manufacturer": "Samsung Electro-Mechanics",
+        "LCSC": "C45783",
+        "Comment": "22uF"
+      },
+      "part_count": 2,
+      "current_part_id": 1,
+      "x": 140,
+      "y": 760,
+      "orientation": 0,
+      "mirrored": false,
+      "pins": [
+        {
+          "number": "1",
+          "name": "1",
+          "electrical": 4,
+          "x": 130,
+          "y": 760,
+          "length": 10,
+          "orientation": 2,
+          "hidden": false,
+          "show_name": false,
+          "show_number": true,
+          "part_id": 1
+        },
+        {
+          "number": "2",
+          "name": "2",
+          "electrical": 4,
+          "x": 150,
+          "y": 760,
+          "length": 10,
+          "orientation": 0,
+          "hidden": false,
+          "show_name": false,
+          "show_number": true,
+          "part_id": 1
+        }
+      ],
+      "graphics": [
+        {
+          "part_id": 1,
+          "kind": "polyline",
+          "points": [
+            [
+              138,
+              752
+            ],
+            [
+              138,
+              768
+            ]
+          ]
+        },
+        {
+          "part_id": 1,
+          "kind": "polyline",
+          "points": [
+            [
+              150,
+              760
+            ],
+            [
+              142,
+              760
+            ]
+          ]
+        },
+        {
+          "part_id": 1,
+          "kind": "polyline",
+          "points": [
+            [
+              142,
+              768
+            ],
+            [
+              142,
+              752
+            ]
+          ]
+        },
+        {
+          "part_id": 1,
+          "kind": "polyline",
+          "points": [
+            [
+              138,
+              760
+            ],
+            [
+              130,
+              760
+            ]
+          ]
+        }
+      ],
+      "designator_text": {
+        "text": "C17",
+        "x": 130,
+        "y": 790,
+        "justification": 0,
+        "orientation": 0,
+        "font": 1,
+        "hidden": false
+      },
+      "comment_text": {
+        "text": "22uF",
+        "x": 130,
+        "y": 775,
+        "justification": 0,
+        "orientation": 0,
+        "font": 1,
+        "hidden": false
+      }
+    },
+    {
+      "ref": "C9",
+      "unique_id": "JEFNCWVJ",
+      "lib_ref": "CL05B104KO5NNNC",
+      "comment": "100nF",
+      "description": "100nF LCSC C1525",
+      "footprint": "C0402",
+      "params": {
+        "MPN": "CL05B104KO5NNNC",
+        "Manufacturer": "Samsung Electro-Mechanics",
+        "LCSC": "C1525",
+        "Comment": "100nF"
+      },
+      "part_count": 2,
+      "current_part_id": 1,
+      "x": 280,
+      "y": 760,
+      "orientation": 0,
+      "mirrored": false,
+      "pins": [
+        {
+          "number": "2",
+          "name": "2",
+          "electrical": 4,
+          "x": 290,
+          "y": 760,
+          "length": 10,
+          "orientation": 0,
+          "hidden": false,
+          "show_name": false,
+          "show_number": true,
+          "part_id": 1
+        },
+        {
+          "number": "1",
+          "name": "1",
+          "electrical": 4,
+          "x": 270,
+          "y": 760,
+          "length": 10,
+          "orientation": 2,
+          "hidden": false,
+          "show_name": false,
+          "show_number": true,
+          "part_id": 1
+        }
+      ],
+      "graphics": [
+        {
+          "part_id": 1,
+          "kind": "polyline",
+          "points": [
+            [
+              278,
+              760
+            ],
+            [
+              270,
+              760
+            ]
+          ]
+        },
+        {
+          "part_id": 1,
+          "kind": "polyline",
+          "points": [
+            [
+              282,
+              768
+            ],
+            [
+              282,
+              752
+            ]
+          ]
+        },
+        {
+          "part_id": 1,
+          "kind": "polyline",
+          "points": [
+            [
+              290,
+              760
+            ],
+            [
+              282,
+              760
+            ]
+          ]
+        },
+        {
+          "part_id": 1,
+          "kind": "polyline",
+          "points": [
+            [
+              278,
+              752
+            ],
+            [
+              278,
+              768
+            ]
+          ]
+        }
+      ],
+      "designator_text": {
+        "text": "C9",
+        "x": 270,
+        "y": 790,
+        "justification": 0,
+        "orientation": 0,
+        "font": 1,
+        "hidden": false
+      },
+      "comment_text": {
+        "text": "100nF",
+        "x": 270,
+        "y": 775,
+        "justification": 0,
+        "orientation": 0,
+        "font": 1,
+        "hidden": false
+      }
+    },
+    {
+      "ref": "U1",
+      "unique_id": "GNOLCRKB",
+      "lib_ref": "STM32F411CEU6",
+      "comment": "STM32F411CEU6",
+      "description": "STM32F411CEU6 LCSC C60420",
+      "footprint": "UFQFPN-48_L7.0-W7.0-P0.50-BL-EP",
+      "params": {
+        "MPN": "STM32F411CEU6",
+        "Manufacturer": "STMicroelectronics",
+        "LCSC": "C60420",
+        "Comment": "STM32F411CEU6"
+      },
+      "part_count": 2,
+      "current_part_id": 1,
+      "x": 250,
+      "y": 490,
+      "orientation": 0,
+      "mirrored": false,
+      "pins": [
+        {
+          "number": "10",
+          "name": "PA0",
+          "electrical": 4,
+          "x": 320,
+          "y": 330,
+          "length": 20,
+          "orientation": 0,
+          "hidden": false,
+          "show_name": true,
+          "show_number": true,
+          "part_id": 1
+        },
+        {
+          "number": "11",
+          "name": "PA1",
+          "electrical": 4,
+          "x": 320,
+          "y": 340,
+          "length": 20,
+          "orientation": 0,
+          "hidden": false,
+          "show_name": true,
+          "show_number": true,
+          "part_id": 1
+        },
+        {
+          "number": "12",
+          "name": "PA2",
+          "electrical": 4,
+          "x": 320,
+          "y": 350,
+          "length": 20,
+          "orientation": 0,
+          "hidden": false,
+          "show_name": true,
+          "show_number": true,
+          "part_id": 1
+        },
+        {
+          "number": "13",
+          "name": "PA3",
+          "electrical": 4,
+          "x": 320,
+          "y": 360,
+          "length": 20,
+          "orientation": 0,
+          "hidden": false,
+          "show_name": true,
+          "show_number": true,
+          "part_id": 1
+        },
+        {
+          "number": "14",
+          "name": "PA4",
+          "electrical": 4,
+          "x": 320,
+          "y": 370,
+          "length": 20,
+          "orientation": 0,
+          "hidden": false,
+          "show_name": true,
+          "show_number": true,
+          "part_id": 1
+        },
+        {
+          "number": "15",
+          "name": "PA5",
+          "electrical": 4,
+          "x": 320,
+          "y": 380,
+          "length": 20,
+          "orientation": 0,
+          "hidden": false,
+          "show_name": true,
+          "show_number": true,
+          "part_id": 1
+        },
+        {
+          "number": "16",
+          "name": "PA6",
+          "electrical": 4,
+          "x": 320,
+          "y": 390,
+          "length": 20,
+          "orientation": 0,
+          "hidden": false,
+          "show_name": true,
+          "show_number": true,
+          "part_id": 1
+        },
+        {
+          "number": "17",
+          "name": "PA7",
+          "electrical": 4,
+          "x": 320,
+          "y": 400,
+          "length": 20,
+          "orientation": 0,
+          "hidden": false,
+          "show_name": true,
+          "show_number": true,
+          "part_id": 1
+        },
+        {
+          "number": "30",
+          "name": "PA9",
+          "electrical": 4,
+          "x": 320,
+          "y": 420,
+          "length": 20,
+          "orientation": 0,
+          "hidden": false,
+          "show_name": true,
+          "show_number": true,
+          "part_id": 1
+        },
+        {
+          "number": "31",
+          "name": "PA10",
+          "electrical": 4,
+          "x": 320,
+          "y": 430,
+          "length": 20,
+          "orientation": 0,
+          "hidden": false,
+          "show_name": true,
+          "show_number": true,
+          "part_id": 1
+        },
+        {
+          "number": "34",
+          "name": "PA13",
+          "electrical": 4,
+          "x": 320,
+          "y": 460,
+          "length": 20,
+          "orientation": 0,
+          "hidden": false,
+          "show_name": true,
+          "show_number": true,
+          "part_id": 1
+        },
+        {
+          "number": "37",
+          "name": "PA14",
+          "electrical": 4,
+          "x": 320,
+          "y": 470,
+          "length": 20,
+          "orientation": 0,
+          "hidden": false,
+          "show_name": true,
+          "show_number": true,
+          "part_id": 1
+        },
+        {
+          "number": "18",
+          "name": "PB0",
+          "electrical": 4,
+          "x": 320,
+          "y": 500,
+          "length": 20,
+          "orientation": 0,
+          "hidden": false,
+          "show_name": true,
+          "show_number": true,
+          "part_id": 1
+        },
+        {
+          "number": "9",
+          "name": "VDDA/VREF+",
+          "electrical": 7,
+          "x": 180,
+          "y": 410,
+          "length": 20,
+          "orientation": 2,
+          "hidden": false,
+          "show_name": true,
+          "show_number": true,
+          "part_id": 1
+        },
+        {
+          "number": "44",
+          "name": "BOOT0",
+          "electrical": 0,
+          "x": 180,
+          "y": 350,
+          "length": 20,
+          "orientation": 2,
+          "hidden": false,
+          "show_name": true,
+          "show_number": true,
+          "part_id": 1
+        },
+        {
+          "number": "7",
+          "name": "NRST",
+          "electrical": 4,
+          "x": 175,
+          "y": 360,
+          "length": 15,
+          "orientation": 2,
+          "hidden": false,
+          "show_name": true,
+          "show_number": true,
+          "part_id": 1
+        },
+        {
+          "number": "5",
+          "name": "PH0-OSC_IN",
+          "electrical": 4,
+          "x": 180,
+          "y": 470,
+          "length": 20,
+          "orientation": 2,
+          "hidden": false,
+          "show_name": true,
+          "show_number": true,
+          "part_id": 1
+        },
+        {
+          "number": "6",
+          "name": "PH1-OSC_OUT",
+          "electrical": 4,
+          "x": 180,
+          "y": 450,
+          "length": 20,
+          "orientation": 2,
+          "hidden": false,
+          "show_name": true,
+          "show_number": true,
+          "part_id": 1
+        },
+        {
+          "number": "29",
+          "name": "PA8",
+          "electrical": 4,
+          "x": 320,
+          "y": 410,
+          "length": 20,
+          "orientation": 0,
+          "hidden": false,
+          "show_name": true,
+          "show_number": true,
+          "part_id": 1
+        },
+        {
+          "number": "38",
+          "name": "PA15",
+          "electrical": 4,
+          "x": 320,
+          "y": 480,
+          "length": 20,
+          "orientation": 0,
+          "hidden": false,
+          "show_name": true,
+          "show_number": true,
+          "part_id": 1
+        },
+        {
+          "number": "19",
+          "name": "PB1",
+          "electrical": 4,
+          "x": 320,
+          "y": 510,
+          "length": 20,
+          "orientation": 0,
+          "hidden": false,
+          "show_name": true,
+          "show_number": true,
+          "part_id": 1
+        },
+        {
+          "number": "20",
+          "name": "PB2",
+          "electrical": 4,
+          "x": 320,
+          "y": 520,
+          "length": 20,
+          "orientation": 0,
+          "hidden": false,
+          "show_name": true,
+          "show_number": true,
+          "part_id": 1
+        },
+        {
+          "number": "39",
+          "name": "PB3",
+          "electrical": 4,
+          "x": 320,
+          "y": 530,
+          "length": 20,
+          "orientation": 0,
+          "hidden": false,
+          "show_name": true,
+          "show_number": true,
+          "part_id": 1
+        },
+        {
+          "number": "40",
+          "name": "PB4",
+          "electrical": 4,
+          "x": 320,
+          "y": 540,
+          "length": 20,
+          "orientation": 0,
+          "hidden": false,
+          "show_name": true,
+          "show_number": true,
+          "part_id": 1
+        },
+        {
+          "number": "41",
+          "name": "PB5",
+          "electrical": 4,
+          "x": 320,
+          "y": 550,
+          "length": 20,
+          "orientation": 0,
+          "hidden": false,
+          "show_name": true,
+          "show_number": true,
+          "part_id": 1
+        },
+        {
+          "number": "42",
+          "name": "PB6",
+          "electrical": 4,
+          "x": 320,
+          "y": 560,
+          "length": 20,
+          "orientation": 0,
+          "hidden": false,
+          "show_name": true,
+          "show_number": true,
+          "part_id": 1
+        },
+        {
+          "number": "43",
+          "name": "PB7",
+          "electrical": 4,
+          "x": 320,
+          "y": 570,
+          "length": 20,
+          "orientation": 0,
+          "hidden": false,
+          "show_name": true,
+          "show_number": true,
+          "part_id": 1
+        },
+        {
+          "number": "32",
+          "name": "PA11",
+          "electrical": 4,
+          "x": 320,
+          "y": 440,
+          "length": 20,
+          "orientation": 0,
+          "hidden": false,
+          "show_name": true,
+          "show_number": true,
+          "part_id": 1
+        },
+        {
+          "number": "33",
+          "name": "PA12",
+          "electrical": 4,
+          "x": 320,
+          "y": 450,
+          "length": 20,
+          "orientation": 0,
+          "hidden": false,
+          "show_name": true,
+          "show_number": true,
+          "part_id": 1
+        },
+        {
+          "number": "45",
+          "name": "PB8",
+          "electrical": 4,
+          "x": 320,
+          "y": 580,
+          "length": 20,
+          "orientation": 0,
+          "hidden": false,
+          "show_name": true,
+          "show_number": true,
+          "part_id": 1
+        },
+        {
+          "number": "46",
+          "name": "PB9",
+          "electrical": 4,
+          "x": 320,
+          "y": 590,
+          "length": 20,
+          "orientation": 0,
+          "hidden": false,
+          "show_name": true,
+          "show_number": true,
+          "part_id": 1
+        },
+        {
+          "number": "21",
+          "name": "PB10",
+          "electrical": 4,
+          "x": 320,
+          "y": 600,
+          "length": 20,
+          "orientation": 0,
+          "hidden": false,
+          "show_name": true,
+          "show_number": true,
+          "part_id": 1
+        },
+        {
+          "number": "25",
+          "name": "PB12",
+          "electrical": 4,
+          "x": 320,
+          "y": 610,
+          "length": 20,
+          "orientation": 0,
+          "hidden": false,
+          "show_name": true,
+          "show_number": true,
+          "part_id": 1
+        },
+        {
+          "number": "26",
+          "name": "PB13",
+          "electrical": 4,
+          "x": 320,
+          "y": 620,
+          "length": 20,
+          "orientation": 0,
+          "hidden": false,
+          "show_name": true,
+          "show_number": true,
+          "part_id": 1
+        },
+        {
+          "number": "27",
+          "name": "PB14",
+          "electrical": 4,
+          "x": 320,
+          "y": 630,
+          "length": 20,
+          "orientation": 0,
+          "hidden": false,
+          "show_name": true,
+          "show_number": true,
+          "part_id": 1
+        },
+        {
+          "number": "28",
+          "name": "PB15",
+          "electrical": 4,
+          "x": 320,
+          "y": 640,
+          "length": 20,
+          "orientation": 0,
+          "hidden": false,
+          "show_name": true,
+          "show_number": true,
+          "part_id": 1
+        },
+        {
+          "number": "2",
+          "name": "PC13",
+          "electrical": 4,
+          "x": 180,
+          "y": 500,
+          "length": 20,
+          "orientation": 2,
+          "hidden": false,
+          "show_name": true,
+          "show_number": true,
+          "part_id": 1
+        },
+        {
+          "number": "3",
+          "name": "PC14/OSC32IN",
+          "electrical": 4,
+          "x": 180,
+          "y": 510,
+          "length": 20,
+          "orientation": 2,
+          "hidden": false,
+          "show_name": true,
+          "show_number": true,
+          "part_id": 1
+        },
+        {
+          "number": "4",
+          "name": "PC15/OSC32OUT",
+          "electrical": 4,
+          "x": 180,
+          "y": 520,
+          "length": 20,
+          "orientation": 2,
+          "hidden": false,
+          "show_name": true,
+          "show_number": true,
+          "part_id": 1
+        },
+        {
+          "number": "8",
+          "name": "VSSA/VREF-",
+          "electrical": 7,
+          "x": 180,
+          "y": 400,
+          "length": 20,
+          "orientation": 2,
+          "hidden": false,
+          "show_name": true,
+          "show_number": true,
+          "part_id": 1
+        },
+        {
+          "number": "1",
+          "name": "VBAT",
+          "electrical": 7,
+          "x": 180,
+          "y": 420,
+          "length": 20,
+          "orientation": 2,
+          "hidden": false,
+          "show_name": true,
+          "show_number": true,
+          "part_id": 1
+        },
+        {
+          "number": "22",
+          "name": "VCAP1",
+          "electrical": 7,
+          "x": 180,
+          "y": 330,
+          "length": 20,
+          "orientation": 2,
+          "hidden": false,
+          "show_name": true,
+          "show_number": true,
+          "part_id": 1
+        },
+        {
+          "number": "47",
+          "name": "VSS",
+          "electrical": 7,
+          "x": 180,
+          "y": 570,
+          "length": 20,
+          "orientation": 2,
+          "hidden": false,
+          "show_name": true,
+          "show_number": true,
+          "part_id": 1
+        },
+        {
+          "number": "35",
+          "name": "VSS",
+          "electrical": 7,
+          "x": 180,
+          "y": 560,
+          "length": 20,
+          "orientation": 2,
+          "hidden": false,
+          "show_name": true,
+          "show_number": true,
+          "part_id": 1
+        },
+        {
+          "number": "23",
+          "name": "VSS",
+          "electrical": 7,
+          "x": 180,
+          "y": 550,
+          "length": 20,
+          "orientation": 2,
+          "hidden": false,
+          "show_name": true,
+          "show_number": true,
+          "part_id": 1
+        },
+        {
+          "number": "49",
+          "name": "PAD",
+          "electrical": 7,
+          "x": 180,
+          "y": 380,
+          "length": 20,
+          "orientation": 2,
+          "hidden": false,
+          "show_name": true,
+          "show_number": true,
+          "part_id": 1
+        },
+        {
+          "number": "24",
+          "name": "VDD",
+          "electrical": 7,
+          "x": 180,
+          "y": 640,
+          "length": 20,
+          "orientation": 2,
+          "hidden": false,
+          "show_name": true,
+          "show_number": true,
+          "part_id": 1
+        },
+        {
+          "number": "36",
+          "name": "VDD",
+          "electrical": 7,
+          "x": 180,
+          "y": 620,
+          "length": 20,
+          "orientation": 2,
+          "hidden": false,
+          "show_name": true,
+          "show_number": true,
+          "part_id": 1
+        },
+        {
+          "number": "48",
+          "name": "VDD",
+          "electrical": 7,
+          "x": 180,
+          "y": 600,
+          "length": 20,
+          "orientation": 2,
+          "hidden": false,
+          "show_name": true,
+          "show_number": true,
+          "part_id": 1
+        }
+      ],
+      "graphics": [
+        {
+          "part_id": 1,
+          "kind": "rect",
+          "x1": 180,
+          "y1": 315,
+          "x2": 320,
+          "y2": 655,
+          "solid": false
+        }
+      ],
+      "designator_text": {
+        "text": "U1",
+        "x": 175,
+        "y": 660,
+        "justification": 0,
+        "orientation": 0,
+        "font": 1,
+        "hidden": false
+      },
+      "comment_text": {
+        "text": "STM32F411CEU6",
+        "x": 198,
+        "y": 660,
+        "justification": 0,
+        "orientation": 0,
+        "font": 1,
+        "hidden": false
+      }
+    },
+    {
+      "ref": "C1",
+      "unique_id": "RILFMWTM",
+      "lib_ref": "CL05B104KO5NNNC",
+      "comment": "100nF",
+      "description": "100nF LCSC C1525",
+      "footprint": "C0402",
+      "params": {
+        "MPN": "CL05B104KO5NNNC",
+        "Manufacturer": "Samsung Electro-Mechanics",
+        "LCSC": "C1525",
+        "Comment": "100nF"
+      },
+      "part_count": 2,
+      "current_part_id": 1,
+      "x": 520,
+      "y": 630,
+      "orientation": 0,
+      "mirrored": false,
+      "pins": [
+        {
+          "number": "2",
+          "name": "2",
+          "electrical": 4,
+          "x": 530,
+          "y": 630,
+          "length": 10,
+          "orientation": 0,
+          "hidden": false,
+          "show_name": false,
+          "show_number": true,
+          "part_id": 1
+        },
+        {
+          "number": "1",
+          "name": "1",
+          "electrical": 4,
+          "x": 510,
+          "y": 630,
+          "length": 10,
+          "orientation": 2,
+          "hidden": false,
+          "show_name": false,
+          "show_number": true,
+          "part_id": 1
+        }
+      ],
+      "graphics": [
+        {
+          "part_id": 1,
+          "kind": "polyline",
+          "points": [
+            [
+              518,
+              630
+            ],
+            [
+              510,
+              630
+            ]
+          ]
+        },
+        {
+          "part_id": 1,
+          "kind": "polyline",
+          "points": [
+            [
+              522,
+              638
+            ],
+            [
+              522,
+              622
+            ]
+          ]
+        },
+        {
+          "part_id": 1,
+          "kind": "polyline",
+          "points": [
+            [
+              530,
+              630
+            ],
+            [
+              522,
+              630
+            ]
+          ]
+        },
+        {
+          "part_id": 1,
+          "kind": "polyline",
+          "points": [
+            [
+              518,
+              622
+            ],
+            [
+              518,
+              638
+            ]
+          ]
+        }
+      ],
+      "designator_text": {
+        "text": "C1",
+        "x": 510,
+        "y": 660,
+        "justification": 0,
+        "orientation": 0,
+        "font": 1,
+        "hidden": false
+      },
+      "comment_text": {
+        "text": "100nF",
+        "x": 510,
+        "y": 645,
+        "justification": 0,
+        "orientation": 0,
+        "font": 1,
+        "hidden": false
+      }
+    },
+    {
+      "ref": "C2",
+      "unique_id": "KNROKLHE",
+      "lib_ref": "CL05B104KO5NNNC",
+      "comment": "100nF",
+      "description": "100nF LCSC C1525",
+      "footprint": "C0402",
+      "params": {
+        "MPN": "CL05B104KO5NNNC",
+        "Manufacturer": "Samsung Electro-Mechanics",
+        "LCSC": "C1525",
+        "Comment": "100nF"
+      },
+      "part_count": 2,
+      "current_part_id": 1,
+      "x": 660,
+      "y": 630,
+      "orientation": 0,
+      "mirrored": false,
+      "pins": [
+        {
+          "number": "2",
+          "name": "2",
+          "electrical": 4,
+          "x": 670,
+          "y": 630,
+          "length": 10,
+          "orientation": 0,
+          "hidden": false,
+          "show_name": false,
+          "show_number": true,
+          "part_id": 1
+        },
+        {
+          "number": "1",
+          "name": "1",
+          "electrical": 4,
+          "x": 650,
+          "y": 630,
+          "length": 10,
+          "orientation": 2,
+          "hidden": false,
+          "show_name": false,
+          "show_number": true,
+          "part_id": 1
+        }
+      ],
+      "graphics": [
+        {
+          "part_id": 1,
+          "kind": "polyline",
+          "points": [
+            [
+              658,
+              630
+            ],
+            [
+              650,
+              630
+            ]
+          ]
+        },
+        {
+          "part_id": 1,
+          "kind": "polyline",
+          "points": [
+            [
+              662,
+              638
+            ],
+            [
+              662,
+              622
+            ]
+          ]
+        },
+        {
+          "part_id": 1,
+          "kind": "polyline",
+          "points": [
+            [
+              670,
+              630
+            ],
+            [
+              662,
+              630
+            ]
+          ]
+        },
+        {
+          "part_id": 1,
+          "kind": "polyline",
+          "points": [
+            [
+              658,
+              622
+            ],
+            [
+              658,
+              638
+            ]
+          ]
+        }
+      ],
+      "designator_text": {
+        "text": "C2",
+        "x": 650,
+        "y": 660,
+        "justification": 0,
+        "orientation": 0,
+        "font": 1,
+        "hidden": false
+      },
+      "comment_text": {
+        "text": "100nF",
+        "x": 650,
+        "y": 645,
+        "justification": 0,
+        "orientation": 0,
+        "font": 1,
+        "hidden": false
+      }
+    },
+    {
+      "ref": "C3",
+      "unique_id": "TFJCWGYG",
+      "lib_ref": "CL05B104KO5NNNC",
+      "comment": "100nF",
+      "description": "100nF LCSC C1525",
+      "footprint": "C0402",
+      "params": {
+        "MPN": "CL05B104KO5NNNC",
+        "Manufacturer": "Samsung Electro-Mechanics",
+        "LCSC": "C1525",
+        "Comment": "100nF"
+      },
+      "part_count": 2,
+      "current_part_id": 1,
+      "x": 800,
+      "y": 630,
+      "orientation": 0,
+      "mirrored": false,
+      "pins": [
+        {
+          "number": "2",
+          "name": "2",
+          "electrical": 4,
+          "x": 810,
+          "y": 630,
+          "length": 10,
+          "orientation": 0,
+          "hidden": false,
+          "show_name": false,
+          "show_number": true,
+          "part_id": 1
+        },
+        {
+          "number": "1",
+          "name": "1",
+          "electrical": 4,
+          "x": 790,
+          "y": 630,
+          "length": 10,
+          "orientation": 2,
+          "hidden": false,
+          "show_name": false,
+          "show_number": true,
+          "part_id": 1
+        }
+      ],
+      "graphics": [
+        {
+          "part_id": 1,
+          "kind": "polyline",
+          "points": [
+            [
+              798,
+              630
+            ],
+            [
+              790,
+              630
+            ]
+          ]
+        },
+        {
+          "part_id": 1,
+          "kind": "polyline",
+          "points": [
+            [
+              802,
+              638
+            ],
+            [
+              802,
+              622
+            ]
+          ]
+        },
+        {
+          "part_id": 1,
+          "kind": "polyline",
+          "points": [
+            [
+              810,
+              630
+            ],
+            [
+              802,
+              630
+            ]
+          ]
+        },
+        {
+          "part_id": 1,
+          "kind": "polyline",
+          "points": [
+            [
+              798,
+              622
+            ],
+            [
+              798,
+              638
+            ]
+          ]
+        }
+      ],
+      "designator_text": {
+        "text": "C3",
+        "x": 790,
+        "y": 660,
+        "justification": 0,
+        "orientation": 0,
+        "font": 1,
+        "hidden": false
+      },
+      "comment_text": {
+        "text": "100nF",
+        "x": 790,
+        "y": 645,
+        "justification": 0,
+        "orientation": 0,
+        "font": 1,
+        "hidden": false
+      }
+    },
+    {
+      "ref": "C4",
+      "unique_id": "CBETOKIE",
+      "lib_ref": "CL05B104KO5NNNC",
+      "comment": "100nF",
+      "description": "100nF LCSC C1525",
+      "footprint": "C0402",
+      "params": {
+        "MPN": "CL05B104KO5NNNC",
+        "Manufacturer": "Samsung Electro-Mechanics",
+        "LCSC": "C1525",
+        "Comment": "100nF"
+      },
+      "part_count": 2,
+      "current_part_id": 1,
+      "x": 940,
+      "y": 630,
+      "orientation": 0,
+      "mirrored": false,
+      "pins": [
+        {
+          "number": "2",
+          "name": "2",
+          "electrical": 4,
+          "x": 950,
+          "y": 630,
+          "length": 10,
+          "orientation": 0,
+          "hidden": false,
+          "show_name": false,
+          "show_number": true,
+          "part_id": 1
+        },
+        {
+          "number": "1",
+          "name": "1",
+          "electrical": 4,
+          "x": 930,
+          "y": 630,
+          "length": 10,
+          "orientation": 2,
+          "hidden": false,
+          "show_name": false,
+          "show_number": true,
+          "part_id": 1
+        }
+      ],
+      "graphics": [
+        {
+          "part_id": 1,
+          "kind": "polyline",
+          "points": [
+            [
+              938,
+              630
+            ],
+            [
+              930,
+              630
+            ]
+          ]
+        },
+        {
+          "part_id": 1,
+          "kind": "polyline",
+          "points": [
+            [
+              942,
+              638
+            ],
+            [
+              942,
+              622
+            ]
+          ]
+        },
+        {
+          "part_id": 1,
+          "kind": "polyline",
+          "points": [
+            [
+              950,
+              630
+            ],
+            [
+              942,
+              630
+            ]
+          ]
+        },
+        {
+          "part_id": 1,
+          "kind": "polyline",
+          "points": [
+            [
+              938,
+              622
+            ],
+            [
+              938,
+              638
+            ]
+          ]
+        }
+      ],
+      "designator_text": {
+        "text": "C4",
+        "x": 930,
+        "y": 660,
+        "justification": 0,
+        "orientation": 0,
+        "font": 1,
+        "hidden": false
+      },
+      "comment_text": {
+        "text": "100nF",
+        "x": 930,
+        "y": 645,
+        "justification": 0,
+        "orientation": 0,
+        "font": 1,
+        "hidden": false
+      }
+    },
+    {
+      "ref": "C13",
+      "unique_id": "KLZOWDEV",
+      "lib_ref": "CL10A475KO8NNNC",
+      "comment": "4.7uF",
+      "description": "4.7uF LCSC C19666",
+      "footprint": "C0603",
+      "params": {
+        "MPN": "CL10A475KO8NNNC",
+        "Manufacturer": "Samsung Electro-Mechanics",
+        "LCSC": "C19666",
+        "Comment": "4.7uF"
+      },
+      "part_count": 2,
+      "current_part_id": 1,
+      "x": 1080,
+      "y": 630,
+      "orientation": 0,
+      "mirrored": false,
+      "pins": [
+        {
+          "number": "1",
+          "name": "1",
+          "electrical": 4,
+          "x": 1070,
+          "y": 630,
+          "length": 10,
+          "orientation": 2,
+          "hidden": false,
+          "show_name": false,
+          "show_number": true,
+          "part_id": 1
+        },
+        {
+          "number": "2",
+          "name": "2",
+          "electrical": 4,
+          "x": 1090,
+          "y": 630,
+          "length": 10,
+          "orientation": 0,
+          "hidden": false,
+          "show_name": false,
+          "show_number": true,
+          "part_id": 1
+        }
+      ],
+      "graphics": [
+        {
+          "part_id": 1,
+          "kind": "polyline",
+          "points": [
+            [
+              1078,
+              622
+            ],
+            [
+              1078,
+              638
+            ]
+          ]
+        },
+        {
+          "part_id": 1,
+          "kind": "polyline",
+          "points": [
+            [
+              1090,
+              630
+            ],
+            [
+              1082,
+              630
+            ]
+          ]
+        },
+        {
+          "part_id": 1,
+          "kind": "polyline",
+          "points": [
+            [
+              1082,
+              638
+            ],
+            [
+              1082,
+              622
+            ]
+          ]
+        },
+        {
+          "part_id": 1,
+          "kind": "polyline",
+          "points": [
+            [
+              1078,
+              630
+            ],
+            [
+              1070,
+              630
+            ]
+          ]
+        }
+      ],
+      "designator_text": {
+        "text": "C13",
+        "x": 1070,
+        "y": 660,
+        "justification": 0,
+        "orientation": 0,
+        "font": 1,
+        "hidden": false
+      },
+      "comment_text": {
+        "text": "4.7uF",
+        "x": 1070,
+        "y": 645,
+        "justification": 0,
+        "orientation": 0,
+        "font": 1,
+        "hidden": false
+      }
+    },
+    {
+      "ref": "C12",
+      "unique_id": "RNIFSMJO",
+      "lib_ref": "CL10A475KO8NNNC",
+      "comment": "4.7uF",
+      "description": "4.7uF LCSC C19666",
+      "footprint": "C0603",
+      "params": {
+        "MPN": "CL10A475KO8NNNC",
+        "Manufacturer": "Samsung Electro-Mechanics",
+        "LCSC": "C19666",
+        "Comment": "4.7uF"
+      },
+      "part_count": 2,
+      "current_part_id": 1,
+      "x": 1250,
+      "y": 650,
+      "orientation": 0,
+      "mirrored": false,
+      "pins": [
+        {
+          "number": "1",
+          "name": "1",
+          "electrical": 4,
+          "x": 1240,
+          "y": 650,
+          "length": 10,
+          "orientation": 2,
+          "hidden": false,
+          "show_name": false,
+          "show_number": true,
+          "part_id": 1
+        },
+        {
+          "number": "2",
+          "name": "2",
+          "electrical": 4,
+          "x": 1260,
+          "y": 650,
+          "length": 10,
+          "orientation": 0,
+          "hidden": false,
+          "show_name": false,
+          "show_number": true,
+          "part_id": 1
+        }
+      ],
+      "graphics": [
+        {
+          "part_id": 1,
+          "kind": "polyline",
+          "points": [
+            [
+              1248,
+              642
+            ],
+            [
+              1248,
+              658
+            ]
+          ]
+        },
+        {
+          "part_id": 1,
+          "kind": "polyline",
+          "points": [
+            [
+              1260,
+              650
+            ],
+            [
+              1252,
+              650
+            ]
+          ]
+        },
+        {
+          "part_id": 1,
+          "kind": "polyline",
+          "points": [
+            [
+              1252,
+              658
+            ],
+            [
+              1252,
+              642
+            ]
+          ]
+        },
+        {
+          "part_id": 1,
+          "kind": "polyline",
+          "points": [
+            [
+              1248,
+              650
+            ],
+            [
+              1240,
+              650
+            ]
+          ]
+        }
+      ],
+      "designator_text": {
+        "text": "C12",
+        "x": 1198,
+        "y": 665,
+        "justification": 0,
+        "orientation": 0,
+        "font": 1,
+        "hidden": false
+      },
+      "comment_text": {
+        "text": "4.7uF",
+        "x": 1227.5,
+        "y": 665,
+        "justification": 0,
+        "orientation": 0,
+        "font": 1,
+        "hidden": false
+      }
+    },
+    {
+      "ref": "C11",
+      "unique_id": "LCOMTQGP",
+      "lib_ref": "CL05A105KA5NQNC",
+      "comment": "1uF",
+      "description": "1uF LCSC C52923",
+      "footprint": "C0402",
+      "params": {
+        "MPN": "CL05A105KA5NQNC",
+        "Manufacturer": "Samsung Electro-Mechanics",
+        "LCSC": "C52923",
+        "Comment": "1uF"
+      },
+      "part_count": 2,
+      "current_part_id": 1,
+      "x": 1390,
+      "y": 630,
+      "orientation": 0,
+      "mirrored": false,
+      "pins": [
+        {
+          "number": "1",
+          "name": "1",
+          "electrical": 4,
+          "x": 1380,
+          "y": 630,
+          "length": 10,
+          "orientation": 2,
+          "hidden": false,
+          "show_name": false,
+          "show_number": true,
+          "part_id": 1
+        },
+        {
+          "number": "2",
+          "name": "2",
+          "electrical": 4,
+          "x": 1400,
+          "y": 630,
+          "length": 10,
+          "orientation": 0,
+          "hidden": false,
+          "show_name": false,
+          "show_number": true,
+          "part_id": 1
+        }
+      ],
+      "graphics": [
+        {
+          "part_id": 1,
+          "kind": "polyline",
+          "points": [
+            [
+              1388,
+              622
+            ],
+            [
+              1388,
+              638
+            ]
+          ]
+        },
+        {
+          "part_id": 1,
+          "kind": "polyline",
+          "points": [
+            [
+              1400,
+              630
+            ],
+            [
+              1392,
+              630
+            ]
+          ]
+        },
+        {
+          "part_id": 1,
+          "kind": "polyline",
+          "points": [
+            [
+              1392,
+              638
+            ],
+            [
+              1392,
+              622
+            ]
+          ]
+        },
+        {
+          "part_id": 1,
+          "kind": "polyline",
+          "points": [
+            [
+              1388,
+              630
+            ],
+            [
+              1380,
+              630
+            ]
+          ]
+        }
+      ],
+      "designator_text": {
+        "text": "C11",
+        "x": 1380,
+        "y": 660,
+        "justification": 0,
+        "orientation": 0,
+        "font": 1,
+        "hidden": false
+      },
+      "comment_text": {
+        "text": "1uF",
+        "x": 1380,
+        "y": 645,
+        "justification": 0,
+        "orientation": 0,
+        "font": 1,
+        "hidden": false
+      }
+    },
+    {
+      "ref": "C22",
+      "unique_id": "TZAXYUWJ",
+      "lib_ref": "CL05B103KB5NNNC",
+      "comment": "10nF",
+      "description": "10nF LCSC C15195",
+      "footprint": "C0402",
+      "params": {
+        "MPN": "CL05B103KB5NNNC",
+        "Manufacturer": "Samsung Electro-Mechanics",
+        "LCSC": "C15195",
+        "Comment": "10nF"
+      },
+      "part_count": 2,
+      "current_part_id": 1,
+      "x": 140,
+      "y": 250,
+      "orientation": 0,
+      "mirrored": false,
+      "pins": [
+        {
+          "number": "1",
+          "name": "1",
+          "electrical": 4,
+          "x": 130,
+          "y": 250,
+          "length": 10,
+          "orientation": 2,
+          "hidden": false,
+          "show_name": false,
+          "show_number": true,
+          "part_id": 1
+        },
+        {
+          "number": "2",
+          "name": "2",
+          "electrical": 4,
+          "x": 140,
+          "y": 250,
+          "length": 10,
+          "orientation": 0,
+          "hidden": false,
+          "show_name": false,
+          "show_number": true,
+          "part_id": 1
+        }
+      ],
+      "graphics": [
+        {
+          "part_id": 1,
+          "kind": "polyline",
+          "points": [
+            [
+              133,
+              258
+            ],
+            [
+              133,
+              242
+            ]
+          ]
+        },
+        {
+          "part_id": 1,
+          "kind": "polyline",
+          "points": [
+            [
+              137,
+              258
+            ],
+            [
+              137,
+              242
+            ]
+          ]
+        },
+        {
+          "part_id": 1,
+          "kind": "polyline",
+          "points": [
+            [
+              130,
+              250
+            ],
+            [
+              133,
+              250
+            ]
+          ]
+        },
+        {
+          "part_id": 1,
+          "kind": "polyline",
+          "points": [
+            [
+              137,
+              250
+            ],
+            [
+              140,
+              250
+            ]
+          ]
+        }
+      ],
+      "designator_text": {
+        "text": "C22",
+        "x": 130,
+        "y": 280,
+        "justification": 0,
+        "orientation": 0,
+        "font": 1,
+        "hidden": false
+      },
+      "comment_text": {
+        "text": "10nF",
+        "x": 130,
+        "y": 265,
+        "justification": 0,
+        "orientation": 0,
+        "font": 1,
+        "hidden": false
+      }
+    },
+    {
+      "ref": "C10",
+      "unique_id": "SXBASHXF",
+      "lib_ref": "CL05B104KO5NNNC",
+      "comment": "100nF",
+      "description": "100nF LCSC C1525",
+      "footprint": "C0402",
+      "params": {
+        "MPN": "CL05B104KO5NNNC",
+        "Manufacturer": "Samsung Electro-Mechanics",
+        "LCSC": "C1525",
+        "Comment": "100nF"
+      },
+      "part_count": 2,
+      "current_part_id": 1,
+      "x": 290,
+      "y": 270,
+      "orientation": 0,
+      "mirrored": false,
+      "pins": [
+        {
+          "number": "2",
+          "name": "2",
+          "electrical": 4,
+          "x": 300,
+          "y": 270,
+          "length": 10,
+          "orientation": 0,
+          "hidden": false,
+          "show_name": false,
+          "show_number": true,
+          "part_id": 1
+        },
+        {
+          "number": "1",
+          "name": "1",
+          "electrical": 4,
+          "x": 280,
+          "y": 270,
+          "length": 10,
+          "orientation": 2,
+          "hidden": false,
+          "show_name": false,
+          "show_number": true,
+          "part_id": 1
+        }
+      ],
+      "graphics": [
+        {
+          "part_id": 1,
+          "kind": "polyline",
+          "points": [
+            [
+              288,
+              270
+            ],
+            [
+              280,
+              270
+            ]
+          ]
+        },
+        {
+          "part_id": 1,
+          "kind": "polyline",
+          "points": [
+            [
+              292,
+              278
+            ],
+            [
+              292,
+              262
+            ]
+          ]
+        },
+        {
+          "part_id": 1,
+          "kind": "polyline",
+          "points": [
+            [
+              300,
+              270
+            ],
+            [
+              292,
+              270
+            ]
+          ]
+        },
+        {
+          "part_id": 1,
+          "kind": "polyline",
+          "points": [
+            [
+              288,
+              262
+            ],
+            [
+              288,
+              278
+            ]
+          ]
+        }
+      ],
+      "designator_text": {
+        "text": "C10",
+        "x": 238,
+        "y": 285,
+        "justification": 0,
+        "orientation": 0,
+        "font": 1,
+        "hidden": false
+      },
+      "comment_text": {
+        "text": "100nF",
+        "x": 267.5,
+        "y": 285,
+        "justification": 0,
+        "orientation": 0,
+        "font": 1,
+        "hidden": false
+      }
+    },
+    {
+      "ref": "R11",
+      "unique_id": "WZSKKDUT",
+      "lib_ref": "0402WGF1002TCE",
+      "comment": "10k",
+      "description": "10k LCSC C25744",
+      "footprint": "R0402",
+      "params": {
+        "MPN": "0402WGF1002TCE",
+        "Manufacturer": "UNI-ROYAL(Uniroyal Elec)",
+        "LCSC": "C25744",
+        "Comment": "10k"
+      },
+      "part_count": 2,
+      "current_part_id": 1,
+      "x": 460,
+      "y": 270,
+      "orientation": 0,
+      "mirrored": false,
+      "pins": [
+        {
+          "number": "2",
+          "name": "2",
+          "electrical": 4,
+          "x": 470,
+          "y": 270,
+          "length": 10,
+          "orientation": 0,
+          "hidden": false,
+          "show_name": false,
+          "show_number": true,
+          "part_id": 1
+        },
+        {
+          "number": "1",
+          "name": "1",
+          "electrical": 4,
+          "x": 450,
+          "y": 270,
+          "length": 10,
+          "orientation": 2,
+          "hidden": false,
+          "show_name": false,
+          "show_number": true,
+          "part_id": 1
+        }
+      ],
+      "graphics": [
+        {
+          "part_id": 1,
+          "kind": "rect",
+          "x1": 450,
+          "y1": 266,
+          "x2": 470,
+          "y2": 274,
+          "solid": false
+        }
+      ],
+      "designator_text": {
+        "text": "R11",
+        "x": 421,
+        "y": 285,
+        "justification": 0,
+        "orientation": 0,
+        "font": 1,
+        "hidden": false
+      },
+      "comment_text": {
+        "text": "10k",
+        "x": 450.5,
+        "y": 285,
+        "justification": 0,
+        "orientation": 0,
+        "font": 1,
+        "hidden": false
+      }
+    }
+  ],
+  "wires": [
+    {
+      "points": [
+        [
+          190,
+          950
+        ],
+        [
+          130,
+          950
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          190,
+          940
+        ],
+        [
+          140,
+          940
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          190,
+          920
+        ],
+        [
+          150,
+          920
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          190,
+          910
+        ],
+        [
+          100,
+          910
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          190,
+          900
+        ],
+        [
+          100,
+          900
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          190,
+          890
+        ],
+        [
+          100,
+          890
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          190,
+          880
+        ],
+        [
+          100,
+          880
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          190,
+          860
+        ],
+        [
+          150,
+          860
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          190,
+          850
+        ],
+        [
+          140,
+          850
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          190,
+          840
+        ],
+        [
+          130,
+          840
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          260,
+          870
+        ],
+        [
+          300,
+          870
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          260,
+          860
+        ],
+        [
+          300,
+          860
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          260,
+          850
+        ],
+        [
+          300,
+          850
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          260,
+          840
+        ],
+        [
+          300,
+          840
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          440,
+          940
+        ],
+        [
+          360,
+          940
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          440,
+          910
+        ],
+        [
+          420,
+          910
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          440,
+          880
+        ],
+        [
+          360,
+          880
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          570,
+          880
+        ],
+        [
+          630,
+          880
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          570,
+          910
+        ],
+        [
+          590,
+          910
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          570,
+          940
+        ],
+        [
+          630,
+          940
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          770,
+          970
+        ],
+        [
+          790,
+          970
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          730,
+          970
+        ],
+        [
+          690,
+          970
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          930,
+          970
+        ],
+        [
+          950,
+          970
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          890,
+          970
+        ],
+        [
+          850,
+          970
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          1030,
+          950
+        ],
+        [
+          1010,
+          950
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          1070,
+          950
+        ],
+        [
+          1090,
+          950
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          1170,
+          950
+        ],
+        [
+          1150,
+          950
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          1210,
+          950
+        ],
+        [
+          1230,
+          950
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          1330,
+          970
+        ],
+        [
+          1290,
+          970
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          1330,
+          960
+        ],
+        [
+          1290,
+          960
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          1330,
+          950
+        ],
+        [
+          1290,
+          950
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          1430,
+          970
+        ],
+        [
+          1450,
+          970
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          120,
+          760
+        ],
+        [
+          100,
+          760
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          160,
+          760
+        ],
+        [
+          180,
+          760
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          300,
+          760
+        ],
+        [
+          320,
+          760
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          260,
+          760
+        ],
+        [
+          240,
+          760
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          340,
+          370
+        ],
+        [
+          410,
+          370
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          340,
+          380
+        ],
+        [
+          410,
+          380
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          340,
+          390
+        ],
+        [
+          420,
+          390
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          340,
+          400
+        ],
+        [
+          420,
+          400
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          340,
+          460
+        ],
+        [
+          390,
+          460
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          340,
+          470
+        ],
+        [
+          390,
+          470
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          340,
+          500
+        ],
+        [
+          400,
+          500
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          160,
+          410
+        ],
+        [
+          120,
+          410
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          160,
+          350
+        ],
+        [
+          110,
+          350
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          160,
+          360
+        ],
+        [
+          120,
+          360
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          160,
+          470
+        ],
+        [
+          100,
+          470
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          160,
+          450
+        ],
+        [
+          100,
+          450
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          340,
+          510
+        ],
+        [
+          410,
+          510
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          340,
+          520
+        ],
+        [
+          390,
+          520
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          340,
+          530
+        ],
+        [
+          380,
+          530
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          340,
+          560
+        ],
+        [
+          410,
+          560
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          340,
+          570
+        ],
+        [
+          410,
+          570
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          340,
+          440
+        ],
+        [
+          400,
+          440
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          340,
+          450
+        ],
+        [
+          400,
+          450
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          340,
+          600
+        ],
+        [
+          420,
+          600
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          340,
+          610
+        ],
+        [
+          390,
+          610
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          340,
+          620
+        ],
+        [
+          400,
+          620
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          340,
+          630
+        ],
+        [
+          400,
+          630
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          340,
+          640
+        ],
+        [
+          400,
+          640
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          160,
+          510
+        ],
+        [
+          100,
+          510
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          160,
+          520
+        ],
+        [
+          100,
+          520
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          160,
+          400
+        ],
+        [
+          120,
+          400
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          160,
+          420
+        ],
+        [
+          120,
+          420
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          160,
+          330
+        ],
+        [
+          110,
+          330
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          160,
+          570
+        ],
+        [
+          120,
+          570
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          160,
+          560
+        ],
+        [
+          120,
+          560
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          160,
+          550
+        ],
+        [
+          120,
+          550
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          160,
+          380
+        ],
+        [
+          120,
+          380
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          160,
+          640
+        ],
+        [
+          120,
+          640
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          160,
+          620
+        ],
+        [
+          120,
+          620
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          160,
+          600
+        ],
+        [
+          120,
+          600
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          540,
+          630
+        ],
+        [
+          560,
+          630
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          500,
+          630
+        ],
+        [
+          480,
+          630
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          680,
+          630
+        ],
+        [
+          700,
+          630
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          640,
+          630
+        ],
+        [
+          620,
+          630
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          820,
+          630
+        ],
+        [
+          840,
+          630
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          780,
+          630
+        ],
+        [
+          760,
+          630
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          960,
+          630
+        ],
+        [
+          980,
+          630
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          920,
+          630
+        ],
+        [
+          900,
+          630
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          1060,
+          630
+        ],
+        [
+          1040,
+          630
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          1100,
+          630
+        ],
+        [
+          1120,
+          630
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          1230,
+          650
+        ],
+        [
+          1180,
+          650
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          1270,
+          650
+        ],
+        [
+          1290,
+          650
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          1370,
+          630
+        ],
+        [
+          1350,
+          630
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          1410,
+          630
+        ],
+        [
+          1430,
+          630
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          120,
+          250
+        ],
+        [
+          100,
+          250
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          150,
+          250
+        ],
+        [
+          170,
+          250
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          310,
+          270
+        ],
+        [
+          330,
+          270
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          270,
+          270
+        ],
+        [
+          230,
+          270
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          480,
+          270
+        ],
+        [
+          500,
+          270
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          440,
+          270
+        ],
+        [
+          390,
+          270
+        ]
+      ]
+    }
+  ],
+  "net_labels": [
+    {
+      "text": "GND",
+      "name": "GND",
+      "x": 130,
+      "y": 950,
+      "orientation": 0,
+      "font": 1
+    },
+    {
+      "text": "+5V",
+      "name": "+5V",
+      "x": 140,
+      "y": 940,
+      "orientation": 0,
+      "font": 1
+    },
+    {
+      "text": "CC1",
+      "name": "CC1",
+      "x": 150,
+      "y": 920,
+      "orientation": 0,
+      "font": 1
+    },
+    {
+      "text": "USB_CON_DM",
+      "name": "USB_CON_DM",
+      "x": 100,
+      "y": 910,
+      "orientation": 0,
+      "font": 1
+    },
+    {
+      "text": "USB_CON_DP",
+      "name": "USB_CON_DP",
+      "x": 100,
+      "y": 900,
+      "orientation": 0,
+      "font": 1
+    },
+    {
+      "text": "USB_CON_DM",
+      "name": "USB_CON_DM",
+      "x": 100,
+      "y": 890,
+      "orientation": 0,
+      "font": 1
+    },
+    {
+      "text": "USB_CON_DP",
+      "name": "USB_CON_DP",
+      "x": 100,
+      "y": 880,
+      "orientation": 0,
+      "font": 1
+    },
+    {
+      "text": "CC2",
+      "name": "CC2",
+      "x": 150,
+      "y": 860,
+      "orientation": 0,
+      "font": 1
+    },
+    {
+      "text": "+5V",
+      "name": "+5V",
+      "x": 140,
+      "y": 850,
+      "orientation": 0,
+      "font": 1
+    },
+    {
+      "text": "GND",
+      "name": "GND",
+      "x": 130,
+      "y": 840,
+      "orientation": 0,
+      "font": 1
+    },
+    {
+      "text": "GND",
+      "name": "GND",
+      "x": 270,
+      "y": 870,
+      "orientation": 0,
+      "font": 1
+    },
+    {
+      "text": "GND",
+      "name": "GND",
+      "x": 270,
+      "y": 860,
+      "orientation": 0,
+      "font": 1
+    },
+    {
+      "text": "GND",
+      "name": "GND",
+      "x": 270,
+      "y": 850,
+      "orientation": 0,
+      "font": 1
+    },
+    {
+      "text": "GND",
+      "name": "GND",
+      "x": 270,
+      "y": 840,
+      "orientation": 0,
+      "font": 1
+    },
+    {
+      "text": "USB_CON_DP",
+      "name": "USB_CON_DP",
+      "x": 360,
+      "y": 940,
+      "orientation": 0,
+      "font": 1
+    },
+    {
+      "text": "USB_CON_DM",
+      "name": "USB_CON_DM",
+      "x": 360,
+      "y": 880,
+      "orientation": 0,
+      "font": 1
+    },
+    {
+      "text": "USB_DM",
+      "name": "USB_DM",
+      "x": 580,
+      "y": 880,
+      "orientation": 0,
+      "font": 1
+    },
+    {
+      "text": "USB_DP",
+      "name": "USB_DP",
+      "x": 580,
+      "y": 940,
+      "orientation": 0,
+      "font": 1
+    },
+    {
+      "text": "CC1",
+      "name": "CC1",
+      "x": 690,
+      "y": 970,
+      "orientation": 0,
+      "font": 1
+    },
+    {
+      "text": "CC2",
+      "name": "CC2",
+      "x": 850,
+      "y": 970,
+      "orientation": 0,
+      "font": 1
+    },
+    {
+      "text": "+5V",
+      "name": "+5V",
+      "x": 1290,
+      "y": 970,
+      "orientation": 0,
+      "font": 1
+    },
+    {
+      "text": "GND",
+      "name": "GND",
+      "x": 1290,
+      "y": 960,
+      "orientation": 0,
+      "font": 1
+    },
+    {
+      "text": "+5V",
+      "name": "+5V",
+      "x": 1290,
+      "y": 950,
+      "orientation": 0,
+      "font": 1
+    },
+    {
+      "text": "FLASH_CS",
+      "name": "FLASH_CS",
+      "x": 350,
+      "y": 370,
+      "orientation": 0,
+      "font": 1
+    },
+    {
+      "text": "SPI1_SCK",
+      "name": "SPI1_SCK",
+      "x": 350,
+      "y": 380,
+      "orientation": 0,
+      "font": 1
+    },
+    {
+      "text": "SPI1_MISO",
+      "name": "SPI1_MISO",
+      "x": 350,
+      "y": 390,
+      "orientation": 0,
+      "font": 1
+    },
+    {
+      "text": "SPI1_MOSI",
+      "name": "SPI1_MOSI",
+      "x": 350,
+      "y": 400,
+      "orientation": 0,
+      "font": 1
+    },
+    {
+      "text": "SWDIO",
+      "name": "SWDIO",
+      "x": 350,
+      "y": 460,
+      "orientation": 0,
+      "font": 1
+    },
+    {
+      "text": "SWCLK",
+      "name": "SWCLK",
+      "x": 350,
+      "y": 470,
+      "orientation": 0,
+      "font": 1
+    },
+    {
+      "text": "IMU_CS",
+      "name": "IMU_CS",
+      "x": 350,
+      "y": 500,
+      "orientation": 0,
+      "font": 1
+    },
+    {
+      "text": "+3V3",
+      "name": "+3V3",
+      "x": 120,
+      "y": 410,
+      "orientation": 0,
+      "font": 1
+    },
+    {
+      "text": "BOOT0",
+      "name": "BOOT0",
+      "x": 110,
+      "y": 350,
+      "orientation": 0,
+      "font": 1
+    },
+    {
+      "text": "NRST",
+      "name": "NRST",
+      "x": 120,
+      "y": 360,
+      "orientation": 0,
+      "font": 1
+    },
+    {
+      "text": "HSE_IN",
+      "name": "HSE_IN",
+      "x": 100,
+      "y": 470,
+      "orientation": 0,
+      "font": 1
+    },
+    {
+      "text": "HSE_OUT",
+      "name": "HSE_OUT",
+      "x": 100,
+      "y": 450,
+      "orientation": 0,
+      "font": 1
+    },
+    {
+      "text": "IMU_INT1",
+      "name": "IMU_INT1",
+      "x": 350,
+      "y": 510,
+      "orientation": 0,
+      "font": 1
+    },
+    {
+      "text": "BOOT1",
+      "name": "BOOT1",
+      "x": 350,
+      "y": 520,
+      "orientation": 0,
+      "font": 1
+    },
+    {
+      "text": "SWO",
+      "name": "SWO",
+      "x": 350,
+      "y": 530,
+      "orientation": 0,
+      "font": 1
+    },
+    {
+      "text": "I2C1_SCL",
+      "name": "I2C1_SCL",
+      "x": 350,
+      "y": 560,
+      "orientation": 0,
+      "font": 1
+    },
+    {
+      "text": "I2C1_SDA",
+      "name": "I2C1_SDA",
+      "x": 350,
+      "y": 570,
+      "orientation": 0,
+      "font": 1
+    },
+    {
+      "text": "USB_DM",
+      "name": "USB_DM",
+      "x": 350,
+      "y": 440,
+      "orientation": 0,
+      "font": 1
+    },
+    {
+      "text": "USB_DP",
+      "name": "USB_DP",
+      "x": 350,
+      "y": 450,
+      "orientation": 0,
+      "font": 1
+    },
+    {
+      "text": "LED_STATUS",
+      "name": "LED_STATUS",
+      "x": 350,
+      "y": 600,
+      "orientation": 0,
+      "font": 1
+    },
+    {
+      "text": "SD_CS",
+      "name": "SD_CS",
+      "x": 350,
+      "y": 610,
+      "orientation": 0,
+      "font": 1
+    },
+    {
+      "text": "SD_SCK",
+      "name": "SD_SCK",
+      "x": 350,
+      "y": 620,
+      "orientation": 0,
+      "font": 1
+    },
+    {
+      "text": "SD_MISO",
+      "name": "SD_MISO",
+      "x": 350,
+      "y": 630,
+      "orientation": 0,
+      "font": 1
+    },
+    {
+      "text": "SD_MOSI",
+      "name": "SD_MOSI",
+      "x": 350,
+      "y": 640,
+      "orientation": 0,
+      "font": 1
+    },
+    {
+      "text": "LSE_IN",
+      "name": "LSE_IN",
+      "x": 100,
+      "y": 510,
+      "orientation": 0,
+      "font": 1
+    },
+    {
+      "text": "LSE_OUT",
+      "name": "LSE_OUT",
+      "x": 100,
+      "y": 520,
+      "orientation": 0,
+      "font": 1
+    },
+    {
+      "text": "GND",
+      "name": "GND",
+      "x": 120,
+      "y": 400,
+      "orientation": 0,
+      "font": 1
+    },
+    {
+      "text": "+3V3",
+      "name": "+3V3",
+      "x": 120,
+      "y": 420,
+      "orientation": 0,
+      "font": 1
+    },
+    {
+      "text": "VCAP1",
+      "name": "VCAP1",
+      "x": 110,
+      "y": 330,
+      "orientation": 0,
+      "font": 1
+    },
+    {
+      "text": "GND",
+      "name": "GND",
+      "x": 120,
+      "y": 570,
+      "orientation": 0,
+      "font": 1
+    },
+    {
+      "text": "GND",
+      "name": "GND",
+      "x": 120,
+      "y": 560,
+      "orientation": 0,
+      "font": 1
+    },
+    {
+      "text": "GND",
+      "name": "GND",
+      "x": 120,
+      "y": 550,
+      "orientation": 0,
+      "font": 1
+    },
+    {
+      "text": "GND",
+      "name": "GND",
+      "x": 120,
+      "y": 380,
+      "orientation": 0,
+      "font": 1
+    },
+    {
+      "text": "+3V3",
+      "name": "+3V3",
+      "x": 120,
+      "y": 640,
+      "orientation": 0,
+      "font": 1
+    },
+    {
+      "text": "+3V3",
+      "name": "+3V3",
+      "x": 120,
+      "y": 620,
+      "orientation": 0,
+      "font": 1
+    },
+    {
+      "text": "+3V3",
+      "name": "+3V3",
+      "x": 120,
+      "y": 600,
+      "orientation": 0,
+      "font": 1
+    },
+    {
+      "text": "VCAP1",
+      "name": "VCAP1",
+      "x": 1180,
+      "y": 650,
+      "orientation": 0,
+      "font": 1
+    },
+    {
+      "text": "NRST",
+      "name": "NRST",
+      "x": 230,
+      "y": 270,
+      "orientation": 0,
+      "font": 1
+    },
+    {
+      "text": "BOOT1",
+      "name": "BOOT1",
+      "x": 390,
+      "y": 270,
+      "orientation": 0,
+      "font": 1
+    }
+  ],
+  "power_ports": [
+    {
+      "text": "GND",
+      "name": "GND",
+      "x": 420,
+      "y": 910,
+      "style": 5,
+      "orientation": 3,
+      "show_name": true,
+      "font": 1
+    },
+    {
+      "text": "+5V",
+      "name": "+5V",
+      "x": 590,
+      "y": 910,
+      "style": 2,
+      "orientation": 1,
+      "show_name": true,
+      "font": 1
+    },
+    {
+      "text": "GND",
+      "name": "GND",
+      "x": 790,
+      "y": 970,
+      "style": 5,
+      "orientation": 3,
+      "show_name": true,
+      "font": 1
+    },
+    {
+      "text": "GND",
+      "name": "GND",
+      "x": 950,
+      "y": 970,
+      "style": 5,
+      "orientation": 3,
+      "show_name": true,
+      "font": 1
+    },
+    {
+      "text": "+5V",
+      "name": "+5V",
+      "x": 1010,
+      "y": 950,
+      "style": 2,
+      "orientation": 1,
+      "show_name": true,
+      "font": 1
+    },
+    {
+      "text": "GND",
+      "name": "GND",
+      "x": 1090,
+      "y": 950,
+      "style": 5,
+      "orientation": 3,
+      "show_name": true,
+      "font": 1
+    },
+    {
+      "text": "+5V",
+      "name": "+5V",
+      "x": 1150,
+      "y": 950,
+      "style": 2,
+      "orientation": 1,
+      "show_name": true,
+      "font": 1
+    },
+    {
+      "text": "GND",
+      "name": "GND",
+      "x": 1230,
+      "y": 950,
+      "style": 5,
+      "orientation": 3,
+      "show_name": true,
+      "font": 1
+    },
+    {
+      "text": "+3V3",
+      "name": "+3V3",
+      "x": 1450,
+      "y": 970,
+      "style": 2,
+      "orientation": 1,
+      "show_name": true,
+      "font": 1
+    },
+    {
+      "text": "+3V3",
+      "name": "+3V3",
+      "x": 100,
+      "y": 760,
+      "style": 2,
+      "orientation": 1,
+      "show_name": true,
+      "font": 1
+    },
+    {
+      "text": "GND",
+      "name": "GND",
+      "x": 180,
+      "y": 760,
+      "style": 5,
+      "orientation": 3,
+      "show_name": true,
+      "font": 1
+    },
+    {
+      "text": "GND",
+      "name": "GND",
+      "x": 320,
+      "y": 760,
+      "style": 5,
+      "orientation": 3,
+      "show_name": true,
+      "font": 1
+    },
+    {
+      "text": "+3V3",
+      "name": "+3V3",
+      "x": 240,
+      "y": 760,
+      "style": 2,
+      "orientation": 1,
+      "show_name": true,
+      "font": 1
+    },
+    {
+      "text": "GND",
+      "name": "GND",
+      "x": 560,
+      "y": 630,
+      "style": 5,
+      "orientation": 3,
+      "show_name": true,
+      "font": 1
+    },
+    {
+      "text": "+3V3",
+      "name": "+3V3",
+      "x": 480,
+      "y": 630,
+      "style": 2,
+      "orientation": 1,
+      "show_name": true,
+      "font": 1
+    },
+    {
+      "text": "GND",
+      "name": "GND",
+      "x": 700,
+      "y": 630,
+      "style": 5,
+      "orientation": 3,
+      "show_name": true,
+      "font": 1
+    },
+    {
+      "text": "+3V3",
+      "name": "+3V3",
+      "x": 620,
+      "y": 630,
+      "style": 2,
+      "orientation": 1,
+      "show_name": true,
+      "font": 1
+    },
+    {
+      "text": "GND",
+      "name": "GND",
+      "x": 840,
+      "y": 630,
+      "style": 5,
+      "orientation": 3,
+      "show_name": true,
+      "font": 1
+    },
+    {
+      "text": "+3V3",
+      "name": "+3V3",
+      "x": 760,
+      "y": 630,
+      "style": 2,
+      "orientation": 1,
+      "show_name": true,
+      "font": 1
+    },
+    {
+      "text": "GND",
+      "name": "GND",
+      "x": 980,
+      "y": 630,
+      "style": 5,
+      "orientation": 3,
+      "show_name": true,
+      "font": 1
+    },
+    {
+      "text": "+3V3",
+      "name": "+3V3",
+      "x": 900,
+      "y": 630,
+      "style": 2,
+      "orientation": 1,
+      "show_name": true,
+      "font": 1
+    },
+    {
+      "text": "+3V3",
+      "name": "+3V3",
+      "x": 1040,
+      "y": 630,
+      "style": 2,
+      "orientation": 1,
+      "show_name": true,
+      "font": 1
+    },
+    {
+      "text": "GND",
+      "name": "GND",
+      "x": 1120,
+      "y": 630,
+      "style": 5,
+      "orientation": 3,
+      "show_name": true,
+      "font": 1
+    },
+    {
+      "text": "GND",
+      "name": "GND",
+      "x": 1290,
+      "y": 650,
+      "style": 5,
+      "orientation": 3,
+      "show_name": true,
+      "font": 1
+    },
+    {
+      "text": "+3V3",
+      "name": "+3V3",
+      "x": 1350,
+      "y": 630,
+      "style": 2,
+      "orientation": 1,
+      "show_name": true,
+      "font": 1
+    },
+    {
+      "text": "GND",
+      "name": "GND",
+      "x": 1430,
+      "y": 630,
+      "style": 5,
+      "orientation": 3,
+      "show_name": true,
+      "font": 1
+    },
+    {
+      "text": "+3V3",
+      "name": "+3V3",
+      "x": 100,
+      "y": 250,
+      "style": 2,
+      "orientation": 1,
+      "show_name": true,
+      "font": 1
+    },
+    {
+      "text": "GND",
+      "name": "GND",
+      "x": 170,
+      "y": 250,
+      "style": 5,
+      "orientation": 3,
+      "show_name": true,
+      "font": 1
+    },
+    {
+      "text": "GND",
+      "name": "GND",
+      "x": 330,
+      "y": 270,
+      "style": 5,
+      "orientation": 3,
+      "show_name": true,
+      "font": 1
+    },
+    {
+      "text": "GND",
+      "name": "GND",
+      "x": 500,
+      "y": 270,
+      "style": 5,
+      "orientation": 3,
+      "show_name": true,
+      "font": 1
+    }
+  ],
+  "ports": [],
+  "junctions": [],
+  "no_erc": [
+    {
+      "x": 190,
+      "y": 930,
+      "active": true,
+      "symbol": "Thin Cross"
+    },
+    {
+      "x": 190,
+      "y": 870,
+      "active": true,
+      "symbol": "Thin Cross"
+    },
+    {
+      "x": 1430,
+      "y": 950,
+      "active": true,
+      "symbol": "Thin Cross"
+    },
+    {
+      "x": 340,
+      "y": 330,
+      "active": true,
+      "symbol": "Thin Cross"
+    },
+    {
+      "x": 340,
+      "y": 340,
+      "active": true,
+      "symbol": "Thin Cross"
+    },
+    {
+      "x": 340,
+      "y": 350,
+      "active": true,
+      "symbol": "Thin Cross"
+    },
+    {
+      "x": 340,
+      "y": 360,
+      "active": true,
+      "symbol": "Thin Cross"
+    },
+    {
+      "x": 340,
+      "y": 420,
+      "active": true,
+      "symbol": "Thin Cross"
+    },
+    {
+      "x": 340,
+      "y": 430,
+      "active": true,
+      "symbol": "Thin Cross"
+    },
+    {
+      "x": 340,
+      "y": 410,
+      "active": true,
+      "symbol": "Thin Cross"
+    },
+    {
+      "x": 340,
+      "y": 480,
+      "active": true,
+      "symbol": "Thin Cross"
+    },
+    {
+      "x": 340,
+      "y": 540,
+      "active": true,
+      "symbol": "Thin Cross"
+    },
+    {
+      "x": 340,
+      "y": 550,
+      "active": true,
+      "symbol": "Thin Cross"
+    },
+    {
+      "x": 340,
+      "y": 580,
+      "active": true,
+      "symbol": "Thin Cross"
+    },
+    {
+      "x": 340,
+      "y": 590,
+      "active": true,
+      "symbol": "Thin Cross"
+    },
+    {
+      "x": 160,
+      "y": 500,
+      "active": true,
+      "symbol": "Thin Cross"
+    }
+  ],
+  "fonts": {
+    "1": {
+      "size": 10,
+      "name": "Times New Roman",
+      "bold": false,
+      "italic": false
+    }
+  },
+  "system_font": 1,
+  "sheet_style": 1,
+  "text_frames": [
+    "[advisor] A - USB-C, ESD and 3.3 V LDO ~2 pins accepted by student, not verified: J1, U3, U2",
+    "[advisor] B - STM32F411 and decoupling ~2 pins accepted by student, not verified: U1"
+  ],
+  "record_counts": {
+    "31": 1,
+    "41": 215,
+    "28": 2,
+    "1": 20,
+    "14": 7,
+    "2": 108,
+    "34": 20,
+    "44": 20,
+    "45": 20,
+    "46": 20,
+    "48": 20,
+    "27": 92,
+    "25": 62,
+    "22": 16,
+    "12": 7,
+    "7": 6,
+    "6": 62,
+    "17": 30
+  }
+}

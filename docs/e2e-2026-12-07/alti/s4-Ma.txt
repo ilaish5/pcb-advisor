@@ -1,0 +1,61 @@
+{
+  "file": "Main.SchDoc",
+  "components": 20,
+  "components_sample": [
+    {
+      "ref": "J1",
+      "lib_ref": "TYPE-C-31-M-12",
+      "footprint": "USB-C_SMD-TYPE-C-31-M-12_1",
+      "pins": 16
+    },
+    {
+      "ref": "U3",
+      "lib_ref": "USBLC6-2SC6",
+      "footprint": "SOT-23-6_L2.9-W1.6-P0.95-LS2.8-BL",
+      "pins": 6
+    },
+    {
+      "ref": "R1",
+      "lib_ref": "0402WGF5101TCE",
+      "footprint": "R0402",
+      "pins": 2
+    },
+    {
+      "ref": "R2",
+      "lib_ref": "0402WGF5101TCE",
+      "footprint": "R0402",
+      "pins": 2
+    },
+    {
+      "ref": "C15",
+      "lib_ref": "CL10A475KO8NNNC",
+      "footprint": "C0603",
+      "pins": 2
+    }
+  ],
+  "wires": 92,
+  "net_labels": 62,
+  "power_ports": 30,
+  "ports": 0,
+  "junctions": 0,
+  "record_counts": {
+    "31": 1,
+    "41": 215,
+    "28": 2,
+    "1": 20,
+    "14": 7,
+    "2": 108,
+    "34": 20,
+    "44": 20,
+    "45": 20,
+    "46": 20,
+    "48": 20,
+    "27": 92,
+    "25": 62,
+    "22": 16,
+    "12": 7,
+    "7": 6,
+    "6": 62,
+    "17": 30
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "file": "Final-E2E-4L-R2.PcbDoc",
+  "components": 54,
+  "components_sample": [
+    "D2",
+    "D1",
+    "R5",
+    "R11",
+    "C10"
+  ],
+  "nets": 35,
+  "nets_sample": [
+    "LED_PWR_A",
+    "LED_STAT_A",
+    "BOOT0",
+    "I2C1_SDA",
+    "I2C1_SCL"
+  ],
+  "pads": 225,
+  "pads_sample": [
+    "J1-2",
+    "J1-1",
+    "J1-4",
+    "J1-3",
+    "J1-"
+  ],
+  "rules": 35,
+  "classes": 14
+}
