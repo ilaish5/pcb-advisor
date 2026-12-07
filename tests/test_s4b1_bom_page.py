@@ -58,6 +58,19 @@ def test_b13_a_line_nobody_built_yet_is_not_a_red_missing():
     assert ran["text"] == "Missing" and ran["tone"] == "bad"
 
 
+def test_a13_a_red_missing_line_with_no_part_number_says_so_and_offers_the_search():
+    out = node("""
+      const row = [{line: 'X1', status: 'missing', build_status: 'missing', built: false}];
+      const bare = {key: 'X1', refs: ['R1'], library: 'missing', pins_status: 'not_applicable', mpn: ' ', lcsc: '', code: ''};
+      const withpn = Object.assign({}, bare, {mpn: 'ABC123'});
+      S = {library: row, bom: [bare]};
+      const a = bomStatus(bare), b = bomStatus(withpn), c = bomStatus(Object.assign({}, bare, {lcsc: 'C25804'}));
+      console.log(JSON.stringify([a, b, c]));""")
+    a, b, c = json.loads(out)
+    assert a["text"] == "No part number" and a["tone"] == "bad" and "search JLC" in a["say"]
+    assert b["text"] == "Missing" and b["say"] == "The library build made no model for this part." and c == b
+
+
 # ---------------------------------------------------------------- B14 + W3 (the strings the page draws)
 
 BOMPAGE = """

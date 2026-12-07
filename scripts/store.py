@@ -496,6 +496,28 @@ def role_findings(lines, waiting=(), extra=()):
     return {k: f for k, row in judged for f in [role_refs.finding(row, rows)] if f}
 
 
+def bom_shortfalls(project):
+    """{line key: (parts the text says, parts held)} for BOM lines that hold fewer parts than their role or the reason of the card that set it
+    implies, for any kind of part (role_refs.shortfall). Passive lines the role check (role_findings) judges are included, counted from the role alone."""
+    lines = bom_lines(project)
+    reasons = {}
+    for ev in read_jsonl(pdir(project) / "bom-log.jsonl"):
+        if ev.get("line") and {"role", "refs"} & set(ev.get("changes") or {}):
+            reasons[ev["line"]] = ev.get("reason") or ""
+    out = {}
+    for l in lines:
+        others = [(o.get("role"), o.get("refs")) for o in lines if o["key"] != l["key"]]
+        got = role_refs.shortfall(l.get("role"), reasons.get(l["key"], ""), l.get("refs"), others)
+        if got:
+            out[l["key"]] = got
+    for k in role_findings(lines):
+        if k not in out:
+            row = next(l for l in lines if l["key"] == k)
+            want = role_refs.parts_named(row.get("role"))
+            out[k] = (max(want, len(row.get("refs") or []) + 1), len(row.get("refs") or []))
+    return out
+
+
 def proposal_role_finding(project, pid, extra=()):
     """The role finding of one pending proposal, counting the lines `extra` ({key, role, refs}: the rest of its turn)."""
     waiting = [p for p in proposals(project) if p.get("kind") == "bom" and p.get("status") == "pending" and p.get("line")]

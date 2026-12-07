@@ -65,7 +65,12 @@ function bomStatus(l) {
   const r = bomLibRow(l);
   if (!r && l.library === 'std') return {text: 'Altium default', tone: '', say: 'A part of the Altium default library: nothing to build.'};
   const bs = r ? r.build_status : '';
-  if (bs === 'missing') return {text: 'Missing', tone: 'bad', say: 'The library build made no model for this part.'};
+  if (bs === 'missing') {
+    // A13: a line with no part number gets no model because there is nothing to fetch: say that, and the way out
+    if (!['mpn', 'lcsc', 'code'].some(k => String(l[k] || '').trim()))
+      return {text: 'No part number', tone: 'bad', say: 'No part number yet, so the build had no model to fetch. Ask me to search JLC for one.'};
+    return {text: 'Missing', tone: 'bad', say: 'The library build made no model for this part.'};
+  }
   if (bs === 'error' || l.library === 'error') return {text: 'Footprint error', tone: 'bad', say: 'The footprint has errors, so it is not drawn, placed or made.'};
   if (l.pins_status === 'mismatch') return {text: 'Pins conflict', tone: 'bad', say: 'The pins differ from the datasheet: look at them and confirm or fix them.'};
   // B15: a datasheet is linked but the check could not read it (a scan, a table that reads as noise): said on the row, with what to do

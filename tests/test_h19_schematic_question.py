@@ -59,3 +59,70 @@ def test_the_question_follows_the_chats_language(server, empty):
     asks, _ = _asks(server, empty)
     assert len(asks) == 1 and asks[0]["ask"]["question"] == Q["he"]
     assert "תצייר" in asks[0]["ask"]["yes"]                  # carries a draw word: the draw guard reads the click as the student's word
+
+
+def _line(project, ref, role, **ch):
+    return store.propose_bom(project, ref, {"value": "1k", "role": role, **ch}, new=True)["id"]
+
+
+def test_a7_no_question_while_a_line_holds_fewer_parts_than_its_role(server, empty):
+    """A7: R1 is the 'CC1/CC2 pull-downs' card but holds one part: the question waits until the BOM matches the role."""
+    a = _line(empty, "R1", "CC1/CC2 pull-downs")
+    post(server, "/api/proposal", {"id": a, "decision": "approved"}, empty)
+    assert _asks(server, empty)[0] == []
+    b = _line(empty, "R2", "CC1/CC2 pull-downs")             # the second part arrives: the BOM matches its role
+    post(server, "/api/proposal", {"id": b, "decision": "approved"}, empty)
+    assert len(_asks(server, empty)[0]) == 1
+
+
+def test_a13_lines_without_a_part_number_are_said_before_the_question(server, empty):
+    """A13: the student hears which lines have no part number, and which of them become placeholders, before the draw question."""
+    a = _line(empty, "R1", "pull-up", package="0603")                 # no part number but a generatable package: a real part
+    b = _line(empty, "R2", "pull-up", mpn="0603WAF1001T5E")
+    c = _line(empty, "C1", "decoupling", value="1uF (assumed)")       # no part number and no package: a placeholder
+    post(server, "/api/proposals/batch", {"ids": [a, b, c], "decision": "approved"}, empty)
+    asks, st = _asks(server, empty)
+    texts = [m.get("text", "") for m in st["chat"]]
+    note = [t for t in texts if "no part number" in t]
+    assert len(asks) == 1 and len(note) == 1
+    assert note[0].startswith("2 BOM line(s) have no part number yet: R1, C1.")
+    assert "the ones with no package either are drawn as placeholders, without a real symbol: C1." in note[0]
+    assert texts.index(note[0]) < texts.index(asks[0]["text"])
+
+
+def test_a13_a_line_with_a_package_is_not_called_a_placeholder(server, empty):
+    a = _line(empty, "R1", "pull-up", package="0603")
+    post(server, "/api/proposal", {"id": a, "decision": "approved"}, empty)
+    _, st = _asks(server, empty)
+    note = [m["text"] for m in st["chat"] if "no part number" in m.get("text", "")]
+    assert note == ["1 BOM line(s) have no part number yet: R1. Ask me to search JLC for part numbers."]
+
+
+def test_a7_a_non_passive_line_that_is_short_holds_the_question_and_says_so(server, empty):
+    """A7 (D1 'for 4 LEDs' holding only D1): the question waits, one line names D1, and the question comes once D2-D4 are approved."""
+    # a card this short is refused when proposed now; the BOM reaches this state from older data or an engine that wrote the line itself
+    store.append(empty, "bom-log.jsonl", {"ts": 1, "by": "test", "line": "D1", "reason": "", "changes": {"role": "status LEDs (x4)", "refs": ["D1"], "value": "red"}})
+    a = _card(empty, "R1")
+    post(server, "/api/proposal", {"id": a, "decision": "approved"}, empty)
+    asks, st = _asks(server, empty)
+    notes = [m["text"] for m in st["chat"] if "role says" in m.get("text", "")]
+    assert asks == [] and notes == ["D1: the role says 4 parts, the lines with this role hold 1. Add the missing parts and I'll ask about the drawing."]
+    b = _card(empty, "R2")
+    post(server, "/api/proposal", {"id": b, "decision": "approved"}, empty)
+    asks, st = _asks(server, empty)
+    assert asks == [] and len([m for m in st["chat"] if "role says" in m.get("text", "")]) == 1      # same short set: not said again
+    more = store.propose_bom(empty, "D2", {"value": "red", "role": "status LEDs (x4)", "refs": ["D2", "D3", "D4"]}, new=True)["id"]
+    post(server, "/api/proposal", {"id": more, "decision": "approved"}, empty)
+    assert len(_asks(server, empty)[0]) == 1
+
+
+def test_a7_a_role_split_over_two_lines_does_not_say_one_line_holds_the_total(server, empty):
+    """D1 holds D1, D2 holds D2 and D3, same role of 4 LEDs: the text counts the lines of the role (3), never "the line holds 3"."""
+    for k, refs in (("D1", ["D1"]), ("D2", ["D2", "D3"])):
+        store.append(empty, "bom-log.jsonl", {"ts": 1, "by": "test", "line": k, "reason": "", "changes": {"role": "status LEDs (x4)", "refs": refs, "value": "red"}})
+    a = _card(empty, "R1")
+    post(server, "/api/proposal", {"id": a, "decision": "approved"}, empty)
+    asks, st = _asks(server, empty)
+    notes = [m["text"] for m in st["chat"] if "role says" in m.get("text", "")]
+    assert asks == [] and len(notes) == 1
+    assert "D1: the role says 4 parts, the lines with this role hold 3." in notes[0] and "the line holds" not in notes[0]

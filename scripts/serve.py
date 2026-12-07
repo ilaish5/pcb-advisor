@@ -398,6 +398,20 @@ def _agent_may_set_library(changes):
     return {k: v for k, v in (changes or {}).items() if k in allowed}
 
 
+def _say_short_lines(project, sess, short):
+    """The draw question is held: say which lines are short and by how much, once per set of short lines (kept in short-said.json)."""
+    lang = _lang_of(project, sess)
+    rows = [turn_truth.msg("schematic_short_row", lang, line=k, n=n, have=have) for k, (n, have) in sorted(short.items())]
+    path = store.pdir(project) / "short-said.json"
+    try:
+        if json.loads(path.read_text(encoding="utf-8")).get("said") == rows:
+            return
+    except (OSError, ValueError, AttributeError):
+        pass
+    path.write_text(json.dumps({"said": rows}, ensure_ascii=False), encoding="utf-8")
+    say(project, sess, {"ts": now(), "role": "agent", "text": " ".join(rows) + " " + turn_truth.msg("schematic_short_tail", lang)})
+
+
 def schematic_question(project, sess):
     """After the last pending BOM card is decided: once per chat, ask "Draw an example schematic?" with the two answers as buttons. Only when
     BOM lines exist, no BOM card still waits and no sheet exists yet. No engine turn follows an approval, so the server asks (the line
@@ -410,7 +424,25 @@ def schematic_question(project, sess):
         qs = {turn_truth.msg("schematic_ask_q", lg) for lg in ("en", "he")}
         if any(((r.get("ask") or {}).get("question") in qs) for r in session_mod.load_chat(project, sess) if isinstance(r, dict)):
             return False
+        short = store.bom_shortfalls(project)
+        if short:                                               # A7: a line holds fewer parts than its role names: the draw would miss them
+            _say_short_lines(project, sess, short)
+            return False
+        (store.pdir(project) / "short-said.json").unlink(missing_ok=True)
         lang = _lang_of(project, sess)
+        import partlib
+        bare = [l for l in store.bom_lines(project)
+                if l.get("refs") and not (l.get("dnp") or l.get("nobuy")) and not any(str(l.get(k) or "").strip() for k in ("mpn", "lcsc", "code"))]
+        if bare:                                                # A13: say it before the question, not after a draft full of placeholders
+            def _names(rows):
+                refs = [str(r) for l in rows for r in l["refs"]]
+                return ", ".join(refs[:4]) + (" ..." if len(refs) > 4 else "")
+            # a line with a package the tool generates is drawn as a real part even without a part number (partlib._generate)
+            holes = [l for l in bare if not partlib.package_key(l.get("package", ""))]
+            text = turn_truth.msg("schematic_nopn", lang, n=len(bare), refs=_names(bare))
+            if holes:
+                text += turn_truth.msg("schematic_nopn_ph", lang, m=len(holes), prefs=_names(holes))
+            say(project, sess, {"ts": now(), "role": "agent", "text": text})
         say(project, sess, {"ts": now(), "role": "agent", "text": turn_truth.msg("schematic_ask", lang),
                             "ask": {"question": turn_truth.msg("schematic_ask_q", lang), "yes": turn_truth.msg("schematic_ask_yes", lang),
                                     "no": turn_truth.msg("schematic_ask_no", lang), "keep": "draw"}})      # keep: the chat keeps the buttons until a sheet exists or it is answered
