@@ -109,10 +109,50 @@ def test_too_few_caps_reports_the_pins_without_one():
     assert "4 of 4 supply pin(s)" in [f for f in none["findings"] if f["level"] == "warning"][0]["text"]
 
 
+def _bare_pin_text(plan):
+    return [f for f in plan["findings"] if "no decoupling cap" in f["text"] and f["ref"] == "U1"][0]["text"]
+
+
 def _walled(extra):
     """The MCU kept in the middle with a kept 20 x 20 mm block over it: nothing is free within 5 mm of any pin."""
     wall = part("R9", "WALL", ["W1", "W2"])
     return [mcu(osc=extra), wall], {"U1": (30, 20, 0), "R9": (30, 20, 0)}
+
+
+def _caps(refs):
+    return [part(f"C{i}", "C0402", ["+3V3", "GND"], value="100nF") for i in refs]
+
+
+def test_bare_pin_text_counts_the_caps_of_the_whole_rail():
+    """A31: caps short on the rail: the text says how many are missing. Another IC on the rail wants its own caps, so 6 caps for 8 supply
+    pins is short although U1 alone has fewer pins than caps."""
+    short = layout.plan_placement([mcu()] + _caps((1, 2)), FPS, OUT)
+    assert _bare_pin_text(short).endswith("the board has 2 decoupling capacitor(s) on +3V3 for 4 supply pins: add 2"), _bare_pin_text(short)
+    parts, keep = _walled(None)
+    u2 = mcu()
+    u2["ref"] = "U2"
+    plan = layout.plan_placement(parts + [u2] + _caps(range(1, 7)), FPS, OUT, keep=keep)
+    assert _bare_pin_text(plan).endswith("the board has 6 decoupling capacitor(s) on +3V3 for 8 supply pins: add 2"), _bare_pin_text(plan)
+
+
+def test_bare_pin_text_says_room_when_the_caps_are_enough():
+    parts, keep = _walled(None)
+    text = _bare_pin_text(layout.plan_placement(parts + _caps(range(1, 5)), FPS, OUT, keep=keep))
+    assert text.endswith("the 4 capacitors on +3V3 are enough, but none could be placed within 3 mm of those pins"), text
+
+
+def test_far_crystal_says_why():
+    """A31: the crystal is far from the oscillator pins because no free place was found beside them (the MCU is walled in), and the
+    warning says so; with a part beside the pin it names the parts that sit there."""
+    parts, keep = _walled(("XI", "XO"))
+    parts.append(part("Y1", "XTAL", ["XI", "XO"], value="8MHz"))
+    plan = layout.plan_placement(parts, FPS, OUT, keep=keep)
+    text = [f["text"] for f in plan["findings"] if f["ref"] == "Y1"]
+    assert len(text) == 1 and text[0].endswith("; no free place was found beside the pins"), text
+    near = part("R8", "C0402", ["W1", "W2"])                        # a part kept right beside the oscillator pin
+    plan = layout.plan_placement(parts + [near], FPS, OUT, keep=dict(keep, R8=(23.5, 19.25, 0)))      # 2 mm left of U1 pin 15 (at 25.5, 19.25)
+    text = [f["text"] for f in plan["findings"] if f["ref"] == "Y1"]
+    assert len(text) == 1 and "other part(s) already sit within 5 mm of that pin (R8" in text[0], text
 
 
 def test_cap_that_cannot_get_close_is_an_error_finding_with_a_clear_text():

@@ -965,6 +965,7 @@ def _plan_placement(parts, footprints, outline, clearance_mm, keep, connector_di
     caps = [r for r in rest if _decap_rail(info[r])]
     caps.sort(key=lambda r: _farads_or_inf(info[r]))     # smallest value first: the 100 nF gets the pin's nearest place (stable: BOM order on a tie)
     hints = decap_hints(parts)                  # cap -> the pins of the part its BOM role names
+    prefs = decap_pin_prefs(parts)              # cap -> the supply pin its role writes (where it goes first, no finding)
     owners = decap_owners(parts, hints)         # cap -> the only ICs it may go to
 
     def may(c, ic):
@@ -1149,6 +1150,11 @@ def _plan_placement(parts, footprints, outline, clearance_mm, keep, connector_di
         if far["mm"] > XTAL_NEAR_MM:
             text = (f"{yref} is {far['mm']:.1f} mm from {far['ic']} pin {far['pin']} {far['name']}; place the crystal as close as possible "
                     f"(ST AN2867, Oscillator design guide); {XTAL_NEAR_MM:g} mm is this tool's check threshold")
+            fx, fy = pad_xy(far["ic"], far["pin"])
+            crowd = sorted(r for r in placed if r not in (yref, far["ic"]) and r in info and any(
+                math.hypot(pad_xy(r, q)[0] - fx, pad_xy(r, q)[1] - fy) <= XTAL_NEAR_MM for q in info[r]["pads"]))
+            text += (f"; {len(crowd)} other part(s) already sit within {XTAL_NEAR_MM:g} mm of that pin ({', '.join(crowd[:5])}{', ...' if len(crowd) > 5 else ''})"
+                     if crowd else "; no free place was found beside the pins")
             findings.append({"level": "warning", "ref": yref, "text": text})
             warnings.append(text)
         todo_loads.append((yref, links))
@@ -1339,9 +1345,21 @@ def _plan_placement(parts, footprints, outline, clearance_mm, keep, connector_di
                     want_tot = -(-all_pool * my_pins // max(1, tot_pins))
                     take_f += max(0, min(surplus, want_tot - _ded_nonbulk(ic) - take_h - take_f))
             chosen = sorted(shared_hinted[:take_h] + shared_free[:take_f] + dedicated, key=lambda c: (_farads_or_inf(info[c]), c))
-            for k, c in enumerate(chosen):
+            use = {p: pin_caps.get((ic, p), 0) for p in mine}      # the pin each cap is for: the one its role names, else the pin with the fewest caps
+            pad_of = {}
+            def pin_bound(c):                                       # a cap of up to REG_CAP_F that names a pin of this IC (a bulk cap: any pin of it)
+                f = cap_farads(part_value(info[c]["part"]))
+                return (c in hints or c in prefs) and (f is None or f <= REG_CAP_F)
+            for c in sorted(chosen, key=lambda c: not pin_bound(c)):   # a cap that names its pin takes it before the others spread over the rest
+                own = [p for o, p in prefs.get(c) or hints.get(c, ()) if o == ic and p in use] if pin_bound(c) else []
+                if own and len(chosen) <= len(mine):                 # no cap to spare: a named pin that has one waits while another pin has none
+                    own = [p for p in own if use[p] == min(use.values())]
+                own = own or mine
+                pad_of[c] = min(own, key=lambda p: (use[p], mine.index(p)))
+                use[pad_of[c]] += 1
+            for c in chosen:
                 wanted += 1
-                pad = mine[k % len(mine)]
+                pad = pad_of[c]
                 rp = next(p for p, (_, _, n) in info[c]["pads"].items() if n == net)
                 dom_out, dom_in = [], []
                 for x, y, rot, side, cost in near_places(c, [(rp, pad_xy(ic, pad))], DECAP_NEAR_MM + DECAP_TOL_MM, step=FINE_STEP_MM, all_sides=True):
@@ -1597,6 +1615,16 @@ def _plan_placement(parts, footprints, outline, clearance_mm, keep, connector_di
                 names = ", ".join(f"{p} {info[ic]['names'].get(p, '')}".strip() for p in bare)
                 text = (f"{ic}: {len(bare)} of {len(pins)} supply pin(s) on {rail} have no decoupling cap within {DECAP_NEAR_MM:g} mm "
                         f"(pin {names}); datasheets ask for one close to each supply pin, {DECAP_NEAR_MM:g} mm is this tool's threshold")
+                # the reason: caps short on the whole rail (every IC on it wants one per supply pin; the placer cannot add a part), else room
+                want = sum(1 for o in all_ics if o in placed and checked_ic(o) for p, (_, _, n) in info[o]["pads"].items()
+                           if n == rail and is_supply_pin_name(info[o]["names"].get(p)))
+                supply = [c for c in mine if not (c in cap_pin and info[cap_pin[c][0]]["ldo"]      # a linear regulator's in/out cap is not
+                                                  and _REG_PIN.match(info[cap_pin[c][0]]["names"].get(cap_pin[c][1], "").strip()))]   # one of the supply pins' caps
+                if len(supply) < want:
+                    text += f"; the board has {len(supply)} decoupling capacitor(s) on {rail} for {want} supply pins: add {want - len(supply)}"
+                else:
+                    text += (f"; the {len(supply)} capacitors on {rail} are enough, but none could be placed within {DECAP_NEAR_MM:g} mm of "
+                             f"{'that pin' if len(bare) == 1 else 'those pins'}")
                 findings.append({"level": "warning", "ref": ic, "text": text})
                 warnings.append(text)
     # the plan is judged by the crystal and the caps, which nothing placed after them can change: a variant that cannot beat `bound`
@@ -1804,12 +1832,54 @@ def _reg_kind(part):
     return kinds[0] if len(kinds) == 1 else None
 
 
+_REF_ITEM = rf"{_REF_NOTE.pattern}(?:\s*[-\u2013]\s*{_REF_NOTE.pattern})?"       # "C5" or a range "C5-C8"
+_PREFIX_NOTE = re.compile(rf"^\s*((?:{_REF_ITEM})(?:\s*(?:,|&|/|\band\b)\s*{_REF_ITEM})*)\s*(?:[:=]|[-\u2013](?!\s*C\d))\s*(.+?)\s*$", re.I)
+
+
+def _expand_refs(text):
+    """Every cap designator in text; a range "C5-C8" gives C5, C6, C7, C8 (only its two ends when it runs down or is longer than 50)."""
+    out = []
+    for m in re.finditer(r"\bC(\d{1,3})\b(?:\s*[-\u2013]\s*C(\d{1,3})\b)?", text, re.I):
+        lo, hi = int(m.group(1)), int(m.group(2) or m.group(1))
+        out += [f"C{n}" for n in (range(lo, hi + 1) if 0 <= hi - lo <= 50 else (lo, hi))]
+    return out
+
+
+def _prefix_notes(text):
+    """The other way to annotate caps: "C11: MCU VDDA decoupling; C16: LDO input cap on VBUS" (clauses split at ';' or a new line, each
+    starting with the designators it is for, a range like "C5-C8" included). ({}, text) when no clause starts that way."""
+    notes, shared = {}, []
+    for item in re.split(r"\s*;\s*|\s*\n\s*", text):
+        m = _PREFIX_NOTE.match(item)
+        if m:
+            for r in _expand_refs(m.group(1)):
+                notes[r] = m.group(2)
+        elif item.strip():
+            shared.append(item.strip())
+    return (notes, ", ".join(shared)) if notes else ({}, text)
+
+
+def _pin_words(name):
+    """The words of a pin name, upper case without separators: "VDDA/VREF+" -> {VDDA, VREF}, "Vdd_IO" -> {VDDIO}."""
+    return {re.sub(r"[^A-Z0-9]", "", w) for w in re.split(r"[/\s]+", str(name or "").upper())} - {""}
+
+
+def _pins_in_text(pins, text):
+    """The pins whose name (VDDA, VBAT, VDDIO...) is written in the text; none when the text names several supply pins ("3x VDD, VDDA,
+    NRST" speaks for the whole part: which pin each cap is for is not said)."""
+    raw = [w for w in re.split(r"[^A-Za-z0-9_]+", text.upper()) if is_supply_pin_name(w)]
+    if len({re.sub(r"[^A-Z0-9]", "", w) for w in raw}) > 1:
+        return []
+    words = {re.sub(r"[^A-Z0-9]", "", w) for w in re.split(r"[^A-Za-z0-9_]+", text.upper())}
+    return [q for q in pins if any(len(w) >= 3 and w in words for w in _pin_words(q.get("name")))]
+
+
 def _role_clauses(text):
     """(notes, shared): a BOM line that annotates caps by designator ("TXS0102 (C16 on V_PAD, C17), modem +3V8 (C18)") says
     what each named cap is for: notes = {cap ref: the words before its note}; shared = the words nothing is annotated for (the
     caps of the line that are not named). A line with no notes: ({}, the whole text)."""
     if not re.search(r"\([^()]*" + _REF_NOTE.pattern + r"[^()]*\)", text):
-        return {}, text
+        return _prefix_notes(text)
     masked = re.sub(r"\([^()]*\)", lambda m: "(" + "x" * (len(m.group()) - 2) + ")", text)
     cuts, last = [], 0
     for m in re.finditer(r"\s*[,;]\s*|\s+and\s+", masked):
@@ -1874,6 +1944,34 @@ def decap_hints(parts):
         pins = {pin for _, found in group for pin in found}
         for cap, found in group[:len(pins)] if len(group) > len(pins) else group:
             out[cap] = found
+    return out
+
+
+def decap_pin_prefs(parts):
+    """{cap ref: [(IC ref, pin number)]} for the caps whose BOM role writes one supply pin name ("MCU VDDA decoupling", "U1 VBAT bypass")
+    that exactly one IC has on the cap's rail (or that the named IC has): the pin the cap is for. Only a preference for where the placer
+    puts it first (no finding is made of it); a text with several pin names ("3x VDD, VDDA, NRST") says nothing about one cap."""
+    ics = [p for p in parts if _DECAP_IC.match(p["ref"])]
+    out = {}
+    for cap in parts:
+        rail, _ = _cap_pad(cap)
+        if rail is None:
+            continue
+        for field in _ROLE_FIELDS:
+            notes, shared = _role_clauses(str(cap.get(field) or ""))
+            text = notes[cap["ref"]] if cap["ref"] in notes else shared
+            if not text:
+                continue
+            by_pin = {}
+            for ic in ics:
+                pins = [q for q in ic.get("pins", []) if _net(q) == rail and _cap_pin_ok(q.get("name"), is_regulator(ic))]
+                if pins and _pins_in_text(pins, text):
+                    by_pin[ic["ref"]] = [(ic["ref"], _num(q)) for q in _pins_in_text(pins, text)]
+            named = [r for r in by_pin if _names_part(text, next(p for p in ics if p["ref"] == r))]
+            pick = named if len(named) == 1 else list(by_pin) if len(by_pin) == 1 and not named else []
+            if pick:
+                out[cap["ref"]] = by_pin[pick[0]]
+                break
     return out
 
 
