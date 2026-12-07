@@ -147,8 +147,10 @@ def test_pour_has_no_copper_in_keepout():
         assert r[2] <= ko[0] or r[0] >= ko[2] or r[3] <= ko[1] or r[1] >= ko[3], r
     assert _area(rects) < _area(route.pour_rects([0, 0, 40, 30]))
     assert len(route.pour_rects([0, 0, 40, 30])) == 1
-    polys = [c for c in route.route_commands("x.PcbDoc", [], pour_net="GND", box=[0, 0, 40, 30], keepouts=[ko]) if c[0] == "POLY"]
-    assert len(polys) == len(rects)
+    cmds = route.route_commands("x.PcbDoc", [], pour_net="GND", box=[0, 0, 40, 30], keepouts=[ko])      # the pour is one polygon, the keep-out a cut-out of it
+    assert len([c for c in cmds if c[0] == "POLY"]) == 1
+    (cut,) = [tuple(float(v) for v in c[3:]) for c in cmds if c[0] == "CUTOUT"]
+    assert cut[0] <= ko[0] and cut[1] <= ko[1] and cut[2] >= ko[2] and cut[3] >= ko[3]
 
 
 def test_router_sees_component_keepout_as_obstacle():

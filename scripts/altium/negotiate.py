@@ -139,7 +139,8 @@ class Negotiator:
     def _build_fixed(self):
         """fix[class][layer] = (occupied bytearray, {net id: cells only that net may use}); fix["via"] has one layer."""
         own = {c: [dict() for _ in range(1 if c == "via" else self.L)] for c in self.halves}
-        rmax = self.clear + max(self.halves.values()) + EPS
+        web = self.rules.get("via_web", 0.0)        # an open via keeps this much more copper gap to an SMD pad (the mask dam, A47)
+        rmax = self.clear + max(self.halves.values()) + web + EPS
 
         def mark(d, j, owner):
             cur = d.get(j)
@@ -169,7 +170,7 @@ class Negotiator:
                     if d < r:
                         for l in layers:
                             mark(own[c][l], j, owner)
-                if d < vr:      # never a via in or near an SMD pad, and no second hole at a through hole pad, whatever the net
+                if d < vr + (web if smd else 0.0):      # never a via in or near an SMD pad, and no second hole at a through hole pad, whatever the net
                     mark(own["via"][0], j, -2 if (smd or tht) else owner)
         # board edge
         for c, h in self.halves.items():

@@ -677,6 +677,11 @@ def sync_drc(project):
     except Exception:       # noqa: BLE001
         drc_jlc_map = None
     rows = _class_rows(rec)
+    try:
+        from checks import drc_origin as _dro
+        all_vias = _dro.via_positions((rec.get("drc") or {}).get("violations"))      # the vias of the whole report, not of one rule
+    except Exception:       # noqa: BLE001
+        all_vias = None
     usual, layers = _board_context(project)
     seen = set()
     with _LOCK:
@@ -688,6 +693,20 @@ def sync_drc(project):
             split = _split(r, usual, layers)
             strict = r["rule"] in ("Short-Circuit", "Un-Routed Net") or _is_reject(split, bool(jlc))
             detail = "; ".join(r["details"]) if r["details"] else f"{r['count']} violations; the report lists none of them by object"
+            if r["rule"] in ("Minimum Solder Mask Sliver", "Silk To Solder Mask"):       # A47: the share that comes from open vias
+                try:
+                    from checks import drc_origin
+                    share = drc_origin.via_share(r["lines"], all_vias)
+                    n_via = share["sliver"] + share["silk"]
+                except Exception:       # noqa: BLE001
+                    n_via = 0
+                if n_via:
+                    detail = (f"Open vias: {n_via} of {r['listed']} listed come from vias that have a mask opening (a tented via has none). "
+                              "The rules file the tool writes has a via rule (SolderMaskExpansion_Via) meant to tent vias on the top side only (bottom openings "
+                              "stay; not yet checked that Altium honours it): import the .RUL in Altium (Design > Rules, right-click Default Rule Set > "
+                              "Import Rules). Where that rule is off, or for the bottom, tent them by hand after the last route (a route draws them "
+                              "again): Find Similar Objects on one via, "
+                              "then tick Tented in Properties. " + detail)
             if r.get("library"):       # the note comes first: add() keeps only the first 2000 characters
                 lib = sorted(r["library"].items(), key=lambda kv: -kv[1])
                 sp = r.get("library_split") or {}

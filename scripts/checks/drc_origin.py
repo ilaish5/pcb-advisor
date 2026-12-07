@@ -142,3 +142,79 @@ def new_unwatched(before, after, watched):
         return out
     b, a = fold(before), fold(after)
     return [f"{k} {b.get(k, 0)} -> {n} (+{n - b.get(k, 0)})" for k, n in sorted(a.items()) if n > b.get(k, 0)]
+
+
+_NUM = r"(-?\d+(?:\.\d+)?)(mil|mm)"
+_VIA_POS = re.compile(r"(?<![\w-])Via\s*\(\s*" + _NUM + r"\s*,\s*" + _NUM + r"\s*\)", re.I)
+_TRACK_ENDS = re.compile(r"(?<![\w-])Track\s*\(\s*" + _NUM + r"\s*,\s*" + _NUM + r"\s*\)\s*\(\s*" + _NUM + r"\s*,\s*" + _NUM + r"\s*\)", re.I)
+_VIA_SAME_MM = 0.02       # a track end this close to a via's centre is the copper the via's mask opening exposes
+
+
+def _mm(v, unit):
+    return float(v) * (0.0254 if unit.lower() == "mil" else 1.0)
+
+
+def via_positions(violations):
+    """[(x_mm, y_mm)] of every via named in any line of the report."""
+    return [(_mm(m[0], m[1]), _mm(m[2], m[3])) for m in (g for ln in violations or [] for g in _VIA_POS.findall(str(ln).partition(":")[2] or str(ln)))]
+
+
+def via_share(violations, vias=None):
+    """{"sliver": n, "silk": n} of the mask-sliver and silk-to-mask lines that come from a via's mask opening: a line that names a via,
+    or a track whose end point is a via named anywhere in the same report (the track copper is exposed by that via's opening).
+    Altium writes such lines only for a via that has a mask opening. vias: the via positions of the whole report (via_positions), when
+    `violations` is only the lines of one rule; default the vias named in `violations`."""
+    lines = [str(v) for v in violations or []]
+    vias = via_positions(lines) if vias is None else vias
+    out = {"sliver": 0, "silk": 0}
+    for ln in lines:
+        rule, _, rest = ln.partition(":")
+        k = drc_jlc_map.short(rule).lower()
+        key = "sliver" if k.startswith("minimum solder mask sliver") else "silk" if k.startswith("silk to solder mask") else None
+        if key is None:
+            continue
+        body = rest or ln
+        hit = bool(_VIA_POS.search(body))
+        if not hit:
+            for m in _TRACK_ENDS.findall(body):
+                ends = [(_mm(m[0], m[1]), _mm(m[2], m[3])), (_mm(m[4], m[5]), _mm(m[6], m[7]))]
+                if any(abs(e[0] - v[0]) < _VIA_SAME_MM and abs(e[1] - v[1]) < _VIA_SAME_MM for e in ends for v in vias):
+                    hit = True
+                    break
+        out[key] += hit
+    return out
+
+
+def open_via_count(doc):
+    """(open, total) vias of a saved board (read_pcbdoc dict). A side is open when the via's own tent bit is clear AND the
+    SolderMaskExpansion rule that applies to vias (best priority, scope All or IsVia) does not tent that side. open is None when that
+    rule is not known (a better-priority rule with another scope) and a via has a clear bit: nothing is claimed then."""
+    import mask_rules
+    vias = (doc or {}).get("vias") or []
+    tent = mask_rules.via_tenting((doc or {}).get("rules") or [])
+    n = 0
+    for v in vias:
+        clear = [s for s in ("top", "bottom") if not v.get("tented_" + s)]       # sides the via's own bit leaves to the rule
+        if clear and tent is None:
+            return None, len(vias)
+        n += any(not tent[s] for s in clear)
+    return n, len(vias)
+
+
+def open_via_note(violations, open_vias=None, total_vias=None):
+    """The plain text about vias that have a mask opening, or "" when there is nothing to say. open_vias / total_vias are counted on the
+    saved board (parse_vias: no tent bit); the hits are the report's own lines (via_share). With neither fact there is no note."""
+    share = via_share(violations)
+    hits = [f"{n} {w}" for n, w in ((share["sliver"], "mask sliver"), (share["silk"], "silk over mask")) if n]
+    if not open_vias and not hits:
+        return ""
+    head = (f"Of the {total_vias} vias in the saved board, {open_vias} have a mask opening (they are not tented). " if open_vias else
+            "Some vias have a mask opening (they are not tented). ")
+    if hits:
+        head += f"Altium's check lists {' and '.join(hits)} at them. "
+    return (head + "The rules file the tool writes has a via rule, SolderMaskExpansion_Via, meant to tent vias on the top side only; bottom "
+            "openings stay, which matters on a board with bottom SMD pads, and it is not yet checked that Altium honours it. Import the "
+            "downloaded .RUL file in Altium (Design > Rules, right-click Default Rule Set > Import Rules); the in-app import cannot set "
+            "tenting. Where that rule is turned off, or for the bottom side, tent the vias by hand after the last route, because every "
+            "route draws them again (select one via, Find Similar Objects to pick all vias, then tick Tented on top and bottom in Properties). "
+            "JLC's via covering guide says a tented via is the usual choice and a bare via needs 0.2 mm to other copper on HASL.")

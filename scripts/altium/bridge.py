@@ -3423,6 +3423,7 @@ def route_on(prj, pcb, replace=False, seconds=None, keep_partial=False, pitch=0.
     res.update(drc_rules=dict(drc.get("rules") or {}), drc_total=drc.get("total"), drc_clean=drc_clean(drc), drc_complete=bool(drc.get("complete")), drc_stopped=bool(drc.get("stopped")), drc_line=drc_line(drc),
                drc_violations=list(drc.get("violations") or [])[:3000], drc_violations_before=list(drc_before_full.get("violations") or [])[:3000])
     res.update(_drc_explained(drc_before_full, drc, saved))
+    res.update(_open_via_info(saved, res["drc_violations"]))
     if drc.get("stopped"):
         probs.append(f"the board is unchecked (not clean): {DRC_STOPPED}")
     elif not drc.get("complete"):
@@ -3563,6 +3564,17 @@ def _drc_explained(before, after, doc=None):
                 "new_unwatched": drc_origin.new_unwatched((before or {}).get("rules"), (after or {}).get("rules"), DRC_WATCHED)}
     except Exception:                       # noqa: BLE001
         return {"drc_origin": [], "new_unwatched": []}
+
+
+def _open_via_info(saved, violations):
+    """{"open_vias", "vias_total", "via_note"} of the saved board read back after the route: a via is open on a side when its tent bit
+    is clear and the SolderMaskExpansion rule does not tent that side. via_note is "" when none is open. Never raises."""
+    try:
+        from checks import drc_origin
+        n_open, total = drc_origin.open_via_count(saved)
+        return {"open_vias": n_open or 0, "vias_total": total, "via_note": drc_origin.open_via_note(violations, n_open, total) if n_open else ""}
+    except Exception:                       # noqa: BLE001 - this only explains
+        return {"open_vias": 0, "vias_total": 0, "via_note": ""}
 
 
 def _pour_findings(saved, net):
@@ -3706,6 +3718,8 @@ def route_pcb(project, replace=False, keep_partial=False):
         from checks import edge
         res["warnings"] += edge.findings(pcb)
     res["warnings"] += [f"not in the route's pass criteria, got worse: {m}" for m in res.get("new_unwatched", [])]
+    if res.get("via_note") and res["written"] and not res["restored"]:
+        res["warnings"].append(res["via_note"])
     _record_board_facts(project, pcb, drc_total=res.get("drc_total"))
     import readiness
     res["usual_board"] = readiness.usual_board(project)
@@ -4162,13 +4176,23 @@ def _drawn_rule_records(project, records):
     return out
 
 
+TENT_KEYS = ("ISTENTINGTOP", "ISTENTINGBOTTOM")
+RUL_ONLY_WHY = ("the in-app import cannot set tenting: import the downloaded .RUL file in Altium (Design > Rules, right-click "
+                "Default Rule Set > Import Rules)")
+
+
+def _rul_only(rec):
+    """A record whose tenting the script path cannot set (the RULE command writes lengths only): it reaches the board by the .RUL file."""
+    return any(k in rec for k in TENT_KEYS)
+
+
 def rules_missing(project):
     """Names of the advisor rules import_rules writes that the linked PcbDoc FILE does not have ([] without a PcbDoc)."""
     try:
         pcb = _project_pcb(project)
         have = {r.get("NAME") for r in rules_mod.read_pcbdoc(pcb).get("rules", [])}
         return [r["NAME"] for r in _plan_records(project, pcb)
-                if r.get("RULEKIND") in RULE_PROPS and r.get("NAME") and r["NAME"] not in have and _rule_values(r) is not None]
+                if r.get("RULEKIND") in RULE_PROPS and r.get("NAME") and r["NAME"] not in have and not _rul_only(r) and _rule_values(r) is not None]
     except AliasError:
         raise                  # never "nothing missing": the rules could not be planned, the caller must say so
     except (BridgeError, AltiumReadError, OSError):
@@ -4247,6 +4271,10 @@ def rule_plan(project, pcb):
     todo, skipped = [], []
     for rec in records:
         name, kind, have = rec.get("NAME", ""), rec.get("RULEKIND", ""), board.get(rec.get("NAME"))
+        if _rul_only(rec):          # never written by script: an untented rule of this name would shadow the one the .RUL brings
+            if have is None or any(str(have.get(k, "FALSE")).upper() != str(rec[k]).upper() for k in TENT_KEYS if k in rec):
+                skipped.append({"name": name, "kind": kind, "why": RUL_ONLY_WHY})
+            continue
         if kind not in RULE_PROPS:
             if have is None or any(have.get(k) != v for k, v in rec.items()):
                 skipped.append({"name": name, "kind": kind, "why": "this kind of rule cannot be written to Altium yet"})
