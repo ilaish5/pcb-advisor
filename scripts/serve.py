@@ -413,7 +413,7 @@ def schematic_question(project, sess):
         lang = _lang_of(project, sess)
         say(project, sess, {"ts": now(), "role": "agent", "text": turn_truth.msg("schematic_ask", lang),
                             "ask": {"question": turn_truth.msg("schematic_ask_q", lang), "yes": turn_truth.msg("schematic_ask_yes", lang),
-                                    "no": turn_truth.msg("schematic_ask_no", lang)}})
+                                    "no": turn_truth.msg("schematic_ask_no", lang), "keep": "draw"}})      # keep: the chat keeps the buttons until a sheet exists or it is answered
         return True
     except Exception as exc:          # noqa: BLE001 - the approval stands; the question is a convenience
         runlog.exception("exception", exc, where="schematic_question", project=project)

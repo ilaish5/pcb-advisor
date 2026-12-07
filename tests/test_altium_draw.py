@@ -967,3 +967,42 @@ def test_one_sheet_too_big_even_for_a3_does_not_block_the_others(drawn, monkeypa
     assert res["parts"] == 3 and set(res["sheet_sizes"]) == {"01"}                      # sheet 01 was drawn
     assert any("NOT drawn" in w and "02" in w for w in res["warnings"])
     assert [c[0] for c in fake.flat()].count("PLACE") == 3
+
+
+def _big_one_section(n):
+    return {"id": "Main", "title": "Everything", "sections": [{"id": "H", "title": "Everything"}],
+            "parts": [{"ref": f"R{i}", "section": "H", "pins": [{"num": "1", "net": f"LONG_NET_NUMBER_{i}_LONG"}, {"num": "2", "net": "GND"}]}
+                      for i in range(10, 10 + n)]}
+
+
+def _bom_all(monkeypatch, refs):
+    monkeypatch.setattr(store, "bom_lines", lambda project: [{"key": r, "refs": [r]} for r in refs])
+    monkeypatch.setattr(store, "library_manifest", lambda project: {r: {"symbol": (SYMS.get(r) or SYMS["R1"])["name"], "footprint": "FP"} for r in refs})
+
+
+def test_a_sheet_that_does_not_fit_is_split_by_the_tool_in_the_same_draw(drawn, monkeypatch):
+    """A19: the first Draw of a design that does not fit one sheet was refused and the student had to ask for the split; now it is split and drawn."""
+    project, fake, saved = drawn
+    big = _big_one_section(150)
+    store.write_sheet(project, "02", big)
+    refs = ["U1", "R1", "R2"] + [p["ref"] for p in big["parts"]]
+    _bom_all(monkeypatch, refs)
+    assert draw.plan_sheet(big, {p["ref"]: SYMS["R1"] for p in big["parts"]}, "l", "d")["fix_code"] == "sheet.too_big"
+    monkeypatch.setattr(draw, "verify_sheet", lambda *a, **k: [])        # the stand-in Altium keeps one sheet's content; the read-back is not what is tested here
+    res = bridge.draw_schematic(project)
+    assert not res["skipped"] and res["split_sheets"][0] == "02" and len(res["split_sheets"]) >= 2
+    assert any("did not fit on one sheet" in w and "02" in w for w in res["warnings"])
+    assert res["parts"] == 3 + 150                                      # every part drawn once, none lost or doubled
+    cmds = [c[0] for c in fake.flat()]
+    assert cmds.count("DRAWBEGIN") == 1 + len(res["split_sheets"]) and cmds.count("PLACE") == 3 + 150
+    kept = [p["ref"] for sid in store.sheet_ids(project) if sid not in ("01",) for p in store.load_sheet(project, sid)["parts"]]
+    assert sorted(kept) == sorted(p["ref"] for p in big["parts"]) and len(set(kept)) == 150
+
+
+def test_a_design_needing_more_than_a_few_sheets_is_not_split_by_the_tool(drawn, monkeypatch):
+    project, fake, saved = drawn
+    huge = _big_one_section(690)
+    store.write_sheet(project, "02", huge)
+    _bom_all(monkeypatch, ["U1", "R1", "R2"] + [p["ref"] for p in huge["parts"]])
+    res = bridge.draw_schematic(project)
+    assert [s["sheet"] for s in res["skipped"]] == ["02"] and "split_sheets" not in res and store.sheet_ids(project) == ["01", "02"]

@@ -23,7 +23,7 @@ def test_the_last_approval_asks_once_with_buttons(server, empty):
     post(server, "/api/proposal", {"id": b, "decision": "approved"}, empty)
     asks, _ = _asks(server, empty)
     assert len(asks) == 1 and asks[0]["role"] == "agent"
-    assert asks[0]["ask"] == {"question": Q["en"], "yes": "Yes, draw it", "no": "Not yet"}
+    assert asks[0]["ask"] == {"question": Q["en"], "yes": "Yes, draw it", "no": "Not yet", "keep": "draw"}
     assert asks[0]["text"] == "Parts chosen. " + Q["en"]
     c = _card(empty, "R3")                                   # a later approval does not ask again
     post(server, "/api/proposal", {"id": c, "decision": "approved"}, empty)

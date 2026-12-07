@@ -115,3 +115,27 @@ def test_a_missing_engine_card_names_the_same_cause_as_the_banner_and_one_next_s
 def test_the_card_finds_the_command_when_the_message_lost_its_backticks(tmp_path):
     html = _card({"kind": "not_installed", "message": "no-such-engine is not on PATH", "text": "hi"}, tmp_path)
     assert "no-such-engine" in html and "chat-settings" in html
+
+
+def _quick(chat, sheets, tmp_path):
+    import json
+    import pathlib
+    src_all = (pathlib.Path(__file__).resolve().parent.parent / "ui" / "js" / "chat.js").read_text(encoding="utf-8")
+    src = src_all[src_all.index("const CHAT_PROMPTS"):src_all.index("function chatAnnounce(")]
+    state = {"chat": chat, "sheets": sheets, "stage": "bom", "stages": []}
+    stub = "const S = " + json.dumps(state) + "; const currentRow = () => ({}); const chatStage = () => 'bom'; const stageNextBtn = () => '';\n"
+    return _node(stub + src + "\nconsole.log(JSON.stringify(chatSuggestionItems().filter(i => i.quick).map(i => i.text)));", tmp_path)
+
+
+ASK = {"role": "agent", "text": "Parts chosen. Draw an example schematic?",
+       "ask": {"question": "Draw an example schematic?", "yes": "Yes, draw it", "no": "Not yet", "keep": "draw"}}
+
+
+def test_the_draw_buttons_stay_after_other_messages_until_answered_or_drawn(tmp_path):
+    """A6: any other question used to push the "Yes, draw it" button out of the chat."""
+    other = [{"role": "user", "text": "Which parts still need models?"}, {"role": "agent", "text": "R1 and C1."}]
+    assert _quick([ASK] + other, [], tmp_path) == ["Yes, draw it", "Not yet"]
+    assert _quick([ASK] + other + [{"role": "user", "text": "Not yet"}], [], tmp_path) == []        # answered
+    assert _quick([ASK] + other, [{"id": "Main"}], tmp_path) == []                                  # a sheet exists: nothing to draw
+    plain = {"role": "agent", "text": "Pick one", "ask": {"question": "Pick?", "yes": "A", "no": "B"}}
+    assert _quick([plain, {"role": "user", "text": "hi"}, {"role": "agent", "text": "ok"}], [], tmp_path) == []   # only the marked question stays

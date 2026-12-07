@@ -809,7 +809,13 @@ const CHAT_STAGE_NAMES = {idea: 'the idea', bom: 'the BOM', sch: 'the schematic'
 function chatNextText(n) { return String(n && n.label || '').replace(/^Next:\s*/i, '').trim(); }
 function chatSuggestionItems() {
   const items = [];
-  const last = S.chat.at(-1);
+  let last = S.chat.at(-1);
+  if (!(last && last.role === 'agent' && last.ask && last.ask.question)) {
+    // a question marked keep (the schematic one) stays reachable after other messages, until it is answered or its sheet exists (A6)
+    const i = S.chat.findLastIndex(m => m && m.role === 'agent' && m.ask && m.ask.keep);
+    const open = i >= 0 && !(S.sheets && S.sheets.length) && !S.chat.slice(i + 1).some(m => m && m.role === 'user' && !m.generated && [S.chat[i].ask.yes, S.chat[i].ask.no].includes(String(m.text || '').trim()));
+    last = open ? S.chat[i] : null;
+  }
   if (last && last.role === 'agent' && last.ask && last.ask.question) {
     const ch = Array.isArray(last.ask.options) && last.ask.options.length ? last.ask.options : [last.ask.yes || 'Yes', last.ask.no || 'No'];
     ch.forEach(text => items.push({text, quick: true}));
