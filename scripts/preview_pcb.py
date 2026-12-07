@@ -654,10 +654,11 @@ def render_project_pcb(project: str, plan_file: str = None, layer: str = "all") 
     """Render PCB preview for a linked Altium project."""
     link = project_mod.altium_link(project)
     pcb_file = link.get("pcb_file")
+    prj_file = link.get("project_file")
+    looked_for = pcb_file or ""          # the PcbDoc the link or the .PrjPcb names: where it was looked for if it is not there
 
     if not pcb_file or not pathlib.Path(pcb_file).is_file():
         # Check if project_file has a PCB document
-        prj_file = link.get("project_file")
         if prj_file and pathlib.Path(prj_file).is_file():
             try:
                 from altium.prjpcb import read_prjpcb
@@ -667,13 +668,16 @@ def render_project_pcb(project: str, plan_file: str = None, layer: str = "all") 
                     cand = pathlib.Path(prj_file).parent / pathlib.Path(pcbs[0].replace("\\", "/"))
                     if cand.is_file():
                         pcb_file = str(cand)
+                    elif not looked_for:
+                        looked_for = str(cand)
             except Exception:
                 pass
 
     if not pcb_file or not pathlib.Path(pcb_file).is_file():
-        prj_file = link.get("project_file")
-        # the UI tells "not linked" from "linked, no PcbDoc" by this attribute
+        # the UI tells "not linked" from "linked, no PcbDoc" by this attribute, and "linked, PcbDoc gone" by the next one
         prj_attr = f' data-linked-project="{html.escape(pathlib.Path(prj_file).name)}"' if prj_file else ""
+        if prj_file and looked_for:
+            prj_attr += f' data-missing-pcb="{html.escape(looked_for)}"'
         return (
             f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 200"{prj_attr}>'
             '<rect width="100%" height="100%" style="fill:var(--pcb-bg,#121820)"/>'

@@ -414,3 +414,70 @@ def test_board6_drops_a_stale_vertex_inside_the_rectangle():
     assert preview_pcb.board6_outline(wide) == [(0.0, 0.0), (40.0, 0.0), (40.0, 25.4), (0.0, 25.4)]
     wide["VX4"], wide["VY4"] = "0mil", "500mil"                  # on the closing edge: kept
     assert len(preview_pcb.board6_outline(wide)) == 5
+
+
+def test_pcb_picture_says_where_a_lost_pcbdoc_was_looked_for(tmp_path, monkeypatch):
+    """A14: a linked project whose PcbDoc is gone must not look like 'no PcbDoc yet' (which tells the student to create a new board)."""
+    prj = tmp_path / "Board.PrjPcb"
+    prj.write_text("[Document1]\nDocumentPath=Board.PcbDoc\n\n[Document2]\nDocumentPath=Main.SchDoc\n", encoding="utf-8")
+    gone = tmp_path / "Board.PcbDoc"
+    monkeypatch.setattr(preview_pcb.project_mod, "altium_link", lambda name: {"project_file": str(prj), "pcb_file": str(gone), "outputs_dir": ""})
+    svg = preview_pcb.render_project_pcb("p")
+    assert 'data-linked-project="Board.PrjPcb"' in svg and 'data-missing-pcb="' in svg and "Board.PcbDoc" in svg
+    # no pcb_file in the link: the .PrjPcb names it
+    monkeypatch.setattr(preview_pcb.project_mod, "altium_link", lambda name: {"project_file": str(prj), "pcb_file": "", "outputs_dir": ""})
+    assert 'data-missing-pcb="' in preview_pcb.render_project_pcb("p")
+    # a .PrjPcb that lists no PcbDoc at all is still "no PCB file yet"
+    prj.write_text("[Document1]\nDocumentPath=Main.SchDoc\n", encoding="utf-8")
+    svg = preview_pcb.render_project_pcb("p")
+    assert 'data-linked-project="Board.PrjPcb"' in svg and "data-missing-pcb" not in svg
+
+
+def test_layout_names_the_missing_pcb_file_instead_of_telling_to_make_one():
+    js = (pathlib.Path(__file__).resolve().parent.parent / "ui" / "js" / "views" / "previews.js").read_text(encoding="utf-8")
+    body = js[js.index("function formatPcbPreview"):]
+    body = body[:body.index("\n}\n")]
+    assert "data-missing-pcb" in body and "The PCB file is not there" in body and "Looked for:" in body
+    assert body.index("data-missing-pcb") < body.index("No PCB file in the project yet")
+
+
+def test_missing_pcb_advice_is_true_for_a_renamed_file_and_no_check_chip_is_shown(tmp_path):
+    """A14: relinking cannot help (the .PrjPcb still lists the old name); and 'check it again' makes no sense for a board that is not there."""
+    import subprocess
+    from test_wave4_verify_fixes import _fn, _node_bin, _src
+    node = _node_bin()
+    js = _src("js/views/previews.js")
+    assert "link the project again" not in js and "Add Existing to Project" in js and "put it back under that name" in js
+    if not node:
+        pytest.skip("node is not installed")
+    code = ("var S = {board_check: {total: 424, stale: true, ts: 1}}; var pvSeedGone = {}; var pcbSvgCache = {key: '', text: ''};\n"
+            "var esc = x => String(x); var plural = (n, w) => n + ' ' + w + 's'; var outReady = null; var pvStepBtn = () => '';\n"
+            "var when = '';\n" + _fn(js, "drcSummary") + _fn(js, "pvSeedNote") + _fn(js, "drcChip")
+            + "const pcbFileGone = () => !!(pcbSvgCache && pcbSvgCache.text && pcbSvgCache.text.includes('data-missing-pcb='));\n"
+            + r"""
+const out = {};
+out.seedOk = pvSeedNote('pcb'); out.chipOk = drcChip('rules').label;
+pcbSvgCache = {key: 'k', text: '<svg data-linked-project="B.PrjPcb" data-missing-pcb="C:/p/B.PcbDoc">'};
+out.seedGone = pvSeedNote('pcb'); out.chipGone = drcChip('rules').label;
+console.log(JSON.stringify(out));
+""")
+    (tmp_path / "t.js").write_text(code, encoding="utf-8")
+    r = subprocess.run([node, str(tmp_path / "t.js")], capture_output=True, text=True, encoding="utf-8")
+    assert r.returncode == 0, r.stderr
+    out = json.loads(r.stdout)
+    assert out["seedOk"] and "check it again" in out["chipOk"]
+    assert out["seedGone"] is None and "check it again" not in out["chipGone"] and "not there" in out["chipGone"]
+
+
+def test_open_status_names_the_project_window(monkeypatch):
+    """A5: the UI polls this to know when the project has come up in Altium."""
+    from altium import bridge
+    monkeypatch.setattr(bridge, "_windows", lambda: True)
+    monkeypatch.setattr(bridge, "_x2_pids", lambda: {7})
+    monkeypatch.setattr(bridge, "_x2_titles", lambda pids: ["Altium Designer - Board.PrjPcb"])
+    assert bridge.project_open_state("C:/p/Board.PrjPcb") == {"running": True, "window": True, "open": True}
+    assert bridge.project_open_state("C:/p/Other.PrjPcb")["open"] is False
+    monkeypatch.setattr(bridge, "_x2_pids", lambda: set())
+    assert bridge.project_open_state("C:/p/Board.PrjPcb") == {"running": False, "window": False, "open": False}
+    monkeypatch.setattr(bridge, "_x2_pids", lambda: None)
+    assert bridge.project_open_state("") == {"running": False, "window": False, "open": False}

@@ -958,6 +958,17 @@ def _x2_titles(pids):
         return None
 
 
+def project_open_state(project_file):
+    """Is Altium up, and does one of its windows name this project file? {"running", "window", "open"}; looks only, never starts anything.
+    "open" is True when an X2.EXE window title carries the .PrjPcb name; a project added to a running Altium's group may not show in the
+    title, so the UI also stops waiting after its own cap."""
+    name = pathlib.Path(str(project_file or "")).name.lower()
+    pids = _x2_pids() if _windows() else None
+    titles = _x2_titles(pids) if pids else []
+    titles = titles or []
+    return {"running": bool(pids), "window": bool(titles), "open": bool(name) and any(name in t.lower() for t in titles)}
+
+
 _TITLE_SEP = re.compile(r"\s+[-\u2013\u2014]\s+|[\[\]()|]")
 _DOC_END = re.compile(r"\.(?:PrjPcb|PcbDoc|SchDoc|PcbLib|SchLib|IntLib|OutJob|DsnWrk)$", re.I)
 

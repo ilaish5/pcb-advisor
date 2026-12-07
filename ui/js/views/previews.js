@@ -375,13 +375,14 @@ function drcSummary(c) {
 const pvSeedGone = {};       // page -> the board_check ts whose seeded note was dismissed
 function pvSeedNote(page) {       // after a reload there is no note in memory: the last board check is the one on the Layout page
   const c = page === 'pcb' && S && S.board_check;
-  if (!c || pvSeedGone[page] === c.ts) return null;
+  if (!c || pcbFileGone() || pvSeedGone[page] === c.ts) return null;
   const s = drcSummary(c);
   return {kind: s.tone || 'ok', text: s.text + '.', warnings: [], seeded: true};
 }
 /* The board's own design rule check as a chip of the notice area (Rules, Outputs; the Layout page draws the same words as its step answer):
    ONE wording and one tone for the same fact on every page. The button to run it again stays beside the chip. */
 function drcChip(page) {
+  if (pcbFileGone()) return {k: page + ':drc', type: 'check', tone: 'warn', label: 'The board file is not there', title: 'The linked PCB file is missing, so the board cannot be checked.', panel: '<p>The linked PCB file is missing, so the board cannot be checked. The Layout page says where it was looked for.</p>'};
   const c = S && S.board_check, s = drcSummary(c);
   const more = c && c.stale ? 'The board changed since this check: run it again.' : c ? "Altium's design rule check of the board file, as of its last run." : "The board's design rule check has not run. Altium checks the board file when you press the button.";
   return {k: page + ':drc', type: 'check', tone: s.tone, label: s.text, title: s.text, panel: `<p>${esc(s.text)}. ${c && c.total ? esc(plural(c.total, 'violation') + ' in all, counted by who rejects them at JLC. ') : ''}${esc(more)}</p>`, acts: pvStepBtn('drc', {kind: 'link'})};
@@ -913,6 +914,8 @@ function afterSheet() {
 
 /* ---------- layout (PCB) ---------- */
 const pcbKey = () => PROJECT + '|' + (ALTIUM_DATA?.linked?.project_file || '') + '|' + (ALTIUM_DATA?.linked?.pcb_file || '');
+// the picture says the linked PcbDoc is not there: no board check can be run or trusted, so no page shows one as a result
+const pcbFileGone = () => !!(pcbSvgCache && pcbSvgCache.text && pcbSvgCache.text.includes('data-missing-pcb='));
 const pvNoPcb = text => typeof text === 'string' && (text.includes('Settings to view PCB') || text.includes('No Altium .PcbDoc linked'));
 // The picture, once per project. The inspector asks for it too (the pads tell which parts touch a net).
 function pcbText() {
@@ -937,6 +940,12 @@ function formatPcbPreview(raw) {
       // the link points at files that are not on this computer (the project was made on another machine): the PcbDoc may well exist there
       if (ALTIUM_DATA && ALTIUM_DATA.linked && ALTIUM_DATA.linked.exists === false) {
         return `<div class="pcb-empty-state">${emptyState('The Altium files are not on this computer', `${name.split(/[\\/]/).pop()} is linked, but its files are not on this computer, so the layout cannot be shown here. Open the project on the computer that has it, or in Settings change the link to a project that is on this one.`, btn('Open Settings', {kind: 'line', page: 'settings'}), PCB_LIMITS)}</div>`;
+      }
+      // the link or the .PrjPcb names a PcbDoc and it is gone (moved, renamed, deleted): say where it was looked for, never "create a new board"
+      const gone = raw.match(/data-missing-pcb="([^"]*)"/);
+      if (gone) {
+        const where = gone[1].replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&#x27;/g, "'");
+        return `<div class="pcb-empty-state">${emptyState('The PCB file is not there', `${name} is linked, but its PCB file is missing. Looked for: ${where}. If you moved or renamed it, put it back under that name, or in Altium add it to the project (Project > Add Existing to Project), save, and come back here.`, btn('Open Settings', {kind: 'line', page: 'settings'}), PCB_LIMITS)}</div>`;
       }
       return `<div class="pcb-empty-state">${emptyState('No PCB file in the project yet', `${name} is linked but has no .PcbDoc. In Altium: File > New > PCB, save it in the project, then come back here.`, '', PCB_LIMITS)}</div>`;
     }

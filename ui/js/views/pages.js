@@ -357,7 +357,7 @@ function altLinkedHTML(a) {
   const sepc = (l.project_file || '').includes('\\') ? '\\' : '/';
   const abs = rel => (rel.includes(':') || rel.startsWith('/') || !prjDir) ? rel : prjDir + sepc + rel.replace(/[\\/]/g, sepc);
   const dotSep = '<span class="sep" aria-hidden="true">·</span>';
-  let out = setRow('Project', `<span class="m set-prj" title="${esc(l.project_file)}">${esc(pgBase(l.project_file))}</span>${dotSep}${altLinkMenu(a, 'Change')}${dotSep}${btn('Unlink', {kind: 'link', act: 'altium-unlink'})}`, {saved: false});
+  let out = setRow('Project', `<span class="m set-prj" title="${esc(l.project_file)}">${esc(pgBase(l.project_file))}</span>${dotSep}${l.exists ? btn(altiumOpening() ? 'Waiting for Altium...' : 'Open in Altium', {kind: 'link', act: 'open-altium', title: 'Open this project in Altium', cls: altiumOpening() ? 'working' : ''}) + dotSep : ''}${altLinkMenu(a, 'Change')}${dotSep}${btn('Unlink', {kind: 'link', act: 'altium-unlink'})}`, {saved: false});
   if (!l.exists || sum.error) return out;       // the notice area under the header says why (settingsNotices)
 
   const pcbs = sum.pcbs || [];
@@ -382,7 +382,7 @@ function setAltiumHTML(c) {
   const have = (c.altium && c.altium.install_path) || '';
   const auto = (a.active_install && a.active_install.path) || (installs[0] && installs[0].path) || '';
   let out = a.linked ? altLinkedHTML(a)
-    : setRow('Project', `<span class="muted">Not linked</span><span class="sep" aria-hidden="true">·</span>${altLinkMenu(a, 'Link a project')}<span class="sep" aria-hidden="true">·</span>${btn('Create an Altium project', {kind: 'link', act: 'altium-create', title: 'Altium makes the project, an empty PCB and one sheet per planned sheet, with no components'})}`, {saved: false});
+    : setRow('Project', `<span class="muted">${altiumCreating ? 'Creating in Altium...' : 'Not linked'}</span><span class="sep" aria-hidden="true">·</span>${altLinkMenu(a, 'Link a project')}<span class="sep" aria-hidden="true">·</span>${btn(altiumCreating ? 'Creating the Altium project...' : 'Create an Altium project', {kind: 'link', act: 'altium-create', title: 'Altium makes the project, an empty PCB and one sheet per planned sheet, with no components'})}`, {saved: false});
   if (installs.length || have) {
     const opts = [['', 'Newest (auto)'], ...installs.map(i => [i.path, esc((i.version ? 'Altium ' + i.version : i.build || 'Altium') + (i.exe ? '' : ' (no X2.EXE)'))])];
     if (have && !installs.some(i => i.path === have)) opts.push([have, esc(pgBase(have) || have)]);
@@ -626,9 +626,14 @@ onAct('altium-browse', async (el, d, e) => {
   const p = await askText({title: 'Link an Altium project', label: 'Path to the .PrjPcb file or its folder', placeholder: 'C:\\Projects\\MyBoard\\MyBoard.PrjPcb', confirm: 'Link'});
   if (p) await pgLink(p);
 });
+let altiumCreating = false;       // Altium is making the project now: the row says so (it stays "Not linked" for ~30 s otherwise), also after a redraw
 onAct('altium-create', async (el, d, e) => {
   if (el.disabled) return;
   el.disabled = true;
+  altiumCreating = true;
+  const was = el.innerHTML, row = el.parentElement, note = row && row.querySelector('.muted'), noteWas = note ? note.textContent : '';
+  el.textContent = 'Creating the Altium project...';
+  if (note) note.textContent = 'Creating in Altium...';
   toast('Creating the Altium project. Altium may take a minute and flash while it works.');
   try {
     ALTIUM_DATA = await api('/api/altium/create', {});
@@ -638,8 +643,11 @@ onAct('altium-create', async (el, d, e) => {
   } catch (err) {
     // a failure can come after Altium already wrote and linked the project: show what is there now
     try { ALTIUM_DATA = await api('/api/altium'); } catch (e2) { /* keep the old view */ }
+  } finally {
+    altiumCreating = false;
+    if (el.isConnected) { el.innerHTML = was; el.disabled = false; }
+    if (note && note.isConnected) note.textContent = noteWas;
   }
-  el.disabled = false;
   await pgLinkChanged();
 });
 onAct('altium-unlink', async (el, d, e) => {
