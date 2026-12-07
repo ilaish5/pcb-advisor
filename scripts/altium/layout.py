@@ -28,12 +28,15 @@ FANOUT_FREE_PITCHES = 6.0   # the same band for every other part: wide enough fo
 CSP_TRIES = 5000        # choices the search for the places beside an IC makes before it gives up
 CSP_DOMAIN = 400        # candidate places kept for one part
 IC_TRIES = 10           # places (turns, designator sides) tried for an IC whose crystal or caps did not all find a place beside it
+IC_SLIDES = (0.0, -0.5, 0.5, -1.0, 1.0)   # room_ok: how far along the pad row (mm) a part may stand from its pad and still count as beside it
 IC_TRY_APART_MM = 0.75   # a place tried again with the same turn and designator side is this far from every place tried before
 DECAP_NEAR_MM = 3.0      # this tool's threshold (datasheets only say "as close as possible"): pad to pad, a decoupling cap's rail pad to its supply pin pad
 DECAP_TOL_MM = 0.05      # a cap this much over DECAP_NEAR_MM still passes (so '3.0 mm, limit 3 mm' is never reported)
 DECAP_WINDOW_MM = 3.0   # the search for a place around a supply pin reaches this much beyond DECAP_NEAR_MM
 PIN_SHARE_MM = 100.0     # score added for every cap a supply pin already has: each pin gets its own cap while caps are left
 BULK_F = 10e-6           # a cap above this is bulk, not decoupling: placed near a pin but not held to DECAP_NEAR_MM
+XTAL_RELAX_MM = 3.0      # a crystal that finds no place within XTAL_NEAR_MM beside the others is also offered the places up to this much beyond it
+XTAL_RELAX_PLACES = 60   # ... but only the nearest this many of them (by the farthest pad)
 XTAL_NEAR_MM = 5.0       # a crystal farther than this from the MCU oscillator pins gets a finding (placement guideline, ST AN2867)
 MAX_FILL = 0.55         # courtyard area / board area above which we refuse: nothing is left for routing
 MIL = 0.0254
@@ -682,8 +685,8 @@ def plan_placement(parts, footprints, outline, clearance_mm=0.0, keep=None, conn
     room beside the MCU). When no plan is free of findings, the same plans are made once more with the MCU (any IC with a crystal or
     caps to place beside it) tried at other places and turns: where the board edge leaves room for them beside its pins (a first place
     that leaves a crystal or a supply pin without room is the usual reason for a finding). The best plan is returned: fewest errors,
-    then caps too far, then crystals too far, then findings, then the shortest wiring (wirelength); the first one on a tie. The first
-    pass makes every connector start, the second (MCU trials) stops at the first plan free of findings.
+    then caps too far, then crystals too far, then supply pins left without a cap, then findings, then the shortest wiring (wirelength); the first one on a
+    tie. The first pass makes every connector start, the second (MCU trials) stops at the first plan free of findings.
     rules = the student's confirmed physical constraints (constraints.plan_for_board), all keys optional:
       "fixed"    {ref: (x, y, rot)} parts placed first, where they are (mounting holes: they are in "places" too, unlike `keep`)
       "keepouts" [[x0, y0, x1, y1]] board areas no part may enter
@@ -708,13 +711,13 @@ def plan_placement(parts, footprints, outline, clearance_mm=0.0, keep=None, conn
                 continue
             far = sum(1 for f in plan.get("findings", []) if f["level"] == "error")
             xfar = sum(1 for c in plan.get("crystals", []) if c["max_mm"] > XTAL_NEAR_MM)
-            key = (len(plan["errors"]), far, xfar, len(plan.get("findings", [])), plan.get("decap_swaps", 0))
+            key = (len(plan["errors"]), far, xfar, plan.get("bare_pins", 0), len(plan.get("findings", [])), plan.get("decap_swaps", 0))
             wire = wirelength(plan.get("places", []), parts, footprints)
             if best is None or key < best_key or (key == best_key and wire < best_wire - 1e-6):
                 best, best_key, best_wire = plan, key, wire
-            if trials and key == (0, 0, 0, 0, 0):
+            if trials and key == (0, 0, 0, 0, 0, 0):
                 break                               # nothing left to improve
-        if best_key == (0, 0, 0, 0, 0):
+        if best_key == (0, 0, 0, 0, 0, 0):
             break
     best.setdefault("findings", [])
     best.setdefault("crystals", [])
@@ -1229,10 +1232,10 @@ def _plan_placement(parts, footprints, outline, clearance_mm, keep, connector_di
         b, lab = full_box(ref, rot, x, y, side)
         return cost, x, y, rot, side, b, lab, _union([b, lab])
 
-    def solve(doms, keep=(), first=()):
+    def solve(doms, keep=(), first=(), budget=CSP_TRIES):
         """Places for a set of parts that must not touch each other: doms [domain]; a domain is the candidate places of one part
         [entry(...)], best first. Depth first with forward checking (a choice that leaves another part no candidate is dropped at once)
-        and the part with the fewest candidates left first, within a budget of CSP_TRIES choices (so it gives the same answer every
+        and the part with the fewest candidates left first, within a budget of `budget` choices (CSP_TRIES; so it gives the same answer every
         time). `first` = indices of crystals: they choose first and are the last to be left out (their limit is the harder one).
         `keep` = indices of caps that stood within reach last time and have that place first among their candidates: after the
         crystals they choose before the others (a cap may not lose the place it had to a part that has others) and are left out
@@ -1246,7 +1249,7 @@ def _plan_placement(parts, footprints, outline, clearance_mm, keep, connector_di
 
         skipped, best_all = set(), {}
         for _ in range(len(doms) + 1):
-            tries, chosen, best, wipes = [CSP_TRIES], {}, {}, {}
+            tries, chosen, best, wipes = [budget], {}, {}, {}
 
             def rec(cur):
                 if not cur:
@@ -1316,6 +1319,7 @@ def _plan_placement(parts, footprints, outline, clearance_mm, keep, connector_di
         crystals and caps it wanted to place it found no place for."""
         parts_out, doms_out = [], []
         parts_all, doms_all = [], []
+        xt = {}                                     # crystal -> (its links, its targets): for the places beyond XTAL_NEAR_MM, see relaxed()
         keep_out, keep_all = set(), set()           # the indices of the caps that have the place they had last time as their first candidate
         bands = fan_bands()
         wanted = 0
@@ -1333,6 +1337,7 @@ def _plan_placement(parts, footprints, outline, clearance_mm, keep, connector_di
                         dom.append(e)
                         if len(dom) >= CSP_DOMAIN:
                             break
+            xt[yref] = (links, targets)
             if dom:
                 item = ("x", yref, links)
                 parts_out.append(item)
@@ -1449,11 +1454,48 @@ def _plan_placement(parts, footprints, outline, clearance_mm, keep, connector_di
                         keep_all.add(len(parts_all))
                     parts_all.append(("c", c, (ic, pad)))
                     doms_all.append(comb)
-        sol, used_parts = solve(doms_out, keep_out, {i for i, q in enumerate(parts_out) if q[0] == "x"}), parts_out
+        def relaxed(plist, dlist, kset, missing):
+            """The same parts with the places a little beyond XTAL_NEAR_MM added to the candidates of the crystals in `missing` (after the
+            ones within it, the nearest first); the others keep theirs, so that they can still move aside within XTAL_NEAR_MM. Tried only
+            when a crystal found no place within XTAL_NEAR_MM beside the others: with those places among the candidates from the start, the
+            first crystal would never give way to a place that suits the second."""
+            plist, dlist, front = list(plist), [list(d) for d in dlist], []
+            for yref, (links, targets) in ((r, v) for r, v in xt.items() if r in missing):
+                far = []
+                for x, y, rot, side, cost in near_places(yref, targets, len(targets) * (XTAL_NEAR_MM + XTAL_RELAX_MM), all_sides=True):
+                    worst = max(math.hypot(pad_abs(yref, pad, x, y, rot)[0] - t[0], pad_abs(yref, pad, x, y, rot)[1] - t[1]) for pad, t in targets)
+                    if XTAL_NEAR_MM < worst <= XTAL_NEAR_MM + XTAL_RELAX_MM:
+                        e = entry(yref, x, y, rot, side, cost)
+                        if not any(_hit(e[5], r, 0) for r in bands):
+                            far.append((worst, cost, len(far), e))
+                far = [f[3] for f in sorted(far)[:XTAL_RELAX_PLACES]]
+                k = next((i for i, q in enumerate(plist) if q[0] == "x" and q[1] == yref), None)
+                if k is not None:
+                    dlist[k] += far
+                elif far:
+                    front.append((("x", yref, links), far))
+            return [q for q, _ in front] + plist, [d for _, d in front] + dlist, {i + len(front) for i in kset}
+
+        sol, used_parts, used_doms, used_keep = solve(doms_out, keep_out, {i for i, q in enumerate(parts_out) if q[0] == "x"}), parts_out, doms_out, keep_out
         if len(sol) < wanted and doms_all:
             sol2 = solve(doms_all, keep_all, {i for i, q in enumerate(parts_all) if q[0] == "x"})
             if len(sol2) > len(sol):
-                sol, used_parts = sol2, parts_all
+                sol, used_parts, used_doms, used_keep = sol2, parts_all, doms_all, keep_all
+        def beyond(found, plist):
+            """How many of the crystals are not within XTAL_NEAR_MM in this solution (a crystal without a place counts)."""
+            at = {plist[i][1]: e for i, e in found.items() if plist[i][0] == "x"}
+            return sum(1 for yref, (links, targets) in xt.items()
+                       if yref not in at or max(math.hypot(pad_abs(yref, pad, at[yref][1], at[yref][2], at[yref][3])[0] - t[0],
+                                                           pad_abs(yref, pad, at[yref][1], at[yref][2], at[yref][3])[1] - t[1])
+                                                for pad, t in targets) > XTAL_NEAR_MM)
+
+        placed_x = {used_parts[i][1] for i in sol if used_parts[i][0] == "x"}
+        missing = {yref for yref in xt if yref not in placed_x}
+        if missing:                  # a crystal without a place within XTAL_NEAR_MM: it chooses again among the farther places too
+            parts_r, doms_r, keep_r = relaxed(used_parts, used_doms, used_keep, missing)
+            sol3 = solve(doms_r, keep_r, {i for i, q in enumerate(parts_r) if q[0] == "x"}, CSP_TRIES // 4)
+            if (beyond(sol3, parts_r), -len(sol3)) < (beyond(sol, used_parts), -len(sol)):      # no more crystals too far, and more parts placed
+                sol, used_parts = sol3, parts_r
         for i, e in sorted(sol.items()):
             kind, ref, extra = used_parts[i]
             commit(ref, e[1], e[2], e[3], side=e[4])
@@ -1536,19 +1578,43 @@ def _plan_placement(parts, footprints, outline, clearance_mm, keep, connector_di
                     out[p] = max(out.get(p, 0.0), d)
         return out
 
-    def room_ok(ic, needs, x, y, rot, band):
-        """True when, at this place and turn, the board edge leaves room beside every pad that has a need: on the side of the pad row the
-        pad is on, from the pads' box to the keep-out line of the edge there must be the fan-out band and the part."""
+    def room_ok(ic, needs, x, y, rot, band, beside=()):
+        """True when, at this place and turn, there is room beside every pad that has a need: on the side of the pad row the pad is on,
+        from the pads' box to the keep-out line of the edge there must be the fan-out band and the part, and the nearest place the part
+        can have there (beyond the IC's courtyard and the band, within IC_SLIDES along the row) must be free of `beside`, the boxes of
+        the parts placed before the IC (a connector or another IC beside the pins takes the room the caps and the crystal need)."""
         pb = _moved(rot_box(info[ic]["padbox"], rot), x, y)
         room = (pb[0] - outline[0] - EDGE_MM, outline[2] - EDGE_MM - pb[2], pb[1] - outline[1] - EDGE_MM, outline[3] - EDGE_MM - pb[3])
+        cb = _moved(rot_box(info[ic]["box"], rot), x, y)
+        margin = (pb[0] - cb[0], cb[2] - pb[2], pb[1] - cb[1], cb[3] - pb[3])         # the courtyard beyond the pads, per side
+        reach = max(band, max(margin) + gap) + max(needs.values(), default=0.0) + gap       # parts farther than this from the pads' box are not beside a pad
+        near = None
         for pad, d in needs.items():
             px, py = pad_abs(ic, pad, x, y, rot)
             gaps = (px - pb[0], pb[2] - px, py - pb[1], pb[3] - py)
-            if room[gaps.index(min(gaps))] < band + d - 1e-6:
+            side = gaps.index(min(gaps))
+            if room[side] < band + d - 1e-6:
+                return False
+            if near is None:
+                near = [o for o in beside if o[0] < pb[2] + reach and o[2] > pb[0] - reach and o[1] < pb[3] + reach and o[3] > pb[1] - reach]
+            start = max(band, margin[side] + gap)                 # the nearest the part's box can start to the pads' box
+            for slide in IC_SLIDES:
+                a, b = (py if side < 2 else px) + slide - d / 2, (py if side < 2 else px) + slide + d / 2
+                if side == 0:
+                    box = (pb[0] - start - d, a, pb[0] - start, b)
+                elif side == 1:
+                    box = (pb[2] + start, a, pb[2] + start + d, b)
+                elif side == 2:
+                    box = (a, pb[1] - start - d, b, pb[1] - start)
+                else:
+                    box = (a, pb[3] + start, b, pb[3] + start + d)
+                if not any(_hit(box, o, gap) for o in near):
+                    break
+            else:
                 return False
         return True
 
-    def ic_poses(ic, tx, ty, edge, needs, band):
+    def ic_poses(ic, tx, ty, edge, needs, band, beside=()):
         """Places and turns for an IC, nearest to (tx, ty) first, that leave room beside its pads (room_ok): (x, y, rot, side of the
         designator), one for every side of the designator that fits."""
         n = int(max(outline[2] - outline[0], outline[3] - outline[1]) / STEP_MM)
@@ -1556,7 +1622,7 @@ def _plan_placement(parts, footprints, outline, clearance_mm, keep, connector_di
             pts = {(round(x / STEP_MM) * STEP_MM, round(y / STEP_MM) * STEP_MM) for x, y in ([(tx, ty)] if k == 0 else _ring(tx, ty, k * STEP_MM))}
             for x, y in sorted(pts, key=lambda q: (math.hypot(q[0] - tx, q[1] - ty), q)):
                 for rot in ROTS:
-                    if room_ok(ic, needs, x, y, rot, band):
+                    if room_ok(ic, needs, x, y, rot, band, beside):
                         for side in fit_sides(ic, rot, x, y, edge):
                             yield x, y, rot, side
 
@@ -1572,19 +1638,39 @@ def _plan_placement(parts, footprints, outline, clearance_mm, keep, connector_di
                 short += rec is None or rec["max_mm"] > XTAL_NEAR_MM
         return short
 
+    def rail_pins(ic, rail):
+        """(the supply pins of the IC on this rail, the decoupling caps placed on it, the pins of the first that have no cap of the second
+        within DECAP_NEAR_MM)."""
+        pins = [p for p, (_, _, n) in info[ic]["pads"].items() if n == rail and is_supply_pin_name(info[ic]["names"].get(p))]
+        mine = [c for c in caps if c in placed and _decap_rail(info[c]) == rail and (cap_farads(part_value(info[c]["part"])) or 0) <= BULK_F]
+        bare = []
+        for p in pins:
+            px, py = pad_xy(ic, p)
+            if not any(math.hypot(pad_xy(c, q)[0] - px, pad_xy(c, q)[1] - py) <= DECAP_NEAR_MM + DECAP_TOL_MM
+                       for c in mine for q, (_, _, n) in info[c]["pads"].items() if n == rail):
+                bare.append(p)
+        return pins, mine, bare
+
+    def bare_count(ic):
+        """How many supply pins of the IC have no cap within reach so far."""
+        if not checked_ic(ic):
+            return 0
+        return sum(len(rail_pins(ic, r)[2]) for r in {n for _, _, n in info[ic]["pads"].values() if is_rail(n)})
+
     def settle_best(ic, tgt, hit):
         """The IC at the first free place (`hit`) when its crystal and caps all get a place beside it; else the first of up to IC_TRIES
         other places and turns, nearest to the target first, where they do (the designator may go to another side too), else the one
-        that left the fewest without. A place where the edge leaves no room beside the pads for them is not tried."""
+        that left the fewest without (then the fewest supply pins without a cap). A place where the edge or a part already placed leaves no room beside the pads for them is not tried."""
         base = snapshot()
+        beside = [v["box"] for r, v in placed.items() if r != ic]          # the parts beside which the IC is to stand (a try changes `placed`)
         needs = ic_needs(ic) if trials else None
         short = settle(ic, hit)
         if not short or not needs:
             return
         pitch = pitch_of(ic)
         band = FANOUT_PITCHES * pitch if pitch is not None and pitch <= FANOUT_PITCH_MM else COURT_MM + gap
-        best, last, tried = (short, hit), hit, [hit]
-        for pose in ic_poses(ic, *tgt, EDGE_MM + 0.5, needs, band):
+        best, last, tried = ((short, bare_count(ic)), hit), hit, [hit]
+        for pose in ic_poses(ic, *tgt, EDGE_MM + 0.5, needs, band, beside):
             if len(tried) >= IC_TRIES:
                 break
             if any(q[2] == pose[2] and q[3] == pose[3] and math.hypot(q[0] - pose[0], q[1] - pose[1]) < IC_TRY_APART_MM for q in tried):
@@ -1592,10 +1678,11 @@ def _plan_placement(parts, footprints, outline, clearance_mm, keep, connector_di
             tried.append(pose)
             restore(base)
             short, last = settle(ic, pose), pose
-            if short < best[0]:
-                best = (short, pose)
             if not short:
                 return
+            score = (short, bare_count(ic))       # as many parts as the best, but fewer supply pins without a cap: better
+            if score < best[0]:
+                best = (score, pose)
         if last != best[1]:
             restore(base)
             settle(ic, best[1])
@@ -1675,18 +1762,13 @@ def _plan_placement(parts, footprints, outline, clearance_mm, keep, connector_di
               if a is not None and info[i]["ldo"] and _REG_PIN.match(info[i]["names"].get(n, "").strip())
               for b in (placed_pad(i, n),) if b is not None]
         reg_far += 1 if ds and min(ds) > DECAP_NEAR_MM + DECAP_TOL_MM else 0
+    bare_pins = 0               # the supply pins left without a cap within DECAP_NEAR_MM, over all ICs (one finding names all of an IC's)
     for ic in all_ics:
         if ic not in placed or not checked_ic(ic):
             continue
         for rail in sorted({n for _, _, n in info[ic]["pads"].values() if is_rail(n)}):
-            pins = [p for p, (_, _, n) in info[ic]["pads"].items() if n == rail and is_supply_pin_name(info[ic]["names"].get(p))]
-            mine = [c for c in caps if c in placed and _decap_rail(info[c]) == rail and (cap_farads(part_value(info[c]["part"])) or 0) <= BULK_F]
-            bare = []
-            for p in pins:
-                px, py = pad_xy(ic, p)
-                if not any(math.hypot(pad_xy(c, q)[0] - px, pad_xy(c, q)[1] - py) <= DECAP_NEAR_MM + DECAP_TOL_MM
-                           for c in mine for q, (_, _, n) in info[c]["pads"].items() if n == rail):
-                    bare.append(p)
+            pins, mine, bare = rail_pins(ic, rail)
+            bare_pins += len(bare)
             if bare:
                 names = ", ".join(f"{p} {info[ic]['names'].get(p, '')}".strip() for p in bare)
                 text = (f"{ic}: {len(bare)} of {len(pins)} supply pin(s) on {rail} have no decoupling cap within {DECAP_NEAR_MM:g} mm "
@@ -1707,7 +1789,7 @@ def _plan_placement(parts, footprints, outline, clearance_mm, keep, connector_di
     # (the key of the best so far, see plan_placement) is dropped here, before the other parts take their time
     swaps = sum(1 for c in caps if c in cap_pin and c in owners and cap_pin[c][0] not in owners[c]) + reg_far   # a cap on a part it did not prefer
     if bound is not None and (len(errors), sum(1 for f in findings if f["level"] == "error"),
-                              sum(1 for c in crystals if c["max_mm"] > XTAL_NEAR_MM), len(findings), swaps) >= bound:
+                              sum(1 for c in crystals if c["max_mm"] > XTAL_NEAR_MM), bare_pins, len(findings), swaps) >= bound:
         return None
     # 4. every other part, by how tied it is to the placed parts, outside the fan-out bands of the fine-pitch ICs (inside them only when
     # there is no other place: a part there walls off the pins beside it)
@@ -1749,7 +1831,7 @@ def _plan_placement(parts, footprints, outline, clearance_mm, keep, connector_di
             else:
                 warnings.append(f"{ref}: connector turned to open out of the board edge (opening read from the "
                                 f"{'footprint outline' if src == 'outline' else src}, {deg} deg): check the mating face in 3D")
-    return {"places": places, "warnings": warnings, "errors": errors, "findings": findings, "crystals": crystals, "decap_swaps": swaps}
+    return {"places": places, "warnings": warnings, "errors": errors, "findings": findings, "crystals": crystals, "decap_swaps": swaps, "bare_pins": bare_pins}
 
 
 def _area(i):
