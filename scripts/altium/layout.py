@@ -886,6 +886,15 @@ def _plan_placement(parts, footprints, outline, clearance_mm, keep, connector_di
     # 1. connectors: flush with an edge, centred along it, opening turned outwards, pads kept edge_copper_mm from the edge
     sides = [("B", 270), ("L", 180), ("R", 0), ("T", 90)]
     cursor = {}
+
+    def along_size(ref, s):
+        """How much of edge `s` the connector takes (its box or label along the edge) with its opening turned outwards."""
+        face = {"B": 270, "L": 180, "R": 0, "T": 90}[s]
+        turned = is_connector(ref) or ref in antenna
+        b = rot_box(info[ref]["box"], (face - (antenna.get(ref, (connector_dirs or {}).get(ref, info[ref]["open"])) or 0)) % 360 if turned else 0)
+        return (b[3] - b[1]) if s in "LR" else max(b[2] - b[0], label_size(ref)[0])
+
+    held = {s: [r for r in conns if edge_pref.get(r) == s] for s, _ in sides}       # several parts held on one edge are centred as a group
     for n, ref in enumerate(conns):
         done = False
         face0 = antenna.get(ref, (connector_dirs or {}).get(ref, info[ref]["open"]))
@@ -902,9 +911,13 @@ def _plan_placement(parts, footprints, outline, clearance_mm, keep, connector_di
             horizontal = s in "LR"
             span = (outline[3] - outline[1]) if horizontal else (outline[2] - outline[0])
             size = (h if horizontal else lw) if horizontal else lw
-            first = max(0.0, (span - size) / 2)
+            mates = held[s] if want == s and len(held[s]) > 1 else [ref]
+            group = sum(along_size(r, s) for r in mates) + gap * (len(mates) - 1)
+            first = max(0.0, (span - max(size, group)) / 2)
             starts = [first] if s not in cursor else []
             starts += _slide(cursor.get(s, 0.0), span - size)
+            if s in cursor:
+                starts += _slide(0.0, min(cursor[s], span - size))        # past the others did not fit: the room before them
             for c in starts:
                 along = round(c / STEP_MM) * STEP_MM
                 if horizontal:
@@ -932,7 +945,7 @@ def _plan_placement(parts, footprints, outline, clearance_mm, keep, connector_di
             if done:
                 break
         if not done:
-            errors.append(f"{ref}: no room for the connector on an edge of the board")
+            errors.append(f"{ref}: no room for the connector on " + (f"the {_EDGE_NAME[want]} edge" if want else "an edge") + " of the board")
 
     caps = [r for r in rest if _decap_rail(info[r])]
     caps.sort(key=lambda r: _farads_or_inf(info[r]))     # smallest value first: the 100 nF gets the pin's nearest place (stable: BOM order on a tie)
@@ -1613,6 +1626,9 @@ def _plan_placement(parts, footprints, outline, clearance_mm, keep, connector_di
 
 def _area(i):
     return (i["box"][2] - i["box"][0]) * (i["box"][3] - i["box"][1])
+
+
+_EDGE_NAME = {"L": "left", "R": "right", "T": "top", "B": "bottom"}
 
 
 def _ring(cx, cy, r):
