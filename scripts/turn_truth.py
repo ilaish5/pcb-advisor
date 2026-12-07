@@ -2,7 +2,8 @@
 The closing text of a reply checked against what the server really did (W3, ledger rows 31 and 39).
 
 The agent writes its text BEFORE its actions run, so the text can say a number or a promise the server then contradicts. The server's
-applied / refused records are the truth; this module only appends ONE short correction line to the stored text, never rewrites it:
+applied / refused records are the truth; this module appends short correction lines to the stored text, and rewrites only the number in the
+first sentence that counts cards (when that is unambiguous):
   - a count of BOM cards / lines that differs from the cards this turn really created (row 39);
   - a promise of work "in the next reply" (or "I will now ...") when nothing ran: the student is told it stopped and why (row 31).
 """
@@ -26,15 +27,72 @@ _NOW = re.compile(r"\bI(?:'ll|\s+will|\s+am\s+going\s+to)\s+(?:now\s+)?(?:draw|p
                   r"|\bnow\s+(?:drawing|placing|routing|building)\b|מצייר עכשיו|אצייר עכשיו|אשלח עכשיו|אבנה עכשיו|אמקם עכשיו|אנתב עכשיו", re.I)
 
 
-def n_cards(applied, proposals):
-    """How many BOM cards the turn really created: bom.propose records, else all proposals."""
+def n_cards(applied, proposals, live=None):
+    """How many BOM cards the turn really created: bom.propose records, else all proposals. `live` (when the server knows it) is how many of
+    those cards the BOM page still shows: a card the agent replaced in the same turn has a record but is gone from the page, and the page is the truth."""
     n = sum(1 for x in applied or [] if str(x).startswith("bom.propose:"))
+    if n and live is not None:
+        return live
     return n or len(proposals or [])
 
 
-def card_correction(reply, applied, proposals, lang="en"):
+def _card_claims(reply, real):
+    """[(sentence_offset, m)] for each sentence of the reply that states a count of cards created this turn."""
+    out = []
+    text = str(reply or "")
+    for sm in _SENT.finditer(text):
+        sent = sm.group(0)
+        if not _VERB.search(sent):
+            continue
+        found = []
+        for m in _CLAIM.finditer(sent):
+            noun = m.group(2).lower()
+            is_card = re.fullmatch(_CARD_NOUN, noun, re.I) is not None
+            about_cards = bool(real) and re.search(r"\ball\s+$", sent[:m.start()], re.I) is not None
+            if not is_card and not _LINE_CTX.search(sent) and not about_cards:
+                continue                    # "40 lines of text", "the 12 rows": not about this turn's cards
+            found.append(m)
+        if found:
+            out.append((sm.start(), sent, found))
+    return out
+
+
+_TOTAL = re.compile(r"\b(?:in total|altogether|so far|overall|in all|total|remaining|rest of|other|another|further|additional|extra)\b|בסך הכול|עד כה", re.I)
+
+
+def fix_card_counts(reply, applied, proposals, live=None):
+    """The reply with its card count replaced by the number of cards the turn really created (the text was written before the actions ran).
+    Only when it is unambiguous: exactly ONE sentence of the reply counts cards (a breakdown with a total later is left alone), it has one count,
+    names no total ("in total", "so far") and promises no later work.
+    Anything else is left alone and gets the correction line. Unchanged when no card was created."""
+    real = n_cards(applied, proposals, live)
+    text = str(reply or "")
+    claims = _card_claims(text, real)
+    if not real or len(claims) != 1:
+        return text
+    o, sent, found = claims[0]
+    if len(found) != 1 or _TOTAL.search(sent) or _DEFER.search(sent) or _NOW.search(sent):
+        return text
+    m = found[0]
+    if int(m.group(1)) == real:
+        return text
+    a, b = o + m.start(1), o + m.end(1)
+    na, nb = o + m.start(2), o + m.end(2)
+    noun = m.group(2)
+    if real == 1 and noun.lower() in _SINGULAR:
+        noun = _SINGULAR[noun.lower()]
+    elif real != 1 and noun.lower() in _PLURAL:
+        noun = _PLURAL[noun.lower()]
+    return text[:a] + str(real) + text[b:na] + noun + text[nb:]
+
+
+_SINGULAR = {"cards": "card", "proposals": "proposal", "lines": "line", "rows": "row", "כרטיסים": "כרטיס", "שורות": "שורה"}
+_PLURAL = {v: k for k, v in _SINGULAR.items()}
+
+
+def card_correction(reply, applied, proposals, lang="en", live=None):
     """'' or one line when the reply says it created N cards / BOM lines and the server created another number."""
-    real = n_cards(applied, proposals)
+    real = n_cards(applied, proposals, live)
     for sent in _SENT.findall(str(reply or "")):
         if not _VERB.search(sent):
             continue
@@ -175,6 +233,8 @@ MSG = {
                   "he": "(תיקון: {price} עבור {mpn} הוא המחיר במדרגה של {got} יחידות ביומן הספקים, לא ב-{asked}; המחיר ב-{asked} לא נבדק)"},
     "nothing": {"en": "no action was sent with this reply, so nothing ran; write again or press the button",
                 "he": "לא נשלחה פעולה עם התשובה הזו, אז שום דבר לא רץ; כתוב שוב או לחץ על הכפתור"},
+    "cards_done": {"en": "{n} BOM cards proposed", "he": "{n} כרטיסי BOM הוצעו"},
+    "card_done_1": {"en": "1 BOM card proposed", "he": "כרטיס BOM אחד הוצע"},
     "stopped": {"en": "(Stopped: {why})", "he": "(נעצר: {why})"},
     "partial": {"en": "(Done: {done}. Not done: {todo}; {hint})", "he": "(בוצע: {done}. לא בוצע: {todo}; {hint})"},
     "hint_verb": {"en": "say '{verb} it'", "he": "כתוב לי להמשיך"},
@@ -182,7 +242,8 @@ MSG = {
     "todo_any": {"en": "what the reply promised next", "he": "מה שהתשובה הבטיחה לאחר מכן"},
     "not_applied": {"en": "(Not applied: {what})", "he": "(לא הוחל: {what})"},
     "not_run": {"en": "(Not run: {what})", "he": "(לא הורץ: {what})"},
-    "followup_no_actions": {"en": "follow-up replies do not run actions: {what}", "he": "תשובות המשך לא מריצות פעולות: {what}"},
+    "followup_no_actions": {"en": "this reply could not make changes ({what}); write again or press the button",
+                            "he": "התשובה הזו לא יכלה לבצע שינויים ({what}); כתוב שוב או לחץ על הכפתור"},
     "denied_not_rerun": {"en": "the denied command was not run again; no script ran in this reply",
                          "he": "הפקודה שנדחתה לא הורצה שוב; אף סקריפט לא רץ בתשובה הזו"},
     "schematic_ask": {"en": "Parts chosen. Draw an example schematic?", "he": "הרכיבים נבחרו. לצייר סכמה לדוגמה?"},
@@ -209,6 +270,25 @@ _DONE = {
     "altium.run_drc": ("DRC run", "ה-DRC רץ"),
     "altium.run_erc": ("schematic checked in Altium", "הסכמה נבדקה באלטיום"),
 }
+# what a dropped follow-up action would have done, in plain words (English, Hebrew); an unknown kind is "a change"
+_DROPPED = {"bom.propose": ("BOM cards", "כרטיסי BOM"), "bom.delete": ("BOM cards", "כרטיסי BOM"), "library.build": ("building the library", "בניית הספרייה"),
+            "netlist.write": ("writing the sheet", "כתיבת הגיליון"), "altium.create_project": ("creating the project", "יצירת הפרויקט"),
+            "altium.import_rules": ("importing the rules", "ייבוא הכללים"), "altium.draw_schematic": ("drawing the sheet", "ציור הגיליון"),
+            "altium.place_pcb": ("placing the parts", "מיקום החלקים"), "altium.route_pcb": ("routing", "ניתוב"),
+            "altium.run_outjob": ("generating the outputs", "יצירת הפלטים"), "altium.run_drc": ("running DRC", "הרצת DRC"),
+            "altium.run_erc": ("checking the schematic", "בדיקת הסכמה")}
+
+
+def dropped_words(kinds, lang="en"):
+    """Plain words for the action kinds a text-only follow-up dropped (no internal ids), deduplicated, in order."""
+    out = []
+    for k in kinds or []:
+        w = _DROPPED.get(str(k), ("a change", "שינוי"))[1 if lang == "he" else 0]
+        if w not in out:
+            out.append(w)
+    return ", ".join(out)
+
+
 # a promised verb -> (gerund, imperative, Hebrew gerund)
 _PROMISE_VERB = re.compile(r"\b(draw|place|route|build|writ|send|run|creat|generat|import)\w*|(?:מצייר|אצייר)|(?:אשלח)|(?:אבנה)|(?:אמקם)|(?:אנתב)", re.I)
 _PROMISE_WORDS = {"draw": ("drawing", "draw", "ציור"), "place": ("placing", "place", "מיקום"), "rout": ("routing", "route", "ניתוב"),
@@ -306,11 +386,14 @@ def not_applied_text(lang, refused):
     return msg("not_applied", lang, what="; ".join(real)) if real else ""
 
 
-def stopped_line(refused, applied=None, reply="", lang="en", proposals=None):
+def stopped_line(refused, applied=None, reply="", lang="en", proposals=None, live=None):
     """The one line that replaces a promise nothing keeps. Nothing ran: why the turn stopped, from the server's own refusal.
     Something ran: what did (Done) and what did not (Not done), so 'nothing ran' is never claimed falsely."""
     refused = real_refusals(refused)
     done = _ran(applied, lang)
+    n = n_cards(applied, [], live)                  # bom.propose records only: `proposals` also holds net / diagram proposals, no cards
+    if n:                                           # cards waiting on the BOM page are work that ran: never "nothing ran" under them
+        done.insert(0, msg("cards_done" if n != 1 else "card_done_1", lang, n=n))
     if done:
         key = _promised(reply)
         words = _PROMISE_WORDS.get(key)
@@ -339,12 +422,12 @@ def constraint_note(applied, lang="en"):
     return ""
 
 
-def closing_lines(reply, applied, proposals, refused, retry_follows=False, lang="en", facts=None, first_reply=False):
+def closing_lines(reply, applied, proposals, refused, retry_follows=False, lang="en", facts=None, first_reply=False, live=None):
     """The correction lines to append to a stored reply ([] when the text and the records agree). A promise is left alone while a
     retry round is about to do the work (its own record tells the outcome)."""
     out = []
     refused = real_refusals(refused)
-    fix = card_correction(reply, applied, proposals, lang)
+    fix = card_correction(reply, applied, proposals, lang, live)
     if fix:
         out.append(fix)
     out += fact_lines(reply, facts, lang)
@@ -352,7 +435,7 @@ def closing_lines(reply, applied, proposals, refused, retry_follows=False, lang=
     if note and not retry_follows:
         out.append(note)
     if not retry_follows and promises_work(reply, applied, proposals):
-        out.append(stopped_line(refused, applied, reply, lang, proposals))
+        out.append(stopped_line(refused, applied, reply, lang, proposals, live))
     elif first_reply and not retry_follows:       # only the first reply to a user message: a retry round or follow-up shares its exchange's actions
         line = actions_line(reply, applied, lang)
         if line:

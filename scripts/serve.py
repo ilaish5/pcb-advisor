@@ -637,6 +637,16 @@ def _pending(project, ids):
         return len(ids)
 
 
+def _cards_on_page(project, ids):
+    """How many of these proposals are BOM cards the page still shows: waiting, or approved at once by the autonomy setting. A card the agent
+    replaced in the same turn (rejected as superseded) has a record but is gone. None when it cannot be read."""
+    try:
+        rows = {p["id"]: p for p in store.proposals(project)}
+        return sum(1 for i in ids if (rows.get(i) or {}).get("kind", "bom") == "bom" and (rows.get(i) or {}).get("status") in ("pending", "approved"))
+    except Exception:
+        return None
+
+
 def _usage_applied(applied):
     """The applied list for the usage log's answer: proposals are logged under the proposals, not as applied work."""
     return [x for x in applied if not str(x).startswith("bom.propose:")]
@@ -3221,7 +3231,7 @@ def _run_followup(proj, sess, tkey, fturn, user_text, orig_rec, applied, refused
         if data_edited or data_unrestored:
             print(f"[guard] the follow-up edited project files: restored {data_edited}, not restorable {data_unrestored}", file=sys.stderr, flush=True)
             notes.append(project_guard.refusal(data_edited, data_unrestored))
-        dropped = [str(a.get("type")) for a in res.get("actions") or [] if isinstance(a, dict)]
+        dropped = [str(a.get("type")) for a in res.get("actions") or [] if isinstance(a, dict) and a.get("type") not in ("question", "chat.ask")]      # a question is no work that did not run
         if dropped:
             runlog.event("chat", phase="followup-actions-dropped", project=proj, kinds=dropped)
             print(f"[followup] follow-up actions dropped: {', '.join(dropped)}", file=sys.stderr, flush=True)
@@ -3248,7 +3258,7 @@ def _run_followup(proj, sess, tkey, fturn, user_text, orig_rec, applied, refused
             if turn_truth.real_refusals(f_refused):
                 rec["text"] += "\n\n" + turn_truth.not_applied_text(lang, f_refused)
         if dropped:                                 # its text must not pass as a claim that something ran
-            rec["text"] += "\n\n" + turn_truth.msg("not_run", lang, what=turn_truth.msg("followup_no_actions", lang, what=", ".join(dict.fromkeys(dropped))))
+            rec["text"] += "\n\n" + turn_truth.msg("not_run", lang, what=turn_truth.msg("followup_no_actions", lang, what=turn_truth.dropped_words(dropped, lang)))
         rec["text"] += "".join("\n\n" + x for x in turn_truth.fact_lines(reply, _bom_facts(proj), lang))      # W8: a total the follow-up states is checked too
         for k in ("tools", "steps"):
             if res.get(k):
@@ -3333,11 +3343,13 @@ def _run_retry(proj, sess, tkey, fturn, user_text, orig_rec, applied, refused, f
             proj, allowed, sess, last_user=ctx["last_user"], meta={}, turn_start=ctx["turn_start"], cancel=fturn["cancel"],
             chat=ctx["chat"], allow_auto=False, fixables=r_fix, review=bool(ctx.get("review")))
         r_refused = [*(res.get("parse_refused") or []), *dropped, *r_refused, *notes]
+        live = _cards_on_page(proj, r_proposals)
+        reply = turn_truth.fix_card_counts(reply, r_applied, r_proposals, live)      # the retry's card count says what the BOM page shows
         text = reply
         if turn_truth.real_refusals(r_refused):
             text = (text + "\n\n" + turn_truth.not_applied_text(lang, r_refused)).strip()
         retry_next = bool(r_refused) and retry_expected({}, r_fix, fturn["cancel"].is_set(), rnd)
-        lines = turn_truth.closing_lines(reply, r_applied, r_proposals, r_refused, retry_follows=retry_next, lang=lang, facts=_bom_facts(proj))
+        lines = turn_truth.closing_lines(reply, r_applied, r_proposals, r_refused, retry_follows=retry_next, lang=lang, facts=_bom_facts(proj), live=live)
         text = (text + "".join("\n\n" + x for x in lines)).strip() or "(Retry: nothing to report)"
         rec = {"ts": now(), "role": "agent", "followup": True, "retry": rnd, "text": text, "applied": r_applied}
         if res.get("provider") and res.get("provider") != "external":
@@ -4561,11 +4573,15 @@ class Handler(BaseHTTPRequestHandler):
             will_retry = False
             if res.get("reply") or refused or partial or applied:       # an action that ran leaves its marker: it uses up the consent
                 reply = res.get("reply") or ""
+                live = _cards_on_page(proj, proposals)
+                if not partial and not res.get("error"):
+                    reply = turn_truth.fix_card_counts(reply, applied, proposals, live)      # the card count says what the BOM page shows
+                said_reply = reply
                 if turn_truth.real_refusals(refused):
                     reply += "\n\n" + turn_truth.not_applied_text(lang, refused)
                 if not partial and not res.get("error"):     # the text was written before the actions ran: the server's records win (ledger 31, 39)
                     will_retry = retry_expected({}, fixables, turn["cancel"].is_set(), 0)
-                    reply += "".join("\n\n" + x for x in turn_truth.closing_lines(res.get("reply"), applied, proposals, refused, will_retry, lang, facts=_bom_facts(proj), first_reply=True))
+                    reply += "".join("\n\n" + x for x in turn_truth.closing_lines(said_reply, applied, proposals, refused, will_retry, lang, facts=_bom_facts(proj), first_reply=True, live=live))
                     reply, ledger_ids = ledger.annotate_reply(proj, reply, applied)       # hand steps and stated limits get items; false limits are corrected
                 else:
                     ledger_ids = []
