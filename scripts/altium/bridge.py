@@ -4177,13 +4177,12 @@ def _drawn_rule_records(project, records):
 
 
 TENT_KEYS = ("ISTENTINGTOP", "ISTENTINGBOTTOM")
-RUL_ONLY_WHY = ("the in-app import cannot set tenting: import the downloaded .RUL file in Altium (Design > Rules, right-click "
-                "Default Rule Set > Import Rules)")
 
 
 def _rul_only(rec):
-    """A record whose tenting the script path cannot set (the RULE command writes lengths only): it reaches the board by the .RUL file."""
-    return any(k in rec for k in TENT_KEYS)
+    """A record that asks for tenting (a tent key TRUE), which the script path cannot set (the RULE command writes lengths only): it
+    reaches the board by the .RUL file. A record with the tent keys FALSE (Altium's default) is an ordinary rule: its length is written."""
+    return any(str(rec.get(k, "FALSE")).strip().upper() == "TRUE" for k in TENT_KEYS)
 
 
 def rules_missing(project):
@@ -4271,10 +4270,8 @@ def rule_plan(project, pcb):
     todo, skipped = [], []
     for rec in records:
         name, kind, have = rec.get("NAME", ""), rec.get("RULEKIND", ""), board.get(rec.get("NAME"))
-        if _rul_only(rec):          # never written by script: an untented rule of this name would shadow the one the .RUL brings
-            if have is None or any(str(have.get(k, "FALSE")).upper() != str(rec[k]).upper() for k in TENT_KEYS if k in rec):
-                skipped.append({"name": name, "kind": kind, "why": RUL_ONLY_WHY})
-            continue
+        if _rul_only(rec):          # never written by script and not reported as a hand step (A50): the tool tents its own vias (manual
+            continue                # mask mode); the rule only reaches the board by the downloaded .RUL, for vias the student draws
         if kind not in RULE_PROPS:
             if have is None or any(have.get(k) != v for k, v in rec.items()):
                 skipped.append({"name": name, "kind": kind, "why": "this kind of rule cannot be written to Altium yet"})

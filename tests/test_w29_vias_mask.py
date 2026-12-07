@@ -38,6 +38,20 @@ def test_the_router_via_is_tented_on_both_sides():
     assert "V.IsTenting_Top := True;" in body and "V.IsTenting_Bottom := True;" in body
 
 
+def test_a50_via_mask_mode_is_manual_before_the_tent_flags():
+    """A50: the save keeps the tent flags only for a via in manual mask mode (2); each flag block is preceded by the mode."""
+    body = PAS.read_text(encoding="latin-1").split("procedure PcbVia(", 1)[1].split("PostProcess", 1)[0]
+    mode, top = "V.SolderMaskExpansionMode := 2;", "V.IsTenting_Top := True;"
+    assert body.count(mode) == 2 and body.count(top) == 2
+    i = 0
+    for _ in range(2):
+        m = body.index(mode, i)
+        t = body.index(top, i)
+        assert m < t
+        i = t + 1
+    assert "BeginModify" not in body            # with it the board iterator re-visits the via forever (live 7 Dec)
+
+
 def test_a_random_via_moved_next_to_a_pad_is_found_and_named_as_pad_and_via():
     rnd = random.SystemRandom()
     for _ in range(5):

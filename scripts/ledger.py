@@ -702,11 +702,8 @@ def sync_drc(project):
                     n_via = 0
                 if n_via:
                     detail = (f"Open vias: {n_via} of {r['listed']} listed come from vias that have a mask opening (a tented via has none). "
-                              "The rules file the tool writes has a via rule (SolderMaskExpansion_Via) meant to tent vias on the top side only (bottom openings "
-                              "stay; not yet checked that Altium honours it): import the .RUL in Altium (Design > Rules, right-click Default Rule Set > "
-                              "Import Rules). Where that rule is off, or for the bottom, tent them by hand after the last route (a route draws them "
-                              "again): Find Similar Objects on one via, "
-                              "then tick Tented in Properties. " + detail)
+                              "The tool tents the vias it draws, on both sides. Vias still open were drawn by an earlier route or by hand, or were changed "
+                              "afterwards: route again, or tent them in Altium (Find Similar Objects on one via, then tick Tented on top and bottom in Properties). " + detail)
             if r.get("library"):       # the note comes first: add() keeps only the first 2000 characters
                 lib = sorted(r["library"].items(), key=lambda kv: -kv[1])
                 sp = r.get("library_split") or {}

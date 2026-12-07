@@ -212,9 +212,7 @@ def open_via_note(violations, open_vias=None, total_vias=None):
             "Some vias have a mask opening (they are not tented). ")
     if hits:
         head += f"Altium's check lists {' and '.join(hits)} at them. "
-    return (head + "The rules file the tool writes has a via rule, SolderMaskExpansion_Via, meant to tent vias on the top side only; bottom "
-            "openings stay, which matters on a board with bottom SMD pads, and it is not yet checked that Altium honours it. Import the "
-            "downloaded .RUL file in Altium (Design > Rules, right-click Default Rule Set > Import Rules); the in-app import cannot set "
-            "tenting. Where that rule is turned off, or for the bottom side, tent the vias by hand after the last route, because every "
-            "route draws them again (select one via, Find Similar Objects to pick all vias, then tick Tented on top and bottom in Properties). "
+    return (head + "The tool tents the vias it draws, on both sides. Vias that "
+            "are still open here were drawn by an earlier route or by hand, or were changed afterwards: route again, or tent them in Altium "
+            "(select one via, Find Similar Objects to pick all vias, then tick Tented on top and bottom in Properties). "
             "JLC's via covering guide says a tented via is the usual choice and a bare via needs 0.2 mm to other copper on HASL.")
