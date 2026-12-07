@@ -11,3 +11,13 @@ Decision: S3 PASS by ruling. The run moves to S4 Schematic.
 - **F-004 and J1:** resolved in round b.
 - **Note:** agy hit its individual quota at about 03:30 ("Resets in 167h"). From the S4 reviews on, the lecturer and designer run as Claude Sonnet sessions. The app's Antigravity engine is presumably affected too, so S6 uses Claude Code CLI / Sonnet.
 Decision: S4 PASS by ruling. The run moves to S5 Placement.
+
+## S5 gate (after 2 rounds), orchestrator ruling 04:29
+- **Accepted as recorded findings, not student faults:** the ESD distance (U3 at 6-7 mm), Y2 at 8.1 mm and the missing decoupling caps near VDD pin 24 and VDDA pin 9. Place only warns about these and does not fix them.
+- **System findings:**
+  - engineer-S5: the system read a "microSD on the left edge" requirement that does not exist (coverage.py).
+  - engineer-S5: Place failed twice with "no room" on an edge that has room (layout.py connector fitting).
+  - engineer-S5: the agent said it moved J2 when it had only proposed the move.
+  - alti-S5: the microSD opening may face into the board.
+- **The board keeps the first placement** (J1 top, J2 right). The student re-confirms the Idea if the app asks.
+Decision: S5 PASS by ruling. The run moves to S6 Routing.
