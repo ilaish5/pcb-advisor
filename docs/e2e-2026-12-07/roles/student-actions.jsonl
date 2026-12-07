@@ -16,3 +16,7 @@
 {"t":"04:45:00","stage":6,"before":"S6-02-idea-confirmed-7dec.jpg","after":"S6-03-routing-importing-jlc-rules.jpg","kind":"click","x":729,"y":36,"frame_w":1352,"frame_h":642,"text":"","label":"Route board"}
 {"t":"04:46:00","stage":6,"before":"S6-04-routing-1-of-35.jpg","after":"S6-09-route-rejected-346.jpg","kind":"wait","secs":330}
 {"t":"04:58:00","stage":6,"before":"S6-13-agent-cannot-see-nets.jpg","after":"S6-15-drc-result-287.jpg","kind":"click","x":814,"y":14,"frame_w":1352,"frame_h":642,"text":"","label":"Check board"}
+{"t":"05:12:00","stage":7,"before":"S7-01-outputs-start-not-made-again.jpg","after":"S7-02-export-menu-gerber-blocked.jpg","kind":"click","x":597,"y":93,"frame_w":1352,"frame_h":642,"text":"","label":"Export"}
+{"t":"05:12:30","stage":7,"before":"S7-02-export-menu-gerber-blocked.jpg","after":"S7-03-bom-jlc-exported.jpg","kind":"click","x":483,"y":132,"frame_w":1352,"frame_h":642,"text":"","label":"BOM (JLC)"}
+{"t":"05:14:00","stage":7,"before":"S7-05-bom-c10-c11-lines.jpg","after":"S7-07-cpl-exported-4-files.jpg","kind":"click","x":345,"y":283,"frame_w":1352,"frame_h":642,"text":"","label":"Pick and place (CPL)"}
+{"t":"05:15:00","stage":7,"before":"S7-08-cpl-file-opened.jpg","after":"S7-10-outjob-generated.jpg","kind":"click","x":387,"y":151,"frame_w":1352,"frame_h":642,"text":"","label":"Generate OutJob"}

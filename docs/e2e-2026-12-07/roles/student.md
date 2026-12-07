@@ -41,3 +41,12 @@
 | 07/12 S6 | S6 | Opened F-013 details, asked the agent what the router completed and how to get the route accepted | F-013 lists silk-to-mask pairs + "3 un-routed connections"; agent: cannot see net count, silk is a job for me in Altium; added F-014..F-016 (C111) | S6-10..S6-13 |
 | 07/12 S6 | S6 | Check board (~45 s) | DRC: 158 un-routed, 4 annular ring (J1), 115 mask sliver (J1), 4 silk-mask, 4 silk-silk, 2 board clearance (text H3/H4) = 287; 171 JLC-reject (C112-C114); findings F-018..F-023 | S6-14..S6-16 |
 | 07/12 S6 | S6 | Not done: USB pair, power widths, GND/PWR planes check | board has no routing (route rejected and restored), so nothing to inspect | - |
+| 07/12 S6-fix | S6 | Asked agent to route USB/power first | cannot set net order or silk clearance; Route board only router (C115) | S6-17, S6-18 |
+| 07/12 S6-fix | S6 | Route board again (~6.5 min, segments, round 7) | rejected: 228 new problems, same cause, board restored (same hash) (C116); board still unrouted | S6-19..S6-23 |
+| 07/12 S6-fix | S6 | F-019: Accept with a reason (ring 0.2 vs fab 0.15 from Rules page) | app asked "The fab may refuse... Make it anyway?"; I pressed Cancel; F-019/F-020 stay open (C117) | S6-24, S6-25 |
+| 07/12 S6-fix | S6 | USB pair, power widths, GND/PWR plane connectivity check | not possible: board unrouted (second route also rejected) | - |
+| 07/12 S7 | S7 | Outputs page: read gates | "Not made again yet: unrouted nets (DRC 158)"; DRC 287 (171 JLC-reject) with "Make anyway (171 JLC-reject)" which I did NOT press; 3 open conditions; Checked by you (12); Accepted risks (1) = Y2 (C119-C122) | S7-01 |
+| 07/12 S7 | S7 | Export > BOM (JLC) | exported, file opened; C10 on the 100nF line (C1-C10,C24,C25), C11 on the 1uF line (C11,C16): different values, so correctly not on one line (C123) | S7-03..S7-05 |
+| 07/12 S7 | S7 | Export > Pick and place (CPL) | exported with 2 s red notice (placement preview check); CPL and placement.json created; CPL opened (C123) | S7-06..S7-08 |
+| 07/12 S7 | S7 | Export > Gerber zip for JLC | blocked: "Not made yet: the board has unrouted nets (DRC Un-Routed 158, 1 open)..."; drill and Gerbers not made | S7-09 |
+| 07/12 S7 | S7 | Generate OutJob | OutJob made, "copy it into your Altium project folder" (C124); Generate outputs in Altium stays greyed | S7-10, S7-11 |

@@ -21,3 +21,9 @@ Decision: S4 PASS by ruling. The run moves to S5 Placement.
   - alti-S5: the microSD opening may face into the board.
 - **The board keeps the first placement** (J1 top, J2 right). The student re-confirms the Idea if the app asks.
 Decision: S5 PASS by ruling. The run moves to S6 Routing.
+
+## S6 gate, orchestrator ruling 04:53
+- **S6 FAIL with a system BLOCKER.** Per the engineer, the router completed 35 of 35 nets with 3 connections still open. The run was rejected anyway with the title "346 silk problems"; those were silk issues that already existed on the board. The board was restored, and the app offered no "keep partial" option (route_outcome.py:170). At the end of the stage there is no routing on the board.
+- **Not fixed during the run:** the owner's rule for this round is "check and record, do not fix". Recorded as a BLOCKER.
+- **J1 footprint:** 4 annular-ring and 115 mask-sliver violations. Recorded as a system WRONG, with Alti and the engineer agreeing that the footprint is the cause.
+Decision: so the rest of the flow still gets covered, S7 Outputs and S8 JLC run on the placed, unrouted board. Their results are read with that in mind: Gerbers without copper routing, while the CPL and orientations are still meaningful.
