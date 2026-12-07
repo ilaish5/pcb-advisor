@@ -176,3 +176,31 @@ def test_a_short_named_repo_still_allows_the_full_quoted_path(home, monkeypatch)
     allowed = seen["argv"][seen["argv"].index("--allowedTools") + 1].split(",")
     assert any(" C:/XY~1/pcb/scripts/jlc.py" in a for a in allowed)
     assert any('"C:/x y/pcb/scripts/jlc.py' in a and a.startswith("PowerShell(") for a in allowed)
+
+
+def test_external_engine_answers_one_card_that_says_no_agent_is_attached(home):
+    """A16: with the engine set to External agent a message got no reply at all and the bubble hung."""
+    import agent
+    res = agent.respond({"project": "p"}, "What is still open?", [], backend="external")
+    assert res["reply"] and "External agent" in res["reply"] and "pick an engine that can run" in res["reply"]
+    assert "No agent is attached" not in res["reply"] and not res.get("error")
+    assert res["actions"] == []
+    # the server's own follow-up turns stay silent: no second card
+    assert agent.respond({"project": "p"}, "x", [], backend="external", from_server=True)["reply"] is None
+
+
+def test_the_external_agent_card_follows_the_students_language(home):
+    import agent
+    he = agent.respond({"project": "p"}, "מה עוד פתוח?", [], backend="external", typed="מה עוד פתוח?")["reply"]
+    assert "External agent" in he and any("א" <= ch <= "ת" for ch in he) and "Nothing in this tool" not in he
+
+
+def test_an_engine_that_cannot_run_says_why_in_plain_words(home):
+    """A17: 'registered but not implemented yet' told the student nothing; the banner and Settings use this reason."""
+    ok, why = gateway.provider("codex").available()
+    assert ok is False and "implemented" not in why and "registered" not in why and "Codex CLI" in why and "can't run" not in why
+
+
+def test_settings_does_not_offer_an_engine_that_cannot_run():
+    src = open(gateway.workspace.REPO / "ui" / "js" / "views" / "pages.js", encoding="utf-8").read()
+    assert "e.status === 'implemented' || e.active" in src

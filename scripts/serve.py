@@ -5674,12 +5674,15 @@ def readiness(project):
     thing, so a fresh or idea-stage project (and the demo) shows only an engine problem."""
     problems = []
     try:
-        ok, why = gateway.provider(gateway.resolve(BACKEND)).available()
+        prov = gateway.provider(gateway.resolve(BACKEND))
+        ok, why = prov.available()
+        runnable = getattr(prov, "status", "implemented") == "implemented"
     except Exception as exc:                    # noqa: BLE001 - a probe never breaks the page
-        ok, why = False, str(exc)
+        ok, why, runnable = False, str(exc), True
     if not ok:
         problems.append({"id": "engine", "title": "The AI engine is not available" + (f" ({why})" if why else "") + ". Chat and the agent will not answer.",
-                         "fix": "Open Settings, then Engine, and follow the setup there.", "page": "settings"})
+                         "fix": ("Open Settings, then Engine, and follow the setup there." if runnable
+                                 else "Open Settings, then Engine, and pick another engine."), "page": "settings"})
     try:
         linked = bool(project_mod.altium_link(project).get("project_file"))
     except Exception:                           # noqa: BLE001

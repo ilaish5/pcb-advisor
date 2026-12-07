@@ -161,6 +161,8 @@ def promises_work(reply, applied, proposals):
 
 # the server's own lines, in the student's language (one small table: key -> {lang: text})
 MSG = {
+    "external_chat": {"en": "Nothing in this tool answers chat while Settings > Engine is set to External agent. Your message is saved for an agent outside the tool that works in the project folder. To chat here, open Settings, then Engine, and pick an engine that can run.",
+                      "he": "כשהמנוע ב-Settings > Engine מוגדר כ-External agent, שום דבר בכלי הזה לא עונה בצ'אט. ההודעה שלך נשמרה עבור סוכן מחוץ לכלי שעובד בתיקיית הפרויקט. כדי לשוחח כאן, פתח/י Settings, אחר כך Engine, ובחר/י מנוע שיכול לרוץ."},
     "fix_n": {"en": "(Correction: this turn created {real} BOM card{s}, not {said}; the cards below are the truth)",
               "he": "(תיקון: בתור הזה נוצרו {real} כרטיסי BOM, לא {said}; הכרטיסים למטה הם האמת)"},
     "fix_0": {"en": "(Correction: this turn created no BOM cards, not {said})",
