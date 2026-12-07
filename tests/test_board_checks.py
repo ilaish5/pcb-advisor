@@ -353,3 +353,54 @@ def test_the_finished_board_has_no_drill_findings():
     res = check_board(FIXTURES / "finished-board.PcbDoc")
     assert not [f for f in res["findings"] if f["id"] in {"drill_too_small", "npth_too_small", "via_too_small",
                 "plated_pad_no_ring", "annular_ring_too_thin", "annular_ring_thin_2layer"}]
+
+
+def reg_doc(dist, ref="U2", pattern="SOT-223", pin_name="VIN"):
+    """A cap C2 on +3V3 at `dist` mm from a regulator pin."""
+    return decap_doc(cap("C2", 0.0, 0.0, "+3V3", "GND"),
+                     ([comp(ref, dist, 0.0, pattern=pattern)],
+                      [dict(pad(ref, "2", dist, 0.0, "+3V3"), pin_name=pin_name), pad(ref, "1", dist, 3.0, "GND"), pad(ref, "3", dist, 6.0, "+5V")]))
+
+
+def decap_msgs(doc, **kw):
+    return [f["message"] for f in check_decoupling_caps(doc, **kw) if f["id"] == "decap_distance_excessive"]
+
+
+def test_regulator_output_cap_at_4_5_mm_is_not_flagged_but_a_vdd_pin_still_is():
+    """A43: the 3 mm limit is for IC supply pins; a regulator in/out cap at 4.5 mm needs no warning."""
+    assert decap_msgs(reg_doc(4.5)) == []
+    vdd = decap_msgs(reg_doc(4.5, ref="U3", pattern="SOT-23-5", pin_name="VDD"))      # a SOT-23-5 op-amp is no regulator at its VDD pin
+    assert len(vdd) == 1 and "<= 3 mm" in vdd[0], vdd
+    assert len(decap_msgs(reg_doc(4.5), limits={"U2": (3.0, "datasheet p.5")})) == 1       # a cited limit still applies
+
+
+def test_regulator_input_cap_at_the_connector_is_told_and_names_it():
+    """A43: the only cap on the rail sits at J1, 30 mm from the regulator pin: a warning that names J1 and gives no mm limit."""
+    j1 = ([comp("J1", 0.0, 0.0, pattern="HDR-1x2")], [pad("J1", "1", 0.0, 0.0, "+3V3"), pad("J1", "2", 0.0, 2.0, "GND")])
+    base = reg_doc(30.0)
+    doc = decap_doc(cap("C2", 1.0, 0.0, "+3V3", "GND"), j1, (base["components"][1:], base["pads"][2:]))
+    found = [f for f in check_decoupling_caps(doc) if f["id"] == "decap_distance_excessive"]
+    assert len(found) == 1 and "J1" in found[0]["message"] and "<=" not in found[0]["message"], found
+
+
+def test_regulator_cap_close_to_the_regulator_is_fine_even_when_nearer_to_another_ic():
+    """A43 review: C2 is 1.5 mm from U2 VOUT and 1.0 mm from U5 VDD on the same rail: it sits at the regulator, no finding."""
+    doc = decap_doc(cap("C2", 0.0, 0.0, "+3V3", "GND"),
+                    ([comp("U2", 1.5, 0.0, pattern="SOT-223")],
+                     [dict(pad("U2", "2", 1.5, 0.0, "+3V3"), pin_name="VIN"), pad("U2", "1", 1.5, 3.0, "GND"), pad("U2", "3", 1.5, 6.0, "+5V")]),
+                    ([comp("U5", -1.0, 0.0, pattern="SOIC-8")],
+                     [dict(pad("U5", "1", -1.0, 0.0, "+3V3"), pin_name="VDD"), pad("U5", "2", -1.0, 3.0, "GND"), pad("U5", "3", -1.0, 6.0, "SIG")]))
+    assert not [m for m in decap_msgs(doc) if "U2" in m], decap_msgs(doc)
+
+
+def test_a_buck_converter_input_cap_at_4_5_mm_is_still_flagged():
+    """A43 review: a switcher's input cap closes the hot loop; only a linear regulator / LDO is exempt from the 3 mm limit."""
+    def buck(dist):
+        return decap_doc(cap("C2", 0.0, 0.0, "+5V", "GND"),
+                         ([comp("U2", dist, 0.0, pattern="SOIC-8", lib_ref="TPS5430 buck converter")],
+                          [dict(pad("U2", "2", dist, 0.0, "+5V"), pin_name="VIN"), pad("U2", "1", dist, 3.0, "GND"), pad("U2", "3", dist, 6.0, "SW")]))
+    msgs = decap_msgs(buck(4.5))
+    assert len(msgs) == 1 and "<= 3 mm" in msgs[0], msgs
+    assert decap_msgs(buck(1.5)) == []
+    ldo = decap_msgs(reg_doc(4.5))                    # the AMS1117 case stays silent
+    assert ldo == []

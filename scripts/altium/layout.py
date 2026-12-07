@@ -116,6 +116,21 @@ def is_regulator(part, footprint=""):
     return bool(_REG_TEXT.search(part_text(part)) or _REG_FP.search(str(footprint or part.get("footprint") or "")))
 
 
+_SWITCH_TEXT = re.compile(r"dc-?dc|buck|boost|converter|switcher", re.I)
+
+
+def is_switcher(part):
+    """A switching regulator by its text (dc-dc, buck, boost, converter, switcher): its input cap closes the switching loop."""
+    return bool(_SWITCH_TEXT.search(part_text(part)))
+
+
+def is_linear_in_out(part, name, footprint=""):
+    """Is `name` the input/output pin of a linear regulator / LDO (a regulator that is not a switcher)? Only that pin is judged by the
+    regulator's datasheet (value, ESR, a short wide trace) and has no mm limit; a switcher's pins and any VDD/VCC/BIAS pin keep the
+    DECAP_NEAR_MM rule. One rule for the plan, the read-back and the board check."""
+    return bool(_REG_PIN.match(str(name or "").strip())) and is_regulator(part, footprint) and not is_switcher(part)
+
+
 def is_ic_ref(ref):
     return bool(re.match(r"^(?:U|IC)\d", str(ref), re.I))
 
@@ -717,7 +732,7 @@ def _plan_placement(parts, footprints, outline, clearance_mm, keep, connector_di
     A decoupling cap whose BOM role names a part goes to that part (decap_hints); without one, small caps go to the supply pins of ICs
     before a regulator's, bulk caps to the regulator first (decap_owners).
     Every supply pin of an IC gets its own nearest decoupling cap while caps are left (smallest value first, so 100 nF is nearest);
-    the target is DECAP_NEAR_MM (this tool's threshold) pad to pad, for supply pins by NAME of U parts with more than 4 pads; a regulator only gets a soft warning. "findings" [{level, ref, text}]: level "error" = a cap that is farther than that (also
+    the target is DECAP_NEAR_MM (this tool's threshold) pad to pad, for supply pins by NAME of U parts with more than 4 pads. A regulator's in/out cap has no mm limit: it must sit nearer to the regulator than to any other IC's supply pin on its rail (a warning when it does not). "findings" [{level, ref, text}]: level "error" = a cap that is farther than that (also
     copied into "warnings" as 'placement error: ...', since "errors" stops the placement), "warning" = a supply pin without a cap.
     Returns {"places": [{ref, footprint, x, y, rot, label: [x, y], label_h}], "warnings": [...], "errors": [...], "findings": [...],
     "crystals": [{ref, pins: [{pad, ic, pin, name, mm}], max_mm}]}"""
@@ -746,7 +761,7 @@ def _plan_placement(parts, footprints, outline, clearance_mm, keep, connector_di
         info[p["ref"]] = {"part": p, "fp": fpname, "box": box, "padbox": pads_box(fp), "silk": _silk_box(fp), "pads": _pads_of(p, fp),
                           **dict(zip(("open", "open_src"), opening_guess(fp, p) if is_connector(p["ref"]) else (opening_dir(fp), "outline"))),
                           "names": {str(q.get("num", q.get("number", ""))): str(q.get("name") or "") for q in p.get("pins", [])},
-                          "reg": is_regulator(p, fpname)}
+                          "reg": is_regulator(p, fpname), "ldo": is_regulator(p, fpname) and not is_switcher(p)}
     if errors:
         return {"places": [], "warnings": warnings, "errors": errors}
     area = sum((i["box"][2] - i["box"][0]) * (i["box"][3] - i["box"][1]) for i in info.values())
@@ -959,7 +974,7 @@ def _plan_placement(parts, footprints, outline, clearance_mm, keep, connector_di
     all_ics = [r for r in info if is_ic_ref(r)]          # kept ones too; Q parts are not ICs here
 
     def checked_ic(o):
-        """The per-pin rule applies to U/IC parts with more than 4 pads that are not regulators (regulators get a softer warning)."""
+        """The per-pin rule applies to U/IC parts with more than 4 pads that are not regulators (a regulator is judged by decap_role_findings, not per pin)."""
         return len(info[o]["pads"]) > 4 and not info[o]["reg"]
 
     def pin_ok(o, pad):
@@ -1531,8 +1546,9 @@ def _plan_placement(parts, footprints, outline, clearance_mm, keep, connector_di
         if owner:
             cap_pin[ref] = owner
 
-    # decoupling findings from the final positions: a cap too far from its supply pin (error; a regulator: warning), a supply pin without a cap
+    # decoupling findings from the final positions: a cap too far from its supply pin (an error; a regulator's cap is judged by decap_role_findings), a supply pin without a cap
     covered = set()             # (IC, rail) a cap's own finding already tells about
+    reg_far = 0                 # regulator caps left beyond DECAP_NEAR_MM: no finding, but a plan with fewer of them is better
     for ref in caps:
         if ref not in cap_pin or ref not in placed or ref in hints:
             continue
@@ -1545,8 +1561,10 @@ def _plan_placement(parts, footprints, outline, clearance_mm, keep, connector_di
         (ax, ay), (bx, by) = pad_xy(ref, rp), pad_xy(ic, pad)
         d = math.hypot(ax - bx, ay - by)
         f = cap_farads(part_value(info[ref]["part"]))
-        if d > DECAP_NEAR_MM + DECAP_TOL_MM and (f is None or f <= BULK_F):
-            level, text = decap_text(ref, d, ic, pad, name, info[ic]["reg"])
+        if d > DECAP_NEAR_MM + DECAP_TOL_MM and (f is None or f <= BULK_F) and info[ic]["ldo"] and _REG_PIN.match(name):      # an LDO's in/out cap: decap_role_findings
+            reg_far += 1
+        elif d > DECAP_NEAR_MM + DECAP_TOL_MM and (f is None or f <= BULK_F):
+            level, text = decap_text(ref, d, ic, pad, name, info[ic]["reg"] and not info[ic]["ldo"])
             findings.append({"level": level, "ref": ref, "text": text})
             warnings.append(("placement error: " if level == "error" else "") + text)
             covered.add((ic, rail))
@@ -1557,6 +1575,12 @@ def _plan_placement(parts, footprints, outline, clearance_mm, keep, connector_di
     for f in decap_role_findings(parts, hints, placed_pad, covered):
         findings.append(f)
         warnings.append(("placement error: " if f["level"] == "error" else "") + f["text"])
+    for ref, pins in hints.items():                  # a role-named regulator cap beyond DECAP_NEAR_MM: no finding either
+        a = placed_pad(ref, _cap_pad(info[ref]["part"])[1])          # None: the cap is not placed (yet): nothing to count
+        ds = [math.hypot(a[0] - b[0], a[1] - b[1]) for i, n in pins
+              if a is not None and info[i]["ldo"] and _REG_PIN.match(info[i]["names"].get(n, "").strip())
+              for b in (placed_pad(i, n),) if b is not None]
+        reg_far += 1 if ds and min(ds) > DECAP_NEAR_MM + DECAP_TOL_MM else 0
     for ic in all_ics:
         if ic not in placed or not checked_ic(ic):
             continue
@@ -1577,7 +1601,7 @@ def _plan_placement(parts, footprints, outline, clearance_mm, keep, connector_di
                 warnings.append(text)
     # the plan is judged by the crystal and the caps, which nothing placed after them can change: a variant that cannot beat `bound`
     # (the key of the best so far, see plan_placement) is dropped here, before the other parts take their time
-    swaps = sum(1 for c in caps if c in cap_pin and c in owners and cap_pin[c][0] not in owners[c])   # a cap on a part it did not prefer
+    swaps = sum(1 for c in caps if c in cap_pin and c in owners and cap_pin[c][0] not in owners[c]) + reg_far   # a cap on a part it did not prefer
     if bound is not None and (len(errors), sum(1 for f in findings if f["level"] == "error"),
                               sum(1 for c in crystals if c["max_mm"] > XTAL_NEAR_MM), len(findings), swaps) >= bound:
         return None
@@ -1700,15 +1724,15 @@ def _farads_or_inf(i):
     return float("inf") if f is None else f
 
 
-def decap_text(cap, d, ic, pad, name, regulator):
-    """(level, text) of a decoupling cap that is `d` mm from its supply pin. A regulator's cap: a warning, as close as possible (see the
-    regulator datasheet's layout section). Any other IC: an error at DECAP_NEAR_MM, this tool's own threshold (datasheets only ask for
-    'as close as possible')."""
+def decap_text(cap, d, ic, pad, name, regulator=False):
+    """(level, text) of a decoupling cap that is `d` mm from its supply pin. An LDO's in/out cap never gets here (no mm limit). A switching
+    regulator's cap: a warning, as close as possible (see the regulator datasheet's layout section). Any other IC: an error at
+    DECAP_NEAR_MM, this tool's own threshold (datasheets only ask for 'as close as possible')."""
     pin = f"{ic} pin {pad} {name or ''}".rstrip()
     if regulator:
         return "warning", f"{cap} is {d:.1f} mm from {pin}: place it as close as possible (see the regulator datasheet's layout section)"
     return "error", (f"{cap} is {d:.1f} mm from {pin}; limit {DECAP_NEAR_MM:g} mm (datasheets ask for decoupling caps as close as possible "
-                     f"to each supply pin; {DECAP_NEAR_MM:g} mm is this tool's threshold)")
+            f"to each supply pin; {DECAP_NEAR_MM:g} mm is this tool's threshold)")
 
 
 # ---- which part a decoupling cap belongs to (netlist only, no geometry) ----
@@ -1907,16 +1931,38 @@ def _part_label(part):
 
 
 def decap_role_findings(parts, hints, xy, covered=(), limit=DECAP_NEAR_MM):
-    """[{level, ref, text}] from where the pads are (xy(ref, pin number) -> (x, y) or None), shared by the plan and the read-back:
-    a cap farther than `limit` from the part its BOM role names (an error for a cap up to BULK_F of an IC that is not a regulator),
-    and a regulator input/output net with no capacitor within `limit` of its pins (a warning; skipped for the (regulator, rail)
-    in `covered`, which a cap's own finding already tells)."""
+    """[{level, ref, text}] from where the pads are (xy(ref, pin number) -> (x, y) or None), shared by the plan and the read-back.
+    A cap whose BOM role names an IC that is not a regulator and that is farther than `limit` from it: an error (up to BULK_F) or a
+    warning. A regulator's in/out cap has no mm limit (the 3 mm is for IC supply pins); it is fine when its rail pad is nearer to the
+    regulator's pin than to any other IC's supply pin on that rail, else a warning names the part it sits at. A regulator pin whose
+    rail has no capacitor, or none that sits at the regulator: a warning. `covered` holds the (IC, rail) a cap's own finding already
+    tells, which the regulator check skips."""
     by_ref = {p["ref"]: p for p in parts}
     covered = set(covered)
     out = []
 
     def dist(a, b):
         return math.hypot(a[0] - b[0], a[1] - b[1])
+
+    def other_home(a, rail, skip):
+        """(distance, text) of the supply pin of another IC, or any pin of a connector (J/P: where the rail comes in), on `rail` that is
+        nearest to point a, or None. Inductors and other passives are not places a cap can sit at: a buck's cap is right by its inductor."""
+        best = None
+        for o in parts:
+            conn = is_connector(o["ref"])
+            if o["ref"] == skip or not (conn or _DECAP_IC.match(o["ref"])):
+                continue
+            for q in o.get("pins", []):
+                name = str(q.get("name") or "").strip()
+                if _net(q) != rail or xy(o["ref"], _num(q)) is None:
+                    continue
+                if not (conn or is_supply_pin_name(name) or (is_regulator(o) and _REG_PIN.match(name))):
+                    continue
+                d = dist(a, xy(o["ref"], _num(q)))
+                if best is None or d < best[0]:
+                    lab = _part_label(o)
+                    best = (d, f"{o['ref']} pin {_num(q)} {name}".rstrip() + (f" ({lab})" if lab else ""))
+        return best
 
     for ref, pins in hints.items():
         rail, num = _cap_pad(by_ref[ref])
@@ -1925,19 +1971,28 @@ def decap_role_findings(parts, hints, xy, covered=(), limit=DECAP_NEAR_MM):
         if not near:
             continue
         d, (ic, pad) = min(near)
+        part = by_ref[ic]
+        name = next((str(q.get("name") or "") for q in part.get("pins", []) if _num(q) == pad), "")
+        reg = is_linear_in_out(part, name)      # only an LDO's in/out pin; a switcher, or a VDD/VCC/BIAS pin, keeps the 3 mm
+        label = _part_label(part)
+        pin = f"{ic} pin {pad} {name}".rstrip() + (f" ({label})" if label else "")
+        if reg:
+            if d <= limit + DECAP_TOL_MM:                    # a cap this close does sit at the regulator, whatever else is nearer
+                continue
+            home = other_home(a, rail, ic)
+            if home is None or d <= home[0]:
+                continue
+            covered.add((ic, rail))
+            out.append({"level": "warning", "ref": ref, "text":
+                        f"{ref} is {d:.1f} mm from {pin}, the part its BOM role names, but {home[0]:.1f} mm from {home[1]}: "
+                        f"it sits at that part, not at the regulator (see the regulator datasheet's layout section)"})
+            continue
         if d <= limit + DECAP_TOL_MM:
             continue
-        part = by_ref[ic]
-        reg = is_regulator(part)
-        name = next((str(q.get("name") or "") for q in part.get("pins", []) if _num(q) == pad), "")
         f = cap_farads(part_value(by_ref[ref]))
-        level = "error" if not reg and (f is None or f <= BULK_F) else "warning"
-        if reg:
-            covered.add((ic, rail))
-        label = _part_label(part)
+        level = "error" if not is_switcher(part) and (f is None or f <= BULK_F) else "warning"
         out.append({"level": level, "ref": ref, "text":
-                    f"{ref} is {d:.1f} mm from {ic} pin {pad} {name}".rstrip() + (f" ({label})" if label else "")
-                    + f", the part its BOM role names; limit {limit:g} mm (place it as close as possible to that part)"})
+                    f"{ref} is {d:.1f} mm from {pin}, the part its BOM role names; limit {limit:g} mm (place it as close as possible to that part)"})
     for part in parts:
         ic = part["ref"]
         if not _DECAP_IC.match(ic) or not is_regulator(part):
@@ -1949,22 +2004,28 @@ def decap_role_findings(parts, hints, xy, covered=(), limit=DECAP_NEAR_MM):
         for rail, pins in sorted(nets.items()):
             if (ic, rail) in covered:
                 continue
-            found = []
+            found = []                     # (distance to the regulator's pins, cap, where the cap sits: other_home or None)
             for cap in parts:
                 crail, num = _cap_pad(cap)
-                if crail == rail and xy(cap["ref"], num) is not None:
-                    found += [(dist(xy(cap["ref"], num), xy(ic, _num(q))), cap["ref"]) for q in pins]
+                a = xy(cap["ref"], num) if crail == rail else None
+                if a is not None:
+                    found.append((min(dist(a, xy(ic, _num(q))) for q in pins), cap["ref"], other_home(a, rail, ic)))
+            switcher = is_switcher(part)
             names = ", ".join(f"{_num(q)} {q.get('name')}" for q in pins)
             label = _part_label(part)
             who = f"regulator {ic}" + (f" ({label})" if label else "")
             if not found:
                 text = f"{who}: no capacitor on {rail} at its input/output pin {names}; see the regulator datasheet for the one it needs"
-            else:
-                d, cap = min(found)
-                if d <= limit + DECAP_TOL_MM:
-                    continue
+            elif any(d <= limit + DECAP_TOL_MM or (not switcher and (home is None or d <= home[0])) for d, _, home in found):
+                continue
+            elif switcher:                 # the input cap closes the switching loop: it must be within the limit, wherever else it could sit
+                d, cap, _ = min(found, key=lambda t: t[0])
                 text = (f"{cap} is {d:.1f} mm from {who} pin {names} and is the nearest capacitor on {rail}: none within {limit:g} mm "
                         "(see the regulator datasheet's layout section)")
+            else:
+                d, cap, home = min(found, key=lambda t: t[0])
+                text = (f"{cap} is {d:.1f} mm from {who} pin {names} and is the nearest capacitor on {rail}, but it sits at {home[1]} "
+                        f"({home[0]:.1f} mm): no capacitor at the regulator (see the regulator datasheet's layout section)")
             out.append({"level": "warning", "ref": ic, "text": text})
     return out
 
@@ -2166,11 +2227,11 @@ def decap_distance_warnings(doc, plan_parts, limit=DECAP_NEAR_MM):
     """Read-back check of the decoupling rule, WARNINGS only (a far cap never undoes a placement): every decoupling cap (a 2-pad C
     between a supply rail and ground, not bulk above BULK_F) whose rail pad is more than `limit` mm (pad centre to pad centre, +
     DECAP_TOL_MM) from the nearest supply pin of a U/IC part on the same rail. Supply pins are told by NAME (VDD, VCC, VBAT, VCAP...: a
-    RESET/EN pin is not one), so pins without names are never checked; an IC with 4 pads or fewer is skipped. A regulator
-    gets the softer 'as close as possible' text. Texts are decap_text's. A cap whose BOM role names a part is measured to that part
-    instead (any value), and a regulator without a cap at its input/output is told: decap_role_findings."""
+    RESET/EN pin is not one), so pins without names are never checked; an IC with 4 pads or fewer is skipped. A regulator's
+    own cap is not measured here (no mm limit). Texts are decap_text's. A cap whose BOM role names a part is measured to that part
+    instead (any value), and a regulator's caps (nearer to another IC, or none) are told: decap_role_findings."""
     at = {(p.get("ref"), str(p.get("name"))): (p["x_mm"], p["y_mm"]) for p in doc.get("pads", []) if isinstance(p, dict) and "x_mm" in p and p.get("ref")}
-    pins = {}                                        # rail -> [(ic, num, name, (x, y), regulator)]
+    pins = {}                                        # rail -> [(ic, num, name, (x, y), LDO in/out pin, switcher)]
     for part in plan_parts:
         if not is_ic_ref(part["ref"]):
             continue
@@ -2180,7 +2241,7 @@ def decap_distance_warnings(doc, plan_parts, limit=DECAP_NEAR_MM):
         for pin in part.get("pins", []):
             num, net, name = str(pin.get("num", pin.get("number", ""))), str(pin.get("net") or "").strip(), str(pin.get("name") or "").strip()
             if is_rail(net) and (part["ref"], num) in at and (is_supply_pin_name(name) or (reg and _REG_PIN.match(name))):
-                pins.setdefault(net, []).append((part["ref"], num, name, at[part["ref"], num], reg))
+                pins.setdefault(net, []).append((part["ref"], num, name, at[part["ref"], num], is_linear_in_out(part, name), is_switcher(part)))
     out, covered = [], set()
     hints = decap_hints(plan_parts)
     for part in plan_parts:
@@ -2191,8 +2252,8 @@ def decap_distance_warnings(doc, plan_parts, limit=DECAP_NEAR_MM):
         xy = at.get((part["ref"], cap_num))
         if xy is None:
             continue
-        d, ic, num, name, _, reg = min(((math.hypot(xy[0] - q[3][0], xy[1] - q[3][1]), *q) for q in pins[rail]), key=lambda t: t[0])
-        if d > limit + DECAP_TOL_MM:
+        d, ic, num, name, _, ldo, reg = min(((math.hypot(xy[0] - q[3][0], xy[1] - q[3][1]), *q) for q in pins[rail]), key=lambda t: t[0])
+        if d > limit + DECAP_TOL_MM and not ldo:             # the 3 mm limit is for IC supply pins; an LDO's in/out cap follows its datasheet
             out.append(decap_text(part["ref"], d, ic, num, name, reg)[1])
             covered.add((ic, rail))
     return out + [f["text"] for f in decap_role_findings(plan_parts, hints, lambda r, n: at.get((r, n)), covered, limit)]

@@ -154,7 +154,7 @@ def test_reset_pin_tied_to_the_rail_is_not_a_supply_pin():
     assert d(plan, [u, part("C1", "C0402", [], value="")], "C1", "1", "U1", "1") <= 3.05
 
 
-def test_regulator_is_a_soft_warning_and_a_bulk_cap_is_no_missing_cap():
+def test_regulator_cap_has_no_mm_finding_and_a_bulk_cap_is_no_missing_cap():
     reg = part("U1", "MCU", ["+5V"] + ["+3V3"] + ["X%d" % i for i in range(14)] + ["GND"], ["VIN", "VOUT"] + ["P"] * 14 + ["GND"])
     reg["bom_description"] = "LDO voltage regulator"
     parts, keep = [reg, part("R9", "WALL", ["W1", "W2"])], {"U1": (30, 20, 0), "R9": (30, 20, 0)}
@@ -163,9 +163,8 @@ def test_regulator_is_a_soft_warning_and_a_bulk_cap_is_no_missing_cap():
     assert not [f for f in plan["findings"] if f["level"] == "error"] and not [f for f in plan["findings"] if "no decoupling cap" in f["text"]]
     parts[2]["bom_value"] = "100nF"; parts[2].pop("value")
     plan = layout.plan_placement(parts, FPS, OUT, keep=keep)
-    soft = [f for f in plan["findings"] if f["ref"] == "C1"]
-    assert len(soft) == 1 and soft[0]["level"] == "warning" and "as close as possible (see the regulator datasheet's layout section)" in soft[0]["text"]
-    assert "limit" not in soft[0]["text"]
+    # A43: the 3 mm is for IC supply pins; a regulator's in/out cap follows its datasheet, so no mm warning for it
+    assert not [f for f in plan["findings"] if f["ref"] == "C1" and ("as close as possible" in f["text"] or "limit" in f["text"])], plan["findings"]
 
 
 def test_bom_value_from_the_real_bridge_path_drives_bulk_and_order(empty):
@@ -309,3 +308,55 @@ def test_other_parts_keep_out_of_the_fan_out_band_of_a_fine_pitch_ic():
         fb = layout.rot_box(layout.footprint_box(fps["R0402"]), at[r]["rot"])
         box = [fb[0] + at[r]["x"], fb[1] + at[r]["y"], fb[2] + at[r]["x"], fb[3] + at[r]["y"]]
         assert not layout._hit(box, [pb[0] + u["x"] - band, pb[1] + u["y"] - band, pb[2] + u["x"] + band, pb[3] + u["y"] + band], -1e-6), r
+
+
+def test_a_vdd_pin_of_a_sot23_5_part_keeps_the_3_mm_rule():
+    """A43: only a regulator's in/out pin is exempt; an op-amp in a SOT-23-5 (a 'regulator package') still needs its 100 nF at its VDD pin."""
+    amp = {"ref": "U4", "bom_mpn": "OPA350", "footprint": "SOT-23-5",
+           "pins": [{"num": "5", "name": "VDD", "net": "+3V3"}, {"num": "2", "name": "VSS", "net": "GND"}, {"num": "1", "name": "OUT", "net": "S"},
+                    {"num": "3", "name": "IN+", "net": "A"}, {"num": "4", "name": "IN-", "net": "B"}]}
+    cap = {"ref": "C4", "bom_value": "100nF", "bom_role": "decoupling cap for OPA350", "pins": [{"num": "1", "net": "+3V3"}, {"num": "2", "net": "GND"}]}
+    at = {("U4", "5"): (10.0, 10.0), ("C4", "1"): (14.5, 10.0), ("C4", "2"): (15.5, 10.0)}
+    doc = {"pads": [{"ref": r, "name": n, "x_mm": x, "y_mm": y} for (r, n), (x, y) in at.items()]}
+    for p in ([amp, cap], [amp, dict(cap, bom_role="")]):
+        out = layout.decap_distance_warnings(doc, p)
+        assert len(out) == 1 and "limit 3 mm" in out[0] and "U4 pin 5 VDD" in out[0], out
+
+
+def test_an_ldo_output_cap_at_4_5_mm_gets_no_warning():
+    """A43 (owner report): C2 4.5 mm from U2 pin 2 VOUT of an AMS1117 is fine; no 3 mm warning on the read-back."""
+    reg = {"ref": "U2", "bom_mpn": "AMS1117-3.3", "bom_description": "LDO voltage regulator", "footprint": "SOT-223",
+           "pins": [{"num": "1", "name": "GND", "net": "GND"}, {"num": "2", "name": "VOUT", "net": "+3V3"}, {"num": "3", "name": "VIN", "net": "+5V"}]}
+    cap = {"ref": "C2", "bom_value": "22uF", "bom_role": "output cap for AMS1117", "pins": [{"num": "1", "net": "+3V3"}, {"num": "2", "net": "GND"}]}
+    cap2 = dict(cap, bom_value="100nF", bom_role="")
+    for c in (cap, cap2):
+        at = {("U2", "2"): (10.0, 10.0), ("C2", "1"): (14.5, 10.0), ("C2", "2"): (15.5, 10.0)}
+        doc = {"pads": [{"ref": r, "name": n, "x_mm": x, "y_mm": y} for (r, n), (x, y) in at.items()]}
+        assert layout.decap_distance_warnings(doc, [reg, c]) == []
+
+
+def test_an_ldo_cap_close_to_the_regulator_is_fine_even_when_nearer_to_another_ic():
+    """A43 review: C2 is 1.5 mm from U2 VOUT and 1.0 mm from U1 VDD on the same rail: it sits at the regulator, no finding."""
+    reg = {"ref": "U2", "bom_mpn": "AMS1117-3.3", "bom_description": "LDO voltage regulator", "footprint": "SOT-223",
+           "pins": [{"num": "1", "name": "GND", "net": "GND"}, {"num": "2", "name": "VOUT", "net": "+3V3"}, {"num": "3", "name": "VIN", "net": "+5V"}]}
+    mcu = {"ref": "U1", "bom_mpn": "MCU1", "footprint": "QFP-8",
+           "pins": [{"num": str(i), "name": n, "net": t} for i, (n, t) in enumerate(
+               [("VDD", "+3V3"), ("VSS", "GND"), ("P1", "A"), ("P2", "B"), ("P3", "C"), ("P4", "D")], 1)]}
+    for role in ("output cap for AMS1117", ""):
+        cap = {"ref": "C2", "bom_value": "22uF" if role else "100nF", "bom_role": role, "pins": [{"num": "1", "net": "+3V3"}, {"num": "2", "net": "GND"}]}
+        at = {("U2", "2"): (10.0, 10.0), ("U1", "1"): (10.5, 10.0), ("C2", "1"): (11.5, 10.0), ("C2", "2"): (12.5, 10.0)}
+        doc = {"pads": [{"ref": r, "name": n, "x_mm": x, "y_mm": y} for (r, n), (x, y) in at.items()]}
+        assert not [w for w in layout.decap_distance_warnings(doc, [reg, mcu, cap]) if "U2" in w or "regulator" in w], role
+
+
+def test_a_buck_converter_vin_cap_at_4_5_mm_is_still_reported_on_the_read_back():
+    """A43 review: a switching regulator (found by its text) keeps the earlier rule; an AMS1117 LDO at the same distance stays silent."""
+    for role in ("input cap for TPS5430", ""):
+        buck = {"ref": "U2", "bom_mpn": "TPS5430", "bom_description": "buck converter", "footprint": "SOIC-8",
+                "pins": [{"num": "1", "name": "GND", "net": "GND"}, {"num": "2", "name": "VIN", "net": "+5V"}, {"num": "3", "name": "SW", "net": "SW"}]}
+        cap = {"ref": "C2", "bom_value": "10uF" if role else "100nF", "bom_role": role, "pins": [{"num": "1", "net": "+5V"}, {"num": "2", "net": "GND"}]}
+        at = {("U2", "2"): (10.0, 10.0), ("C2", "1"): (14.5, 10.0), ("C2", "2"): (15.5, 10.0)}
+        doc = {"pads": [{"ref": r, "name": n, "x_mm": x, "y_mm": y} for (r, n), (x, y) in at.items()]}
+        out = layout.decap_distance_warnings(doc, [buck, cap])
+        assert out and any("C2" in w and "U2" in w for w in out), (role, out)
+        assert layout.decap_distance_warnings(doc, [dict(buck, bom_description="LDO voltage regulator"), cap]) == [], role
