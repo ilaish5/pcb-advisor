@@ -152,7 +152,7 @@ def test_the_waiting_line_is_on_the_bom_dfm_and_outputs_pages():
     assert "pinsWaitingChip()" in top[:top.index("\n}")] and "pinsWaitingBar" in pins and "title: 'Library'" not in pages
     assert "dfmWaitingHTML" in checks and "pinsWaitingBar()" in checks
     assert "pinsConfirmAllBtn" in outputs
-    assert "Confirm all" in pins and "pins-bar" in pins and "own look" in pins
+    assert "Accept all" in pins and "pins-bar" in pins and "own look" in pins
 
 
 # ---------------------------------------------------------------- the system fetches datasheets itself

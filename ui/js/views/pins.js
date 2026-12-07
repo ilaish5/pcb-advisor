@@ -68,8 +68,8 @@ async function pinsWhile(fn) { pinsBusy++; try { return await fn(); } finally { 
 function pinsConfirmAllBtn(o) {
   const g = pinsBulkGroups();
   const n = pinsCount('to_confirm');
-  return n ? btn(g.length > 1 || n > 1 ? `Confirm all (${pinsNum(n)})` : 'Confirm', {kind: 'line', size: 'sm', act: 'accept-all-pins', disabled: !!pinsBusy, ...(o || {}),
-    title: 'Accepts the pins of every part named here as they are drawn. Each stays listed as an accepted risk and can be revoked.'}) : '';
+  return n ? btn(g.length > 1 || n > 1 ? `Accept all (${pinsNum(n)}) without checking` : 'Accept without checking', {kind: 'line', size: 'sm', act: 'accept-all-pins', disabled: !!pinsBusy, ...(o || {}),
+    title: 'Accepts on your word, without a datasheet check: the pins of every part named here as they are drawn. Each stays listed as an accepted risk and can be revoked.'}) : '';
 }
 function pinsAcceptAllBtn() { return pinsConfirmAllBtn(); }       // the name the DFM list used
 function pinsWaitingBar() {
@@ -92,7 +92,7 @@ function pinsWaitingChip() {       // the same facts as the bar, as a chip of th
   const label = [n ? `${pinsNum(n)} ${n === 1 ? 'part waits' : 'parts wait'} for your confirmation` : '', nOwn ? `${pinsNum(nOwn)} ${nOwn === 1 ? 'part needs' : 'parts need'} your own look` : ''].filter(Boolean).join(' · ');
   const g = pinsBulkGroups(), own = (w.groups || []).filter(x => x.own_look);
   const names = g.slice(0, 6).map(x => refsLabel(x.refs)).join(', ') + (g.length > 6 ? ` and ${g.length - 6} more` : '');
-  const panel = `<p>${n ? `<strong>${esc(label.split(' · ')[0])}</strong> <span class="m">${esc(names)}</span>` : ''}${nOwn ? `${n ? '<br>' : ''}<strong>${pinsNum(nOwn)} ${nOwn === 1 ? 'part needs' : 'parts need'} your own look</strong> <span class="m">${esc(own.map(x => refsLabel(x.refs)).join(', '))}</span>` : ''}</p><p class="muted">Pins nobody has checked against a datasheet. Confirm them as drawn (each stays listed as an accepted risk and can be revoked), or fetch the datasheets.</p>`;
+  const panel = `<p>${n ? `<strong>${esc(label.split(' · ')[0])}</strong> <span class="m">${esc(names)}</span>` : ''}${nOwn ? `${n ? '<br>' : ''}<strong>${pinsNum(nOwn)} ${nOwn === 1 ? 'part needs' : 'parts need'} your own look</strong> <span class="m">${esc(own.map(x => refsLabel(x.refs)).join(', '))}</span>` : ''}</p><p class="muted">Pins nobody has checked against a datasheet. Accept them as drawn (each stays listed as an accepted risk and can be revoked), or fetch the datasheets.</p>`;
   return {k: 'pins:wait', type: 'problem', tone: 'warn', label, title: 'Pins nobody has checked against a datasheet', panel, acts: pinsConfirmAllBtn() + fetch};
 }
 function dfmRecheckBusyNow() { return typeof dfmRecheckBusy !== 'undefined' && dfmRecheckBusy; }
@@ -212,7 +212,7 @@ onAct('accept-all-pins', async () => {
   await pinsWhile(async () => { if (typeof render === 'function') render(true); r = await api('/api/pins/accept-all', {confirm: true, lines, reason}); await refresh(true); });
   if (typeof render === 'function') render(true);
   const done = (r && r.accepted) || lines;
-  toast(`${done.length} ${done.length === 1 ? 'part' : 'parts'} confirmed`, {label: 'Undo', onClick: async () => {
+  toast(`${done.length} ${done.length === 1 ? 'part' : 'parts'} accepted on your word (listed as accepted risks)`, {label: 'Undo', onClick: async () => {
     for (const l of done) await api('/api/pins/revoke', {line: l});
     await refresh(true);
     toast('Decisions revoked: the pins are unverified again');

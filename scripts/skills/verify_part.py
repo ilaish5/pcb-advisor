@@ -58,7 +58,14 @@ def _judge(project, line, ds):
     if not names:
         return {"verify": "unchecked", "issues": "the BOM line has no MPN to match the datasheet to"}
     head = sources.head_of(ds, folder)
-    if not any(sources.mentions_part(head, n) for n in names):
+    # where the FILE came from is identity evidence too: a supplier datasheet URL names the MPN in its file name. It is read from the
+    # sidecar of the attached file (sources.fetch writes it), never from the BOM line's own link: a file attached by hand has no url
+    # there, so a wrong PDF keeps the warning
+    try:
+        link = str((sources._read_meta(folder / ds) or {}).get("url") or "")
+    except (OSError, ValueError, AttributeError):
+        link = ""
+    if not any(sources.mentions_part(head, n) or (link and sources.mentions_part(link, n)) for n in names):
         return {"verify": "unchecked", "issues": f"{ds} does not mention {names[0]}: it may be the datasheet of another part"}
     parts = [(ref, pins) for ref, pins in _pins_of(project, line) if pins]
     if not parts:

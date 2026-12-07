@@ -363,7 +363,7 @@ def waiting(project):
       parts, to_confirm, conflicts, lines   store.pin_counts: THE numbers every page shows (parts are designators)
       questions       how many rows the student is asked (groups: identical parts are one); a layout number, never shown as a count
       own_look        of those, how many need their own look (a mismatch): the only rows with their own button
-      bulk            the lines one "Confirm all" settles (every unverified question, no mismatch)
+      bulk            the lines one "Accept all" settles (every unverified question, no mismatch)
       blind           the refs among them nothing but the student's word settles (an IC with no datasheet check)
       auto_verified   lines the library model verified by itself (pin_model)"""
     all_rows = store.pins_to_resolve(project)

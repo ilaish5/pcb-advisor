@@ -4060,11 +4060,11 @@ def pins_to_resolve(project, verify_new=False, checked=None):
 
 
 def pin_counts(rows):
-    """THE count of parts waiting on their pins, from pins_to_resolve rows: every page, the Confirm all button, its dialog, the DFM
+    """THE count of parts waiting on their pins, from pins_to_resolve rows: every page, the Accept all button, its dialog, the DFM
     heading, the Outputs banner and the agent's context read these numbers, never their own. `parts` counts what the list shows and the
     gate counts: BOM lines (one decision each; ACCEPTANCE F-B), the ones that cannot be decided yet included. `designators` says how many
     designators those lines hold (SW1 and SW2 are one line). Only the rows that can be decided now are ASKED about: `to_confirm` (no
-    conflict: what Confirm all settles) and `conflicts` count those; `not_yet` is the rest (off every sheet, or nothing wired).
+    conflict: what Accept all settles) and `conflicts` count those; `not_yet` is the rest (off every sheet, or nothing wired).
     {parts (= lines), to_confirm, conflicts, not_yet, lines, designators}."""
     refs = lambda rs: [ref for r in rs for ref in (r.get("refs") or [r.get("line")])]
     now = [r for r in rows if r.get("decidable", True)]
