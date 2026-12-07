@@ -257,3 +257,78 @@ def test_the_bom_decision_binds_the_names(proj, monkeypatch):
     monkeypatch.setattr(serve, "recheck_missing", lambda x: None)
     serve.decide_and_note(p, None, "p1", "approved", note=False, redraw_now=False)
     assert _targets(p) == {"e_usb": "J1", "a_ldo": "U1", "a_sht": "U2"}
+
+
+def test_a_placement_says_which_requirement_the_board_does_not_meet(proj):
+    from altium import bridge
+    p = proj(items=[])
+    facts = {"on_board": ["J1", "J2"], "edge_parts": [{"ref": "J2", "side": "top", "gap_mm": 0.5}], "requirements": [
+        {"id": "e1", "status": "violated", "need": "J1 on the left edge", "measured": "J1 is on the top edge"},
+        {"id": "e2", "status": "met", "need": "x", "measured": "y"}]}
+    got = bridge._unmet_requirements(p, facts)
+    assert got == ["requirement not met: J1 on the left edge (J1 is on the top edge)",
+                   "requirement not met: J1 on the left edge, no constraint holds it - J1 is not at an edge - add the edge constraint on the Layout page and place again",
+                   "requirement not met: J2 on the right edge, no constraint holds it - J2 is on the top edge - add the edge constraint on the Layout page and place again"]
+    tail = serve._warn_tail({"warnings": ["a", "b", "c", "d", "e"] + got})
+    assert "J1 on the left edge" in tail and "J2 on the right edge" in tail      # never cut off by the first four
+    chance = [f"requirement met by chance: J{i} is on the left edge, but no constraint holds it, so a new placement may move it" for i in range(3)]
+    kept = serve._warn_tail({"warnings": chance + ["the size estimate says it is tight", "mounting holes: do not accept those removals"] + got[:1]})
+    assert "size estimate" in kept and "do not accept those removals" in kept and "J1 on the left edge" in kept      # chance lines do not push these out
+    constraints.hold_edge(p, "J1", "left")
+    constraints.hold_edge(p, "J2", "right")
+    assert bridge._unmet_requirements(p, {}) == []
+
+
+def test_a_part_on_the_required_edge_is_not_reported_as_not_met(proj):
+    from altium import bridge
+    p = proj(items=[])
+    facts = {"on_board": ["J1", "J2"], "edge_parts": [{"ref": "J1", "side": "left", "gap_mm": 0.5}, {"ref": "J2", "side": "right", "gap_mm": 0.5}]}
+    got = bridge._unmet_requirements(p, facts)
+    assert got == ["requirement met by chance: J1 is on the left edge, but no constraint holds it, so a new placement may move it",
+                   "requirement met by chance: J2 is on the right edge, but no constraint holds it, so a new placement may move it"]
+    assert not any("not met" in g for g in got)
+
+
+def test_no_measurement_says_nothing_about_where_a_part_is(proj):
+    from altium import bridge
+    p = proj(items=[])
+    got = bridge._unmet_requirements(p, None)
+    assert len(got) == 2 and all(g.startswith("requirement not checked: ") and g.endswith("the board could not be measured") for g in got)
+    assert not any("not at an edge" in g or "is on the" in g for g in got)
+
+
+def test_a_name_that_is_not_in_the_bom_sends_the_student_to_pick_its_part(proj):
+    from altium import bridge
+    p = proj(items=[], text="The antenna must be on the top edge")
+    facts = {"on_board": ["J1"], "edge_parts": []}
+    [got] = bridge._unmet_requirements(p, facts)
+    assert got.startswith("requirement not checked: ") and "not a part of the BOM" in got and "pick its part on the Layout page" in got
+    assert "not at an edge" not in got
+
+
+def test_several_parts_of_one_requirement_each_say_their_own_edge():
+    from altium import bridge
+    facts = {"on_board": ["J1", "J2", "J3"], "edge_parts": [{"ref": "J1", "side": "top", "gap_mm": 0.5}, {"ref": "J2", "side": "right", "gap_mm": 0.5},
+                                                            {"ref": "J3", "side": "left", "gap_mm": 0.5}]}
+    got = bridge._edge_note({"refs": ["J1", "J2", "J3"], "side": "left"}, facts)
+    assert got == "requirement not met: J1, J2, J3 on the left edge, no constraint holds it - J1 is on the top edge, J2 is on the right edge - add the edge constraint on the Layout page and place again"
+
+
+def test_a_corner_part_within_the_gap_of_the_required_edge_is_met_by_chance():
+    from altium import bridge
+    facts = {"on_board": ["J1"], "edge_parts": [{"ref": "J1", "side": "top", "gap_mm": 0.2, "sides": ["left", "top"]}]}
+    got = bridge._edge_note({"refs": ["J1"], "side": "left"}, facts)
+    assert got.startswith("requirement met by chance: ") and "not met" not in got
+
+
+def test_measure_lists_every_side_within_the_edge_gap():
+    from checks import requirements
+    doc = {"components": [], "drilled_pads": []}
+    import altium.layout as layout
+    orig = layout.real_boxes
+    layout.real_boxes = lambda d: {"J1": [0.9, 5.0, 5.0, 9.8], "U1": [20.0, 3.0, 25.0, 7.0]}
+    try:
+        facts = requirements.measure(doc, [0, 0, 50, 10], [])
+    finally:
+        layout.real_boxes = orig
+    assert facts["edge_parts"] == [{"ref": "J1", "side": "top", "gap_mm": 0.2, "sides": ["left", "top"]}]

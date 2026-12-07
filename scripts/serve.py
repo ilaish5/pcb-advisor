@@ -1682,7 +1682,8 @@ STEP_LABELS = {"altium.create_project": "Creating the Altium project", "altium.s
 def _warn_tail(res):
     """" (N warnings: first four)" when the bridge result has warnings, else "": the same words in the chat and on the step buttons."""
     w = res.get("warnings") or []
-    w = [x for x in w if str(x).startswith("placement error")] + [x for x in w if not str(x).startswith("placement error")]   # a cap too far is never cut off by the first four
+    rank = lambda x: 0 if str(x).startswith(("placement error", "requirement not met: ")) else 1 if str(x).startswith("requirement not checked: ") else 3 if str(x).startswith("requirement met by chance: ") else 2
+    w = sorted(w, key=rank)   # a cap too far or a requirement not met is never cut off by the first four; "met by chance" goes last: it only informs
     return f" ({len(w)} warnings: {'; '.join(w[:4])})" if w else ""
 
 

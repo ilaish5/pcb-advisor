@@ -2633,11 +2633,15 @@ def outline_status(project):
     both sizes are known and one side is off by more than 0.1 mm: the Layout page then offers "Set board to W x H mm"."""
     from altium.pcbdoc import board_shape_box, read_pcbdoc
     size = _board_size(project)
-    out = {"idea": [round(size[0], 3), round(size[1], 3)] if size else None, "pcb": None, "box": None, "differs": False, "parts": 0}
+    import project as projects_mod
+    out = {"idea": [round(size[0], 3), round(size[1], 3)] if size else None, "pcb": None, "box": None, "differs": False, "parts": 0,
+           "layers": projects_mod.layers(project), "pcb_layers": None, "layers_differ": False}
     try:
         pcb = _project_pcb(project)
         if not pcb or not pathlib.Path(pcb).is_file():
             return out
+        out["pcb_layers"] = _stack_count(pcb)
+        out["layers_differ"] = out["pcb_layers"] is not None and out["pcb_layers"] != out["layers"]
         box = board_shape_box(pcb)
         out["parts"] = len(read_pcbdoc(pathlib.Path(pcb)).get("components", []))
     except Exception:                                    # a status line must never stop a page
@@ -3032,7 +3036,8 @@ def place_pcb(project, replace=False):
     res = place_on(prj, pcb, lp["pcblib"], parts, size=_board_size(project), clearance_mm=_clearance_mm(project), replace=replace,
                    layers=projects_mod.layers(project), constraint_items=items, refs_lines=constraints.known_refs(project) if items else None)
     if not res["problems"]:
-        _record_board_facts(project, pcb, outline=res["outline"])
+        facts = _record_board_facts(project, pcb, outline=res["outline"])
+        res["warnings"] = _unmet_requirements(project, facts) + list(res["warnings"])
     if res.get("mechanical", {}).get("holes") or res.get("mechanical", {}).get("keepouts"):
         res["warnings"] = list(res["warnings"]) + [
             "Mounting holes / keep-outs (" + ", ".join(res["mechanical"]["holes"] + res["mechanical"]["keepouts"]) + ") are not in the "
@@ -3379,6 +3384,51 @@ def _record_board_facts(project, pcb, drc_total=None, outline=None, doc=None):
         return constraints.record_facts(project, doc, outline, pcb=pcb, drc_total=drc_total, size=_board_size(project))
     except Exception:                       # noqa: BLE001
         return None
+
+
+UNMET = "requirement not met: "
+UNCHECKED = "requirement not checked: "
+CHANCE = "requirement met by chance: "
+
+
+def _edge_note(f, facts):
+    """One sentence for a requirement that puts a part at an edge while no constraint holds it, said only as far as the measurement
+    goes: not met (a measured part on another side or at no edge), met by chance (every part is on the side but nothing keeps it
+    there) or not checked (no measurement, or a name that is no part of the BOM)."""
+    who, side, refs = ", ".join(f.get("refs") or []) or f.get("subject", ""), f["side"], f.get("refs") or []
+    base = f"{who} on the {side} edge, no constraint holds it"
+    if not refs:
+        return UNCHECKED + f"{base} - \"{who}\" is not a part of the BOM, so where it is is not known: pick its part on the Layout page"
+    if not facts or "on_board" not in facts:
+        return UNCHECKED + f"{base} - the board could not be measured"
+    where = {p["ref"]: p["side"] for p in facts.get("edge_parts") or []}
+    near = {p["ref"]: p.get("sides") or [p["side"]] for p in facts.get("edge_parts") or []}     # every side within the edge gap, as the constraint check judges
+    on_board = set(facts.get("on_board") or [])
+    missing = [r for r in refs if r not in on_board]
+    if missing:
+        return UNCHECKED + f"{base} - {', '.join(missing)} {'is' if len(missing) == 1 else 'are'} not on the board"
+    wrong = [r for r in refs if side not in near.get(r, [])]
+    if wrong:
+        return UNMET + base + " - " + ", ".join(f"{r} is " + (f"on the {where[r]} edge" if r in where else "not at an edge") for r in wrong) + " - add the edge constraint on the Layout page and place again"
+    return CHANCE + f"{who} {'is' if len(refs) == 1 else 'are'} on the {side} edge, but no constraint holds {'it' if len(refs) == 1 else 'them'}, so a new placement may move {'it' if len(refs) == 1 else 'them'}"
+
+
+def _unmet_requirements(project, facts):
+    """What the placed board does not meet, in words, for the result of a placement: a confirmed constraint the measurement found violated,
+    and a requirement that puts a part at an edge while no constraint holds it (the placer reads constraints only), said as _edge_note
+    does. Never raises; [] when there is nothing to say."""
+    out = []
+    try:
+        for r in (facts or {}).get("requirements") or []:
+            if r.get("status") == "violated":
+                out.append(f"{UNMET}{r.get('need')} ({r.get('measured')})")
+        from checks import coverage
+        for f in coverage.all_findings(project):
+            if f["id"] == "edge_uncovered" and not f.get("intended"):
+                out.append(_edge_note(f, facts))
+    except Exception:                       # noqa: BLE001 - a note about the board never fails a placement
+        pass
+    return out
 
 
 def _footprint_keepouts(doc):

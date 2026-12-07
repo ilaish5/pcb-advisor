@@ -559,8 +559,9 @@ function pvCompact(text, warnings) {
   let warns = (warnings || []).map(String);
   const tail = t.match(PV_TAIL_RE);
   if (tail) { t = t.slice(0, tail.index); if (!warns.length) warns = tail[2].split('; ').filter(Boolean); }
-  const alerts = warns.filter(w => w.startsWith('placement error'));
-  warns = warns.filter(w => !w.startsWith('placement error'));
+  const isAlert = w => w.startsWith('placement error') || w.startsWith('requirement not met: ');      // seen in the note itself, not behind "Show n warnings"
+  const alerts = warns.filter(isAlert);
+  warns = warns.filter(w => !isAlert(w));
   t = t.replace(PV_DRC_RE, (m, lead, list, clean) => {
     const items = list.split(', '), total = items.pop();
     const bad = items.filter(i => !/ 0$/.test(i));
@@ -918,11 +919,20 @@ async function loadPcb(container) {
 /* The idea's board size differs from the outline the PcbDoc holds (the placer reads the size only when there is no outline): Layout offers
    to set the board to the idea's size. The change backs the PcbDoc up first and names parts that would fall outside. */
 let pcbOutline = null;
+function pcbLayersOfferHTML(o) {
+  if (!o.layers_differ || !pvAltiumLinked()) return '';
+  const adds = o.layers === 4 && o.pcb_layers === 2;
+  return banner({tone: 'warn', html: `The project says ${o.layers} copper layers, the board in Altium has ${o.pcb_layers}.` +
+    (adds ? (o.parts > 0 ? ' Placing again adds the two inner layers and replaces the current placement.' : ' Placing the parts adds the two inner layers.') : ' This tool cannot take layers out of a board: make a new board, or set the layers on the Idea page.'),
+    actions: adds ? pvStepBtn('place') : ''});
+}
 function pcbOutlineOfferHTML() {
   const o = pcbOutline;
-  if (!o || !o.differs || !o.idea || !o.pcb || !pvAltiumLinked()) return '';
+  if (!o || !pvAltiumLinked()) return '';
+  const layers = pcbLayersOfferHTML(o);
+  if (!o.differs || !o.idea || !o.pcb) return layers ? `<div class="pv-note" id="pcb-outline-offer">${layers}</div>` : '';
   const mm = v => Math.round(v * 10) / 10;
-  return `<div class="pv-note" id="pcb-outline-offer">${banner({tone: 'warn',
+  return `<div class="pv-note" id="pcb-outline-offer">${layers}${banner({tone: 'warn',
     html: `The board in Altium is ${mm(o.pcb[0])} × ${mm(o.pcb[1])} mm, the idea says ${mm(o.idea[0])} × ${mm(o.idea[1])} mm.`,
     actions: btn(`Set board to ${mm(o.idea[0])} × ${mm(o.idea[1])} mm`, {size: 'sm', kind: 'line', act: 'pcb-outline-resize', disabled: pvBusy ? true : undefined,
       title: 'Changes the board outline in the PcbDoc; the file is backed up first and the parts stay where they are'})})}</div>`;
