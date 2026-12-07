@@ -4569,11 +4569,8 @@ def route_state(project):
     d = chk.get("drc") or {}
     out["unrouted"] = int(d.get("unrouted") or 0)
     if not out["open_nets"]:
-        for v in d.get("violations") or []:
-            if str(v).startswith("Un-Routed"):
-                m = re.search(r"\bNet\s+([^\s,()]+)", str(v).split(":", 1)[-1])
-                if m and m.group(1) not in out["open_nets"]:
-                    out["open_nets"].append(m.group(1))
+        import violation_pairs
+        out["open_nets"] = [n for n, _ in violation_pairs.unrouted(d.get("violations") or [])]
     if chk.get("stale"):
         out["why"] = (f"the board changed since its last check (that check counted DRC Un-Routed {out['unrouted']}), "
                       "so nothing on record says the copper is complete")

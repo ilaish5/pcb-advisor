@@ -197,3 +197,17 @@ def test_new_project_asks_the_layer_count_and_the_server_stores_it():
 def test_a_diode_row_has_its_own_confirm_polarity_button():
     js = (_UI / "views" / "checks.js").read_text(encoding="utf-8")
     assert "'Confirm polarity'" in js and "const needBtn = true" in js
+
+
+SILK = ["Silk To Solder Mask Clearance Constraint: (0.000mm < 0.100mm) Between Track (1mm,1mm)(2mm,1mm) on Top Overlay And Pad U1-3(2mm,2mm) on Top Layer"] * 6
+
+
+def test_route_rejected_for_open_connections_is_not_blamed_on_silk(empty, tmp_path):
+    """A20/A21: Altium's check on the routed board lists silk lines; the bridge rejected the route for 3 open connections only."""
+    pcb, res = _res(tmp_path)
+    res.update(drc_violations=SILK, drc_violations_before=[], drc_after={"Un-Routed Net": 3, "Silk To Solder Mask Clearance": 6},
+               problems=["Altium's design rule check reports 3 un-routed connections"])
+    o = route_outcome.build(empty, res, pcb=pcb)
+    assert o["kind"] == "open_nets" and "3 connections" in o["title"] and "silk" not in o["title"].lower()
+    assert o["count"] == 3 and "Silk" not in o["cause_text"]
+    assert any(n["id"] == "partial" for n in o["next"])
