@@ -20,7 +20,7 @@ To finish: owner runs /add-dir C:\Users\ilaish\pcb-e2e-1207\producer-upload (alr
 31 lines, all with LCSC part numbers, columns Comment, Designator, Footprint, LCSC Part #. Same LCSC C19666 on C10 and C11 as two separate lines (not merged). Not checked on JLC.
 
 ## CPL orientation (file values only, JLC preview not seen)
-CPL columns: Designator, Mid X, Mid Y, Layer, Rotation. Rotations: U1 0, J1 270, J2 90, U5 90, Y1 270 (all Top). Correct / wrong vs pin 1 and connector opening: UNKNOWN for all five, as it needs the JLC placement preview. Note the file only lists 9 rows (D2, F1, D4, D3, U5, Y1, U1, J1, J2); the CPL has no U2, U3, U4, D1, J3, SW1, SW2, passives although the BOM lists them. Possible cause: only parts in the BOM with matching rows are listed, or the CPL is cut short. Unverified. If real: JLC would not place those parts.
+CPL columns: Designator, Mid X, Mid Y, Layer, Rotation. Rotations: U1 0, J1 270, J2 90, U5 90, Y1 270 (all Top). Correct / wrong vs pin 1 and connector opening: UNKNOWN for all five, as it needs the JLC placement preview. Correction: the CPL file has 55 data rows (56 lines with the header); the earlier note that it lists only 9 rows was wrong.
 
 ## Quote total
 Not available (nothing uploaded).
@@ -31,7 +31,7 @@ Not available (nothing uploaded).
 3. BOM/CPL "Make again" is blocked by the same text (S8-02).
 4. Existing exports are Out of date; gerber content dates from 27/11.
 5. The app's board is currently unrouted (placement redone, 762 tracks deleted).
-6. CPL has only 9 rows against 31 BOM lines (unverified cause).
+6. CPL has 55 data rows (56 lines with the header); BOM 31 data rows.
 7. No cart, order, sign-in or payment was touched.
 8. To continue: /add-dir C:\Users\ilaish\pcb-e2e-1207\producer-upload, then rerun the JLC part.
 
