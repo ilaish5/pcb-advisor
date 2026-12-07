@@ -4566,7 +4566,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not partial and not res.get("error"):     # the text was written before the actions ran: the server's records win (ledger 31, 39)
                     will_retry = retry_expected({}, fixables, turn["cancel"].is_set(), 0)
                     reply += "".join("\n\n" + x for x in turn_truth.closing_lines(res.get("reply"), applied, proposals, refused, will_retry, lang, facts=_bom_facts(proj), first_reply=True))
-                    reply, ledger_ids = ledger.annotate_reply(proj, reply)       # hand steps and stated limits get items; false limits are corrected
+                    reply, ledger_ids = ledger.annotate_reply(proj, reply, applied)       # hand steps and stated limits get items; false limits are corrected
                 else:
                     ledger_ids = []
                 if chat_meta.get("confirm") and not ask_of(res.get("actions")) and not partial and not res.get("error"):
