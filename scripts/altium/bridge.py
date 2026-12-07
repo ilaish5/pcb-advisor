@@ -3481,8 +3481,15 @@ def net_current_rows(project):
     w = netcurrent.net_widths([drawn[n] for n in nets], rules, inp["currents"], inp["estimates"], oz, rise,
                               is_rail=lambda n: bool(route._RAIL.match(n)))
     last = _last_drawn_widths(project)
+    from altium import pair as _pair
+    back = {drawn[n]: n for n in listed}
+    pairs = []
+    # net names only: the router gets its pads from the PcbDoc, where a pad "name" is the pad number, so a pair known only by a pin name is not coupled
+    for p_net, n_net, _kind in _pair.find_pairs(sorted(drawn.values())):
+        pw, gap = _pair._widths(rules, p_net, n_net)
+        pairs.append({"p": back.get(p_net, p_net), "n": back.get(n_net, n_net), "width_mm": round(pw, 3), "gap_mm": round(gap, 3)})
     return {"nets": [{"net": n, **w[drawn[n]], "drawn_mm": last.get(n)} for n in nets], "copper_oz": oz, "temp_rise_c": rise,
-            "all_nets": sorted(listed)}
+            "all_nets": sorted(listed), "pairs": pairs}
 
 
 def route_pcb(project, replace=False, keep_partial=False):
