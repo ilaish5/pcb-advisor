@@ -327,7 +327,7 @@ def library_status(line, entry):
 def library_manifest(project):
     """library/manifest.json (written by partlib.prepare) as {line: entry}; {} when there is none yet."""
     try:
-        man = json.loads((pdir(project) / "library" / "manifest.json").read_text(encoding="utf-8-sig"))
+        man = json.loads(safeio.read_text(pdir(project) / "library" / "manifest.json"))
     except (OSError, ValueError):
         return {}
     return man if isinstance(man, dict) else {}
@@ -494,6 +494,28 @@ def role_findings(lines, waiting=(), extra=()):
     rows = list(state.values())
     judged = [(p["id"], state[p["line"]]) for p in waiting] if waiting else [(r["key"], r) for r in rows]
     return {k: f for k, row in judged for f in [role_refs.finding(row, rows)] if f}
+
+
+def bom_shortfalls(project):
+    """{line key: (parts the text says, parts held)} for BOM lines that hold fewer parts than their role or the reason of the card that set it
+    implies, for any kind of part (role_refs.shortfall). Passive lines the role check (role_findings) judges are included, counted from the role alone."""
+    lines = bom_lines(project)
+    reasons = {}
+    for ev in read_jsonl(pdir(project) / "bom-log.jsonl"):
+        if ev.get("line") and {"role", "refs"} & set(ev.get("changes") or {}):
+            reasons[ev["line"]] = ev.get("reason") or ""
+    out = {}
+    for l in lines:
+        others = [(o.get("role"), o.get("refs")) for o in lines if o["key"] != l["key"]]
+        got = role_refs.shortfall(l.get("role"), reasons.get(l["key"], ""), l.get("refs"), others)
+        if got:
+            out[l["key"]] = got
+    for k in role_findings(lines):
+        if k not in out:
+            row = next(l for l in lines if l["key"] == k)
+            want = role_refs.parts_named(row.get("role"))
+            out[k] = (max(want, len(row.get("refs") or []) + 1), len(row.get("refs") or []))
+    return out
 
 
 def proposal_role_finding(project, pid, extra=()):
@@ -2257,7 +2279,7 @@ def load_idea(project):
     path = pdir(project) / "idea.json"
     if path.exists():
         try:
-            idea = json.loads(path.read_text(encoding="utf-8-sig"))
+            idea = json.loads(safeio.read_text(path))
         except ValueError:              # not JSON or not UTF-8; save_idea keeps a copy before it writes over this
             idea = {}
     else:
@@ -2265,7 +2287,7 @@ def load_idea(project):
         idea = {}
         if old.exists():
             try:
-                o = json.loads(old.read_text(encoding="utf-8-sig"))
+                o = json.loads(safeio.read_text(old))
                 idea = {"goal": o.get("brief", ""), "blocks": o.get("blocks", []),
                         "links": o.get("links", []), "confirmed": bool(o.get("confirmed"))}
             except ValueError:
@@ -2324,7 +2346,7 @@ def load_idea_working(project):
     path = idea_draft_path(project)
     if path.is_file():
         try:
-            d = json.loads(path.read_text(encoding="utf-8-sig"))
+            d = json.loads(safeio.read_text(path))
             if isinstance(d, dict) and isinstance(d.get("idea"), dict):
                 return _idea_defaults(d["idea"])
         except (ValueError, OSError):      # a draft that cannot be read: the saved idea shows; the bytes stay (a copy is kept before a write)
@@ -2387,7 +2409,7 @@ def idea_draft_info(project):
     path = idea_draft_path(project)
     if path.is_file():
         try:
-            d = json.loads(path.read_text(encoding="utf-8-sig"))
+            d = json.loads(safeio.read_text(path))
             info["since"] = d.get("started")
             saved, draft = load_idea(project), _idea_defaults(d["idea"])
             info["changes"] = idea_changes(saved, draft)
@@ -2409,7 +2431,7 @@ def save_idea_draft(project, idea):
     started = now()
     if path.is_file():
         try:
-            started = json.loads(path.read_text(encoding="utf-8-sig")).get("started") or started
+            started = json.loads(safeio.read_text(path)).get("started") or started
         except (ValueError, OSError):
             pass
     _atomic_write_json(path, {"started": started, "updated": now(), "idea": idea})
@@ -2430,7 +2452,7 @@ def idea_versions(project):
     if not path.is_file():
         return []
     try:
-        data = json.loads(path.read_text(encoding="utf-8-sig"))
+        data = json.loads(safeio.read_text(path))
         return data if isinstance(data, list) else []
     except (ValueError, OSError):
         return []
@@ -2876,7 +2898,7 @@ def diagram_history(project):
     if not path.is_file():
         return []
     try:
-        data = json.loads(path.read_text(encoding="utf-8-sig"))
+        data = json.loads(safeio.read_text(path))
         return data if isinstance(data, list) else []
     except Exception:
         return []
@@ -2893,7 +2915,7 @@ def _save_diagram_snapshot(project, diagram):
     history = []
     if path.is_file():
         try:
-            history = json.loads(path.read_text(encoding="utf-8-sig"))
+            history = json.loads(safeio.read_text(path))
             if not isinstance(history, list):
                 history = []
         except Exception:
@@ -2915,7 +2937,7 @@ def _undo_diagram(project):
     if not path.is_file():
         raise ValueError("no undo history")
     try:
-        history = json.loads(path.read_text(encoding="utf-8-sig"))
+        history = json.loads(safeio.read_text(path))
         if not isinstance(history, list) or not history:
             raise ValueError("no undo history")
     except Exception as exc:
@@ -3549,7 +3571,7 @@ def load_sheet(project, sheet):
     if not path.exists():
         return {}
     try:
-        return json.loads(path.read_text(encoding="utf-8-sig"))
+        return json.loads(safeio.read_text(path))
     except ValueError:
         return {}
 
@@ -3691,10 +3713,8 @@ def write_sheet(project, sheet_id, sheet):
     before = {p.get("ref"): p.get("pins") for p in load_sheet(project, sheet["id"]).get("parts", [])}
     sheet["parts"] = mark_bom_status(project, _mark_pins_source(project, parts))
     guess = [p["ref"] for p in sheet["parts"] if p.get("pins_source") == "agent" and before.get(p["ref"]) != p["pins"]]
-    if guess:       # ledger 20: a pinout the agent wrote from memory is drawn; it is never a silent fact
-        warnings = warnings + [f"pins of {', '.join(guess[:8])}{' ...' if len(guess) > 8 else ''} "
-                               f"{'is' if len(guess) == 1 else 'are'} a guess, not from a datasheet: confirm against the datasheet page "
-                               "(DFM > Unverified parts > Confirm pins)"]
+    if guess:       # ledger 20: a pinout nobody checked against a datasheet is drawn; it is never a silent fact
+        warnings = warnings + _unchecked_pins_warnings(project, sheet, guess)
     d = netlist_dir(project)
     d.mkdir(parents=True, exist_ok=True)
     if not (d / f"{sheet['id']}.json").exists():
@@ -3779,7 +3799,11 @@ def _decision_view(project, line, entry):
     """The standing pin decision as the BOM line carries it (basis, when, why, evidence): what "Accepted risk" shows."""
     import pin_decisions
     dec = pin_decisions.state(project, line, entry)[0]
-    return {k: dec.get(k) for k in ("basis", "ts", "reason", "evidence")} if dec else None
+    if not dec:
+        return None
+    # can_cite is read by the UI only for a decision that is not a datasheet page: it is not worked out for the others
+    return {**{k: dec.get(k) for k in ("basis", "ts", "reason", "evidence")},
+            "can_cite": dec.get("basis") != "datasheet_page" and pin_decisions.can_cite(project, line)}
 
 
 def pin_wired(pin):
@@ -3930,13 +3954,124 @@ def _pins_status(line, entry, project, acc):
     if acc:
         return "accepted", ""
     if entry.get("verify") == "unchecked" and entry.get("issues"):
+        if not line.get("datasheet") and str(entry["issues"]).startswith(NO_DATASHEET_HEAD):
+            return "unverified", no_datasheet_reason(project, line)      # a stored sentence (detach; older projects) never outlives the facts
         return "unverified", _unchecked_reason(line, entry)
     if line.get("datasheet"):
         return "unverified", f"{line['datasheet']} is linked, but the pins are not checked against it yet: press Re-check datasheets"
-    return "unverified", NO_DATASHEET
+    return "unverified", no_datasheet_reason(project, line)
 
 
-NO_DATASHEET = "no datasheet linked yet: the pins are from the agent until the datasheet is fetched and checked, or you confirm them"
+NO_DATASHEET_HEAD = "no datasheet linked yet:"
+
+
+def _no_datasheet(origin):
+    return f"{NO_DATASHEET_HEAD} {origin_text(origin)}, until the datasheet is fetched and checked, or you confirm them"
+
+
+def no_datasheet_reason(project, line):
+    return _no_datasheet(pins_origin(project, line))
+
+
+def origin_text(origin):
+    """THE wording of where a part's unchecked pins come from (the DFM / BOM reason and the sheet-write warning both use it)."""
+    if origin["kind"] == "symbol":
+        return f"the pin numbers match the library symbol {origin['symbol']} (from {origin['from']}), which is not a datasheet check"
+    return "the agent wrote the pins from the part's known pinout, not from a datasheet"
+
+
+NO_DATASHEET = _no_datasheet({"kind": "agent"})          # the reason when nothing ties the pins to a library symbol
+
+
+_ORIGINS = {}      # (project, line key, refs, mpn, lcsc) -> (signature of the files it was read from, origin): the BOM is read on every page view
+
+
+def _origin_signature(project):
+    import partlib
+    lib = partlib.library_dir(project)
+    paths = [lib / "manifest.json", lib / "build" / "symbols_spec.txt", *sorted(netlist_dir(project).glob("*.json"))]
+    sig = []
+    for f in paths:
+        try:
+            st = f.stat()
+            sig.append((str(f), st.st_size, st.st_mtime_ns))
+        except OSError:
+            sig.append((str(f), None, None))
+    return tuple(sig)
+
+
+def pins_origin(project, line, sheets=None):
+    """{"kind": "symbol", "symbol", "from"} when every pin of every part of the BOM line agrees with a library symbol that the
+    library build took from EasyEDA or a vendor (not generated from this netlist: that would be circular), made for this MPN and
+    LCSC code (a field is compared only when both the line and the build have it: the build may have found the code in the stock
+    check), and found in symbols_spec.txt; else {"kind": "agent"} (no library built yet, a symbol made from the agent's own pins, a
+    stale symbol, pins that differ). `sheets` {sheet id: parts of that sheet} replaces the sheet on disk (a sheet being written).
+    Kept until the manifest, the built symbols or a sheet file changes; never kept for a sheet being written."""
+    if sheets is not None or not (project and line.get("key") and line.get("refs")):
+        return _pins_origin(project, line, sheets)
+    key = (project, line["key"], tuple(line["refs"]), line.get("mpn"), line.get("lcsc"))
+    sig = _origin_signature(project)
+    hit = _ORIGINS.get(key)
+    if hit and hit[0] == sig:
+        return dict(hit[1])
+    res = _pins_origin(project, line, None)
+    _ORIGINS[key] = (sig, res)
+    return dict(res)
+
+
+def _pins_origin(project, line, sheets):
+    agent = {"kind": "agent"}
+    if not (project and line.get("key") and line.get("refs")):
+        return agent
+    try:
+        import partlib
+        from altium import draw
+        entry = library_manifest(project).get(line["key"]) or {}
+        src = {"easyeda": "EasyEDA", "vendor": "the vendor"}.get(entry.get("source"))
+        if not src or partlib.symbol_from_netlist(entry) or not entry.get("symbol"):
+            return agent
+        for f in ("mpn", "lcsc"):
+            if entry.get(f) and line.get(f) and str(entry[f]).strip().upper() != str(line[f]).strip().upper():
+                return agent
+        spec = partlib._spec_symbols(partlib.library_dir(project) / "build" / "symbols_spec.txt").get(entry["symbol"])
+        if not spec:
+            return agent
+        symbol = {**spec, "name": entry["symbol"], "pins": [{**q, "number": q["num"]} for q in spec["pins"]]}
+        found = set()
+        for sh in dict.fromkeys([*sheet_ids(project), *(sheets or {})]):
+            for part in sheets[sh] if sheets and sh in sheets else load_sheet(project, sh).get("parts", []):
+                if part.get("ref") in line["refs"]:
+                    found.add(part["ref"])
+                    if draw.pin_nets(part, symbol)[2] or _pins_differ(part, spec, draw.same_name):
+                        return agent
+        if found != set(line["refs"]):
+            return agent
+        return {"kind": "symbol", "symbol": entry["symbol"], "from": src}
+    except (OSError, KeyError, ValueError, ImportError, TypeError):
+        return agent
+
+
+def _pins_differ(part, spec, same_name):
+    """True when a pin of the sheet part has no number in the symbol, or carries a name the symbol does not give that number."""
+    by_num = {str(q["num"]): q.get("name") for q in spec["pins"]}
+    for p in part.get("pins", []):
+        num = str(p.get("num", p.get("number", "")) or "").strip()
+        name = str(p.get("name") or "").strip()
+        if num not in by_num or (name and name != num and not same_name(name, by_num[num])):
+            return True
+    return False
+
+
+def _unchecked_pins_warnings(project, sheet, refs):
+    """One warning per way the pins of `refs` (parts of `sheet`, just written) are unchecked, said as the reason on the DFM page says it."""
+    by_ref = {r: l for l in bom_lines(project) for r in l.get("refs") or []}
+    groups = {}
+    for r in refs:
+        l = by_ref.get(r)
+        origin = pins_origin(project, l, {sheet["id"]: sheet["parts"]}) if l else {"kind": "agent"}
+        groups.setdefault(origin_text(origin), []).append(r)
+    return [f"{', '.join(rs[:8])}{' ...' if len(rs) > 8 else ''}: {text}; check them against the datasheet page "
+            "(DFM > Unverified parts > Confirm pins)" for text, rs in groups.items()]
 
 
 def _unchecked_reason(line, entry):
@@ -4355,7 +4490,7 @@ def _nc_path(project):
 
 def _nc_stored(project):
     try:
-        doc = json.loads(_nc_path(project).read_text(encoding="utf-8"))
+        doc = json.loads(safeio.read_text(_nc_path(project), "utf-8"))
         return [i for i in doc.get("items", []) if isinstance(i, dict)]
     except (OSError, ValueError):
         return []
@@ -4401,7 +4536,7 @@ def footprint_errors(project):
     """{footprint name: [what is wrong]} of the built library whose converter could not keep the source's copper truthfully (parts.json of the
     last library prepare). Such a footprint is never written to the spec the library, the drawing and the placement are built from."""
     try:
-        parts = json.loads((pdir(project) / "library" / "build" / "parts.json").read_text(encoding="utf-8"))
+        parts = json.loads(safeio.read_text(pdir(project) / "library" / "build" / "parts.json", "utf-8"))
     except (OSError, ValueError):
         return {}
     fps = parts.get("footprints") if isinstance(parts, dict) else None

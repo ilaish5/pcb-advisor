@@ -1096,6 +1096,9 @@ def plan_sheet(sheet, symbols, schlib, doc, replace=False, aliases=None, placeho
     if problems:
         errors.append(problems[0] + (f" (+{len(problems) - 1} more)" if len(problems) > 1 else "") + ": " + _too_big_message(cells, sections, texts, (sheet_size,) if sheet_size else SHEET_ORDER))
         out["fix_code"] = "sheet.too_big"
+        groups, hopeless = suggest_sheets(cells, sections, area=None, texts=texts, sizes=(sheet_size,) if sheet_size else SHEET_ORDER)
+        if len(groups) > 1 and not hopeless:        # the way the design can be spread over sheets that each fit (bridge.draw_schematic splits by it)
+            out["split"] = [[(i, None if r is None else list(r)) for i, r in g] for g in groups]
     if errors:
         return out
     d = str(doc)

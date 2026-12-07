@@ -1,5 +1,6 @@
 """The project-data guard: the agent never keeps a direct edit of server-written project files; server writes stay."""
 import json
+import os
 import subprocess
 import sys
 
@@ -243,3 +244,26 @@ def test_registry_files_of_two_processes_merged(proj):
     mine.unlink()
     assert project_guard.end(tok) == ([], [])
     assert "R2" in _p(proj, "bom-log.jsonl").read_text(encoding="utf-8")
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="the 259-character limit is a Windows one")
+@pytest.mark.parametrize("final_len", [247, 252, 259])
+def test_long_path_netlist_sheet_restored(proj, final_len):
+    """A guarded netlist sheet whose final path is 247-259 characters (LongPathsEnabled = 0): its restore temp is longer."""
+    pdir = str(workspace.project_dir(proj))
+    ndir = pdir + chr(92) + "netlist"
+    pre = chr(92) * 2 + "?" + chr(92)
+    if not os.path.isdir(pre + ndir):
+        os.mkdir(pre + ndir)
+    name = "s" * (final_len - len(ndir) - 1 - len(".json")) + ".json"
+    rel = "netlist/" + name
+    assert len(ndir + "\\" + name) == final_len
+    with open(pre + ndir + "\\" + name, "w", encoding="utf-8") as fh:
+        fh.write('{"a": 1}')
+    tok = project_guard.begin(proj)
+    with open(pre + ndir + "\\" + name, "w", encoding="utf-8") as fh:
+        fh.write("[]")
+    restored, left = project_guard.end(tok)
+    assert restored == [rel] and left == []
+    with open(pre + ndir + "\\" + name, encoding="utf-8") as fh:
+        assert fh.read() == '{"a": 1}'

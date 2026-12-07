@@ -54,6 +54,21 @@ def test_engine_missing(monkeypatch):
     assert "not on PATH" in res["problems"][0]["title"] and res["problems"][0]["fix"]
 
 
+def test_planned_engine_says_pick_another_but_a_missing_cli_points_to_the_setup(monkeypatch, home):
+    import oscompat
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setattr(project_mod, "altium_link", lambda n: {"project_file": "a.PrjPcb"})
+    monkeypatch.setattr(serve, "_past_idea", lambda n: True)
+    monkeypatch.setattr(serve.store, "sheet_ids", lambda n: [])
+    monkeypatch.setattr(serve, "BACKEND", "codex")
+    planned = serve.readiness("demo")["problems"][0]
+    assert planned["id"] == "engine" and "pick another engine" in planned["fix"] and "setup" not in planned["fix"]
+    monkeypatch.setattr(serve, "BACKEND", "claude_code")
+    monkeypatch.setattr(oscompat, "which", lambda *a, **k: None)
+    missing = serve.readiness("demo")["problems"][0]
+    assert "not on PATH" in missing["title"] and "follow the setup" in missing["fix"]
+
+
 def test_altium_missing(monkeypatch):
     _patch(monkeypatch, altium_ok=False)
     assert ids(serve.readiness("demo")) == ["altium"]

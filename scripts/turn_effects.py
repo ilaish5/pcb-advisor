@@ -25,6 +25,28 @@ _DOES = re.compile(r"\b(?:please|go ahead|do it|just do|(?:can|could|would|will)
                    r"(?:^|\s|[.!;,])(?:ואז |ו)?(?:" + _ORDER_HE + r")(?!\w)", re.I)
 
 
+# The "Propose parts from the idea" button writes this text (ui/js/views/bom.js). The rule for the parts a board cannot work or be safe
+# without sits deep in the long rules; live runs left parts out (A18). This note puts the same list next to the request for that turn.
+PROPOSE_PARTS_TEXT = "Propose the parts for the confirmed idea."
+PARTS_TURN_NOTE = (
+    "[first parts turn. Before you send, go through this list for THIS idea. Each item that applies is a value-only card with role "
+    "\"needed: ...\" and one line of why, in the same turn as the core parts: a programming header (an MCU that does not load firmware over "
+    "USB on this board); for a rechargeable cell a charger with its charge input connector (not when an answer or the idea says it is "
+    "charged outside) AND cell protection (needed even when it is charged outside); reverse-polarity protection as a P-FET on a cell or "
+    "low-voltage rail; the input AND the output cap of each regulator on this board, one card each, value from its datasheet or "
+    "\"(assumed)\". Cell protection is always TWO value-only cards, each with its own ref and a \"needed:\" role: the protection IC "
+    "(DW01A-type) and its MOSFET (dual N-MOSFET, 8205A-type); the why line of both says the student can reject the MOSFET card if they "
+    "later pick an IC with built-in FETs, or a pack that already has protection. In the reply say, in a few words, which of these you left out "
+    "and why it does not apply.]\n\n")
+
+
+def parts_turn_ask(text, generated, ask):
+    """`ask` for the agent: with the needed-parts list in front when the button asked for the parts (its generated text, nothing typed)."""
+    if generated and str(text or "").strip() == PROPOSE_PARTS_TEXT:
+        return PARTS_TURN_NOTE + ask
+    return ask
+
+
 def is_review(text, chip=False, answer=False):
     """True for a message that asks and orders nothing: every suggestion chip, and a typed question with no order in it.
     An answer the student gave with a button to a question the agent asked (its question card, its Yes / No buttons) is their decision,

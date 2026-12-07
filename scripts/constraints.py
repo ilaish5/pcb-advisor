@@ -714,7 +714,40 @@ def _summary(project, s):
         open_targets = []
     if open_targets:
         res["constraints_without_a_part"] = [f["message"] for f in open_targets]
+    unsaved = unsaved_notes(project) if project else []
+    if unsaved:
+        res["constraints_not_saved"] = unsaved
     return res
+
+
+def unsaved_notes(project):
+    """One short line per constraint whose draft form differs from the SAVED idea: what the draft says and what Place reads. The placer
+    and every check read the saved idea only, so a constraint the agent proposed changes nothing until the student presses Save on the
+    Idea page. Never raises (the agent's context must always build)."""
+    try:
+        import store
+        if not store.has_idea_draft(project):
+            return []
+        saved = {i["id"]: i for i in of(store.load_idea(project))}
+        draft = {i["id"]: i for i in of(store.load_idea_working(project))}
+    except Exception:       # noqa: BLE001
+        return []
+
+    def words(it):
+        return " ".join(str(it[k]) for k in ("kind", "target", "side", "a", "b") if it.get(k)) or it.get("kind", "")
+
+    notes = []
+    for cid in sorted(set(saved) | set(draft)):
+        a, b = saved.get(cid), draft.get(cid)
+        if a is not None and b is not None and json.dumps(a, sort_keys=True) == json.dumps(b, sort_keys=True):
+            continue
+        if b is None:
+            notes.append(f"{cid} ({words(a)}): removed in the draft; Place still reads it until Save")
+        elif a is None:
+            notes.append(f"{cid} ({words(b)}): only in the draft; Place does not read it until Save")
+        else:
+            notes.append(f"{cid}: the draft says ({words(b)}), Place reads the saved ({words(a)}) until Save")
+    return notes
 
 
 # ---------------------------------------------------------------- the agent's action and the student's edit

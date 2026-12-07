@@ -142,7 +142,7 @@ function dfmHeader(reports) {
     {n: t.n, label: t.n === 1 ? 'finding' : 'findings'},
     {n: t.open, label: 'to review', tone: 'warn', title: 'Findings nobody has judged yet'},
     {n: t.real, label: t.real === 1 ? 'real issue' : 'real issues', tone: 'bad', title: 'Findings that need a change on the board'},
-    {n: unv, label: 'unverified', tone: 'warn', title: 'Parts whose pins came from the agent, not a datasheet'},
+    {n: unv, label: 'unverified', tone: 'warn', title: 'Parts whose pins no datasheet has checked yet (the reason on each says where the pin numbers came from)'},
     {n: gaps.open_pins.length, label: gaps.open_pins.length === 1 ? 'open pin' : 'open pins', tone: 'warn', title: 'Pins on the schematic with no net yet'},
     {n: gaps.parts.length, label: 'not in BOM', tone: 'warn', title: 'Schematic parts missing from the BOM or waiting for approval'},
     {n: old, label: old === 1 ? 'output out of date' : 'outputs out of date', tone: 'warn', title: 'Files in Outputs made from a design that changed since, or edited by hand'},

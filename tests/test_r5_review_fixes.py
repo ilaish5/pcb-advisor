@@ -436,3 +436,57 @@ def test_the_working_line_says_the_routers_result_not_a_stale_heartbeat():
         assert bridge._PROGRESS.box["count"] == (35, 35)
         assert bridge.working_text(bridge._PROGRESS.box["count"], 0) == "Altium is working, router: 35 of 35 nets routed"
     assert bridge.working_text(None, 12) == "Altium is working (no news from it for 12 s)"
+
+
+def test_a_drc_finding_inside_one_part_says_it_is_the_library_footprint(empty, monkeypatch):
+    _pcb(monkeypatch, "f" * 64)
+    lines = ["Minimum Solder Mask Sliver (Gap=6mil) (All),(All): Between Pad J1-%d(1mm,1mm) on Top Layer And Pad J1-%d(1.4mm,1mm) on Top Layer" % (i, i + 1)
+             for i in range(1, 4)]
+    board_results.record(empty, "drc", {"total": 3, "rules": {"Minimum Solder Mask Sliver (Gap=6mil) (All),(All)": 3},
+                                        "violations": lines, "clean": False, "complete": True})
+    ledger.sync_drc(empty)
+    item = [i for i in ledger.load(empty)["items"] if i["kind"] == "drc"][0]
+    assert item["detail"].startswith("Library footprint, not the routing: 3 of 3 listed are inside the pads of J1 (3)")
+
+
+_SLIVER = "Minimum Solder Mask Sliver Constraint: (%s < 6mil) Between Pad J1-A5(1mm,1mm) on Top Layer And Pad J1-A6(1.4mm,1mm) on Top Layer [Top Solder] Mask Sliver [%s]"
+_RING = "Minimum Annular Ring Constraint: (7.874mil < 8mil) Pad J1-13(2mm,2mm) on Multi-Layer Actual Hole Size = 24mil"
+_OPEN = "Un-Routed Net Constraint: Net GND Between Pad J1-A1(1mm,1mm) on Multi-Layer And Pad J1-B12(2mm,1mm) on Multi-Layer"
+
+
+def _drc_items(empty):
+    return {i["check"]["rule"]: i for i in ledger.load(empty)["items"] if i["kind"] == "drc"}
+
+
+def test_an_open_connection_between_pads_of_one_part_is_never_called_library(empty, monkeypatch):
+    _pcb(monkeypatch, "a" * 64)
+    sliver = _SLIVER % ("3.858mil", "3.858mil")
+    board_results.record(empty, "drc", {"total": 3, "rules": {"Minimum Solder Mask Sliver Constraint (Gap=6mil)": 1, "Un-Routed Net Constraint": 2},
+                                        "violations": [sliver, _OPEN, _OPEN.replace("B12", "B9")], "clean": False, "complete": True})
+    ledger.sync_drc(empty)
+    items = _drc_items(empty)
+    assert "Library footprint" not in items["Un-Routed Net"]["detail"]
+    assert items["Un-Routed Net"]["severity"] == "block"
+    assert items["Minimum Solder Mask Sliver"]["detail"].startswith("Library footprint, not the routing")
+
+
+def test_library_note_tells_lines_within_the_fab_minimum_from_those_below_it(empty, monkeypatch):
+    _pcb(monkeypatch, "b" * 64)
+    lines = [_SLIVER % ("3.858mil", "3.858mil"), _SLIVER % ("3.858mil", "3.858mil"), _SLIVER % ("4.646mil", "4.646mil"),
+             "Minimum Solder Mask Sliver Constraint: Between Pad J1-A7(1mm,1mm) on Top Layer And Pad J1-A8(1.4mm,1mm) on Top Layer"]
+    board_results.record(empty, "drc", {"total": 4, "rules": {"Minimum Solder Mask Sliver Constraint (Gap=6mil)": 4}, "violations": lines,
+                                        "clean": False, "complete": True})
+    ledger.sync_drc(empty)
+    d = _drc_items(empty)["Minimum Solder Mask Sliver"]["detail"]
+    assert "4 of 4 listed are inside the pads of J1" in d
+    assert "1 within the fab minimum (can be accepted)" in d and "2 below the fab minimum (fix these)" in d
+    assert "1 with no measured value to judge" in d
+
+
+def test_a_ring_at_0_20_mm_is_within_the_fab_minimum(empty, monkeypatch):
+    _pcb(monkeypatch, "c" * 64)
+    board_results.record(empty, "drc", {"total": 1, "rules": {"Minimum Annular Ring Constraint (Minimum=8mil) (IsPad)": 1}, "violations": [_RING],
+                                        "clean": False, "complete": True})
+    ledger.sync_drc(empty)
+    d = _drc_items(empty)["Minimum Annular Ring"]["detail"]
+    assert d.startswith("Library footprint, not the routing: 1 of 1") and "1 within the fab minimum (can be accepted)" in d and "below the fab" not in d

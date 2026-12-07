@@ -330,8 +330,10 @@ function setModelSel(c, cur) {
   return setSel('set-model', 'data-set="agent.model" aria-label="Model"', opts, have);
 }
 function setAgentHTML(c) {
-  const engines = c.engines || [];
-  const cur = engines.find(e => e.active);
+  const all = c.engines || [];
+  const cur = all.find(e => e.active);
+  // an engine that cannot run in this version is not offered, unless it is the one already saved (so it can be changed away from)
+  const engines = all.filter(e => e.status === 'implemented' || e.active);
   const opts = engines.map(e => [e.id, esc(e.title || e.id) + (e.available ? '' : ' (unavailable)'), e.status !== 'implemented' ? ' disabled' : '']);
   const lang = (c.user && c.user.language) || 'auto';
   return setRow('Engine', setSel('set-provider', 'data-set="agent.provider"', opts, cur ? cur.id : c.engine), {id: 'set-provider'}) +

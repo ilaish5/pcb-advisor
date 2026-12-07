@@ -22,7 +22,7 @@ Asked to DRAW the schematic in Altium: one turn, project, `library.build`, `netl
    Take pins from the part's datasheet in the project's `sources/` or from the student's library when one is there. Simple parts
    (R, C, L, LED, diode, ferrite, crystal, generic connector) need none. For an IC or transistor with no datasheet, fetch it first
    (`jlc.py part` gives `datasheet_url`; `sources.py get <project> <url> <MPN>.pdf`). If no link works, use the well-known pinout
-   and keep going: the part is saved as `pins_source: "agent"` (unverified); say which datasheet is missing. If you truly do not
+   and keep going: the part is saved as `pins_source: "agent"` (unverified: no datasheet checked it; the DFM reason says whether the agent wrote the pins or they match the library symbol); say which datasheet is missing. If you truly do not
    know the pinout of a part, leave that part out and say so; do not invent pins.
    Pin NUMBERS of a part with a downloaded symbol: name the pins by their exact datasheet/symbol names; the server fills the numbers
    from the built symbol (a warning says so; an ambiguous or unmatched name is refused with the real number=name pairs). Library

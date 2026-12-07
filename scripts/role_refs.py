@@ -180,18 +180,28 @@ def implied_count(role, reason=""):
     return found.pop() if len(found) == 1 else None
 
 
-def count_warning(line, role, reason, refs, others=()):
-    """"" or a WARNING for a card: the role or reason suggests N parts and the card carries fewer. Only a shortfall is said: more refs than the text
-    suggests is a sub-count ("3x VDD" among other caps), not a total, and an unclear text says nothing. A warning never refuses the card."""
+def shortfall(role, reason, refs, others=()):
+    """(parts the text says, parts held) when the role or reason suggests N parts and the line holds fewer, else None.
+    `others`: [(role, refs)] of the other lines. Only a shortfall counts; an unclear text says nothing."""
     n = implied_count(role, reason)
     if not n or n < 2:
-        return ""
+        return None
     same = _key(role)
     held_elsewhere = {str(r).upper() for _, rs in others for r in rs or []}
     n -= len((designators(role) | designators(reason)) & held_elsewhere - {str(r).upper() for r in refs or []})
     have = len(refs or []) + sum(len(rs or []) for ro, rs in others if _key(ro) == same and same)
     if n < 2 or have >= n:
+        return None
+    return n, have
+
+
+def count_warning(line, role, reason, refs, others=()):
+    """"" or a WARNING for a card: the role or reason suggests N parts and the card carries fewer. Only a shortfall is said: more refs than the text
+    suggests is a sub-count ("3x VDD" among other caps), not a total, and an unclear text says nothing. A warning never refuses the card."""
+    short = shortfall(role, reason, refs, others)
+    if not short:
         return ""
+    n, have = short
     return f"role suggests {n} parts, card has {have} ref(s) ({', '.join(map(str, refs or [])) or 'none'}): check the refs; the card is not blocked"
 
 

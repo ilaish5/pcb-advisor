@@ -2060,7 +2060,52 @@ def sheet_fit(project, sheet=None):
     return out
 
 
-def draw_schematic(project, sheet=None, replace=False):
+MAX_AUTO_SHEETS = 6      # a design that needs more sheets than this is not split by the tool: that is the student's call
+
+
+def _split_sheet(project, sid, sh, groups):
+    """Spread one netlist sheet over several, one per group of `draw.suggest_sheets` (each checked to fit). The first group keeps the
+    sheet's id, the others get the next free numbers; a net used in two groups keeps its name (a label on each sheet). Every write is
+    logged (undoable). Returns ([new sheet ids], [nets that run between the new sheets]), or None when nothing was changed."""
+    from altium import draw
+    sections = [x for x in sh.get("sections", []) if isinstance(x, dict) and x.get("id")]
+    ids = {x["id"] for x in sections}
+    first = sections[0]["id"] if sections else ""
+    taken, made, pieces = set(store.sheet_ids(project)), [], []
+    for k, group in enumerate(groups):
+        wanted = {i: (None if r is None else set(r)) for i, r in group}
+        parts = []
+        for p in sh.get("parts", []):
+            if not isinstance(p, dict):
+                continue
+            sec = p.get("section") if p.get("section") in ids else first
+            if sec in wanted and (wanted[sec] is None or p.get("ref") in wanted[sec]):
+                parts.append(p)
+        secs = [x for x in sections if x["id"] in {(p.get("section") if p.get("section") in ids else first) for p in parts}]
+        if k == 0:
+            nid, title = sid, sh.get("title")
+        else:
+            n = 2
+            while f"{n:02d}" in taken:
+                n += 1
+            nid, title = f"{n:02d}", (secs[0].get("title") if secs else None) or f"Sheet {n:02d}"
+            taken.add(nid)
+        pieces.append((nid, {**sh, "id": nid, "title": title or nid, "sections": secs, "parts": parts}))
+    used = [{str(pin.get("net")) for p in piece["parts"] for pin in p.get("pins", []) if isinstance(pin, dict) and pin.get("net")}
+            for _n, piece in pieces]
+    crossing = sorted(n for n in set().union(*used) if sum(n in u for u in used) > 1 and draw.net_kind(n) == "label")
+    for nid, piece in pieces[1:] + pieces[:1]:         # the new sheets first: the original is rewritten last
+        res = store.write_sheet_logged(project, nid, piece, by="server")
+        if not res.get("ok"):
+            for done in made:
+                store.remove_sheet_logged(project, done, by="server")
+            return None
+        if nid != sid:
+            made.append(nid)
+    return made, crossing
+
+
+def draw_schematic(project, sheet=None, replace=False, _split=True):
     """Draw the netlist sheet(s) of the project in Altium: every part from the project SchLib, a wire stub on every connected pin
     ending in a power port or a net label, a No ERC cross on NC pins. Then the saved SchDoc is read back and compared with the netlist.
     Always a DRAFT when it has to be: a part the library has no symbol for (or none was built, or its symbol does not fit the
@@ -2075,7 +2120,8 @@ def draw_schematic(project, sheet=None, replace=False):
     lp = library_paths(project)
     planned = _sheets(project)
     if sheet is not None:
-        planned = [s for s in planned if s[0] == str(sheet)]
+        want = {str(x) for x in (sheet if isinstance(sheet, (list, tuple, set)) else [sheet])}
+        planned = [s for s in planned if s[0] in want]
     if not planned:
         raise Fixable("prereq.no_netlist", "There is no netlist sheet to draw" + (f" (no sheet {sheet})" if sheet is not None else "")
                       + ": write the netlist first (netlist.write).")
@@ -2123,6 +2169,19 @@ def draw_schematic(project, sheet=None, replace=False):
                                aliases=aliases, placeholders=phs)      # a sheet taken over as empty is never wiped: anything on it stops the draw
         if plan["errors"]:
             msg = f"Sheet {sid} cannot be drawn: " + "; ".join(plan["errors"][:8])
+            if plan.get("fix_code") == "sheet.too_big" and _split and plan.get("split") and len(plan["split"]) <= MAX_AUTO_SHEETS:
+                # one sheet does not fit on A4 or A3, but the parts spread over a few sheets that each fit: the tool does it now, in this
+                # same Draw (it is what the student would be told to ask for), and says so; the other sheets of the run are drawn too
+                done = _split_sheet(project, sid, sh, plan["split"])
+                if done:
+                    new_ids, crossing = done
+                    again = [s_[0] for s_ in planned] + new_ids if sheet is not None else None
+                    res = draw_schematic(project, again, replace, _split=False)
+                    note = (f"Sheet {sid} did not fit on one sheet, so it is now {len(new_ids) + 1} sheets ({', '.join([sid] + new_ids)}). "
+                            + (f"Nets that run between them: {', '.join(crossing[:8])}." if crossing else "No net runs between them."))
+                    res["warnings"] = [note] + list(res.get("warnings") or [])
+                    res["split_sheets"] = [sid] + new_ids
+                    return res
             if plan.get("fix_code") == "sheet.too_big":
                 # too big even for A3: this sheet is reported and the others are still drawn (one bad sheet never blocks the Draw)
                 skipped.append((sid, msg))

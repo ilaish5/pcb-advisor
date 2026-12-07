@@ -246,3 +246,11 @@ def test_the_bom_stylesheet_uses_tokens_not_hex_colours():
         assert legacy not in CSS, f"{legacy} was left over from the old frame, it is not the BOM's"
     for old in (".kpi", ".bom .mpn", ".role-input", ".imp-card", ".imp-tbl", "table.bom"):
         assert old not in CSS, old
+
+
+def test_a13_missing_status_without_a_part_number_names_the_cause_and_the_search():
+    """Source check (the behaviour is run in node by test_s4b1_bom_page): a red Missing line with no mpn/lcsc/code says so and offers the JLC search."""
+    st = _fn("bomStatus")
+    assert "'No part number'" in st and "search JLC" in st
+    assert all(f"'{k}'" in st for k in ("mpn", "lcsc", "code"))
+    assert "The library build made no model for this part." in st      # a line with a part number keeps the old text

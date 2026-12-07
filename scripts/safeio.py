@@ -5,12 +5,17 @@ Reading such a file as text raises UnicodeDecodeError for the WHOLE file. Here a
 a line that cannot be decoded or parsed is skipped when reading. Nothing is ever rewritten by a read: the bytes stay in the file.
 A whole-file JSON that cannot be read raises DamagedFile, whose message names the file and says what to do."""
 import contextlib
+import errno
 import json
 import os
 import pathlib
 import shutil
 import threading
 import time
+
+
+_WINDOWS = os.name == "nt"      # a flag (not os.name read each time) so a test can switch the retry
+EXT = "\\\\?\\"          # the extended-length prefix: lifts the 259-character limit on Windows
 
 
 class DamagedFile(ValueError):
@@ -44,7 +49,7 @@ def file_of(exc):
 def text_lines(path):
     """The non-blank lines of a text file as str; a line that is not valid UTF-8 (a torn tail) is left out of the result only."""
     out = []
-    for raw in pathlib.Path(path).read_bytes().split(b"\n"):
+    for raw in read_bytes(path).split(b"\n"):
         raw = raw.rstrip(b"\r")
         if not raw.strip():
             continue
@@ -69,11 +74,32 @@ def jsonl(path):
     return out
 
 
+def read_bytes(path):
+    """A file's bytes. A folder raises IsADirectoryError on every system (Windows says "permission denied" for it, which would look like a
+    lock). On Windows an open is refused with PermissionError for a few ms while another thread or process swaps the file (os.replace in
+    atomic_write_text), so that is retried (10 x 20 ms); a lock that stays still raises."""
+    path = pathlib.Path(path)
+    for attempt in range(10):
+        if path.is_dir():
+            raise IsADirectoryError(errno.EISDIR, "is a folder, not a file", str(path))
+        try:
+            return path.read_bytes()
+        except PermissionError:
+            if not _WINDOWS or attempt == 9:
+                raise
+            time.sleep(0.02)
+
+
+def read_text(path, encoding="utf-8-sig"):
+    """The text of a whole file, read as read_bytes does (UnicodeDecodeError for bytes that are not valid text, as read_text would)."""
+    return read_bytes(path).decode(encoding)
+
+
 def read_json(path, encoding="utf-8-sig"):
     """A whole-file JSON value. Raises DamagedFile (not UnicodeDecodeError / JSONDecodeError) when the file cannot be read."""
     path = pathlib.Path(path)
     try:
-        return json.loads(path.read_bytes().decode(encoding))
+        return json.loads(read_bytes(path).decode(encoding))
     except UnicodeDecodeError as exc:
         raise DamagedFile(path, "it is not valid text: " + str(exc.reason)) from exc
     except json.JSONDecodeError as exc:
@@ -116,16 +142,31 @@ def append_line(path, text):
         fh.write(data)
 
 
+def long_path(path):
+    """`path` in a form Windows accepts beyond 259 characters (the extended-length prefix), unchanged elsewhere and for short paths.
+    The temp file of a save is longer than its target (".<pid>.<thread>.tmp"), so a target of 245-259 characters used to fail on its temp name."""
+    path = pathlib.Path(path)
+    if os.name != "nt":
+        return path
+    s = os.path.abspath(str(path))                  # a relative path is judged by its full length
+    if len(s) < 240:
+        return path
+    if s.startswith(EXT):
+        return pathlib.Path(s)
+    return pathlib.Path(EXT + "UNC" + s[1:] if s.startswith("\\\\") else EXT + s)
+
+
 def atomic_write_text(path, text, around=None):
     """Write `path` so a crash or a second reader never sees a half file: a temp file beside it (named per process and thread),
     then os.replace. On Windows os.replace fails with PermissionError while another process holds the file open, so it is retried
     (10 x 50 ms) and only then raised. `around` is a context manager factory (project_guard.writing) held across the replace."""
-    path = pathlib.Path(path)
+    real = pathlib.Path(path)
+    path = long_path(real)
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
     tmp.write_text(text, encoding="utf-8")
     try:
-        with (around(path) if around else contextlib.nullcontext()):
+        with (around(real) if around else contextlib.nullcontext()):
             for attempt in range(10):
                 try:
                     os.replace(tmp, path)

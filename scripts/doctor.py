@@ -30,6 +30,7 @@ import urllib.request
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
 import oscompat    # noqa: E402
+import safeio      # noqa: E402
 import workspace   # noqa: E402
 
 MIN_PY = (3, 10)
@@ -283,7 +284,7 @@ def check_workspace(p):
     try:
         for d in (home, home / "projects"):
             d.mkdir(parents=True, exist_ok=True)
-            probe = d / f".doctor-{os.getpid()}.tmp"
+            probe = safeio.long_path(d) / f".doctor-{os.getpid()}.tmp"
             probe.write_text("x", encoding="utf-8")
             probe.unlink()
     except OSError as exc:

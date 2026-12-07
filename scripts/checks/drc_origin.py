@@ -44,6 +44,52 @@ def origin(message):
     return "unknown"
 
 
+def library_part(message):
+    """The designator of the part when the violation line is inside that one part's own footprint (its pads only: a ring that is too
+    thin on one pad, a mask dam between two pads of the part), else "". Never a via, track, text or region, and never two parts."""
+    text = str(message)
+    if _ROUTER.search(text):
+        return ""
+    pads = _PAD.findall(text)
+    refs = {r.upper() for r, _ in pads}
+    if not pads or len(refs) != 1:
+        return ""
+    try:
+        import violation_pairs
+        named = violation_pairs.objects(text)
+    except Exception:       # noqa: BLE001
+        return ""
+    if not named or any(not n.lower().startswith("pad ") for n in named):
+        return ""
+    return refs.pop()
+
+
+# The rules a footprint can own (its pads and holes alone decide them). Connectivity rules (Un-Routed Net, Short-Circuit, Net Antennae)
+# are never here: two pads of one part can be open or shorted whatever the footprint is.
+_FOOTPRINT_RULES = ("minimum annular ring", "minimum solder mask sliver", "solder mask expansion", "hole size", "hole to hole", "clearance")
+
+
+def library_lines(violations):
+    """[(designator, line)] of the violation lines of a footprint rule (_FOOTPRINT_RULES) that sit inside one part's own pads (library_part)."""
+    out = []
+    for v in violations or []:
+        rule, _, rest = str(v).partition(":")
+        if not drc_jlc_map.short(rule).lower().startswith(_FOOTPRINT_RULES):
+            continue
+        ref = library_part(rest or v)
+        if ref:
+            out.append((ref, str(v)))
+    return out
+
+
+def library_parts(violations):
+    """{designator: n} of library_lines."""
+    out = {}
+    for ref, _ in library_lines(violations):
+        out[ref] = out.get(ref, 0) + 1
+    return out
+
+
 def classify(violations, doc=None):
     """{rule short name: {"n", "by_origin": {origin: n}, "examples": [first 3 lines]}} from the report's violation lines."""
     out = {}

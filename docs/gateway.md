@@ -7,9 +7,9 @@ engine answered — swapping one for another is a config edit, not a rewrite.
 python3 pcb.py engines
 * claude_code    implemented  ready
   external       implemented  ready
-  antigravity    planned      Antigravity is registered but not implemented yet
-  codex          planned      Codex CLI is registered but not implemented yet
-  openai_api     planned      OpenAI-compatible HTTP API is registered but not implemented yet
+  antigravity    planned      Antigravity is not available in this version
+  codex          planned      Codex CLI is not available in this version
+  openai_api     planned      OpenAI-compatible HTTP API is not available in this version
 
 python3 pcb.py config agent.provider external
 ```

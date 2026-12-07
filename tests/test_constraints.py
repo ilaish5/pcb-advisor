@@ -302,3 +302,19 @@ def test_capabilities_probe_with_fake_altium(tmp_path, monkeypatch):
 def test_rf_module_ignores_role_text_and_small_parts():
     pads = ["PAD|%d|%s|0|0|0|0|0|0|0|0|1|1" % (i, i) for i in range(2)]
     assert partlib_mech.rf_module({"mpn": "C0603", "role": "decoupling for LTE module"}, {"name": "C0603", "lines": pads}) is None
+
+
+def test_library_footprint_lines_are_told_from_routing_and_placement():
+    ring = "Minimum Annular Ring (Minimum=8mil) (IsPad): Pad J1-1(2mm,2mm) Multi-Layer Actual Hole Size = 0.6mm"
+    dam = "Minimum Solder Mask Sliver (Gap=6mil) (All),(All): Between Pad J1-1(1mm,1mm) on Top Layer And Pad J1-2(1.4mm,1mm) on Top Layer"
+    other = "Minimum Solder Mask Sliver (Gap=6mil) (All),(All): Between Pad J1-1(1mm,1mm) on Top Layer And Pad U1-2(1.4mm,1mm) on Top Layer"
+    via = "Minimum Solder Mask Sliver (Gap=6mil) (All),(All): Between Pad J1-1(1mm,1mm) on Top Layer And Via (1.4mm,1mm) from Top Layer to Bottom Layer"
+    text = "Silk To Solder Mask (Clearance=6mil) (All),(All): Between Pad J1-1(1mm,1mm) on Top Layer And Text \"J1\" on Top Overlay"
+    assert drc_origin.library_parts([ring, dam, other, via, text]) == {"J1": 2}
+
+
+def test_connectivity_lines_inside_one_part_are_never_library_footprint():
+    unrouted = ("Un-Routed Net Constraint: Net GND Between Pad J1-A1(1mm,1mm) on Multi-Layer And Pad J1-B12(2mm,1mm) on Multi-Layer")
+    short = "Short-Circuit Constraint: Between Pad J1-A1(1mm,1mm) on Multi-Layer And Pad J1-A4(1.5mm,1mm) on Multi-Layer"
+    antenna = "Net Antennae Constraint: Between Pad J1-A1(1mm,1mm) on Multi-Layer And Pad J1-A4(1.5mm,1mm) on Multi-Layer"
+    assert drc_origin.library_parts([unrouted, short, antenna]) == {}

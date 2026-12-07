@@ -472,14 +472,14 @@ def test_a_locked_idea_file_is_an_answer_not_a_dropped_connection(server, lte, m
     import pathlib
     store.save_idea(lte, {"agreed": []})
     store.save_idea_draft(lte, {"agreed": []})
-    real = pathlib.Path.read_text
+    real = pathlib.Path.read_bytes          # state files are read through safeio.read_bytes (it retries a short refusal, then raises)
 
     def locked(self, *a, **k):
         if self.name == "idea.json":
             raise PermissionError(13, "Permission denied", str(self))
         return real(self, *a, **k)
 
-    monkeypatch.setattr(pathlib.Path, "read_text", locked)
+    monkeypatch.setattr(pathlib.Path, "read_bytes", locked)
     code, body = post(server, "/api/idea/draft/save", {}, lte)
     assert code == 423 and "idea.json is open in another program" in body["error"]
 
