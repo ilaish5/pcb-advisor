@@ -236,7 +236,7 @@ def test_a_disabled_button_is_aria_disabled_with_a_reason_and_a_click_toasts_it(
 
 def test_the_rules_header_has_a_board_drc_row_from_board_check():
     src = _src("js/views/rules.js")
-    assert "rulesDrcRow" in src and "S.board_check" in src and "pvStepBtn('drc'" in src
+    assert "drcChip('rules')" in src and "S.board_check" in _src("js/views/previews.js") and "pvStepBtn('drc'" in _src("js/views/previews.js")
     assert "stale" in src + _src("js/views/previews.js")      # drcSummary (previews.js) words it
 
 

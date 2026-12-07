@@ -357,7 +357,16 @@ function drcSummary(c) {
   if (!c) text = 'Board DRC: not run yet';
   else if (c.complete === false) { tone = 'warn'; text = 'Board DRC: the report was incomplete, run it again'; }
   else if (typeof c.total !== 'number') { tone = 'warn'; text = 'Board DRC: the report gave no violation count, so nothing says the board is clean'; }
-  else if (c.total) { tone = 'bad'; text = `Board DRC: ${plural(c.total, 'violation')}`; }
+  else if (c.total) {
+    tone = 'bad'; text = `Board DRC: ${plural(c.total, 'violation')}`;
+    // ONE definition of the count on every page: by who rejects it at JLC (the readiness classifier, the same numbers as Outputs' "Before you order")
+    const r = typeof outReady === 'function' ? outReady() : null, d = r && r.drc, bc = d && d.state === 'checked' ? d.by_class : null;
+    if (bc && ['JLC-reject', 'JLC-accept', 'cosmetic', 'unclassified'].reduce((n, k) => n + (bc[k] || 0), 0) === c.total) {
+      const fix = (bc['JLC-reject'] || 0) + (bc.unclassified || 0);
+      text = `Board DRC: ${fix} to fix · ${bc['JLC-accept'] || 0} OK at JLC · ${bc.cosmetic || 0} cosmetic` + (bc.unclassified ? ` (${bc.unclassified} not classified)` : '');
+      tone = fix ? 'bad' : 'warn';
+    }
+  }
   else { tone = c.stale ? 'warn' : 'ok'; text = 'Board DRC: clean'; }
   if (c && c.stale) { tone = tone === 'ok' ? 'warn' : tone; text += ', but the board changed since: check it again'; }
   else if (c && when) text += ', ' + when;
@@ -369,6 +378,18 @@ function pvSeedNote(page) {       // after a reload there is no note in memory: 
   if (!c || pvSeedGone[page] === c.ts) return null;
   const s = drcSummary(c);
   return {kind: s.tone || 'ok', text: s.text + '.', warnings: [], seeded: true};
+}
+/* The board's own design rule check as a chip of the notice area (Rules, Outputs; the Layout page draws the same words as its step answer):
+   ONE wording and one tone for the same fact on every page. The button to run it again stays beside the chip. */
+function drcChip(page) {
+  const c = S && S.board_check, s = drcSummary(c);
+  const more = c && c.stale ? 'The board changed since this check: run it again.' : c ? "Altium's design rule check of the board file, as of its last run." : "The board's design rule check has not run. Altium checks the board file when you press the button.";
+  return {k: page + ':drc', type: 'check', tone: s.tone, label: s.text, title: s.text, panel: `<p>${esc(s.text)}. ${c && c.total ? esc(plural(c.total, 'violation') + ' in all, counted by who rejects them at JLC. ') : ''}${esc(more)}</p>`, acts: pvStepBtn('drc', {kind: 'link'})};
+}
+/* The notices of a page that is not a drawing: the live line of a step on top (spinner, m:ss clock, Stop), then the notice area. The answer of
+   the page's last step is one more chip of the area (never a banner under the header). */
+function pvPageNotices(page, chips, aside) {
+  return pvStepNote(page, true) + noticeArea(page, [...(chips || []), pvResultChip(page)], aside);
 }
 let pvBusy = '';             // the step Altium is working on now: its line stays on the page until the answer comes
 let pvNote = {};             // page ('sch' | 'pcb') -> {kind, text, warnings, replace}: what the last step answered, kept until dismissed
@@ -541,14 +562,15 @@ function pvResultChip(page) {
       : x.id === 'partial' ? btn(x.label, {size: 'sm', kind: 'line', act: 'altium-step', step: 'route', partial: '1', disabled: pvBusy ? true : undefined})
       : btn('Route again', {size: 'sm', kind: 'line', act: 'altium-step', step: 'route', disabled: pvBusy ? true : undefined, title: x.label})).join('');
     const pairs = (o.causes || []).slice(0, 3).map(r => r.words).join('; ') + ((o.causes || []).length > 3 ? ` and ${(o.causes || []).length - 3} more` : '');
-    return {k: page + ':step', tone: o.restored ? 'warn' : 'bad', label: String(o.title).replace(/\.$/, ''), title: o.title,
+    return {k: page + ':step', type: 'check', tone: o.restored ? 'warn' : 'bad', label: String(o.title).replace(/\.$/, ''), title: o.title,
       panel: `<p>${esc(o.restored_text)}${pairs || o.cause_text ? `<br>${esc('Cause: ' + (pairs || o.cause_text))}` : ''}</p>${full.length ? `<ul>${full.map(w => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}<div class="acts">${next}${btn('Dismiss', {size: 'sm', kind: 'link', act: 'altium-step-dismiss', page})}</div>`};
   }
   const c = pvCompact(n.text, n.from === 999 ? [] : n.warnings || []);
   const alerts = c.alerts.map(w => `<p>Warning: ${esc(w)}</p>`).join('');
   const rest = c.rest ? `<p>${esc(c.rest)}</p>` : '';
   const warns = c.warnings.length ? `<ul>${c.warnings.map(w => `<li>${esc(w)}</li>`).join('')}</ul>` : '';
-  return {k: page + ':step', tone, label: String(c.head).replace(/\.$/, ''), title: c.head, panel: `<p>${esc(c.head)}</p>${alerts}${rest}${warns}<div class="acts">${acts}</div>`};
+  const grouped = n.seeded && page === 'pcb' && S && S.board_check && S.board_check.total ? `<p class="muted">${esc(plural(S.board_check.total, 'violation'))} in all, counted by who rejects them at JLC. The Findings under the drawing are the open findings (one per cause): a different count.</p>` : '';
+  return {k: page + ':step', type: 'check', tone, label: String(c.head).replace(/\.$/, ''), title: c.head, panel: `<p>${esc(c.head)}</p>${alerts}${rest}${warns}${grouped}<div class="acts">${acts}</div>`};
 }
 /* Layout's notes, all as chips of one status row (never banners above the drawing): constraints to settle, the Update PCB hint, the routing audit,
    the board-size offer and the last step's answer. */
@@ -562,8 +584,8 @@ function pcbStatusHTML() {
       btn(`Set board to ${mm(o.idea[0])} × ${mm(o.idea[1])} mm`, {size: 'sm', kind: 'line', act: 'pcb-outline-resize', disabled: pvBusy ? true : undefined, title: 'Changes the board outline in the PcbDoc; the file is backed up first and the parts stay where they are'}) + '</div>'} : null;
   return pvStatusRow('pcb', [
     fix ? {k: 'pcb:fix', tone: 'warn', label: 'Constraints to settle', title: 'Placement needs a decision', panel: fix} : null,
-    hint ? {k: 'pcb:hint', tone: '', label: 'Update PCB: answer No', title: 'Holes and keep-outs are placed as parts. When the Altium Update PCB offers to remove them, answer No.', panel: '<p>Holes and keep-outs are placed as parts. When the Altium Update PCB offers to remove them, answer No.</p>'} : null,
-    notices.length ? {k: 'pcb:audit', tone: '', label: notices.length === 1 ? 'Routing note' : `${notices.length} routing notes`, title: notices[0], panel: notices.map(x => `<p>${esc(x)}</p>`).join('')} : null,
+    hint ? {k: 'pcb:hint', type: 'info', tone: '', label: 'Update PCB in Altium: keep the holes', title: 'Holes and keep-outs are placed as parts. When the Altium Update PCB offers to remove them, answer No.', panel: '<p>Holes and keep-outs are placed as parts. When the Altium Update PCB offers to remove them, answer No.</p>'} : null,
+    notices.length ? {k: 'pcb:audit', type: 'info', tone: '', label: notices.length === 1 ? 'Routing note' : `${notices.length} routing notes`, title: notices[0], panel: notices.map(x => `<p>${esc(x)}</p>`).join('')} : null,
     outline, pvResultChip('pcb')]);
 }
 document.addEventListener('keydown', function pvChipEscape(e) {       // Escape closes the open chip panel (like the findings dock) and returns to its chip
@@ -741,23 +763,9 @@ function ercDetailsHTML(e) {
 /* The status row (one line of small chips, the drawing's own inset): each chip is a real button (aria-expanded) that opens its details under the
    row. Nothing takes a box while all is fine or only informational. A chip is {k, tone, label, title, panel} (panel = the HTML it opens) or {k, label, page}
    (a link to the page the note belongs to); pvStatusRow() draws them. Tone: only a real problem is amber/red; informational counts stay neutral. */
-const pvChipId = (page, k) => `pvsp-${page}-${String(k).replace(/[^\w]/g, '-')}`;
-const pvChipOpen = {};       // page -> the key of the chip whose details are open (kept across redraws)
-function pvStatusRow(page, items, aside) {
-  const chips = (items || []).filter(c => c && c.label);
-  const extra = chips.map(c => c.extra || '').join('');
-  if (!chips.length && !aside) return extra ? `<div class="pv-status-extra">${extra}</div>` : '';
-  const open = pvChipOpen[page];
-  const row = chips.map(c => {
-    const dot = `<span class="pv-dot ${c.tone || ''}" aria-hidden="true"></span>`;
-    if (c.page) return `<button type="button" class="pv-chip pv-chip-link" data-page="${esc(c.page)}" title="${esc(c.title || '')}">${dot}<span>${esc(c.label)}</span></button>`;
-    if (!c.panel) return `<span class="pv-chip" title="${esc(c.title || '')}">${dot}<span>${esc(c.label)}</span></span>`;
-    const on = open === c.k;
-    return `<button type="button" class="pv-chip" data-act="pv-chip" data-k="${esc(c.k)}" aria-expanded="${on}" aria-controls="${pvChipId(page, c.k)}" title="${esc(c.title || '')}">${dot}<span>${esc(c.label)}</span><span class="pv-chev" aria-hidden="true"></span></button>`;
-  }).join('') + (aside ? `<span class="pv-aside">${esc(aside)}</span>` : '');
-  const panels = chips.filter(c => c.panel).map(c => `<div class="pv-status-panel" id="${pvChipId(page, c.k)}" role="region" aria-label="${esc(c.label)}"${open === c.k ? '' : ' hidden'}>${c.panel}</div>`).join('');
-  return `<div class="pv-status" data-page-of="${esc(page)}" role="group" aria-label="Checks on this page">${row}</div>${panels}${extra ? `<div class="pv-status-extra">${extra}</div>` : ''}`;
-}
+const pvChipId = naChipId;
+const pvChipOpen = NA_OPEN;       // page -> the key of the chip whose details are open (kept across redraws)
+const pvStatusRow = noticeArea;       // kit.js: ONE notice area for every page; the previews' status row is the same function
 onAct('pv-chip', el => {
   const row = el.closest('.pv-status'), page = row.dataset.pageOf, was = el.getAttribute('aria-expanded') === 'true';
   row.querySelectorAll('[data-act="pv-chip"]').forEach(b => b.setAttribute('aria-expanded', 'false'));
@@ -769,7 +777,7 @@ function ercHTML() {       // the chip of Altium's own check
   if (!pvAltiumLinked()) return null;
   const e = S && S.erc;
   const from = '<span class="tag" title="Read from the report file Altium itself writes. It is not one of our own checks.">From Altium</span> ';
-  if (!e) return {k: 'sch:erc', tone: '', label: 'ERC not run yet', title: "Altium's own electrical rules check has not run", panel: `<p>${from}Altium's own check of the schematic (Compile / ERC) has not run yet. <b>Check in Altium</b> shows what it says.</p>`};
+  if (!e) return {k: 'sch:erc', type: 'check', tone: '', label: 'ERC not run yet', title: "Altium's own electrical rules check has not run", panel: `<p>${from}Altium's own check of the schematic (Compile / ERC) has not run yet. <b>Check in Altium</b> shows what it says.</p>`};
   const when = e.ts && typeof outAgo === 'function' ? outAgo(/^\d+$/.test(String(e.ts)) ? new Date(Number(e.ts)).toISOString() : String(e.ts)) : '';
   let tone = '', title, label;
   if (!e.counts) { tone = 'bad'; title = "Electrical rules check could not be read: the schematic is not counted as checked"; label = 'ERC unreadable'; }
@@ -779,7 +787,7 @@ function ercHTML() {       // the chip of Altium's own check
   if (e.stale) { tone = tone === 'ok' ? 'warn' : tone; tail = ' The schematic changed since: check it again.'; label += ' (out of date)'; }
   else if (when) tail = ' ' + when + '.';
   const needs = !!(e.error || (e.warnings || []).length || (e.rows || []).length);
-  return {k: 'sch:erc', tone, label, title, panel: `<p>${from}<b>${esc(title)}.</b>${esc(tail)}</p>${needs ? ercDetailsHTML(e) : ''}`};
+  return {k: 'sch:erc', type: 'check', tone, label, title, panel: `<p>${from}<b>${esc(title)}.</b>${esc(tail)}</p>${needs ? ercDetailsHTML(e) : ''}`};
 }
 onAct('sch-ask-draw', () => {
   if (typeof showChat === 'function') showChat();
@@ -812,7 +820,7 @@ function schHTML(container) {
     `<button type="button" role="tab" class="pv-tab" aria-selected="${s.id === sheetId}" tabindex="${s.id === sheetId ? 0 : -1}" data-act="sch-sheet" data-sheet="${esc(s.id)}" title="${esc(pvSheetLabel(s) + (s.altium ? ' (read from Altium)' : ' (plan)'))}">${esc(pvTabLabel(s, sheets))}</button>`).join('')}</div>` : '';
   return `<div class="pv" data-pv="sch">` +
     viewHeader({title: 'Schematic', meta: metaLine([{n: pvRealSheets(sheets), label: pvRealSheets(sheets) === 1 ? 'sheet' : 'sheets'}, ...(S.net_count ? [{n: S.net_count, label: (S.net_count === 1 ? 'net' : 'nets') + (S.net_has_nc ? ' (incl. NC)' : ''), title: S.net_has_nc ? 'One of the nets is the no-connect name NC' : ''}] : [])]), actions: pvStepBtn('draw') + pvStepBtn('erc')}) +
-    pvStatusRow('sch', [pvDraftNote(), ercHTML(), mcpChecksHTML(), typeof outBlockNote === 'function' ? outBlockNote('sch') : null, pvResultChip('sch')], '× = no connect') + tabs +
+    pvStatusRow('sch', [pvDraftNote(), ercHTML(), mcpChecksHTML(), typeof outBlockNote === 'function' ? outBlockNote('sch') : null, typeof outNcChip === 'function' ? outNcChip() : null, pvResultChip('sch')], '× = no connect') + tabs +
     `<div class="pv-stage"><div class="pv-canvas sch-canvas" id="schwrap" tabindex="0" aria-label="Schematic sheet ${esc(sheetId)}, drawn from the netlist (a grey cross on a pin means no connect). Scroll to zoom, drag to pan.">${inner}</div>${pvZoomHTML('sch')}${pvBarHTML('sch')}</div></div>`;
 }
 /* Offline second-opinion schematic checks (S.mcp_checks, ported from altium-mcp: drafting, hierarchy, netlist diff).
@@ -848,7 +856,7 @@ function mcpChecksHTML() {       // the chip of the offline check
   const tail = ' Information only (never blocks).';
   const label = !total && !unread ? 'Offline check clean' : `Offline check ${total}${unread ? ` (${unread} not read)` : ''} (info)`;
   const tag = '<span class="tag" title="Independent offline check on the saved schematic files (information only, never blocking).">Offline check</span> ';
-  return {k: 'sch:mcp', tone: unread ? 'warn' : !total ? 'ok' : '', label, title,
+  return {k: 'sch:mcp', type: 'check', tone: unread ? 'warn' : !total ? 'ok' : '', label, title,
     panel: `<p>${tag}<b>${esc(title)}.</b>${esc(tail)}</p>${(total || unread) ? mcpChecksDetailsHTML(m) : ''}`};
 }
 // a drawn sheet that holds placeholder parts (a rectangle with the netlist's pins, no library symbol yet): one line, the same words as the stage's

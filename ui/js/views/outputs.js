@@ -66,11 +66,11 @@ function outPinsWarn() {
   // the server's lead "(the outputs are still made)" means "this warning does not stop the outputs": say that, also where none were made
   return ((st && st.pins_warning) || '').replace(/^Warning \(the outputs are still made\):/, 'Warning (this does not stop the outputs):');
 }
-function outPinsWarnNote() {
+function outPinsChip() {       // never a block: a chip with the server's words and the buttons in its panel
   const w = outPinsWarn();
-  if (!w) return '';
+  if (!w) return null;
   const acts = (typeof pinsConfirmAllBtn === 'function' ? pinsConfirmAllBtn() : '') + btn('Open DFM', {kind: 'link', page: 'checks'});
-  return `<div data-pins-warn="1">${banner({tone: 'warn', text: w, actions: acts})}</div>`;
+  return {k: 'out:pins', type: 'problem', tone: 'warn', label: 'Pins not checked (the outputs are still made)', title: w, panel: `<div data-pins-warn="1"><p>${esc(w)}</p><div class="acts">${acts}</div></div>`};
 }
 /* "Before you order": every open count the server read back (stage 'outputs' readiness), each with a link. No evidence is never "0 open":
    a check that was not run, is stale or was read in part is listed as such, and the dot in the nav is green only when this card has nothing open. */
@@ -86,7 +86,7 @@ function outNoConditionsText(r, drc) {
   if (typeof n !== 'number' || (drc && drc.state === 'not_checked')) return 'Requirement conditions: not measured yet. The board has not been checked.';
   return `0 open conditions: all ${n} confirmed requirement${n === 1 ? ' is' : 's are'} met on the measured board.`;
 }
-function outReadyCard() {
+function outReadyCard(inPanel) {
   const r = outReady();
   if (!r) return '';
   const item = id => (r.items || []).find(i => i.id === id);
@@ -96,19 +96,25 @@ function outReadyCard() {
     ? `DRC: not checked. ${esc(unknown ? unknown.why || '' : 'The server sent no board check state.')}`
     : drc.state !== 'checked'
     ? `DRC: the board check is ${esc(String(drc.state).replace('_', ' '))}. ${esc(drc.why || '')}`
-    : `DRC: ${drc.total} violation${drc.total === 1 ? '' : 's'} open (JLC-reject ${bc['JLC-reject'] || 0}, JLC-accept ${bc['JLC-accept'] || 0}, unclassified ${bc.unclassified || 0}, cosmetic ${bc.cosmetic || 0}). ${esc(drc.scope || '')}`;
+    : `DRC: ${(bc['JLC-reject'] || 0) + (bc.unclassified || 0)} to fix · ${bc['JLC-accept'] || 0} OK at JLC · ${bc.cosmetic || 0} cosmetic${/in all/.test(drc.scope || '') ? '' : ` (${drc.total} violation${drc.total === 1 ? '' : 's'} in all)`}. ${esc(drc.scope || '')}`;       // the same words and numbers as the board-check chip on Layout and Rules
   const pins = item('unverified_parts'), conds = item('open_conditions');
   const row = (open, html, link) => `<li class="${open ? 'warn' : 'ok'}"><span class="out-rd-t">${html}</span> <span class="out-rd-acts">${link}</span></li>`;
   const unch = item('route_unchecked');       // the check cannot say whether every net is routed: never a pass; Make anyway is recorded as "not checked"
   const rej = bc['JLC-reject'] || 0;       // listed rejects count whatever the state of the report (a partial read still shows them)
   const anyway = (rej ? ' ' + btn(`Make anyway (${rej} JLC-reject)`, {kind: 'link', size: 'sm', act: 'out-make-anyway', what: 'reject', title: 'Makes the files once with these rejects open and lists them in the order manifest'}) : '')
     + (unch && !unch.made_anyway ? ' ' + btn('Make anyway (routing not checked)', {kind: 'link', size: 'sm', act: 'out-make-anyway', what: 'unchecked', title: 'Makes the files once; routing stays "not checked" in every record'}) : '');
-  return `<section class="out-ready" data-ready="1"><h3>Before you order</h3><ul>` +
+  return `<section class="out-ready" data-ready="1">${inPanel ? '' : '<h3>Before you order</h3>'}<ul>` +
     (unknown ? row(true, `${esc(unknown.label || 'Readiness could not be worked out')}: ${esc(unknown.why || '')}`, btn('Open DFM', {kind: 'link', size: 'sm', page: 'checks'})) : '') +
     row(!drc.state || !!(item('drc_state') || item('drc_reject') || item('drc_unclassified') || item('drc_cosmetic') || unch), drcText + (unch ? ` Not checked: ${esc(unch.why)}${unch.made_anyway ? ' (the files were made anyway)' : ''}.` : ''), btn('Open Layout', {kind: 'link', size: 'sm', page: 'pcb'}) + anyway.trim()) +
     row(!!pins || !!unknown, pins ? `${pins.count} unverified part${pins.count === 1 ? '' : 's'}: pins not checked against a datasheet (${esc(pins.why)}).` : unknown ? `Unverified parts: not checked. ${esc(unknown.why || '')}` : '0 unverified parts: every part is checked, accepted or has no pins to check.', btn('Open DFM', {kind: 'link', size: 'sm', page: 'checks'})) +
     row(!!conds || !!unknown, conds && conds.state === 'not_checked' ? `Open conditions not checked: ${esc(conds.why)}.` : conds ? `${conds.count} open condition${conds.count === 1 ? '' : 's'}: requirements not met or not measured on this board (${esc(conds.why)}).` : unknown ? `Open conditions: not checked. ${esc(unknown.why || '')}` : outNoConditionsText(r, drc), btn('Open Layout', {kind: 'link', size: 'sm', page: 'pcb'})) +
     `</ul></section>`;
+}
+function outReadyChip() {       // every open count the server read back, in one chip: its panel keeps the whole list (DRC, unverified parts, open conditions)
+  const h = outReadyCard(true);
+  if (!h) return null;
+  const n = (h.match(/<li class="warn"/g) || []).length;
+  return {k: 'out:ready', type: 'check', tone: n ? 'warn' : 'ok', label: n ? `Before you order: ${n} check${n === 1 ? '' : 's'} open` : 'Before you order: no checks open', title: 'The checks to settle before ordering', panel: h};
 }
 onAct('out-make-anyway', async (el, d) => {
   const r = await api('/api/outputs/make-anyway', {kind: (d && d.what) || 'reject'}, {soft: true});
@@ -119,32 +125,50 @@ onAct('out-make-anyway', async (el, d) => {
    "Not made again yet:". The words are the page's; the server's text (and its tests) stay as they are. */
 function outWhyWords(why) {
   const made = (S.exports || []).length || (typeof OUT_ALT !== 'undefined' && OUT_ALT && OUT_ALT.files);
-  return made ? String(why).replace(/^Not made yet:/, 'Not made again yet:') : why;
+  const clean = String(why).replace(/;\s*open nets:\s*Constraint:?(?=\s*\.)/, '');       // "open nets: Constraint:." names no net: an empty internal name is not said
+  return made ? clean.replace(/^Not made yet:/, 'Not made again yet:') : clean;
 }
+/* The gate as a chip of the notice area. On Outputs it is this page's own problem (why the files are not made); on the Schematic page only what the
+   schematic itself can act on (pins to decide) is shown: a gate that belongs to Layout or DFM is that page's, not a chip here. */
+const OUT_WAITS = {sch: 'the schematic', pcb: 'the board (route and check it)', checks: 'the DFM check'};
 function outBlockNote(where) {
   const g = outGate();
-  if (!g) return where === 'sch' ? null : '';
+  if (!g) return null;
   // a board that was never placed, routed or checked is "not started", not an error: neutral on Outputs, and nothing at all on the Schematic page
-  if (g.quiet) return where === 'sch' ? null : banner({tone: 'info', text: 'Not started yet: the board has not been placed, routed or checked. The manufacturing files are made once it is routed and checked.'});
+  if (g.quiet) return where === 'sch' ? null : {k: 'out:gate', type: 'info', tone: '', label: 'Not started yet', title: 'The board has not been placed, routed or checked',
+    panel: '<p>Not started yet: the board has not been placed, routed or checked. The manufacturing files are made once it is routed and checked.</p>'};
   const why = where === 'sch' && g.board_started === false ? g.design : g.why;      // on the Schematic page only the design's own blockers count, not the board that is not there yet
-  if (!why) return where === 'sch' ? null : '';
+  if (!why) return null;
   const items = outGapItems(g), bulk = outBulkItems(g);
   const pageBtn = btn(OUT_GATE_PAGE[g.page] || OUT_GATE_PAGE.checks, {kind: 'link', page: OUT_GATE_PAGE[g.page] ? g.page : 'checks'});
   const anyway = g.unchecked ? btn('Make anyway', {kind: 'line', size: 'sm', act: 'out-make-anyway', what: 'unchecked', title: 'Routing is marked "not checked" in the order note and manifest'}) : '';
   const rejBtn = g.reject ? btn(`Make anyway (${g.reject} JLC-reject)`, {kind: 'line', size: 'sm', act: 'out-make-anyway', what: 'reject', title: 'Makes the files once with these rejects open and lists them in the order manifest'}) : '';
   const acts = pageBtn + rejBtn + anyway + (bulk.length ? btn(`Mark all ${bulk.length} as NC`, {kind: 'line', size: 'sm', act: 'nc-mark-all', title: 'Marks these pins no-connect in the netlist (a No ERC cross when drawn). Shell, exposed and duplicate pads are not in it: decide each one. Connect any pin that is not meant to be NC first.'}) : '');
   const list = items.length ? `<details class="pv-more"><summary>Show the ${items.length} ${items.length === 1 ? 'pin' : 'pins'}</summary><ul>${items.map(outGapRow).join('')}</ul></details>` : '';
+  const panel = `<p>${esc(outWhyWords(why))}</p>${list}<div class="acts">${acts}</div>`;
   if (where === 'sch') {
-    // on the Schematic page the gate is a status chip, never a banner: a note about routing or the outputs belongs to its own page (the chip links there);
-    // only what the schematic itself can act on (pins to decide) opens a panel under the chip
     const mine = items.length || bulk.length || g.page === 'sch';
-    const chip = mine ? {k: 'sch:gate', tone: 'warn', label: items.length ? `Outputs wait: ${plural(items.length, 'pin')} to decide` : 'Outputs wait for the schematic', title: outWhyWords(why),
-      panel: `<p>${esc(outWhyWords(why))}</p>${list}<div class="acts">${acts}</div>`}
-      : {k: 'sch:gate', tone: '', label: `Outputs wait for ${({sch: 'Schematic', pcb: 'Layout', checks: 'DFM'})[g.page] || 'DFM'}`, title: outWhyWords(why), page: OUT_GATE_PAGE[g.page] ? g.page : 'checks'};
-    chip.extra = outNcProposal(g);
-    return chip;
+    return mine ? {k: 'sch:gate', type: 'problem', tone: 'warn', label: items.length ? `Outputs wait: ${plural(items.length, 'pin')} to decide` : 'Outputs wait for the schematic', title: outWhyWords(why), panel} : null;
   }
-  return `${outNcProposal(g)}${banner({tone: 'warn', html: `${esc(outWhyWords(why))}${list}`, actions: acts})}`;
+  const made = (S.exports || []).length || (typeof OUT_ALT !== 'undefined' && OUT_ALT && OUT_ALT.files);
+  return {k: 'out:gate', type: 'problem', tone: 'warn', label: `${made ? 'Not made again yet' : 'Not made yet'}: waiting for ${OUT_WAITS[g.page] || OUT_WAITS.checks}`, title: outWhyWords(why), panel};
+}
+function outNcChip() {       // the agent's NC proposal waits for the student's approval: a chip, its card (tick, Approve, Dismiss) in the panel
+  const g = outGate();
+  const n = ((g && g.nc_proposal) || (typeof S !== 'undefined' && S.nc_proposal) || []).length;
+  return n ? {k: 'out:nc', type: 'problem', tone: 'warn', label: `The agent proposes ${plural(n, 'NC pin')}`, title: 'Approve or dismiss the proposal', panel: outNcProposal(g)} : null;
+}
+function outRisksChip() {       // the pin decisions the student made (Checked by you, Accepted risks): kept where the files are made, one info chip
+  const h = typeof pinRisksHTML === 'function' ? pinRisksHTML() : '';
+  if (!h) return null;
+  const n = (S.bom || []).filter(l => l.pin_decision).length;
+  return {k: 'out:risks', type: 'info', tone: '', label: n ? `Pin decisions: ${n}` : 'Pin decisions', title: 'The pins you checked against a datasheet and the risks you accepted', panel: h};
+}
+function outAltChip(files) {       // the last run's note (the zip was written / failed); once a file is out of date it would contradict "Out of date"
+  return outAltNote && !outOld(files || []).length ? {k: 'out:alt', type: 'check', tone: outAltNote.bad ? 'bad' : 'ok', label: outAltNote.text, title: outAltNote.text} : null;
+}
+function outNotices(files) {
+  return pvPageNotices('outputs', [outBlockNote(), outNcChip(), outPinsChip(), outReadyChip(), outAltChip(files), outRisksChip()]);
 }
 async function outNcPost(path, items, said) {
   const r = await api(path, items ? {items} : {}, {soft: true});
@@ -355,10 +379,6 @@ function outAltState() {
   if (OUT_ALT === null && outAltFor !== PROJECT) outLoadAlt();
   return OUT_ALT && OUT_ALT.files ? OUT_ALT : null;
 }
-function outAltNoteHTML(files) {
-  // the zip note is about the last run; once a file in the list is out of date it would sit next to "Out of date" and contradict it
-  return outAltNote && !outOld(files || []).length ? banner({tone: outAltNote.bad ? 'bad' : 'ok', text: outAltNote.text}) : '';
-}
 function outAltRows(a, showTimes, showLin) {
   if (!a) return '';
   return a.folders.map(f => {
@@ -380,21 +400,20 @@ function outLimits(linked) {                  // only the reasons that are true 
   if (outBlockWhy()) r.push('The Altium outputs and the Gerber zip are refused until the blocker above is fixed.');
   return r.join(' ');
 }
-const outPinRisks = () => (typeof pinRisksHTML === 'function' ? `<div class="vb out-risks">${pinRisksHTML()}</div>` : '').replace('<div class="vb out-risks"></div>', '');       // the accepted pin risks stay in view where the files are made
 function outputsHTML(container) {
   const files = S.exports || [];
-  const a = outAltState(), note = outAltNoteHTML(files);
+  const a = outAltState();
   if (!files.length && a) {
-    return outHeader([], true) + pvStepNote('outputs') + outBlockNote() + `<div class="vb">${note}${outTable([], a)}</div>` + outPinsWarnNote() + outReadyCard() + outPinRisks();
+    return outHeader([], true) + outNotices(files) + `<div class="vb">${outTable([], a)}</div>`;
   }
   if (!files.length) {
     const linked = outLinked();
-    return viewHeader({title: 'Outputs', next: vhNext('outputs')}) + pvStepNote('outputs') + outBlockNote() + outPinsWarnNote() + outReadyCard() + outPinRisks() + (note ? `<div class="vb">${note}</div>` : '') + emptyState('Nothing exported yet', linked ? 'Altium generates the outputs from the OutJob, or export the BOM and the pick and place file.' : 'Generate the OutJob for Altium, or export the BOM and the pick and place file.',
+    return viewHeader({title: 'Outputs', next: vhNext('outputs')}) + outNotices(files) + emptyState('Nothing exported yet', linked ? 'Altium generates the outputs from the OutJob, or export the BOM and the pick and place file.' : 'Generate the OutJob for Altium, or export the BOM and the pick and place file.',
       (linked ? outAltiumBtn(true) + outOutjobBtn(false) : outOutjobBtn(true)) + menu({label: 'Export', iconAfter: 'chev'}, outExportItems()),
       outLimits(linked));
   }
-  // O5: the files are what the page is for: they come right after the header and the notes that hold the buttons back; the advice before ordering follows
-  return `${outHeader(files)}${pvStepNote('outputs')}${outBlockNote()}<div class="vb">${note}${outTable(files, a, files.some(f => f.modified))}</div>${outPinsWarnNote()}${outReadyCard()}${outPinRisks()}`;
+  // O5: the files are what the page is for: they come right after the header and the notice area; every note (the gate, the pins, what to settle before ordering) is a chip of that area
+  return `${outHeader(files)}${outNotices(files)}<div class="vb">${outTable(files, a, files.some(f => f.modified))}</div>`;
 }
 
 /* ---------- action + change handlers (dispatched by the delegates in core.js) ---------- */

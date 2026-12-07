@@ -315,6 +315,7 @@ def test_b12_button_rewrites_the_description_in_the_browser(server, empty, brows
     _bom_log(empty, [("U9", "ME6211C33M5G-N", None), ("U9", "AP2112K-3.3TRG1", "ME6211C33M5G-N")])
     _idea(empty, [{"topic": "A", "text": "x", "status": "confirmed"}], goal="An LDO: ME6211C33M5G-N on the rail. שלום")
     pg = _open(browser, server, "empty", 1366, 768)
+    pg.click('[data-act="pv-chip"][data-k="idea:stale"]')       # the out-of-date texts are a chip of the notice area; its panel holds the fix
     pg.wait_for_selector('[data-act="stale-fix"]')
     assert "replaced by AP2112K-3.3TRG1" in pg.inner_text(".desc-stale")
     pg.click('[data-act="stale-fix"]')
@@ -327,6 +328,7 @@ def test_b12_button_in_the_browser_keeps_a_proposed_description_proposed(server,
     _bom_log(empty, [("U9", "ME6211C33M5G-N", None), ("U9", "AP2112K-3.3TRG1", "ME6211C33M5G-N")])
     _idea(empty, [{"topic": "A", "text": "x", "status": "confirmed"}], goal="An LDO: ME6211C33M5G-N.", goal_status="proposed")
     pg = _open(browser, server, "empty", 1366, 768)
+    pg.click('[data-act="pv-chip"][data-k="idea:stale"]')       # the fix is in the out-of-date chip's panel
     pg.wait_for_selector('[data-act="stale-fix"]')
     pg.click('[data-act="stale-fix"]')
     pg.wait_for_function("() => !document.querySelector('[data-act=\"stale-fix\"]')")

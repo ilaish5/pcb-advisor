@@ -154,7 +154,7 @@ def test_check_stock_and_build_library_are_both_in_the_header_side_by_side():
 
 def test_the_page_keeps_the_library_pages_pieces_above_its_table():
     top = _fn(BOM, "bomTop")
-    for piece in ("bomLibNote()", "pinsWaitingBar()", "libExportHTML()", "libLegendHTML()"):
+    for piece in ("bomLibNote()", "pinsWaitingChip()", "libExportHTML()", "libLegendHTML()"):
         assert piece in top, piece
     assert "libIssues" not in BOM and "libIssues(row)" in _fn(INSP, "inspLibHTML")          # the converter's text: part panel only
 

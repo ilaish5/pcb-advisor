@@ -91,7 +91,7 @@ def _chips(stub_next, tmp_path):
 def test_the_chat_does_not_repeat_the_pages_own_next_step(tmp_path):
     with_page_next = _chips("() => '<button>Next: Rules</button>'", tmp_path)
     assert not any("next step" in t for t in with_page_next)
-    assert "What is wrong in the layout (424 open), and how do I fix it?" in with_page_next
+    assert "What is wrong in the layout, and how do I fix it?" in with_page_next
     last_stage = _chips("() => ''", tmp_path)                  # a page with no Next of its own (DFM) keeps the chip
     assert "Help me with the next step: Fix the board" in last_stage
 
@@ -101,6 +101,7 @@ def _card(err, tmp_path):
     chat = (pathlib.Path(__file__).resolve().parent.parent / "ui" / "js" / "chat.js").read_text(encoding="utf-8")
     src = chat[chat.index("function chatErrorCard"):chat.index("function renderComposer")]
     stub = ("const esc = s => String(s); const btn = (label, o) => `<button data-act=\"${o.act}\">${label}</button>`; const chatResetAt = () => '';\n")
+    stub += "const banner = o => `<div class='note bad chat-card'><span>${o.html}</span><span class='acts'>${o.actions || ''}</span></div>`;" + chr(10)
     return _node(stub + src + "\nconsole.log(JSON.stringify(chatErrorCard(" + __import__("json").dumps(err) + ")));", tmp_path)
 
 

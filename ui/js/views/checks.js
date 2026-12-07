@@ -367,6 +367,14 @@ async function dfmMakeZip() {
   return r && !r.error ? r : null;
 }
 const dfmNames = names => `<p class="dfm-files">${names.map(n => `<span class="m">${esc(n)}</span>`).join(' ')}</p>`;
+function dfmZipNoteHTML() {       // the zip's problems (a missing layer, a geometry finding, the checker's warnings), for the notice area
+  const z = dfmZip;
+  if (!z || !z.exists) return null;
+  const gaps = z.missing || [];
+  const rows = gaps.filter(m => m.level === 'problem').map(m => `<li><b>${esc(m.layer)}</b> (<span class="m">${esc(m.ext)}</span>) is missing. ${esc(m.why)}</li>`)
+    .concat(gaps.filter(m => m.level === 'geometry').map(m => `<li><b>${esc(m.layer)}</b>: ${esc(m.why)}</li>`), (z.warnings || []).map(w => `<li>${esc(w)}</li>`));
+  return rows.length ? {n: rows.length, html: `<ul>${rows.join('')}</ul>`} : null;
+}
 function dfmZipBody() {
   if (dfmZipBusy) return loadingLine('Reading your Altium outputs');
   const err = dfmZipErr ? errorLine('make the zip', dfmZipErr) : '';
@@ -379,11 +387,8 @@ function dfmZipBody() {
   out += `<p class="dfm-zip"><span class="m">${esc(z.zip)}</span><span>${(z.files || []).length} files, written <time datetime="${esc(z.generated)}" title="${esc(outFull(z.generated))}">${esc(outAgo(z.generated))}</time></span>` +
     `<a class="btn icon sm" href="${esc(url)}" download="${esc(z.zip)}" title="Download ${esc(z.zip)}" aria-label="Download ${esc(z.zip)}">${icon('download')}</a></p>`;
   out += dfmNames((z.files || []).map(f => f.name));
-  out += problems.map(m => banner({tone: 'warn', html: `<b>${esc(m.layer)}</b> (<span class="m">${esc(m.ext)}</span>) is missing. ${esc(m.why)}`})).join('');
-  out += geo.map(m => banner({tone: 'warn', html: `<b>${esc(m.layer)}</b>: ${esc(m.why)}`})).join('');
   const geoSkip = (z.content_check && z.content_check.geometry_not_checked) || [];
   if (geoSkip.length) out += `<p class="muted">Not checked for mask webs, copper to NPTH and copper to the edge: ${geoSkip.map(esc).join('; ')}.</p>`;
-  out += (z.warnings || []).map(w => banner({tone: 'warn', text: w})).join('');
   if (notes.length) out += `<p class="muted">${notes.map(m => `${esc(m.layer)} (<span class="m">${esc(m.ext)}</span>) is not in the set. ${esc(m.why)}`).join(' ')}</p>`;
   const a = z.assembly || {};
   out += a.bom && a.cpl
@@ -408,7 +413,7 @@ function dfmGuideHTML(empty) {
   const held = typeof outBlockWhy === 'function' ? outBlockWhy() : '';      // the server's gate (unrouted board, unfinished design): the zip is refused, so the button says why before the click
   const zipBtn = btn(dfmZip && dfmZip.exists ? 'Make it again' : 'Get the zip', {kind: 'line', size: 'sm', act: 'dfm-zip', disabled: dfmZipBusy || !!held, title: held || undefined});
   const steps = [
-    dfmStep('Get the Gerber zip', zipBtn, (held ? banner({tone: 'warn', cls: 'dfm-zip-why', text: held}) : '') + dfmZipBody()),
+    dfmStep('Get the Gerber zip', zipBtn, (held ? `<p class="muted dfm-zip-why">The zip is held back: the reason is on Outputs.</p>` : '') + dfmZipBody()),
     dfmStep('Open jlcdfm.com and sign in', `<a class="btn line sm" href="${DFM_JLC}" target="_blank" rel="noopener"><span>Open jlcdfm.com</span>${icon('ext', 's')}</a>`,
       '<p>Use your own JLCPCB account. The advisor never asks for your password.</p>'),
     dfmStep('Upload and run the checks', '', '<p>Upload the zip and run PCB DFM. For assembly, also run SMT DFM with the BOM and CPL. Then export the PDF report.</p>'),
@@ -524,7 +529,7 @@ function checksHTML(container) {
 
   dfmProjectGuard();
   if (!checks.length) {          // nothing to review yet: the view is the guide to getting a report
-    return `${viewHeader({title: 'DFM', actions: dfmRemakeAll(), primary: dfmUpload({kind: 'pri'}), next: vhNext('checks')})}<div class="vb dfm-vb">${dfmSigninNote()}${dfmUnverifiedHTML()}${typeof pinRisksHTML === 'function' ? pinRisksHTML() : ''}${dfmStaleHTML()}${dfmGapsHTML()}${dfmPlacementHTML()}${dfmDesignHTML()}${dfmPendingHTML()}${dfmGuideHTML(true)}</div>`;
+    return `${viewHeader({title: 'DFM', actions: dfmRemakeAll(), primary: dfmUpload({kind: 'pri'}), next: vhNext('checks')})}${dfmNotices()}<div class="vb dfm-vb">${dfmGuideHTML(true)}</div>`;
   }
   dfmSync();
 
@@ -543,7 +548,7 @@ function checksHTML(container) {
   } else {
     body = dfmFindings(stem, kind) + dfmSlices(stem);
   }
-  return `${dfmHeader(checks.length)}<div class="vb dfm-vb">${dfmSigninNote()}${dfmUnverifiedHTML()}${typeof pinRisksHTML === 'function' ? pinRisksHTML() : ''}${dfmStaleHTML()}${dfmGapsHTML()}${dfmPlacementHTML()}${dfmDesignHTML()}${dfmOrderHTML()}${dfmPendingHTML()}${dfmGuide ? dfmGuideHTML(false) : ''}<div class="dfm-bar">${seg(DFM_SEGS, kind, {act: 'dfm-seg', label: 'Report type'})}${picker}</div>${body}</div>`;
+  return `${dfmHeader(checks.length)}${dfmNotices()}<div class="vb dfm-vb">${dfmOrderHTML()}${dfmGuide ? dfmGuideHTML(false) : ''}<div class="dfm-bar">${seg(DFM_SEGS, kind, {act: 'dfm-seg', label: 'Report type'})}${picker}</div>${body}</div>`;
 }
 
 /* ---------- action + change handlers (dispatched by the delegates in core.js) ---------- */
@@ -786,6 +791,29 @@ document.addEventListener('keydown', e => {
 });
 
 /* L03: JLC shows its DFM verdict only after a sign-in on its site, so the tool cannot fetch it. Said at the upload control, not in chat. */
-function dfmSigninNote() {
-  return `<div class="pv-note" data-limit-refusal="L03">${banner({tone: 'info', html: '<strong>JLC\'s own verdict needs your sign-in.</strong><br>The tool cannot fetch it. Upload the Gerbers on JLC\'s DFM page, sign in there, save the JLCDFM report as a PDF, then add that PDF here with Upload report.'})}</div>`;
+function dfmSigninChip() {
+  return {k: 'dfm:signin', type: 'info', tone: '', label: "JLC's own verdict needs your sign-in", title: "The tool cannot fetch JLC's DFM verdict",
+    panel: "<div data-limit-refusal=\"L03\"><p><strong>JLC's own verdict needs your sign-in.</strong> The tool cannot fetch it. Upload the Gerbers on JLC's DFM page, sign in there, save the JLCDFM report as a PDF, then add that PDF here with Upload report.</p></div>"};
+}
+/* Everything this page has to say is in the notice area under its header (kit.js noticeArea): what to resolve before ordering (each list is a chip
+   whose panel keeps the list and its buttons), the reports waiting to be told apart, the Gerber zip's problems, and the sign-in limit.
+   The pin decisions are Outputs' (the chip links there); the zip button's own reason and the failures that replace a body stay where they happen. */
+const dfmRowCount = h => (String(h).match(/<li class="unv-row"/g) || []).length;
+function dfmSecChip(k, label, html, n) {
+  return html ? {k: 'dfm:' + k, type: 'problem', tone: 'warn', label: `${label} (${n != null ? n : dfmRowCount(html)})`, title: label, panel: html} : null;
+}
+function dfmNotices() {
+  const pend = dfmPendingHTML();
+  const zip = dfmZipNoteHTML();
+  const decisions = (S.bom || []).filter(l => l.pin_decision).length;
+  return noticeArea('checks', [
+    dfmSecChip('unv', 'Unverified parts', dfmUnverifiedHTML(), dfmUnverifiedCount()),
+    dfmSecChip('stale', 'Outputs out of date', dfmStaleHTML()),
+    dfmSecChip('gaps', 'Unfinished schematic', dfmGapsHTML()),
+    dfmSecChip('placement', 'Placement', dfmPlacementHTML()),
+    dfmSecChip('design', 'Design review', dfmDesignHTML()),
+    pend ? {k: 'dfm:pending', type: 'problem', tone: 'warn', label: `${plural(dfmPending.length, 'report')} to sort: what does it cover?`, title: 'A report whose header does not say what it covers', panel: pend} : null,
+    zip ? {k: 'dfm:zip', type: 'problem', tone: 'warn', label: 'Gerber zip: ' + (zip.n === 1 ? '1 problem' : zip.n + ' problems'), title: 'What is wrong with the Gerber zip', panel: zip.html} : null,
+    decisions ? {k: 'dfm:pins', type: 'info', label: `${plural(decisions, 'pin decision')}: listed on Outputs`, title: 'The pins you checked and the risks you accepted are listed on the Outputs page', page: 'outputs'} : null,
+    dfmSigninChip()]);
 }

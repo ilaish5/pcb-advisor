@@ -177,10 +177,11 @@ def test_findings_are_a_folded_dock_and_the_notes_are_one_status_row():
     assert "ledgerDockHTML(page)" in led and "ledgerLimits" in led
     assert "ledgerCardHTML('pcb')" not in pv                                             # Layout gets its dock from ledgerAppendCard, like Schematic
     assert "pvStatusRow('sch', [pvDraftNote(), ercHTML(), mcpChecksHTML()" in pv and "data-act=\"pv-chip\"" in pv and "aria-expanded=" in pv
-    assert "if (where === 'sch')" in out and "chip.extra = outNcProposal(g)" in out     # the gate on Schematic is a chip, never a banner
+    assert "if (where === 'sch')" in out and "function outNcChip" in out and "outNcChip()" in pv     # the gate on Schematic is a chip, never a banner; the NC proposal is its own chip
     assert "pvSheetOrder(S.sheets" in pv                                                 # the main sheet first, one naming style
-    for sel in (r"\.pv-status\{[^}]*padding:0 24px", r"\.pv-status-panel\{[^}]*margin:0 24px", r"\.pv-fd\{[^}]*margin:0 24px", r"\.pv>\.pv-note\{padding:0 24px"):
-        assert re.search(sel, CSS), sel                                                  # one left/right inset for every element of a drawing page
+    NOTICES = (REPO / "ui" / "styles" / "notices.css").read_text(encoding="utf-8")       # the chip row's CSS is the shared notice area's (notices.css), not the previews'
+    for sel, css in ((r"\.pv-status\{[^}]*padding:0 24px", NOTICES), (r"\.pv-status-panel\{[^}]*margin:0 24px", NOTICES), (r"\.pv-fd\{[^}]*margin:0 24px", CSS), (r"\.pv>\.pv-note\{padding:0 24px", CSS)):
+        assert re.search(sel, css), sel                                                  # one left/right inset for every element of a drawing page
 
 
 def test_an_unreadable_findings_list_is_never_folded_away_and_the_dock_has_no_stale_title():

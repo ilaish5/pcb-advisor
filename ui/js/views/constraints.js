@@ -20,7 +20,7 @@ function constraintRowHTML(i) {
   const prop = i.status !== 'confirmed';
   return `<li class="cons-row" data-cid="${esc(i.id)}">
       <span class="cons-text">${esc(constraintText(i))}</span>
-      ${prop ? tag(i.assumed ? 'Proposed · assumed' : 'Proposed', 'warn', i.assumed ? 'The agent guessed this value; you have not set it' : '') : i.assumed ? tag('Accepted · assumed', 'warn', 'The agent guessed this value; confirm it as yours') : ''}
+      ${prop ? tag(i.assumed ? 'Proposed · assumed' : 'Proposed', 'warn', i.assumed ? 'The agent guessed this value; you have not set it' : '') : i.assumed ? tag('Accepted · assumed', '', 'The agent guessed this value; confirm it as yours') : ''}
       ${i.note ? `<span class="muted cons-note">${esc(i.note)}</span>` : ''}
       ${prop ? btn('Accept', {size: 'sm', icon: 'check', act: 'cons-accept', 'data-cid': i.id, title: 'Agree to this constraint'}) + btn('Dismiss', {size: 'sm', act: 'cons-remove', 'data-cid': i.id, title: 'Remove this proposal'})
              : (i.assumed ? btn('Confirm', {size: 'sm', icon: 'check', act: 'cons-accept', 'data-cid': i.id, title: 'This value is a guess by the agent: confirm it as yours'}) : '') + btn('', {size: 'sm', icon: 'x', act: 'cons-remove', 'data-cid': i.id, title: 'Remove this constraint'})}

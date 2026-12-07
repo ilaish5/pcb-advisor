@@ -178,7 +178,7 @@ function diagStaleHTML() {
   const stale = ms.length
     ? `<p class="desc-stale" data-stale="diagram">${tag('Diagram out of date', 'warn')} ` + ms.map(m => esc(`${m.field}: ${m.said} (${m.kind}) — now: ${m.now}`)).join('; ') + '</p>'
     : '';
-  return stale + ideaConflictsHTML();
+  return stale;
 }
 // W3: requirement pairs that cannot both hold, each line naming both items. Only informs: Confirm stays available.
 function ideaConflictsHTML() {
@@ -242,7 +242,33 @@ function ideaNextHTML() {
   parts.push((o || open || unv ? 'then ' : '') + (I.confirmed ? 'Confirm again' : 'Confirm idea') + ' (it saves the draft too)');
   return `<p class="idea-nextstep" role="status"><strong>Next:</strong> ${esc(parts.join(', '))}.</p>`;
 }
-const ideaTopHTML = () => ideaNextHTML() + ideaQuestionsHTML() + draftBarHTML() + diagStaleHTML();
+/* The Idea page's notices are chips of the shared notice area (kit.js noticeArea), not strips: the saved version, what is out of date (the diagram's
+   texts and the description, ONE chip with a fix for each), requirement pairs that conflict, and the values the agent only assumed. The Next line, the
+   agent's questions and the draft bar stay as they are: they are what to do next, not a notice. */
+function descStaleHTML() {       // the description's words that name a part the BOM no longer has, each with its one-click fix
+  const stale = (((S.idea_stale || {}).marks) || []).filter(m => m.field === 'goal');
+  return stale.length
+    ? `<p class="desc-stale" data-stale="1">${tag('Out of date', 'warn')} ` + stale.map(m => esc(`${m.said} (${m.kind}) — now: ${m.now}`)).join('; ') +
+      stale.filter(m => m.replaced_by).map(m => ' ' + btn(`Use ${m.replaced_by}`, {size: 'sm', kind: 'line', act: 'stale-fix', said: m.said, to: m.replaced_by,
+        title: `Replace ${m.said} with ${m.replaced_by} in the description (the BOM's own record says ${m.replaced_by} replaced it)`})).join('') + '</p>'
+    : '';
+}
+function ideaNotices() {
+  const D = (S && S.idea_draft) || {}, v = D.versions || [];
+  const saved = !(D.active && (D.changes || 0) > 0) && v.length >= 2
+    ? {k: 'idea:saved', type: 'info', label: `Saved · version ${v[0].n}`, title: 'The idea is saved; the previous version can come back as a draft',
+      panel: `<p>Saved · version ${esc(String(v[0].n))}. The previous saved version can be brought back as a draft.</p><div class="acts">${btn('Previous version', {size: 'sm', act: 'idea-restore', n: v[1].n, title: 'Bring the previous saved version back as a draft'})}</div>`} : null;
+  const diag = diagStaleHTML(), goal = descStaleHTML();
+  const nStale = ((((S && S.idea_stale) || {}).marks) || []).length;
+  const stale = diag || goal ? {k: 'idea:stale', type: 'problem', tone: 'warn', label: nStale === 1 ? '1 text is out of date' : `${nStale} texts are out of date`, title: 'Words in the idea or the diagram name a part the BOM no longer has', panel: goal + diag} : null;
+  const cs = (((S && S.idea_conflicts) || {}).items || []);
+  const conflicts = cs.length ? {k: 'idea:conflicts', type: 'problem', tone: 'warn', label: cs.length === 1 ? '1 conflict between requirements' : `${cs.length} conflicts between requirements`, title: 'Requirements that cannot both hold (Confirm stays available)', panel: ideaConflictsHTML()} : null;
+  const nAssumed = ideaItems().filter(i => i.status === 'confirmed' && reqAssumed(i)).length;
+  const assumed = nAssumed ? {k: 'idea:assumed', type: 'info', label: nAssumed === 1 ? "1 value is the agent's guess" : `${nAssumed} values are the agent's guesses`, title: ASSUMED_TIP,
+    panel: `<p>${esc(nAssumed === 1 ? "One requirement was accepted in bulk but is still the agent's guess" : nAssumed + " requirements were accepted in bulk but are still the agent's guesses")}. ${esc(ASSUMED_TIP)}: use Confirm on its row.</p>`} : null;
+  return noticeArea('idea', [saved, stale, conflicts, assumed]);
+}
+const ideaTopHTML = () => ideaNotices() + ideaNextHTML() + ideaQuestionsHTML() + draftBarHTML();       // the notice area is first, under the header, like on every other page
 
 function draftBarHTML() {
   const D = (S && S.idea_draft) || {};
@@ -251,11 +277,6 @@ function draftBarHTML() {
     const said = (D.first ? 'Not saved yet' : 'Draft, not saved') + (open ? ` · ${open} ${open === 1 ? 'proposal' : 'proposals'} to accept` : ' · Save keeps it');
     return `<div class="idea-draft is-active" role="status">${dot('warn')}<span class="idea-draft-msg">${said}</span>
       <span class="acts">${btn('Save', {size: 'sm', kind: 'line', act: 'draft-save', title: 'Make the draft the idea'})}${btn('Revert', {size: 'sm', act: 'draft-revert', title: 'Throw the draft away and go back to the last saved version'})}</span></div>`;
-  }
-  const v = D.versions || [];
-  if (v.length >= 2) {
-    return `<div class="idea-draft" role="status"><span class="idea-draft-msg">Saved · version ${esc(String(v[0].n))}</span>
-      <span class="acts">${btn('Previous version', {size: 'sm', act: 'idea-restore', n: v[1].n, title: 'Bring the previous saved version back as a draft'})}</span></div>`;
   }
   return '';
 }
@@ -285,7 +306,7 @@ function reqRowHTML(i, idx) {
   return `<li class="req-row${proposed ? ' is-proposed' : ''}" tabindex="${idx === 0 ? 0 : -1}" data-index="${idx}" data-topic="${esc(i.topic)}" title="${esc(by)}">
       <span class="req-drag-handle" title="Drag to reorder" aria-label="Drag to reorder">${icon('grip')}</span>
       <div class="req-main">
-        <div class="req-view"><p class="req-line" dir="auto">${unverified ? tag('Unverified', 'warn', i.unverified_reason || 'A part changed: check this against the new part') + ' ' : proposed ? tag('Proposed', 'warn') + ' ' : assumed ? tag('Accepted · assumed', 'warn', ASSUMED_TIP) + ' ' : draftMark(mark[i.topic], !!i.agent_origin)}<b class="req-topic">${esc(i.topic)}</b> <span class="req-text" dir="auto">${esc(reqTextShown(i))}</span></p>${unverified && i.unverified_reason ? `<p class="why" dir="auto">${esc(i.unverified_reason)}</p>` : ''}</div>
+        <div class="req-view"><p class="req-line" dir="auto">${unverified ? tag('Unverified', 'warn', i.unverified_reason || 'A part changed: check this against the new part') + ' ' : proposed ? tag('Proposed', 'warn') + ' ' : assumed ? tag('Accepted · assumed', '', ASSUMED_TIP) + ' ' : draftMark(mark[i.topic], !!i.agent_origin)}<b class="req-topic">${esc(i.topic)}</b> <span class="req-text" dir="auto">${esc(reqTextShown(i))}</span></p>${unverified && i.unverified_reason ? `<p class="why" dir="auto">${esc(i.unverified_reason)}</p>` : ''}</div>
         <div class="req-edit-form" hidden>
           <input type="text" class="in req-edit-topic" value="${esc(i.topic)}" maxlength="60" placeholder="Topic" aria-label="Topic">
           <textarea class="in req-edit-text" maxlength="1000" rows="3" placeholder="Requirement" aria-label="Requirement" title="Enter saves, Shift+Enter adds a line, Esc cancels" dir="auto">${esc(i.text)}</textarea>
@@ -309,15 +330,9 @@ function descHTML() {
   const content = goal
     ? `<p class="desc-text" dir="auto">${proposed ? tag('Proposed', 'warn') + ' ' : draftMark(((S.idea_draft || {}).marks || {}).goal, I.goal_by === 'agent')}<span dir="auto">${esc(goal)}</span></p>`
     : `<button type="button" class="desc-empty" data-act="edit-desc">Describe the board in a few sentences</button>`;
-  const stale = (((S.idea_stale || {}).marks) || []).filter(m => m.field === 'goal');
-  const staleNote = stale.length
-    ? `<p class="desc-stale" data-stale="1">${tag('Out of date', 'warn')} ` + stale.map(m => esc(`${m.said} (${m.kind}) — now: ${m.now}`)).join('; ') +
-      stale.filter(m => m.replaced_by).map(m => ' ' + btn(`Use ${m.replaced_by}`, {size: 'sm', kind: 'line', act: 'stale-fix', said: m.said, to: m.replaced_by,
-        title: `Replace ${m.said} with ${m.replaced_by} in the description (the BOM's own record says ${m.replaced_by} replaced it)`})).join('') + '</p>'
-    : '';
   return `<div class="desc-block${proposed ? ' is-proposed' : ''}"${titleAttr}>
       <div class="desc-main">
-        <div class="desc-view">${content}${staleNote}</div>
+        <div class="desc-view">${content}</div>
         <div class="desc-edit-form" hidden>
           <textarea class="in desc-edit-text" maxlength="3000" rows="3" placeholder="Describe the board in a few sentences" aria-label="Board description" title="Ctrl+Enter saves, Esc cancels" dir="auto">${esc(goal)}</textarea>
           <div class="acts">${btn('Save', {size: 'sm', kind: 'line', act: 'save-desc'})}${btn('Cancel', {size: 'sm', act: 'cancel-desc'})}</div>

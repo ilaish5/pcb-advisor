@@ -65,18 +65,19 @@ function ledgerDockSet(on, full) {
     if (f) { f.hidden = !ledgerDockOn; f.setAttribute('aria-pressed', String(ledgerDockFull)); f.firstElementChild.textContent = ledgerDockFull ? 'Show drawing' : 'Full height'; }
   });
 }
-function ledgerDockHTML(page) {
+function ledgerDockHTML(page, noFull) {
   const card = ledgerCardHTML(page);
   if (!card) return '';
   const L = (S && S.ledger) || {items: []};
-  const open = (L.items || []).filter(i => i.page === page && i.kind !== 'limit' && (i.state === 'open' || i.state === 'student_fixed')).length;
+  const open = (L.items || []).filter(i => (page === 'outputs' || i.page === page) && i.kind !== 'limit' && (i.state === 'open' || i.state === 'student_fixed')).length;
   const lims = ledgerLimits.filter(l => l.page === page && l.status !== 'works').length;
-  const sum = L.error ? 'could not be read' : open ? `${open} open` : lims ? `${lims} not automated here` : 'none open';
+  const acc = page === 'outputs' && L.counts && L.counts.accepted ? `, ${L.counts.accepted} accepted` : '';
+  const sum = L.error ? 'could not be read' : open ? `${open} open ${open === 1 ? 'finding' : 'findings'}${acc}` : lims ? `${lims} not automated here${acc}` : `none open${acc}`;
   const tone = L.error ? 'bad' : open ? 'warn' : '';
   const on = ledgerDockOn || !!L.error;       // an unreadable list is never folded away: the alert must be seen
   return `<div class="pv-fd${on ? ' open' : ''}${on && ledgerDockFull ? ' full' : ''}" data-ledger-auto="${esc(page)}"><div class="pv-fd-head"><button type="button" class="pv-fd-bar" data-act="pv-findings" aria-expanded="${on}" aria-controls="pv-fd-body-${esc(page)}">` +
     `<span class="pv-chev" aria-hidden="true"></span><strong>Findings</strong><span class="tag ${tone}">${esc(sum)}</span></button>` +
-    `<button type="button" class="pv-fd-full btn line sm" data-act="pv-findings-full" aria-pressed="${on && ledgerDockFull}"${on ? '' : ' hidden'} title="Hide the drawing so the list has the whole pane"><span>${ledgerDockFull ? 'Show drawing' : 'Full height'}</span></button></div>` +
+    (noFull ? '' : `<button type="button" class="pv-fd-full btn line sm" data-act="pv-findings-full" aria-pressed="${on && ledgerDockFull}"${on ? '' : ' hidden'} title="Hide the drawing so the list has the whole pane"><span>${ledgerDockFull ? 'Show drawing' : 'Full height'}</span></button>`) + `</div>` +
     `<div class="pv-fd-body" id="pv-fd-body-${esc(page)}"${on ? '' : ' hidden'}>${card}</div></div>`;
 }
 onAct('pv-findings', el => ledgerDockSet(el.getAttribute('aria-expanded') !== 'true'));
@@ -169,11 +170,11 @@ function ledgerAppendCard(container, page) {
     if (html) pv.insertAdjacentHTML('beforeend', html);
     return;
   }
-  const html = ledgerCardHTML(page);
+  const html = ledgerDockHTML(page, true);       // every page folds its Findings the same way (one slim bar, the list opens under it)
   if (!html) return;
   const w = document.createElement('div');
   w.setAttribute('data-ledger-auto', page);
-  w.className = 'vb';
+  w.className = 'fd-wrap';
   w.innerHTML = html;
   container.appendChild(w);
 }

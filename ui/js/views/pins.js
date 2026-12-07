@@ -84,6 +84,17 @@ function pinsWaitingBar() {
   const fetch = w.fetchable ? btn(dfmRecheckBusyNow() ? 'Fetching…' : 'Fetch datasheets', {kind: 'line', size: 'sm', act: 'recheck-pins', title: 'The tool downloads the datasheet itself and checks the pins against it'}) : '';
   return `<div class="pins-bar" role="status"><span class="pins-bar-t">${head}${ownTxt}${auto}</span>${pinsConfirmAllBtn()}${fetch}</div>`;
 }
+function pinsWaitingChip() {       // the same facts as the bar, as a chip of the notice area; the buttons stay beside it
+  const w = pinsWaiting();
+  if (!w || !w.questions) return null;
+  const n = pinsCount('to_confirm'), nOwn = pinsCount('conflicts');
+  const fetch = w.fetchable ? btn(dfmRecheckBusyNow() ? 'Fetching…' : 'Fetch datasheets', {kind: 'line', size: 'sm', act: 'recheck-pins', title: 'The tool downloads the datasheet itself and checks the pins against it'}) : '';
+  const label = [n ? `${pinsNum(n)} ${n === 1 ? 'part waits' : 'parts wait'} for your confirmation` : '', nOwn ? `${pinsNum(nOwn)} ${nOwn === 1 ? 'part needs' : 'parts need'} your own look` : ''].filter(Boolean).join(' · ');
+  const g = pinsBulkGroups(), own = (w.groups || []).filter(x => x.own_look);
+  const names = g.slice(0, 6).map(x => refsLabel(x.refs)).join(', ') + (g.length > 6 ? ` and ${g.length - 6} more` : '');
+  const panel = `<p>${n ? `<strong>${esc(label.split(' · ')[0])}</strong> <span class="m">${esc(names)}</span>` : ''}${nOwn ? `${n ? '<br>' : ''}<strong>${pinsNum(nOwn)} ${nOwn === 1 ? 'part needs' : 'parts need'} your own look</strong> <span class="m">${esc(own.map(x => refsLabel(x.refs)).join(', '))}</span>` : ''}</p><p class="muted">Pins nobody has checked against a datasheet. Confirm them as drawn (each stays listed as an accepted risk and can be revoked), or fetch the datasheets.</p>`;
+  return {k: 'pins:wait', type: 'problem', tone: 'warn', label, title: 'Pins nobody has checked against a datasheet', panel, acts: pinsConfirmAllBtn() + fetch};
+}
 function dfmRecheckBusyNow() { return typeof dfmRecheckBusy !== 'undefined' && dfmRecheckBusy; }
 /* a row that needs its own look (a mismatch): its own pin button (the quick preview and the part panel) */
 function pinsOwnLookBtn(key, o) {

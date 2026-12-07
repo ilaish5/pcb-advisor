@@ -1,0 +1,42 @@
+/* notices.css: THE notice area (kit.js noticeArea): one row of chips under every page header, on the page's 24 px column, details in a panel
+   under the row. Used by Idea, BOM, Schematic, Layout, Rules, Outputs, DFM, Sources and Settings. Tokens only. A failure that replaces a
+   whole body (the list could not load) is a body state, not a notice: it keeps the banner (.note) inside the body. */
+.pv-status{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;padding:0 24px 10px}
+.pv-chip{display:inline-flex;align-items:center;gap:7px;height:26px;padding:0 10px;border:1px solid var(--line);border-radius:13px;background:var(--sheet);font-size:12.5px;color:var(--ink-2);white-space:nowrap;max-width:100%}
+.pv-chip>span:not(.pv-dot):not(.pv-chev){overflow:hidden;text-overflow:ellipsis}
+button.pv-chip{cursor:pointer}
+button.pv-chip:hover,.pv-fd-bar:hover{background:var(--hover);color:var(--ink)}
+button.pv-chip:focus-visible,.pv-fd-bar:focus-visible{outline:2px solid var(--sig);outline-offset:1px}
+button.pv-chip[aria-expanded="true"]{background:var(--sunk);color:var(--ink)}
+.pv-chip-link::after{content:"\203A";color:var(--ink-3);font-size:15px;line-height:1}
+.pv-aside{flex:1 1 0;min-width:0;text-align:right;margin-left:auto;font-size:11.5px;color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pv-dot{flex:none;width:7px;height:7px;border-radius:50%;background:var(--ink-4)}
+.pv-dot.ok{background:var(--ok)}
+.pv-dot.warn{background:var(--warn)}
+.pv-dot.bad{background:var(--bad)}
+.pv-chev{flex:none;display:inline-block;width:10px;height:10px;position:relative}
+.pv-chev::before{content:"";position:absolute;left:1px;top:1px;width:6px;height:6px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(-45deg);transition:transform .15s}
+[aria-expanded="true"]>.pv-chev::before{transform:rotate(45deg) translate(-1px,-1px)}
+.pv-status-panel{flex:none;margin:0 24px 10px;padding:10px 12px;border:1px solid var(--line);border-radius:var(--r-md);background:var(--sunk);font-size:13px;color:var(--ink-2);max-height:34vh;overflow:auto}
+.pv-status-panel[hidden]{display:none}
+.pv-status-panel>p{margin:0 0 6px}
+.pv-status-panel .note{background:none;padding:0}
+.pv-status-panel ul{margin:4px 0 0;padding-left:18px}
+.pv-status-panel>.acts{margin-top:8px}
+.pv-status-extra{flex:none;padding:0 24px 10px}
+/* the groups of the row: problems first, then checks, then facts; a quiet word in front of each group tells them apart (no rule: it would be left alone at the start of a wrapped line) when there are two or more */
+.na-group{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px 8px;max-width:100%;min-width:0}
+.na-lead{display:inline-flex;align-items:center;gap:6px 8px;min-width:0;max-width:100%;white-space:nowrap}
+.na-type{flex:none;font-size:11.5px;color:var(--ink-3)}
+.na-type::after{content:":"}
+.pv-chip-acts{display:inline-flex;align-items:center;gap:4px;margin-left:-4px}
+.pv-chip-acts .btn{height:26px}
+.pv-chip.wide{height:auto;min-height:26px;padding:3px 10px;white-space:normal}
+.pv-chip.wide>span:not(.pv-dot):not(.pv-chev){overflow:visible}
+.pv-status-panel .tbl-wrap{max-height:260px;overflow:auto;margin-top:4px}
+.pv-status-panel .note{padding:4px 0}
+.pv-status-panel p+.note,.pv-status-panel .note+.note{margin-top:4px}
+.pv-status-panel h3{font-size:13px;margin:0 0 4px}
+.pv-status-panel .acts{flex-wrap:wrap}
+.pv-status-panel .dfm-unv,.pv-status-panel .out-ready,.pv-status-panel .lib-how-b{border:0;padding:0;margin:0;background:none}
+.pv-status-panel .dfm-unv+.dfm-unv{margin-top:8px}

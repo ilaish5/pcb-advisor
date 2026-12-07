@@ -210,9 +210,9 @@ def test_the_page_has_a_stop_button_and_the_rules_and_outputs_step_buttons():
     for url in ("/api/altium/import-rules", "/api/altium/run-outjob"):
         assert f"url: '{url}'" in js
     rules = (REPO / "ui" / "js" / "views" / "rules.js").read_text(encoding="utf-8")
-    assert "pvStepBtn('rules')" in rules and "pvStepNote('rules')" in rules and "rules-apply-altium" not in rules
+    assert "pvStepBtn('rules')" in rules and "pvPageNotices('rules'" in rules and "rules-apply-altium" not in rules      # the live line is pvStepNote(page, true) inside pvPageNotices; the answer is a chip of the notice area
     outputs = (REPO / "ui" / "js" / "views" / "outputs.js").read_text(encoding="utf-8")
-    assert "pvStepNote('outputs')" in outputs and "pvStepBtn('outputs'" in outputs
+    assert "pvPageNotices('outputs'" in outputs and "pvStepBtn('outputs'" in outputs
     chat = (REPO / "ui" / "js" / "chat.js").read_text(encoding="utf-8")
     assert "r && r.error && pending" in chat[chat.index("async function chatStop"):chat.index("/* ---------- sending")]      # a 409 never leaves "Stopping…"
 
@@ -241,4 +241,4 @@ def test_the_generate_buttons_are_disabled_with_the_reason_while_the_gate_is_clo
     items = items[:items.index("];")]
     assert "act: 'gen-gerber-zip', disabled: !!outBlockWhy()" in items
     assert "disabled: dfmZipBusy || !!held" in checks and "title: held" in checks     # DFM > "Get the zip"
-    assert "outBlockNote()" in outputs[outputs.index("function outputsHTML"):]
+    assert "outBlockNote()" in outputs[outputs.index("function outNotices"):]       # the gate is the first chip of Outputs' notice area
