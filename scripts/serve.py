@@ -4924,6 +4924,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(400, {"error": "line required"})
             if not re.search(r"[A-Za-z֐-׿]{3}", str(data.get("reason") or "")):
                 return self._send(400, {"error": "a reason is needed to accept a risk: say in a sentence why it is fine"})
+            import pin_decisions
+            if pin_decisions.claims_datasheet(data.get("reason")):
+                return self._send(400, {"error": "a datasheet pin page is needed to say the pins match a datasheet: use Confirm pins and pick a page"})
             store.accept_pins(proj, data["line"], reason=str(data.get("reason") or "")[:300])
             return self._send(200, state())
 

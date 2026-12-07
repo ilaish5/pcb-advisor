@@ -113,7 +113,8 @@ def test_order_check_carries_the_accepted_risk_and_writes_a_manifest_beside_the_
     assert {l["line"]: l["pin_decision"]["basis"] for l in res["lines"] if l["pin_decision"]} == {"U1": "datasheet_page"}
     assert "accepted_risk" not in order_check.summary(res)
     manifest = json.loads((store.pdir(empty) / "exports" / f"{empty}_order_manifest.json").read_text(encoding="utf-8"))
-    assert [r["line"] for r in manifest["accepted_risks"]] == ["U1"] and manifest["unverified"] == [] and "generated" in manifest
+    # a part checked against a datasheet page is no accepted risk (E2E A38): the manifest lists it apart
+    assert manifest["accepted_risks"] == [] and [r["line"] for r in manifest["checked_by_datasheet_page"]] == ["U1"] and manifest["unverified"] == [] and "generated" in manifest
 
 
 def test_the_code_found_only_by_the_stock_check_does_not_make_the_symbol_stale(empty):

@@ -3,7 +3,7 @@
 "Accept as is" used to be one flag (library entry `pins_accepted`) with no date, no basis and no undo. A decision is now
 `pin_decision` on the part's library entry (library-log.jsonl, by "student"):
 
-    {"id", "status": "accepted" | "revoked", "basis": "datasheet_page" | "polarity" | "blind" | "legacy",
+    {"id", "status": "accepted" | "revoked", "basis": "datasheet_page" | "polarity" | "blind" | "user_knowledge" | "legacy",
      "reason" (optional), "evidence": [{"doc", "sha256", "page"}], "fingerprint", "ts"}
 
 The basis is worked out here, never asked for: a datasheet page the student looked at is "datasheet_page", a diode/LED
@@ -26,7 +26,7 @@ import lineage  # noqa: E402
 import pinnames  # noqa: E402
 import store  # noqa: E402
 
-BASES = ("datasheet_page", "polarity", "blind", "legacy")
+BASES = ("datasheet_page", "polarity", "blind", "user_knowledge", "legacy")
 _HEADINGS = re.compile(r"pin\s*(?:configuration|description|assignment|definition|function|out)|pinout|terminal\s*(?:function|assignment)|top\s*view",
                        re.I)
 
@@ -83,6 +83,16 @@ def state(project, line, entry):
         return None, ""
     if project and dec.get("fingerprint") and dec["fingerprint"] != fingerprint(project, line, dec.get("fpv", 1)):
         return None, f"accepted on {str(dec.get('ts') or '')[:10] or 'an earlier day'}, pins changed since"
+    if project and dec.get("basis") != "datasheet_page" and claims_datasheet(dec.get("reason")):
+        # an older record (E2E A38): the reason says a datasheet backs the pins, but no datasheet page was cited
+        return None, (f"accepted on {str(dec.get('ts') or '')[:10] or 'an earlier day'} as matching a datasheet, "
+                      "but no datasheet page was cited: check again")
+    if project and dec.get("basis") == "datasheet_page" and isinstance(line, dict):
+        # an older record (E2E A32): a page of a file that holds no pin text, like a drawing, was taken for a datasheet pin table
+        for e in dec.get("evidence") or []:
+            if isinstance(e, dict) and _no_pin_text(project, line, str(e.get("doc") or "")):
+                return None, (f"checked on {str(dec.get('ts') or '')[:10] or 'an earlier day'} against {e['doc']} page {e.get('page') or '?'}, "
+                              "but that file has no pin table: check again")
     return dec, ""
 
 
@@ -186,6 +196,64 @@ def _sha256(path):
         return ""
 
 
+_PINTEXT_MEMO = {}
+
+
+def _no_pin_text(project, line, doc):
+    """True when the document HAS readable text and none of it is pin text (no pin heading, table or row of this part on any page):
+    a mechanical drawing or a cover sheet cannot stand as a datasheet pin table (E2E A32). A document with no text at all (a scan) is not
+    judged: the student looked at the image. A missing file is not judged either. The answer is kept per file stat, package and pins:
+    the BOM asks it on every refresh and must not read the text each time."""
+    import sources
+    path = sources.document_path(project, doc) if doc else None
+    if path is None:
+        return False
+    try:
+        st = path.stat()
+    except OSError:
+        return False
+    package = line.get("package") or ""
+    # the line's fingerprint holds its wired pins and package and is memoised: the sheets are read only for a key not seen before
+    memo = (str(path), st.st_size, st.st_mtime_ns, package, fingerprint(project, line))
+    if memo not in _PINTEXT_MEMO:
+        pins = _pins_of(project, line)
+        try:
+            text = sources.text_of(doc, sources.folder_of(project))
+        except (FileNotFoundError, OSError):
+            return False
+        _PINTEXT_MEMO[memo] = bool(text.strip()) and not candidate_pages(text, package, pins) and not sources.quality(text).get("has_pin_heading")
+    return _PINTEXT_MEMO[memo]
+
+
+def pin_page_evidence(project, evidence, key):
+    """valid_evidence, less the documents that hold no pin text at all."""
+    valid = valid_evidence(project, evidence, key)
+    if not valid:
+        return []
+    line = store._line_of(project, key)
+    return [e for e in valid if not _no_pin_text(project, line, e["doc"])]
+
+
+def can_cite(project, line):
+    """True when the part's datasheet is a file a pin page can be cited from: it is on this machine and is not a file with no pin text."""
+    import sources
+    ds = line.get("datasheet") or ""
+    return bool(ds) and sources.document_path(project, ds) is not None and not _no_pin_text(project, line, ds)
+
+
+def claims_datasheet(reason):
+    """A reason that says a datasheet backs the pins: it is true only with a datasheet page as evidence (E2E A38)."""
+    text = str(reason or "")
+    m = _DS_CLAIM.search(text)
+    # "no datasheet", "without a datasheet", "does not match the datasheet" say there is none: an honest answer, never a claim
+    return bool(m) and not _DS_NEGATION.search(text[:m.end()])
+
+
+_DS_CLAIM = re.compile(r"\b(?:match(?:es|ed|ing)?|per|from|according\s+to|agrees?\s+with|same\s+as|checked\s+against|verified\s+against|against|on|in|by)"
+                       r"\s+(?:the\s+|a\s+|my\s+|its\s+)?data\s?sheet|\bdata\s?sheet\s+pin\s+(?:table|page)", re.I)
+_DS_NEGATION = re.compile(r"\b(?:no|not|without|missing|never|cannot|can't|isn't|doesn't|don't|didn't|hasn't|haven't|wasn't)\b|n't\b", re.I)
+
+
 def _evidence_reason(evidence):
     return "Matches the datasheet pin table, " + "; ".join(f"page {e['page']} of {e['doc']}" for e in evidence[:3])
 
@@ -205,13 +273,20 @@ def _accept(project, key, evidence=None, reason="", wrong=None, basis=None):
         return {"ok": True, "line": key, "decision": None, "flagged": [str(w) for w in wrong]}
     entry = store.library_parts(project).get(key)
     standing, _ = state(project, line, entry)
-    if standing and standing.get("basis") != "legacy":
+    evidence = pin_page_evidence(project, evidence, key)
+    # a decision with no datasheet page becomes a page decision when a page is cited later (E2E A33); a page decision is never replaced
+    upgrade = bool(standing and evidence and standing.get("basis") in ("blind", "user_knowledge", "polarity"))
+    if standing and standing.get("basis") != "legacy" and not upgrade:
         return {"ok": True, "line": key, "decision": standing, "changed": False}
-    evidence = valid_evidence(project, evidence, key)
+    if claims_datasheet(reason) and not evidence:
+        return {"ok": False, "line": key, "decision": None, "changed": False,
+                "why": "a datasheet pin page is needed to say the pins match a datasheet: pick a page of the datasheet, or say it is your own knowledge"}
     if evidence and not str(reason or "").strip():          # the reason of a datasheet-backed accept is what the evidence says, never made up
         reason = _evidence_reason(evidence)
     dec = {"id": f"pd-{store.now_ms()}", "status": "accepted", "basis": basis if basis in BASES else _basis(line, evidence),
            "reason": str(reason or "").strip()[:300], "evidence": evidence, "fingerprint": fingerprint(project, line), "fpv": FP_VERSION, "ts": store.now()}
+    if upgrade:
+        dec["upgraded_from"] = standing.get("basis")
     store.add_library(project, key, {"pin_decision": dec, "pins_accepted": False}, by="student")
     store.refresh_pins_source(project)
     _refresh_manifest(project)
@@ -380,13 +455,13 @@ def waiting(project):
             "lib_buttons": {r["line"]: row_buttons(r, bom.get(r["line"])) for r in store.library_view(project)}}
 
 
-def accept_all(project, lines=None, reason=""):
+def accept_all(project, lines=None, reason="", basis=None):
     """Accept every part `remaining` lists (or the given subset of it) in one go, basis from the part (blind / polarity), with the
     student's reason, which every one of them carries."""
     todo = remaining(project)
     if lines is not None:
         todo = [r for r in todo if r["line"] in set(lines)]
-    done = [r["line"] for r in todo if accept(project, r["line"], reason=reason).get("ok")]      # a line with nothing wired is refused and stays listed
+    done = [r["line"] for r in todo if accept(project, r["line"], reason=reason, basis=basis).get("ok")]      # a line with nothing wired is refused and stays listed
     return {"ok": True, "accepted": done}
 
 
@@ -548,9 +623,10 @@ def confirm_data(project, key):
         meta = sources._read_meta(folder / ds)
         dpath = sources.document_path(project, ds)
         dsha = (_sha256(dpath) if dpath else "") or meta.get("sha256", "")
-        citable = bool(valid_evidence(project, [{"doc": ds, "sha256": dsha, "page": 1}], line["key"]))      # a page of it can stand as evidence
+        citable = bool(pin_page_evidence(project, [{"doc": ds, "sha256": dsha, "page": 1}], line["key"]))      # a page of it can stand as evidence
         docs.append({"name": ds, "sha256": dsha, "citable": citable, "pages": (_page_count(dpath) if dpath else None), "url": "/api/source/" + ds,
-                     "candidate_pages": candidate_pages(text, line.get("package") or "", _pins_of(project, line)), "quality": sources.quality(text)})
+                     "candidate_pages": candidate_pages(text, line.get("package") or "", _pins_of(project, line)), "quality": sources.quality(text),
+                     "no_pin_text": _no_pin_text(project, line, ds)})
     st = next((l for l in store.bom(project, write=False) if l["key"] == line["key"]), {})
     return {"line": line["key"], "refs": line.get("refs", []), "mpn": line.get("mpn") or "", "package": line.get("package") or "",
             "pins": _pins_of(project, line), "pad_check": pad_check(project, line), "wired": store.has_wired_pins(project, line), "docs": docs, "missing_doc": missing,
@@ -568,8 +644,9 @@ def _evidence_words(dec):
     return "; ".join(f"pins checked against {e['doc']}" + (f", page {e['page']}" if e.get("page") else "") for e in ev)
 
 
-def risks(project):
+def risks(project, real=False):
     """The accepted risks: every part whose pins stand on the student's decision rather than a datasheet pin table.
+    With `real`, a part checked against a datasheet page is left out: it is no risk (E2E A38).
     [{line, refs, mpn, basis, ts, reason, evidence}]; a revoked or stale decision is no risk, it is a gate item."""
     lib = store.library_parts(project)
     out = []
@@ -577,7 +654,7 @@ def risks(project):
         if not l.get("refs") or l.get("pins_status") != "accepted" or l.get("dnp") or l.get("nobuy"):
             continue
         dec = state(project, l, lib.get(l["key"]))[0]
-        if dec:
+        if dec and not (real and dec.get("basis") == "datasheet_page"):
             reason = dec.get("reason") or _evidence_words(dec)
             out.append({"line": l["key"], "refs": l["refs"], "mpn": l.get("mpn") or "", "basis": dec.get("basis", ""),
                         "ts": dec.get("ts", ""), "reason": reason, "evidence": dec.get("evidence", []),
@@ -593,7 +670,9 @@ def write_manifest(project, made_anyway=None):
 
     import workspace
     path = store.pdir(project) / "exports" / f"{workspace.safe_name(project)}_order_manifest.json"
-    acc, unv = risks(project), store.pins_to_resolve(project)
+    every, unv = risks(project), store.pins_to_resolve(project)
+    acc = [r for r in every if r["basis"] != "datasheet_page"]            # real risks only; the parts checked against a page are listed apart
+    paged = [r for r in every if r["basis"] == "datasheet_page"]
     warn = store.pins_warning(project, rows=unv)            # named, never a block: the order goes out with it in plain words
     try:
         import pin_model
@@ -629,7 +708,7 @@ def write_manifest(project, made_anyway=None):
     except Exception:       # noqa: BLE001
         edges = ["Distances to the board edge: not determined."]
     open_drc = bool(drc and ((drc["state"] != "not_checked") and (drc["total"] or drc["state"] != "checked") or drc.get("not_checked")))
-    if not (acc or unv or lib or findings or edges or path.exists() or open_drc or cpl):
+    if not (acc or paged or unv or lib or findings or edges or path.exists() or open_drc or cpl):
         return None
     try:
         import board_results             # stream A's record of the last Altium check; absent or empty, the manifest says null
@@ -640,7 +719,7 @@ def write_manifest(project, made_anyway=None):
         old = json.loads(path.read_text(encoding="utf-8"))
         if made_anyway is None:
             made_anyway = old.get("made_anyway")          # the record of the last Make anyway stays until another run replaces it
-        same = (old.get("made_anyway") == made_anyway and old.get("accepted_risks") == acc and old.get("accepted_findings", []) == findings and old.get("unverified") == unv
+        same = (old.get("made_anyway") == made_anyway and old.get("accepted_risks") == acc and old.get("checked_by_datasheet_page", []) == paged and old.get("accepted_findings", []) == findings and old.get("unverified") == unv
                 and old.get("verified_by_library_model", []) == lib and old.get("board_check") == json.loads(json.dumps(board, default=str)) and old.get("warning", "") == warn
                 and old.get("drc_open") == json.loads(json.dumps(drc, default=str))
                 and old.get("stack") == json.loads(json.dumps(stack, default=str)) and old.get("edge_findings", []) == edges
@@ -649,7 +728,7 @@ def write_manifest(project, made_anyway=None):
         same = False
     if not same:
         path.parent.mkdir(parents=True, exist_ok=True)
-        doc = {"warning": warn, "accepted_risks": acc, "accepted_findings": findings, "unverified": unv, "verified_by_library_model": lib, "board_check": board,
+        doc = {"warning": warn, "accepted_risks": acc, "checked_by_datasheet_page": paged, "accepted_findings": findings, "unverified": unv, "verified_by_library_model": lib, "board_check": board,
                "drc_open": drc, "stack": stack, "edge_findings": edges, "cpl": cpl, "cpl_findings": cpl_findings, "made_anyway": made_anyway, "generated": store.now()}
         store._write_text(path, json.dumps(doc, ensure_ascii=False, indent=2, default=str))
     return str(path)
@@ -683,15 +762,18 @@ def _post(handler, path, body):
             store._line_of(proj, body["line"])
         except KeyError:
             raise ext.HTTPError(404, f"no BOM line {body.get('line')!r}")      # an unknown part is not found, before it is asked for a reason
-    backed = path == "/api/pins/confirm" and bool(body.get("line") and valid_evidence(proj, body.get("evidence"), body.get("line")))       # a real datasheet page says it itself
+    backed = path == "/api/pins/confirm" and bool(body.get("line") and pin_page_evidence(proj, body.get("evidence"), body.get("line")))       # a real datasheet page says it itself
     if path not in ("/api/pins/revoke", "/api/pins/restore") and not backed and not body.get("wrong") \
             and not re.search(r"[A-Za-z֐-׿]{3}", str(body.get("reason") or "")):
         raise ext.HTTPError(400, "a reason is needed to accept a risk: say in a sentence why it is fine")      # a blank reason is no reason (U5)
+    if path in ("/api/pins/confirm", "/api/pins/accept-all") and not backed and not body.get("wrong") and claims_datasheet(body.get("reason")):
+        raise ext.HTTPError(400, "a datasheet pin page is needed to say the pins match a datasheet: pick a page of the datasheet, or say it is your own knowledge")
+    basis = "user_knowledge" if body.get("basis") == "user_knowledge" else None
     try:
         if path == "/api/pins/accept-all":
             if not body.get("confirm"):
                 raise ext.HTTPError(400, "confirm required: this accepts every remaining part at once")
-            return accept_all(proj, body.get("lines"), reason=str(body.get("reason") or "")[:300])
+            return accept_all(proj, body.get("lines"), reason=str(body.get("reason") or "")[:300], basis=basis)
         if not body.get("line"):
             raise ext.HTTPError(400, "line required")
         if path == "/api/pins/revoke":
@@ -701,6 +783,6 @@ def _post(handler, path, body):
                 return restore(proj, body["line"], body.get("previous"))
             except ValueError as e:
                 raise ext.HTTPError(409, str(e))
-        return accept(proj, body["line"], evidence=body.get("evidence"), reason=body.get("reason"), wrong=body.get("wrong"), group=True)
+        return accept(proj, body["line"], evidence=body.get("evidence"), reason=body.get("reason"), wrong=body.get("wrong"), basis=basis, group=True)
     except KeyError:
         raise ext.HTTPError(404, f"no BOM line {body.get('line')!r}")

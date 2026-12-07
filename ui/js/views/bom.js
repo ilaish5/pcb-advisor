@@ -81,6 +81,7 @@ function bomStatus(l) {
   if (l.pins_status === 'verified' && l.pins_basis === 'library_model' && !l.pin_decision) return {text: 'Pins not checked', tone: 'warn', say: 'The pins agree with the library model of the part, but no datasheet pin table was compared with them (W14): check them or accept them.'};
   if (!r) return l.library === 'missing' ? BOM_NOT_BUILT : {text: 'To review', tone: 'warn', say: 'Not reviewed yet.'};
   if (l.pin_decision && l.pin_decision.basis === 'datasheet_page') return {text: 'Checked by you', tone: 'ok', say: 'You checked these pins against a datasheet page (the same list as the pin-risk section of the DFM page).'};   // F-B: one label for one fact
+  if (l.pin_decision && l.pin_decision.basis === 'user_knowledge') return {text: 'Checked by you, no datasheet', tone: 'warn', say: 'You said you know this pinout. No datasheet page backs it; it stays listed as an accepted risk.'};
   if (l.pin_decision) return {text: 'Accepted risk', tone: 'warn', say: 'You accepted these pins without a datasheet pin table.'};
   if (bs) {
     const [text, tone] = libBuildTag(r);

@@ -243,7 +243,10 @@ def test_routes_confirm_revoke_and_accept_all(server, empty):
     assert call(server, "POST", "/api/pins/confirm", empty, {})[0] == 400
     assert call(server, "POST", "/api/pins/confirm", empty, {"line": "NOPE"})[0] == 404
     assert call(server, "POST", "/api/pins/confirm", empty, {"line": "U1"})[0] == 400      # no reason, no datasheet page: refused
-    code, body = call(server, "POST", "/api/pins/confirm", empty, {"line": "U1", "reason": "Matches the datasheet pin table"})
+    # "Matches the datasheet pin table" with no page is a false claim (E2E A38): refused, nothing recorded
+    assert call(server, "POST", "/api/pins/confirm", empty, {"line": "U1", "reason": "Matches the datasheet pin table"})[0] == 400
+    assert pin_decisions.current(empty, "U1") is None
+    code, body = call(server, "POST", "/api/pins/confirm", empty, {"line": "U1", "reason": "Will check on the assembled board"})
     assert code == 200 and body["decision"]["basis"] == "blind" and body["decision"]["reason"]
     assert call(server, "POST", "/api/pins/revoke", empty, {"line": "U1"})[1]["changed"] is True
     assert call(server, "POST", "/api/pins/accept-all", empty, {})[0] == 400           # one explicit confirm
@@ -322,3 +325,153 @@ def test_order_manifest_follows_accept_revoke_and_the_board_check(empty, monkeyp
     monkeypatch.setattr(board_results, "latest", lambda p: {"board_check": {"total": 0, "stale": False}})
     pin_decisions.write_manifest(empty)
     assert read()["board_check"]["board_check"]["total"] == 0              # only the board check changed: still rewritten
+
+
+
+# ---------------------------------------------------------------- E2E A32 / A38 / A33
+
+def _cover_only(empty, monkeypatch):
+    """A drawing: a real PDF whose text holds no pin table (the J3 file of the E2E run: 'PDS: Rev:N STATUS: Released')."""
+    import workspace
+    src = workspace.project_dir(empty) / "sources"
+    src.mkdir(parents=True, exist_ok=True)
+    _real_pdf(src / "ABCD1234.pdf")
+    monkeypatch.setattr(sources, "text_of", lambda *a, **k: "PDS: Rev:N STATUS: Released")
+    pin_decisions._PINTEXT_MEMO.clear()
+    return [{"doc": "ABCD1234.pdf", "sha256": pin_decisions._sha256(src / "ABCD1234.pdf"), "page": 1}]
+
+
+def test_a_page_of_a_file_with_no_pin_text_is_not_a_datasheet_page(empty, monkeypatch):
+    _sheet(empty)
+    ev = _cover_only(empty, monkeypatch)
+    assert pin_decisions.pin_page_evidence(empty, ev, "U1") == []
+    assert pin_decisions.confirm_data(empty, "U1")["docs"][0]["citable"] is False
+    assert pin_decisions.accept(empty, "U1", evidence=ev, reason="Matches the datasheet pin table")["ok"] is False
+    r = pin_decisions.accept(empty, "U1", evidence=ev, reason="I know this pinout", basis="user_knowledge")
+    assert r["decision"]["basis"] == "user_knowledge" and r["decision"]["evidence"] == []
+
+
+def test_the_confirm_route_refuses_a_datasheet_claim_and_takes_own_knowledge(server, empty, monkeypatch):
+    _sheet(empty)
+    ev = _cover_only(empty, monkeypatch)
+    assert call(server, "POST", "/api/pins/confirm", empty, {"line": "U1", "evidence": ev})[0] == 400
+    assert call(server, "POST", "/api/pins/confirm", empty, {"line": "U1", "evidence": ev, "reason": "Matches the datasheet pin table"})[0] == 400
+    code, body = call(server, "POST", "/api/pins/confirm", empty, {"line": "U1", "reason": "I know this pinout (a standard pinout)", "basis": "user_knowledge"})
+    assert code == 200 and body["decision"]["basis"] == "user_knowledge"
+
+
+def test_an_old_page_record_on_a_file_with_no_pin_text_no_longer_stands(empty, monkeypatch):
+    _sheet(empty)
+    ev = _cover_only(empty, monkeypatch)
+    line = store._line_of(empty, "U1")
+    dec = {"id": "pd-old", "status": "accepted", "basis": "datasheet_page", "reason": "Matches the datasheet pin table, page 1 of ABCD1234.pdf",
+           "evidence": ev, "fingerprint": pin_decisions.fingerprint(empty, line), "fpv": pin_decisions.FP_VERSION, "ts": "2026-12-07T02:24:29"}
+    store.add_library(empty, "U1", {"pin_decision": dec, "pins_accepted": False}, by="student")
+    assert pin_decisions.current(empty, "U1") is None
+    assert "has no pin table: check again" in {r["line"]: r for r in pin_decisions.remaining(empty)}["U1"]["issues"]
+
+
+def test_an_old_blind_record_that_claims_a_datasheet_no_longer_stands(empty):
+    _sheet(empty)
+    line = store._line_of(empty, "U1")
+    dec = {"id": "pd-old", "status": "accepted", "basis": "blind", "reason": "Matches the datasheet pin table", "evidence": [],
+           "fingerprint": pin_decisions.fingerprint(empty, line), "fpv": pin_decisions.FP_VERSION, "ts": "2026-12-07T02:24:29"}
+    store.add_library(empty, "U1", {"pin_decision": dec, "pins_accepted": False}, by="student")
+    assert pin_decisions.current(empty, "U1") is None
+    assert "U1" not in [r["line"] for r in pin_decisions.risks(empty)]
+    assert "no datasheet page was cited: check again" in {r["line"]: r for r in pin_decisions.remaining(empty)}["U1"]["issues"]
+
+
+NEGATED = ["No datasheet, standard 2x5 header pinout", "accepted without a datasheet", "Not matching the datasheet, my own knowledge",
+           "datasheet missing, checked the symbol by hand"]
+
+
+def test_claims_datasheet_only_for_an_affirmative_claim():
+    for r in ("Matches the datasheet pin table", "matches the data sheet", "Per the datasheet", "From the datasheet, page 4",
+              "According to the datasheet", "datasheet pin table agrees"):
+        assert pin_decisions.claims_datasheet(r), r
+    for r in NEGATED + ["", None, "Will check on the assembled board"]:
+        assert not pin_decisions.claims_datasheet(r), r
+
+
+def test_a_reason_that_says_there_is_no_datasheet_is_taken_and_still_stands(server, empty):
+    _sheet(empty)
+    code, body = call(server, "POST", "/api/pins/confirm", empty, {"line": "U1", "reason": NEGATED[0]})
+    assert code == 200 and body["decision"]["reason"] == NEGATED[0]
+    assert pin_decisions.current(empty, "U1")["reason"] == NEGATED[0]
+    assert call(server, "POST", "/api/pins/revoke", empty, {"line": "U1"})[1]["changed"] is True
+    assert call(server, "POST", "/api/pins/confirm", empty, {"line": "U1", "reason": "Matches the datasheet pin table"})[0] == 400
+
+
+def test_an_old_honest_record_that_says_no_datasheet_still_stands(empty):
+    _sheet(empty)
+    line = store._line_of(empty, "U1")
+    dec = {"id": "pd-old", "status": "accepted", "basis": "blind", "reason": NEGATED[1], "evidence": [],
+           "fingerprint": pin_decisions.fingerprint(empty, line), "fpv": pin_decisions.FP_VERSION, "ts": "2026-12-07T02:24:29"}
+    store.add_library(empty, "U1", {"pin_decision": dec, "pins_accepted": False}, by="student")
+    assert pin_decisions.current(empty, "U1")["reason"] == NEGATED[1]
+
+
+def test_the_no_pin_text_check_reads_the_sheets_once_per_key(empty, monkeypatch):
+    _sheet(empty)
+    _cover_only(empty, monkeypatch)
+    line = {**store._line_of(empty, "U1"), "datasheet": "ABCD1234.pdf"}
+    calls = []
+    real = pin_decisions._pins_of
+    monkeypatch.setattr(pin_decisions, "_pins_of", lambda p, l: calls.append(1) or real(p, l))
+    pin_decisions._PINTEXT_MEMO.clear()
+    for _ in range(3):
+        assert pin_decisions.can_cite(empty, line) is False
+    assert len(calls) == 1
+
+
+def test_can_cite_is_not_worked_out_for_a_datasheet_page_decision(empty, monkeypatch):
+    _sheet(empty)
+    line = store._line_of(empty, "U1")
+    dec = {"id": "pd-x", "status": "accepted", "basis": "datasheet_page", "reason": "r", "evidence": [],
+           "fingerprint": pin_decisions.fingerprint(empty, line), "fpv": pin_decisions.FP_VERSION, "ts": "2026-12-07T02:24:29"}
+    monkeypatch.setattr(pin_decisions, "can_cite", lambda *a: (_ for _ in ()).throw(AssertionError("asked")))
+    view = store._decision_view(empty, line, {"pin_decision": dec})
+    assert view["basis"] == "datasheet_page" and view["can_cite"] is False
+
+
+def test_can_cite_is_false_for_a_drawing_and_true_for_a_datasheet(empty, monkeypatch):
+    _sheet(empty)
+    _cover_only(empty, monkeypatch)
+    line = {**store._line_of(empty, "U1"), "datasheet": "ABCD1234.pdf"}
+    assert pin_decisions.can_cite(empty, line) is False
+    monkeypatch.undo()
+    pin_decisions._PINTEXT_MEMO.clear()
+    assert pin_decisions.can_cite(empty, {**line, "datasheet": ""}) is False
+
+
+def test_the_manifest_and_order_note_list_only_real_risks(empty):
+    import order_note
+    import workspace
+    _sheet(empty)
+    src = workspace.project_dir(empty) / "sources"
+    src.mkdir(parents=True, exist_ok=True)
+    _real_pdf(src / "ABCD1234.pdf")
+    pin_decisions.accept(empty, "U1", evidence=[{"doc": "ABCD1234.pdf", "sha256": pin_decisions._sha256(src / "ABCD1234.pdf"), "page": 2}])
+    head = "## Accepted risks (parts whose pins stand on a decision, not a datasheet pin table)"
+    m = json.loads(open(pin_decisions.write_manifest(empty), encoding="utf-8").read())
+    assert m["accepted_risks"] == [] and [r["line"] for r in m["checked_by_datasheet_page"]] == ["U1"]
+    assert order_note.build(empty, {"layers": 2}).split(head)[1].split("\n## ")[0].strip() == "- none"
+    pin_decisions.revoke(empty, "U1")
+    pin_decisions.accept(empty, "U1", reason="Will check on the assembled board")
+    m = json.loads(open(pin_decisions.write_manifest(empty), encoding="utf-8").read())
+    assert [r["line"] for r in m["accepted_risks"]] == ["U1"] and m["checked_by_datasheet_page"] == []
+    assert "- U1 " in order_note.build(empty, {"layers": 2}).split(head)[1].split("\n## ")[0]
+
+
+def test_a_blind_decision_becomes_a_page_decision_when_a_page_is_cited(empty):
+    import workspace
+    _sheet(empty)
+    pin_decisions.accept(empty, "U1", reason="Will check on the assembled board")
+    src = workspace.project_dir(empty) / "sources"
+    src.mkdir(parents=True, exist_ok=True)
+    _real_pdf(src / "ABCD1234.pdf")
+    r = pin_decisions.accept(empty, "U1", evidence=[{"doc": "ABCD1234.pdf", "sha256": pin_decisions._sha256(src / "ABCD1234.pdf"), "page": 3}])
+    assert r["changed"] and r["decision"]["basis"] == "datasheet_page" and r["decision"]["upgraded_from"] == "blind"
+    assert pin_decisions.accept(empty, "U1", reason="Will check on the assembled board")["changed"] is False      # a page decision is never made weaker
+    assert pin_decisions.current(empty, "U1")["basis"] == "datasheet_page"

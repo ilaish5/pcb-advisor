@@ -3799,7 +3799,11 @@ def _decision_view(project, line, entry):
     """The standing pin decision as the BOM line carries it (basis, when, why, evidence): what "Accepted risk" shows."""
     import pin_decisions
     dec = pin_decisions.state(project, line, entry)[0]
-    return {k: dec.get(k) for k in ("basis", "ts", "reason", "evidence")} if dec else None
+    if not dec:
+        return None
+    # can_cite is read by the UI only for a decision that is not a datasheet page: it is not worked out for the others
+    return {**{k: dec.get(k) for k in ("basis", "ts", "reason", "evidence")},
+            "can_cite": dec.get("basis") != "datasheet_page" and pin_decisions.can_cite(project, line)}
 
 
 def pin_wired(pin):

@@ -2,7 +2,7 @@
    "Pins match" button and an optional "this pin is wrong" per row. No reason is asked for and no pin has to be ticked; the server
    records the basis itself (scripts/pin_decisions.py). "Accept all remaining" is one confirm for every part still open.
    S.pin_decisions = {accepted: [{line, refs, mpn, basis, ts, reason, evidence}], remaining: [{line, refs, mpn, issues}]}. */
-const PIN_BASIS = {datasheet_page: 'checked against a datasheet page', polarity: 'polarity accepted by you', blind: 'accepted without a datasheet', legacy: 'accepted earlier', library_model: 'matches the library model of its LCSC part'};
+const PIN_BASIS = {datasheet_page: 'checked against a datasheet page', polarity: 'polarity accepted by you', blind: 'accepted without a datasheet', user_knowledge: 'accepted from your own knowledge, no datasheet', legacy: 'accepted earlier', library_model: 'matches the library model of its LCSC part'};
 function pinsWhen(ts) { return ts ? whenText(ts) : ''; }
 
 /* the accepted pins, with Revoke: DFM and Outputs show them so an accepted risk never disappears from view. Split by basis: a part the
@@ -27,7 +27,8 @@ function pinsInspHTML(l) {
   const d = l.pin_decision;
   if (!d && l.pins_basis === 'library_model') return `<p class="insp-foot pin-dec">Pins ${esc(PIN_BASIS.library_model)}${l.lcsc ? ' (' + esc(l.lcsc) + ')' : ''}: nothing to confirm.</p>`;
   if (!d) return '';
-  return `<p class="insp-foot pin-dec">Pins ${esc(PIN_BASIS[d.basis] || d.basis)}${d.ts ? ' on ' + esc(pinsWhen(d.ts)) : ''}. ${btn('Revoke', {kind: 'link', size: 'sm', act: 'revoke-pins', line: l.key})}</p>`;
+  const up = d.basis !== 'datasheet_page' && d.basis !== 'legacy' && d.can_cite ? ' ' + btn('Check the datasheet', {kind: 'link', size: 'sm', act: 'confirm-pins', line: l.key, title: 'Pick a datasheet page: the decision becomes a datasheet check'}) : '';
+  return `<p class="insp-foot pin-dec">Pins ${esc(PIN_BASIS[d.basis] || d.basis)}${d.ts ? ' on ' + esc(pinsWhen(d.ts)) : ''}. ${btn('Revoke', {kind: 'link', size: 'sm', act: 'revoke-pins', line: l.key})}${up}</p>`;
 }
 /* The Verify button, only where Verify can decide: a part with a linked datasheet that is not a diode/LED. Otherwise the way
    forward is to look at the page (Confirm pins), which also takes a datasheet attached later. */
@@ -99,6 +100,7 @@ function pinsDocUrl(doc, page) { return `/api/source/${encodeURIComponent(doc.na
 function pinsDialogHTML(d, page) {
   const doc = (d.docs || [])[0];
   const pages = doc ? doc.candidate_pages : [];
+  const nopin = doc && doc.no_pin_text ? `<p class="warn-t pins-note">${esc(doc.name)} has no pin table (it may be a drawing). It cannot be cited as a datasheet page.</p>` : '';
   const bad = doc && doc.quality && doc.quality.state !== 'good'
     ? `<p class="warn-t pins-note">${esc(doc.quality.why || 'The text of this datasheet cannot be read by the tool')}. Look at the page yourself.</p>` : '';
   const left = doc
@@ -115,11 +117,12 @@ function pinsDialogHTML(d, page) {
   const pc = d.pad_check;
   const pads = pc ? `<div class="pins-pads"><p class="muted pins-note">${esc(pc.note)}</p>${pc.rows.length ? `<ul class="pins-padrows">${pc.rows.map(r => `<li><span class="m">${esc(r.pad)}</span> ${esc(r.why)}</li>`).join('')}</ul>` : ''}</div>` : '';
   return `<form method="dialog"><h2>Confirm pins of ${esc(refsLabel(d.refs))} <span class="muted">${esc(d.mpn)}</span></h2>
-    <div class="pins-body">${left}<div class="pins-tbl-w"><table class="tbl pins-tbl"><thead><tr><th>Part</th><th>Pin</th><th>Name</th><th>Net</th><th></th></tr></thead><tbody>${rows}</tbody></table>${pads}${why}${bad}</div></div>
+    <div class="pins-body">${left}<div class="pins-tbl-w"><table class="tbl pins-tbl"><thead><tr><th>Part</th><th>Pin</th><th>Name</th><th>Net</th><th></th></tr></thead><tbody>${rows}</tbody></table>${pads}${why}${nopin}${bad}</div></div>
     <div class="acts"><button type="button" class="btn" data-cancel>Cancel</button><button type="submit" class="btn pri" value="ok">Pins match</button></div></form>`;
 }
 /* The reason a risk is accepted is PICKED, never typed (one click); the choice is stored exactly as worded. */
-const PINS_WHY = ['Matches the datasheet pin table', 'Will check on the assembled board', 'Same part as a verified one', 'Accept the risk: not critical'];
+const PINS_KNOW = 'I know this pinout (a standard pinout)';
+const PINS_WHY = [PINS_KNOW, 'Will check on the assembled board', 'Same part as a verified one', 'Accept the risk: not critical'];
 let pinsOpen = false;
 async function pinsConfirm(key) {
   if (pinsOpen) return;
@@ -156,9 +159,10 @@ async function pinsConfirm(key) {
       reason = await askPick({title: `Accept ${refsLabel(d.refs)} on your word?`, text: 'Pick why it is fine.', choices: PINS_WHY});
       if (!reason) return;
     }
-    const r = await pinsWhile(async () => { const x = await api('/api/pins/confirm', {line: key, evidence: ev, wrong: result.wrong, ...(reason ? {reason} : {})}); await refresh(true); return x; });
+    const r = await pinsWhile(async () => { const x = await api('/api/pins/confirm', {line: key, evidence: ev, wrong: result.wrong, ...(reason ? {reason} : {}), ...(reason === PINS_KNOW ? {basis: 'user_knowledge'} : {})}); await refresh(true); return x; });
     render(true);
-    toast(r.flagged ? `Marked pin ${r.flagged.join(', ')} as wrong: the part stays in the list` : 'Pins confirmed');
+    toast(r.flagged ? `Marked pin ${r.flagged.join(', ')} as wrong: the part stays in the list`
+      : r.changed === false && r.decision ? `Nothing changed: no datasheet page was cited, the decision stays ${PIN_BASIS[r.decision.basis] || r.decision.basis}` : 'Pins confirmed');
   } finally { pinsOpen = false; }
 }
 onAct('confirm-pins', async (el, d) => { await pinsConfirm(d.line); });
@@ -198,7 +202,7 @@ onAct('accept-all-pins', async () => {
   const reason = await askPick(ask);
   if (!reason) return;
   let r = null;
-  await pinsWhile(async () => { if (typeof render === 'function') render(true); r = await api('/api/pins/accept-all', {confirm: true, lines, reason}); await refresh(true); });
+  await pinsWhile(async () => { if (typeof render === 'function') render(true); r = await api('/api/pins/accept-all', {confirm: true, lines, reason, ...(reason === PINS_KNOW ? {basis: 'user_knowledge'} : {})}); await refresh(true); });
   if (typeof render === 'function') render(true);
   const done = (r && r.accepted) || lines;
   toast(`${done.length} ${done.length === 1 ? 'part' : 'parts'} confirmed`, {label: 'Undo', onClick: async () => {
