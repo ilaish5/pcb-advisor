@@ -2492,12 +2492,18 @@ def _write_stack_values(prj, pcb, added):
         raise StackNotVerified(f"The {code} stack-up could not be written; the stack-up values of the board file are as they were ({exc}).") from exc
     if left:
         raise StackNotVerified(f"The {code} stack-up does not read back from the board file: {'; '.join(left[:3])}.")
+    try:                                                  # Altium's own typed read of what was just written (seen live: [] on a written copy)
+        seen = stack_altium_check(prj, pcb)
+    except BridgeError as exc:
+        raise StackNotVerified(f"The {code} stack-up was written, but Altium could not be asked to confirm it ({exc}).") from exc
+    if seen:
+        raise StackNotVerified(f"Altium does not read the {code} stack-up from the board file: {'; '.join(seen[:3])}.")
 
 
 def stack_altium_check(prj, pcb):
     """What Altium itself holds for the stack of the board (STACKDIEL, read only) against the profile: a list of differences, []
-    when Altium reports the profile. A value Altium did not report is a difference, never a match. A live probe: not run by
-    ensure_stack until it has been seen to work live."""
+    when Altium reports the profile. A value Altium did not report is a difference, never a match. Run by ensure_stack after it
+    writes the values (seen live: [] on a board ensure_stack wrote)."""
     from altium import pcbdoc
     profile = pcbdoc.stack_profile(layers=4)
     code, copper, diel = profile["code"], profile["copper_mil"], profile["dielectrics"]
