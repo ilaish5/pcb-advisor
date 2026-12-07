@@ -79,10 +79,12 @@ def test_file_notice_shows_the_path_outside_a_fold(tmp_path):
     if not node:
         pytest.skip("node is not installed")
     i = CHAT.index("const CHAT_FILE_NOTICE")
-    src = "const esc = s => String(s);\n" + CHAT[i:CHAT.index("/* The red mark", i)] + """
+    j = CHAT.index("function chatIsHe")
+    src = ("const esc = s => String(s); const CONFIG = {user: {language: 'auto'}};\n" + CHAT[j:CHAT.index("\n}\n", j) + 3]
+           + CHAT[i:CHAT.index("/* The red mark", i)] + """
 const note = "Other files changed while the agent worked (not part of your board): docs/a8-probe.md. Nothing was changed back or deleted; nothing is needed from you";
 console.log(JSON.stringify(chatNoticeHTML(note, 'Hello')));
-"""
+""")
     (tmp_path / "t.js").write_text(src, encoding="utf-8")
     r = subprocess.run([node, str(tmp_path / "t.js")], capture_output=True, text=True, encoding="utf-8")
     assert r.returncode == 0, r.stderr

@@ -716,7 +716,7 @@ def write_manifest(project, made_anyway=None):
     except Exception:       # noqa: BLE001
         edges = ["Distances to the board edge: not determined."]
     open_drc = bool(drc and ((drc["state"] != "not_checked") and (drc["total"] or drc["state"] != "checked") or drc.get("not_checked")))
-    if not (acc or unv or lib or findings or edges or path.exists() or open_drc or cpl or board_open):
+    if not (acc or paged or unv or lib or findings or edges or path.exists() or open_drc or cpl or board_open):
         return None
     try:
         import board_results             # stream A's record of the last Altium check; absent or empty, the manifest says null

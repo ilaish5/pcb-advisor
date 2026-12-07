@@ -41,7 +41,7 @@ def test_turn_log_has_no_raw_action_names():
 
 def test_chips_collapse_and_use_plain_words(tmp_path):
     src = "\n".join([_cut("const CHAT_ACT_LABELS", "/* A chip that names a part"), _cut("function chatActLabel", "/* A refused action"),
-                     _cut("function chatActGroupChip", "onAct('chat-act-open'")])
+                     _cut("function chatActGroupChip", "onAct('chat-act-notes'")])
     script = ("const esc = s => String(s); const chatActChip = (a, c) => 'CHIP:' + chatActLabel(a); const CHAT_ACT_REF = /^bom[.]propose/;\n" + src +
               "\nconst many = chatActsGrouped(Array(13).fill('idea.propose:add r'), {}).map(chatActGroupChip);\n"
               "const one = chatActsGrouped(['idea.constrain:add h1 (proposed; the student confirms with Save)'], {}).map(chatActGroupChip);\n"
