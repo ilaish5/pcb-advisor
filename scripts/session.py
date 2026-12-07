@@ -287,7 +287,7 @@ def write_memory(project, session, text):
     # Atomic: the memory is rewritten in a background thread while a turn may read it. A reader sees the old
     # file or the new one, never half of one. os.replace is atomic on POSIX and replaces on Windows; there it
     # can briefly fail while a reader holds the file open, so retry.
-    tmp = path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+    tmp = safeio.long_path(path).with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
     tmp.write_text(text.rstrip() + "\n", encoding="utf-8")
     try:
         for attempt in range(10):

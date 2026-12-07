@@ -89,7 +89,7 @@ def _save(project, doc):
             return
     except OSError:
         pass
-    tmp = p.with_name(f"{p.name}.{os.getpid()}.{threading.get_ident()}.tmp")          # written whole beside the file, then swapped in: a crash leaves the old file or the new one
+    tmp = store.safeio.long_path(p).with_name(f"{p.name}.{os.getpid()}.{threading.get_ident()}.tmp")          # written whole beside the file, then swapped in: a crash leaves the old file or the new one
     store._write_text(tmp, text)
     try:
         for attempt in range(10):

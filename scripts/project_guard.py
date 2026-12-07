@@ -38,6 +38,7 @@ import sys
 import threading
 import time
 
+import safeio
 import tool_guard
 import workspace
 
@@ -255,12 +256,12 @@ def _restore(project, before, reg, since=0):
             if fix[0] is None:
                 path.unlink(missing_ok=True)
             else:
-                tmp = path.with_name(f"{path.name}.guard.{os.getpid()}.tmp")
+                tmp = safeio.long_path(path).with_name(f"{path.name}.guard.{os.getpid()}.tmp")
                 try:
                     tmp.write_bytes(fix[0])
                     for attempt in range(10):      # on Windows os.replace briefly fails while a reader holds the file
                         try:
-                            os.replace(tmp, path)
+                            os.replace(tmp, safeio.long_path(path))
                             break
                         except PermissionError:
                             if attempt == 9:

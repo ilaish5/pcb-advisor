@@ -13,6 +13,9 @@ import threading
 import time
 
 
+EXT = "\\\\?\\"          # the extended-length prefix: lifts the 259-character limit on Windows
+
+
 class DamagedFile(ValueError):
     """A state file that exists but cannot be read. The message is for the student: which file, and that it was not changed."""
     def __init__(self, path, reason):
@@ -116,16 +119,31 @@ def append_line(path, text):
         fh.write(data)
 
 
+def long_path(path):
+    """`path` in a form Windows accepts beyond 259 characters (the extended-length prefix), unchanged elsewhere and for short paths.
+    The temp file of a save is longer than its target (".<pid>.<thread>.tmp"), so a target of 245-259 characters used to fail on its temp name."""
+    path = pathlib.Path(path)
+    if os.name != "nt":
+        return path
+    s = os.path.abspath(str(path))                  # a relative path is judged by its full length
+    if len(s) < 240:
+        return path
+    if s.startswith(EXT):
+        return pathlib.Path(s)
+    return pathlib.Path(EXT + "UNC" + s[1:] if s.startswith("\\\\") else EXT + s)
+
+
 def atomic_write_text(path, text, around=None):
     """Write `path` so a crash or a second reader never sees a half file: a temp file beside it (named per process and thread),
     then os.replace. On Windows os.replace fails with PermissionError while another process holds the file open, so it is retried
     (10 x 50 ms) and only then raised. `around` is a context manager factory (project_guard.writing) held across the replace."""
-    path = pathlib.Path(path)
+    real = pathlib.Path(path)
+    path = long_path(real)
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
     tmp.write_text(text, encoding="utf-8")
     try:
-        with (around(path) if around else contextlib.nullcontext()):
+        with (around(real) if around else contextlib.nullcontext()):
             for attempt in range(10):
                 try:
                     os.replace(tmp, path)
