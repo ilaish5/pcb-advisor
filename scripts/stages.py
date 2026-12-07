@@ -453,6 +453,19 @@ def outputs_stage(project, model):
     except Exception as exc:       # noqa: BLE001 - what cannot be counted is not "nothing open"
         ready = {"ready": False, "open": 1, "drc": {}, "items": [{"id": "unknown", "label": "Readiness could not be worked out", "count": 1,
                                                               "state": "not_checked", "page": "outputs", "why": str(exc)[:200]}]}
+    try:
+        import readiness
+        board_open = readiness.board_open(project)       # the board's own state, whatever the gate or a Make anyway says
+    except Exception:       # noqa: BLE001
+        board_open = ""
+    cpl_flags = []
+    try:
+        from skills import export_cpl
+        blk = export_cpl.manifest_block(project)          # the CPL centre-gap findings stay on the page while this CPL file is the one made from them
+        if blk and blk.get("current"):
+            cpl_flags = [f["text"] for f in blk.get("findings") or [] if f.get("text")]
+    except Exception:       # noqa: BLE001
+        pass
     if why:
         started = _board_started(project, model)
         if not design and not started:
@@ -463,6 +476,7 @@ def outputs_stage(project, model):
                         next_={"label": "Place parts", "act": "go:pcb"})
             st["pins_warning"] = warn
             st["readiness"] = ready
+            st.update(board_open=board_open, cpl_flags=cpl_flags)
             return st
         gaps = _gate_gaps(project)
         has_pins = bool(gaps["open"] or gaps["unlisted"] or gaps["pads"] or gaps["nopad"])
@@ -485,6 +499,7 @@ def outputs_stage(project, model):
                     next_={"label": label, "act": "go:" + page})
         st["pins_warning"] = warn
         st["readiness"] = ready
+        st.update(board_open=board_open, cpl_flags=cpl_flags)
         return st
     ex = model.get("exports") or []
     if not ex:
@@ -501,6 +516,7 @@ def outputs_stage(project, model):
             st = _stage("outputs", "clean", _plural(len(ex), "file"), next_=_go("checks", "Next: DFM"))
     st["pins_warning"] = warn
     st["readiness"] = ready
+    st.update(board_open=board_open, cpl_flags=cpl_flags)
     return st
 
 

@@ -201,6 +201,45 @@ def open_conditions(project):
 UNREAD = "conditions_unread"
 
 
+def board_open(project):
+    """The board's own open state in words, whatever Make anyway says ("" when the copper is complete and no JLC-reject is open): a file
+    made from such a board is never plain "Current", and the order manifest names it. Overrides open the gate, not the board."""
+    parts = []
+    st = {}
+    try:
+        st = store.route_state(project)
+        if not st["ready"]:
+            parts.append(st["why"])
+    except Exception:       # noqa: BLE001 - not known is said by the gate, not invented here
+        pass
+    try:
+        d = drc_open(project)
+        rej = d["by_class"]["JLC-reject"] if d["state"] in ("checked", "partial") else 0
+        if rej > (st.get("unrouted") or 0):
+            parts.append(f"{rej} DRC violation(s) JLC would reject")
+    except Exception:       # noqa: BLE001
+        pass
+    return "; ".join(p for p in parts if p)
+
+
+def _conditions_words(project, conds):
+    """The open conditions in the student's words (the requirement's own text, not its internal id), with when the board was last measured:
+    "4 mounting holes, 3.2 mm (the board changed since it was last measured); J1 at the top edge (violated: ...)"."""
+    at = ""
+    try:
+        import constraints
+        at = str((constraints.load_facts(project) or {}).get("measured_at") or "").replace("T", " ")[:16]
+    except Exception:       # noqa: BLE001 - the time is a detail: the conditions are still named
+        pass
+    parts = []
+    for r in conds[:12]:
+        text = str(r.get("need") or r.get("id") or "").strip()
+        state = str(r.get("measured") or "").strip() if r.get("status") == "unverifiable" else f"not met: {r.get('measured')}" if r.get("measured") else "not met"
+        parts.append(f"{text} ({state})" if state else text)
+    more = f"; and {len(conds) - 12} more" if len(conds) > 12 else ""
+    return "; ".join(parts) + more + (f". The board was last measured {at}" if at else "")
+
+
 def requirement_total(project):
     """How many confirmed requirements the board has to meet (None when they could not be read): "0 open" means "all met" only when this is above 0."""
     try:
@@ -239,7 +278,7 @@ def summary(project, bom=None):
                       "why": "the requirement rows could not be read: " + str(conds[0].get("why"))})
     elif conds:
         items.append({"id": "open_conditions", "label": f"{len(conds)} requirement condition(s) not met or not measured",
-                      "count": len(conds), "state": "open", "page": "pcb", "why": ", ".join(str(r.get("id")) for r in conds[:12])})
+                      "count": len(conds), "state": "open", "page": "pcb", "why": _conditions_words(project, conds)})
     return {"ready": not items, "open": sum(i["count"] for i in items), "items": items, "drc": drc, "requirement_total": requirement_total(project)}
 
 

@@ -16,6 +16,16 @@ function outGate() {
   const st = typeof stageOf === 'function' ? stageOf('outputs') : null;
   return st && st.gate && st.gate.blocked ? st.gate : null;
 }
+function outBoardOpen() {
+  const st = typeof stageOf === 'function' ? stageOf('outputs') : null;
+  return (st && st.board_open) || '';
+}
+/* "Made" for the wording of the gate: files of the gated kind exist (Gerber, drill, OutJob outputs or the zip). A BOM or CPL alone does not make
+   "Not made yet" into "Not made again yet". */
+const OUT_GATED_FILE = /\.(gbr|gbl|gtl|gbo|gto|gbs|gts|gbp|gtp|gko|gml|gm\d+|g\d+|gp\d+|drl|outjob)$|gerber.*\.zip$/i;
+function outGatedMade() {
+  return (S.exports || []).some(f => OUT_GATED_FILE.test(f.name || '')) || !!(typeof OUT_ALT !== 'undefined' && OUT_ALT && OUT_ALT.files);
+}
 function outBlockWhy() {
   const g = outGate();
   return g ? g.why : '';
@@ -124,7 +134,7 @@ onAct('out-make-anyway', async (el, d) => {
 /* The server's refusal starts "Not made yet:". Once files are in the list (made before, maybe out of date) that is not true: it says
    "Not made again yet:". The words are the page's; the server's text (and its tests) stay as they are. */
 function outWhyWords(why) {
-  const made = (S.exports || []).length || (typeof OUT_ALT !== 'undefined' && OUT_ALT && OUT_ALT.files);
+  const made = outGatedMade();
   const clean = String(why).replace(/;\s*open nets:\s*Constraint:?(?=\s*\.)/, '');       // "open nets: Constraint:." names no net: an empty internal name is not said
   return made ? clean.replace(/^Not made yet:/, 'Not made again yet:') : clean;
 }
@@ -150,7 +160,7 @@ function outBlockNote(where) {
     const mine = items.length || bulk.length || g.page === 'sch';
     return mine ? {k: 'sch:gate', type: 'problem', tone: 'warn', label: items.length ? `Outputs wait: ${plural(items.length, 'pin')} to decide` : 'Outputs wait for the schematic', title: outWhyWords(why), panel} : null;
   }
-  const made = (S.exports || []).length || (typeof OUT_ALT !== 'undefined' && OUT_ALT && OUT_ALT.files);
+  const made = outGatedMade();
   return {k: 'out:gate', type: 'problem', tone: 'warn', label: `${made ? 'Not made again yet' : 'Not made yet'}: waiting for ${OUT_WAITS[g.page] || OUT_WAITS.checks}`, title: outWhyWords(why), panel};
 }
 function outNcChip() {       // the agent's NC proposal waits for the student's approval: a chip, its card (tick, Approve, Dismiss) in the panel
@@ -164,11 +174,18 @@ function outRisksChip() {       // the pin decisions the student made (Checked b
   const n = (S.bom || []).filter(l => l.pin_decision).length;
   return {k: 'out:risks', type: 'info', tone: '', label: n ? `Pin decisions: ${n}` : 'Pin decisions', title: 'The pins you checked against a datasheet and the risks you accepted', panel: h};
 }
+function outCplChip() {       // the CPL centre-gap findings: they stay until the CPL is made again (the server drops them when the file no longer matches)
+  const st = typeof stageOf === 'function' ? stageOf('outputs') : null;
+  const fl = (st && st.cpl_flags) || [];
+  if (!fl.length) return null;
+  return {k: 'out:cpl', type: 'problem', tone: 'warn', label: `Pick and place: check ${plural(fl.length, 'part')} in JLC's preview`, title: fl.join(' '),
+    panel: `<ul>${fl.map(t => `<li>${esc(t)}</li>`).join('')}</ul><p>Fix the parts in Altium and export the pick and place file again, or check them in JLC's placement preview.</p>`};
+}
 function outAltChip(files) {       // the last run's note (the zip was written / failed); once a file is out of date it would contradict "Out of date"
   return outAltNote && !outOld(files || []).length ? {k: 'out:alt', type: 'check', tone: outAltNote.bad ? 'bad' : 'ok', label: outAltNote.text, title: outAltNote.text} : null;
 }
 function outNotices(files) {
-  return pvPageNotices('outputs', [outBlockNote(), outNcChip(), outPinsChip(), outReadyChip(), outAltChip(files), outRisksChip()]);
+  return pvPageNotices('outputs', [outBlockNote(), outNcChip(), outPinsChip(), outReadyChip(), outCplChip(), outAltChip(files), outRisksChip()]);
 }
 async function outNcPost(path, items, said) {
   const r = await api(path, items ? {items} : {}, {soft: true});
@@ -223,7 +240,10 @@ function outLineage(f) {
   const [text, tone] = OUT_LIN[l.status];
   const made = l.written ? `Made ${outFull(l.written)}${l.tool ? ' by ' + l.tool : ''}${l.version ? ' (version ' + l.version + ')' : ''}.` : '';
   const why = (l.reasons || []).join('; ');
-  return tag(text, tone, [made, why].filter(Boolean).join(' ') || (l.status === 'fresh' ? 'Matches the design it was made from' : ''));
+  const t = tag(text, tone, [made, why].filter(Boolean).join(' ') || (l.status === 'fresh' ? 'Matches the design it was made from' : ''));
+  // "Current" only says the file matches the design; while the server's gate is closed the board itself is not finished (not routed or checked)
+  const open = l.status === 'fresh' ? outBoardOpen() : '';       // the board's own state from the server, whatever the gate page or a Make anyway says
+  return open ? t + ' ' + tag('Board unfinished', 'warn', open) : t;
 }
 
 /* ---------- Make again: rerun the exporter that made a stale or edited file (the lineage record's `tool`) ---------- */

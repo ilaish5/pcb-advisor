@@ -595,6 +595,14 @@ def write_manifest(project, made_anyway=None):
     path = store.pdir(project) / "exports" / f"{workspace.safe_name(project)}_order_manifest.json"
     acc, unv = risks(project), store.pins_to_resolve(project)
     warn = store.pins_warning(project, rows=unv)            # named, never a block: the order goes out with it in plain words
+    board_open = ""
+    try:
+        import readiness
+        board_open = readiness.board_open(project)       # unrouted, not checked, JLC-rejects: named even when Make anyway opened the gate
+        if board_open:
+            warn = (warn + " " if warn else "") + "Warning: the board is unfinished: " + board_open + "."
+    except Exception:       # noqa: BLE001 - the manifest is still written
+        pass
     try:
         import pin_model
         lib = pin_model.verified_lines(project)
@@ -629,11 +637,13 @@ def write_manifest(project, made_anyway=None):
     except Exception:       # noqa: BLE001
         edges = ["Distances to the board edge: not determined."]
     open_drc = bool(drc and ((drc["state"] != "not_checked") and (drc["total"] or drc["state"] != "checked") or drc.get("not_checked")))
-    if not (acc or unv or lib or findings or edges or path.exists() or open_drc or cpl):
+    if not (acc or unv or lib or findings or edges or path.exists() or open_drc or cpl or board_open):
         return None
     try:
         import board_results             # stream A's record of the last Altium check; absent or empty, the manifest says null
         board = getattr(board_results, "latest", lambda p: None)(project)
+        if isinstance(board, dict) and hasattr(board_results, "place_of_board"):
+            board["place"], board["place_note"] = board_results.place_of_board(project)       # the placement this board came from, never a failed attempt
     except Exception:
         board = None
     try:
@@ -652,7 +662,21 @@ def write_manifest(project, made_anyway=None):
         doc = {"warning": warn, "accepted_risks": acc, "accepted_findings": findings, "unverified": unv, "verified_by_library_model": lib, "board_check": board,
                "drc_open": drc, "stack": stack, "edge_findings": edges, "cpl": cpl, "cpl_findings": cpl_findings, "made_anyway": made_anyway, "generated": store.now()}
         store._write_text(path, json.dumps(doc, ensure_ascii=False, indent=2, default=str))
+    _note_lineage(project, path, not same)
     return str(path)
+
+
+def _note_lineage(project, path, written):
+    """The system wrote this file: the Outputs list says so ("Current"), not "No record". Recorded after each write, and once for a manifest
+    an older version wrote without a record; a file changed by hand since is not recorded again, so it still reads "Edited by hand"."""
+    try:
+        import lineage
+        if not written and lineage.latest(project).get(lineage._key(project, path)):
+            return
+        pcb = lineage.linked_pcb(project)
+        lineage.note(project, path, lambda: [lineage.file_input("pcb", pcb, compare=False) if pcb else None], "order_manifest")
+    except Exception:       # noqa: BLE001 - the manifest is written either way
+        pass
 
 
 @ext.register("model")

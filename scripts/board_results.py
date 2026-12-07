@@ -142,6 +142,19 @@ def latest(project):
     return out
 
 
+def place_of_board(project):
+    """(record, note): the placement this PcbDoc really came from. The newest successful place record made on the PcbDoc as it is now;
+    else the newest successful one with a note that the board changed since (a route or a hand edit follows a placement); never a failed
+    attempt. With none, (None, plain words)."""
+    recs = [r for r in records(project) if r.get("op") == "place" and r.get("ok")]
+    for r in reversed(recs):
+        if not _stale(project, r):
+            return {**r, "stale": False}, ""
+    if recs:
+        return {**recs[-1], "stale": True}, "the board changed after this placement (routing or a hand edit)"
+    return None, "this board's placement is not recorded"
+
+
 def run_drc(project, bridge):
     """The Check board step: Altium's batch design rule check on the linked PcbDoc (READ_ONLY), the report parsed as the bridge does.
     Returns parse_drc's dict plus warnings and the line the page shows."""
@@ -160,6 +173,11 @@ def run_drc(project, bridge):
         pass
     why = bridge.DRC_STOPPED if res.get("stopped") else "the design rule check report is incomplete"
     res["warnings"] = [] if res.get("complete") else [f"{why}, so the board is not counted as checked"]
+    if res.get("complete") and not res.get("stopped"):       # the conditions must describe the board that was just checked, not an older measurement
+        try:
+            bridge._record_board_facts(project, pcb, drc_total=res.get("total"))
+        except Exception:       # noqa: BLE001 - measuring is a detail of the check, never its failure
+            pass
     from checks import edge, routing
     res["warnings"] += edge.findings(pcb)
     res["warnings"] += routing.notices(pcb)
