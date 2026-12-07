@@ -4449,6 +4449,7 @@ class Handler(BaseHTTPRequestHandler):
                     if ctx:
                         ask = ("[this conversation is about one part; its context]\n"
                                f"{json.dumps(ctx, ensure_ascii=False, indent=2)}\n\n{text}")
+                ask = turn_effects.parts_turn_ask(text, generated, ask)
                 if review:
                     ask = ("[this message only asks: answer it. Do not start anything in Altium and do not change the project; the only actions "
                            "allowed are chat.ask, ledger.track and proposals]\n\n") + ask
