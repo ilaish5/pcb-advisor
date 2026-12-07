@@ -16,6 +16,9 @@ import re
 
 EDGE_MM = 1.0           # parts keep this far from the board edge (connectors may touch it: see CONNECTOR_OVERHANG)
 GAP_MM = 0.6            # clearance between two courtyards (never below the JLC clearance rule passed in)
+IC_GAP_MM = 0.0         # ... but between an IC and the crystal and decoupling caps placed beside its pins, when with GAP_MM a crystal found no place within
+                        # XTAL_NEAR_MM: both courtyards already carry COURT_MM beyond their part (0.5 mm between the parts) and the fan-out band keeps the
+                        # pin row clear. With GAP_MM the courtyard of a 0.5 mm pitch MCU (silk and mechanical layer included) left no room for two crystals
 COURT_MM = 0.25         # courtyard margin around pads
 STEP_MM = 0.5           # search grid
 FINE_STEP_MM = 0.25     # the search grid beside a supply pin: two caps side by side only fit (0.6 mm between courtyards) on a quarter-mm grid
@@ -747,6 +750,7 @@ def _plan_placement(parts, footprints, outline, clearance_mm, keep, connector_di
     "crystals": [{ref, pins: [{pad, ic, pin, name, mm}], max_mm}]}"""
     errors, warnings, places = [], [], []
     gap = max(GAP_MM, clearance_mm)
+    ic_gap = min(gap, max(IC_GAP_MM, clearance_mm - 2 * COURT_MM))       # the two courtyard margins stay between the parts: never closer than the clearance rule
     keep = keep or {}
     rules = rules or {}
     fixed = rules.get("fixed") or {}
@@ -803,12 +807,17 @@ def _plan_placement(parts, footprints, outline, clearance_mm, keep, connector_di
         for c in cells(b, 0.0):
             grid[c] = [o for o in grid[c] if o is not b]
 
+    near_box = [None]                   # while the crystal and caps beside an IC are chosen: the courtyard of that IC, which they may stand `ic_gap` from
+
     def blocked(x0, y0, x1, y1):
-        """True when the box is closer than `gap` to an obstacle (the same test as _hit(box, o, gap) for every obstacle)."""
+        """True when the box is closer than `gap` to an obstacle (the same test as _hit(box, o, gap) for every obstacle; `ic_gap` for the
+        courtyard in near_box)."""
+        nb = near_box[0]
         for i in range(math.floor((x0 - gap) / _CELL), math.floor((x1 + gap) / _CELL) + 1):
             for j in range(math.floor((y0 - gap) / _CELL), math.floor((y1 + gap) / _CELL) + 1):
                 for o in grid.get((i, j), ()):
-                    if x0 < o[2] + gap and o[0] < x1 + gap and y0 < o[3] + gap and o[1] < y1 + gap:
+                    g = ic_gap if o is nb else gap
+                    if x0 < o[2] + g and o[0] < x1 + g and y0 < o[3] + g and o[1] < y1 + g:
                         return True
         return False
 
@@ -1310,7 +1319,7 @@ def _plan_placement(parts, footprints, outline, clearance_mm, keep, connector_di
 
     band_cache = {}
 
-    def neighbourhood(ic):
+    def neighbourhood_solution(ic):
         """Right after an IC is placed: the crystal (and the decoupling caps of its supply pins) beside it, all at once, before anything
         else can take the room there. Every named supply pin gets a cap, the smallest values first, and then each rail's caps in proportion
         to this IC's share of the rail's supply pins (a rail with one pin here and two caps gives both to it). Candidates: the crystal
@@ -1496,6 +1505,21 @@ def _plan_placement(parts, footprints, outline, clearance_mm, keep, connector_di
             sol3 = solve(doms_r, keep_r, {i for i, q in enumerate(parts_r) if q[0] == "x"}, CSP_TRIES // 4)
             if (beyond(sol3, parts_r), -len(sol3)) < (beyond(sol, used_parts), -len(sol)):      # no more crystals too far, and more parts placed
                 sol, used_parts = sol3, parts_r
+        return sol, used_parts, wanted, beyond(sol, used_parts)
+
+    def neighbourhood(ic):
+        """neighbourhood_solution() put on the board. When it leaves a crystal beyond XTAL_NEAR_MM, the same search is made again with the
+        crystal and the caps allowed to stand IC_GAP_MM from the courtyard of the IC (instead of GAP_MM); that answer is taken when fewer
+        crystals are then too far (or as many, and more parts placed). Returns how many of the crystals and caps found no place."""
+        sol, used_parts, wanted, far = neighbourhood_solution(ic)
+        if far:
+            near_box[0] = placed[ic]["box"]
+            try:
+                sol2, parts2, _, far2 = neighbourhood_solution(ic)
+            finally:
+                near_box[0] = None
+            if (far2, -len(sol2)) < (far, -len(sol)):
+                sol, used_parts = sol2, parts2
         for i, e in sorted(sol.items()):
             kind, ref, extra = used_parts[i]
             commit(ref, e[1], e[2], e[3], side=e[4])
