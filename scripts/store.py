@@ -3691,10 +3691,8 @@ def write_sheet(project, sheet_id, sheet):
     before = {p.get("ref"): p.get("pins") for p in load_sheet(project, sheet["id"]).get("parts", [])}
     sheet["parts"] = mark_bom_status(project, _mark_pins_source(project, parts))
     guess = [p["ref"] for p in sheet["parts"] if p.get("pins_source") == "agent" and before.get(p["ref"]) != p["pins"]]
-    if guess:       # ledger 20: a pinout the agent wrote from memory is drawn; it is never a silent fact
-        warnings = warnings + [f"pins of {', '.join(guess[:8])}{' ...' if len(guess) > 8 else ''} "
-                               f"{'is' if len(guess) == 1 else 'are'} a guess, not from a datasheet: confirm against the datasheet page "
-                               "(DFM > Unverified parts > Confirm pins)"]
+    if guess:       # ledger 20: a pinout nobody checked against a datasheet is drawn; it is never a silent fact
+        warnings = warnings + _unchecked_pins_warnings(project, sheet, guess)
     d = netlist_dir(project)
     d.mkdir(parents=True, exist_ok=True)
     if not (d / f"{sheet['id']}.json").exists():
@@ -3930,13 +3928,124 @@ def _pins_status(line, entry, project, acc):
     if acc:
         return "accepted", ""
     if entry.get("verify") == "unchecked" and entry.get("issues"):
+        if not line.get("datasheet") and str(entry["issues"]).startswith(NO_DATASHEET_HEAD):
+            return "unverified", no_datasheet_reason(project, line)      # a stored sentence (detach; older projects) never outlives the facts
         return "unverified", _unchecked_reason(line, entry)
     if line.get("datasheet"):
         return "unverified", f"{line['datasheet']} is linked, but the pins are not checked against it yet: press Re-check datasheets"
-    return "unverified", NO_DATASHEET
+    return "unverified", no_datasheet_reason(project, line)
 
 
-NO_DATASHEET = "no datasheet linked yet: the pins are from the agent until the datasheet is fetched and checked, or you confirm them"
+NO_DATASHEET_HEAD = "no datasheet linked yet:"
+
+
+def _no_datasheet(origin):
+    return f"{NO_DATASHEET_HEAD} {origin_text(origin)}, until the datasheet is fetched and checked, or you confirm them"
+
+
+def no_datasheet_reason(project, line):
+    return _no_datasheet(pins_origin(project, line))
+
+
+def origin_text(origin):
+    """THE wording of where a part's unchecked pins come from (the DFM / BOM reason and the sheet-write warning both use it)."""
+    if origin["kind"] == "symbol":
+        return f"the pin numbers match the library symbol {origin['symbol']} (from {origin['from']}), which is not a datasheet check"
+    return "the agent wrote the pins from the part's known pinout, not from a datasheet"
+
+
+NO_DATASHEET = _no_datasheet({"kind": "agent"})          # the reason when nothing ties the pins to a library symbol
+
+
+_ORIGINS = {}      # (project, line key, refs, mpn, lcsc) -> (signature of the files it was read from, origin): the BOM is read on every page view
+
+
+def _origin_signature(project):
+    import partlib
+    lib = partlib.library_dir(project)
+    paths = [lib / "manifest.json", lib / "build" / "symbols_spec.txt", *sorted(netlist_dir(project).glob("*.json"))]
+    sig = []
+    for f in paths:
+        try:
+            st = f.stat()
+            sig.append((str(f), st.st_size, st.st_mtime_ns))
+        except OSError:
+            sig.append((str(f), None, None))
+    return tuple(sig)
+
+
+def pins_origin(project, line, sheets=None):
+    """{"kind": "symbol", "symbol", "from"} when every pin of every part of the BOM line agrees with a library symbol that the
+    library build took from EasyEDA or a vendor (not generated from this netlist: that would be circular), made for this MPN and
+    LCSC code (a field is compared only when both the line and the build have it: the build may have found the code in the stock
+    check), and found in symbols_spec.txt; else {"kind": "agent"} (no library built yet, a symbol made from the agent's own pins, a
+    stale symbol, pins that differ). `sheets` {sheet id: parts of that sheet} replaces the sheet on disk (a sheet being written).
+    Kept until the manifest, the built symbols or a sheet file changes; never kept for a sheet being written."""
+    if sheets is not None or not (project and line.get("key") and line.get("refs")):
+        return _pins_origin(project, line, sheets)
+    key = (project, line["key"], tuple(line["refs"]), line.get("mpn"), line.get("lcsc"))
+    sig = _origin_signature(project)
+    hit = _ORIGINS.get(key)
+    if hit and hit[0] == sig:
+        return dict(hit[1])
+    res = _pins_origin(project, line, None)
+    _ORIGINS[key] = (sig, res)
+    return dict(res)
+
+
+def _pins_origin(project, line, sheets):
+    agent = {"kind": "agent"}
+    if not (project and line.get("key") and line.get("refs")):
+        return agent
+    try:
+        import partlib
+        from altium import draw
+        entry = library_manifest(project).get(line["key"]) or {}
+        src = {"easyeda": "EasyEDA", "vendor": "the vendor"}.get(entry.get("source"))
+        if not src or partlib.symbol_from_netlist(entry) or not entry.get("symbol"):
+            return agent
+        for f in ("mpn", "lcsc"):
+            if entry.get(f) and line.get(f) and str(entry[f]).strip().upper() != str(line[f]).strip().upper():
+                return agent
+        spec = partlib._spec_symbols(partlib.library_dir(project) / "build" / "symbols_spec.txt").get(entry["symbol"])
+        if not spec:
+            return agent
+        symbol = {**spec, "name": entry["symbol"], "pins": [{**q, "number": q["num"]} for q in spec["pins"]]}
+        found = set()
+        for sh in dict.fromkeys([*sheet_ids(project), *(sheets or {})]):
+            for part in sheets[sh] if sheets and sh in sheets else load_sheet(project, sh).get("parts", []):
+                if part.get("ref") in line["refs"]:
+                    found.add(part["ref"])
+                    if draw.pin_nets(part, symbol)[2] or _pins_differ(part, spec, draw.same_name):
+                        return agent
+        if found != set(line["refs"]):
+            return agent
+        return {"kind": "symbol", "symbol": entry["symbol"], "from": src}
+    except (OSError, KeyError, ValueError, ImportError, TypeError):
+        return agent
+
+
+def _pins_differ(part, spec, same_name):
+    """True when a pin of the sheet part has no number in the symbol, or carries a name the symbol does not give that number."""
+    by_num = {str(q["num"]): q.get("name") for q in spec["pins"]}
+    for p in part.get("pins", []):
+        num = str(p.get("num", p.get("number", "")) or "").strip()
+        name = str(p.get("name") or "").strip()
+        if num not in by_num or (name and name != num and not same_name(name, by_num[num])):
+            return True
+    return False
+
+
+def _unchecked_pins_warnings(project, sheet, refs):
+    """One warning per way the pins of `refs` (parts of `sheet`, just written) are unchecked, said as the reason on the DFM page says it."""
+    by_ref = {r: l for l in bom_lines(project) for r in l.get("refs") or []}
+    groups = {}
+    for r in refs:
+        l = by_ref.get(r)
+        origin = pins_origin(project, l, {sheet["id"]: sheet["parts"]}) if l else {"kind": "agent"}
+        groups.setdefault(origin_text(origin), []).append(r)
+    return [f"{', '.join(rs[:8])}{' ...' if len(rs) > 8 else ''}: {text}; check them against the datasheet page "
+            "(DFM > Unverified parts > Confirm pins)" for text, rs in groups.items()]
 
 
 def _unchecked_reason(line, entry):
