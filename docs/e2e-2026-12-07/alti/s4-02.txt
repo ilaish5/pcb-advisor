@@ -1,0 +1,61 @@
+{
+  "file": "02 Sensors and storage.SchDoc",
+  "components": 16,
+  "components_sample": [
+    {
+      "ref": "U4",
+      "lib_ref": "LSM6DSOTR",
+      "footprint": "LGA-14_L3.0-W2.5-P0.50-TL",
+      "pins": 14
+    },
+    {
+      "ref": "C5",
+      "lib_ref": "CL05B104KO5NNNC",
+      "footprint": "C0402",
+      "pins": 2
+    },
+    {
+      "ref": "C24",
+      "lib_ref": "CL05B104KO5NNNC",
+      "footprint": "C0402",
+      "pins": 2
+    },
+    {
+      "ref": "R10",
+      "lib_ref": "0402WGF1002TCE",
+      "footprint": "R0402",
+      "pins": 2
+    },
+    {
+      "ref": "U5",
+      "lib_ref": "BME280",
+      "footprint": "LGA-8_BME280_BL",
+      "pins": 8
+    }
+  ],
+  "wires": 63,
+  "net_labels": 36,
+  "power_ports": 23,
+  "ports": 0,
+  "junctions": 1,
+  "record_counts": {
+    "31": 1,
+    "41": 158,
+    "28": 4,
+    "1": 16,
+    "14": 9,
+    "12": 3,
+    "2": 67,
+    "34": 16,
+    "44": 16,
+    "45": 16,
+    "46": 16,
+    "48": 16,
+    "27": 63,
+    "25": 36,
+    "17": 23,
+    "22": 6,
+    "6": 28,
+    "29": 1
+  }
+}

@@ -1,0 +1,14 @@
+{"t":"10:31:00","stage":3,"before":"S3-02-settings.jpg","after":"S3-03-engine-antigravity.jpg","kind":"click","x":565,"y":203,"frame_w":1352,"frame_h":642,"text":"Antigravity CLI","label":"Engine select"}
+{"t":"10:32:00","stage":3,"before":"S3-04-bom-before-build.jpg","after":"S3-05-building.jpg","kind":"click","x":789,"y":91,"frame_w":1352,"frame_h":642,"text":"","label":"Build library"}
+{"t":"10:33:00","stage":3,"before":"S3-05-building.jpg","after":"S3-08-library-built.jpg","kind":"wait","secs":70}
+{"t":"10:36:00","stage":3,"before":"S3-09-bom-scrolled.jpg","after":"S3-10-j3-pins-preview.jpg","kind":"click","x":659,"y":240,"frame_w":1352,"frame_h":642,"text":"","label":"J3 Pins icon"}
+{"t":"10:55:00","stage":3,"before":"S3-21-j3-confirm-dialog.jpg","after":"S3-22-j3-pins-confirmed.jpg","kind":"click","x":1270,"y":594,"frame_w":1352,"frame_h":642,"text":"","label":"Pins match"}
+{"t":"10:58:00","stage":3,"before":"S3-24-j1-confirm-datasheet.jpg","after":"S3-26-final-bom.jpg","kind":"click","x":1270,"y":594,"frame_w":1352,"frame_h":642,"text":"","label":"Pins match (J1)"}
+{"t":"11:42:00","stage":3,"before":"S3-43-u5-confirm-p38.jpg","after":"S3-44-u5-confirm-p39.jpg","kind":"click","x":1270,"y":594,"frame_w":1352,"frame_h":642,"text":"","label":"Pins match (U5)"}
+{"t":"11:56:00","stage":4,"before":"S4-01-schematic-page-existing.jpg","after":"S4-02-replace-existing-drawing-warning.jpg","kind":"click","x":686,"y":72,"frame_w":1352,"frame_h":642,"text":"","label":"Draw in Altium"}
+{"t":"11:58:00","stage":4,"before":"S4-03-backup-details.jpg","after":"S4-05-drawn-50-parts-a3-warning.jpg","kind":"wait","secs":40}
+{"t":"12:00:00","stage":4,"before":"S4-05-drawn-50-parts-a3-warning.jpg","after":"S4-06-erc-running.jpg","kind":"click","x":797,"y":72,"frame_w":1352,"frame_h":642,"text":"","label":"Check in Altium"}
+{"t":"13:06:00","stage":4,"before":"S4-15-f002-reopened.jpg","after":"S4-17-f002-accepted-with-evidence.jpg","kind":"type","x":675,"y":407,"frame_w":1352,"frame_h":642,"text":"J3 pin table checked 7 Dec ...","label":"Mark it as done: Other"}
+{"t":"04:20:00","stage":5,"before":"S5-04-board-resized-50x50.jpg","after":"S5-05-placing-progress.jpg","kind":"click","x":638,"y":36,"frame_w":1352,"frame_h":642,"text":"","label":"Place parts"}
+{"t":"04:27:00","stage":5,"before":"S5-13-preview-zoomed-strip.jpg","after":"S5-14-hold-j1-clicked.jpg","kind":"click","x":672,"y":135,"frame_w":1352,"frame_h":642,"text":"","label":"Hold J1 there"}
+{"t":"04:33:00","stage":5,"before":"S5-22-agent-answer-edges.jpg","after":"S5-23-j2-right-edge-chip.jpg","kind":"click","x":1063,"y":465,"frame_w":1352,"frame_h":642,"text":"","label":"Right edge chip"}

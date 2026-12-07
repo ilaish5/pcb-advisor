@@ -1,0 +1,2891 @@
+{
+  "file": "C:\\Users\\Public\\Documents\\Altium\\Final-E2E-4L-R2\\Library\\Final-E2E-4L-R2-Lib.PcbLib",
+  "footprints": [
+    {
+      "name": "C0402",
+      "description": "EasyEDA/LCSC",
+      "pads": [
+        {
+          "name": "1",
+          "layer": 1,
+          "x": -16.535,
+          "y": 0.0,
+          "xsize": 19.685,
+          "ysize": 21.26,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "2",
+          "layer": 1,
+          "x": 16.535,
+          "y": 0.0,
+          "xsize": 19.685,
+          "ysize": 21.26,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        }
+      ],
+      "tracks": 8,
+      "arcs": 0,
+      "regions": 0,
+      "texts": 0,
+      "fills": 0,
+      "vias": 0,
+      "bodies": [
+        {
+          "model": "C0402.step",
+          "id": "{29A3DEA3-23A7-4EEA-8B98-6665E2BAED13}",
+          "standoff": "0mil",
+          "height": "19.685mil",
+          "rot": [
+            "0.000",
+            "0.000",
+            "0.000"
+          ],
+          "dz": "9.8425mil"
+        }
+      ],
+      "layers": {
+        "69": 4,
+        "71": 4
+      },
+      "extent": {
+        "mech": [
+          -37.402,
+          -21.654,
+          37.402,
+          21.654
+        ],
+        "body": [
+          -19.685,
+          -9.8425,
+          19.685,
+          9.8425
+        ]
+      }
+    },
+    {
+      "name": "C0603",
+      "description": "EasyEDA/LCSC",
+      "pads": [
+        {
+          "name": "1",
+          "layer": 1,
+          "x": -27.559,
+          "y": 0.0,
+          "xsize": 31.496,
+          "ysize": 35.433,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "2",
+          "layer": 1,
+          "x": 27.559,
+          "y": 0.0,
+          "xsize": 31.496,
+          "ysize": 35.433,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        }
+      ],
+      "tracks": 8,
+      "arcs": 0,
+      "regions": 0,
+      "texts": 0,
+      "fills": 0,
+      "vias": 0,
+      "bodies": [
+        {
+          "model": "C0603.step",
+          "id": "{87F1B5BE-00DD-46A8-A49C-94A6F920A7C3}",
+          "standoff": "0mil",
+          "height": "31.496mil",
+          "rot": [
+            "0.000",
+            "0.000",
+            "0.000"
+          ],
+          "dz": "15.748mil"
+        }
+      ],
+      "layers": {
+        "69": 4,
+        "71": 4
+      },
+      "extent": {
+        "mech": [
+          -53.15,
+          -27.559,
+          53.15,
+          27.559
+        ],
+        "body": [
+          -31.4961,
+          -15.748,
+          31.4961,
+          15.748
+        ]
+      }
+    },
+    {
+      "name": "C0805",
+      "description": "EasyEDA/LCSC",
+      "pads": [
+        {
+          "name": "1",
+          "layer": 1,
+          "x": -39.37,
+          "y": 0.0,
+          "xsize": 55.512,
+          "ysize": 53.15,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "2",
+          "layer": 1,
+          "x": 39.37,
+          "y": 0.0,
+          "xsize": 55.512,
+          "ysize": 53.15,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        }
+      ],
+      "tracks": 8,
+      "arcs": 0,
+      "regions": 0,
+      "texts": 0,
+      "fills": 0,
+      "vias": 0,
+      "bodies": [
+        {
+          "model": "C0805.step",
+          "id": "{951445BC-E7B1-4A3A-A273-BABFFC1E9D7D}",
+          "standoff": "0mil",
+          "height": "51.1812mil",
+          "rot": [
+            "0.000",
+            "0.000",
+            "0.000"
+          ],
+          "dz": "25.5906mil"
+        }
+      ],
+      "layers": {
+        "69": 4,
+        "71": 4
+      },
+      "extent": {
+        "mech": [
+          -78.74,
+          -37.402,
+          78.74,
+          37.402
+        ],
+        "body": [
+          -39.3701,
+          -25.5906,
+          39.3701,
+          25.5906
+        ]
+      }
+    },
+    {
+      "name": "CRYSTAL-SMD_4P-L3.2-W2.5-BL",
+      "description": "EasyEDA/LCSC",
+      "pads": [
+        {
+          "name": "4",
+          "layer": 1,
+          "x": -43.307,
+          "y": 33.465,
+          "xsize": 55.118,
+          "ysize": 47.244,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "3",
+          "layer": 1,
+          "x": 43.307,
+          "y": 33.465,
+          "xsize": 55.118,
+          "ysize": 47.244,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "2",
+          "layer": 1,
+          "x": 43.307,
+          "y": -33.465,
+          "xsize": 55.118,
+          "ysize": 47.244,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "1",
+          "layer": 1,
+          "x": -43.307,
+          "y": -33.465,
+          "xsize": 55.118,
+          "ysize": 47.244,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        }
+      ],
+      "tracks": 12,
+      "arcs": 0,
+      "regions": 0,
+      "texts": 0,
+      "fills": 0,
+      "vias": 0,
+      "bodies": [
+        {
+          "model": "CRYSTAL-SMD_4P-L3.2-W2.5-BL.step",
+          "id": "{E33932CA-478E-41EE-8967-90725EB74CDF}",
+          "standoff": "0mil",
+          "height": "27.5984mil",
+          "rot": [
+            "0.000",
+            "0.000",
+            "0.000"
+          ],
+          "dz": "0mil"
+        }
+      ],
+      "layers": {
+        "33": 4,
+        "69": 4,
+        "71": 4
+      },
+      "extent": {
+        "silk": [
+          -88.976,
+          -75.197,
+          7.992,
+          66.142
+        ],
+        "mech": [
+          -80.709,
+          -68.898,
+          80.709,
+          68.898
+        ],
+        "body": [
+          -62.9921,
+          -49.2126,
+          62.9921,
+          49.2126
+        ]
+      }
+    },
+    {
+      "name": "HDR-SMD_10P-P1.27-V-M-R2-C5-S1.27-LS5.5",
+      "description": "EasyEDA/LCSC",
+      "pads": [
+        {
+          "name": "1",
+          "layer": 1,
+          "x": -100.0,
+          "y": -76.772,
+          "xsize": 29.921,
+          "ysize": 94.488,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "2",
+          "layer": 1,
+          "x": -100.0,
+          "y": 76.772,
+          "xsize": 29.921,
+          "ysize": 94.488,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "3",
+          "layer": 1,
+          "x": -50.0,
+          "y": -76.772,
+          "xsize": 29.921,
+          "ysize": 94.488,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "4",
+          "layer": 1,
+          "x": -50.0,
+          "y": 76.772,
+          "xsize": 29.921,
+          "ysize": 94.488,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "5",
+          "layer": 1,
+          "x": 0.0,
+          "y": -76.772,
+          "xsize": 29.921,
+          "ysize": 94.488,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "6",
+          "layer": 1,
+          "x": 0.0,
+          "y": 76.772,
+          "xsize": 29.921,
+          "ysize": 94.488,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "7",
+          "layer": 1,
+          "x": 50.0,
+          "y": -76.772,
+          "xsize": 29.921,
+          "ysize": 94.488,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "8",
+          "layer": 1,
+          "x": 50.0,
+          "y": 76.772,
+          "xsize": 29.921,
+          "ysize": 94.488,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "9",
+          "layer": 1,
+          "x": 100.0,
+          "y": -76.772,
+          "xsize": 29.921,
+          "ysize": 94.488,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "10",
+          "layer": 1,
+          "x": 100.0,
+          "y": 76.772,
+          "xsize": 29.921,
+          "ysize": 94.488,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        }
+      ],
+      "tracks": 10,
+      "arcs": 1,
+      "regions": 0,
+      "texts": 0,
+      "fills": 0,
+      "vias": 0,
+      "bodies": [
+        {
+          "model": "HDR-SMD_10P-P1.27-V-M-R2-C5-S1.27-LS5.5.step",
+          "id": "{36735F1D-978B-47D8-81CD-867318FB0037}",
+          "standoff": "0mil",
+          "height": "185.433mil",
+          "rot": [
+            "0.000",
+            "0.000",
+            "0.000"
+          ],
+          "dz": "16.1417mil"
+        }
+      ],
+      "layers": {
+        "33": 3,
+        "69": 4,
+        "71": 4
+      },
+      "extent": {
+        "silk": [
+          -135.039,
+          -95.275,
+          129.921,
+          70.079
+        ],
+        "mech": [
+          -135.827,
+          -135.827,
+          135.827,
+          135.827
+        ],
+        "body": [
+          -125.3937,
+          -108.2677,
+          125.0,
+          108.2677
+        ]
+      }
+    },
+    {
+      "name": "LED-SMD_L1.6-W0.8-R-RD",
+      "description": "EasyEDA/LCSC",
+      "pads": [
+        {
+          "name": "1",
+          "layer": 1,
+          "x": 29.528,
+          "y": 0.0,
+          "xsize": 31.496,
+          "ysize": 31.496,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "2",
+          "layer": 1,
+          "x": -29.528,
+          "y": 0.0,
+          "xsize": 31.496,
+          "ysize": 31.496,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        }
+      ],
+      "tracks": 15,
+      "arcs": 0,
+      "regions": 0,
+      "texts": 0,
+      "fills": 0,
+      "vias": 0,
+      "bodies": [
+        {
+          "model": "LED-SMD_L1.6-W0.8-R-RD.step",
+          "id": "{63523A80-C180-4AD6-A3C8-9570D5D6FEE3}",
+          "standoff": "-0.3937mil",
+          "height": "27.5591mil",
+          "rot": [
+            "0.000",
+            "0.000",
+            "0.000"
+          ],
+          "dz": "0mil"
+        }
+      ],
+      "layers": {
+        "33": 7,
+        "69": 4,
+        "71": 4
+      },
+      "extent": {
+        "silk": [
+          -66.929,
+          -27.559,
+          57.874,
+          27.559
+        ],
+        "mech": [
+          -57.087,
+          -25.591,
+          57.087,
+          27.559
+        ],
+        "body": [
+          -31.8898,
+          -15.748,
+          31.8898,
+          16.1417
+        ]
+      }
+    },
+    {
+      "name": "LGA-14_L3.0-W2.5-P0.50-TL",
+      "description": "EasyEDA/LCSC",
+      "pads": [
+        {
+          "name": "14",
+          "layer": 1,
+          "x": -19.685,
+          "y": 39.764,
+          "xsize": 11.024,
+          "ysize": 26.575,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "13",
+          "layer": 1,
+          "x": 0.0,
+          "y": 39.764,
+          "xsize": 11.024,
+          "ysize": 26.575,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "12",
+          "layer": 1,
+          "x": 19.685,
+          "y": 39.764,
+          "xsize": 11.024,
+          "ysize": 26.575,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "11",
+          "layer": 1,
+          "x": 49.606,
+          "y": 29.528,
+          "xsize": 26.575,
+          "ysize": 11.024,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "10",
+          "layer": 1,
+          "x": 49.606,
+          "y": 9.843,
+          "xsize": 26.575,
+          "ysize": 11.024,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "9",
+          "layer": 1,
+          "x": 49.606,
+          "y": -9.843,
+          "xsize": 26.575,
+          "ysize": 11.024,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "8",
+          "layer": 1,
+          "x": 49.606,
+          "y": -29.528,
+          "xsize": 26.575,
+          "ysize": 11.024,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "7",
+          "layer": 1,
+          "x": 19.685,
+          "y": -39.764,
+          "xsize": 11.024,
+          "ysize": 26.575,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "6",
+          "layer": 1,
+          "x": 0.0,
+          "y": -39.764,
+          "xsize": 11.024,
+          "ysize": 26.575,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "5",
+          "layer": 1,
+          "x": -19.685,
+          "y": -39.764,
+          "xsize": 11.024,
+          "ysize": 26.575,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "4",
+          "layer": 1,
+          "x": -49.606,
+          "y": -29.528,
+          "xsize": 26.575,
+          "ysize": 11.024,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "3",
+          "layer": 1,
+          "x": -49.606,
+          "y": -9.843,
+          "xsize": 26.575,
+          "ysize": 11.024,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "2",
+          "layer": 1,
+          "x": -49.606,
+          "y": 9.843,
+          "xsize": 26.575,
+          "ysize": 11.024,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "1",
+          "layer": 1,
+          "x": -49.606,
+          "y": 29.528,
+          "xsize": 26.575,
+          "ysize": 11.024,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        }
+      ],
+      "tracks": 16,
+      "arcs": 2,
+      "regions": 0,
+      "texts": 0,
+      "fills": 0,
+      "vias": 0,
+      "bodies": [
+        {
+          "model": "LGA-14_L3.0-W2.5-P0.50-TL.step",
+          "id": "{9C1B6E46-1444-4F02-87CA-43802DC0345E}",
+          "standoff": "0mil",
+          "height": "36.2598mil",
+          "rot": [
+            "0.000",
+            "0.000",
+            "0.000"
+          ],
+          "dz": "0mil"
+        }
+      ],
+      "layers": {
+        "33": 10,
+        "69": 4,
+        "71": 4
+      },
+      "extent": {
+        "silk": [
+          -78.347,
+          -52.362,
+          62.205,
+          52.362
+        ],
+        "mech": [
+          -72.835,
+          -62.992,
+          72.835,
+          62.992
+        ],
+        "body": [
+          -59.0551,
+          -49.2126,
+          59.0551,
+          49.2126
+        ]
+      }
+    },
+    {
+      "name": "LGA-8_BME280_BL",
+      "description": "EasyEDA/LCSC",
+      "pads": [
+        {
+          "name": "5",
+          "layer": 1,
+          "x": -49.606,
+          "y": -38.583,
+          "xsize": 14.331,
+          "ysize": 30.197,
+          "hole": 0.0,
+          "rotation": 90.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "6",
+          "layer": 1,
+          "x": -49.606,
+          "y": -12.598,
+          "xsize": 14.331,
+          "ysize": 30.197,
+          "hole": 0.0,
+          "rotation": 90.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "7",
+          "layer": 1,
+          "x": -49.606,
+          "y": 12.992,
+          "xsize": 14.331,
+          "ysize": 30.197,
+          "hole": 0.0,
+          "rotation": 90.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "8",
+          "layer": 1,
+          "x": -49.606,
+          "y": 38.583,
+          "xsize": 14.331,
+          "ysize": 30.197,
+          "hole": 0.0,
+          "rotation": 90.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "1",
+          "layer": 1,
+          "x": 49.606,
+          "y": 38.583,
+          "xsize": 14.331,
+          "ysize": 30.197,
+          "hole": 0.0,
+          "rotation": 90.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "2",
+          "layer": 1,
+          "x": 49.606,
+          "y": 12.992,
+          "xsize": 14.331,
+          "ysize": 30.197,
+          "hole": 0.0,
+          "rotation": 90.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "3",
+          "layer": 1,
+          "x": 49.606,
+          "y": -12.598,
+          "xsize": 14.331,
+          "ysize": 30.197,
+          "hole": 0.0,
+          "rotation": 90.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "4",
+          "layer": 1,
+          "x": 49.606,
+          "y": -38.583,
+          "xsize": 14.331,
+          "ysize": 30.197,
+          "hole": 0.0,
+          "rotation": 90.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        }
+      ],
+      "tracks": 10,
+      "arcs": 2,
+      "regions": 0,
+      "texts": 0,
+      "fills": 0,
+      "vias": 0,
+      "bodies": [
+        {
+          "model": "LGA-8_BME280_BL.step",
+          "id": "{AADB5FF3-9035-4DCC-B603-123CC36BA9D3}",
+          "standoff": "0mil",
+          "height": "37.0079mil",
+          "rot": [
+            "0.000",
+            "0.000",
+            "0.000"
+          ],
+          "dz": "0mil"
+        }
+      ],
+      "layers": {
+        "33": 4,
+        "69": 4,
+        "71": 4
+      },
+      "extent": {
+        "silk": [
+          -24.436,
+          -52.362,
+          24.436,
+          52.362
+        ],
+        "mech": [
+          -74.803,
+          -61.024,
+          74.803,
+          61.024
+        ],
+        "body": [
+          -49.2126,
+          -49.2126,
+          49.2126,
+          49.2126
+        ]
+      }
+    },
+    {
+      "name": "MECH_HOLE_3p2",
+      "description": "Mounting hole 3.2 mm, unplated (generated)",
+      "pads": [
+        {
+          "name": "",
+          "layer": 74,
+          "x": 0.0,
+          "y": 0.0,
+          "xsize": 125.984,
+          "ysize": 125.984,
+          "hole": 125.984,
+          "rotation": 0.0,
+          "plated": false,
+          "paste_expansion": 0.0,
+          "paste_mode": 0
+        }
+      ],
+      "tracks": 4,
+      "arcs": 2,
+      "regions": 0,
+      "texts": 0,
+      "fills": 0,
+      "vias": 0,
+      "bodies": [],
+      "layers": {
+        "69": 1,
+        "56": 1,
+        "71": 4
+      },
+      "extent": {
+        "mech": [
+          -72.835,
+          -72.835,
+          72.835,
+          72.835
+        ]
+      }
+    },
+    {
+      "name": "OSC-SMD_L3.2-W1.5",
+      "description": "EasyEDA/LCSC",
+      "pads": [
+        {
+          "name": "2",
+          "layer": 1,
+          "x": 45.276,
+          "y": 0.0,
+          "xsize": 33.465,
+          "ysize": 66.929,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "1",
+          "layer": 1,
+          "x": -45.276,
+          "y": 0.0,
+          "xsize": 33.465,
+          "ysize": 66.929,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        }
+      ],
+      "tracks": 16,
+      "arcs": 0,
+      "regions": 0,
+      "texts": 0,
+      "fills": 0,
+      "vias": 0,
+      "bodies": [
+        {
+          "model": "OSC-SMD_L3.2-W1.5.step",
+          "id": "{6274D337-10B3-4EE5-A35A-6EC3ABADAFE7}",
+          "standoff": "0mil",
+          "height": "31.5354mil",
+          "rot": [
+            "0.000",
+            "0.000",
+            "0.000"
+          ],
+          "dz": "0mil"
+        }
+      ],
+      "layers": {
+        "33": 8,
+        "69": 4,
+        "71": 4
+      },
+      "extent": {
+        "silk": [
+          -79.921,
+          -42.52,
+          79.921,
+          42.52
+        ],
+        "mech": [
+          -72.835,
+          -43.307,
+          72.835,
+          43.307
+        ],
+        "body": [
+          -62.9921,
+          -29.5276,
+          62.9921,
+          29.5276
+        ]
+      }
+    },
+    {
+      "name": "R0402",
+      "description": "EasyEDA/LCSC",
+      "pads": [
+        {
+          "name": "1",
+          "layer": 1,
+          "x": -16.929,
+          "y": 0.0,
+          "xsize": 22.283,
+          "ysize": 21.26,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "2",
+          "layer": 1,
+          "x": 16.929,
+          "y": 0.0,
+          "xsize": 22.283,
+          "ysize": 21.26,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        }
+      ],
+      "tracks": 8,
+      "arcs": 0,
+      "regions": 0,
+      "texts": 0,
+      "fills": 0,
+      "vias": 0,
+      "bodies": [
+        {
+          "model": "R0402.step",
+          "id": "{540CA33B-FA88-4883-A5B1-D5303EF15B6D}",
+          "standoff": "0mil",
+          "height": "14.1732mil",
+          "rot": [
+            "0.000",
+            "0.000",
+            "0.000"
+          ],
+          "dz": "0mil"
+        }
+      ],
+      "layers": {
+        "69": 4,
+        "71": 4
+      },
+      "extent": {
+        "mech": [
+          -39.37,
+          -21.654,
+          39.37,
+          21.654
+        ],
+        "body": [
+          -19.685,
+          -9.8425,
+          19.685,
+          9.8819
+        ]
+      }
+    },
+    {
+      "name": "SOIC-8_L5.3-W5.3-P1.27-LS8.0-BL",
+      "description": "EasyEDA/LCSC",
+      "pads": [
+        {
+          "name": "5",
+          "layer": 1,
+          "x": 74.803,
+          "y": 138.976,
+          "xsize": 24.803,
+          "ysize": 88.583,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "6",
+          "layer": 1,
+          "x": 24.803,
+          "y": 138.976,
+          "xsize": 24.803,
+          "ysize": 88.583,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "7",
+          "layer": 1,
+          "x": -24.803,
+          "y": 138.976,
+          "xsize": 24.803,
+          "ysize": 88.583,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "8",
+          "layer": 1,
+          "x": -74.803,
+          "y": 138.976,
+          "xsize": 24.803,
+          "ysize": 88.583,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "4",
+          "layer": 1,
+          "x": 74.803,
+          "y": -138.976,
+          "xsize": 24.803,
+          "ysize": 88.583,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "3",
+          "layer": 1,
+          "x": 24.803,
+          "y": -138.976,
+          "xsize": 24.803,
+          "ysize": 88.583,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "2",
+          "layer": 1,
+          "x": -24.803,
+          "y": -138.976,
+          "xsize": 24.803,
+          "ysize": 88.583,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "1",
+          "layer": 1,
+          "x": -74.803,
+          "y": -138.976,
+          "xsize": 24.803,
+          "ysize": 88.583,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        }
+      ],
+      "tracks": 20,
+      "arcs": 3,
+      "regions": 0,
+      "texts": 0,
+      "fills": 0,
+      "vias": 0,
+      "bodies": [
+        {
+          "model": "SOIC-8_L5.3-W5.3-P1.27-LS8.0-BL.step",
+          "id": "{7F307CF3-6344-4E16-BC06-9CFEFDF9BBAF}",
+          "standoff": "0mil",
+          "height": "81.5128mil",
+          "rot": [
+            "0.000",
+            "0.000",
+            "0.000"
+          ],
+          "dz": "2.7333mil"
+        }
+      ],
+      "layers": {
+        "33": 15,
+        "69": 4,
+        "71": 4
+      },
+      "extent": {
+        "silk": [
+          -111.024,
+          -155.512,
+          103.937,
+          85.827
+        ],
+        "mech": [
+          -114.173,
+          -194.882,
+          114.173,
+          194.882
+        ],
+        "body": [
+          -104.3307,
+          -155.629,
+          104.3307,
+          155.629
+        ]
+      }
+    },
+    {
+      "name": "SOT-23-6_L2.9-W1.6-P0.95-LS2.8-BL",
+      "description": "EasyEDA/LCSC",
+      "pads": [
+        {
+          "name": "6",
+          "layer": 1,
+          "x": -37.402,
+          "y": 45.276,
+          "xsize": 20.945,
+          "ysize": 42.205,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "5",
+          "layer": 1,
+          "x": 0.0,
+          "y": 45.276,
+          "xsize": 20.945,
+          "ysize": 42.205,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "4",
+          "layer": 1,
+          "x": 37.402,
+          "y": 45.276,
+          "xsize": 20.945,
+          "ysize": 42.205,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "3",
+          "layer": 1,
+          "x": 37.402,
+          "y": -45.276,
+          "xsize": 20.945,
+          "ysize": 42.205,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "2",
+          "layer": 1,
+          "x": 0.0,
+          "y": -45.276,
+          "xsize": 20.945,
+          "ysize": 42.205,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "1",
+          "layer": 1,
+          "x": -37.402,
+          "y": -45.276,
+          "xsize": 20.945,
+          "ysize": 42.205,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        }
+      ],
+      "tracks": 10,
+      "arcs": 1,
+      "regions": 0,
+      "texts": 0,
+      "fills": 0,
+      "vias": 0,
+      "bodies": [
+        {
+          "model": "SOT-23-6_L2.9-W1.6-P0.95-LS2.8-BL.step",
+          "id": "{9DA8FAA1-29DE-4F31-9357-8A4263CFA265}",
+          "standoff": "0mil",
+          "height": "64.9582mil",
+          "rot": [
+            "0.000",
+            "0.000",
+            "90.000"
+          ],
+          "dz": "1.9267mil"
+        }
+      ],
+      "layers": {
+        "33": 3,
+        "69": 4,
+        "71": 4
+      },
+      "extent": {
+        "silk": [
+          -71.654,
+          -57.087,
+          60.63,
+          35.039
+        ],
+        "mech": [
+          -68.898,
+          -76.772,
+          68.898,
+          76.772
+        ],
+        "body": [
+          -57.0866,
+          -55.3694,
+          57.0866,
+          55.3694
+        ]
+      }
+    },
+    {
+      "name": "SOT-25-5_L2.9-W1.6-P0.95-LS2.8-BL",
+      "description": "EasyEDA/LCSC",
+      "pads": [
+        {
+          "name": "3",
+          "layer": 1,
+          "x": 37.402,
+          "y": -51.181,
+          "xsize": 24.488,
+          "ysize": 43.504,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "2",
+          "layer": 1,
+          "x": 0.0,
+          "y": -51.181,
+          "xsize": 24.488,
+          "ysize": 43.504,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "1",
+          "layer": 1,
+          "x": -37.402,
+          "y": -51.181,
+          "xsize": 24.488,
+          "ysize": 43.504,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "5",
+          "layer": 1,
+          "x": -37.402,
+          "y": 51.181,
+          "xsize": 24.488,
+          "ysize": 43.504,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "4",
+          "layer": 1,
+          "x": 37.402,
+          "y": 51.181,
+          "xsize": 24.488,
+          "ysize": 43.504,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        }
+      ],
+      "tracks": 11,
+      "arcs": 1,
+      "regions": 0,
+      "texts": 0,
+      "fills": 0,
+      "vias": 0,
+      "bodies": [
+        {
+          "model": "SOT-25-5_L2.9-W1.6-P0.95-LS2.8-BL.step",
+          "id": "{006494F8-7662-47E2-8678-B37C3C4A21F0}",
+          "standoff": "0mil",
+          "height": "49.252mil",
+          "rot": [
+            "0.000",
+            "0.000",
+            "0.000"
+          ],
+          "dz": "5.9055mil"
+        }
+      ],
+      "layers": {
+        "33": 4,
+        "69": 4,
+        "71": 4
+      },
+      "extent": {
+        "silk": [
+          -74.803,
+          -59.842,
+          55.512,
+          19.685
+        ],
+        "mech": [
+          -68.898,
+          -84.646,
+          68.898,
+          84.646
+        ],
+        "body": [
+          -57.0866,
+          -55.1181,
+          57.0866,
+          55.1181
+        ]
+      }
+    },
+    {
+      "name": "SW-SMD_4P-L5.1-W5.1-P3.70-LS6.5-TL_H1.5",
+      "description": "EasyEDA/LCSC",
+      "pads": [
+        {
+          "name": "4",
+          "layer": 1,
+          "x": 118.11,
+          "y": -72.835,
+          "xsize": 39.37,
+          "ysize": 29.528,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "3",
+          "layer": 1,
+          "x": -118.11,
+          "y": -72.835,
+          "xsize": 39.37,
+          "ysize": 29.528,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "2",
+          "layer": 1,
+          "x": 118.11,
+          "y": 72.835,
+          "xsize": 39.37,
+          "ysize": 29.528,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "1",
+          "layer": 1,
+          "x": -118.11,
+          "y": 72.835,
+          "xsize": 39.37,
+          "ysize": 29.528,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        }
+      ],
+      "tracks": 28,
+      "arcs": 2,
+      "regions": 0,
+      "texts": 0,
+      "fills": 0,
+      "vias": 0,
+      "bodies": [
+        {
+          "model": "SW-SMD_4P-L5.1-W5.1-P3.70-LS6.5-TL_H1.5.step",
+          "id": "{630D09C7-0337-4989-8A41-57052003196D}",
+          "standoff": "0mil",
+          "height": "61.0236mil",
+          "rot": [
+            "0.000",
+            "0.000",
+            "0.000"
+          ],
+          "dz": "1.9685mil"
+        }
+      ],
+      "layers": {
+        "33": 18,
+        "69": 8,
+        "71": 4
+      },
+      "extent": {
+        "silk": [
+          -129.134,
+          -100.394,
+          100.394,
+          101.575
+        ],
+        "mech": [
+          -147.638,
+          -112.205,
+          147.638,
+          114.173
+        ],
+        "body": [
+          -127.9528,
+          -102.3622,
+          127.9528,
+          102.4016
+        ]
+      }
+    },
+    {
+      "name": "TF-SMD_TF-015",
+      "description": "EasyEDA/LCSC",
+      "pads": [
+        {
+          "name": "11",
+          "layer": 1,
+          "x": -304.331,
+          "y": -200.787,
+          "xsize": 50.0,
+          "ysize": 90.0,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "12",
+          "layer": 1,
+          "x": 305.512,
+          "y": -200.394,
+          "xsize": 50.0,
+          "ysize": 90.0,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "13",
+          "layer": 1,
+          "x": 275.591,
+          "y": 179.528,
+          "xsize": 70.0,
+          "ysize": 55.0,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "10",
+          "layer": 1,
+          "x": -305.512,
+          "y": 179.528,
+          "xsize": 47.244,
+          "ysize": 55.0,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "9",
+          "layer": 1,
+          "x": -255.118,
+          "y": 200.787,
+          "xsize": 27.559,
+          "ysize": 78.74,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "8",
+          "layer": 1,
+          "x": -211.811,
+          "y": 200.394,
+          "xsize": 27.559,
+          "ysize": 78.74,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "7",
+          "layer": 1,
+          "x": -168.504,
+          "y": 200.394,
+          "xsize": 27.559,
+          "ysize": 78.74,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "6",
+          "layer": 1,
+          "x": -125.197,
+          "y": 200.394,
+          "xsize": 27.559,
+          "ysize": 78.74,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "5",
+          "layer": 1,
+          "x": -82.283,
+          "y": 200.394,
+          "xsize": 27.559,
+          "ysize": 78.74,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "4",
+          "layer": 1,
+          "x": -38.976,
+          "y": 200.394,
+          "xsize": 27.559,
+          "ysize": 78.74,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "3",
+          "layer": 1,
+          "x": 4.331,
+          "y": 200.394,
+          "xsize": 27.559,
+          "ysize": 78.74,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "2",
+          "layer": 1,
+          "x": 47.638,
+          "y": 200.394,
+          "xsize": 27.559,
+          "ysize": 78.74,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "1",
+          "layer": 1,
+          "x": 90.551,
+          "y": 200.394,
+          "xsize": 27.559,
+          "ysize": 78.74,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "",
+          "layer": 74,
+          "x": 122.047,
+          "y": -216.535,
+          "xsize": 39.37,
+          "ysize": 39.37,
+          "hole": 39.37,
+          "rotation": 0.0,
+          "plated": false,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "",
+          "layer": 74,
+          "x": -192.913,
+          "y": -216.929,
+          "xsize": 39.37,
+          "ysize": 39.37,
+          "hole": 39.37,
+          "rotation": 0.0,
+          "plated": false,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        }
+      ],
+      "tracks": 14,
+      "arcs": 0,
+      "regions": 0,
+      "texts": 0,
+      "fills": 0,
+      "vias": 0,
+      "bodies": [
+        {
+          "model": "TF-SMD_TF-015.step",
+          "id": "{4A69A925-4B27-4C1C-941B-566538C74506}",
+          "standoff": "-17.7165mil",
+          "height": "78.7795mil",
+          "rot": [
+            "0.000",
+            "0.000",
+            "0.000"
+          ],
+          "dz": "0mil"
+        }
+      ],
+      "layers": {
+        "33": 6,
+        "69": 4,
+        "71": 4
+      },
+      "extent": {
+        "silk": [
+          -287.402,
+          -375.984,
+          295.276,
+          164.961
+        ],
+        "mech": [
+          -340.551,
+          -385.827,
+          362.205,
+          452.756
+        ],
+        "body": [
+          -277.5591,
+          -157.4803,
+          352.3622,
+          442.9134
+        ]
+      }
+    },
+    {
+      "name": "UFQFPN-48_L7.0-W7.0-P0.50-BL-EP",
+      "description": "EasyEDA/LCSC",
+      "pads": [
+        {
+          "name": "49",
+          "layer": 1,
+          "x": 0.0,
+          "y": 0.0,
+          "xsize": 216.535,
+          "ysize": 216.535,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": -20.979,
+          "paste_mode": 2
+        },
+        {
+          "name": "48",
+          "layer": 1,
+          "x": -135.827,
+          "y": -108.268,
+          "xsize": 35.433,
+          "ysize": 11.024,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "47",
+          "layer": 1,
+          "x": -135.827,
+          "y": -88.583,
+          "xsize": 35.433,
+          "ysize": 11.024,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "46",
+          "layer": 1,
+          "x": -135.827,
+          "y": -68.898,
+          "xsize": 35.433,
+          "ysize": 11.024,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "45",
+          "layer": 1,
+          "x": -135.827,
+          "y": -49.213,
+          "xsize": 35.433,
+          "ysize": 11.024,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "44",
+          "layer": 1,
+          "x": -135.827,
+          "y": -29.528,
+          "xsize": 35.433,
+          "ysize": 11.024,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "43",
+          "layer": 1,
+          "x": -135.827,
+          "y": -9.843,
+          "xsize": 35.433,
+          "ysize": 11.024,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "42",
+          "layer": 1,
+          "x": -135.827,
+          "y": 9.843,
+          "xsize": 35.433,
+          "ysize": 11.024,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "41",
+          "layer": 1,
+          "x": -135.827,
+          "y": 29.528,
+          "xsize": 35.433,
+          "ysize": 11.024,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "40",
+          "layer": 1,
+          "x": -135.827,
+          "y": 49.213,
+          "xsize": 35.433,
+          "ysize": 11.024,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "39",
+          "layer": 1,
+          "x": -135.827,
+          "y": 68.898,
+          "xsize": 35.433,
+          "ysize": 11.024,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "38",
+          "layer": 1,
+          "x": -135.827,
+          "y": 88.583,
+          "xsize": 35.433,
+          "ysize": 11.024,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "37",
+          "layer": 1,
+          "x": -135.827,
+          "y": 108.268,
+          "xsize": 35.433,
+          "ysize": 11.024,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "36",
+          "layer": 1,
+          "x": -108.268,
+          "y": 135.827,
+          "xsize": 11.024,
+          "ysize": 35.433,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "35",
+          "layer": 1,
+          "x": -88.583,
+          "y": 135.827,
+          "xsize": 11.024,
+          "ysize": 35.433,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "34",
+          "layer": 1,
+          "x": -68.898,
+          "y": 135.827,
+          "xsize": 11.024,
+          "ysize": 35.433,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "33",
+          "layer": 1,
+          "x": -49.213,
+          "y": 135.827,
+          "xsize": 11.024,
+          "ysize": 35.433,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "32",
+          "layer": 1,
+          "x": -29.528,
+          "y": 135.827,
+          "xsize": 11.024,
+          "ysize": 35.433,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "31",
+          "layer": 1,
+          "x": -9.843,
+          "y": 135.827,
+          "xsize": 11.024,
+          "ysize": 35.433,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "30",
+          "layer": 1,
+          "x": 9.843,
+          "y": 135.827,
+          "xsize": 11.024,
+          "ysize": 35.433,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "29",
+          "layer": 1,
+          "x": 29.528,
+          "y": 135.827,
+          "xsize": 11.024,
+          "ysize": 35.433,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "28",
+          "layer": 1,
+          "x": 49.213,
+          "y": 135.827,
+          "xsize": 11.024,
+          "ysize": 35.433,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "27",
+          "layer": 1,
+          "x": 68.898,
+          "y": 135.827,
+          "xsize": 11.024,
+          "ysize": 35.433,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "26",
+          "layer": 1,
+          "x": 88.583,
+          "y": 135.827,
+          "xsize": 11.024,
+          "ysize": 35.433,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "25",
+          "layer": 1,
+          "x": 108.268,
+          "y": 135.827,
+          "xsize": 11.024,
+          "ysize": 35.433,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "24",
+          "layer": 1,
+          "x": 135.827,
+          "y": 108.268,
+          "xsize": 35.433,
+          "ysize": 11.024,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "23",
+          "layer": 1,
+          "x": 135.827,
+          "y": 88.583,
+          "xsize": 35.433,
+          "ysize": 11.024,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "22",
+          "layer": 1,
+          "x": 135.827,
+          "y": 68.898,
+          "xsize": 35.433,
+          "ysize": 11.024,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "21",
+          "layer": 1,
+          "x": 135.827,
+          "y": 49.213,
+          "xsize": 35.433,
+          "ysize": 11.024,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "20",
+          "layer": 1,
+          "x": 135.827,
+          "y": 29.528,
+          "xsize": 35.433,
+          "ysize": 11.024,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "19",
+          "layer": 1,
+          "x": 135.827,
+          "y": 9.843,
+          "xsize": 35.433,
+          "ysize": 11.024,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "18",
+          "layer": 1,
+          "x": 135.827,
+          "y": -9.843,
+          "xsize": 35.433,
+          "ysize": 11.024,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "17",
+          "layer": 1,
+          "x": 135.827,
+          "y": -29.528,
+          "xsize": 35.433,
+          "ysize": 11.024,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "16",
+          "layer": 1,
+          "x": 135.827,
+          "y": -49.213,
+          "xsize": 35.433,
+          "ysize": 11.024,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "15",
+          "layer": 1,
+          "x": 135.827,
+          "y": -68.898,
+          "xsize": 35.433,
+          "ysize": 11.024,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "14",
+          "layer": 1,
+          "x": 135.827,
+          "y": -88.583,
+          "xsize": 35.433,
+          "ysize": 11.024,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "13",
+          "layer": 1,
+          "x": 135.827,
+          "y": -108.268,
+          "xsize": 35.433,
+          "ysize": 11.024,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "12",
+          "layer": 1,
+          "x": 108.268,
+          "y": -135.827,
+          "xsize": 11.024,
+          "ysize": 35.433,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "11",
+          "layer": 1,
+          "x": 88.583,
+          "y": -135.827,
+          "xsize": 11.024,
+          "ysize": 35.433,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "10",
+          "layer": 1,
+          "x": 68.898,
+          "y": -135.827,
+          "xsize": 11.024,
+          "ysize": 35.433,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "9",
+          "layer": 1,
+          "x": 49.213,
+          "y": -135.827,
+          "xsize": 11.024,
+          "ysize": 35.433,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "8",
+          "layer": 1,
+          "x": 29.528,
+          "y": -135.827,
+          "xsize": 11.024,
+          "ysize": 35.433,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "7",
+          "layer": 1,
+          "x": 9.843,
+          "y": -135.827,
+          "xsize": 11.024,
+          "ysize": 35.433,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "6",
+          "layer": 1,
+          "x": -9.843,
+          "y": -135.827,
+          "xsize": 11.024,
+          "ysize": 35.433,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "5",
+          "layer": 1,
+          "x": -29.528,
+          "y": -135.827,
+          "xsize": 11.024,
+          "ysize": 35.433,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "4",
+          "layer": 1,
+          "x": -49.213,
+          "y": -135.827,
+          "xsize": 11.024,
+          "ysize": 35.433,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "3",
+          "layer": 1,
+          "x": -68.898,
+          "y": -135.827,
+          "xsize": 11.024,
+          "ysize": 35.433,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "2",
+          "layer": 1,
+          "x": -88.583,
+          "y": -135.827,
+          "xsize": 11.024,
+          "ysize": 35.433,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "1",
+          "layer": 1,
+          "x": -108.268,
+          "y": -135.827,
+          "xsize": 11.024,
+          "ysize": 35.433,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        }
+      ],
+      "tracks": 16,
+      "arcs": 2,
+      "regions": 0,
+      "texts": 0,
+      "fills": 0,
+      "vias": 0,
+      "bodies": [
+        {
+          "model": "UFQFPN-48_L7.0-W7.0-P0.50-BL-EP.step",
+          "id": "{CFF9CEB9-1BB6-487B-BA5C-7302EDE6873A}",
+          "standoff": "0mil",
+          "height": "24.0551mil",
+          "rot": [
+            "0.000",
+            "0.000",
+            "90.000"
+          ],
+          "dz": "0mil"
+        }
+      ],
+      "layers": {
+        "33": 10,
+        "69": 4,
+        "71": 4
+      },
+      "extent": {
+        "silk": [
+          -145.67,
+          -177.166,
+          145.669,
+          145.669
+        ],
+        "mech": [
+          -165.354,
+          -165.354,
+          165.354,
+          165.354
+        ],
+        "body": [
+          -138.2629,
+          -138.189,
+          138.386,
+          138.46
+        ]
+      }
+    },
+    {
+      "name": "USB-C_SMD-TYPE-C-31-M-12_1",
+      "description": "EasyEDA/LCSC",
+      "pads": [
+        {
+          "name": "A4B9",
+          "layer": 1,
+          "x": -94.485,
+          "y": 97.242,
+          "xsize": 23.621,
+          "ysize": 51.181,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "B4A9",
+          "layer": 1,
+          "x": 94.483,
+          "y": 97.248,
+          "xsize": 23.623,
+          "ysize": 51.18,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "B1A12",
+          "layer": 1,
+          "x": 125.979,
+          "y": 97.248,
+          "xsize": 23.623,
+          "ysize": 51.18,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "A1B12",
+          "layer": 1,
+          "x": -125.987,
+          "y": 97.244,
+          "xsize": 23.621,
+          "ysize": 51.188,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "B5",
+          "layer": 1,
+          "x": 68.898,
+          "y": 97.244,
+          "xsize": 11.811,
+          "ysize": 51.181,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "A8",
+          "layer": 1,
+          "x": 49.213,
+          "y": 97.244,
+          "xsize": 11.811,
+          "ysize": 51.181,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "B6",
+          "layer": 1,
+          "x": 29.528,
+          "y": 97.244,
+          "xsize": 11.811,
+          "ysize": 51.181,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "A7",
+          "layer": 1,
+          "x": 9.843,
+          "y": 97.244,
+          "xsize": 11.811,
+          "ysize": 51.181,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "A6",
+          "layer": 1,
+          "x": -9.843,
+          "y": 97.244,
+          "xsize": 11.811,
+          "ysize": 51.181,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "B7",
+          "layer": 1,
+          "x": -29.528,
+          "y": 97.244,
+          "xsize": 11.811,
+          "ysize": 51.181,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "A5",
+          "layer": 1,
+          "x": -49.213,
+          "y": 97.244,
+          "xsize": 11.811,
+          "ysize": 51.181,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "B8",
+          "layer": 1,
+          "x": -68.898,
+          "y": 97.244,
+          "xsize": 11.811,
+          "ysize": 51.181,
+          "hole": 0.0,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "",
+          "layer": 74,
+          "x": 114.173,
+          "y": 47.638,
+          "xsize": 23.622,
+          "ysize": 23.622,
+          "hole": 23.622,
+          "rotation": 0.0,
+          "plated": false,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "",
+          "layer": 74,
+          "x": -114.173,
+          "y": 47.638,
+          "xsize": 23.622,
+          "ysize": 23.622,
+          "hole": 23.622,
+          "rotation": 0.0,
+          "plated": false,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "3",
+          "layer": 74,
+          "x": -170.472,
+          "y": -97.244,
+          "xsize": 47.244,
+          "ysize": 70.866,
+          "hole": 31.496,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "4",
+          "layer": 74,
+          "x": -170.472,
+          "y": 67.323,
+          "xsize": 47.244,
+          "ysize": 78.74,
+          "hole": 31.496,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "1",
+          "layer": 74,
+          "x": 170.472,
+          "y": 67.323,
+          "xsize": 47.244,
+          "ysize": 78.74,
+          "hole": 31.496,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        },
+        {
+          "name": "2",
+          "layer": 74,
+          "x": 170.472,
+          "y": -97.244,
+          "xsize": 47.244,
+          "ysize": 70.866,
+          "hole": 31.496,
+          "rotation": 0.0,
+          "plated": true,
+          "paste_expansion": 0.0,
+          "paste_mode": 1
+        }
+      ],
+      "tracks": 13,
+      "arcs": 0,
+      "regions": 0,
+      "texts": 0,
+      "fills": 0,
+      "vias": 0,
+      "bodies": [
+        {
+          "model": "USB-C_SMD-TYPE-C-31-M-12_1.step",
+          "id": "{C003E89C-E157-42F7-B31F-FF17555F9384}",
+          "standoff": "-33.4646mil",
+          "height": "127.9921mil",
+          "rot": [
+            "0.000",
+            "0.000",
+            "180.000"
+          ],
+          "dz": "0mil"
+        }
+      ],
+      "layers": {
+        "33": 5,
+        "69": 4,
+        "71": 4
+      },
+      "extent": {
+        "silk": [
+          -175.984,
+          -200.394,
+          175.984,
+          14.317
+        ],
+        "mech": [
+          -204.724,
+          -210.63,
+          204.724,
+          218.504
+        ],
+        "body": [
+          -175.9843,
+          -102.3622,
+          175.9843,
+          208.6614
+        ]
+      }
+    }
+  ],
+  "models": [
+    "UFQFPN-48_L7.0-W7.0-P0.50-BL-EP.step",
+    "SOT-25-5_L2.9-W1.6-P0.95-LS2.8-BL.step",
+    "SOT-23-6_L2.9-W1.6-P0.95-LS2.8-BL.step",
+    "LGA-14_L3.0-W2.5-P0.50-TL.step",
+    "LGA-8_BME280_BL.step",
+    "SOIC-8_L5.3-W5.3-P1.27-LS8.0-BL.step",
+    "USB-C_SMD-TYPE-C-31-M-12_1.step",
+    "TF-SMD_TF-015.step",
+    "HDR-SMD_10P-P1.27-V-M-R2-C5-S1.27-LS5.5.step",
+    "CRYSTAL-SMD_4P-L3.2-W2.5-BL.step",
+    "OSC-SMD_L3.2-W1.5.step",
+    "R0402.step",
+    "LED-SMD_L1.6-W0.8-R-RD.step",
+    "SW-SMD_4P-L5.1-W5.1-P3.70-LS6.5-TL_H1.5.step",
+    "C0402.step",
+    "C0603.step",
+    "C0805.step"
+  ]
+}

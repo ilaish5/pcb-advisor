@@ -1,0 +1,41 @@
+## Video highlights
+- `S3-06-building-24-to-verify.jpg` | 70-second library build shows no progress while "24 to verify" flashes mid-run.
+- `S3-08-library-built.jpg` | Green completion banner reports "2 lines have library issues" without naming them.
+- `S3-21-j3-confirm-dialog.jpg` | Side-by-side pin dialog works well, though "Pins match" overclaims on a drawing.
+- `S3-26-final-bom.jpg` | After J1/J3 confirmation, "2 lines" banner stays stale beside "Confirm all (5)".
+
+## Confusion entries (C71-C80)
+
+- **C71** | Theme **B** | **FRICTION** | UI cause: `ui\js\views\pages.js:470-477` (`pgSave`) calls `renderCenter(true)` on `agent.provider` change and never calls `renderChat()` (`ui\js\chat.js:1100-1101`) to refresh `#chat-engine`, leaving the chat footer stale until the next 4 s poll. | Fix: Call `renderChat()` at the end of `pgSave` in `ui\js\views\pages.js:470-477` whenever `agent.provider` or `agent.model` is saved.
+- **C72** | Theme **B** | **FRICTION** | UI cause: `ui\js\shell.js:101-107,111-118` renders the BOM nav dot green from `S.stages` and offers `Next: Schematic` while `pinsWaiting()` is still open, and `ui\js\views\pins.js:80-81` labels BOM-line count as `parts` while slicing 6 groups (`7 parts ... and 1 more`). | Fix: Gate the BOM clean dot and `Next: Schematic` in `ui\js\shell.js:101-128` on `pinsWaiting()` having zero open items, and align `ui\js\views\pins.js:80-81` to say `lines` with an anchor/filter to the unconfirmed rows.
+- **C73** | Theme **A** | **FRICTION** | UI cause: `ui\js\views\bom.js:131,161-163` renders only a static `"Building…"` button and `"Building in Altium..."` banner with no timer or per-part step progress, while `ui\js\views\bom.js:146` and `ui\js\shell.js:106` flash transient `24 to verify` counts mid-build on the 4 s poll. | Fix: Give `bomLibNote()` (`ui\js\views\bom.js:161-163`) a live progress banner like `pvRunSlim()` (`ui\js\views\previews.js:511-524`) with elapsed time and `n of 24` progress, and suppress transient `to_verify` counts while `libBusyNow()` is active.
+- **C74** | Theme **B** | **FRICTION** | UI cause: `ui\js\views\pages.js:510,516-518` prints only the bare `r.issues_lines` count (`"2 lines have library issues, see their status"`) in a green banner, while `ui\js\views\bom.js:74-85` (`bomStatus`) hides library build warnings behind `Pins not checked` / `Verify pins` tags in the Status column. | Fix: List clickable ref links for the affected lines directly in `ui\js\views\pages.js:516-518` and set `tone: r.issues_lines ? 'warn' : 'ok'` at `ui\js\views\pages.js:510`.
+- **C75** | Theme **G** | **FRICTION** | UI cause: `ui\js\views\modelpreview.js:133,136` shows the datasheet as plain unclickable text and omits `Confirm pins` (because `ui\js\views\pages.js:135-136` excludes `J*` from `Verify` and `ui\js\views\pins.js:89-92` only shows `mismatch`), while `ui\js\viewer.js:72,130-144` tags low-text CAD drawings `"Text hard to read"` and embeds the PDF unzoomed in a narrow side pane. | Fix: Make the datasheet link clickable and show `pinsConfirmBtn` in `ui\js\views\pages.js:136` / `ui\js\views\modelpreview.js:133` whenever `pinsOpen_(lb)`, label low-text drawings honestly in `ui\js\viewer.js:72`, and add width-fit PDF open params in `ui\js\viewer.js:130`.
+- **C76** | Theme **G** | **FRICTION** | UI cause: `ui\js\viewer.js:128-145` embeds only a raw `<iframe class="doc-pdf">` with no page-jump input or `candidate_pages` buttons (unlike `ui\js\views\pins.js:104-106`), and at side-pane width Chrome's built-in PDF toolbar hides its page box and find controls. | Fix: Add a compact page-jump bar (page input + Go + detected pin/section page chips) above `.doc-pdf` in `ui\js\viewer.js:128-145`.
+- **C77** | Theme **B** | **FRICTION** | UI cause: `ui\js\views\pins.js:35-40` (`pinsOpen_`) returns `false` once `pins_status === 'accepted'`, so `ui\js\views\inspector.js:198-206` hides `Verify` / `Confirm pins` and leaves only a small `Revoke` link at `ui\js\views\pins.js:30` even when a text-extracted datasheet is now present. | Fix: When `l.pin_decision` has `basis !== 'datasheet_page'` and `l.datasheet` exists, show a `"Verify against datasheet"` / `"Confirm pins"` button beside `Accepted risk` in `ui\js\views\inspector.js:198-206` and `ui\js\views\pins.js:26-31`.
+- **C78** | Theme **B** | **FRICTION** | UI cause: `libNote` (`ui\js\views\pages.js:15,510` shown by `ui\js\views\bom.js:161-167`) is static local text never cleared or recomputed after pin confirmations (`ui\js\views\pins.js:159,201`), and `pinsConfirmAllBtn` (`ui\js\views\pins.js:71-72`) labels blind risk acceptance `"Confirm all (N)"` while `ui\js\views\pins.js:81` counts BOM lines as `parts`. | Fix: Clear or recompute `libNote` from `S` after pin changes (or make it dismissible), rename the batch button in `ui\js\views\pins.js:71` to `"Accept all without checking (N)"`, and change `"parts"` to `"lines"` in `ui\js\views\pins.js:81`.
+- **C79** | Theme **C** | **WRONG** | UI cause: `ui\js\views\pins.js:119,153` labels the dialog submit `"Pins match"` and writes green `datasheet_page` evidence (`Checked by you`) whenever `doc.citable !== false`, ignoring `doc.quality.state !== 'good'` on mechanical drawings that contain no signal names. | Fix: When `doc && doc.quality && doc.quality.state !== 'good'`, change `ui\js\views\pins.js:119,153` to `"Pin numbers match (signals not in PDF)"` and route it through `askPick` / partial-risk status instead of green `datasheet_page`.
+- **C80** | Theme **H** | **FRICTION** | UI cause: `ui\js\shell.js:23-24,368` splits `.panes` so opening `#side` squeezes `.pane.work` down to the width of `#detail` (`ui\styles\inspector.css:5` `width: min(380px, 100%)`), covering the BOM table completely and leaving two adjacent close (`X`) buttons (`ui\js\shell.js:368` and `ui\js\views\inspector.js:66`). | Fix: Collapse or dock `#detail` when `#side` opens (or add a single clear close/back control and keep `.pane.work` usable) so closing `#side` never shifts another `X` under the cursor.
+
+## Other findings (S3)
+- [WRONG] Green completion banner over library build issues (Theme C): `S3-08-library-built.jpg`, `S3-26-final-bom.jpg`, `ui\js\views\pages.js:510`; `libRun` hardcodes `tone: 'ok'` even when `r.issues_lines > 0`, showing a green checkmark over unresolved library issues.
+- [FRICTION] Floating part inspector covers BOM header totals, buttons, and table status columns (Theme H): `S3-17-j1-pins-table.jpg`, `ui\styles\inspector.css:5`; `#detail` is `position: absolute` over `.pane.work` without adjusting `.bom-view` width/padding (unlike `.ready` in `ui\styles\shell.css:159`), clipping `"plus $27.63 extende"`, `"Before you order"`, and hiding `Supply` / `Status`.
+- [FRICTION] Confirm pins dialog clips J1 datasheet pinout table and requires scrolling both panes (Theme G): `S3-24-j1-confirm-datasheet.jpg`, `ui\js\views\pins.js:97,112-118`; at `zoom=page-width` the USB-C drawing's bottom pinout table is cut in half vertically and 1 of 16 rows is below the fold.
+- [COSMETIC] Missing period before "Verify them or accept them" in J3 Pins preview: `S3-10-j3-pins-preview.jpg`, `ui\js\views\pages.js:75`; concatenates `l.pins_issues` with `' Verify them or accept them.'` without ensuring a sentence break.
+- [COSMETIC] "Pins confirmed" toast overlaps the bottom of the open part inspector: `S3-22-j3-pins-confirmed.jpg`, `ui\js\core.js:339-365`; temporarily covers the Library icons and status text at the bottom of `#detail`.
+
+## Count per theme (C71-C80)
+
+| Theme | Description | Count | Entries |
+|---|---|---|---|
+| A | Silent / long waits, no progress or no end message | 1 | C73 |
+| B | Page, chat and numbers disagree (stale or contradicting state) | 5 | C71, C72, C74, C77, C78 |
+| C | Green / "done" over unverified, failed or not-gated state | 1 | C79 |
+| D | Tool cannot do it; fix is manual in Altium; no tracked state or accept | 0 | — |
+| E | Chat format: long answers, tables, internal leaks, consent mismatch | 0 | — |
+| F | Agent answers contradict earlier ones or drop decisions | 0 | — |
+| G | Previews cannot be inspected or judged by a student | 2 | C75, C76 |
+| H | Start-up, navigation, first use | 1 | C80 |
+| I | Rules, route result, numbers that need explaining | 0 | — |
+| J | Missing output / export features | 0 | — |
+| **Total** | | **10** | **C71-C80** |
