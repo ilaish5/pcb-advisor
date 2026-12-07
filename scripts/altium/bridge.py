@@ -69,6 +69,7 @@ import rule_kinds  # noqa: E402
 import rules as rules_mod  # noqa: E402
 import runlog  # noqa: E402
 import store  # noqa: E402
+import violation_pairs as vp  # noqa: E402
 import workspace  # noqa: E402
 from altium import AltiumReadError, foreground, registry, winproc  # noqa: E402
 from altium.lib import read_pcblib, read_schlib  # noqa: E402
@@ -632,17 +633,30 @@ class progress_to:
         self.fn = fn
 
     def __enter__(self):
-        self.prev = getattr(_PROGRESS, "fn", None)
-        _PROGRESS.fn = self.fn
+        self.prev, self.prev_box = getattr(_PROGRESS, "fn", None), getattr(_PROGRESS, "box", None)
+        self.box = {}                       # the last router count, kept for the "Altium is working" line (the router reports from its own thread)
+
+        def wrapped(info, fn=self.fn, box=self.box):
+            if isinstance(info, dict) and "done" in info and "total" in info:
+                box["count"] = (info["done"], info["total"])
+            return fn(info)
+        _PROGRESS.fn = wrapped if self.fn else self.fn
+        _PROGRESS.box = self.box
         return self
 
     def __exit__(self, *exc):
-        _PROGRESS.fn = self.prev
+        _PROGRESS.fn, _PROGRESS.box = self.prev, self.prev_box
 
 
 def progress_fn():
     """The function the current thread reports to (None outside a step), for work that reports from another thread."""
     return getattr(_PROGRESS, "fn", None)
+
+
+def working_text(count, quiet):
+    """The line of a step while Altium works: the router's count of its result (not a heartbeat's older one), and a quiet note."""
+    return ("Altium is working" + (f", router: {count[0]} of {count[1]} nets routed" if count else "")
+            + (f" (no news from it for {int(quiet)} s)" if quiet >= 10 else ""))
 
 
 def report_progress(info):
@@ -1332,7 +1346,8 @@ def _run_commands(commands, start_timeout=45, stall_timeout=60, total_timeout=30
                 if progress_fn() and time.time() - t_rep >= PROGRESS_EVERY:       # the step's line says that Altium works, and for how long
                     t_rep = time.time()                                          # from the file's stat only: the log is never opened while it runs
                     quiet = round(t_rep - t_log, 1)
-                    report_progress({"text": "Altium is working" + (f" (no news from it for {int(quiet)} s)" if quiet >= 10 else ""),
+                    cnt = (getattr(_PROGRESS, "box", None) or {}).get("count")
+                    report_progress({"text": working_text(cnt, quiet),
                                     "elapsed": round(t_rep - t0, 1), "quiet_s": quiet})
                 boxed = False
                 if time.time() - t_log > MODAL_AFTER and time.time() - t_look > MODAL_AFTER / 3:
@@ -2629,11 +2644,15 @@ def outline_status(project):
     both sizes are known and one side is off by more than 0.1 mm: the Layout page then offers "Set board to W x H mm"."""
     from altium.pcbdoc import board_shape_box, read_pcbdoc
     size = _board_size(project)
-    out = {"idea": [round(size[0], 3), round(size[1], 3)] if size else None, "pcb": None, "box": None, "differs": False, "parts": 0}
+    import project as projects_mod
+    out = {"idea": [round(size[0], 3), round(size[1], 3)] if size else None, "pcb": None, "box": None, "differs": False, "parts": 0,
+           "layers": projects_mod.layers(project), "pcb_layers": None, "layers_differ": False}
     try:
         pcb = _project_pcb(project)
         if not pcb or not pathlib.Path(pcb).is_file():
             return out
+        out["pcb_layers"] = _stack_count(pcb)
+        out["layers_differ"] = out["pcb_layers"] is not None and out["pcb_layers"] != out["layers"]
         box = board_shape_box(pcb)
         out["parts"] = len(read_pcbdoc(pathlib.Path(pcb)).get("components", []))
     except Exception:                                    # a status line must never stop a page
@@ -3028,7 +3047,8 @@ def place_pcb(project, replace=False):
     res = place_on(prj, pcb, lp["pcblib"], parts, size=_board_size(project), clearance_mm=_clearance_mm(project), replace=replace,
                    layers=projects_mod.layers(project), constraint_items=items, refs_lines=constraints.known_refs(project) if items else None)
     if not res["problems"]:
-        _record_board_facts(project, pcb, outline=res["outline"])
+        facts = _record_board_facts(project, pcb, outline=res["outline"])
+        res["warnings"] = _unmet_requirements(project, facts) + list(res["warnings"])
     if res.get("mechanical", {}).get("holes") or res.get("mechanical", {}).get("keepouts"):
         res["warnings"] = list(res["warnings"]) + [
             "Mounting holes / keep-outs (" + ", ".join(res["mechanical"]["holes"] + res["mechanical"]["keepouts"]) + ") are not in the "
@@ -3217,7 +3237,9 @@ def route_on(prj, pcb, replace=False, seconds=None, keep_partial=False, pitch=0.
             except StackNotVerified as exc:      # the route is still drawn; the stack is said to be not JLC's
                 res["stack_added"] = exc.added
                 cap_warn.append(str(exc))
-        report_progress({"text": f"Drawing {plan['stats']['tracks']} tracks and {plan['stats']['vias']} vias in Altium"})
+        n_done, n_all = len(plan["routed"]), len(plan["routed"]) + len(plan["failed"])      # the router's last heartbeat count is stale: this is its result
+        report_progress({"text": f"Drawing {plan['stats']['tracks']} tracks and {plan['stats']['vias']} vias in Altium ({n_done} of {n_all} nets routed)",
+                         "done": n_done, "total": n_all, "open": n_all - n_done})
         run_commands([("PROJECT", str(prj))] + route.route_commands(pcb, plan["items"], replace, pour_net=pour_net, box=box,
                                                                      edge=rules["edge"], keepouts=_footprint_keepouts(doc) + py_keepouts + npth,
                                                                      planes=planes), total_timeout=1500)
@@ -3259,17 +3281,17 @@ def route_on(prj, pcb, replace=False, seconds=None, keep_partial=False, pitch=0.
         out = []
         if after.get("Un-Routed Net", 0) > 0:
             out.append(f"Altium's design rule check reports {after['Un-Routed Net']} un-routed connections")
-        for w in ("Clearance Constraint", "Short-Circuit", "Width Constraint"):
+        for w in vp.REJECTING_RULES:
             if after.get(w, 0) > drc_before.get(w, 0):
                 out.append(f"Altium's design rule check reports {after[w] - drc_before.get(w, 0)} new {w} violations "
-                           f"({'; '.join(v for v in drc['violations'] if w.split()[0].lower() in v.lower())[:300]})")
+                           f"({'; '.join(v for v in drc['violations'] if vp.rule_of(v) == vp.rule_of(w))[:300]})")
         return out
 
     new_probs = drc_problems(after, drc)
     if pour_net and new_probs and not pour_dep:       # the pour may be all that is wrong: take only the polygon off, keep the tracks, and check again
         # (not when the ground was routed to the pour: without the pour its pads are not connected, so the board is put back as it was)
         only_pour = all(after.get(w, 0) - drc_before.get(w, 0) <= sum(1 for v in drc["violations"] if v.startswith(w) and "polygon" in v.lower())
-                        for w in ("Clearance Constraint", "Short-Circuit", "Width Constraint")) and after.get("Un-Routed Net", 0) == 0
+                        for w in vp.REJECTING_RULES) and after.get("Un-Routed Net", 0) == 0
         if only_pour:
             try:
                 run_commands([("PROJECT", str(prj)), ("POLYDEL", str(pcb)), ("PCBSAVE", str(pcb))])
@@ -3349,7 +3371,8 @@ def route_on(prj, pcb, replace=False, seconds=None, keep_partial=False, pitch=0.
     if plan["failed"]:
         probs.append("not routed: " + "; ".join(f"{n} ({why})" for n, why in plan["failed"]))
     res["problems"] = probs
-    res["saved_open"] = [n for n, _ in open_nets]        # nets still open on the saved board (the route plan's own "failed" list may name fewer)
+    # nets still open on the saved board, ours and the ones Altium's check names (the route plan's own "failed" list may name fewer)
+    res["saved_open"] = list(dict.fromkeys([n for n, _ in open_nets] + ([n for n, _ in vp.unrouted(drc.get("violations"))] if after.get("Un-Routed Net", 0) else [])))
     if probs and not (keep_partial and all(_partial_ok(p, plan["failed"]) for p in probs)):
         res["restored"] = _restore(prj, pcb, res["backup"])
     res["summary"] = (f"{len(plan['routed'])} nets routed with {res['tracks']} tracks and {res['vias']} vias"
@@ -3372,6 +3395,51 @@ def _record_board_facts(project, pcb, drc_total=None, outline=None, doc=None):
         return constraints.record_facts(project, doc, outline, pcb=pcb, drc_total=drc_total, size=_board_size(project))
     except Exception:                       # noqa: BLE001
         return None
+
+
+UNMET = "requirement not met: "
+UNCHECKED = "requirement not checked: "
+CHANCE = "requirement met by chance: "
+
+
+def _edge_note(f, facts):
+    """One sentence for a requirement that puts a part at an edge while no constraint holds it, said only as far as the measurement
+    goes: not met (a measured part on another side or at no edge), met by chance (every part is on the side but nothing keeps it
+    there) or not checked (no measurement, or a name that is no part of the BOM)."""
+    who, side, refs = ", ".join(f.get("refs") or []) or f.get("subject", ""), f["side"], f.get("refs") or []
+    base = f"{who} on the {side} edge, no constraint holds it"
+    if not refs:
+        return UNCHECKED + f"{base} - \"{who}\" is not a part of the BOM, so where it is is not known: pick its part on the Layout page"
+    if not facts or "on_board" not in facts:
+        return UNCHECKED + f"{base} - the board could not be measured"
+    where = {p["ref"]: p["side"] for p in facts.get("edge_parts") or []}
+    near = {p["ref"]: p.get("sides") or [p["side"]] for p in facts.get("edge_parts") or []}     # every side within the edge gap, as the constraint check judges
+    on_board = set(facts.get("on_board") or [])
+    missing = [r for r in refs if r not in on_board]
+    if missing:
+        return UNCHECKED + f"{base} - {', '.join(missing)} {'is' if len(missing) == 1 else 'are'} not on the board"
+    wrong = [r for r in refs if side not in near.get(r, [])]
+    if wrong:
+        return UNMET + base + " - " + ", ".join(f"{r} is " + (f"on the {where[r]} edge" if r in where else "not at an edge") for r in wrong) + " - add the edge constraint on the Layout page and place again"
+    return CHANCE + f"{who} {'is' if len(refs) == 1 else 'are'} on the {side} edge, but no constraint holds {'it' if len(refs) == 1 else 'them'}, so a new placement may move {'it' if len(refs) == 1 else 'them'}"
+
+
+def _unmet_requirements(project, facts):
+    """What the placed board does not meet, in words, for the result of a placement: a confirmed constraint the measurement found violated,
+    and a requirement that puts a part at an edge while no constraint holds it (the placer reads constraints only), said as _edge_note
+    does. Never raises; [] when there is nothing to say."""
+    out = []
+    try:
+        for r in (facts or {}).get("requirements") or []:
+            if r.get("status") == "violated":
+                out.append(f"{UNMET}{r.get('need')} ({r.get('measured')})")
+        from checks import coverage
+        for f in coverage.all_findings(project):
+            if f["id"] == "edge_uncovered" and not f.get("intended"):
+                out.append(_edge_note(f, facts))
+    except Exception:                       # noqa: BLE001 - a note about the board never fails a placement
+        pass
+    return out
 
 
 def _footprint_keepouts(doc):
@@ -3474,8 +3542,15 @@ def net_current_rows(project):
     w = netcurrent.net_widths([drawn[n] for n in nets], rules, inp["currents"], inp["estimates"], oz, rise,
                               is_rail=lambda n: bool(route._RAIL.match(n)))
     last = _last_drawn_widths(project)
+    from altium import pair as _pair
+    back = {drawn[n]: n for n in listed}
+    pairs = []
+    # net names only: the router gets its pads from the PcbDoc, where a pad "name" is the pad number, so a pair known only by a pin name is not coupled
+    for p_net, n_net, _kind in _pair.find_pairs(sorted(drawn.values())):
+        pw, gap = _pair._widths(rules, p_net, n_net)
+        pairs.append({"p": back.get(p_net, p_net), "n": back.get(n_net, n_net), "width_mm": round(pw, 3), "gap_mm": round(gap, 3)})
     return {"nets": [{"net": n, **w[drawn[n]], "drawn_mm": last.get(n)} for n in nets], "copper_oz": oz, "temp_rise_c": rise,
-            "all_nets": sorted(listed)}
+            "all_nets": sorted(listed), "pairs": pairs}
 
 
 def route_pcb(project, replace=False, keep_partial=False):
@@ -3503,7 +3578,7 @@ def route_pcb(project, replace=False, keep_partial=False):
          vias=res["vias"], replace=bool(replace), keep_partial=bool(keep_partial), backup=res["backup"], problems=res["problems"],
          restored=res["restored"], drc_before=res["drc_before"], drc_after=res["drc_after"],
          drawn_widths={n: w["width_mm"] for n, w in res["widths"].items() if w["width_mm"] is not None})
-    open_nets = list(dict.fromkeys([n for n, _ in res["failed"]] + list(res.get("saved_open") or [])))     # every open net, not only the ones the plan failed on
+    open_nets = list(dict.fromkeys([n for n, _ in res["failed"]] + list(res.get("saved_open") or []) + [n for n, _ in vp.unrouted(res.get("drc_violations"))]))     # every open net, not only the ones the plan failed on
     why = dict(res["failed"])
     partial_kept = bool(keep_partial and open_nets and res["written"] and not res["restored"] and res["problems"]
                         and all(_partial_ok(p) for p in res["problems"]))        # the student asked for it: tracks stay, the answer names the open nets
@@ -3518,6 +3593,8 @@ def route_pcb(project, replace=False, keep_partial=False):
             err.route_result = res          # the step's whole answer rides on the error: the server says what was rejected and what was restored (U4)
         if res["failed"] and not res["written"] and not keep_partial:
             err.open_nets = open_nets          # the page offers "route the rest and leave these open": the student's click is the consent
+        elif open_nets and res["restored"] and not keep_partial and res["problems"] and all(_partial_ok(p, res["failed"]) for p in res["problems"]):
+            err.open_nets = open_nets     # only open connections were wrong: the page offers a new route that keeps its tracks (this one was put back)
         raise err
     res["warnings"] = ([res["pour_warning"]] if res.get("pour_warning") and not res["restored"] else []) + res.get("pour_warnings", []) + res.get("capability_warnings", []) + [f"drill check: {m}" for m in res["drills"][:6]] + [f"footprint: {m}" for m in res.get("footprint_findings", [])[:6]] + [f"design vs board: {m}" for m in design_problems(project)[:6]]
     bad_layers = board_layers.stored_problem(projects_mod.board(project))

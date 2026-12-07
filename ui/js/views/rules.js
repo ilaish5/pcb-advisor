@@ -252,7 +252,8 @@ function rulesNetCurrentsBody() {
       <td class="val" title="${esc(n.note || '')}">${n.width_mm == null ? '<span class="warn-t">outside IPC-2221 range</span>' : esc(+(+n.width_mm).toFixed(3)) + ' mm'}</td>
       <td class="val">${n.drawn_mm == null ? '<span class="muted">&mdash;</span>' : esc(+(+n.drawn_mm).toFixed(3)) + ' mm'}</td></tr>`).join('')}</tbody></table>`
     : '<p class="muted">No supply nets in the netlist yet. Add a net below.</p>';
-  return `<p class="muted">The router draws each net as wide as its current needs (IPC-2221, external layer, ${esc(rulesNets.temp_rise_c ?? 10)} &deg;C rise, ${esc(rulesNets.copper_oz ?? 1)} oz copper). Leave a current empty when you do not know it.</p>${table}${add}`;
+  const pairs = (rulesNets.pairs || []).map(x => `<p class="muted">Pair ${esc(x.p)} / ${esc(x.n)}: the router tries to draw it coupled, about ${esc(x.width_mm)} mm wide and ${esc(x.gap_mm)} mm apart, and keeps the two lengths close. If it does not fit, it routes them as two nets and says why after routing. There is no 90 ohm control: for USB full speed on a short board a coupled pair with short, equal tracks is enough; high speed needs a controlled impedance, so route it by hand.</p>`).join('');
+  return `<p class="muted">The router draws each net as wide as its current needs (IPC-2221, external layer, ${esc(rulesNets.temp_rise_c ?? 10)} &deg;C rise, ${esc(rulesNets.copper_oz ?? 1)} oz copper). Leave a current empty when you do not know it.</p>${pairs}${table}${add}`;
 }
 async function setNetCurrent(net, amps) {
   const res = await api('/api/net-currents', {net, amps});     // your own edit applies at once; the server says what is wrong

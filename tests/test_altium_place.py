@@ -525,3 +525,17 @@ def test_outline_resize_draws_when_mechanical1_is_empty(tmp_path, monkeypatch):
     monkeypatch.setattr(bridge, "run_commands", zero_kept)
     res = bridge.resize_outline("p", 120, 90)
     assert not any("drawing of your own" in w for w in res["warnings"])
+
+
+def test_outline_status_says_when_the_layers_of_the_project_and_the_board_differ(tmp_path, monkeypatch):
+    _resize_fakes(monkeypatch, tmp_path)
+    import project as projects_mod
+    monkeypatch.setattr(projects_mod, "layers", lambda p: 4)
+    monkeypatch.setattr(bridge, "_stack_count", lambda pcb: 2)
+    st = bridge.outline_status("p")
+    assert (st["layers"], st["pcb_layers"], st["layers_differ"]) == (4, 2, True)
+    monkeypatch.setattr(bridge, "_stack_count", lambda pcb: 4)
+    assert not bridge.outline_status("p")["layers_differ"]
+    js = (pathlib.Path(__file__).resolve().parent.parent / "ui" / "js" / "views" / "previews.js").read_text(encoding="utf-8")
+    assert "layers_differ" in js and "copper layers, the board in Altium has" in js
+    assert "o.parts > 0 ? ' Placing again adds the two inner layers and replaces the current placement.'" in js

@@ -304,3 +304,25 @@ def test_the_rules_tab_has_the_net_currents_table_and_the_agent_knows_the_action
     skill = (REPO / "runtime" / "skills" / "placement-and-routing-plan" / "SKILL.md").read_text(encoding="utf-8")
     assert "net.set_current" in skill
     assert all(len(l) <= 160 for l in skill.splitlines()[3:])
+
+
+def test_the_rules_tab_names_the_usb_pair_before_any_routing(lte, monkeypatch):
+    """A25: the rows said nothing of the pair the router couples, and the limit text denied it. The pair, its width and gap come from the netlist."""
+    from altium import bridge
+    import limits
+    sheet = {"parts": [{"ref": "J1", "pins": [{"name": "D+", "num": "A6", "net": "USB_DP"}, {"name": "D-", "num": "A7", "net": "USB_DM"},
+                                              {"name": "VBUS", "num": "A4", "net": "VBUS"}]}]}
+    monkeypatch.setattr(bridge, "_sheets", lambda project: [("01", "Main", sheet)])
+    rows = bridge.net_current_rows(lte)
+    assert len(rows["pairs"]) == 1 and {rows["pairs"][0]["p"], rows["pairs"][0]["n"]} == {"USB_DP", "USB_DM"}
+    assert rows["pairs"][0]["width_mm"] >= 0.2 and rows["pairs"][0]["gap_mm"] >= rows["pairs"][0]["width_mm"]
+    assert any(r["net"] == "VBUS" and r["width_mm"] >= 0.3 for r in rows["nets"])
+    assert "does not route differential pairs" not in limits.BY_ID["L09"]["says"] and "USB D+/D-" in limits.BY_ID["L09"]["says"]
+
+
+def test_a_pair_known_only_by_pin_name_is_not_listed(lte, monkeypatch):
+    """The router sees net names and pad numbers, never schematic pin names: the tab must not promise a coupled pair it will not draw."""
+    from altium import bridge
+    sheet = {"parts": [{"ref": "U1", "pins": [{"name": "USB_DP", "num": "1", "net": "N1"}, {"name": "USB_DM", "num": "2", "net": "N2"}]}]}
+    monkeypatch.setattr(bridge, "_sheets", lambda project: [("01", "Main", sheet)])
+    assert bridge.net_current_rows(lte)["pairs"] == []

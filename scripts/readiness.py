@@ -61,6 +61,14 @@ def _track_limit(layers, mm):
     return None if _TRACK_MM[4] - 1e-6 <= mm < _TRACK_MM[2] - 1e-6 else _TRACK_MM[2]
 
 
+_ON_SILK = re.compile(r"Between.*on\s+(?:Top|Bottom)\s+Overlay", re.I)
+
+
+def _on_silk(line):
+    """True for a violation line whose named object (text, track, arc ...) is on an Overlay layer: silkscreen is printed, never cut."""
+    return bool(_ON_SILK.search(line))
+
+
 def line_class(line, layers=None):
     """The class of one violation line ("Rule: text"). A line without a measured value, or of a rule JLC publishes no number for here,
     is unclassified: never guessed."""
@@ -71,6 +79,8 @@ def line_class(line, layers=None):
     if mm is None:
         return "unclassified"
     s = _short(line).lower().replace(" constraint", "")
+    if s.startswith(("board clearance", "board outline clearance")) and _on_silk(str(line)):
+        return "cosmetic"          # silkscreen over the outline is printed, not cut: the fab does not reject the board for it
     if s.startswith("minimum solder mask sliver"):
         limit = _MASK_BRIDGE_MM
     elif s.startswith("minimum annular ring"):

@@ -506,9 +506,73 @@ def _class_rows(rec):
     for rule, n in counts.items():
         ls = by_rule.get(rule, [])
         pairs = vp.group(ls)[:20] if vp else []
-        rows.append({"rule": rule, "count": n, "listed": len(ls), "pairs": pairs,
+        rows.append({"rule": rule, "count": n, "listed": len(ls), "pairs": pairs, "lines": ls[:n],
                      "details": [vp.pair_words(p) for p in pairs[:8]] if vp else [str(x)[:160] for x in ls[:8]]})
     return rows
+
+
+def _board_context(project):
+    """(usual, layers): whether the measured fab limits are for this board, and its layer count. Read once per sync."""
+    try:
+        import readiness
+        import project as projects_mod
+        usual = readiness.usual_board(project)
+        try:
+            layers = projects_mod.layers(project)
+        except Exception:       # noqa: BLE001
+            layers = None
+        return usual, layers
+    except Exception:       # noqa: BLE001 - cannot judge: the rule-name answer stands
+        return False, None
+
+
+def _split(row, usual, layers):
+    """{reject, accept, cosmetic, unclassified, unlisted} counts of one rule row by the same line classification the Check board banner
+    uses, or None when the measured limits are not for this board. A counted violation with no line is `unlisted`, never accept."""
+    if not usual:
+        return None
+    try:
+        import readiness
+        lines = row.get("lines") or []
+        out = {"reject": 0, "accept": 0, "cosmetic": 0, "unclassified": 0, "unlisted": max(0, row["count"] - len(lines))}
+        key = {"JLC-reject": "reject", "JLC-accept": "accept", "cosmetic": "cosmetic", "unclassified": "unclassified"}
+        for v in lines:
+            out[key[readiness.line_class(v, layers)]] += 1
+        return out
+    except Exception:       # noqa: BLE001
+        return None
+
+
+def _is_reject(split, named):
+    """A fab reject when a line measures below the fab minimum; when some violation is unclassified or unlisted nothing is guessed and the
+    rule-name answer `named` stands; False only when every counted violation is JLC-accept or cosmetic."""
+    if split is None:
+        return named
+    if split["reject"]:
+        return True
+    if split["unclassified"] or split["unlisted"]:
+        return named
+    return False
+
+
+def _split_words(split, count):
+    """The split in plain words for the item title, or "" when no line was judged by size."""
+    if not split or not (split["reject"] or split["accept"] or split["cosmetic"]):
+        return ""
+    if split["accept"] == count:
+        return "all within JLC's minimum: your rule is stricter than the fab's"
+    parts = []
+    if split["reject"]:
+        parts.append(f"{split['reject']} below JLC's minimum (the fab rejects these)")
+    if split["accept"]:
+        parts.append(f"{split['accept']} JLC accepts (your rule is stricter than JLC's minimum)")
+    if split["cosmetic"]:
+        parts.append(f"{split['cosmetic']} cosmetic (printed, not cut)")
+    if split["unclassified"]:
+        parts.append(f"{split['unclassified']} not judged (no size, or no JLC minimum to compare with)")
+    if split["unlisted"]:
+        parts.append(f"{split['unlisted']} not listed in the report")
+    return ", ".join(parts)
 
 
 def sync_drc(project):
@@ -526,6 +590,7 @@ def sync_drc(project):
     except Exception:       # noqa: BLE001
         drc_jlc_map = None
     rows = _class_rows(rec)
+    usual, layers = _board_context(project)
     seen = set()
     with _LOCK:
         for r in rows:
@@ -533,12 +598,15 @@ def sync_drc(project):
                 continue
             seen.add(r["rule"])
             jlc = drc_jlc_map.jlc_item(r["rule"]) if drc_jlc_map else None
-            strict = r["rule"] in ("Short-Circuit", "Un-Routed Net") or bool(jlc)
+            split = _split(r, usual, layers)
+            strict = r["rule"] in ("Short-Circuit", "Un-Routed Net") or _is_reject(split, bool(jlc))
             detail = "; ".join(r["details"]) if r["details"] else f"{r['count']} violations; the report lists none of them by object"
-            it = add(project, f"drc:{r['rule']}", "drc", f"DRC {r['rule']}: {r['count']} {'violation' if r['count'] == 1 else 'violations'}",
-                     detail, page="pcb", check={"type": "drc_rule", "rule": r["rule"]}, source="design rule check",
-                     severity="block" if strict else "warn",
-                     extra={"count": r["count"], "jlc_item": jlc, "jlc_reject": strict, "objects": r["pairs"][:20]})
+            words = _split_words(split, r["count"])
+            sep = ", " if words.startswith("all ") else ": "
+            title = f"DRC {r['rule']}: {r['count']} {'violation' if r['count'] == 1 else 'violations'}" + (sep + words if words else "")
+            it = add(project, f"drc:{r['rule']}", "drc", title, detail, page="pcb", check={"type": "drc_rule", "rule": r["rule"]},
+                     source="design rule check", severity="block" if strict else "warn",
+                     extra={"count": r["count"], "jlc_item": jlc, "jlc_reject": strict, "severity": "block" if strict else "warn", "objects": r["pairs"][:20]})
             doc = load(project)
             cur_it = _find(doc, it["id"])
             cur_it["last_check"] = {**_evidence(project, cur, (rec["drc"] or {}).get("total"), (rec["drc"] or {}).get("total"), r["count"], "drc_rule"),

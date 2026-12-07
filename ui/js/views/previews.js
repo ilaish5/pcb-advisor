@@ -583,11 +583,18 @@ function pcbStatusHTML() {
   const outline = o && o.differs && o.idea && o.pcb && pvAltiumLinked() ? {k: 'pcb:outline', tone: 'warn', label: 'Board size differs from the idea', title: 'The board in Altium is not the size the idea says',
     panel: `<p>The board in Altium is ${mm(o.pcb[0])} × ${mm(o.pcb[1])} mm, the idea says ${mm(o.idea[0])} × ${mm(o.idea[1])} mm.</p><div class="acts">` +
       btn(`Set board to ${mm(o.idea[0])} × ${mm(o.idea[1])} mm`, {size: 'sm', kind: 'line', act: 'pcb-outline-resize', disabled: pvBusy ? true : undefined, title: 'Changes the board outline in the PcbDoc; the file is backed up first and the parts stay where they are'}) + '</div>'} : null;
+  const layersChip = o && o.layers_differ && pvAltiumLinked() ? (() => {
+    const adds = o.layers === 4 && o.pcb_layers === 2;
+    const text = `The project says ${o.layers} copper layers, the board in Altium has ${o.pcb_layers}.` +
+      (adds ? (o.parts > 0 ? ' Placing again adds the two inner layers and replaces the current placement.' : ' Placing the parts adds the two inner layers.') : ' This tool cannot take layers out of a board: make a new board, or set the layers on the Idea page.');
+    return {k: 'pcb:layers-differ', tone: 'warn', label: 'Layer count differs from the idea', title: 'The board in Altium has a different number of copper layers than the project',
+      panel: `<p>${esc(text)}</p>` + (adds ? `<div class="acts">${pvStepBtn('place')}</div>` : '')};
+  })() : null;
   return pvStatusRow('pcb', [
     fix ? {k: 'pcb:fix', tone: 'warn', label: 'Constraints to settle', title: 'Placement needs a decision', panel: fix} : null,
     hint ? {k: 'pcb:hint', type: 'info', tone: '', label: 'Update PCB in Altium: keep the holes', title: 'Holes and keep-outs are placed as parts. When the Altium Update PCB offers to remove them, answer No.', panel: '<p>Holes and keep-outs are placed as parts. When the Altium Update PCB offers to remove them, answer No.</p>'} : null,
     notices.length ? {k: 'pcb:audit', type: 'info', tone: '', label: notices.length === 1 ? 'Routing note' : `${notices.length} routing notes`, title: notices[0], panel: notices.map(x => `<p>${esc(x)}</p>`).join('')} : null,
-    outline, pvResultChip('pcb')]);
+    outline, layersChip, pvResultChip('pcb')]);
 }
 document.addEventListener('keydown', function pvChipEscape(e) {       // Escape closes the open chip panel (like the findings dock) and returns to its chip
   if (e.key !== 'Escape' || e.defaultPrevented || !e.target || !e.target.closest) return;
@@ -633,8 +640,9 @@ function pvCompact(text, warnings) {
   let warns = (warnings || []).map(String);
   const tail = t.match(PV_TAIL_RE);
   if (tail) { t = t.slice(0, tail.index); if (!warns.length) warns = tail[2].split('; ').filter(Boolean); }
-  const alerts = warns.filter(w => w.startsWith('placement error'));
-  warns = warns.filter(w => !w.startsWith('placement error'));
+  const isAlert = w => w.startsWith('placement error') || w.startsWith('requirement not met: ');      // seen in the note itself, not behind "Show n warnings"
+  const alerts = warns.filter(isAlert);
+  warns = warns.filter(w => !isAlert(w));
   t = t.replace(PV_DRC_RE, (m, lead, list, clean) => {
     const items = list.split(', '), total = items.pop();
     const bad = items.filter(i => !/ 0$/.test(i));
@@ -796,7 +804,7 @@ onAct('sch-ask-draw', () => {
   send('Draw the schematic from the approved parts.', {ctx: null, generated: true});
 });
 const SCH_LIMITS = 'Not drawn automatically yet: a part whose library symbol is split into several separate blocks (for example a chip drawn as a power block and a signal block), and a circuit too big for one A4 sheet (it is refused with a plan to split it). Wires that run between two sheets are not drawn either. For these, draw that part by hand in Altium.';
-const PCB_LIMITS = 'Not yet: the router is for small 2- and 4-layer boards (inner planes for ground and power), with no differential pairs or length matching.';
+const PCB_LIMITS = 'Not yet: the router is for small 2- and 4-layer boards (inner planes for ground and power), routes only the USB D+/D- pair coupled, and controls no impedance or other pairs.';
 const pvRealSheets = sheets => sheetCounts(sheets).total;       // the server's count (stage_sheets): the plan's sheets, else Altium's; one number on every page
 /* The tabs read the same way for every sheet ("Main · Power, USB and MCU", "02 · Sensors and storage"), the main sheet (no number) first, then the numbered ones in order. */
 const pvSheetOrder = sheets => sheets.map((s, i) => [s, i]).sort((a, b) => {
