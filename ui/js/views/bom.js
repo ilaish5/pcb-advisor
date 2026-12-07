@@ -91,6 +91,12 @@ function bomStatus(l) {
     missing: 'No symbol or footprint yet. Press Build library.'}[r.status] || '';
   return {text, tone, say};
 }
+/* A note the library build left on the line (a 3D model or pad offset, a footprint warning): a tag of its own next to the status, which
+   the pin tags would otherwise hide. The words are the same as in the build banner. */
+function bomLibNoteTag(l) {
+  const r = bomLibRow(l), what = (r && r.issue_what) || [];
+  return what.length ? tag('Check: ' + what.join(', '), 'warn', ((r.issue_list || []).join(' ') || what.join('; ')) + ' Click the row for the details.') : '';
+}
 function bomModels(l) {
   const r = bomLibRow(l);
   if (!r && l.library === 'std') return '<span class="muted" title="Altium default library: no models of its own">·</span>';
@@ -119,7 +125,7 @@ function bomRow(l) {
     <td class="num">${l.dnp ? 'DNP' : q || '—'}</td>
     <td class="c-mdl">${bomModels(l)}</td>
     <td class="c-sup">${supCell}</td>
-    <td class="c-st">${tag(st.text, st.tone, st.say + (st.tone ? ' Click the row for the details.' : ''))}${l.role_finding ? tag('Check qty', 'warn', l.role_finding) : ''}${orphan ? tag('not on any sheet', 'warn', `${label} is on no schematic sheet. If it is not part of the design, delete it (Undo puts it back).`) : ''}</td>
+    <td class="c-st">${tag(st.text, st.tone, st.say + (st.tone ? ' Click the row for the details.' : ''))}${bomLibNoteTag(l)}${l.role_finding ? tag('Check qty', 'warn', l.role_finding) : ''}${orphan ? tag('not on any sheet', 'warn', `${label} is on no schematic sheet. If it is not part of the design, delete it (Undo puts it back).`) : ''}</td>
     <td><div class="row-acts">${orphan ? btn('', {icon: 'trash', size: 'sm', title: `Delete ${label} from the BOM`, act: 'bom-delete', line: l.key}) : ''}${btn('', {icon: 'chat', size: 'sm', title: `Ask about ${label}`, act: 'ask-part', line: l.key})}${btn('', {html: BOM_SWAP, cls: 'icon', size: 'sm', title: 'Alternatives', 'aria-label': `Alternatives for ${label}`, act: 'alts', line: l.key})}</div></td></tr>`;
 }
 /* Two header buttons, side by side and always there: Check stock (the BOM's) and Build library (the models'). viewHeader has one
@@ -174,7 +180,7 @@ function bomLibNote() {       // the library build's note; while the build runs 
 }
 function bomLive() {       // the live lines: the library build in Altium, the stock check
   const build = libBusyNow() === 'build'
-    ? `<div class="pv-note bom-live"><div class="loading" role="status"><span class="spin" aria-hidden="true"></span>${esc('Building in Altium. ' + (opsSay('library') ? opsSay('library').replace(/^./, c => c.toUpperCase()) + '. ' : '') + 'Altium may flash while it works.')}</div></div>` : '';
+    ? `<div class="pv-note bom-live"><div class="loading" role="status"><span class="spin" aria-hidden="true"></span>${esc('Building in Altium. ' + (libProg ? libProg + '. ' : '') + (opsSay('library') ? opsSay('library').replace(/^./, c => c.toUpperCase()) + '. ' : '') + 'Altium may flash while it works.')}</div></div>` : '';
   return build + bomStockRunLine();
 }
 function bomTop() {

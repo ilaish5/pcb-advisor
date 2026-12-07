@@ -4748,6 +4748,45 @@ def _paste_row(project, m):
     return {**m["paste"], "text": partlib_land.paste_text(m["paste"], path, m.get("footprint"))}
 
 
+_OFFSET_WORDS = {"origin_to_pad_centre": "pad centre offset", "body_to_pad_centre": "3D model offset",
+                 "origin_to_body_centre": "3D model offset"}
+
+
+def _short_note(text, n=60):
+    """The first clause of a note (up to "; ") as it is written, cut at a word with "…" when it is longer than n characters: the words
+    say what is wrong, so nothing is split at a colon or a dot (a file name has dots, "EasyEDA C1: not downloaded" has its subject)."""
+    t = " ".join(str(text).split()).split("; ", 1)[0].rstrip(" .")
+    if len(t) <= n:
+        return t
+    cut = t[:n].rsplit(" ", 1)[0] if " " in t[:n] else t[:n]
+    return cut.rstrip(" ,:;(") + "…"
+
+
+def library_issue_labels(m):
+    """A manifest entry's notes as short words for the BOM ("3D model offset", else the start of the note): what a status or a banner
+    says in a few words; the full text stays in the part panel. [] when the entry has no issue."""
+    found = {f.get("text"): f for f in m.get("findings") or []}
+    out = []
+    for t in list(m.get("issues") or []) + list(m.get("built_issues") or []):
+        f = found.get(t)
+        w = _OFFSET_WORDS.get((f or {}).get("code"), "") if f else ""
+        # only offset findings exist today; a finding of another kind reads "check placement" until it has its own words
+        w = w or (_short_note(t) if not f else "check placement")
+        if w and w not in out:
+            out.append(w)
+    return out
+
+
+def library_issue_groups(project):
+    """The lines of the part library that carry an issue, grouped by what it is: [{"refs": ["J1", "J2"], "what": "3D model offset"}], in
+    BOM order. A line with two kinds of issue is in two groups."""
+    man, groups = library_manifest(project), {}
+    for l in bom_lines(project):
+        for what in library_issue_labels(man.get(l["key"]) or {}):
+            groups.setdefault(what, []).extend(l.get("refs") or [l["key"]])
+    return [{"refs": refs, "what": what} for what, refs in groups.items()]
+
+
 def library_view(project):
     """The Altium library page: with a build manifest, every BOM line and what the build made of it; before one, the
     non-standard parts only."""
@@ -4772,7 +4811,7 @@ def library_view(project):
                      "verify": e.get("verify", "unchecked"), "accepted": bool(e.get("accepted")),
                      "issues": "; ".join(issues) if m else e.get("issues", ""), "status": l["library"],
                      "ds_unreadable": bool(e.get("datasheet_unreadable")),
-                     "issue_list": issues, "source": m.get("source", ""), "build_status": m.get("status", ""), "built": bool(m.get("built")),
+                     "issue_list": issues, "issue_what": library_issue_labels(m), "source": m.get("source", ""), "build_status": m.get("status", ""), "built": bool(m.get("built")),
                      "vendor_zip": m.get("vendor_zip", ""), "package": l.get("package", "")})
     return rows
 

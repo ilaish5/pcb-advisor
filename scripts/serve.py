@@ -1989,6 +1989,25 @@ def _run_progress(project, info):
                                 **{k: info[k] for k in ("elapsed", "done", "total", "open", "segment", "phase", "stopped", "quiet_s") if k in info}}
 
 
+LIB_PROGRESS = {}        # project -> what the running library build says it is doing (read by /api/library/progress)
+
+
+def _lib_progress(project, info):
+    """The library build's own phases ("Step 2 of 3: ...") and Altium's liveness ("Altium is working ..."), kept for the BOM page's live
+    line: the phase stays while Altium's line is added after it. Only while the build runs."""
+    cur = LIB_PROGRESS.get(project)
+    if cur is None:
+        return
+    text = str(info.get("text", ""))[:200]
+    if text.startswith("Step "):
+        cur["phase"], cur["live"] = text, ""
+    else:
+        sec = int(info.get("elapsed") or 0)
+        cur["live"] = f"{text}, {sec // 60}:{sec % 60:02d}" if sec else text        # a clock that moves: a frozen page looks the same
+    cur.update({"text": ". ".join(x for x in (cur.get("phase"), cur.get("live")) if x), "at": time.time(),
+                **{k: info[k] for k in ("elapsed", "total", "quiet_s") if k in info}})
+
+
 def _run_end(project, **final):
     with RUNS_LOCK:
         run = STEP_RUNS.get(project)
@@ -4176,6 +4195,8 @@ class Handler(BaseHTTPRequestHandler):
                             "url": f"/api/export/{f.name}",
                         })
             return self._send(200, {"exports": files})
+        if path == "/api/library/progress":          # what the running library build is doing now (the BOM page's live line)
+            return self._send(200, dict(LIB_PROGRESS.get(self.project()) or {"running": False}))
         if path == "/api/altium/step-status":        # the live list of the button run for this project (see step_status); take=1 reads a finished run once
             return self._send(200, step_status(self.project(), take=self.query("take") == "1"))
         if path == "/api/altium/outputs":            # what Altium's outputs folder holds now (folders, file counts, newest time)
@@ -4903,8 +4924,9 @@ class Handler(BaseHTTPRequestHandler):
             t_lib = time.time()
             _ops_begin(proj, "library")
             lib_ok = False
+            LIB_PROGRESS[proj] = {"running": True, "text": "Starting", "at": time.time()}
             try:
-                with runlog.span("library.build", project=proj):
+                with runlog.span("library.build", project=proj), bridge.progress_to(lambda info: _lib_progress(proj, info)):
                     res = bridge.build_library(proj)
                 lib_ok = True
             except (bridge.BridgeError, bridge.AltiumReadError) as exc:
@@ -4912,9 +4934,14 @@ class Handler(BaseHTTPRequestHandler):
             except OSError as exc:
                 return self._send(500, {"error": f"the library build failed: {exc}"})
             finally:
+                LIB_PROGRESS.pop(proj, None)
                 _ops_end(proj, "library", t_lib, lib_ok)
                 STEP_LOCK.release()
-            return self._send(200, {**res, "issues_lines": library_issue_count(proj)})
+            try:        # a note about the notes is never a reason to fail a build that worked
+                count, groups = library_issue_count(proj), store.library_issue_groups(proj)
+            except Exception:       # noqa: BLE001
+                count, groups = 0, []
+            return self._send(200, {**res, "issues_lines": count, "issue_groups": groups})
 
         if path == "/api/skill":
             try:
@@ -5730,7 +5757,7 @@ def port_holder(host, port, timeout=2.0):
 EXIT_PORT_TAKEN = 78      # start.bat: not 75 (restart); it stops with the message already printed
 
 
-QUIET_PATHS = ("/api/state", "/api/chat/progress", "/api/log/usage", "/api/log/client", "/api/altium/step-status", "/api/readiness")
+QUIET_PATHS = ("/api/state", "/api/chat/progress", "/api/log/usage", "/api/log/client", "/api/altium/step-status", "/api/library/progress", "/api/readiness")
 
 
 def _cached_doctor():

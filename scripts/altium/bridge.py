@@ -4957,7 +4957,11 @@ def build_library(project, fetch=True):
     lp = library_paths(project)
     prj = lp["prj"]
     prepared = False
-    if library_stale(project) or partlib_order.params_stale(project):      # an order-only swap leaves Altium's parameters old
+    need_prep = bool(library_stale(project) or partlib_order.params_stale(project))      # an order-only swap leaves Altium's parameters old
+    steps, done_steps = (4 if need_prep else 3), 0           # the "Step n of N" lines of the page: N is true for this build
+    if need_prep:
+        done_steps = 1
+        report_progress({"text": f"Step 1 of {steps}: preparing the parts (downloading models when they are needed)"})
         partlib.prepare(project, fetch=fetch)
         prepared = True
     build = partlib.library_dir(project) / "build"
@@ -4976,6 +4980,7 @@ def build_library(project, fetch=True):
     try:
         for attempt in (1, 2):         # Altium sometimes stops in the middle of a batch; a rebuild from the templates is safe
             try:
+                report_progress({"text": f"Step {done_steps + 1} of {steps}: making {len(syms)} symbols and footprints in Altium", "total": len(syms)})
                 expected, problems, per_symbol, per_fp, counts = _create_libraries(project, lp, release)
                 break
             except BridgeError as exc:
@@ -4991,6 +4996,7 @@ def build_library(project, fetch=True):
         # 3. compile and install; then the IntLib file and Altium's list of installed libraries are checked. The first compile
         #    of a new project's library once stopped on an Altium error box (Blinker 555, 15/11) and the same build passed when
         #    run again; compiling only reads the saved libraries, so it is run once more
+        report_progress({"text": f"Step {done_steps + 2} of {steps}: compiling the IntLib and installing it in Altium"})
         for attempt in (1, 2):
             try:
                 log = run_commands([("COMPILE", str(lp["libpkg"]), str(lp["intlib"])), ("CHECKINST", str(lp["intlib"]))],
@@ -5016,6 +5022,7 @@ def build_library(project, fetch=True):
                 note += f" {lp['intlib'].name} could NOT be added back to {prj.name}: add it in Altium (Projects panel, Add Existing to Project)."
         _log(project, "build-library", error=str(exc), backup=backup, restored=note)
         raise BridgeError(f"{exc} {note}") from exc
+    report_progress({"text": f"Step {done_steps + 3} of {steps}: checking the library and adding it to the Altium project"})
     installed = any(ln.startswith("INSTALLED yes") for ln in log)
     intlib = lp["intlib"]
     fresh = intlib.is_file() and intlib.stat().st_size > 0 and intlib.stat().st_mtime >= t0
