@@ -34,10 +34,16 @@ def test_probe_false_router_and_pour_keep_clear_of_the_passed_rectangles(tmp_pat
     assert res["routed"] == ["A"], res["failed"]
     assert _gap_to(res["items"], ("rect", tuple(area)), (route.TOP, route.BOT)) >= 0 - 1e-6        # no track, no via touches the area
     assert route.violations(doc, res["items"], r, box) == []
-    polys = [c for c in route.route_commands("x.PcbDoc", res["items"], pour_net="GND", box=[0, 0, 40, 30], keepouts=[[10, 10, 20, 20]]) if c[0] == "POLY"]
-    assert polys
-    for _, _, _, _, x0, y0, x1, y1 in polys:
-        assert not (float(x0) < 20 and float(x1) > 10 and float(y0) < 20 and float(y1) > 10)
+    cmds = route.route_commands("x.PcbDoc", res["items"], pour_net="GND", box=[0, 0, 40, 30], keepouts=[[10, 10, 20, 20]])
+    polys = [c for c in cmds if c[0] == "POLY"]
+    cuts = [c for c in cmds if c[0] == "CUTOUT"]
+    assert len(polys) == 1 and polys[0][2] == "bottom" and len(cuts) == 1 and cuts[0][2] == "bottom"      # one pour, the keep-out cut out of it
+    assert cmds.index(cuts[0]) < cmds.index(polys[0])                                                    # cut out before the pour is made
+    m = route.POUR_KEEPOUT_MARGIN_MM
+    cx0, cy0, cx1, cy1 = (float(v) for v in cuts[0][3:])
+    assert cx0 <= 10 - m + 1e-3 and cy0 <= 10 - m + 1e-3 and cx1 >= 20 + m - 1e-3 and cy1 >= 20 + m - 1e-3      # covers the keep-out with the margin
+    px0, py0, px1, py1 = (float(v) for v in polys[0][4:])
+    assert px0 < cx0 and py0 < cy0 and px1 > cx1 and py1 > cy1                                          # and lies inside the pour: no copper in it
     wall = {"pads": [pad("R1", "1", 4, 7, "A"), pad("R2", "1", 16, 7, "A")]}
     res = route.plan_routes(wall, box, rules(keepout_rects=[[9.9, -1, 10.1, 15]]), seconds=20, rounds=2)
     assert res["failed"] and not res["items"]                             # a full-height wall: nothing can cross it, on either layer

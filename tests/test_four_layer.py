@@ -235,13 +235,58 @@ def test_route_commands_pour_the_planes_on_the_inner_layers_after_the_copper():
     assert polys[0][4:] == ("0.3000", "0.3000", "39.7000", "31.7000")
 
 
-def test_the_plane_pours_keep_out_of_an_antenna_area():
-    cmds = route.route_commands("a.PcbDoc", [], planes={"GND": "mid1"}, box=[0, 0, 40, 32], keepouts=[[30, 0, 40, 10]])
-    polys = [c for c in cmds if c[0] == "POLY"]
-    assert len(polys) >= 2 and all(c[2] == "mid1" for c in polys)
-    for c in polys:                                                      # no pour rectangle overlaps the keep-out
-        x0, y0, x1, y1 = (float(v) for v in c[4:])
-        assert not (x0 < 30 and x1 > 30 and y0 < 10) and not (x0 >= 30 and y0 < 10)
+KOS = [[30, 0, 40, 10], [10, 10, 12, 12], [20, 20, 22, 22], [5, 25, 7, 27]]      # a corner antenna area and three hole squares
+BOX = [0, 0, 40, 32]
+
+
+def _cuts(cmds, layer):
+    return [tuple(float(v) for v in c[3:]) for c in cmds if c[0] == "CUTOUT" and c[2] == layer]
+
+
+def test_each_plane_is_one_polygon_with_a_cutout_per_keep_out_and_hole():
+    # A46: a plane cut into ~20 rectangles side by side left the vias between them open; it is one polygon, the keep-outs are cut out of it
+    cmds = route.route_commands("a.PcbDoc", [], planes=PLANES, box=BOX, keepouts=KOS)
+    assert [(c[2], c[3]) for c in cmds if c[0] == "POLY"] == [("mid1", "GND"), ("mid2", "3V3")]
+    assert all(c[4:] == ("0.3000", "0.3000", "39.7000", "31.7000") for c in cmds if c[0] == "POLY")
+    m = route.POUR_KEEPOUT_MARGIN_MM
+    for layer in ("mid1", "mid2"):
+        cuts = _cuts(cmds, layer)
+        assert len(cuts) == len(KOS)
+        for k in KOS:                   # each keep-out, with the margin, clipped to the pour area
+            want = (max(k[0] - m, 0.3), max(k[1] - m, 0.3), min(k[2] + m, 39.7), min(k[3] + m, 31.7))
+            assert any(all(abs(a - b) < 1e-3 for a, b in zip(c, want)) for c in cuts)
+    for n, c in enumerate(cmds):        # a cut-out comes before the pour of its layer
+        if c[0] == "CUTOUT":
+            assert any(d[0] == "POLY" and d[2] == c[2] for d in cmds[n:])
+
+
+def test_no_plane_copper_covers_a_keep_out():
+    cmds = route.route_commands("a.PcbDoc", [], planes={"GND": "mid1"}, box=BOX, keepouts=[[30, 0, 40, 10]])
+    (poly,) = [c for c in cmds if c[0] == "POLY"]
+    cuts = _cuts(cmds, "mid1")
+    assert len(cuts) == 1 and cuts[0][0] <= 30 and cuts[0][2] >= 39.7 and cuts[0][1] <= 0.3 and cuts[0][3] >= 10      # covers the antenna area
+    assert float(poly[4]) <= cuts[0][0] and float(poly[6]) >= cuts[0][2]                                                # inside the polygon
+
+
+def test_the_bottom_pour_is_one_polygon_with_cutouts():
+    cmds = route.route_commands("a.PcbDoc", [], pour_net="GND", box=BOX, keepouts=KOS)
+    assert [c[2] for c in cmds if c[0] == "POLY"] == ["bottom"] and len(_cuts(cmds, "bottom")) == len(KOS)
+    assert [c[0] for c in cmds].index("CUTOUT") < [c[0] for c in cmds].index("POLY")
+
+
+def test_a_keep_out_outside_the_pour_area_is_no_cutout():
+    assert route.pour_cutouts(BOX, [[50, 50, 60, 60]]) == []
+
+
+def test_the_replace_step_removes_the_cutouts_but_not_footprint_or_keep_out_objects():
+    import pathlib
+    src = (pathlib.Path(route.__file__).parent / "bridge" / "AdvisorBridge.pas").read_text(encoding="cp1252")
+    assert "Cmd = 'CUTOUT'" in src and "procedure PcbCutout" in src and "eRegionKind_Cutout" in src
+    body = src[src.index("function PcbIsCopper"):src.index("function PcbObjCount")]
+    assert "eRegionKind_Cutout" in body and "O.InComponent" in body and "eKeepOutLayer" not in body
+    assert "(O.Layer = eTopLayer) or (O.Layer = eBottomLayer) or ((O.Layer >= eMidLayer1)" in body        # keep-out layer stays untouched
+    begin = src[src.index("procedure PcbRouteBegin"):src.index("{ TRACK path layer")]
+    assert "PcbRemoveKind(B, eRegionObject)" in begin
 
 
 def test_pour_commands_are_unchanged_without_planes():
