@@ -601,7 +601,7 @@ def test_the_page_that_was_reloaded_never_stays_busy_and_long_refusals_are_cut_r
     gone = js[js.index("else if (r && r.gone)"):js.index("else if (!r || r.error)")]
     assert "kind: 'warn'" in gone and "kind: 'ok'" not in gone and "finished" not in gone      # ended, never "succeeded": this page did not see the answer
     cut = js[js.index("function chatRefusedHTML"):js.index("function msgHTML")]
-    assert "if (cut.length < 160) cut = s.slice(0, 220);" in cut and "<details" in cut and "esc(s.slice(cut.length))" in cut
+    assert "if (cut.length < 160) cut = why.slice(0, 220);" in cut and "<details" in cut and "bidi(why.slice(cut.length))" in cut
 
 
 

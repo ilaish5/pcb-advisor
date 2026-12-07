@@ -55,9 +55,14 @@ _WORDS = {
     "idea.constrain": "proposed a constraint", "notes.write": "wrote in notes.md",
 }
 _WORDS_HE = {
-    "library.build": "נבנתה הספרייה", "altium.create_project": "נוצר פרויקט Altium", "altium.draw_schematic": "נשרטטה הסכמה",
-    "altium.place_pcb": "מוקמו החלקים", "altium.route_pcb": "נותב הלוח", "netlist.write": "נכתבה רשימת החיבורים",
-    "notes.write": "נכתב ב-notes.md",
+    "library.build": "נבנתה הספרייה", "altium.create_project": "נוצר פרויקט Altium", "altium.skeleton": "נשרטטו מסגרות הדפים",
+    "altium.add_sheet": "נוסף דף", "altium.add_pcb": "נוסף קובץ הלוח", "netlist.write": "נכתבה רשימת החיבורים",
+    "altium.draw_schematic": "נשרטטה הסכמה", "altium.place_pcb": "מוקמו החלקים", "altium.route_pcb": "נותב הלוח",
+    "altium.import_rules": "יובאו הכללים", "altium.run_outjob": "הופקו קבצי הפלט", "altium.run_drc": "נבדק הלוח",
+    "idea.propose": "נוספה דרישה", "idea.describe": "שונה התיאור", "idea.confirm": "הרעיון אושר",
+    "bom.propose": "הוצע שינוי ב-BOM", "net.set_current": "הוצע זרם לרשת", "idea.diagram": "הוצע שינוי בדיאגרמה",
+    "idea.diagram.edit": "הדיאגרמה נערכה", "outjob.generate": "נוסף ה-OutJob", "ledger.track": "נוסף צעד לרשימה שלך",
+    "idea.constrain": "הוצע אילוץ", "notes.write": "נכתב ב-notes.md",
 }
 
 
@@ -87,6 +92,11 @@ def _not_run(kind, lang):
     return (_NOT_RUN_HE.get(kind) if lang == "he" else _NOT_RUN.get(kind)) or _label(kind, lang)
 
 
+def _iso(t):
+    """Text of another language inside a Hebrew line is wrapped in a bidi isolate, so the line does not reorder around it."""
+    return "\u2068" + t + "\u2069"
+
+
 def _why(rest):
     """The reason of a refusal, in the student's words: "not run." is dropped (the line already says it), the rest is kept up to a word
     boundary, never cut to nothing."""
@@ -94,6 +104,17 @@ def _why(rest):
     if len(r) > 220:
         r = r[:220].rsplit(" ", 1)[0] + " ..."
     return r.rstrip(". ") or "not run"
+
+
+def _refused_item(r, lang):
+    """One "did not run" item. In Hebrew a "<sheet> refused: <reason>" reason shows the sheet as "(דף <sheet>)", as the red box does."""
+    kind, _, rest = str(r).partition(":")
+    why = _why(rest)
+    if lang != "he":
+        return _not_run(kind.strip(), lang) + " (" + why + ")"
+    sh = re.match(r"([\w.\-]+) refused:\s*(.*)$", why, re.I | re.S)
+    sheet, why = (" (דף " + _iso(sh.group(1)) + ")", sh.group(2)) if sh else ("", why)
+    return _not_run(kind.strip(), lang) + sheet + " (" + _iso(why) + ")"
 
 
 def _label(kind, lang):
@@ -122,7 +143,7 @@ def _grouped(did, lang):
         if k == "netlist.write" and d:           # N7: the sheet the netlist was written for, from the record ("netlist.write:<sheet>[, notes]")
             sheet = re.split(r"[,\s(]", d.strip(), maxsplit=1)[0]
             if sheet:
-                ph += f" (sheet {sheet})" if lang != "he" else f" (דף {sheet})"
+                ph += f" (sheet {sheet})" if lang != "he" else f" (דף {_iso(sheet)})"
         if ph not in count:
             order.append(ph)
         count[ph] = count.get(ph, 0) + 1
@@ -141,7 +162,7 @@ def text(applied, refused, lang="en", stopped=False, review=False):
     elif stopped or review or refused:
         parts.append("Nothing was changed in this turn." if lang != "he" else "לא השתנה דבר בתור הזה.")
     if refused:
-        nm = "; ".join(_not_run(str(r).partition(":")[0].strip(), lang) + " (" + _why(str(r).partition(":")[2]) + ")" for r in refused[:12])
+        nm = "; ".join(_refused_item(r, lang) for r in refused[:12])
         parts.append(("Did not run: " if lang != "he" else "לא רץ: ") + nm + ("" if len(refused) <= 12 else (f" and {len(refused) - 12} more" if lang != "he" else f" ועוד {len(refused) - 12}")) + ".")
     if stopped:
         parts.append("You pressed Stop: nothing started after it." if lang != "he" else "לחצת עצור: שום דבר לא התחיל אחרי זה.")
