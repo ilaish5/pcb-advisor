@@ -198,3 +198,47 @@ def test_the_worse_check_compares_with_the_records_the_planner_had(tmp_path, mon
     monkeypatch.setattr(bridge, "run_commands", lambda cmds, **kw: ["pcbcheck rect=1 objects=2 parts=2 tracks=0 outline_pts=4 box_mil=0,0,2362,1575"])
     res = bridge.place_on(tmp_path / "P.PrjPcb", pcb, lib, [dict(p, lib_ref=p["ref"]) for p in parts], replace=True)
     assert here > 0.1 and not [w for w in res["warnings"] if "worse for it" in w]      # the stale file (0.1 mm) would have said "worse"
+
+
+def test_a_cap_that_stood_within_reach_keeps_the_nearest_place_when_other_caps_want_it_too():
+    """(A49) the record puts C6 on the place nearest to a supply pin (the place the other caps want first, C6 has the longest candidate
+    list so it chose last and lost it): C6 is kept where it was (it was 2.0 mm from its pin, and the re-placement said 'worse for it')."""
+    parts = _parts(6)
+    first = layout.plan_placement(parts, FPS, OUT)
+    taken = layout.constraint_records(_saved(first, parts), parts)
+    for source in ("C1", "C2"):
+        rec = {"C6": dict(taken[source])}
+        plan = layout.plan_placement(parts, FPS, OUT, previous=rec)
+        now = layout.constraint_records(_saved(plan, parts), parts)
+        assert now["C6"]["pin"] == rec["C6"]["pin"] and now["C6"]["off"] == rec["C6"]["off"], (source, now["C6"])
+        assert not layout.regression_warnings(rec, now)
+        assert not plan["errors"] and not plan["findings"], plan["findings"]
+
+
+def test_a_record_at_another_ic_does_not_protect_the_cap_at_a_pin_with_the_same_number():
+    """(review) C4 stood at U2 pin 1 and C1 at U1 pin 1, at the same offset: a record of another IC is no place C4 held at U1 (prior_entry
+    gives none), so it is not a kept cap there and does not push C1 out of the place C1 really had."""
+    u2 = dict(mcu("+3V3"), ref="U2")
+    parts = [mcu("+3V3"), u2] + [part(f"C{i + 1}", "C0402", ["+3V3", "GND"], value="47nF" if i == 3 else "100nF") for i in range(4)]
+    x = {"kind": "decap", "mm": 2.0, "off": [0.0, -2.0], "gnd": [1.0, -2.0]}
+    rec = {"C1": dict(x, ic="U1", pin="1"), "C4": dict(x, ic="U2", pin="1")}
+    plan = layout.plan_placement(parts, FPS, [0, 0, 80, 60], previous=rec)
+    a, b = pad_xy(plan, parts, "C1", "1"), pad_xy(plan, parts, "U1", "1")
+    assert (round(a[0] - b[0], 2), round(a[1] - b[1], 2)) == (0.0, -2.0)
+    now = layout.constraint_records(_saved(plan, parts), parts)
+    assert not layout.regression_warnings(rec, now), now
+
+
+def test_a_kept_cap_does_not_take_the_place_the_crystal_needs_to_stay_within_its_limit():
+    """(review) kept caps stood beside pin 16, on the crystal's best places: the crystal still gets its places (the crystal's limit is the
+    harder one), it is no farther from the oscillator pins than without records."""
+    from test_altium_layout_decap_xtal import part as mk
+    parts = [mcu(osc=("OSC_IN", "OSC_OUT")), mk("Y1", "XTAL", ["OSC_IN", "OSC_OUT"], value="8MHz"),
+             mk("C20", "C0402", ["OSC_IN", "GND"], value="12pF"), mk("C21", "C0402", ["OSC_OUT", "GND"], value="12pF")]
+    parts += [mk(f"C{i + 1}", "C0402", ["+3V3", "GND"], value="100nF") for i in range(4)]
+    base = layout.plan_placement(parts, FPS, OUT)["crystals"][0]["max_mm"]
+    for dx, dy in ((-2.5, 1.0), (-2.0, 1.0), (-2.0, 2.0)):
+        rec = {c: {"kind": "decap", "mm": round(math.hypot(dx, dy + k), 2), "ic": "U1", "pin": "16", "off": [dx, dy + k], "gnd": [dx - 1.0, dy + k]}
+               for c, k in (("C1", 0.0), ("C2", 1.2))}
+        plan = layout.plan_placement(parts, FPS, OUT, previous=rec)
+        assert plan["crystals"][0]["max_mm"] <= base + 0.1, (dx, dy, plan["crystals"][0]["max_mm"], base)

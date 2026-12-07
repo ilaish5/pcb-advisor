@@ -1100,8 +1100,8 @@ def _plan_placement(parts, footprints, outline, clearance_mm, keep, connector_di
     def prior_entry(ref, ic, pad):
         """The place of a cap at the offset from the pin it had last time (see `prior`): (x, y, rot, side, mm) when the cap fits there
         (a turn that puts both pads where they were, free of other parts and inside the board), else None."""
-        _, pad0, off, gnd = prior[ref]
-        if ic not in placed or pad != pad0:
+        ic0, pad0, off, gnd = prior[ref]
+        if ic not in placed or ic != ic0 or pad != pad0:
             return None
         rail = _decap_rail(info[ref])
         rp = next(p for p, (_, _, n) in info[ref]["pads"].items() if n == rail)
@@ -1229,12 +1229,15 @@ def _plan_placement(parts, footprints, outline, clearance_mm, keep, connector_di
         b, lab = full_box(ref, rot, x, y, side)
         return cost, x, y, rot, side, b, lab, _union([b, lab])
 
-    def solve(doms):
+    def solve(doms, keep=(), first=()):
         """Places for a set of parts that must not touch each other: doms [domain]; a domain is the candidate places of one part
         [entry(...)], best first. Depth first with forward checking (a choice that leaves another part no candidate is dropped at once)
         and the part with the fewest candidates left first, within a budget of CSP_TRIES choices (so it gives the same answer every
-        time). When no place is found for every part, the part that most often was left without a candidate is left out and the search
-        starts again. Returns {index of the part: its entry} for as many parts as it found places for."""
+        time). `first` = indices of crystals: they choose first and are the last to be left out (their limit is the harder one).
+        `keep` = indices of caps that stood within reach last time and have that place first among their candidates: after the
+        crystals they choose before the others (a cap may not lose the place it had to a part that has others) and are left out
+        after the others. When no place is found for every part, the part that most often was left without a candidate is left
+        out and the search starts again. Returns {index of the part: its entry} for as many parts as it found places for."""
         def clash(e, f):
             u, v = e[7], f[7]
             if u[0] >= v[2] + gap or v[0] >= u[2] + gap or u[1] >= v[3] + gap or v[1] >= u[3] + gap:
@@ -1248,7 +1251,7 @@ def _plan_placement(parts, footprints, outline, clearance_mm, keep, connector_di
             def rec(cur):
                 if not cur:
                     return True
-                i = min(cur, key=lambda k: (len(cur[k]), k))
+                i = min(cur, key=lambda k: (k not in first, k not in keep, len(cur[k]), k))
                 rest = {k: v for k, v in cur.items() if k != i}
                 for e in cur[i]:
                     tries[0] -= 1
@@ -1279,7 +1282,7 @@ def _plan_placement(parts, footprints, outline, clearance_mm, keep, connector_di
             hard = [k for k in wipes if k not in skipped]
             if not hard:
                 break
-            skipped.add(max(hard, key=lambda k: (wipes[k], -k)))
+            skipped.add(max(hard, key=lambda k: (k not in first, k not in keep, wipes[k], -k)))
         return best_all
 
     def fan_bands(pitches=FANOUT_PITCHES):
@@ -1313,6 +1316,7 @@ def _plan_placement(parts, footprints, outline, clearance_mm, keep, connector_di
         crystals and caps it wanted to place it found no place for."""
         parts_out, doms_out = [], []
         parts_all, doms_all = [], []
+        keep_out, keep_all = set(), set()           # the indices of the caps that have the place they had last time as their first candidate
         bands = fan_bands()
         wanted = 0
         for yref, links in xtals.items():
@@ -1435,15 +1439,19 @@ def _plan_placement(parts, footprints, outline, clearance_mm, keep, connector_di
                     if len(dom_out) >= CSP_DOMAIN and len(dom_in) >= CSP_DOMAIN:
                         break
                 if dom_out:
+                    if pe and dom_out[0][1:4] == pe[:3]:
+                        keep_out.add(len(parts_out))
                     parts_out.append(("c", c, (ic, pad)))
                     doms_out.append(dom_out)
                 comb = (dom_out[:CSP_DOMAIN // 2] + dom_in[:CSP_DOMAIN // 2]) if dom_in and len(dom_out) >= CSP_DOMAIN else (dom_out + dom_in)[:CSP_DOMAIN]
                 if comb:
+                    if pe and comb[0][1:4] == pe[:3]:
+                        keep_all.add(len(parts_all))
                     parts_all.append(("c", c, (ic, pad)))
                     doms_all.append(comb)
-        sol, used_parts = solve(doms_out), parts_out
+        sol, used_parts = solve(doms_out, keep_out, {i for i, q in enumerate(parts_out) if q[0] == "x"}), parts_out
         if len(sol) < wanted and doms_all:
-            sol2 = solve(doms_all)
+            sol2 = solve(doms_all, keep_all, {i for i, q in enumerate(parts_all) if q[0] == "x"})
             if len(sol2) > len(sol):
                 sol, used_parts = sol2, parts_all
         for i, e in sorted(sol.items()):
