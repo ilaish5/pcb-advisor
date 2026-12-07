@@ -296,7 +296,7 @@ def test_import_rules_sends_the_preset_and_extras_minus_the_disabled_ones(lte, f
     assert off not in sent and set(names) - {off} <= set(sent)               # the rule that is off is not written
     assert sent["Silk_Silk"][1:3] == (str(pcb), "SilkToSilkClearance") and "SilkToSilkClearance=80000" in sent["Silk_Silk"]
     assert "Poly_Conn" not in sent                                            # a kind we cannot write is reported, not sent
-    assert [x["name"] for x in res["skipped"]] == ["SolderMaskExpansion_Via", "Poly_Conn"]      # the via rule reaches the board by the .RUL file only (A47)
+    assert [x["name"] for x in res["skipped"]] == ["Poly_Conn"]      # the via rule is not a hand step (A50): the tool tents its own vias
     assert all(f.isascii() for c in sent.values() for f in c)
     assert (pathlib.Path(res["backup"]) / pcb.name).read_bytes() == (FIX / "rules-board.PcbDoc").read_bytes()
     assert any(e["op"] == "import-rules" for e in store.read_jsonl(store.pdir(lte) / "altium-log.jsonl"))

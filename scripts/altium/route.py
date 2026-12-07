@@ -108,19 +108,10 @@ def rules_from_doc(doc):
                 out["width"], out["width_min"], out["width_max"] = w, mn if mn is not None else w, mx if mx is not None else 10.0
     if clear:
         out["clearance"] = max(clear)
-    # A via that is not tented has a mask opening: its copper keeps the sliver rule plus the mask expansion of the via and of the pad
-    # from an SMD pad, or the mask dam between the two openings is under the rule. "via_web" is that gap beyond the clearance. It is 0
-    # when no sliver rule is on the board, or the rule that applies to vias tents every side that has SMD pads (no opening, no dam).
-    import mask_rules
-    rl = [r for r in doc.get("rules", []) if str(r.get("ENABLED", "TRUE")).upper() == "TRUE"]
-    sliver = [_len(r.get("MINSOLDERMASKWIDTH")) for r in rl if r.get("RULEKIND") == "MinimumSolderMaskSliver" and _len(r.get("MINSOLDERMASKWIDTH")) is not None]
-    tent = mask_rules.via_tenting(rl)
-    sides = {"top"} | ({"bottom"} if any(p.get("layer") == 32 and not p.get("hole_mm") for p in doc.get("pads", [])) else set())
-    if not sliver or (tent and all(tent[s] for s in sides)):
-        out["via_web"] = 0.0
-    else:
-        exp = [(_len((mask_rules.effective(rl, o)[0] or {}).get("EXPANSION")) or 0.0) for o in ("via", "pad")]
-        out["via_web"] = max(0.0, max(sliver) + sum(exp) - out["clearance"])
+    # "via_web" is the extra copper gap an OPEN via (mask opening) needs to an SMD pad so the mask dam between the two openings is not
+    # under the sliver rule. Every via the router draws is tented by the tool (manual mask mode, both sides, A50) and has no opening,
+    # so there is no dam to keep: it is always 0 and costs no routing room.
+    out["via_web"] = 0.0
     out["edge"] = max(out["edge"], out["clearance"])
     return out
 

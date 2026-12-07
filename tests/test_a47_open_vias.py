@@ -105,7 +105,7 @@ def test_via_share_counts_vias_and_tracks_that_end_at_a_via():
 def test_the_note_is_a_full_sentence_with_how_and_that_a_route_undoes_it():
     note = drc_origin.open_via_note([SLIVER, SILK_TRACK, VIA_AT_END], 3, 4)
     assert note[0].isupper() and "hit(s)" not in note and note.endswith(".")
-    assert "1 mask sliver and 2 silk over mask" in note and "Find Similar Objects" in note and "SolderMaskExpansion_Via" in note and "draws them again" in note and "0.2 mm" in note
+    assert "1 mask sliver and 2 silk over mask" in note and "Find Similar Objects" in note and "0.2 mm" in note
     assert drc_origin.open_via_note([PADPAD], None, None) == "" and drc_origin.open_via_note([PADPAD], 2, 2).startswith("Of the 2 vias in the saved board, 2 have")
 
 
@@ -116,8 +116,7 @@ def rules_doc(**kw):
 
 
 def test_the_router_keeps_an_open_vias_mask_dam_to_an_smd_pad():
-    r = route.rules_from_doc(rules_doc())
-    assert abs(r["via_web"] - 4 * 0.0254) < 1e-6 and route.rules_from_doc({"rules": []})["via_web"] == 0.0
+    r = dict(route.rules_from_doc(rules_doc()), via_web=4 * 0.0254)     # the mechanics for an open via (the router itself draws none, A50)
     pad = {"ref": "C1", "name": "1", "net": "A", "layer": 1, "x_mm": 0.0, "y_mm": 0.0, "sx_mm": 1.0, "sy_mm": 1.0, "rot": 0.0, "shape": 2,
            "hole_mm": 0.0, "plated": True}
     doc = {"pads": [pad], "nets": ["A", "B"]}
@@ -127,6 +126,7 @@ def test_the_router_keeps_an_open_vias_mask_dam_to_an_smd_pad():
     shapes = route.fixed_shapes(doc, r)
     assert route._violations(shapes, [via], r, box)
     assert not route._violations(shapes, [via], dict(r, via_web=0.0), box)
+    assert route.rules_from_doc(rules_doc())["via_web"] == 0.0       # A50: sliver rule, no via tenting rule: router vias are tented, no dam to keep
     far = dict(via, x=via["x"] + 0.1)
     assert not route._violations(shapes, [far], r, box)
 
@@ -174,15 +174,12 @@ def test_a_better_rule_with_a_scope_not_understood_gives_no_claim():
     assert drc_origin.open_via_count({"vias": pcbdoc.parse_vias(via_blob([0x0C | pcbdoc.VIA_TENT_TOP | pcbdoc.VIA_TENT_BOTTOM]), []), "rules": rules})[0] == 0
 
 
-def test_via_web_is_zero_where_the_via_rule_tents_both_sides():
-    base = rules_doc()["rules"]
-    assert route.rules_from_doc({"rules": base + [_mask("IsVia", 1, "TRUE", "TRUE")]})["via_web"] == 0.0
+def test_via_web_is_zero_for_router_vias_whatever_the_board_rules():
+    base = rules_doc()["rules"]              # a sliver rule and no via tenting rule
+    assert base and route.rules_from_doc({"rules": base})["via_web"] == 0.0
     bottom_smd = {"pads": [{"layer": 32, "x_mm": 1, "y_mm": 1, "hole_mm": 0.0}]}
-    assert route.rules_from_doc(dict(bottom_smd, rules=base + [_mask("IsVia", 1, "TRUE", "FALSE")]))["via_web"] > 0.0      # an SMD pad on the open side: the dam matters
-    assert route.rules_from_doc({"rules": base + [_mask("IsVia", 1, "TRUE", "FALSE")]})["via_web"] == 0.0           # no SMD pad on the bottom: top is enough
-    assert route.rules_from_doc({"rules": base})["via_web"] > 0.0
-    big = base + [_mask("InNet('TP1')", 1, "FALSE", "FALSE", exp="20mil")]                       # one other-scope rule must not inflate the keep-off
-    assert abs(route.rules_from_doc({"rules": big})["via_web"] - route.rules_from_doc({"rules": base})["via_web"]) < 1e-9
+    assert route.rules_from_doc(dict(bottom_smd, rules=base + [_mask("IsVia", 1, "TRUE", "FALSE")]))["via_web"] == 0.0
+    assert route.rules_from_doc({"rules": base + [_mask("IsVia", 1, "TRUE", "TRUE")]})["via_web"] == 0.0
 
 
 def test_the_preset_via_rule_sits_above_the_all_rule_and_can_be_turned_off():
@@ -202,6 +199,14 @@ def test_the_preset_via_rule_sits_above_the_all_rule_and_can_be_turned_off():
     assert mask_rules.via_tenting(off) == {"top": False, "bottom": False}
 
 
+def test_the_via_rule_description_says_the_tool_tents_its_own_vias():
+    import rules as rules_mod
+    txt = next(r["description"] for r in rules_mod.get_jlc_preset({}).get("rules", []) if r.get("name") == "SolderMaskExpansion_Via")
+    assert "Turn this rule off to keep bare vias" not in txt and "Vias tented by rule" not in txt
+    assert "The tool tents the vias it draws on both sides, whether this rule is on or off" in txt
+    assert ".RUL" in txt and "top side of vias drawn by hand" in txt and "[P5]" in txt and "0.2 mm" in txt
+
+
 def _plan_project(monkeypatch, tmp_path, board_rules, off=()):
     """rules_missing / rule_plan on a fake board holding `board_rules`; the preset is the real one (minus `off`)."""
     import altium.bridge as bridge
@@ -217,27 +222,47 @@ def _have_all_but_via(rules_mod):
     return [dict(r, RULEKIND=r["RULEKIND"]) for r in rules_mod.get_preset_rule_records({}) if r["NAME"] != "SolderMaskExpansion_Via"]
 
 
-def test_the_via_rule_is_not_missing_and_is_skipped_with_the_rul_reason(monkeypatch, tmp_path):
+def test_the_via_rule_is_not_missing_and_not_skipped_with_a_hand_step(monkeypatch, tmp_path):
     import rules as rules_mod
     bridge = _plan_project(monkeypatch, tmp_path, _have_all_but_via(rules_mod))
     assert bridge.rules_missing("x") == []                    # route_pcb is not blocked by a rule the script cannot write
     todo, skipped = bridge.rule_plan("x", tmp_path / "a.PcbDoc")
     assert [r["NAME"] for r, _ in todo if r["NAME"] == "SolderMaskExpansion_Via"] == []
-    via = [s for s in skipped if s["name"] == "SolderMaskExpansion_Via"]
-    assert len(via) == 1 and "cannot set tenting" in via[0]["why"] and "Design > Rules, right-click Default Rule Set > Import Rules" in via[0]["why"]
+    assert not [s for s in skipped if s["name"] == "SolderMaskExpansion_Via" or ".RUL" in s["why"] or "tenting" in s["why"]]      # A50: no hand step
+    # no other rule is dropped: on an empty board every other preset rule is planned (written or skipped), the via rule is not
+    ours = {r["NAME"] for r in rules_mod.get_preset_rule_records({})}
+    todo2, skipped2 = _plan_project(monkeypatch, tmp_path, []).rule_plan("x", tmp_path / "a.PcbDoc")
+    assert {r["NAME"] for r, _ in todo2} | {s["name"] for s in skipped2} == ours - {"SolderMaskExpansion_Via"}
 
 
-def test_a_board_that_has_the_tenting_via_rule_skips_nothing(monkeypatch, tmp_path):
+def test_a_board_with_an_untented_via_rule_skips_nothing_either(monkeypatch, tmp_path):
     import rules as rules_mod
     have = _have_all_but_via(rules_mod) + [r for r in rules_mod.get_preset_rule_records({}) if r["NAME"] == "SolderMaskExpansion_Via"]
-    bridge = _plan_project(monkeypatch, tmp_path, have)
-    assert not [s for s in bridge.rule_plan("x", tmp_path / "a.PcbDoc")[1] if s["name"] == "SolderMaskExpansion_Via"]
     untented = [dict(r, ISTENTINGTOP="FALSE") if r["NAME"] == "SolderMaskExpansion_Via" else r for r in have]
-    bridge = _plan_project(monkeypatch, tmp_path, untented)
-    assert [s for s in bridge.rule_plan("x", tmp_path / "a.PcbDoc")[1] if s["name"] == "SolderMaskExpansion_Via"]
+    for rules in (have, untented):
+        bridge = _plan_project(monkeypatch, tmp_path, rules)
+        assert not [s for s in bridge.rule_plan("x", tmp_path / "a.PcbDoc")[1] if s["name"] == "SolderMaskExpansion_Via"]
 
 
-def test_the_note_texts_give_the_menu_path_and_the_top_side_only():
+def test_the_note_texts_say_the_tool_tents_its_vias():
     note = drc_origin.open_via_note([SLIVER], 3, 4)
-    assert "Design > Rules, right-click Default Rule Set > Import Rules" in note and "top side only" in note and "cannot set tenting" in note
-    assert "no hand work" not in note and "Tools > Import" not in note
+    assert "The tool tents the vias it draws, on both sides" in note and "Find Similar Objects" in note and "route again, or tent them in Altium" in note
+    assert "drawn by an earlier route or by hand, or were changed afterwards" in note and "were not drawn by the tool" not in note
+    for old in (".RUL", "top side only", "cannot set tenting", "no hand work", "Tools > Import", "not yet checked", "SolderMaskExpansion_Via"):
+        assert old not in note
+
+
+def test_a_user_mask_rule_with_no_tenting_is_planned_never_dropped(monkeypatch, tmp_path):
+    """A student's own Solder mask expansion rule (ISTENTINGTOP=FALSE) on a board that lacks it is written, and counted as missing."""
+    import altium.bridge as bridge
+    import rules as rules_mod
+    mine = {"NAME": "My_Mask", "RULEKIND": "SolderMaskExpansion", "ENABLED": "TRUE", "EXPANSION": "3mil", "ISTENTINGTOP": "FALSE",
+            "SCOPE1EXPRESSION": "All", "SCOPE2EXPRESSION": "All", "PRIORITY": "5"}
+    pcb = tmp_path / "a.PcbDoc"
+    monkeypatch.setattr(bridge, "_project_pcb", lambda p: pcb)
+    monkeypatch.setattr(bridge, "_plan_records", lambda p, f: [mine] + [r for r in rules_mod.get_preset_rule_records({}) if r["NAME"] == "SolderMaskExpansion_Via"])
+    monkeypatch.setattr(rules_mod, "read_pcbdoc", lambda f: {"rules": []})
+    todo, skipped = bridge.rule_plan("x", pcb)
+    assert [r["NAME"] for r, _ in todo] == ["My_Mask"]                     # written by script
+    assert not skipped                                                      # and the preset via rule gives no skipped line
+    assert bridge.rules_missing("x") == ["My_Mask"]
