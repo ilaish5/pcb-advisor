@@ -32,7 +32,7 @@ def test_the_layer_switches_live_in_the_canvas_overlay_not_the_header():
     assert "<details" in layers and "toggle-layer" in layers and "data-pvk=\"pcb:layers\"" in layers      # one compact control, open state kept across redraws
     assert "pv-lhid" in layers and "hidden" in layers                                                       # and it says how many layers are hidden
     bar = _fn(PREV, "pvBarHTML")
-    assert 'class="pv-bar"' in bar and "pvStepNote(page, false, true)" in bar
+    assert 'class="pv-bar"' in bar and "pvStepNote(page, true, true)" in bar
     # the schematic has no layers, but its run status is on its canvas too
     sch = _fn(PREV, "schHTML")
     assert "pvBarHTML('sch')" in sch and "pvStepNote(" not in sch
@@ -51,7 +51,8 @@ def test_the_canvas_overlay_floats_over_the_drawing_and_the_header_is_one_row():
     assert re.search(r"\.vh-main>\.acts\s*\{[^}]*margin-left:auto", base)                # the actions at the right end of the title row; Next has its own slot
     stage = re.search(r"\.pv-stage\s*\{([^}]*)\}", CSS).group(1).replace(" ", "")
     assert "flex:1" in stage and "min-height:0" in stage                               # the canvas still takes the rest of the pane
-    assert re.search(r"\.pv:has\(>\.lg-card\)>\.pv-stage\s*\{[^}]*flex:1 0 max\(360px,\s*60vh\)", CSS)   # with a Findings card the drawing keeps a floor and the page scrolls
+    assert not re.search(r"60vh", CSS)                                                 # the rejected floor is gone: the drawing takes every free pixel
+    assert re.search(r"\.pv-fd-body\{[^}]*max-height:min\(34vh", CSS)                    # the open findings panel is bounded; the drawing gives back only that much
     assert not re.search(r"#[0-9a-fA-F]{3,8}\b", CSS)
 
 
@@ -160,3 +161,48 @@ def test_next_is_rendered_once_in_the_slot_for_every_kind_of_header(tmp_path):
         assert text in slot and html.count("Next:") == 1, key                                    # once, and in the slot
     assert 'class="vh-next"></div>' in out["set"] and "Next:" not in out["set"]                  # a page with none keeps an empty slot
     assert 'class="vh-next"></div>' in out["ideaOpen"] and "Confirm idea" in out["ideaOpen"]      # Idea before it is agreed: Confirm is an action, no Next
+
+
+def test_findings_are_a_folded_dock_and_the_notes_are_one_status_row():
+    """The owner's rule: the drawing is the hero. Findings fold under it (a real button with aria-expanded, Escape closes, ledger-show opens it) and the notes above a
+    drawing are small chips in ONE row with the drawing's own inset; a note of another stage is at most a link chip."""
+    led = (REPO / "ui" / "js" / "views" / "ledger.js").read_text(encoding="utf-8")
+    pv = (REPO / "ui" / "js" / "views" / "previews.js").read_text(encoding="utf-8")
+    out = (REPO / "ui" / "js" / "views" / "outputs.js").read_text(encoding="utf-8")
+    assert 'class="pv-fd-bar" data-act="pv-findings" aria-expanded=' in led and "aria-controls=" in led
+    esc = led[led.index("function ledgerEscape"):]
+    esc = esc[:esc.index("}, true);") + 9]                                                # the Escape handler's own block, closed by its capture flag
+    assert "e.key !== 'Escape'" in esc and esc.rstrip().endswith("}, true);")
+    assert "ledgerDockSet(true)" in led              # Escape closes (capture phase, before the chat drawer); ledger-show opens the dock before it focuses the card
+    assert "ledgerDockHTML(page)" in led and "ledgerLimits" in led
+    assert "ledgerCardHTML('pcb')" not in pv                                             # Layout gets its dock from ledgerAppendCard, like Schematic
+    assert "pvStatusRow('sch', [pvDraftNote(), ercHTML(), mcpChecksHTML()" in pv and "data-act=\"pv-chip\"" in pv and "aria-expanded=" in pv
+    assert "if (where === 'sch')" in out and "chip.extra = outNcProposal(g)" in out     # the gate on Schematic is a chip, never a banner
+    assert "pvSheetOrder(S.sheets" in pv                                                 # the main sheet first, one naming style
+    for sel in (r"\.pv-status\{[^}]*padding:0 24px", r"\.pv-status-panel\{[^}]*margin:0 24px", r"\.pv-fd\{[^}]*margin:0 24px", r"\.pv>\.pv-note\{padding:0 24px"):
+        assert re.search(sel, CSS), sel                                                  # one left/right inset for every element of a drawing page
+
+
+def test_an_unreadable_findings_list_is_never_folded_away_and_the_dock_has_no_stale_title():
+    led = (REPO / "ui" / "js" / "views" / "ledger.js").read_text(encoding="utf-8")
+    dock = led[led.index("function ledgerDockHTML"):led.index("onAct('pv-findings'")]
+    assert "L.error ? 'could not be read'" in dock and "L.error ? 'bad'" in dock and "|| !!L.error" in dock
+    assert "title=" not in dock.split("pv-fd-bar")[1].split(">")[0]                    # no tooltip that says the opposite after one click
+
+
+def test_the_dock_state_is_per_visit_and_the_full_height_toggle_hides_the_drawing():
+    led = (REPO / "ui" / "js" / "views" / "ledger.js").read_text(encoding="utf-8")
+    dock = led[led.index("let ledgerDockOn"):led.index("/* The card of one page:")]
+    assert "lsGet" not in dock and "lsSet" not in dock and "localStorage" not in dock      # never saved: every visit starts folded
+    assert "ledgerDockPage !== page" in led and "ledgerDockOn = false" in led              # a new page visit resets it
+    assert 'data-act="pv-findings-full"' in led and "aria-pressed" in led
+    assert re.search(r"\.pv:has\(>\.pv-fd\.full\)>\.pv-stage\{display:none", CSS)
+
+
+def test_layout_notes_and_the_last_answer_are_chips_not_banners_over_the_drawing():
+    assert "function pcbStatusHTML" in PREV and "pcbStatusHTML()" in _fn(PREV, "pcbHTML")
+    body = _fn(PREV, "pcbHTML")
+    assert "fixNote +" not in body and "routeNotice" not in body                            # no banner stack above the drawing
+    assert "pvResultChip('pcb')" in PREV and "pvStepNote(page, true, true)" in PREV         # the answer is a chip; only the live run floats on the canvas
+    assert "function pvChipEscape" in PREV and "'.pv-status-panel:not([hidden])'" in PREV    # Escape closes a chip panel
+    assert re.search(r"\.sch \.unv\.acc text\{", CSS) and ".sch .nct,.sch>.title+.note{display:none}" in CSS     # the pins caveat stays, quietly

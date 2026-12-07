@@ -176,6 +176,6 @@ def test_the_panel_shows_a_count_only_when_the_report_was_read_in_full():
     body = js[js.index("function ercHTML"):js.index("const SCH_LIMITS")]
     assert "if (!e.counts)" in body and "could not be read" in body and "not counted as checked" in body
     assert body.index("if (!e.counts)") < body.index("e.counts.errors"), "the unchecked case is decided before any count is used"
-    assert "<summary>Details</summary>" in body and "<b>" in body, "bold title, Details expander"
-    assert "banner(" in body, "the one message strip of the app"
+    assert "ercDetailsHTML(e)" in body and "<b>" in body, "bold title, the details in the chip's panel"
+    assert "pvStatusRow('sch', [" in js and "pv-chip" in js, "one small chip in the status row, not a banner"
     assert "e.stale" in body and "check it again" in body

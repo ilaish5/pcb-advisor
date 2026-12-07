@@ -123,17 +123,27 @@ function outWhyWords(why) {
 }
 function outBlockNote(where) {
   const g = outGate();
-  if (!g) return '';
+  if (!g) return where === 'sch' ? null : '';
   // a board that was never placed, routed or checked is "not started", not an error: neutral on Outputs, and nothing at all on the Schematic page
-  if (g.quiet) return where === 'sch' ? '' : banner({tone: 'info', text: 'Not started yet: the board has not been placed, routed or checked. The manufacturing files are made once it is routed and checked.'});
+  if (g.quiet) return where === 'sch' ? null : banner({tone: 'info', text: 'Not started yet: the board has not been placed, routed or checked. The manufacturing files are made once it is routed and checked.'});
   const why = where === 'sch' && g.board_started === false ? g.design : g.why;      // on the Schematic page only the design's own blockers count, not the board that is not there yet
-  if (!why) return '';
+  if (!why) return where === 'sch' ? null : '';
   const items = outGapItems(g), bulk = outBulkItems(g);
   const pageBtn = btn(OUT_GATE_PAGE[g.page] || OUT_GATE_PAGE.checks, {kind: 'link', page: OUT_GATE_PAGE[g.page] ? g.page : 'checks'});
   const anyway = g.unchecked ? btn('Make anyway', {kind: 'line', size: 'sm', act: 'out-make-anyway', what: 'unchecked', title: 'Routing is marked "not checked" in the order note and manifest'}) : '';
   const rejBtn = g.reject ? btn(`Make anyway (${g.reject} JLC-reject)`, {kind: 'line', size: 'sm', act: 'out-make-anyway', what: 'reject', title: 'Makes the files once with these rejects open and lists them in the order manifest'}) : '';
   const acts = pageBtn + rejBtn + anyway + (bulk.length ? btn(`Mark all ${bulk.length} as NC`, {kind: 'line', size: 'sm', act: 'nc-mark-all', title: 'Marks these pins no-connect in the netlist (a No ERC cross when drawn). Shell, exposed and duplicate pads are not in it: decide each one. Connect any pin that is not meant to be NC first.'}) : '');
   const list = items.length ? `<details class="pv-more"><summary>Show the ${items.length} ${items.length === 1 ? 'pin' : 'pins'}</summary><ul>${items.map(outGapRow).join('')}</ul></details>` : '';
+  if (where === 'sch') {
+    // on the Schematic page the gate is a status chip, never a banner: a note about routing or the outputs belongs to its own page (the chip links there);
+    // only what the schematic itself can act on (pins to decide) opens a panel under the chip
+    const mine = items.length || bulk.length || g.page === 'sch';
+    const chip = mine ? {k: 'sch:gate', tone: 'warn', label: items.length ? `Outputs wait: ${plural(items.length, 'pin')} to decide` : 'Outputs wait for the schematic', title: outWhyWords(why),
+      panel: `<p>${esc(outWhyWords(why))}</p>${list}<div class="acts">${acts}</div>`}
+      : {k: 'sch:gate', tone: '', label: `Outputs wait for ${({sch: 'Schematic', pcb: 'Layout', checks: 'DFM'})[g.page] || 'DFM'}`, title: outWhyWords(why), page: OUT_GATE_PAGE[g.page] ? g.page : 'checks'};
+    chip.extra = outNcProposal(g);
+    return chip;
+  }
   return `${outNcProposal(g)}${banner({tone: 'warn', html: `${esc(outWhyWords(why))}${list}`, actions: acts})}`;
 }
 async function outNcPost(path, items, said) {
