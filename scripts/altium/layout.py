@@ -119,7 +119,7 @@ def is_regulator(part, footprint=""):
     return bool(_REG_TEXT.search(part_text(part)) or _REG_FP.search(str(footprint or part.get("footprint") or "")))
 
 
-_SWITCH_TEXT = re.compile(r"dc-?dc|buck|boost|converter|switcher", re.I)
+_SWITCH_TEXT = re.compile(r"dc-?dc|\bbuck\b|\bboost\b|converter|switcher", re.I)
 
 
 def is_switcher(part):

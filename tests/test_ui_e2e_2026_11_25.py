@@ -288,7 +288,8 @@ def test_u2_both_chat_places_draw_every_applied_action_as_a_chip(tmp_path):
     sites behind chatActGroupChip on purpose, so this runs the real msgHTML from the whole chat.js: the agent reply and the button note both
     draw each applied action (a lone one as its own chip, repeats as one chip with a count) and nothing is dropped."""
     from ui_whole import ui_source
-    body = ("const agent = msgHTML({role: 'agent', ts: 'a', text: 'Done.', applied: ['library.build', 'idea.constrain:add h1', 'idea.constrain:add h2']});\n"
+    body = ("S = {chat: []};      // P18 (A12): msgHTML reads the conversation's language from S.chat (S is null until a project is loaded)\n"
+            "const agent = msgHTML({role: 'agent', ts: 'a', text: 'Done.', applied: ['library.build', 'idea.constrain:add h1', 'idea.constrain:add h2']});\n"
             "const note = msgHTML({role: 'agent', ts: 'b', by: 'button', text: 'x', applied: ['library.build', 'idea.constrain:add h1', 'idea.constrain:add h2']});\n"
             "console.log(JSON.stringify({agent, note}));")
     f = tmp_path / "t.js"

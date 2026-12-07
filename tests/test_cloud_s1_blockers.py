@@ -19,6 +19,8 @@ UNCHECKED = '{"line": "L", "verify": "unchecked", "issues": "no pins of this par
 @pytest.mark.parametrize("path", sorted(str(p.relative_to(ROOT)) for p in (ROOT / "ui" / "js").rglob("*.js")))
 def test_every_file_under_ui_js_parses(path):
     """R1: a literal newline inside a string killed the whole Idea page. node --check on every script the page loads."""
+    if not NODE:
+        pytest.skip("node is not installed")          # as every other node test of the suite: a machine without node cannot run this check
     r = subprocess.run([NODE, "--check", str(ROOT / path)], capture_output=True, text=True)
     assert r.returncode == 0, path + "\n" + r.stderr
 
