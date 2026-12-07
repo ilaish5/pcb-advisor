@@ -473,7 +473,7 @@ const CHAT_ACT_LABELS = {
   'jlc.gerber_zip': 'Gerber zip made', 'jlc.pickup': 'JLC report picked up', 'order.check': 'Order check', 'dfm.triage': 'DFM findings sorted',
   'idea.constrain': 'Constraint proposed', 'altium.create_project': 'Altium: project created', 'altium.add_pcb': 'Altium: board file added',
   'altium.import_rules': 'Altium: rules imported', 'altium.run_outjob': 'Altium: outputs generated', 'altium.run_drc': 'Altium: board checked',
-  'net.set_current': 'Net current proposed', 'outjob.generate': 'OutJob added', 'ledger.track': 'Step added to your list',
+  'net.set_current': 'Net current proposed', 'outjob.generate': 'OutJob added', 'ledger.track': 'Step added to your list', 'notes.write': 'Written in notes.md',
 };
 /* Several chips of one kind are one chip with a count: "13 requirements proposed", never 13 green copies. */
 const CHAT_ACT_MANY = {
@@ -504,7 +504,9 @@ function chatActsGrouped(list, warned) {
 }
 /* A chip that names a part ("BOM proposal: R1") is a button: it opens the part, or the card that waits for it. Other chips stay text. */
 const CHAT_ACT_REF = /^bom\.propose\s*:\s*([A-Za-z]+\d+[A-Za-z0-9_]*)/i;
+const CHAT_ACT_NOTES = /^notes\.write\b/;      // the agent wrote notes.md: the chip opens it in the side sheet
 function chatActChip(a, cls, tip) {
+  if (CHAT_ACT_NOTES.test(String(a))) return `<button type="button" class="chat-act ${cls}" data-act="chat-act-notes" title="${esc(tip && tip !== a ? tip : 'Open notes.md')}">${esc(chatActLabel(a))}</button>`;
   const m = CHAT_ACT_REF.exec(String(a));
   const label = esc(chatActLabel(a));
   return m ? `<button type="button" class="chat-act ${cls}" data-act="chat-act-open" data-ref="${esc(m[1])}" title="${esc(tip || 'Show it')}">${label}</button>`
@@ -516,6 +518,7 @@ function chatActGroupChip(g) {
   const label = many ? many(g.n) : `${chatActLabel(kind)} ×${g.n}`;
   return `<span class="chat-act ok" title="${esc(g.all.map(chatActLabel).join('\n'))}">${esc(label)}</span>`;
 }
+onAct('chat-act-notes', () => openFileAsTab({name: 'notes.md', path: 'notes.md', fileType: 'notes'}));
 onAct('chat-act-open', async (el, d) => {
   const ref = d.ref, l = lineOfRef(ref);
   const pend = (S.proposals || []).find(p => p.status === 'pending' && (p.line === ref || ((p.changes || {}).refs || []).includes(ref)));
@@ -548,7 +551,7 @@ function chatActLabel(a) {
   return rest ? `${name}${name.endsWith(':') || /sheet$/.test(name) ? ' ' : ': '}${rest.length > 120 ? rest.slice(0, 120) + '…' : rest}` : name;
 }
 /* A notice about files that changed outside the project while the agent worked is not a failed step: it is told once, in neutral words,
-   and the file list opens on a click. A notice that also says the agent edited system files stays a failure (it has a Restore button). */
+   with the changed paths shown in the notice itself. A notice that also says the agent edited system files stays a failure (it has a Restore button). */
 const CHAT_FILE_NOTICE = /^(?:Other files changed|changed) while the agent worked/i;
 function chatRefusedSplit(refused) {
   const notices = [], fails = [];
@@ -560,8 +563,7 @@ function chatNoticeHTML(a) {
   const he = /[\u0590-\u05ff]/.test(arguments[1] || '');       // the notice follows the language of the reply it sits under
   const head = he ? '\u05e7\u05d1\u05e6\u05d9\u05dd \u05d0\u05d7\u05e8\u05d9\u05dd \u05d4\u05e9\u05ea\u05e0\u05d5 \u05d1\u05d6\u05de\u05df \u05e9\u05d4\u05e1\u05d5\u05db\u05df \u05e2\u05d1\u05d3 (\u05dc\u05d0 \u05d7\u05dc\u05e7 \u05de\u05d4\u05dc\u05d5\u05d7 \u05e9\u05dc\u05da). \u05e9\u05d5\u05dd \u05d3\u05d1\u05e8 \u05dc\u05d0 \u05d4\u05d5\u05d7\u05d6\u05e8 \u05d0\u05d5 \u05e0\u05de\u05d7\u05e7, \u05d5\u05d0\u05d9\u05df \u05e6\u05d5\u05e8\u05da \u05d1\u05e4\u05e2\u05d5\u05dc\u05d4.'
     : 'Other files changed while the agent worked (not part of your board). Nothing was changed back or deleted, and nothing is needed from you.';
-  return files ? `<details class="chat-act" title="Not part of your board"><summary>${esc(head)}</summary>${esc(files)}</details>`
-    : `<span class="chat-act" title="Not part of your board">${esc(head)}</span>`;
+  return `<span class="chat-act" title="Not part of your board">${esc(head)}${files ? ' <b>' + esc(files) + '</b>' : ''}</span>`;      // the changed path is shown, not folded away (A15)
 }
 /* The red mark on "Worked: N steps" says in one line what failed: how many, and which step (and file, if one is named). */
 function chatToolsFailLine(items) {

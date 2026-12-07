@@ -96,6 +96,9 @@ async function renderFileTabContent(tabObj, container) {
   if (isSlice) {
     raw = `/api/checks/slice?stem=${enc(tabObj.stem || '')}&slice=${enc(tabObj.slice || name)}&${q()}`;
     download = open = raw;
+  } else if (ft === 'notes') {
+    raw = open = `/api/notes?${q()}`;                          // the project's own notes.md, not a library source
+    download = `/api/notes?${q({download: '1'})}`;
   } else if (isExport) {
     raw = download = `/api/export/${enc(name)}?${q()}`;       // the server sends an export as a download, so there is no tab to open
   } else {

@@ -52,11 +52,12 @@ _WORDS = {
     "idea.propose": "added a requirement", "idea.describe": "changed the description", "idea.confirm": "confirmed the idea",
     "bom.propose": "proposed a BOM change", "net.set_current": "proposed a net current", "idea.diagram": "proposed a diagram change",
     "idea.diagram.edit": "edited the diagram", "outjob.generate": "added the OutJob", "ledger.track": "added a step to your list",
-    "idea.constrain": "proposed a constraint",
+    "idea.constrain": "proposed a constraint", "notes.write": "wrote in notes.md",
 }
 _WORDS_HE = {
     "library.build": "נבנתה הספרייה", "altium.create_project": "נוצר פרויקט Altium", "altium.draw_schematic": "נשרטטה הסכמה",
     "altium.place_pcb": "מוקמו החלקים", "altium.route_pcb": "נותב הלוח", "netlist.write": "נכתבה רשימת החיבורים",
+    "notes.write": "נכתב ב-notes.md",
 }
 
 
@@ -68,7 +69,7 @@ _NOT_RUN = {"altium.route_pcb": "routing the board", "altium.place_pcb": "placin
             "idea.propose": "adding a requirement", "idea.describe": "changing the description", "idea.confirm": "confirming the idea",
             "bom.propose": "proposing a BOM change", "net.set_current": "proposing a net current", "idea.diagram": "proposing a diagram change",
             "idea.diagram.edit": "editing the diagram", "outjob.generate": "adding the OutJob", "ledger.track": "adding a step to your list",
-            "idea.constrain": "proposing a constraint"}
+            "idea.constrain": "proposing a constraint", "notes.write": "writing in notes.md"}
 
 
 _NOT_RUN_HE = {"altium.route_pcb": "ניתוב הלוח", "altium.place_pcb": "מיקום החלקים", "altium.draw_schematic": "שרטוט הסכמה",
@@ -77,7 +78,8 @@ _NOT_RUN_HE = {"altium.route_pcb": "ניתוב הלוח", "altium.place_pcb": "�
                "altium.add_pcb": "הוספת קובץ הלוח", "netlist.write": "כתיבת רשימת החיבורים", "altium.import_rules": "ייבוא הכללים",
                "idea.propose": "הוספת דרישה", "idea.describe": "שינוי התיאור", "idea.confirm": "אישור הרעיון", "bom.propose": "הצעת שינוי ב-BOM",
                "net.set_current": "הצעת זרם לרשת", "idea.diagram": "הצעת שינוי בדיאגרמה", "idea.diagram.edit": "עריכת הדיאגרמה",
-               "outjob.generate": "הוספת ה-OutJob", "ledger.track": "הוספת צעד לרשימה שלך", "idea.constrain": "הצעת אילוץ"}
+               "outjob.generate": "הוספת ה-OutJob", "ledger.track": "הוספת צעד לרשימה שלך", "idea.constrain": "הצעת אילוץ",
+               "notes.write": "כתיבה ב-notes.md"}
 
 
 def _not_run(kind, lang):

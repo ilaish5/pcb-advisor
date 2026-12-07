@@ -14,6 +14,7 @@ import argparse
 import base64
 import contextlib
 import datetime as dt
+import hashlib
 import itertools
 import json
 import mimetypes
@@ -89,6 +90,26 @@ ALLOW_LOCK = threading.Lock()
 
 
 STOP_MARKS = {}                       # (project, session) -> time of the student's last Stop press, kept even when no turn was registered
+
+
+def _notes_digest(project):
+    """sha256 of the project's notes.md ('' when absent): the one project file the agent may write directly."""
+    try:
+        return hashlib.sha256((model.project_dir(project) / "notes.md").read_bytes()).hexdigest()
+    except OSError:
+        return ""
+
+
+def _notes_written(project, before, res):
+    """["notes.write: notes.md"] when the agent wrote notes.md during an engine run, else []. The file changed (hash) AND the engine's own recorded
+    tool calls include a write that names it, so a Decision Log entry of the student or an edit in their own editor is never called the agent's
+    (A4). Only when the engine gave no usable record of its calls (tool_guard.UNKNOWN) does the changed hash alone decide."""
+    if before == _notes_digest(project):
+        return []
+    calls = _guard_calls(res)
+    if calls != tool_guard.UNKNOWN and not tool_guard.attribute(calls, ["notes.md"], model.project_dir(project)):
+        return []
+    return ["notes.write: notes.md"]
 
 
 def stopped_since(project, sess, since):
@@ -3191,6 +3212,7 @@ def _run_followup(proj, sess, tkey, fturn, user_text, orig_rec, applied, refused
         lang = agent.language_code(user_text, m["chat"], generated) or "en"
         guard = tool_guard.begin()
         pguard = project_guard.begin(proj)
+        notes_before = _notes_digest(proj)
         BUSY["chat"] += 1
         res = {}
         try:
@@ -3225,7 +3247,10 @@ def _run_followup(proj, sess, tkey, fturn, user_text, orig_rec, applied, refused
             return
         f_refused = list(notes)                     # only the guards' notes: a broken actions block of a text-only reply means nothing
         notes = []
-        rec = {"ts": now(), "role": "agent", "followup": True, "text": reply, "applied": []}
+        wrote = _notes_written(proj, notes_before, res)
+        rec = {"ts": now(), "role": "agent", "followup": True, "text": reply, "applied": wrote}
+        if wrote:
+            rec["text"] += "\n\n" + turn_effects.text(wrote, [], lang)
         if res.get("provider") and res.get("provider") != "external":
             rec["engine"] = res["provider"]
             if res.get("model"):
@@ -3286,6 +3311,7 @@ def _run_retry(proj, sess, tkey, fturn, user_text, orig_rec, applied, refused, f
         lang = agent.language_code(user_text, m["chat"], ctx["generated"]) or "en"
         guard = tool_guard.begin()
         pguard = project_guard.begin(proj)
+        notes_before = _notes_digest(proj)
         BUSY["chat"] += 1
         res = {}
         try:
@@ -3319,6 +3345,7 @@ def _run_retry(proj, sess, tkey, fturn, user_text, orig_rec, applied, refused, f
         r_applied, r_proposals, r_refused = apply_actions(
             proj, allowed, sess, last_user=ctx["last_user"], meta={}, turn_start=ctx["turn_start"], cancel=fturn["cancel"],
             chat=ctx["chat"], allow_auto=False, fixables=r_fix, review=bool(ctx.get("review")))
+        r_applied.extend(_notes_written(proj, notes_before, res))
         r_refused = [*(res.get("parse_refused") or []), *dropped, *r_refused, *notes]
         text = reply
         if turn_truth.real_refusals(r_refused):
@@ -4094,6 +4121,12 @@ class Handler(BaseHTTPRequestHandler):
             proj = self.project()
             import keeping
             return self._send(200, keeping.file_organization(proj))
+        if path == "/api/notes":          # the project's own notes.md, read only (the side sheet opens it from the chat chip)
+            f = model.project_dir(self.project()) / "notes.md"
+            if not f.is_file():
+                return self._send(404, {"error": "no notes yet"})
+            extra = {"Content-Disposition": 'attachment; filename="notes.md"'} if self.query("download") == "1" else {}
+            return self._send(200, f.read_bytes(), "text/plain; charset=utf-8", extra=extra)
         if path.startswith("/api/source/"):
             name = unquote(path.split("/api/source/", 1)[1])
             # a plain name is a project or shared document; a name with a folder ('jlc/pcb-capabilities.en.md') is a
@@ -4488,6 +4521,7 @@ class Handler(BaseHTTPRequestHandler):
                 runlog.event("chat", phase="begin", **_chat_info)
                 guard = tool_guard.begin()
                 pguard = project_guard.begin(proj)
+                notes_before = _notes_digest(proj)
                 BUSY["chat"] += 1
                 tool_edited, tool_unrestored, data_edited, data_unrestored = [], [], [], []
                 try:
@@ -4526,6 +4560,7 @@ class Handler(BaseHTTPRequestHandler):
                 raise
             finally:
                 _turn_end(tkey, turn)
+            applied.extend(_notes_written(proj, notes_before, res))      # the agent may write notes.md itself: the turn says so, like any other change (A4)
             refused.extend(res.get("parse_refused") or [])
             lang = agent.language_code(text, m["chat"], generated) or "en"        # the server's own lines follow the student's language
             if tool_edited or tool_unrestored or gv["foreign"] or gv["unknown"]:
