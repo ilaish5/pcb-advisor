@@ -2049,7 +2049,8 @@ begin
         if O.InComponent then Exit;                  { the copper of a footprint belongs to the footprint: never counted, never removed }
     Result := True;
     if (Kind = eComponentObject) or (Kind = eViaObject) or (Kind = eNetObject) then Exit;
-    if (Kind = eRegionObject) and (O.Kind <> eRegionKind_Copper) then
+    { the polygon cut-outs this tool draws (CUTOUT) are ours as well: ROUTEBEGIN replace removes them, or they pile up on every reroute }
+    if (Kind = eRegionObject) and (O.Kind <> eRegionKind_Copper) and (O.Kind <> eRegionKind_Cutout) then
     begin
         Result := False;
         Exit;
@@ -2236,7 +2237,8 @@ begin
     Touched.Clear;
 end;
 
-{ ROUTEBEGIN path replace: with replace 1 the copper on signal layers (tracks, vias, arcs, pours, copper regions, fills) goes; parts stay }
+{ ROUTEBEGIN path replace: with replace 1 the copper on signal layers (tracks, vias, arcs, pours, copper regions, the cut-outs of CUTOUT, fills) goes; parts,
+  footprint objects and keep-out layer objects stay }
 procedure PcbRouteBegin(Path: String; Replace: String);
 var
     B : IDispatch;
@@ -2324,12 +2326,19 @@ begin
         V.HoleSize := MmCoord(Hole);
         V.LowLayer := eTopLayer;
         V.HighLayer := eBottomLayer;
-        { W29: tented on both sides (no mask opening): a bare via on HASL needs 0.2 mm to every other opening and makes mask webs }
+        { W29/A50: the tool tents the vias it draws, on both sides (no mask opening): a bare via on HASL needs 0.2 mm to every other
+          opening and makes mask webs. The saved file keeps the tent flags only when the via's own mask mode is manual (2); in rule
+          mode (1, the default) they read False after a save. So the mode is set first, then the flags, and again once the via is on
+          the board. This procedure cannot see what the save keeps: the route reads the saved file and says how many vias are open. }
+        V.SolderMaskExpansionMode := 2;
         V.IsTenting_Top := True;
         V.IsTenting_Bottom := True;
         B.AddPCBObject(V);
         V.Net := N;
         N.AddPCBObject(V);
+        V.SolderMaskExpansionMode := 2;
+        V.IsTenting_Top := True;
+        V.IsTenting_Bottom := True;
         PCBServer.SendMessageToRobots(B.I_ObjectAddress, c_Broadcast, PCBM_BoardRegisteration, V.I_ObjectAddress);
         Touch(Path, NetName);
     finally
@@ -2380,6 +2389,40 @@ begin
         PCBServer.PostProcess;
     end;
     Log('poly ' + NetName + ' ' + Layer + ' ' + X0 + ' ' + Y0 + ' ' + X1 + ' ' + Y1);
+end;
+
+{ CUTOUT path layer x0 y0 x1 y1: a polygon cut-out region (mm, layer top, bottom, mid1 or mid2) that the pour on that layer leaves free: keep-outs and
+  unplated holes. Drawn before the POLY, so the pour is ONE polygon with holes in it, never several rectangles side by side. }
+procedure PcbCutout(Path: String; Layer: String; X0, Y0, X1, Y1: String);
+var
+    B, R, Contour : IDispatch;
+begin
+    B := BoardOf(Path);
+    if (B = nil) then
+    begin
+        Say('ERR could not open ' + Path);
+        Exit;
+    end;
+    PCBServer.PreProcess;
+    try
+        R := PCBServer.PCBObjectFactory(eRegionObject, eNoDimension, eCreate_Default);
+        Contour := PCBServer.PCBContourFactory;
+        Contour.AddPoint(MmCoord(X0), MmCoord(Y0));
+        Contour.AddPoint(MmCoord(X1), MmCoord(Y0));
+        Contour.AddPoint(MmCoord(X1), MmCoord(Y1));
+        Contour.AddPoint(MmCoord(X0), MmCoord(Y1));
+        R.SetOutlineContour(Contour);
+        if (Layer = 'bottom') then R.Layer := eBottomLayer
+        else if (Layer = 'mid1') then R.Layer := eMidLayer1
+        else if (Layer = 'mid2') then R.Layer := eMidLayer2
+        else R.Layer := eTopLayer;
+        R.Kind := eRegionKind_Cutout;
+        B.AddPCBObject(R);
+        PCBServer.SendMessageToRobots(B.I_ObjectAddress, c_Broadcast, PCBM_BoardRegisteration, R.I_ObjectAddress);
+    finally
+        PCBServer.PostProcess;
+    end;
+    Log('cutout ' + Layer + ' ' + X0 + ' ' + Y0 + ' ' + X1 + ' ' + Y1);
 end;
 
 { POLYDEL path: removes every polygon (the pour); tracks, vias and pads stay. Logs "polydel N". }
@@ -3069,6 +3112,7 @@ begin
         PcbTrack(Field(Line, 1), Field(Line, 2), Field(Line, 3), Field(Line, 4), Field(Line, 5), Field(Line, 6), Field(Line, 7), Field(Line, 8))
     else if (Cmd = 'VIA') then PcbVia(Field(Line, 1), Field(Line, 2), Field(Line, 3), Field(Line, 4), Field(Line, 5), Field(Line, 6))
     else if (Cmd = 'POLY') then PcbPoly(Field(Line, 1), Field(Line, 2), Field(Line, 3), Field(Line, 4), Field(Line, 5), Field(Line, 6), Field(Line, 7))
+    else if (Cmd = 'CUTOUT') then PcbCutout(Field(Line, 1), Field(Line, 2), Field(Line, 3), Field(Line, 4), Field(Line, 5), Field(Line, 6))
     else if (Cmd = 'POLYDEL') then PcbPolyDelete(Field(Line, 1))
     else if (Cmd = 'PCBBEGIN') then PcbBegin(Field(Line, 1), Field(Line, 2))
     else if (Cmd = 'OUTLINE') then PcbOutline(Field(Line, 1), Field(Line, 2), Field(Line, 3), Field(Line, 4), Field(Line, 5))

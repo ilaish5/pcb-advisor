@@ -250,6 +250,8 @@ def export_cpl(project: str, pcb_path: str | pathlib.Path | None = None) -> dict
         record = {"rule": CPL_RULE, "file": out_file.name, "sha256": res["sha256"], "flag_limit_mm": CPL_FLAG_MM,
                   "findings": flags, "body_not_read": unread}
         placement_file(project).write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8")
+        lineage.note(project, placement_file(project), lambda: [lineage.file_input("cpl", out_file, compare=False),
+                                                                  lineage.file_input("pcb", from_pcb, compare=False)], "export_cpl")
     else:
         placement_file(project).unlink(missing_ok=True)
     res["flags"] = flags

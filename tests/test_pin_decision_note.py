@@ -22,6 +22,6 @@ def test_a_decision_without_reason_is_listed_with_the_truth_and_no_invented_reas
 
 def test_a_decision_with_a_reason_has_no_note(empty):
     _sheet(empty)
-    _old(empty, "U1", reason="drawn from the datasheet pin by pin")
+    _old(empty, "U1", reason="drawn pin by pin from the vendor application note")
     (r,) = pin_decisions.risks(empty)
-    assert r["reason"] == "drawn from the datasheet pin by pin" and r["note"] == ""
+    assert r["reason"] == "drawn pin by pin from the vendor application note" and r["note"] == ""

@@ -36,6 +36,8 @@
 .projrow{display:flex;align-items:center;gap:4px}
 .projrow .menu-anchor{flex:1;min-width:0}
 .prj-open{flex:none;color:var(--ink)}
+.prj-open.working{opacity:.6;cursor:progress;animation:prj-pulse 1s ease-in-out infinite}
+@keyframes prj-pulse{50%{opacity:.25}}
 .prj-open.off{color:var(--ink-3);opacity:.5;cursor:not-allowed}
 .app.nav-min .prj-open{display:none}
 .proj{display:flex;align-items:center;justify-content:flex-start;gap:10px;height:40px;padding:0 8px;border-radius:var(--r-md);text-align:left;width:100%;color:var(--ink);font-size:var(--t-md)}

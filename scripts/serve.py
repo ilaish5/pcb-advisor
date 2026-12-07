@@ -14,6 +14,7 @@ import argparse
 import base64
 import contextlib
 import datetime as dt
+import hashlib
 import itertools
 import json
 import mimetypes
@@ -89,6 +90,26 @@ ALLOW_LOCK = threading.Lock()
 
 
 STOP_MARKS = {}                       # (project, session) -> time of the student's last Stop press, kept even when no turn was registered
+
+
+def _notes_digest(project):
+    """sha256 of the project's notes.md ('' when absent): the one project file the agent may write directly."""
+    try:
+        return hashlib.sha256((model.project_dir(project) / "notes.md").read_bytes()).hexdigest()
+    except OSError:
+        return ""
+
+
+def _notes_written(project, before, res):
+    """["notes.write: notes.md"] when the agent wrote notes.md during an engine run, else []. The file changed (hash) AND the engine's own recorded
+    tool calls include a write that names it, so a Decision Log entry of the student or an edit in their own editor is never called the agent's
+    (A4). Only when the engine gave no usable record of its calls (tool_guard.UNKNOWN) does the changed hash alone decide."""
+    if before == _notes_digest(project):
+        return []
+    calls = _guard_calls(res)
+    if calls != tool_guard.UNKNOWN and not tool_guard.attribute(calls, ["notes.md"], model.project_dir(project)):
+        return []
+    return ["notes.write: notes.md"]
 
 
 def stopped_since(project, sess, since):
@@ -398,6 +419,20 @@ def _agent_may_set_library(changes):
     return {k: v for k, v in (changes or {}).items() if k in allowed}
 
 
+def _say_short_lines(project, sess, short):
+    """The draw question is held: say which lines are short and by how much, once per set of short lines (kept in short-said.json)."""
+    lang = _lang_of(project, sess)
+    rows = [turn_truth.msg("schematic_short_row", lang, line=k, n=n, have=have) for k, (n, have) in sorted(short.items())]
+    path = store.pdir(project) / "short-said.json"
+    try:
+        if json.loads(path.read_text(encoding="utf-8")).get("said") == rows:
+            return
+    except (OSError, ValueError, AttributeError):
+        pass
+    path.write_text(json.dumps({"said": rows}, ensure_ascii=False), encoding="utf-8")
+    say(project, sess, {"ts": now(), "role": "agent", "text": " ".join(rows) + " " + turn_truth.msg("schematic_short_tail", lang)})
+
+
 def schematic_question(project, sess):
     """After the last pending BOM card is decided: once per chat, ask "Draw an example schematic?" with the two answers as buttons. Only when
     BOM lines exist, no BOM card still waits and no sheet exists yet. No engine turn follows an approval, so the server asks (the line
@@ -410,10 +445,28 @@ def schematic_question(project, sess):
         qs = {turn_truth.msg("schematic_ask_q", lg) for lg in ("en", "he")}
         if any(((r.get("ask") or {}).get("question") in qs) for r in session_mod.load_chat(project, sess) if isinstance(r, dict)):
             return False
+        short = store.bom_shortfalls(project)
+        if short:                                               # A7: a line holds fewer parts than its role names: the draw would miss them
+            _say_short_lines(project, sess, short)
+            return False
+        (store.pdir(project) / "short-said.json").unlink(missing_ok=True)
         lang = _lang_of(project, sess)
+        import partlib
+        bare = [l for l in store.bom_lines(project)
+                if l.get("refs") and not (l.get("dnp") or l.get("nobuy")) and not any(str(l.get(k) or "").strip() for k in ("mpn", "lcsc", "code"))]
+        if bare:                                                # A13: say it before the question, not after a draft full of placeholders
+            def _names(rows):
+                refs = [str(r) for l in rows for r in l["refs"]]
+                return ", ".join(refs[:4]) + (" ..." if len(refs) > 4 else "")
+            # a line with a package the tool generates is drawn as a real part even without a part number (partlib._generate)
+            holes = [l for l in bare if not partlib.package_key(l.get("package", ""))]
+            text = turn_truth.msg("schematic_nopn", lang, n=len(bare), refs=_names(bare))
+            if holes:
+                text += turn_truth.msg("schematic_nopn_ph", lang, m=len(holes), prefs=_names(holes))
+            say(project, sess, {"ts": now(), "role": "agent", "text": text})
         say(project, sess, {"ts": now(), "role": "agent", "text": turn_truth.msg("schematic_ask", lang),
                             "ask": {"question": turn_truth.msg("schematic_ask_q", lang), "yes": turn_truth.msg("schematic_ask_yes", lang),
-                                    "no": turn_truth.msg("schematic_ask_no", lang)}})
+                                    "no": turn_truth.msg("schematic_ask_no", lang), "keep": "draw"}})      # keep: the chat keeps the buttons until a sheet exists or it is answered
         return True
     except Exception as exc:          # noqa: BLE001 - the approval stands; the question is a convenience
         runlog.exception("exception", exc, where="schematic_question", project=project)
@@ -603,6 +656,16 @@ def _pending(project, ids):
         return sum(1 for i in ids if status.get(i) == "pending")
     except Exception:
         return len(ids)
+
+
+def _cards_on_page(project, ids):
+    """How many of these proposals are BOM cards the page still shows: waiting, or approved at once by the autonomy setting. A card the agent
+    replaced in the same turn (rejected as superseded) has a record but is gone. None when it cannot be read."""
+    try:
+        rows = {p["id"]: p for p in store.proposals(project)}
+        return sum(1 for i in ids if (rows.get(i) or {}).get("kind", "bom") == "bom" and (rows.get(i) or {}).get("status") in ("pending", "approved"))
+    except Exception:
+        return None
 
 
 def _usage_applied(applied):
@@ -1682,7 +1745,8 @@ STEP_LABELS = {"altium.create_project": "Creating the Altium project", "altium.s
 def _warn_tail(res):
     """" (N warnings: first four)" when the bridge result has warnings, else "": the same words in the chat and on the step buttons."""
     w = res.get("warnings") or []
-    w = [x for x in w if str(x).startswith("placement error")] + [x for x in w if not str(x).startswith("placement error")]   # a cap too far is never cut off by the first four
+    rank = lambda x: 0 if str(x).startswith(("placement error", "requirement not met: ")) else 1 if str(x).startswith("requirement not checked: ") else 3 if str(x).startswith("requirement met by chance: ") else 2
+    w = sorted(w, key=rank)   # a cap too far or a requirement not met is never cut off by the first four; "met by chance" goes last: it only informs
     return f" ({len(w)} warnings: {'; '.join(w[:4])})" if w else ""
 
 
@@ -1987,6 +2051,25 @@ def _run_progress(project, info):
         if run and run.get("running"):
             run["progress"] = {"text": str(info.get("text", ""))[:200], "at": time.time(),
                                 **{k: info[k] for k in ("elapsed", "done", "total", "open", "segment", "phase", "stopped", "quiet_s") if k in info}}
+
+
+LIB_PROGRESS = {}        # project -> what the running library build says it is doing (read by /api/library/progress)
+
+
+def _lib_progress(project, info):
+    """The library build's own phases ("Step 2 of 3: ...") and Altium's liveness ("Altium is working ..."), kept for the BOM page's live
+    line: the phase stays while Altium's line is added after it. Only while the build runs."""
+    cur = LIB_PROGRESS.get(project)
+    if cur is None:
+        return
+    text = str(info.get("text", ""))[:200]
+    if text.startswith("Step "):
+        cur["phase"], cur["live"] = text, ""
+    else:
+        sec = int(info.get("elapsed") or 0)
+        cur["live"] = f"{text}, {sec // 60}:{sec % 60:02d}" if sec else text        # a clock that moves: a frozen page looks the same
+    cur.update({"text": ". ".join(x for x in (cur.get("phase"), cur.get("live")) if x), "at": time.time(),
+                **{k: info[k] for k in ("elapsed", "total", "quiet_s") if k in info}})
 
 
 def _run_end(project, **final):
@@ -3172,6 +3255,7 @@ def _run_followup(proj, sess, tkey, fturn, user_text, orig_rec, applied, refused
         lang = agent.language_code(user_text, m["chat"], generated) or "en"
         guard = tool_guard.begin()
         pguard = project_guard.begin(proj)
+        notes_before = _notes_digest(proj)
         BUSY["chat"] += 1
         res = {}
         try:
@@ -3189,7 +3273,7 @@ def _run_followup(proj, sess, tkey, fturn, user_text, orig_rec, applied, refused
         if data_edited or data_unrestored:
             print(f"[guard] the follow-up edited project files: restored {data_edited}, not restorable {data_unrestored}", file=sys.stderr, flush=True)
             notes.append(project_guard.refusal(data_edited, data_unrestored))
-        dropped = [str(a.get("type")) for a in res.get("actions") or [] if isinstance(a, dict)]
+        dropped = [str(a.get("type")) for a in res.get("actions") or [] if isinstance(a, dict) and a.get("type") not in ("question", "chat.ask")]      # a question is no work that did not run
         if dropped:
             runlog.event("chat", phase="followup-actions-dropped", project=proj, kinds=dropped)
             print(f"[followup] follow-up actions dropped: {', '.join(dropped)}", file=sys.stderr, flush=True)
@@ -3206,7 +3290,10 @@ def _run_followup(proj, sess, tkey, fturn, user_text, orig_rec, applied, refused
             return
         f_refused = list(notes)                     # only the guards' notes: a broken actions block of a text-only reply means nothing
         notes = []
-        rec = {"ts": now(), "role": "agent", "followup": True, "text": reply, "applied": []}
+        wrote = _notes_written(proj, notes_before, res)
+        rec = {"ts": now(), "role": "agent", "followup": True, "text": reply, "applied": wrote}
+        if wrote:
+            rec["text"] += "\n\n" + turn_effects.text(wrote, [], lang)
         if res.get("provider") and res.get("provider") != "external":
             rec["engine"] = res["provider"]
             if res.get("model"):
@@ -3216,7 +3303,7 @@ def _run_followup(proj, sess, tkey, fturn, user_text, orig_rec, applied, refused
             if turn_truth.real_refusals(f_refused):
                 rec["text"] += "\n\n" + turn_truth.not_applied_text(lang, f_refused)
         if dropped:                                 # its text must not pass as a claim that something ran
-            rec["text"] += "\n\n" + turn_truth.msg("not_run", lang, what=turn_truth.msg("followup_no_actions", lang, what=", ".join(dict.fromkeys(dropped))))
+            rec["text"] += "\n\n" + turn_truth.msg("not_run", lang, what=turn_truth.msg("followup_no_actions", lang, what=turn_truth.dropped_words(dropped, lang)))
         rec["text"] += "".join("\n\n" + x for x in turn_truth.fact_lines(reply, _bom_facts(proj), lang))      # W8: a total the follow-up states is checked too
         for k in ("tools", "steps"):
             if res.get(k):
@@ -3267,6 +3354,7 @@ def _run_retry(proj, sess, tkey, fturn, user_text, orig_rec, applied, refused, f
         lang = agent.language_code(user_text, m["chat"], ctx["generated"]) or "en"
         guard = tool_guard.begin()
         pguard = project_guard.begin(proj)
+        notes_before = _notes_digest(proj)
         BUSY["chat"] += 1
         res = {}
         try:
@@ -3300,12 +3388,15 @@ def _run_retry(proj, sess, tkey, fturn, user_text, orig_rec, applied, refused, f
         r_applied, r_proposals, r_refused = apply_actions(
             proj, allowed, sess, last_user=ctx["last_user"], meta={}, turn_start=ctx["turn_start"], cancel=fturn["cancel"],
             chat=ctx["chat"], allow_auto=False, fixables=r_fix, review=bool(ctx.get("review")))
+        r_applied.extend(_notes_written(proj, notes_before, res))
         r_refused = [*(res.get("parse_refused") or []), *dropped, *r_refused, *notes]
+        live = _cards_on_page(proj, r_proposals)
+        reply = turn_truth.fix_card_counts(reply, r_applied, r_proposals, live)      # the retry's card count says what the BOM page shows
         text = reply
         if turn_truth.real_refusals(r_refused):
             text = (text + "\n\n" + turn_truth.not_applied_text(lang, r_refused)).strip()
         retry_next = bool(r_refused) and retry_expected({}, r_fix, fturn["cancel"].is_set(), rnd)
-        lines = turn_truth.closing_lines(reply, r_applied, r_proposals, r_refused, retry_follows=retry_next, lang=lang, facts=_bom_facts(proj))
+        lines = turn_truth.closing_lines(reply, r_applied, r_proposals, r_refused, retry_follows=retry_next, lang=lang, facts=_bom_facts(proj), live=live)
         text = (text + "".join("\n\n" + x for x in lines)).strip() or "(Retry: nothing to report)"
         rec = {"ts": now(), "role": "agent", "followup": True, "retry": rnd, "text": text, "applied": r_applied}
         if res.get("provider") and res.get("provider") != "external":
@@ -3853,6 +3944,17 @@ class Handler(BaseHTTPRequestHandler):
             rec["traceback"] = self._tb
         runlog.event("request", **rec)
 
+    def _unreadable(self, exc):
+        """A file that cannot be opened (not a sharing violation): the answer names it."""
+        writes = self.command != "GET"              # a POST may have saved part of its change before it failed
+        after = ("Part of this change may have been saved: reload the page to see what was." if writes
+                 else "Nothing was changed: this request only reads.")
+        target = _target_of(exc)
+        what = "cannot be read or written" if writes else "cannot be read"
+        return self._send(500, {"error": f"{target.name} {what} ({exc.strerror or type(exc).__name__}): {target}. {after} "
+                                         "Fix or move the file aside, then reload the page.",
+                                "file": str(target), "damaged": not writes})
+
     def _guarded_run(self, fn):
         """A project file another program holds open (Windows: an editor) is an answer, not a dropped connection."""
         try:
@@ -3877,15 +3979,10 @@ class Handler(BaseHTTPRequestHandler):
                 if bad:
                     why = safeio.DamagedFile(bad, "it is not valid text or JSON")
                     return self._send(500, {"error": str(why), "file": str(bad), "damaged": True})
-            writes = self.command != "GET"          # a POST may have saved part of its change before it failed
-            after = ("Part of this change may have been saved: reload the page to see what was." if writes
-                     else "Nothing was changed: this request only reads.")
             if isinstance(exc, OSError) and exc.filename:       # a file that cannot be opened (not a sharing violation): which one
-                target = _target_of(exc)
-                what = "cannot be read or written" if writes else "cannot be read"
-                return self._send(500, {"error": f"{target.name} {what} ({exc.strerror or type(exc).__name__}): {target}. {after} "
-                                                 "Fix or move the file aside, then reload the page.",
-                                        "file": str(target), "damaged": not writes})
+                return self._unreadable(exc)
+            after = ("Part of this change may have been saved: reload the page to see what was." if self.command != "GET"
+                     else "Nothing was changed: this request only reads.")
             return self._send(500, {"error": f"The server could not finish this request ({type(exc).__name__}: {str(exc)[:300]}). {after} "
                                              "Reload the page; if it comes back, send the report (Help > Report a problem).", "internal": True})
 
@@ -3927,6 +4024,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, turn_progress((proj, self.session(proj))))
         if path == "/api/altium":
             return self._send(200, _altium_state(self.project()))
+        if path == "/api/altium/open-status":     # read only: has the project that "Open in Altium" asked for come up in Altium yet?
+            from altium import bridge
+            prj = project_mod.altium_link(self.project()).get("project_file") or ""
+            return self._send(200, bridge.project_open_state(prj))
         if path in ("/api/altium/outline", "/api/altium/sheet-fit"):    # read only: the Layout page's board size offer; the fit of each sheet before Draw
             proj = self.project()
             if not project_mod.exists(proj):
@@ -4071,6 +4172,12 @@ class Handler(BaseHTTPRequestHandler):
             proj = self.project()
             import keeping
             return self._send(200, keeping.file_organization(proj))
+        if path == "/api/notes":          # the project's own notes.md, read only (the side sheet opens it from the chat chip)
+            f = model.project_dir(self.project()) / "notes.md"
+            if not f.is_file():
+                return self._send(404, {"error": "no notes yet"})
+            extra = {"Content-Disposition": 'attachment; filename="notes.md"'} if self.query("download") == "1" else {}
+            return self._send(200, f.read_bytes(), "text/plain; charset=utf-8", extra=extra)
         if path.startswith("/api/source/"):
             name = unquote(path.split("/api/source/", 1)[1])
             # a plain name is a project or shared document; a name with a folder ('jlc/pcb-capabilities.en.md') is a
@@ -4172,6 +4279,8 @@ class Handler(BaseHTTPRequestHandler):
                             "url": f"/api/export/{f.name}",
                         })
             return self._send(200, {"exports": files})
+        if path == "/api/library/progress":          # what the running library build is doing now (the BOM page's live line)
+            return self._send(200, dict(LIB_PROGRESS.get(self.project()) or {"running": False}))
         if path == "/api/altium/step-status":        # the live list of the button run for this project (see step_status); take=1 reads a finished run once
             return self._send(200, step_status(self.project(), take=self.query("take") == "1"))
         if path == "/api/altium/outputs":            # what Altium's outputs folder holds now (folders, file counts, newest time)
@@ -4449,6 +4558,7 @@ class Handler(BaseHTTPRequestHandler):
                     if ctx:
                         ask = ("[this conversation is about one part; its context]\n"
                                f"{json.dumps(ctx, ensure_ascii=False, indent=2)}\n\n{text}")
+                ask = turn_effects.parts_turn_ask(text, generated, ask)
                 if review:
                     ask = ("[this message only asks: answer it. Do not start anything in Altium and do not change the project; the only actions "
                            "allowed are chat.ask, ledger.track and proposals]\n\n") + ask
@@ -4463,6 +4573,7 @@ class Handler(BaseHTTPRequestHandler):
                 runlog.event("chat", phase="begin", **_chat_info)
                 guard = tool_guard.begin()
                 pguard = project_guard.begin(proj)
+                notes_before = _notes_digest(proj)
                 BUSY["chat"] += 1
                 tool_edited, tool_unrestored, data_edited, data_unrestored = [], [], [], []
                 try:
@@ -4501,6 +4612,7 @@ class Handler(BaseHTTPRequestHandler):
                 raise
             finally:
                 _turn_end(tkey, turn)
+            applied.extend(_notes_written(proj, notes_before, res))      # the agent may write notes.md itself: the turn says so, like any other change (A4)
             refused.extend(res.get("parse_refused") or [])
             lang = agent.language_code(text, m["chat"], generated) or "en"        # the server's own lines follow the student's language
             if tool_edited or tool_unrestored or gv["foreign"] or gv["unknown"]:
@@ -4528,12 +4640,16 @@ class Handler(BaseHTTPRequestHandler):
             will_retry = False
             if res.get("reply") or refused or partial or applied:       # an action that ran leaves its marker: it uses up the consent
                 reply = res.get("reply") or ""
+                live = _cards_on_page(proj, proposals)
+                if not partial and not res.get("error"):
+                    reply = turn_truth.fix_card_counts(reply, applied, proposals, live)      # the card count says what the BOM page shows
+                said_reply = reply
                 if turn_truth.real_refusals(refused):
                     reply += "\n\n" + turn_truth.not_applied_text(lang, refused)
                 if not partial and not res.get("error"):     # the text was written before the actions ran: the server's records win (ledger 31, 39)
                     will_retry = retry_expected({}, fixables, turn["cancel"].is_set(), 0)
-                    reply += "".join("\n\n" + x for x in turn_truth.closing_lines(res.get("reply"), applied, proposals, refused, will_retry, lang, facts=_bom_facts(proj), first_reply=True))
-                    reply, ledger_ids = ledger.annotate_reply(proj, reply)       # hand steps and stated limits get items; false limits are corrected
+                    reply += "".join("\n\n" + x for x in turn_truth.closing_lines(said_reply, applied, proposals, refused, will_retry, lang, facts=_bom_facts(proj), first_reply=True, live=live))
+                    reply, ledger_ids = ledger.annotate_reply(proj, reply, applied)       # hand steps and stated limits get items; false limits are corrected
                 else:
                     ledger_ids = []
                 if chat_meta.get("confirm") and not ask_of(res.get("actions")) and not partial and not res.get("error"):
@@ -4869,6 +4985,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(400, {"error": "line required"})
             if not re.search(r"[A-Za-z֐-׿]{3}", str(data.get("reason") or "")):
                 return self._send(400, {"error": "a reason is needed to accept a risk: say in a sentence why it is fine"})
+            import pin_decisions
+            if pin_decisions.claims_datasheet(data.get("reason")):
+                return self._send(400, {"error": "a datasheet pin page is needed to say the pins match a datasheet: use Confirm pins and pick a page"})
             store.accept_pins(proj, data["line"], reason=str(data.get("reason") or "")[:300])
             return self._send(200, state())
 
@@ -4899,8 +5018,9 @@ class Handler(BaseHTTPRequestHandler):
             t_lib = time.time()
             _ops_begin(proj, "library")
             lib_ok = False
+            LIB_PROGRESS[proj] = {"running": True, "text": "Starting", "at": time.time()}
             try:
-                with runlog.span("library.build", project=proj):
+                with runlog.span("library.build", project=proj), bridge.progress_to(lambda info: _lib_progress(proj, info)):
                     res = bridge.build_library(proj)
                 lib_ok = True
             except (bridge.BridgeError, bridge.AltiumReadError) as exc:
@@ -4908,9 +5028,14 @@ class Handler(BaseHTTPRequestHandler):
             except OSError as exc:
                 return self._send(500, {"error": f"the library build failed: {exc}"})
             finally:
+                LIB_PROGRESS.pop(proj, None)
                 _ops_end(proj, "library", t_lib, lib_ok)
                 STEP_LOCK.release()
-            return self._send(200, {**res, "issues_lines": library_issue_count(proj)})
+            try:        # a note about the notes is never a reason to fail a build that worked
+                count, groups = library_issue_count(proj), store.library_issue_groups(proj)
+            except Exception:       # noqa: BLE001
+                count, groups = 0, []
+            return self._send(200, {**res, "issues_lines": count, "issue_groups": groups})
 
         if path == "/api/skill":
             try:
@@ -5674,12 +5799,15 @@ def readiness(project):
     thing, so a fresh or idea-stage project (and the demo) shows only an engine problem."""
     problems = []
     try:
-        ok, why = gateway.provider(gateway.resolve(BACKEND)).available()
+        prov = gateway.provider(gateway.resolve(BACKEND))
+        ok, why = prov.available()
+        runnable = getattr(prov, "status", "implemented") == "implemented"
     except Exception as exc:                    # noqa: BLE001 - a probe never breaks the page
-        ok, why = False, str(exc)
+        ok, why, runnable = False, str(exc), True
     if not ok:
         problems.append({"id": "engine", "title": "The AI engine is not available" + (f" ({why})" if why else "") + ". Chat and the agent will not answer.",
-                         "fix": "Open Settings, then Engine, and follow the setup there.", "page": "settings"})
+                         "fix": ("Open Settings, then Engine, and follow the setup there." if runnable
+                                 else "Open Settings, then Engine, and pick another engine."), "page": "settings"})
     try:
         linked = bool(project_mod.altium_link(project).get("project_file"))
     except Exception:                           # noqa: BLE001
@@ -5726,7 +5854,7 @@ def port_holder(host, port, timeout=2.0):
 EXIT_PORT_TAKEN = 78      # start.bat: not 75 (restart); it stops with the message already printed
 
 
-QUIET_PATHS = ("/api/state", "/api/chat/progress", "/api/log/usage", "/api/log/client", "/api/altium/step-status", "/api/readiness")
+QUIET_PATHS = ("/api/state", "/api/chat/progress", "/api/log/usage", "/api/log/client", "/api/altium/step-status", "/api/library/progress", "/api/readiness")
 
 
 def _cached_doctor():

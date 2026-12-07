@@ -9,7 +9,11 @@
    When the row cannot hold both (a narrow pane, or the inspector open) the actions drop below the title as one block, right-aligned. */
 .pv>.vh{flex:none}
 .pv>.vh .vh-main{align-items:center}
-.pv>.vh .vh-t{flex:1 1 auto;display:flex;flex-wrap:wrap;align-items:baseline;gap:0 14px}
+/* title + meta on ONE line that gives way (the meta is cut with an ellipsis) so the actions stay on the title row */
+.pv>.vh .vh-t{flex:1 1 0;min-width:9em;display:flex;flex-wrap:nowrap;align-items:baseline;gap:0 14px}
+.pv>.vh h1{white-space:nowrap}
+.pv>.vh .meta{display:block;flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pv>.vh .meta>span{margin-right:16px}
 .pv>.vh .acts{gap:3px}
 .pv>.vh .acts>.btn{flex:none}
 .pv>.vh .acts>.btn:not(.icon){padding:0 9px}      /* the steps stay on one row beside the open inspector (a 380px drawer on a 1270px window) */
@@ -20,13 +24,39 @@
 .pv-tab{position:relative;height:30px;padding:0 1px;font-size:13px;font-weight:500;white-space:nowrap;color:var(--ink-3)}
 .pv-tab:hover,.pv-tab[aria-selected="true"]{color:var(--ink)}
 .pv-tab[aria-selected="true"]::after{content:"";position:absolute;left:0;right:0;bottom:0;height:2px;border-radius:2px;background:var(--ink)}
-.pv-stage{position:relative;flex:1;min-height:0;display:flex;padding:0 24px 24px}
+.pv-stage{position:relative;flex:1 1 0;min-height:0;display:flex;padding:0 24px 24px}
+/* the drawing is the hero: it takes every pixel the header, the status row and the folded findings bar leave */
+.pv-stage{min-height:180px}
+.pv:has(>.pv-fd)>.pv-stage{padding-bottom:12px}
 .pv-canvas{position:relative;flex:1;min-width:0;overflow:hidden;border-radius:var(--r-md);touch-action:none;user-select:none}
 .pv-canvas:focus-visible{outline-offset:-2px}
 .pv-canvas>svg{display:block;width:100%;height:100%}
 .sch-canvas{background:var(--sch-bg);border:1px solid var(--line)}
 .pcb-canvas{background:var(--pcb-bg)}
 .pv-note{padding:16px 20px}
+/* every element of a drawing page shares the drawing's inset (24px each side): notes, status row, panels, the findings dock */
+.pv>.pv-note{padding:0 24px 8px}
+.pv>.note{margin:0 24px 8px}
+.pv>.pv-note>.muted{margin:0;font-size:12.5px}
+/* the Findings dock: one slim bar under the drawing; the list opens in a bounded panel and the drawing gives that much back */
+.pv-fd{flex:none;margin:0 24px 16px;border:1px solid var(--line);border-radius:var(--r-md);background:var(--sheet);display:flex;flex-direction:column;min-height:0}
+.pv-fd-head{display:flex;align-items:center;gap:8px;padding-right:6px}
+.pv-fd-full{flex:none}
+.pv-fd-full[hidden]{display:none}
+.pv-fd-bar{display:flex;align-items:center;gap:10px;flex:1;min-width:0;height:36px;padding:0 12px;border-radius:var(--r-md);font-size:13px;color:var(--ink-2);text-align:left}
+.pv-fd-bar>strong{font-weight:600;color:var(--ink)}
+.pv-fd.open>.pv-fd-head{border-bottom:1px solid var(--line)}
+.pv-fd.open .pv-fd-bar{border-bottom-left-radius:0}
+/* Full height: the drawing steps aside and the list takes the pane */
+.pv:has(>.pv-fd.full)>.pv-stage{display:none}
+.pv-fd.full{flex:1 1 0;min-height:0}
+.pv-fd.full .pv-fd-body{flex:1;max-height:none}
+.pv-fd-body{max-height:min(34vh,360px);overflow:auto;padding:12px}
+.pv-fd-body[hidden]{display:none}
+.pv-fd .lg-card{padding:0;border:0;background:none;border-radius:0}
+.pv-fd .lg-card>h3{display:none}
+.work:has(>#detail:not([hidden])) .pv>.pv-status,.work:has(>#detail:not([hidden])) .pv>.pv-status-extra{padding-right:calc(min(var(--insp-w,380px), 55%) + 24px)}
+.work:has(>#detail:not([hidden])) .pv>.pv-status-panel,.work:has(>#detail:not([hidden])) .pv>.pv-fd{margin-right:calc(min(var(--insp-w,380px), 55%) + 24px)}
 .pv-steps .loading{padding:3px 0}
 .pv-steps .loading>span:first-child{width:14px;text-align:center}
 /* the bar over the top of the canvas: the status and answer of an Altium step at the left, the layers list at the right. Only the
@@ -105,8 +135,10 @@
 .sch .secr{fill:none;stroke:var(--sch-dash);stroke-dasharray:7 5;stroke-width:1.3}
 .sch .sect{font-family:var(--f-ui);font-weight:600;font-size:12px;fill:var(--ink)}
 .sch .title{font-family:var(--f-ui);font-weight:700;font-size:14px;fill:var(--ink)}
-.sch .nc{stroke:var(--bad);stroke-width:1.8}
-.sch .nct{fill:var(--bad);font-size:8px}
+/* quiet marks: a no-connect is a thin grey cross; the "No ERC" word per pin, the per-block "accepted, not verified" and the sheet caption stay in the SVG for the tools, not on screen */
+.sch .nc{stroke:var(--ink-3);stroke-width:1.5}
+.sch .nct,.sch>.title+.note{display:none}
+.sch .unv.acc text{fill:var(--ink-4);font-size:7px}       /* the pins nobody checked: a quiet grey caption that keeps its tooltip, not an amber label on every block */
 .sch .note{fill:var(--ink-3);font-size:9px;font-style:italic}
 .sch .wn{fill:var(--bad);font-size:9px;font-style:italic}
 .sch .jn{fill:var(--sch-wire)}
@@ -132,3 +164,11 @@
 .pv-note .pv-more p{padding-left:0}
 .pv-note .pv-more .tbl-wrap{max-height:260px;overflow:auto;margin-top:4px}
 .dfm-zip-why{margin:0 0 8px}
+
+/* with the inspector open the pane is narrow: the meta wraps to its own line (no cut), the actions stay on one row, the legend gives way to the chips */
+.work:has(>#detail:not([hidden])) .pv>.vh .vh-t{flex-wrap:wrap}
+.work:has(>#detail:not([hidden])) .pv>.vh .meta{flex:1 0 100%;white-space:normal}
+.work:has(>#detail:not([hidden])) .pv>.vh .vh-main>.acts{flex-wrap:nowrap}
+.work:has(>#detail:not([hidden])) .pv-aside{display:none}
+/* Full height: no drawing, so no sheet tabs either */
+.pv:has(>.pv-fd.full)>.pv-tabs{display:none}

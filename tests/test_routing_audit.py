@@ -1,5 +1,6 @@
 """Tests for offline routing acute-angle and off-45 audit (item 15)."""
 import pathlib
+import re
 
 import pytest
 
@@ -330,9 +331,9 @@ def test_stages_reports_routing_notice_without_blocking_clean_pcb_stage(empty, t
 
 def test_ui_renders_routing_audit_as_info_notice():
     js = (REPO / "ui" / "js" / "views" / "previews.js").read_text(encoding="utf-8")
-    assert "function pcbRoutingNoticeHTML()" in js
-    assert "S.routing_audit" in js
-    assert "tone: 'info'" in js
+    body = js[js.index("function pcbStatusHTML"):js.index("document.addEventListener('keydown', function pvChipEscape")]
+    assert "S.routing_audit" in body and "k: 'pcb:audit'" in body             # one chip of the Layout status row, not a banner above the drawing
+    assert re.search(r"k: 'pcb:audit', type: 'info', tone: ''", body)                      # neutral tone: information, not a warning
 
 
 def test_a1_two_tracks_meeting_an_arc_are_not_a_sharp_corner():

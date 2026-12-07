@@ -340,3 +340,81 @@ def test_regulator_on_other_rail_does_not_reserve_vdda_caps():
         ax, ay = pos[c][0] + at[c, "1"][0], pos[c][1] + at[c, "1"][1]
         assert math.hypot(ax - (pos["U1"][0] + at["U1", "9"][0]), ay - (pos["U1"][1] + at["U1", "9"][1])) <= NEAR, c
 
+
+
+# ---- A31: the cap for a named supply pin (VDDA) sits at that pin, and a "Cnn: ..." role line is read per cap ----
+_S5_LINE = "C11: U1 VDDA decoupling; C12: LDO input cap on VBUS"      # one BOM line for two caps, as the app writes it
+
+
+def _s5_parts():
+    """A QFN-16 MCU with 5 supply pins on +3V3 (VDD 1, 5, 11; VDDA 9; VBAT 13), an LDO on the same rail, 4 plain 100 nF + the VDDA 1 uF."""
+    sup = {1: "VDD", 5: "VDD", 11: "VDD", 9: "VDDA/VREF+", 13: "VBAT", 3: "VSS", 7: "VSS"}
+    names = [sup.get(i, f"PA{i}") for i in range(1, 17)]
+    nets = ["+3V3" if sup.get(i, "").startswith("V") and sup[i] != "VSS" else "GND" if i in (3, 7) else f"S{i}" for i in range(1, 17)]
+    mcu1 = part("U1", "BIG16", nets, names, bom_value="STM32F411CEU6", bom_mpn="STM32F411CEU6", bom_role="MCU")
+    ldo = regulator("U2")
+    return [mcu1, ldo, cap("C1", "+3V3", "100nF", "decoupling"), cap("C2", "+3V3", "100nF", "decoupling"), cap("C3", "+3V3", "100nF", "decoupling"),
+            cap("C4", "+3V3", "100nF", "decoupling"), cap("C11", "+3V3", "1uF", _S5_LINE), cap("C12", "VBUS", "10uF", _S5_LINE)]
+
+
+def test_a_cnn_prefixed_role_line_is_read_per_cap():
+    """"C11: MCU VDDA decoupling; C16: LDO input cap": the LDO words belong to the other cap, so C11 is not the regulator's, and the
+    pin its text writes (VDDA) is the one it goes to first."""
+    parts = _s5_parts()
+    hints = layout.decap_hints(parts)
+    assert {ic for ic, _ in hints["C11"]} == {"U1"}, hints              # the MCU it names, never the regulator of the other clause
+    assert {ic for ic, _ in hints["C12"]} == {"U2"}
+    assert layout.decap_pin_prefs(parts)["C11"] == [("U1", "9")]        # the VDDA pin
+    for p in parts[-2:]:
+        p["bom_role"] = "C11: MCU VDDA decoupling; C12: LDO input cap on VBUS"        # "MCU" names no part
+    assert "C11" not in layout.decap_hints(parts)
+    assert layout.decap_pin_prefs(parts)["C11"] == [("U1", "9")]
+    for text in ("3x VDD, VDDA, NRST", "decoupling"):                   # no pin, or several: no preference
+        assert "C11" not in layout.decap_pin_prefs([parts[0], cap("C11", "+3V3", "100nF", text)])
+
+
+def test_the_cap_for_vdda_sits_at_the_vdda_pin_and_every_supply_pin_has_one():
+    parts = _s5_parts()
+    fps = dict(FPS, BIG16=fp("BIG16", [(n, x * 1.4, y * 1.4, w, h) for n, x, y, w, h in _QFN16]))
+    plan = layout.plan_placement(parts, fps, [0, 0, 50, 50])
+    assert not plan["errors"] and not [f for f in plan["findings"] if f["ref"] == "U1"], plan["findings"]      # the LDO has its own findings (P29)
+    at = {(p["ref"], q["name"]): layout.rot_point(q["x"] * MIL, q["y"] * MIL, pl["rot"])
+          for pl in plan["places"] for p in parts if p["ref"] == pl["ref"] for q in fps[p["footprint"]]["pads"]}
+    pos = {pl["ref"]: (pl["x"], pl["y"]) for pl in plan["places"]}
+
+    def pad(ref, n):
+        return pos[ref][0] + at[ref, n][0], pos[ref][1] + at[ref, n][1]
+    assert math.dist(pad("C11", "1"), pad("U1", "9")) <= NEAR                       # its pin, not any pin of the part
+    for pin in ("1", "5", "9", "11", "13"):
+        assert min(math.dist(pad(c, "1"), pad("U1", pin)) for c in ("C1", "C2", "C3", "C4", "C11")) <= NEAR, pin
+
+
+def test_a_cap_range_in_a_role_line_hints_every_cap_of_the_range():
+    """"C5-C8: U1 VDD decoupling": "-" between two designators is a range, not the separator before the note."""
+    parts = [_s5_parts()[0]] + [cap(f"C{i}", "+3V3", "100nF", "C5-C8: U1 VDD decoupling") for i in (5, 6, 7, 8)]      # U1 has 5 supply pins
+    hints = layout.decap_hints(parts)
+    assert all({ic for ic, _ in hints[f"C{i}"]} == {"U1"} for i in (5, 6, 7, 8)), hints
+    assert layout._expand_refs("C5-C8, C11") == ["C5", "C6", "C7", "C8", "C11"]
+    notes, shared = layout._role_clauses("C5\u2013C8: U1 VDD decoupling; C12: LDO input cap")
+    assert notes["C7"] == "U1 VDD decoupling" and notes["C12"] == "LDO input cap" and not shared
+
+
+def test_every_supply_pin_gets_a_cap_when_two_caps_name_the_same_pin():
+    """3 supply pins (VDD, VDD, VDDA), 3 caps, 2 of them name VDDA: the second does not stack on pin 9 while a VDD pin has none."""
+    sup = {1: "VDD", 5: "VDD", 9: "VDDA/VREF+", 3: "VSS", 7: "VSS"}
+    names = [sup.get(i, f"PA{i}") for i in range(1, 17)]
+    nets = ["+3V3" if sup.get(i, "").startswith("V") and sup[i] != "VSS" else "GND" if i in (3, 7) else f"S{i}" for i in range(1, 17)]
+    parts = [part("U1", "BIG16", nets, names, bom_value="STM32F411CEU6", bom_mpn="STM32F411CEU6", bom_role="MCU"),
+             cap("C1", "+3V3", "100nF", "decoupling"), cap("C11", "+3V3", "1uF", "C11: U1 VDDA decoupling; C22: U1 VDDA decoupling"),
+             cap("C22", "+3V3", "10nF", "C11: U1 VDDA decoupling; C22: U1 VDDA decoupling")]
+    fps = dict(FPS, BIG16=fp("BIG16", [(n, x * 1.4, y * 1.4, w, h) for n, x, y, w, h in _QFN16]))
+    plan = layout.plan_placement(parts, fps, [0, 0, 50, 50])
+    assert not plan["errors"] and not [f for f in plan["findings"] if f["ref"] == "U1"], plan["findings"]
+    at = {(p["ref"], q["name"]): layout.rot_point(q["x"] * MIL, q["y"] * MIL, pl["rot"])
+          for pl in plan["places"] for p in parts if p["ref"] == pl["ref"] for q in fps[p["footprint"]]["pads"]}
+    pos = {pl["ref"]: (pl["x"], pl["y"]) for pl in plan["places"]}
+
+    def pad(ref, n):
+        return pos[ref][0] + at[ref, n][0], pos[ref][1] + at[ref, n][1]
+    for pin in ("1", "5", "9"):
+        assert min(math.dist(pad(c, "1"), pad("U1", pin)) for c in ("C1", "C11", "C22")) <= NEAR, pin

@@ -185,6 +185,7 @@ def test_good_evidence_still_confirms_without_a_typed_reason(server, empty):  # 
 # ---------------------------------------------------------------- 7 Hebrew end line
 def test_the_hebrew_end_line_names_what_did_not_run_as_the_thing_not_the_done_verb():
     line = turn_effects.text([], ["altium.route_pcb: not run. הסיבה כאן", "altium.place_pcb: not run. עוד סיבה", "bom.propose: not run. x"], lang="he")
+    line = line.replace("⁨", "").replace("⁩", "")       # A12: the English or foreign text of a reason sits in a bidi isolate
     assert "לא רץ: ניתוב הלוח (הסיבה כאן)" in line and "מיקום החלקים" in line and "הצעת שינוי ב-BOM" in line
     assert "נותב הלוח" not in line and "routing" not in line and "propose" not in line
 

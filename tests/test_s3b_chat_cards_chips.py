@@ -30,10 +30,10 @@ console.log(JSON.stringify({
   one_rm: chips(msg(['idea.constrain:remove h1'])),
   one_kept: chips(msg(['idea.propose:Power ("Power" is unchanged: it already says this)'])),
 }));""", tmp_path)
-    assert out["rm"] == ["2 constraints removed (Save to confirm)"]
-    assert out["mix"] == ["2 constraints proposed (Save to confirm)", "Constraint removed (Save to confirm)", "Constraint changed (Save to confirm)"]
+    assert out["rm"] == ["2 constraints removed (Save on the Idea page to confirm)"]
+    assert out["mix"] == ["2 constraints proposed (Save on the Idea page to confirm)", "Constraint removed (Save on the Idea page to confirm)", "Constraint changed (Save on the Idea page to confirm)"]
     assert out["kept"] == ["2 requirements already there, unchanged", "Idea proposal: Size"]
-    assert out["one_rm"] == ["Constraint removed (Save to confirm)"]
+    assert out["one_rm"] == ["Constraint removed (Save on the Idea page to confirm)"]
     assert out["one_kept"] == ["Requirement already there, unchanged: Power"]
 
 

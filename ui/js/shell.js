@@ -176,7 +176,7 @@ function navAltiumBtn() {
   const data = dl && dl.project_file === file ? dl : null;
   const linked = !!file && !(data && data.exists === false);
   const tip = linked ? 'Open this project in Altium' : 'No Altium project linked yet - link it in Settings';
-  return `<button type="button" class="btn icon prj-open${linked ? '' : ' off'}"${linked ? ' data-act="open-altium"' : ''} aria-disabled="${!linked}" data-nav="openaltium" title="${tip}" aria-label="${tip}">${icon('ext', 's')}</button>`;
+  return `<button type="button" class="btn icon prj-open${linked ? '' : ' off'}${linked && typeof altiumOpening === 'function' && altiumOpening() ? ' working' : ''}"${linked ? ' data-act="open-altium"' : ''} aria-disabled="${!linked}" data-nav="openaltium" title="${tip}" aria-label="${tip}">${icon('ext', 's')}</button>`;
 }
 function navHTML() {
   const cur = PROJECTS.find(p => p.name === PROJECT) || {name: PROJECT, title: PROJECT};
@@ -660,7 +660,36 @@ document.addEventListener('keydown', e => {
 /* ---------- action handlers (dispatched by the delegates in core.js) ---------- */
 onAct('toggle-chat', async () => { toggleChat(); });
 onAct('toggle-nav', async () => { toggleNav(); });
-onAct('open-altium', async () => { await api('/api/altium/open-project', {}); toast('Opening the project in Altium', null, {bad: false}); });
+// Altium can take two minutes to show the project (the server only hands the file to Windows and returns at once). After the server accepted the open,
+// every "open in Altium" button shows progress until Altium says the project is open (polled every 3 s), at most 3 minutes.
+// The busy mark is a class (not aria-busy: the click delegate in core.js clears that as soon as the action returns) and survives the 4 s redraw.
+let altiumOpeningUntil = 0, altiumOpenRun = 0;
+const ALTIUM_OPEN_CAP_MS = 180000, ALTIUM_OPEN_POLL_MS = 3000;
+const altiumOpening = () => Date.now() < altiumOpeningUntil;
+function altiumOpeningMark(on) {
+  document.querySelectorAll('[data-act="open-altium"]').forEach(b => {
+    b.classList.toggle('working', on);
+    if (!b.classList.contains('icon')) b.textContent = on ? 'Waiting for Altium...' : 'Open in Altium';
+  });
+}
+onAct('open-altium', async () => {
+  await api('/api/altium/open-project', {});          // a failure toasts its own error and stops here: no "Opening" and no busy mark. A click while waiting asks again.
+  toast('Opening the project in Altium. Altium can take a minute or two to open it.', null, {bad: false});
+  const run = ++altiumOpenRun;
+  altiumOpeningUntil = Date.now() + ALTIUM_OPEN_CAP_MS;
+  altiumOpeningMark(true);
+  const finish = () => { if (run !== altiumOpenRun) return; altiumOpeningUntil = 0; altiumOpeningMark(false); };
+  const poll = async () => {
+    if (run !== altiumOpenRun) return;                // a newer click took over
+    if (!altiumOpening()) return finish();
+    let st = null;
+    try { st = await api('/api/altium/open-status'); } catch (e) { return finish(); }
+    if (run !== altiumOpenRun) return;
+    if (st && st.open) { toast('The project is open in Altium', null, {bad: false}); return finish(); }
+    setTimeout(poll, ALTIUM_OPEN_POLL_MS);
+  };
+  setTimeout(poll, ALTIUM_OPEN_POLL_MS);
+});
 onAct('side-open', async () => { toggleSide(); });   // "Side by side" in a view header (kit.js viewHeader)
 onAct('side-close', async () => { closeSide(); });
 onAct('side-swap', async () => { swapSheets(); });

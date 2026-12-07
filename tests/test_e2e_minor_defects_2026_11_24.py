@@ -81,7 +81,7 @@ def test_button_dialog_and_banner_show_the_same_n_and_nothing_while_refreshing(t
               "const a=pinsConfirmAllBtn(), b=pinsAcceptTitle(pinsCount('to_confirm'), pinsWaiting()), c=pinsWaitingBar(); pinsBusy=1;"
               "const d=pinsConfirmAllBtn(), e=pinsWaitingBar();process.stdout.write(JSON.stringify([a,b,c,d,e]));")
     a, b, c, d, e = _node(tmp_path, script)
-    assert "Confirm all (22)" == a and "Accept 22 parts" in b and "22 parts wait" in c and "1 part needs" in c
+    assert "Accept all (22) without checking" == a and "Accept 22 parts" in b and "22 parts wait" in c and "1 part needs" in c
     assert "(…)" in d and "…" in e and "22" not in d + e and "26" not in d + e                   # no old number while the fresh state is on its way
 
 

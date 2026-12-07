@@ -32,13 +32,26 @@ def sha256_of(path):
         return ""
 
 
+def _rose(res):
+    """{rule: True} for the rules whose count in Altium's check rose, the way the bridge decides (bridge.route_on drc_problems). None when
+    the result carries no counts (an older answer): the line difference alone is used then."""
+    after = {vp.rule_of(k): int(v or 0) for k, v in (res.get("drc_after") or {}).items()}
+    if not after:
+        return None
+    before = {vp.rule_of(k): int(v or 0) for k, v in (res.get("drc_before") or {}).items()}
+    return {r: n > before.get(r, 0) for r, n in after.items()}
+
+
 def new_lines(res):
-    """The violation lines of the rejecting check that the board did not have before the route (a multiset difference)."""
+    """The violation lines that rejected the route: lines of a rejecting rule (vp.REJECTING_RULES) whose count rose, that the board did
+    not have before the route (a multiset difference). Silk and other rules never rejected it, so they are not the cause (A20/A21)."""
     after = collections.Counter(str(x) for x in res.get("drc_violations") or [])
     before = collections.Counter(str(x) for x in res.get("drc_violations_before") or [])
+    rose = _rose(res)
     out = []
     for line, n in after.items():
-        out += [line] * max(0, n - before.get(line, 0))
+        if vp.rejects(line) and (rose is None or rose.get(vp.rule_of(line))):
+            out += [line] * max(0, n - before.get(line, 0))
     return out
 
 
@@ -55,7 +68,7 @@ def causes(res):
         after, before = res.get("drc_after") or {}, res.get("drc_before") or {}
         for rule, n in after.items():
             d = int(n or 0) - int(before.get(rule, 0) or 0)
-            if d > 0:
+            if d > 0 and vp.rejects(rule):
                 rows.append({"rule": vp.rule_of(rule), "a": "", "b": "", "count": d, "example": ""})
                 total += d
     for r in rows:
@@ -75,9 +88,22 @@ def title_of(rows, total):
     return t if len(t) <= 70 else f"Route rejected: {_plural(total, 'new problem')}"
 
 
+def open_count(res):
+    """Open (un-routed) connections that Altium's check counted on the routed board; 0 when it counted none."""
+    try:
+        return int((res.get("drc_after") or {}).get("Un-Routed Net", 0) or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+def open_conns(res):
+    """[(net, "between ...")] the open connections Altium's check named on the routed board."""
+    return vp.unrouted(res.get("drc_violations") or [])
+
+
 def _open_nets(res):
     out = []
-    for n in list(res.get("failed") or []) + list(res.get("saved_open") or []) + list(res.get("open_nets") or []):
+    for n in list(res.get("failed") or []) + list(res.get("saved_open") or []) + list(res.get("open_nets") or []) + [c[0] for c in open_conns(res)]:
         out.append(str(n[0] if isinstance(n, (list, tuple)) else n))
     return list(dict.fromkeys(out))
 
@@ -106,6 +132,18 @@ def kinds_of(res, total):
     if "could not be read in full" in text or "unchecked" in text or "incomplete" in text:
         out.append("unchecked")
     return out or ["other"]
+
+
+def _drawn_words(res):
+    """What the router did, said before the rejection: "The router drew all 35 nets (621 tracks, 139 vias). ". "" when the result does not say."""
+    try:
+        done, failed = len(res.get("routed") or []), len(res.get("failed") or [])
+        if not done or res.get("tracks") is None:
+            return ""
+        some = f"all {done}" if not failed else f"{done} of {done + failed}"
+        return f"In this run the router drew {some} nets ({res.get('tracks')} tracks, {res.get('vias') or 0} vias). "
+    except (TypeError, ValueError):
+        return ""
 
 
 def reason_of(res):
@@ -156,10 +194,21 @@ def build(project, res, pcb=None):
                 cause += "; also: " + reason_of(res)
         else:
             title = _TITLES[kind]
-            if kind == "open_nets" and nets:
-                title = f"Route rejected: {_plural(len(nets), 'net')} could not be routed ({', '.join(nets[:5])}{' ...' if len(nets) > 5 else ''})"
             cause = reason_of(res)
-            count = len(nets) if kind == "open_nets" and nets else len(res.get("problems") or [])
+            n_conn = open_count(res)
+            every_net = False
+            if kind == "open_nets" and n_conn and not res.get("failed"):     # the router drew every net; Altium's check found connections open
+                shown = f" ({', '.join(nets[:5])}{' ...' if len(nets) > 5 else ''})" if nets else ""
+                title = f"Route rejected: {_plural(n_conn, 'connection')} left open on the routed board{shown}"
+                pads = "; ".join(f"{n}: {b}" if b else n for n, b in open_conns(res)[:3])
+                others = "; ".join(" ".join(str(p).split()) for p in (res.get("problems") or []) if "un-routed" not in str(p).lower())
+                every_net = True
+                cause = (_drawn_words(res) + f"Altium's check of that routed board found {_plural(n_conn, 'connection')} still open"
+                         + (f" ({pads})" if pads else "") + ("; also: " + others if others else ""))
+            elif kind == "open_nets" and nets:
+                title = f"Route rejected: {_plural(len(nets), 'net')} could not be routed ({', '.join(nets[:5])}{' ...' if len(nets) > 5 else ''})"
+                cause = _drawn_words(res) + cause
+            count = n_conn if every_net else len(nets) if kind == "open_nets" and nets else (open_count(res) or len(res.get("problems") or [])) if kind == "open_nets" else len(res.get("problems") or [])
             first = _NEXT[kind]
             rest = [k for k in kinds_of(res, total)[1:] if k in _TITLES]
             if rest:                        # every problem kind is still said, in the cause
@@ -168,7 +217,8 @@ def build(project, res, pcb=None):
                     "The board file could NOT be confirmed as restored: it differs from the backup. Look at the file in Altium before going on.")
         nxt = [{"id": "findings", "label": "See the problems in Findings"}, {"id": "route_again", "label": first}]
         if kind == "open_nets" or res.get("partial_offer"):
-            nxt.append({"id": "partial", "label": "Route the rest and leave the failed nets open"})
+            left = ", ".join(nets[:4]) + (" ..." if len(nets) > 4 else "") if nets else _plural(open_count(res), "connection") if open_count(res) else "the open nets"
+            nxt.append({"id": "partial", "label": f"Route again, keep the tracks, and leave {left} open"})
         out = {"rejected": True, "kind": kind, "kinds": kinds_of(res, total), "raw_problems": [str(p) for p in res.get("problems") or []], "title": title, "count": count or None, "causes": rows[:30], "cause_text": cause, "restored": verified,
                "restored_claimed": bool(res.get("restored")), "backup_sha256": bsha, "pcb_sha256": csha, "next": nxt,
                "message": f"{title}. {restored}" + (f" Cause: {cause}." if cause else ""), "restored_text": restored}

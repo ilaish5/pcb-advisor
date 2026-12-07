@@ -73,3 +73,29 @@ def pair_words(row):
     """One row as words: "Clearance: pad J3-1 and pad J3-2 (3)"; one object: "Silk to silk: text H3 (1)"."""
     who = " and ".join(x for x in (row["a"], row["b"]) if x) or "objects the report does not name"
     return f"{row['rule'] or 'rule'}: {who} ({row['count']})"
+
+
+# The rules a route is rejected for when their count rises (bridge.route_on drc_problems and route_outcome both read this one list).
+REJECTING_RULES = ("Clearance Constraint", "Short-Circuit", "Width Constraint")
+_REJECTING = {rule_of(r) for r in REJECTING_RULES}
+
+
+def rejects(rule_or_line):
+    """True when a new violation of this rule (a rule name or a report line) rejects a route."""
+    return rule_of(rule_or_line) in _REJECTING
+
+
+def unrouted(lines):
+    """[(net, "pad C1-1 to pad U1-3")] of the Un-Routed Net lines of a check, one per net, in order. A report line is
+    "<rule column>: <message>" (bridge.parse_drc), the message being "Un-Routed Net Constraint: Net +5V Between Pad C1-1(...) ... And Pad U1-3(...)":
+    the net is the word between "Net" and "Between" (searching "Net <word>" alone would read "Net Constraint:"). The one reader for the
+    bridge, the outcome text and store.route_state."""
+    out, seen = [], set()
+    for v in lines or []:
+        if not str(v).startswith("Un-Routed"):
+            continue
+        m = re.search(r"\bNet\s+(\S+)\s+Between\b", str(v), re.I)
+        if m and m.group(1) not in seen:
+            seen.add(m.group(1))
+            out.append((m.group(1), " to ".join(objects(v))))
+    return out

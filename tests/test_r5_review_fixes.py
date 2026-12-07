@@ -9,6 +9,7 @@ import pytest
 
 import board_results
 import ledger
+import route_outcome
 import turn_effects
 from test_chat_turns import call, server  # noqa: F401
 
@@ -325,3 +326,167 @@ def test_an_answer_button_and_retry_send_without_the_read_only_chip_flag():
     assert calls[0] == ["Yes", {"answer": True}]          # an answer acts, and says it is the student's answer to the agent's question (H23)
     assert calls[1][0] == "ask again" and not (calls[1][1] or {}).get("chip")       # Retry acts
     assert calls[2][1] == {"chip": True}                    # a suggestion chip is read-only
+
+
+# ---------------------------------------------------------------- E2E 2026-12-07 A20-A22: only open connections were wrong
+# the lines as bridge.parse_drc builds them: "<rule column>: <message>"
+UNROUTED = ["Un-Routed Net Constraint ( (All) ): Un-Routed Net Constraint: Net GND Between Pad J1-1(562.205mil,314.961mil) on Multi-Layer And Pad U1-3(787.4mil,196.85mil) on Top Layer",
+            "Un-Routed Net Constraint ( (All) ): Un-Routed Net Constraint: Net VCC Between Pad J1-2(562.205mil,354.331mil) on Multi-Layer And Pad U2-4(787.4mil,236.22mil) on Top Layer"]
+SILK6 = ["Silk To Solder Mask (Clearance=6mil) (All),(All): Silk To Solder Mask Clearance Constraint: Between Track (1mm,1mm)(2mm,1mm) on Top Overlay And Pad U1-3(2mm,2mm) on Top Layer"] * 6
+
+
+def _open_only(monkeypatch, tmp_path, empty, **over):
+    bridge, pcb = _fake_route(monkeypatch, tmp_path, empty)
+    res = {"routed": [f"N{i}" for i in range(35)], "failed": [], "tracks": 621, "vias": 139, "saved_open": [], "backup": str(tmp_path / "bk"), "widths": {}, "drills": [], "drc_line": "Un-Routed 3", "summary": "35 nets routed", "problems": ["Altium's design rule check reports 3 un-routed connections"],
+           "restored": True, "written": True, "drc_before": {}, "drc_after": {"Un-Routed Net": 3, "Silk To Solder Mask Clearance": 6},
+           "drc_violations": UNROUTED + SILK6, "drc_violations_before": []}
+    res.update(over)
+    monkeypatch.setattr(bridge, "route_on", lambda *a, **k: dict(res))
+    return bridge, pcb
+
+
+def test_route_rejected_for_open_connections_names_the_nets_and_what_the_router_did(empty, tmp_path, monkeypatch):
+    import serve
+    bridge, pcb = _open_only(monkeypatch, tmp_path, empty)
+    with pytest.raises(bridge.BridgeError) as ei:
+        bridge.route_pcb(empty)
+    assert ei.value.open_nets == ["GND", "VCC"]
+    out = serve._rejected_route(empty, ei.value)
+    assert out["kind"] == "open_nets" and "GND" in out["title"] and "silk" not in out["cause_text"].lower()
+    assert "all 35 nets" in out["cause_text"] and "621 tracks" in out["cause_text"] and "routed board" in out["cause_text"]
+    assert "J1-1" in out["cause_text"] and "mil" not in out["cause_text"] and "GND: pad J1-1 to pad U1-3" in out["cause_text"]
+    assert out["count"] == 3 and "Constraint:" not in out["title"]
+    part = [n for n in out["next"] if n["id"] == "partial"][0]
+    assert "GND" in part["label"] and "failed" not in part["label"] and part["label"].startswith("Route again")
+    assert "copper" not in out["cause_text"].lower()
+
+
+def test_keep_partial_keeps_the_copper_and_names_the_open_nets(empty, tmp_path, monkeypatch):
+    bridge, pcb = _open_only(monkeypatch, tmp_path, empty, restored=False)
+    monkeypatch.setattr(bridge, "design_problems", lambda p: [])
+    monkeypatch.setattr(bridge, "_record_board_facts", lambda *a, **k: None)
+    monkeypatch.setattr(bridge, "board_layers", type("B", (), {"stored_problem": staticmethod(lambda b: "")}))
+    import readiness
+    monkeypatch.setattr(readiness, "usual_board", lambda p: None)
+    from altium import netcurrent
+    monkeypatch.setattr(netcurrent, "width_warnings", lambda w: [])
+    res = bridge.route_pcb(empty, keep_partial=True)
+    assert res["restored"] is False and res["open_nets"] == ["GND", "VCC"] and "GND, VCC" in res["summary"]
+
+
+def test_narrow_only_keep_partial_does_not_claim_open_nets(empty, tmp_path, monkeypatch):
+    bridge, pcb = _open_only(monkeypatch, tmp_path, empty, restored=False, drc_violations=[], drc_after={}, problems=["too narrow: net 5V is drawn 0.2 mm"])
+    with pytest.raises(bridge.BridgeError) as ei:
+        bridge.route_pcb(empty, keep_partial=True)
+    assert "left open" not in str(ei.value) and not getattr(ei.value, "open_nets", None)
+
+
+def test_a_new_clearance_line_next_to_silk_is_still_a_drc_rejection_and_silk_is_not_counted(empty, tmp_path):
+    pcb, res = _res_for(tmp_path)
+    res.update(drc_violations=LINES + SILK6, drc_violations_before=[], drc_after={"Clearance": 2, "Silk To Solder Mask Clearance": 6}, drc_before={},
+               problems=["2 new clearance violations"])
+    o = route_outcome.build(empty, res, pcb=pcb)
+    assert o["kind"] == "drc" and o["count"] == 2 and "Silk" not in o["cause_text"]
+
+
+def test_a_changed_clearance_line_with_the_same_count_is_not_blamed(empty, tmp_path):
+    pcb, res = _res_for(tmp_path)
+    res.update(drc_violations=LINES, drc_violations_before=["Clearance Constraint: other text"] * 2, drc_after={"Clearance": 2}, drc_before={"Clearance": 2},
+               problems=["Altium's design rule check reports 1 un-routed connections"])
+    assert route_outcome.new_lines(res) == []
+
+
+def _res_for(tmp_path):
+    pcb = tmp_path / "b.PcbDoc"
+    pcb.write_bytes(b"board-v1")
+    bk = tmp_path / "bk"
+    bk.mkdir()
+    (bk / "b.PcbDoc").write_bytes(b"board-v1")
+    return pcb, {"restored": True, "backup": str(bk), "summary": "raw"}
+
+
+def test_the_real_report_gives_the_real_net_names():
+    """tests/fixtures/drc/unrouted-20.txt through parse_drc, then the one parser (it once read "Constraint:" as the net)."""
+    from altium import bridge
+    import violation_pairs as vp
+    fx = pathlib.Path(__file__).parent / "fixtures" / "drc" / "unrouted-20.txt"
+    drc = bridge.parse_drc(fx)
+    assert [n for n, _ in vp.unrouted(drc["violations"])] == ["+5V", "GND", "+3V3", "LED_A"]
+    assert vp.unrouted(drc["violations"])[0][1] == "pad C1-1 to pad U1-3"
+
+
+@pytest.mark.route_gate
+def test_store_reads_the_open_nets_with_the_same_parser(monkeypatch):
+    import store
+    from altium import bridge
+    fx = pathlib.Path(__file__).parent / "fixtures" / "drc" / "unrouted-20.txt"
+    drc = bridge.parse_drc(fx)
+    drc["unrouted"] = 12
+    monkeypatch.setattr(board_results, "latest", lambda p: {"board_check": {"drc": drc}})
+    assert store.route_state("x")["open_nets"] == ["+5V", "GND", "+3V3", "LED_A"]
+
+
+def test_the_working_line_says_the_routers_result_not_a_stale_heartbeat():
+    from altium import bridge
+    seen = []
+    with bridge.progress_to(seen.append):
+        bridge.progress_fn()({"text": "Routing: 24 of 35 nets routed", "done": 24, "total": 35})
+        assert bridge._PROGRESS.box["count"] == (24, 35)
+        bridge.progress_fn()({"text": "Drawing 621 tracks and 139 vias in Altium (35 of 35 nets routed)", "done": 35, "total": 35})   # what route_on reports after plan_routes
+        assert bridge._PROGRESS.box["count"] == (35, 35)
+        assert bridge.working_text(bridge._PROGRESS.box["count"], 0) == "Altium is working, router: 35 of 35 nets routed"
+    assert bridge.working_text(None, 12) == "Altium is working (no news from it for 12 s)"
+
+
+def test_a_drc_finding_inside_one_part_says_it_is_the_library_footprint(empty, monkeypatch):
+    _pcb(monkeypatch, "f" * 64)
+    lines = ["Minimum Solder Mask Sliver (Gap=6mil) (All),(All): Between Pad J1-%d(1mm,1mm) on Top Layer And Pad J1-%d(1.4mm,1mm) on Top Layer" % (i, i + 1)
+             for i in range(1, 4)]
+    board_results.record(empty, "drc", {"total": 3, "rules": {"Minimum Solder Mask Sliver (Gap=6mil) (All),(All)": 3},
+                                        "violations": lines, "clean": False, "complete": True})
+    ledger.sync_drc(empty)
+    item = [i for i in ledger.load(empty)["items"] if i["kind"] == "drc"][0]
+    assert item["detail"].startswith("Library footprint, not the routing: 3 of 3 listed are inside the pads of J1 (3)")
+
+
+_SLIVER = "Minimum Solder Mask Sliver Constraint: (%s < 6mil) Between Pad J1-A5(1mm,1mm) on Top Layer And Pad J1-A6(1.4mm,1mm) on Top Layer [Top Solder] Mask Sliver [%s]"
+_RING = "Minimum Annular Ring Constraint: (7.874mil < 8mil) Pad J1-13(2mm,2mm) on Multi-Layer Actual Hole Size = 24mil"
+_OPEN = "Un-Routed Net Constraint: Net GND Between Pad J1-A1(1mm,1mm) on Multi-Layer And Pad J1-B12(2mm,1mm) on Multi-Layer"
+
+
+def _drc_items(empty):
+    return {i["check"]["rule"]: i for i in ledger.load(empty)["items"] if i["kind"] == "drc"}
+
+
+def test_an_open_connection_between_pads_of_one_part_is_never_called_library(empty, monkeypatch):
+    _pcb(monkeypatch, "a" * 64)
+    sliver = _SLIVER % ("3.858mil", "3.858mil")
+    board_results.record(empty, "drc", {"total": 3, "rules": {"Minimum Solder Mask Sliver Constraint (Gap=6mil)": 1, "Un-Routed Net Constraint": 2},
+                                        "violations": [sliver, _OPEN, _OPEN.replace("B12", "B9")], "clean": False, "complete": True})
+    ledger.sync_drc(empty)
+    items = _drc_items(empty)
+    assert "Library footprint" not in items["Un-Routed Net"]["detail"]
+    assert items["Un-Routed Net"]["severity"] == "block"
+    assert items["Minimum Solder Mask Sliver"]["detail"].startswith("Library footprint, not the routing")
+
+
+def test_library_note_tells_lines_within_the_fab_minimum_from_those_below_it(empty, monkeypatch):
+    _pcb(monkeypatch, "b" * 64)
+    lines = [_SLIVER % ("3.858mil", "3.858mil"), _SLIVER % ("3.858mil", "3.858mil"), _SLIVER % ("4.646mil", "4.646mil"),
+             "Minimum Solder Mask Sliver Constraint: Between Pad J1-A7(1mm,1mm) on Top Layer And Pad J1-A8(1.4mm,1mm) on Top Layer"]
+    board_results.record(empty, "drc", {"total": 4, "rules": {"Minimum Solder Mask Sliver Constraint (Gap=6mil)": 4}, "violations": lines,
+                                        "clean": False, "complete": True})
+    ledger.sync_drc(empty)
+    d = _drc_items(empty)["Minimum Solder Mask Sliver"]["detail"]
+    assert "4 of 4 listed are inside the pads of J1" in d
+    assert "1 within the fab minimum (can be accepted)" in d and "2 below the fab minimum (fix these)" in d
+    assert "1 with no measured value to judge" in d
+
+
+def test_a_ring_at_0_20_mm_is_within_the_fab_minimum(empty, monkeypatch):
+    _pcb(monkeypatch, "c" * 64)
+    board_results.record(empty, "drc", {"total": 1, "rules": {"Minimum Annular Ring Constraint (Minimum=8mil) (IsPad)": 1}, "violations": [_RING],
+                                        "clean": False, "complete": True})
+    ledger.sync_drc(empty)
+    d = _drc_items(empty)["Minimum Annular Ring"]["detail"]
+    assert d.startswith("Library footprint, not the routing: 1 of 1") and "1 within the fab minimum (can be accepted)" in d and "below the fab" not in d

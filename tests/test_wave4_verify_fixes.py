@@ -180,7 +180,7 @@ def test_revert_discards_a_dragged_diagram_and_saves_no_version(empty):
 
 def test_drc_started_from_rules_shows_the_elapsed_clock():
     rules = _src("js/views/rules.js")
-    row = _fn(rules, "rulesDrcRow")
+    row = _fn(rules, "rulesNotices")
     assert "pvBusy === 'drc'" in row and "pvStepNote('pcb', true)" in row
     prev = _src("js/views/previews.js")
     note = _fn(prev, "pvStepNote")
@@ -191,7 +191,7 @@ def test_drc_started_from_rules_shows_the_elapsed_clock():
     everything = prev + _src("js/views/outputs.js") + rules
     for page in pages:
         # the schematic and layout pages ask for it through the canvas bar (pvBarHTML), the others call it under their header
-        assert f"pvStepNote('{page}')" in everything or f"pvBarHTML('{page}'" in everything, page
+        assert f"pvStepNote('{page}')" in everything or f"pvPageNotices('{page}'" in everything or f"pvBarHTML('{page}'" in everything, page
 
 
 # ---------------------------------------------------------------- 5. Restore of an archived project

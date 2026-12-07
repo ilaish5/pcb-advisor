@@ -61,8 +61,9 @@ def _compact(text, warnings=()):          # line for line the JS pvCompact
         t = t[:m.start()]
         if not warns:
             warns = [x for x in m.group(2).split("; ") if x]
-    alerts = [w for w in warns if w.startswith("placement error")]
-    warns = [w for w in warns if not w.startswith("placement error")]
+    is_alert = lambda w: w.startswith("placement error") or w.startswith("requirement not met: ")  # noqa: E731
+    alerts = [w for w in warns if is_alert(w)]
+    warns = [w for w in warns if not is_alert(w)]
 
     def rep(m):
         items = m.group(2).split(", ")
@@ -110,3 +111,11 @@ def test_the_step_note_leaves_an_unchecked_drc_line_and_clean_runs_alone():
 def test_placement_errors_stay_in_the_head():
     _, _, warns, alerts = _compact("Altium: 3 parts placed (2 warnings: placement error: C1 too far; U1: a)")
     assert alerts == ["placement error: C1 too far"] and warns == ["U1: a"]
+
+
+def test_a_requirement_not_met_is_in_the_visible_part_of_the_step_note():
+    note = "50 parts placed, outline kept, saved and checked against the netlist (3 warnings: mounting holes: x; requirement not met: J1 on the left edge, no constraint holds it - J1 is on the top edge; size: tight)"
+    head, rest, warns, alerts = _compact(note)
+    assert alerts == ["requirement not met: J1 on the left edge, no constraint holds it - J1 is on the top edge"] and len(warns) == 2
+    assert not any(w.startswith("requirement not met") for w in warns)
+    assert "isAlert" in ui_js() and "requirement not met: " in ui_js()

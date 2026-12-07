@@ -32,6 +32,7 @@ from typing import Any
 REPO = pathlib.Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(REPO / "scripts"))
 import oscompat  # noqa: E402
+from altium.layout import is_linear_in_out  # noqa: E402
 from altium.pcbdoc import read_pcbdoc  # noqa: E402
 from checks.orientation import check_passive_orientation  # noqa: E402
 from checks.silkscreen import check_silkscreen  # noqa: E402
@@ -293,6 +294,29 @@ def _supply_pin(q, comp, comp_pads, net, pin_names=None):
     return bool(_SUPPLY_NAME.match(name))
 
 
+def _reg_in_out(q, comp, pin_names=None):
+    """Is pad q the input or output pin of a linear regulator / LDO (not a switcher: its input cap closes the switching loop)? Only that pin is judged by the regulator's datasheet; a VDD/VCC/BIAS pin of the
+    same part (or of an op-amp in a SOT-23-5) is an IC supply pin and keeps the distance limit."""
+    return is_linear_in_out(comp, pin_function(q, pin_names), comp.get("pattern", ""))
+
+
+def _other_home(cp, net, ref, net_pads, comps_by_ref, pads_by_ref, pin_names=None):
+    """(mm, "J1 pin 1") of the nearest place a cap on `net` could belong to instead of regulator `ref`: a supply pin of another IC or a pin of
+    a connector on that net, measured from the cap's pad cp; None when there is none."""
+    best = None
+    for o in net_pads.get(net, []):
+        oref, comp = o.get("ref"), comps_by_ref.get(o.get("ref"))
+        if comp is None or oref == ref or "x_mm" not in o:
+            continue
+        if not (is_connector(comp) or (not _is_passive(comp, len(pads_by_ref.get(oref, []))) and (
+                _supply_pin(o, comp, pads_by_ref.get(oref, []), net, pin_names) or _reg_in_out(o, comp, pin_names)))):
+            continue
+        d = math.hypot(cp["x_mm"] - o["x_mm"], cp["y_mm"] - o["y_mm"])
+        if best is None or d < best[0]:
+            best = (d, f"{oref} pin {o.get('name') or o.get('num') or ''}".rstrip())
+    return best
+
+
 def _shown_over(dist):
     """A distance that is over a limit, printed so that the printed value is over it too: rounded UP to 0.01 mm, one decimal when that says it all
     (12.0), two when it does not (3.03; 3.02 is never shown as 3.0 against a 3 mm limit)."""
@@ -380,18 +404,33 @@ def check_decoupling_caps(doc: dict[str, Any], max_dist_mm: float = DECAP_MAX_DI
                 continue
             if not is_supply:
                 continue
-            limit, cite = (limits or {}).get(ref) or (max_dist_mm, "general knowledge, no course source")
+            cited = (limits or {}).get(ref)
+            limit, cite = cited or (max_dist_mm, "general knowledge, no course source")
+            regulator = not cited and _reg_in_out(q, comps_by_ref[ref], pin_names)      # the 3 mm is for IC supply pins, not a regulator's in/out pin
             near = sorted(((math.hypot(cp["x_mm"] - q["x_mm"], cp["y_mm"] - q["y_mm"]), cref, cp) for cref, cp in caps.get(net, [])),
                           key=lambda t: t[0])
             where = f"{ref}-{q.get('name') or q.get('num') or ''}"
             if not near:
                 findings.append({
                     "id": "decap_distance_excessive", "severity": "warning", "refs": [ref],
-                    "message": f"Supply pin {where} on net '{net}' has no decoupling cap on that net. Recommended: <= {limit:g} mm ({cite}).",
+                    "message": f"Supply pin {where} on net '{net}' has no decoupling cap on that net. " + (
+                        "A regulator needs the capacitor its datasheet names." if regulator else f"Recommended: <= {limit:g} mm ({cite})."),
                     "evidence": f"PcbDoc: no ceramic cap from {net} to ground; pin at ({q['x_mm']}, {q['y_mm']})"})
                 continue
             dist, cref, cp = near[0]
-            if dist > limit:
+            if regulator:
+                # a regulator's in/out cap follows its datasheet (value, ESR, short wide trace): no mm limit, but the nearest cap on the net must
+                # sit at this pin and not at another IC's supply pin or at a connector (the layout's rule, decap_role_findings)
+                homes = [_other_home(c2, net, ref, net_pads, comps_by_ref, pads_by_ref, pin_names) for _, _, c2 in near]
+                if all(d2 > limit and h is not None and d2 > h[0] for (d2, _, _), h in zip(near, homes)):      # a cap within the limit sits at the regulator
+                    home = homes[0]
+                    findings.append({
+                        "id": "decap_distance_excessive", "severity": "warning", "refs": [cref, ref],
+                        "message": f"Regulator pin {where} on net '{net}': the nearest capacitor {cref} sits at {home[1]}, not at the regulator. "
+                                   "See the regulator datasheet's layout section.",
+                        "evidence": f"PcbDoc pad distance: {cref} ({cp['x_mm']}, {cp['y_mm']}) is {dist:.1f} mm from {where} and {home[0]:.1f} mm from {home[1]}"})
+                continue
+            if dist > limit:       # a cited limit applies to every pin
                 findings.append({
                     "id": "decap_distance_excessive", "severity": "warning", "refs": [cref, ref],
                     "message": f"Supply pin {where} on net '{net}': the nearest decoupling cap {cref} is {_shown_over(dist)} mm away. Recommended: <= {limit:g} mm ({cite}).",

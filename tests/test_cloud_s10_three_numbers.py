@@ -137,5 +137,5 @@ def test_a_part_that_cannot_be_decided_yet_is_listed_with_its_reason_and_no_cont
     pg.wait_for_timeout(2500)
     row = pg.locator("li.unv-row", has_text="U99")
     assert row.count() == 1 and row.locator("button").count() == 0                           # reason, no accept control
-    assert "Confirm all (10)" in pg.inner_text("body")                                        # K = what it will settle
+    assert "Accept all (10)" in pg.inner_text("body")                                        # K = what it will settle
     pg.close()

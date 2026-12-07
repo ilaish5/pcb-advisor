@@ -57,7 +57,7 @@ class Provider:
         """(can it run right now, why not). Checked before routing, and shown
         in the UI so a misconfigured engine fails loudly instead of silently."""
         if self.status != "implemented":
-            return False, f"{self.title} is registered but not implemented yet"
+            return False, f"{self.title} is not available in this version"
         if not self.config.get("enabled", True):
             return False, f"{self.id} is disabled in config"
         return True, ""

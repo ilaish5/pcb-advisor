@@ -42,7 +42,7 @@ def test_the_legend_sits_above_the_table_and_the_built_tag_stays():
     top = js[js.index("function bomTop"):]
     assert "libLegendHTML()" in top[:top.index("\n}")]
     page = js[js.index("function bomHTML"):]
-    assert page.index("${bomTop()}") < page.index('<table class="tbl rows bom-tbl">')
+    assert page.index("bomHeader(t)}${t.lines ? bomTop()") < page.index("${body}")      # the notice area (with the legend chip) sits between the header and the table
     # the table leaves out the Built word (its Status column says it); the part panel keeps it
     assert "mic-built" in js and "Not built" in js and "o && o.built === false ? ''" in js
 

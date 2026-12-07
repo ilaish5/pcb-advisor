@@ -129,6 +129,19 @@ def test_unrouted_nets_block_with_the_open_nets_the_drc_count_and_one_next_step(
 
 
 @pytest.mark.route_gate
+def test_real_report_lines_name_the_net_not_the_rule_word(empty, monkeypatch):
+    # A39: the real line is "Un-Routed Net Constraint ( (All) ): Un-Routed Net Constraint: Net +3V3 Between Pad ..."
+    _fresh(monkeypatch)
+    pad = "Between Pad C1-1(1mm,1mm) on Top Layer And Pad U1-2(2mm,1mm) on Top Layer"
+    viol = [f"Un-Routed Net Constraint ( (All) ): Un-Routed Net Constraint: Net {n} {pad}" for n in ("+3V3", "GND", "+3V3", "SDA")]
+    _log(empty, "drc", drc={"rules": {"Un-Routed Net Constraint ( (All) )": 158}, "total": 158, "unrouted": 158, "clean": False,
+                            "complete": True, "violations": viol})
+    st = store.route_state(empty)
+    assert st["open_nets"] == ["+3V3", "GND", "SDA"]
+    assert "Constraint" not in st["why"] and "open nets: +3V3, GND, SDA" in st["why"] and "DRC Un-Routed 158, 3 open" in st["why"]
+
+
+@pytest.mark.route_gate
 def test_a_routed_and_clean_board_is_ready_and_a_stale_check_is_not(server, empty, made, monkeypatch):
     import board_results
     _fresh(monkeypatch)

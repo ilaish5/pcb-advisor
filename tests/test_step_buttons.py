@@ -167,9 +167,11 @@ def test_the_pages_have_the_buttons_and_hit_the_endpoints():
     assert "replace(/^Altium refused a step: /, '')" in run and "nothing was changed" in run      # the note drops the script's step log
     assert "refresh(true)" in run and "loadAltium(true)" in run and "Lost contact with the server" in run
     assert "pvRunStep(d.step, d.replace === '1', d.partial === '1')" in js
-    header = js[js.index("function pvStepBtn"):js.index("function pvStepNote")]
+    header = js[js.index("function pvStepBtn"):js.index("function pvNoteActs")]
     assert "replace" not in header
-    note = js[js.index("function pvStepNote"):js.index("async function pvRunStep")]
+    note = js[js.index("function pvNoteActs"):js.index("async function pvRunStep")]
+    assert "pvNoteActs(n, page)" in js[js.index("function pvStepNote"):js.index("async function pvRunStep")]          # the banner and the chip build their buttons from the same function
+    assert "pvNoteActs(n, page)" in js[js.index("function pvResultChip"):js.index("function pcbStatusHTML")]
     assert "replace: '1'" in note and "'Keep it'" in note and "pvBarHTML('sch')" in js and "pvBarHTML('pcb'" in js and "pvStepNote('pcb')" in js      # the pages show the step on the canvas bar; the empty Layout page keeps it under its header
     assert "esc(PV_STEPS[pvBusy].busy)" in note and "pvElapsedHTML()" in note      # the working line (with its clock) stays while Altium runs
     assert "disabled: pvBusy || o.disabled ? true : undefined" in header         # no second step while one runs
@@ -599,7 +601,7 @@ def test_the_page_that_was_reloaded_never_stays_busy_and_long_refusals_are_cut_r
     gone = js[js.index("else if (r && r.gone)"):js.index("else if (!r || r.error)")]
     assert "kind: 'warn'" in gone and "kind: 'ok'" not in gone and "finished" not in gone      # ended, never "succeeded": this page did not see the answer
     cut = js[js.index("function chatRefusedHTML"):js.index("function msgHTML")]
-    assert "if (cut.length < 160) cut = s.slice(0, 220);" in cut and "<details" in cut and "esc(s.slice(cut.length))" in cut
+    assert "if (cut.length < 160) cut = why.slice(0, 220);" in cut and "<details" in cut and "bidi(why.slice(cut.length))" in cut
 
 
 

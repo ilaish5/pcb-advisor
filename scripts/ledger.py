@@ -89,7 +89,7 @@ def _save(project, doc):
             return
     except OSError:
         pass
-    tmp = p.with_name(f"{p.name}.{os.getpid()}.{threading.get_ident()}.tmp")          # written whole beside the file, then swapped in: a crash leaves the old file or the new one
+    tmp = store.safeio.long_path(p).with_name(f"{p.name}.{os.getpid()}.{threading.get_ident()}.tmp")          # written whole beside the file, then swapped in: a crash leaves the old file or the new one
     store._write_text(tmp, text)
     try:
         for attempt in range(10):
@@ -267,7 +267,7 @@ _NOT_STEP = re.compile(
     r"without having to|(?:you )?(?:need|have) not)\b", re.I)
 _WIDE = re.compile(r"\bin Altium\b[^.\n]{0,80}\b(?:move|set|change|edit|tent|fix|delete|add|run|open|drag|disable)\b|\b(?:by hand|manually|yourself)\b", re.I)
 _REFS = re.compile(r"\b[A-Z]{1,3}\d{1,3}\b")
-_ANNOTATION = re.compile(r"\n\n(?:Do not follow the (?:step in F-\d+|advice in this reply)|Tracked on your Findings list:|Nothing in this reply was added to your Findings list|A limit of this tool:|Correction:).*\Z", re.S)
+_ANNOTATION = re.compile(r"\n\n(?:Do not follow the (?:step in F-\d+|advice in this reply)|Tracked on your Findings list:|Nothing in this reply was added to your Findings list|A limit of this tool:|Correction:|Not done:).*\Z", re.S)
 
 
 def original(text):
@@ -286,34 +286,109 @@ def _sentences(text):
 _CLAUSES = re.compile(r"[,;:]|\s(?:so|but|and then|then|yet)\s", re.I)
 
 
+def _flat(text):
+    """The text with the point of a decimal number taken out ("0.5 mm" is "05 mm"): the step patterns stop at a sentence end, not at a number."""
+    return re.sub(r"(?<=\d)\.(?=\d)", "", text)
+
+
 def _is_step(sent):
     """A hand step is asked of the student: the clauses where the agent does it, offers it, or says nothing is needed are set aside, and what
     is left must still read as a hand step. "I can't move parts for you, so move C3 by hand in Altium" keeps its second half."""
     if sent.rstrip().endswith("?"):
         return False
-    rest = " ".join(c for c in _CLAUSES.split(sent) if c and not (_TOOL_SIDE.match(c.strip()) or _NOT_STEP.search(c)))
+    rest = _flat(" ".join(c for c in _CLAUSES.split(sent) if c and not (_TOOL_SIDE.match(c.strip()) or _NOT_STEP.search(c))))
     return bool(_HAND.search(rest) or _WIDE.search(rest))
 
 
 def hand_steps(text):
     """The sentences of a text that tell the student to do something by hand in Altium (what the ledger must hold)."""
-    return [s_[:400] for s_ in _sentences(text) if (_HAND.search(s_) or _WIDE.search(s_)) and _is_step(s_)]
+    return [s_[:400] for s_ in _sentences(text) if (_HAND.search(_flat(s_)) or _WIDE.search(_flat(s_))) and _is_step(s_)]
+
+
+_META = re.compile(r"[^,;:]*\bFindings list\b.*$|(?:[,;:]\s*)?(?:(?:and|then|so)\s+)?(?:press|click|hit)\s+Done\b.*$", re.I)       # the clause about the list, not the step
+_MARK = re.compile(r"\{\{src:[^}]*\}\}|\{\{ref:([^}]*)\}\}|\*\*|__|`|\[([^\]]*)\]\([^)]*\)")
+
+
+def plain(text):
+    """The text without chat markup: **bold**, `code`, [link](url) keep their words, {{ref:X}} becomes X, {{src:...}} goes."""
+    return re.sub(r"\s+", " ", _MARK.sub(lambda m: m.group(1) or m.group(2) or "", str(text or ""))).strip(" \t-*•>#")
+
+
+def _unmark(text):
+    """The text without chat markup, its line breaks kept (plain() folds them into spaces)."""
+    return "\n".join(_MARK.sub(lambda m: m.group(1) or m.group(2) or "", ln) for ln in str(text or "").split("\n"))
+
+
+def _cut(text, n):
+    text = plain(text)
+    if len(text) <= n:
+        return text
+    return text[:n].rsplit(" ", 1)[0].rstrip(" ,;:(") + "..."
+
+
+def _strip_meta(sent):
+    """The step without its clause about the Findings list or the Done button ("..., then press Done")."""
+    return plain(_META.sub("", sent)).rstrip(" ,;:.")
+
+
+def step_title(steps, text, suffix=""):
+    """A short title for the reply's steps: the first step that is still a step once its clause about the Findings list or the Done button is
+    taken off (then the next sentence of the reply), without the "Next:" lead-in or markup, cut at a word, never in the middle of one.
+    `suffix` (the parts, " (C3, U1)") is kept whole inside the 90 characters."""
+    cand = [x for x in map(_strip_meta, steps) if len(x) >= 12 and (_HAND.search(_flat(x)) or _WIDE.search(_flat(x))) and _is_step(x)]
+    if not cand:
+        cand = [x for x in map(_strip_meta, _sentences(text)) if len(x) >= 12][:1] or [_strip_meta(steps[0]) or plain(steps[0])]
+    t = re.sub(r"^(?:Next|Then|Now|Instead)\s*[,:]\s*", "", cand[0], flags=re.I)
+    return _cut(t[:1].upper() + t[1:], 90 - len(suffix)) + suffix
+
+
+def _known_refs(project, refs):
+    """(refs, filtered): the designators of `refs` that are parts of this project (not MCU pin names like PA10, nor file names like S4-08),
+    and whether that could be told. With no parts known yet nothing can be told apart, so all are kept and filtered is False."""
+    try:
+        have = {r for l in store.bom_lines(project) for r in l.get("refs") or []} | set(store.pending_bom_refs(project))
+    except Exception:       # noqa: BLE001
+        return refs, False
+    return ([r for r in refs if r in have], True) if have else (refs, False)
+
+
+def _same_title(project, title, refs, live):
+    """The hand-step item of the same title and parts, in ANY state: the same advice that reached the list by another road (live, then read
+    back from the chat). Open, waiting or accepted: as it is. Closed: a live reply means the finding is back (as add() does for its own key);
+    a reply read back from the chat leaves it closed, so a finding the student closed never comes back by itself."""
+    n = _norm(title)
+    with _LOCK:
+        doc = load(project)
+        for it in doc["items"]:
+            if it["kind"] == "hand_step" and _norm(it["title"]) == n and sorted(it.get("refs") or []) == sorted(refs):
+                if it["state"] == "closed" and live:
+                    _hist(it, "open", "the finding is back")
+                    _save(project, doc)
+                return it
+    return None
 
 
 def track_message(project, text, ts="", source="agent", page="", live=True):
-    """ONE item per reply: the hand steps it holds (title: the first, detail: all of them) naming every part and net the reply mentions.
-    The key is the hash of the agent's own text, so the same reply never makes a second item, however it comes back (live, annotated,
-    read from the stored chat). A closed or accepted item is left as it is. Returns the item or None. Never raises."""
+    """ONE item per reply: the hand steps it holds (title: a short line made from the first, detail: all of them and the reply) naming every
+    part of this project the reply mentions. The key is the hash of the agent's own text, so the same reply never makes a second item, however
+    it comes back (live, annotated, read from the stored chat); the same title and parts as an item in any state are that item. A closed or
+    accepted item is left as it is. Returns the item or None. Never raises."""
     try:
         text = original(text)
         steps = hand_steps(text)
         if not steps:
             return None
-        refs = sorted(set(_REFS.findall(text)))
+        refs, filtered = _known_refs(project, sorted(set(_REFS.findall(plain(text)))))
         key = "msg:" + hashlib.sha1(text.encode("utf-8", "replace")).hexdigest()[:14]
-        label = steps[0][:120] + (f" ({', '.join(refs[:8])})" if refs else "")
+        base = step_title(steps, text)
+        in_steps, _ = _known_refs(project, sorted(set(_REFS.findall(plain(" ".join(steps))))))       # the title names the parts of the STEPS, not of the whole reply
+        shown = [r for r in in_steps if not re.search(r"\b" + re.escape(r) + r"\b", base)][:3]       # the page shows only the title
+        label = step_title(steps, text, f" ({', '.join(shown)})" if filtered and shown else "")
+        same = _same_title(project, label, refs, live)
+        if same:
+            return same
         mech = any(re.search(r"\b(?:DRC|design rule|clearance|short|un-?routed)\b", x, re.I) for x in steps)
-        return add(project, key, "hand_step", label[:200], "\n".join(steps)[:2000] + ("\n\n" + text[:1500] if len(text) > 200 else ""), page=page, source=source,
+        return add(project, key, "hand_step", label, "\n".join(plain(x) for x in steps)[:2000] + ("\n\n" + _unmark(text)[:1500] if len(text) > 200 else ""), page=page, source=source,
                    check={"type": "drc_clean"} if mech else {"type": "manual"}, extra={"refs": refs}, reopen_closed=live)
     except LedgerCorrupt:
         raise
@@ -344,7 +419,7 @@ def backfill(project):
                     r = json.loads(line)
                 except ValueError:
                     continue
-                if isinstance(r, dict) and r.get("role") == "agent" and r.get("text") and not r.get("error"):
+                if isinstance(r, dict) and r.get("role") == "agent" and r.get("text") and not r.get("error") and not tracked_ids(r.get("applied")):       # a turn the agent tracked itself is its items, as when live
                     track_message(project, r.get("text"), r.get("ts", ""), source="agent (earlier chat)", live=False)
             _BACKFILL_SEEN[(str(project), str(f))] = sig
         except OSError:
@@ -506,9 +581,85 @@ def _class_rows(rec):
     for rule, n in counts.items():
         ls = by_rule.get(rule, [])
         pairs = vp.group(ls)[:20] if vp else []
-        rows.append({"rule": rule, "count": n, "listed": len(ls), "pairs": pairs,
+        try:
+            from checks import drc_origin
+            import readiness
+            ll = drc_origin.library_lines(ls)
+            lib = {}
+            for ref, _ in ll:
+                lib[ref] = lib.get(ref, 0) + 1
+            classes = [readiness.line_class(ln) for _, ln in ll]
+            split = {"within": classes.count("JLC-accept"), "below": classes.count("JLC-reject"),
+                     "unread": len(classes) - classes.count("JLC-accept") - classes.count("JLC-reject")}
+        except Exception:       # noqa: BLE001
+            lib, split = {}, {}
+        rows.append({"rule": rule, "count": n, "listed": len(ls), "pairs": pairs, "library": lib, "library_split": split, "lines": ls[:n],
                      "details": [vp.pair_words(p) for p in pairs[:8]] if vp else [str(x)[:160] for x in ls[:8]]})
     return rows
+
+
+def _board_context(project):
+    """(usual, layers): whether the measured fab limits are for this board, and its layer count. Read once per sync."""
+    try:
+        import readiness
+        import project as projects_mod
+        usual = readiness.usual_board(project)
+        try:
+            layers = projects_mod.layers(project)
+        except Exception:       # noqa: BLE001
+            layers = None
+        return usual, layers
+    except Exception:       # noqa: BLE001 - cannot judge: the rule-name answer stands
+        return False, None
+
+
+def _split(row, usual, layers):
+    """{reject, accept, cosmetic, unclassified, unlisted} counts of one rule row by the same line classification the Check board banner
+    uses, or None when the measured limits are not for this board. A counted violation with no line is `unlisted`, never accept."""
+    if not usual:
+        return None
+    try:
+        import readiness
+        lines = row.get("lines") or []
+        out = {"reject": 0, "accept": 0, "cosmetic": 0, "unclassified": 0, "unlisted": max(0, row["count"] - len(lines))}
+        key = {"JLC-reject": "reject", "JLC-accept": "accept", "cosmetic": "cosmetic", "unclassified": "unclassified"}
+        for v in lines:
+            out[key[readiness.line_class(v, layers)]] += 1
+        return out
+    except Exception:       # noqa: BLE001
+        return None
+
+
+def _is_reject(split, named):
+    """A fab reject when a line measures below the fab minimum; when some violation is unclassified or unlisted nothing is guessed and the
+    rule-name answer `named` stands; False only when every counted violation is JLC-accept or cosmetic."""
+    if split is None:
+        return named
+    if split["reject"]:
+        return True
+    if split["unclassified"] or split["unlisted"]:
+        return named
+    return False
+
+
+def _split_words(split, count):
+    """The split in plain words for the item title, or "" when no line was judged by size."""
+    if not split or not (split["reject"] or split["accept"] or split["cosmetic"]):
+        return ""
+    if split["accept"] == count:
+        return "all within JLC's minimum: your rule is stricter than the fab's"
+    parts = []
+    if split["reject"]:
+        parts.append(f"{split['reject']} below JLC's minimum (the fab rejects these)")
+    if split["accept"]:
+        parts.append(f"{split['accept']} JLC accepts (your rule is stricter than JLC's minimum)")
+    if split["cosmetic"]:
+        parts.append(f"{split['cosmetic']} cosmetic (printed, not cut)")
+    if split["unclassified"]:
+        parts.append(f"{split['unclassified']} not judged (no size, or no JLC minimum to compare with)")
+    if split["unlisted"]:
+        parts.append(f"{split['unlisted']} not listed in the report")
+    return ", ".join(parts)
 
 
 def sync_drc(project):
@@ -526,6 +677,12 @@ def sync_drc(project):
     except Exception:       # noqa: BLE001
         drc_jlc_map = None
     rows = _class_rows(rec)
+    try:
+        from checks import drc_origin as _dro
+        all_vias = _dro.via_positions((rec.get("drc") or {}).get("violations"))      # the vias of the whole report, not of one rule
+    except Exception:       # noqa: BLE001
+        all_vias = None
+    usual, layers = _board_context(project)
     seen = set()
     with _LOCK:
         for r in rows:
@@ -533,12 +690,34 @@ def sync_drc(project):
                 continue
             seen.add(r["rule"])
             jlc = drc_jlc_map.jlc_item(r["rule"]) if drc_jlc_map else None
-            strict = r["rule"] in ("Short-Circuit", "Un-Routed Net") or bool(jlc)
+            split = _split(r, usual, layers)
+            strict = r["rule"] in ("Short-Circuit", "Un-Routed Net") or _is_reject(split, bool(jlc))
             detail = "; ".join(r["details"]) if r["details"] else f"{r['count']} violations; the report lists none of them by object"
-            it = add(project, f"drc:{r['rule']}", "drc", f"DRC {r['rule']}: {r['count']} {'violation' if r['count'] == 1 else 'violations'}",
-                     detail, page="pcb", check={"type": "drc_rule", "rule": r["rule"]}, source="design rule check",
-                     severity="block" if strict else "warn",
-                     extra={"count": r["count"], "jlc_item": jlc, "jlc_reject": strict, "objects": r["pairs"][:20]})
+            if r["rule"] in ("Minimum Solder Mask Sliver", "Silk To Solder Mask"):       # A47: the share that comes from open vias
+                try:
+                    from checks import drc_origin
+                    share = drc_origin.via_share(r["lines"], all_vias)
+                    n_via = share["sliver"] + share["silk"]
+                except Exception:       # noqa: BLE001
+                    n_via = 0
+                if n_via:
+                    detail = (f"Open vias: {n_via} of {r['listed']} listed come from vias that have a mask opening (a tented via has none). "
+                              "The tool tents the vias it draws, on both sides. Vias still open were drawn by an earlier route or by hand, or were changed "
+                              "afterwards: route again, or tent them in Altium (Find Similar Objects on one via, then tick Tented on top and bottom in Properties). " + detail)
+            if r.get("library"):       # the note comes first: add() keeps only the first 2000 characters
+                lib = sorted(r["library"].items(), key=lambda kv: -kv[1])
+                sp = r.get("library_split") or {}
+                parts = [f"{sp[k]} {w}" for k, w in (("within", "within the fab minimum (can be accepted)"), ("below", "below the fab minimum (fix these)"),
+                                                     ("unread", "with no measured value to judge")) if sp.get(k)]
+                detail = (f"Library footprint, not the routing: {sum(r['library'].values())} of {r['listed']} listed are inside the pads of "
+                          + ", ".join(f"{ref} ({n})" for ref, n in lib[:4]) + ". The footprint comes with the part. Of these: "
+                          + ", ".join(parts) + ". " + detail)
+            words = _split_words(split, r["count"])
+            sep = ", " if words.startswith("all ") else ": "
+            title = f"DRC {r['rule']}: {r['count']} {'violation' if r['count'] == 1 else 'violations'}" + (sep + words if words else "")
+            it = add(project, f"drc:{r['rule']}", "drc", title, detail, page="pcb", check={"type": "drc_rule", "rule": r["rule"]},
+                     source="design rule check", severity="block" if strict else "warn",
+                     extra={"count": r["count"], "jlc_item": jlc, "jlc_reject": strict, "severity": "block" if strict else "warn", "objects": r["pairs"][:20]})
             doc = load(project)
             cur_it = _find(doc, it["id"])
             cur_it["last_check"] = {**_evidence(project, cur, (rec["drc"] or {}).get("total"), (rec["drc"] or {}).get("total"), r["count"], "drc_rule"),
@@ -677,15 +856,22 @@ def _action(project, a, ctx):
 
 # ---------------------------------------------------------------- the chat
 
-def annotate_reply(project, reply):
+def tracked_ids(applied):
+    """The ids of the items the agent added itself in a turn (its ledger.track actions), from the turn's applied markers."""
+    return [m.group(1) for a in applied or [] for m in [re.match(r"ledger\.track:(F-\d+)", str(a))] if m]
+
+
+def annotate_reply(project, reply, applied=None):
     """The reply with the ledger's part added: (text, [ids]). Every hand step in it becomes an item ("Tracked: F-007"), every limit it states
     becomes an item, advice that breaks a system rule is named and withdrawn, and a false "cannot" about something the tool does is
-    corrected. The agent's text is never rewritten, only followed by short lines."""
+    corrected. The agent's text is never rewritten, only followed by short lines. When the agent tracked items itself this turn (`applied` holds
+    ledger.track markers) those are the steps: the reply makes no item of its own, so the same advice is never counted twice."""
     import limits
     text = str(reply or "")
-    ids, notes, limit_ids = [], [], []
+    own = tracked_ids(applied)
+    ids, notes, limit_ids = list(dict.fromkeys(own)), [], []
     try:
-        tracked = track_advice(project, text, source="agent")
+        tracked = [] if own else track_advice(project, text, source="agent")
         for t in tracked:
             ids.append(t["id"])
             if t.get("conflict"):

@@ -45,7 +45,7 @@ def _run(body):
     pages = "".join(_line(PAGES, s) for s in ("const PG_LIB =", "const PG_SOURCE =", "const MIC_ICON =", "const MIC_WORD =", "const MIC_NAME =", "const libBusyNow =")) + "".join(
         _fn(PAGES, n) for n in ("libRowOf", "libPinsState", "libModelStates", "libIconsHTML", "libBuildTag"))
     bom = "".join(_line(BOM, s) for s in ("const CODE_RISK =", "const BOM_EXPORTS =", "const BOM_SWAP =", "const bomLibType =", "const bomExt =", "const bomLibRow =")) + "".join(
-        _fn(BOM, n) for n in ("bomSupply", "bomStatus", "bomModels", "bomOrphan", "bomRow", "bomHeader", "bomSupCardHTML"))
+        _fn(BOM, n) for n in ("bomSupply", "bomStatus", "bomLibNoteTag", "bomModels", "bomOrphan", "bomRow", "bomHeader", "bomSupCardHTML"))
     script = ("globalThis.addEventListener = () => {}; globalThis.document = {addEventListener() {}};\n" + KIT + "\n" + core +
               "const LIBTXT = {};\nlet S = {library: [], bom: []}, sel = null, bomDrawer = null, bomChecking = false, bomSupOpen = null, libBusy = '', CONFIG = null;\n"
               "const STAGES = [['idea', 'Idea'], ['bom', 'BOM'], ['sch', 'Schematic']];\n"
@@ -79,7 +79,7 @@ def test_the_supply_tag_is_one_answer_worst_first():
     }
     out = _run("const L = " + json.dumps(lines) + ";\nconst o = {}; for (const k in L) { const l = L[k]; const s = bomSupply(l, qty(l), best(l)); o[k] = [s.text, s.tone || '', s.risks.length]; }\n"
                "console.log(JSON.stringify(o));")
-    assert out == {"in_stock": ["In stock", "ok", 0], "extended": ["Extended fee", "warn", 0], "low": ["Low stock", "warn", 0],
+    assert out == {"in_stock": ["In stock", "ok", 0], "extended": ["Extended fee", "", 0], "low": ["Low stock", "warn", 0],
                    "none": ["No stock", "bad", 0], "unchecked": ["Not checked", "", 0], "dnp": ["", "", 0], "code": ["In stock", "ok", 1]}
 
 
@@ -154,7 +154,7 @@ def test_check_stock_and_build_library_are_both_in_the_header_side_by_side():
 
 def test_the_page_keeps_the_library_pages_pieces_above_its_table():
     top = _fn(BOM, "bomTop")
-    for piece in ("bomLibNote()", "pinsWaitingBar()", "libExportHTML()", "libLegendHTML()"):
+    for piece in ("bomLibNote()", "pinsWaitingChip()", "libExportHTML()", "libLegendHTML()"):
         assert piece in top, piece
     assert "libIssues" not in BOM and "libIssues(row)" in _fn(INSP, "inspLibHTML")          # the converter's text: part panel only
 

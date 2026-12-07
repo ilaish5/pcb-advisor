@@ -41,7 +41,7 @@ def test_turn_log_has_no_raw_action_names():
 
 def test_chips_collapse_and_use_plain_words(tmp_path):
     src = "\n".join([_cut("const CHAT_ACT_LABELS", "/* A chip that names a part"), _cut("function chatActLabel", "/* A refused action"),
-                     _cut("function chatActGroupChip", "onAct('chat-act-open'")])
+                     _cut("function chatActGroupChip", "onAct('chat-act-notes'")])
     script = ("const esc = s => String(s); const chatActChip = (a, c) => 'CHIP:' + chatActLabel(a); const CHAT_ACT_REF = /^bom[.]propose/;\n" + src +
               "\nconst many = chatActsGrouped(Array(13).fill('idea.propose:add r'), {}).map(chatActGroupChip);\n"
               "const one = chatActsGrouped(['idea.constrain:add h1 (proposed; the student confirms with Save)'], {}).map(chatActGroupChip);\n"
@@ -49,7 +49,7 @@ def test_chips_collapse_and_use_plain_words(tmp_path):
               "console.log(JSON.stringify({many, one, mix}));")
     out = _run(script, tmp_path)
     assert len(out["many"]) == 1 and "13 requirements proposed" in out["many"][0]
-    assert out["one"] == ["CHIP:Constraint added (Save to confirm)"]
+    assert out["one"] == ["CHIP:Constraint added (Save on the Idea page to confirm)"]
     assert "2 constraints proposed" in out["mix"][0] and len(out["mix"]) == 2
     assert not any("idea.constrain" in x or " h1" in x for x in out["many"] + out["one"] + out["mix"])
 

@@ -397,6 +397,13 @@ def _optional_stream(ole, name: str) -> bytes:
         return b""
 
 
+# The flags byte of a via record (d[1], right after the layer byte). Its tent bits, as recalled from the public record layouts (two
+# sources disagree on the top bit: 0x10 or 0x20), are not confirmed against a board with a hand-tented via; a record with none of
+# them set is read as open. Every via of the boards at hand (made by Altium or by this tool) has 0x0c or 0x08: open.
+VIA_TENT_TOP = 0x30
+VIA_TENT_BOTTOM = 0x40
+
+
 def parse_vias(blob: bytes, nets: list[str]) -> list[dict]:
     """Read-only list of vias from the Vias6 stream: position, net, hole and
     diameter in mm. Diameter is the via's primary size field (the size on every
@@ -419,6 +426,8 @@ def parse_vias(blob: bytes, nets: list[str]) -> list[dict]:
             "y_mm": round(y / 10000 * 0.0254, 4),
             "dia_mm": round(dia / 10000 * 0.0254, 4),
             "hole_mm": round(hole / 10000 * 0.0254, 4),
+            "tented_top": bool(d[1] & VIA_TENT_TOP),
+            "tented_bottom": bool(d[1] & VIA_TENT_BOTTOM),
             "from_layer": d[29],
             "to_layer": d[30],
         })

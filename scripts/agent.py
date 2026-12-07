@@ -677,7 +677,10 @@ def respond(model, message, history, backend=None, timeout=None, on_event=None, 
     `from_server`: the message is the server's follow-up or retry note, not the student's words (tagged so)."""
     name = gateway.resolve(backend)
     if name == "external":
-        return {"reply": None, "actions": [], "backend": name, "provider": name}
+        # Nothing in this tool writes the answer. Say so once, or the student's message just hangs (A16). A server follow-up stays silent.
+        import turn_truth
+        lang = language_code(typed or message, history, generated) or "en"
+        return {"reply": None if from_server else turn_truth.msg("external_chat", lang), "actions": [], "backend": name, "provider": name}
 
     keep = int(workspace.get("agent.history_messages", 8))
     # a context card (role "ctx") has no text; the agent gets that context in the message itself

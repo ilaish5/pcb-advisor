@@ -88,16 +88,15 @@ function rulesHeader(rd) {
   const actions = linked ? pvStepBtn('rules')       // a step button like Draw / Place / Route: live list, Stop, the answer after a reload
     + menu({icon: 'more', title: 'More'}, [{label: 'Preset only (.RUL)', act: 'rules-preset'}]) : '';
   const primary = `<a class="btn pri" href="/api/rules/export?${q()}" download="${esc(PROJECT)}-rules${linked ? '-board' : ''}.RUL" title="${linked ? 'All the rules of your board, with the JLC values filled in' : 'The JLC preset rules'}">${icon('download')}<span>Download .RUL</span></a>`;
-  return viewHeader({title: 'Rules', meta, actions, primary, next: vhNext('rules')}) + rulesDrcRow(linked);
+  return viewHeader({title: 'Rules', meta, actions, primary, next: vhNext('rules')});
 }
-/* The second row of the header: the board's own design rule check, kept apart from the rule set above (a matching rule set says nothing about
-   the board). From S.board_check, which the server keeps (board-log.jsonl): the count, when it ran, and whether the board changed since. */
-function rulesDrcRow(linked) {
-  if (!linked) return '';
-  const c = S && S.board_check;
-  const {tone, text} = drcSummary(c);
-  return `<div class="rules-drc meta" role="status"><span class="${tone ? tone + '-t' : ''}">${esc(text)}</span> ${pvStepBtn('drc', {kind: 'link'})}</div>` +
-    (pvBusy === 'drc' ? pvStepNote('pcb', true) : '');      // the live line with the m:ss clock and Stop, as on the Layout page (the step is Layout's)
+/* The notices of the page, in the shared notice area (kit.js noticeArea): the board's own design rule check (kept apart from the rule set: a
+   matching rule set says nothing about the board), the answer of the last step, and, with no board, the way to link one.
+   The live line of a step (m:ss clock, Stop) comes first; the DRC step is Layout's, so its line is Layout's too. */
+function rulesNotices(rd) {
+  const linked = !!(rd && rd.linked_pcb);
+  return (pvBusy === 'drc' ? pvStepNote('pcb', true) : '') + pvPageNotices('rules', [
+    linked ? drcChip('rules') : {k: 'rules:link', type: 'info', label: 'No board linked: link one in Settings to compare its rules', title: 'Link a project in Settings to compare its rules', page: 'settings'}]);
 }
 
 /* ---------- the diff ---------- */
@@ -253,7 +252,8 @@ function rulesNetCurrentsBody() {
       <td class="val" title="${esc(n.note || '')}">${n.width_mm == null ? '<span class="warn-t">outside IPC-2221 range</span>' : esc(+(+n.width_mm).toFixed(3)) + ' mm'}</td>
       <td class="val">${n.drawn_mm == null ? '<span class="muted">&mdash;</span>' : esc(+(+n.drawn_mm).toFixed(3)) + ' mm'}</td></tr>`).join('')}</tbody></table>`
     : '<p class="muted">No supply nets in the netlist yet. Add a net below.</p>';
-  return `<p class="muted">The router draws each net as wide as its current needs (IPC-2221, external layer, ${esc(rulesNets.temp_rise_c ?? 10)} &deg;C rise, ${esc(rulesNets.copper_oz ?? 1)} oz copper). Leave a current empty when you do not know it.</p>${table}${add}`;
+  const pairs = (rulesNets.pairs || []).map(x => `<p class="muted">Pair ${esc(x.p)} / ${esc(x.n)}: the router tries to draw it coupled, about ${esc(x.width_mm)} mm wide and ${esc(x.gap_mm)} mm apart, and keeps the two lengths close. If it does not fit, it routes them as two nets and says why after routing. There is no 90 ohm control: for USB full speed on a short board a coupled pair with short, equal tracks is enough; high speed needs a controlled impedance, so route it by hand.</p>`).join('');
+  return `<p class="muted">The router draws each net as wide as its current needs (IPC-2221, external layer, ${esc(rulesNets.temp_rise_c ?? 10)} &deg;C rise, ${esc(rulesNets.copper_oz ?? 1)} oz copper). Leave a current empty when you do not know it.</p>${pairs}${table}${add}`;
 }
 async function setNetCurrent(net, amps) {
   const res = await api('/api/net-currents', {net, amps});     // your own edit applies at once; the server says what is wrong
@@ -398,8 +398,8 @@ function rulesHTML(container) {
   let body;
   if (segv === 'calc') body = calcsHTML();
   else body = (linked ? rulesDiffSection(rd)
-    : banner({tone: 'info', html: `No board linked. Link a project in ${btn('Settings', {kind: 'link', page: 'settings'})} to compare its rules.`})) + rulesDiscs(rd);
-  return rulesHeader(rd) + pvStepNote('rules') + `<div class="vb rules-vb">${switcher}${body}</div>`;
+    : '') + rulesDiscs(rd);
+  return rulesHeader(rd) + rulesNotices(rd) + `<div class="vb rules-vb">${switcher}${body}</div>`;
 }
 function rulesFocus(sel) {       // a redraw drops the focus; give it back to the control the user just used
   const el = $(sel);

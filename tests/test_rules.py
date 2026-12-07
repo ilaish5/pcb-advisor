@@ -131,7 +131,7 @@ def test_board_aware_export_roundtrip(tmp_path):
     have = {(r["RULEKIND"], _rule_scopes(r)) for r in board}
     added = [p for p in preset if (p["RULEKIND"], _preset_scopes({"attributes": p})) not in have]
     assert {p["NAME"] for p in added} == {"MinimumAnnularRing_PTH", "MinimumAnnularRing_Via", "SilkToSolderMaskClearance",
-                                          "BoardOutlineClearance", "HoleToHoleClearance_PTH", "ViasUnderSMD"}
+                                          "BoardOutlineClearance", "HoleToHoleClearance_PTH", "ViasUnderSMD", "SolderMaskExpansion_Via"}
     assert len(recs) == len(board) + len(added)
     out = write_rul(recs, tmp_path / "b.RUL")
     back = read_rul(out)

@@ -108,6 +108,10 @@ def rules_from_doc(doc):
                 out["width"], out["width_min"], out["width_max"] = w, mn if mn is not None else w, mx if mx is not None else 10.0
     if clear:
         out["clearance"] = max(clear)
+    # "via_web" is the extra copper gap an OPEN via (mask opening) needs to an SMD pad so the mask dam between the two openings is not
+    # under the sliver rule. Every via the router draws is tented by the tool (manual mask mode, both sides, A50) and has no opening,
+    # so there is no dam to keep: it is always 0 and costs no routing room.
+    out["via_web"] = 0.0
     out["edge"] = max(out["edge"], out["clearance"])
     return out
 
@@ -307,7 +311,7 @@ class Router:
         for z in crystal.zones(doc, self.rules):
             allow = {self._owner(n) for n in z["allow"]}
             cells = set(self._cells_within(("rect", z["rect"]), self.wb / 2 + self.q))
-            for l in ((TOP,) if z["layer"] == 1 else (BOT,) if z["layer"] == 32 else (TOP, BOT)):
+            for l in [{1: TOP, 32: BOT}[k] for k in sorted(z["layers"]) if k in (1, 32)]:
                 self.zone_cells.append((l, cells, allow))
             for j in self._cells_within(("rect", z["rect"]), self.rules["via_dia"] / 2 + self.q):
                 self.novia[j] = 1                         # no via of any net lands where its copper would reach the courtyard
@@ -410,7 +414,7 @@ class Router:
             for j in self._cells_within(shape["geo"], r):
                 self._mark(True, l, j, owner)
         if shape["smd"]:                                  # no via in an SMD pad nor within clearance of its copper
-            for j in self._cells_within(shape["geo"], self.rules["via_dia"] / 2 + self.clear + 0.005):
+            for j in self._cells_within(shape["geo"], self.rules["via_dia"] / 2 + self.clear + self.rules.get("via_web", 0.0) + 0.005):
                 self.novia[j] = 1
         if owner == -2:
             return
@@ -917,14 +921,14 @@ class Router:
         r, clear, edge, box = self.rules["via_dia"] / 2, self.clear + margin + 2e-4, self.rules["edge"], self.box
         if x - r < box[0] + edge or x + r > box[2] - edge or y - r < box[1] + edge or y + r > box[3] - edge:
             return False
-        reach = r + clear
+        reach = r + clear + self.rules.get("via_web", 0.0)
         for s in self.shapes:
             bb = s.get("bb")
             if bb is None:
                 bb = s["bb"] = _bbox(s["geo"])
             if bb[2] < x - reach or bb[0] > x + reach or bb[3] < y - reach or bb[1] > y + reach:
                 continue
-            if (s["smd"] or s["net"] != net) and _dist(s["geo"], (x, y), (x, y)) - r < clear:
+            if (s["smd"] or s["net"] != net) and _dist(s["geo"], (x, y), (x, y)) - r < clear + (self.rules.get("via_web", 0.0) if s["smd"] else 0.0):
                 return False
         for other, rr in self.routed.items():
             if other == net:
@@ -1963,11 +1967,32 @@ def pour_rects(box, keepouts=(), edge=0.3):
     return [r for r in rects if r[2] - r[0] >= POUR_MIN_PIECE_MM and r[3] - r[1] >= POUR_MIN_PIECE_MM]
 
 
+def pour_cutouts(box, keepouts=(), edge=0.3):
+    """[[x0, y0, x1, y1]] the cut-outs of a pour: every keep-out rectangle (plus POUR_KEEPOUT_MARGIN_MM) clipped to the pour area
+    (the box less `edge`); one that lies outside it is dropped. A pour is ONE polygon with these cut out of it, never several
+    rectangles side by side: pieces of one net that only touch are not joined, and the vias between them stay open (A46)."""
+    x0, y0, x1, y1 = box[0] + edge, box[1] + edge, box[2] - edge, box[3] - edge
+    out = []
+    for k in keepouts or ():
+        c = [max(k[0] - POUR_KEEPOUT_MARGIN_MM, x0), max(k[1] - POUR_KEEPOUT_MARGIN_MM, y0),
+             min(k[2] + POUR_KEEPOUT_MARGIN_MM, x1), min(k[3] + POUR_KEEPOUT_MARGIN_MM, y1)]
+        if c[2] > c[0] and c[3] > c[1]:
+            out.append(c)
+    return out
+
+
+def _pour_lines(d, layer, net, box, keepouts, edge):
+    """CUTOUT lines (one per keep-out, before the pour so the pour is made around them) and the one POLY line of a pour."""
+    cuts = [("CUTOUT", d, layer, *(f"{v:.4f}" for v in c)) for c in pour_cutouts(box, keepouts, edge)]
+    r = [box[0] + edge, box[1] + edge, box[2] - edge, box[3] - edge]
+    return cuts + [("POLY", d, layer, net, *(f"{v:.4f}" for v in r))]
+
+
 def route_commands(pcb, items, replace=False, pour_net=None, box=None, edge=0.3, keepouts=None, planes=None):
     """Script lines: ROUTEBEGIN doc replace, TRACK doc layer x1 y1 x2 y2 width net, VIA doc x y dia hole net, then, for pour_net, POLY
-    doc layer net x0 y0 x1 y1 (a pour on the bottom layer over the box; one POLY per rectangle of the box less the `keepouts`,
-    see pour_rects), PCBSAVE doc. planes ({net: "mid1" | "mid2"}, a 4 layer board): one POLY per net on its inner layer, over the whole box
-    less the keep-outs of the same kind (a plane has no copper in an antenna keep-out either), after the tracks and vias."""
+    doc layer net x0 y0 x1 y1 (a pour on the bottom layer over the box: ONE POLY, with a CUTOUT doc layer x0 y0 x1 y1 before it for
+    each of the `keepouts`, see pour_cutouts), PCBSAVE doc. planes ({net: "mid1" | "mid2"}, a 4 layer board): the same on the net's
+    inner layer, one POLY per plane net, after the tracks and vias."""
     d = str(pcb)
     cmds = [("ROUTEBEGIN", d, "1" if replace else "0")]
     for it in items:
@@ -1977,12 +2002,10 @@ def route_commands(pcb, items, replace=False, pour_net=None, box=None, edge=0.3,
         else:
             cmds.append(("VIA", d, f"{it['x']:.4f}", f"{it['y']:.4f}", f"{it['dia']:g}", f"{it['hole']:g}", it["net"]))
     if pour_net and box:
-        for r in (pour_rects(box, keepouts, edge) if keepouts else [[box[0] + edge, box[1] + edge, box[2] - edge, box[3] - edge]]):
-            cmds.append(("POLY", d, "bottom", pour_net, f"{r[0]:.4f}", f"{r[1]:.4f}", f"{r[2]:.4f}", f"{r[3]:.4f}"))
+        cmds += _pour_lines(d, "bottom", pour_net, box, keepouts, edge)
     if planes and box:
         for net, layer in sorted(planes.items(), key=lambda kv: (kv[1], kv[0])):
-            for r in pour_rects(box, keepouts, edge) if keepouts else [[box[0] + edge, box[1] + edge, box[2] - edge, box[3] - edge]]:
-                cmds.append(("POLY", d, layer, net, f"{r[0]:.4f}", f"{r[1]:.4f}", f"{r[2]:.4f}", f"{r[3]:.4f}"))
+            cmds += _pour_lines(d, layer, net, box, keepouts, edge)
     cmds.append(("PCBSAVE", d))
     return cmds
 
@@ -2061,7 +2084,7 @@ def _violations(shapes, items, rules, box, nets=None):
     lay = {1: TOP, 32: BOT, 3: 2}                                # 2: Mid-Layer 2 (a 4 layer board)
     want = (lambda a, b: True) if nets is None else (lambda a, b: a in nets or b in nets)
     sh_idx = _Index([_bbox(sh["geo"]) for sh in shapes])
-    pad = clear + 0.01                                           # the reach of a clearance test beyond the copper itself
+    pad = clear + rules.get("via_web", 0.0) + 0.01               # the reach of a clearance test beyond the copper itself
     tb = [(min(t["x1"], t["x2"]) - t["width"] / 2, min(t["y1"], t["y2"]) - t["width"] / 2,
            max(t["x1"], t["x2"]) + t["width"] / 2, max(t["y1"], t["y2"]) + t["width"] / 2) for t in tracks]
     tr_idx = _Index(tb)
@@ -2099,7 +2122,7 @@ def _violations(shapes, items, rules, box, nets=None):
         for k in sh_idx.near(q):
             sh = shapes[k]
             d = _dist(sh["geo"], p, p) - r
-            if sh["smd"] and d < clear - 1e-3:                       # via-in-pad is never allowed, whatever the net
+            if sh["smd"] and d < clear + rules.get("via_web", 0.0) - 1e-3:   # via-in-pad is never allowed, whatever the net; an open via keeps the mask dam
                 if want(v["net"], sh["net"]):
                     out.append((f"via of {v['net']} at ({v['x']:.2f}, {v['y']:.2f}) is in or too near SMD pad {sh['tag']}", (v["net"], sh["net"])))
             elif sh["net"] != v["net"] and d < clear - 1e-3 and want(v["net"], sh["net"]):

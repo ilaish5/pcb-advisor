@@ -12,7 +12,7 @@ const PG_COURSE_LIB = 'course/ad20-essentials/m29-integrated-library.en.md';   /
 
 let srcUnmatched = [];                       // uploaded documents no part claimed yet: asked about in Sources
 let srcFilter = 'all', srcBusy = '', srcUrlRefusal = null;        // Sources: which scope is shown, and what is being added right now
-let libBusy = '', libNote = null;            // Library: what is running ('build' | 'prepare' | 'export'), and the last result {tone, text}
+let libBusy = '', libNote = null, libProg = '';            // Library: what is running ('build' | 'prepare' | 'export'), and the last result {tone, text}
 /* B1: the build is running when this page started it OR the server says so (a reload or a second window keeps the state) */
 const libBusyNow = () => libBusy || (((S && S.ops) || {}).library || {}).running ? (libBusy || 'build') : '';
 let ALTIUM_ERR = null, altiumLoading = false, pgSkillsScrolled = false;
@@ -107,9 +107,10 @@ function libIconsHTML(r, o) {
     : `<span class="mic-built" title="Not in the IntLib yet: build the library">Not built</span>`) : '';
   return `<div class="mdls" role="group" aria-label="Models of ${esc(r.line)}">${icons}${built}</div>`;
 }
-function libLegendHTML() {
+function libLegendHTML() {       // the icon legend: an info chip of the BOM's notice area, the key in its panel
   const k = (cls, t) => `<span class="mic-key"><i class="mic ${cls}" aria-hidden="true"><svg class="mic-g" viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/></svg></i>${t}</span>`;
-  return `<p class="lib-legend" id="lib-legend">Icons, left to right: Symbol, Footprint, 3D, Pins. ${k('ok', 'present')}${k('no', 'missing')}${k('bad', 'needs fixing')} Click an icon for a quick preview.</p>`;
+  return {k: 'bom:legend', type: 'info', tone: '', label: 'What the model icons mean', title: 'Symbol, Footprint, 3D and Pins: present, missing or needs fixing',
+    panel: `<p class="lib-legend" id="lib-legend">Icons, left to right: Symbol, Footprint, 3D, Pins. ${k('ok', 'present')}${k('no', 'missing')}${k('bad', 'needs fixing')} Click an icon for a quick preview.</p>`};
 }
 /* a line the build pipeline knows: what the build made of it, in words */
 function libBuildTag(r) {
@@ -137,16 +138,17 @@ function libAction(r) {
   return '';
 }
 /* shown after an export: how to get the package into Altium, and what is still unverified */
-function libExportHTML() {
-  if (!libExport) return '';
+function libExportHTML() {       // after an export: how to get the package into Altium, and what is still unverified (an info chip, the steps in its panel)
+  if (!libExport) return null;
   const w = libExport.warnings || [];
   const course = srcByName(PG_COURSE_LIB);
-  return `<details class="disc lib-how"><summary>How to install in Altium</summary><div class="lib-how-b">
+  return {k: 'bom:export', type: 'info', tone: '', label: 'How to install the library in Altium', title: 'The package was exported: the steps to use it',
+    panel: `<div class="lib-how-b">
     <ol><li>Unzip <span class="m">${esc(libExport.file)}</span>. Its <span class="m">library/</span> folder holds the SchLib, PcbLib and STEP files.</li>
     <li>In Altium, add them to an Integrated Library package and compile it. Compiling needs Altium on Windows.</li>
     <li>Open the Components panel menu, then File-based Libraries Preferences, Installed, Install, and pick the IntLib.</li></ol>
     ${course ? `<p class="muted">See ${chip(PG_COURSE_LIB, 'Module 29, Integrated Library')}</p>` : ''}
-    ${w.length ? `<h3>Still unverified (${w.length})</h3><ul>${w.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}</div></details>`;
+    ${w.length ? `<h3>Still unverified (${w.length})</h3><ul>${w.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}</div>`};
 }
 /* ================================ Sources ================================ */
 function srcTip(s) {
@@ -165,10 +167,21 @@ function srcRow(s, showScope, cols) {
     ? `<button type="button" class="src-name" data-src="${esc(s.name)}">${srcLabel(s.name)}</button>`
     : `<span class="src-name off">${srcLabel(s.name)}</span>${tag('Missing', 'warn', 'Not on this machine')}`;
   return `<tr id="${esc(id)}" class="${hitSrc === s.name ? 'flash' : ''}" title="${esc(srcTip(s))}">
-    <td class="src-n"><div class="src-cell">${name}${showScope && s.scope === 'shared' ? tag('Shared', '', 'Shared with every project') : ''}</div></td>
+    <td class="src-n"><div class="src-cell">${name}</div></td>
     ${cols.type ? `<td class="muted">${esc(s.kind || '')}</td>` : ''}
     <td class="num">${esc(s.size)}</td>
     ${cols.used ? `<td class="muted">${s.used_for && s.used_for !== '—' ? esc(s.used_for) : ''}</td>` : ''}</tr>`;
+}
+/* The "All" list says once where the shared documents start (a quiet group row), instead of a Shared tag on every one of them. */
+function srcRowsHTML(shown, grouped, cols) {
+  const span = 2 + (cols.type ? 1 : 0) + (cols.used ? 1 : 0);
+  let last = null;
+  return shown.map(s => {
+    const head = grouped && s.scope !== last && (last !== null || s.scope === 'shared')
+      ? `<tr class="src-group"><th colspan="${span}" scope="colgroup" title="${s.scope === 'shared' ? 'General reference material every project sees' : 'The documents of this project'}">${s.scope === 'shared' ? 'Shared with every project' : 'This project'}</th></tr>` : '';
+    last = s.scope;
+    return head + srcRow(s, false, cols);
+  }).join('');
 }
 function sourcesHTML(container) {
   const all = S.sources || [];
@@ -181,26 +194,27 @@ function sourcesHTML(container) {
     {value: 'project', label: 'Project', title: 'The documents of this project'}], srcFilter, {act: 'src-filter', label: 'Show'});
   const primary = menu({label: 'Add', kind: 'pri', icon: 'plus', iconAfter: 'chev'}, [
     {label: 'Upload file', icon: 'upload', act: 'upload'}, {label: 'From URL', icon: 'ext', act: 'addurl'}]);
-  const note = missing
-    ? banner({tone: 'warn', html: `${esc(pgPl(missing, 'file'))} missing. Run <code>${esc(PG_RESTORE)}</code>.`, actions: btn('Copy', {size: 'sm', act: 'src-copy', title: 'Copy the command'})}) : '';
+  const note = missing ? {k: 'src:missing', type: 'problem', tone: 'warn', label: `${pgPl(missing, 'file')} missing`, title: 'Listed by a sidecar but not on this machine',
+    panel: `<p>${esc(pgPl(missing, 'file'))} missing. Run <code>${esc(PG_RESTORE)}</code>.</p><div class="acts">${btn('Copy', {size: 'sm', act: 'src-copy', title: 'Copy the command'})}</div>`} : null;
   // a column that says the same thing on every row is left out: all PDFs need no Type, and no "used for" needs no column
   const cols = {type: shown.some(s => s.kind && s.kind !== 'PDF'), used: shown.some(s => s.used_for && s.used_for !== '—')};
   let body;
   if (!all.length) body = emptyState('No documents yet', 'Add a datasheet or a guide with Upload file or From URL. The agent can quote what is in here.');
   else if (!shown.length) body = `<p class="muted">${srcFilter === 'shared' ? 'No shared documents.' : 'This project has no documents of its own yet.'}</p>`;
   else body = `<div class="tbl-wrap"><table class="tbl dense rows src-tbl${cols.type || cols.used ? '' : ' slim'}"><thead><tr><th>Name</th>${cols.type ? '<th>Type</th>' : ''}<th class="num">Size</th>${cols.used ? '<th>Used for</th>' : ''}</tr></thead>
-    <tbody>${shown.map(s => srcRow(s, srcFilter === 'all', cols)).join('')}</tbody></table></div>`;
-  return `${viewHeader({title: 'Sources', meta, actions, primary})}<div class="vb">${note}${srcRefusalHTML()}${srcAskHTML()}<div class="src-status" aria-live="polite">${srcBusy ? loadingLine(srcBusy) : ''}</div>${body}</div>`;
+    <tbody>${srcRowsHTML(shown, srcFilter === 'all', cols)}</tbody></table></div>`;
+  return `${viewHeader({title: 'Sources', meta, actions, primary})}${noticeArea('sources', [note, srcRefusalHTML(), srcAskHTML()])}<div class="vb"><div class="src-status" aria-live="polite">${srcBusy ? loadingLine(srcBusy) : ''}</div>${body}</div>`;
 }
 // a document no part claimed: which part is it for? ICs first, the passives need no datasheet
 function srcAskHTML() {
   const names = srcUnmatched.filter(n => srcByName(n));
-  if (!names.length) return '';
+  if (!names.length) return null;
   const lines = (S.bom || []).filter(l => (l.refs || []).length && !l.datasheet);
   const isIc = l => !/^(R|C|L|D|LED|FB|Y|X|XTAL|J|P|H|TP|SW|F|FID|MH)\d/i.test(l.refs[0]);
   lines.sort((a, b) => isIc(b) - isIc(a));
   const opts = `<option value="">Which part is this for?</option>` + lines.map(l => `<option value="${esc(l.key)}">${esc(refsLabel(l.refs))} ${esc(l.mpn || l.value || '')}</option>`).join('');
-  return names.map(n => banner({tone: 'info', html: `<span class="m">${esc(n)}</span> is not linked to a part yet.`, actions: `<select class="in quiet" data-attach-doc="${esc(n)}" aria-label="Part for ${esc(n)}">${opts}</select>`})).join('');
+  const rows = names.map(n => banner({tone: 'info', html: `<span class="m">${esc(n)}</span> is not linked to a part yet.`, actions: `<select class="in quiet" data-attach-doc="${esc(n)}" aria-label="Part for ${esc(n)}">${opts}</select>`})).join('');
+  return {k: 'src:ask', type: 'problem', tone: 'warn', label: names.length === 1 ? '1 document is not linked to a part yet' : `${names.length} documents are not linked to a part yet`, title: 'Pick the part each document is for', panel: rows};
 }
 onChange(t => t.dataset && t.dataset.attachDoc !== undefined, async e => {
   if (!e.target.value) return;
@@ -316,12 +330,13 @@ function setModelSel(c, cur) {
   return setSel('set-model', 'data-set="agent.model" aria-label="Model"', opts, have);
 }
 function setAgentHTML(c) {
-  const engines = c.engines || [];
-  const cur = engines.find(e => e.active);
+  const all = c.engines || [];
+  const cur = all.find(e => e.active);
+  // an engine that cannot run in this version is not offered, unless it is the one already saved (so it can be changed away from)
+  const engines = all.filter(e => e.status === 'implemented' || e.active);
   const opts = engines.map(e => [e.id, esc(e.title || e.id) + (e.available ? '' : ' (unavailable)'), e.status !== 'implemented' ? ' disabled' : '']);
   const lang = (c.user && c.user.language) || 'auto';
   return setRow('Engine', setSel('set-provider', 'data-set="agent.provider"', opts, cur ? cur.id : c.engine), {id: 'set-provider'}) +
-    (cur && !cur.available ? `<div class="set-hint warn-t">${esc(cur.title || cur.id)} can't run now${cur.reason ? ': ' + esc(cur.reason) : ''}.</div>` : '') +
     // the engine's own list as suggestions; any other name can still be typed
     setRow('Model', setModelSel(c, cur), {id: 'set-model'}) +
     setRow('Approvals', setSel('set-autonomy', 'data-set="agent.autonomy"', [
@@ -344,9 +359,8 @@ function altLinkedHTML(a) {
   const sepc = (l.project_file || '').includes('\\') ? '\\' : '/';
   const abs = rel => (rel.includes(':') || rel.startsWith('/') || !prjDir) ? rel : prjDir + sepc + rel.replace(/[\\/]/g, sepc);
   const dotSep = '<span class="sep" aria-hidden="true">·</span>';
-  let out = setRow('Project', `<span class="m set-prj" title="${esc(l.project_file)}">${esc(pgBase(l.project_file))}</span>${dotSep}${altLinkMenu(a, 'Change')}${dotSep}${btn('Unlink', {kind: 'link', act: 'altium-unlink'})}`, {saved: false});
-  if (!l.exists) return out + '<div class="set-hint">' + banner({tone: 'warn', text: 'The project file is not on this machine. Change the link or unlink it.'}) + '</div>';
-  if (sum.error) return out + `<div class="set-hint">${errorLine('read the project', sum.error)}</div>`;
+  let out = setRow('Project', `<span class="m set-prj" title="${esc(l.project_file)}">${esc(pgBase(l.project_file))}</span>${dotSep}${l.exists ? btn(altiumOpening() ? 'Waiting for Altium...' : 'Open in Altium', {kind: 'link', act: 'open-altium', title: 'Open this project in Altium', cls: altiumOpening() ? 'working' : ''}) + dotSep : ''}${altLinkMenu(a, 'Change')}${dotSep}${btn('Unlink', {kind: 'link', act: 'altium-unlink'})}`, {saved: false});
+  if (!l.exists || sum.error) return out;       // the notice area under the header says why (settingsNotices)
 
   const pcbs = sum.pcbs || [];
   const pcbPath = l.pcb_file || (pcbs.length === 1 ? abs(pcbs[0]) : '');
@@ -360,8 +374,6 @@ function altLinkedHTML(a) {
   out += setRow('Output folder', `<input id="altium-outdir" class="in" data-link="out" value="${esc(l.outputs_dir || '')}" placeholder="Where Altium writes its outputs" autocomplete="off">`, {id: 'altium-outdir'});
   const sheets = (l.sheets && l.sheets.length) ? l.sheets : (sum.sheets || []).map(abs);
   if (sheets.length) out += setRow('Sheets', `<div class="set-links">${sheets.map(sh => `<button type="button" class="btn link m" data-altium-path="${esc(sh)}" title="${esc(sh)}">${esc(pgBase(sh))}</button>`).join('')}</div>`, {saved: false});
-  const gone = sum.missing || [];
-  if (gone.length) out += `<div class="set-hint">${banner({tone: 'warn', title: gone.join('\n'), text: `${gone.length === 1 ? '1 document is' : gone.length + ' documents are'} missing: ${gone.slice(0, 3).map(pgBase).join(', ')}${gone.length > 3 ? ` and ${gone.length - 3} more` : ''}`})}</div>`;
   return out;
 }
 function setAltiumHTML(c) {
@@ -372,7 +384,7 @@ function setAltiumHTML(c) {
   const have = (c.altium && c.altium.install_path) || '';
   const auto = (a.active_install && a.active_install.path) || (installs[0] && installs[0].path) || '';
   let out = a.linked ? altLinkedHTML(a)
-    : setRow('Project', `<span class="muted">Not linked</span><span class="sep" aria-hidden="true">·</span>${altLinkMenu(a, 'Link a project')}<span class="sep" aria-hidden="true">·</span>${btn('Create an Altium project', {kind: 'link', act: 'altium-create', title: 'Altium makes the project, an empty PCB and one sheet per planned sheet, with no components'})}`, {saved: false});
+    : setRow('Project', `<span class="muted">${altiumCreating ? 'Creating in Altium...' : 'Not linked'}</span><span class="sep" aria-hidden="true">·</span>${altLinkMenu(a, 'Link a project')}<span class="sep" aria-hidden="true">·</span>${btn(altiumCreating ? 'Creating the Altium project...' : 'Create an Altium project', {kind: 'link', act: 'altium-create', title: 'Altium makes the project, an empty PCB and one sheet per planned sheet, with no components'})}`, {saved: false});
   if (installs.length || have) {
     const opts = [['', 'Newest (auto)'], ...installs.map(i => [i.path, esc((i.version ? 'Altium ' + i.version : i.build || 'Altium') + (i.exe ? '' : ' (no X2.EXE)'))])];
     if (have && !installs.some(i => i.path === have)) opts.push([have, esc(pgBase(have) || have)]);
@@ -389,6 +401,24 @@ function setSkillsHTML() {
   if (!built.length) return '';
   return section('Skills', `<ul class="skills">${built.map(s => `<li><span class="sk-n">${esc(s.name)}</span><span class="sk-d">${esc(s.what)}</span></li>`).join('')}</ul>`, {id: 'set-skills'});
 }
+/* Settings' notices, in the shared notice area under its header: the engine that cannot run, the linked project file that is gone or unreadable,
+   the documents of the project that are missing. The form below keeps its fields only. */
+function settingsNotices(c) {
+  const chips = [], cur = ((c && c.engines) || []).find(e => e.active);
+  if (cur && !cur.available) {
+    const own = cur.status !== 'implemented' && cur.reason, name = cur.title || cur.id;
+    const t = own ? cur.reason : `${name} can't run now${cur.reason ? ': ' + cur.reason : ''}.`;
+    chips.push({k: 'set:engine', type: 'problem', tone: 'warn', label: own ? cur.reason : `${name} can't run now`, title: t, panel: `<p>${esc(t)}</p>`});
+  }
+  const l = ALTIUM_DATA && ALTIUM_DATA.linked, sum = (l && l.summary) || {};
+  if (l && !l.exists) chips.push({k: 'set:prj', type: 'problem', tone: 'warn', label: 'The project file is not on this machine', title: 'Change the link or unlink it', panel: '<p>The project file is not on this machine. Change the link or unlink it.</p>'});
+  else if (l && sum.error) chips.push({k: 'set:prj', type: 'problem', tone: 'bad', label: "Couldn't read the project", title: sum.error, panel: `<p>Couldn't read the project: ${esc(sum.error)}</p>`});
+  else if (l && (sum.missing || []).length) {
+    const gone = sum.missing, t = `${gone.length === 1 ? '1 document is' : gone.length + ' documents are'} missing: ${gone.slice(0, 3).map(pgBase).join(', ')}${gone.length > 3 ? ` and ${gone.length - 3} more` : ''}`;
+    chips.push({k: 'set:gone', type: 'problem', tone: 'warn', label: `${gone.length === 1 ? '1 document' : gone.length + ' documents'} of the project missing`, title: gone.join(String.fromCharCode(10)), panel: `<p>${esc(t)}.</p>`});
+  }
+  return noticeArea('settings', chips);
+}
 function settingsHTML(container) {
   pgSkillsScrolled = false;
   return settingsBody();
@@ -402,7 +432,7 @@ function settingsBody() {
   const theme = seg([{value: 'system', label: 'System'}, {value: 'light', label: 'Light'}, {value: 'dark', label: 'Dark'}], getThemePref(), {act: 'set-theme', label: 'Theme'});
   const mem = setDetails('mem', 'This conversation\'s memory', `<div class="set-mem"><textarea id="mem" class="in" rows="8" dir="auto" data-mem aria-label="This conversation's memory">${esc(S.memory)}</textarea>
     <div class="acts">${btn('Rewrite', {act: 'rewritemem', title: 'Let the agent rewrite the memory from the conversation'})}<span class="saved" aria-live="polite"></span></div></div>`);
-  return head + `<div class="vb set-page">
+  return head + settingsNotices(c) + `<div class="vb set-page">
     ${section('Appearance', setRow('Theme', theme, {saved: false}))}
     ${section('Agent', setAgentHTML(c))}
     ${section('Altium', setAltiumHTML(c))}
@@ -504,17 +534,30 @@ async function libRun(kind, path, done) {         // build or prepare (the BOM p
   if (libBusy) return;
   libBusy = kind;
   libNote = null;
+  libProg = '';
   renderCenter(true);
+  const poll = kind === 'build' ? setInterval(async () => {       // what the build is doing now: its step and Altium's liveness
+    try {
+      const p = await api('/api/library/progress', undefined, {soft: true});
+      if (libBusy === 'build' && p && p.running && p.text !== libProg) { libProg = p.text; renderCenter(true); }
+    } catch (err) { /* the next poll tries again */ }
+  }, 3000) : null;
   try {
     const r = await api(path, {}, {soft: true});
-    libNote = r.error ? {tone: 'bad', text: r.error} : {tone: 'ok', text: done(r)};
+    libNote = r.error ? {tone: 'bad', text: r.error} : {tone: (r.issue_groups || []).length ? 'warn' : 'ok', text: done(r)};
   } catch (err) { libNote = {tone: 'bad', text: String(err.message || err)}; }
+  if (poll) clearInterval(poll);
   libBusy = '';
+  libProg = '';
   await refresh(true);
+}
+/* "J1, J2: 3D model offset; U1: ..." : the lines of a build that carry a note, by name */
+function libIssueGroupsText(groups) {
+  return (groups || []).map(g => `${refsLabel(g.refs)}: ${g.what}`).join('; ');
 }
 onAct('libbuild', async (el, d, e) => {
   await libRun('build', '/api/library/build', r => `Library built: ${r.built} of ${r.lines} lines, IntLib installed in Altium` +
-    (r.issues_lines ? `. ${r.issues_lines} ${r.issues_lines === 1 ? 'line has' : 'lines have'} library issues, see their status.` : '.') +
+    (r.issues_lines ? `. Check ${libIssueGroupsText(r.issue_groups) || r.issues_lines + (r.issues_lines === 1 ? ' line' : ' lines')} (see ${r.issues_lines === 1 ? 'its' : 'their'} Status).` : '.') +
     (r.notices && r.notices.length ? ' ' + r.notices.join(' ') : ''));
 });
 onAct('libprepare', async (el, d, e) => {
@@ -599,9 +642,14 @@ onAct('altium-browse', async (el, d, e) => {
   const p = await askText({title: 'Link an Altium project', label: 'Path to the .PrjPcb file or its folder', placeholder: 'C:\\Projects\\MyBoard\\MyBoard.PrjPcb', confirm: 'Link'});
   if (p) await pgLink(p);
 });
+let altiumCreating = false;       // Altium is making the project now: the row says so (it stays "Not linked" for ~30 s otherwise), also after a redraw
 onAct('altium-create', async (el, d, e) => {
   if (el.disabled) return;
   el.disabled = true;
+  altiumCreating = true;
+  const was = el.innerHTML, row = el.parentElement, note = row && row.querySelector('.muted'), noteWas = note ? note.textContent : '';
+  el.textContent = 'Creating the Altium project...';
+  if (note) note.textContent = 'Creating in Altium...';
   toast('Creating the Altium project. Altium may take a minute and flash while it works.');
   try {
     ALTIUM_DATA = await api('/api/altium/create', {});
@@ -611,8 +659,11 @@ onAct('altium-create', async (el, d, e) => {
   } catch (err) {
     // a failure can come after Altium already wrote and linked the project: show what is there now
     try { ALTIUM_DATA = await api('/api/altium'); } catch (e2) { /* keep the old view */ }
+  } finally {
+    altiumCreating = false;
+    if (el.isConnected) { el.innerHTML = was; el.disabled = false; }
+    if (note && note.isConnected) note.textContent = noteWas;
   }
-  el.disabled = false;
   await pgLinkChanged();
 });
 onAct('altium-unlink', async (el, d, e) => {
@@ -641,8 +692,9 @@ onAct('rewritemem', async (el, d, e) => {
 /* L01: the address could not be fetched. The refusal stays on the Add from URL control until it is dismissed or a fetch works; the same text is a Findings item. */
 function srcRefusalHTML() {
   const r = srcUrlRefusal;
-  if (!r) return '';
+  if (!r) return null;
   const html = `<strong>The document at this address could not be added.</strong><br>${esc(r.says || r.text)} ${esc(r.instead || '')}<br><span class="muted">${esc(r.url)}</span>`;
-  return `<div class="pv-note" data-limit-refusal="L01">${banner({tone: 'warn', html, actions: btn('Add file instead', {size: 'sm', kind: 'pri', act: 'upload'}) + btn('Dismiss', {size: 'sm', kind: 'link', act: 'src-refusal-dismiss'})})}</div>`;
+  return {k: 'src:refusal', type: 'problem', tone: 'warn', label: 'The document at this address could not be added', title: r.says || r.text || '',
+    panel: `<div data-limit-refusal="L01"><p>${html}</p><div class="acts">${btn('Add file instead', {size: 'sm', kind: 'pri', act: 'upload'})}${btn('Dismiss', {size: 'sm', kind: 'link', act: 'src-refusal-dismiss'})}</div></div>`};
 }
 onAct('src-refusal-dismiss', async () => { srcUrlRefusal = null; renderCenter(true); });

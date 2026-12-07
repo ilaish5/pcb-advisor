@@ -151,7 +151,7 @@ def build(project, facts=None):
     if not items:
         L.append("- none")
     L += ["", "## Accepted risks (parts whose pins stand on a decision, not a datasheet pin table)"]
-    risks = pin_decisions.risks(project)
+    risks = pin_decisions.risks(project, real=True)        # a part checked against a datasheet page is no risk (E2E A38)
     L += [f"- {r['line']} {r['mpn']} ({', '.join(r['refs'])}): {r['reason'] or r.get('note') or 'no reason recorded'}" for r in risks] or ["- none"]
     L += ["", "## Open DRC items"]
     try:

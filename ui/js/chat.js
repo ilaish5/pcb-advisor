@@ -473,11 +473,11 @@ const CHAT_ACT_LABELS = {
   'jlc.gerber_zip': 'Gerber zip made', 'jlc.pickup': 'JLC report picked up', 'order.check': 'Order check', 'dfm.triage': 'DFM findings sorted',
   'idea.constrain': 'Constraint proposed', 'altium.create_project': 'Altium: project created', 'altium.add_pcb': 'Altium: board file added',
   'altium.import_rules': 'Altium: rules imported', 'altium.run_outjob': 'Altium: outputs generated', 'altium.run_drc': 'Altium: board checked',
-  'net.set_current': 'Net current proposed', 'outjob.generate': 'OutJob added', 'ledger.track': 'Step added to your list',
+  'net.set_current': 'Net current proposed', 'outjob.generate': 'OutJob added', 'ledger.track': 'Step added to your list', 'notes.write': 'Written in notes.md',
 };
 /* Several chips of one kind are one chip with a count: "13 requirements proposed", never 13 green copies. */
 const CHAT_ACT_MANY = {
-  'idea.propose': n => `${n} requirements proposed`, 'idea.constrain': n => `${n} constraints proposed (Save to confirm)`,
+  'idea.propose': n => `${n} requirements proposed`, 'idea.constrain': n => `${n} constraints proposed (Save on the Idea page to confirm)`,
   'bom.propose': n => `${n} BOM proposals`, 'net.set_current': n => `${n} net currents proposed`,
 };
 /* What a chip may count: only what really happened, under its own verb. A constraint removed or changed is not "proposed"; a requirement the server
@@ -490,8 +490,18 @@ function chatActVerb(a) {
   return '';
 }
 const CHAT_ACT_VERB_MANY = {
-  'idea.constrain:update': n => `${n} constraints changed (Save to confirm)`, 'idea.constrain:remove': n => `${n} constraints removed (Save to confirm)`,
+  'idea.constrain:update': n => `${n} constraints changed (Save on the Idea page to confirm)`, 'idea.constrain:remove': n => `${n} constraints removed (Save on the Idea page to confirm)`,
   'idea.propose:kept': n => `${n} requirements already there, unchanged`,
+};
+/* The same groups in Hebrew: each count says what really happened (a kept requirement and a removed constraint are not "added"). */
+const CHAT_SAVE_HE = ' (\u05e9\u05de\u05d5\u05e8 \u05d1\u05d3\u05e3 \u05d4\u05e8\u05e2\u05d9\u05d5\u05df \u05db\u05d3\u05d9 \u05dc\u05d0\u05e9\u05e8)';
+const CHAT_ACT_MANY_HE = {
+  'idea.propose': n => `${n} \u05d3\u05e8\u05d9\u05e9\u05d5\u05ea \u05e0\u05d5\u05e1\u05e4\u05d5`, 'idea.constrain': n => `${n} \u05d0\u05d9\u05dc\u05d5\u05e6\u05d9\u05dd \u05d4\u05d5\u05e6\u05e2\u05d5${CHAT_SAVE_HE}`,
+  'bom.propose': n => `${n} \u05d4\u05e6\u05e2\u05d5\u05ea \u05d1-BOM`, 'net.set_current': n => `${n} \u05d6\u05e8\u05de\u05d9\u05dd \u05d4\u05d5\u05e6\u05e2\u05d5 \u05dc\u05e8\u05e9\u05ea`,
+};
+const CHAT_ACT_VERB_MANY_HE = {
+  'idea.constrain:update': n => `${n} \u05d0\u05d9\u05dc\u05d5\u05e6\u05d9\u05dd \u05e9\u05d5\u05e0\u05d5${CHAT_SAVE_HE}`, 'idea.constrain:remove': n => `${n} \u05d0\u05d9\u05dc\u05d5\u05e6\u05d9\u05dd \u05d4\u05d5\u05e1\u05e8\u05d5${CHAT_SAVE_HE}`,
+  'idea.propose:kept': n => `${n} \u05d3\u05e8\u05d9\u05e9\u05d5\u05ea \u05db\u05d1\u05e8 \u05e7\u05d9\u05d9\u05de\u05d5\u05ea, \u05dc\u05dc\u05d0 \u05e9\u05d9\u05e0\u05d5\u05d9`,
 };
 function chatActsGrouped(list, warned) {
   const out = [], at = {};
@@ -504,18 +514,21 @@ function chatActsGrouped(list, warned) {
 }
 /* A chip that names a part ("BOM proposal: R1") is a button: it opens the part, or the card that waits for it. Other chips stay text. */
 const CHAT_ACT_REF = /^bom\.propose\s*:\s*([A-Za-z]+\d+[A-Za-z0-9_]*)/i;
-function chatActChip(a, cls, tip) {
+const CHAT_ACT_NOTES = /^notes\.write\b/;      // the agent wrote notes.md: the chip opens it in the side sheet
+function chatActChip(a, cls, tip, he) {
+  if (CHAT_ACT_NOTES.test(String(a))) return `<button type="button" class="chat-act ${cls}" data-act="chat-act-notes" title="${esc(tip && tip !== a ? tip : 'Open notes.md')}">${esc(chatActLabel(a, he))}</button>`;
   const m = CHAT_ACT_REF.exec(String(a));
-  const label = esc(chatActLabel(a));
+  const label = esc(chatActLabel(a, he));
   return m ? `<button type="button" class="chat-act ${cls}" data-act="chat-act-open" data-ref="${esc(m[1])}" title="${esc(tip || 'Show it')}">${label}</button>`
     : `<span class="chat-act ${cls}" title="${esc(tip || a)}">${label}</span>`;
 }
-function chatActGroupChip(g) {
-  if (!g.n || g.n < 2) return chatActChip(g.a, 'ok', g.a);
-  const kind = String(g.a).split(/[:( ]/)[0], many = CHAT_ACT_VERB_MANY[g.key] || CHAT_ACT_MANY[kind];
-  const label = many ? many(g.n) : `${chatActLabel(kind)} ×${g.n}`;
-  return `<span class="chat-act ok" title="${esc(g.all.map(chatActLabel).join('\n'))}">${esc(label)}</span>`;
+function chatActGroupChip(g, he) {
+  if (!g.n || g.n < 2) return chatActChip(g.a, 'ok', g.a, he);
+  const kind = String(g.a).split(/[:( ]/)[0], many = he ? (CHAT_ACT_VERB_MANY_HE[g.key] || CHAT_ACT_MANY_HE[kind]) : (CHAT_ACT_VERB_MANY[g.key] || CHAT_ACT_MANY[kind]);
+  const label = many ? many(g.n) : `${chatActLabel(kind, he)} ×${g.n}`;
+  return `<span class="chat-act ok" title="${esc(g.all.map(x => chatActLabel(x, he)).join('\n'))}">${esc(label)}</span>`;
 }
+onAct('chat-act-notes', () => openFileAsTab({name: 'notes.md', path: 'notes.md', fileType: 'notes'}));
 onAct('chat-act-open', async (el, d) => {
   const ref = d.ref, l = lineOfRef(ref);
   const pend = (S.proposals || []).find(p => p.status === 'pending' && (p.line === ref || ((p.changes || {}).refs || []).includes(ref)));
@@ -535,20 +548,42 @@ onAct('chat-act-open', async (el, d) => {
   go('workspace', 'bom');
   setTimeout(flash, 150);
 });
-function chatActLabel(a) {
+/* The language of a result line: Settings > Language when it is he/en (final, as on the server), else Hebrew letters in the text it sits under. */
+function chatIsHe(ctx) {
+  const set = String((CONFIG && CONFIG.user && CONFIG.user.language) || 'auto').toLowerCase();
+  if (set === 'he' || set === 'hebrew' || set === 'iw') return true;
+  if (set === 'en' || set === 'english') return false;
+  return /[\u0590-\u05ff]/.test(ctx || '');
+}
+const CHAT_DONE_HE = {'library.build': '\u05e0\u05d1\u05e0\u05ea\u05d4 \u05d4\u05e1\u05e4\u05e8\u05d9\u05d9\u05d4', 'altium.create_project': '\u05e0\u05d5\u05e6\u05e8 \u05e4\u05e8\u05d5\u05d9\u05e7\u05d8 Altium', 'altium.skeleton': '\u05e0\u05e9\u05e8\u05d8\u05d8\u05d5 \u05de\u05e1\u05d2\u05e8\u05d5\u05ea \u05d4\u05d3\u05e4\u05d9\u05dd', 'altium.add_sheet': '\u05e0\u05d5\u05e1\u05e3 \u05d3\u05e3', 'altium.add_pcb': '\u05e0\u05d5\u05e1\u05e3 \u05e7\u05d5\u05d1\u05e5 \u05d4\u05dc\u05d5\u05d7', 'netlist.write': '\u05e0\u05db\u05ea\u05d1\u05d4 \u05e8\u05e9\u05d9\u05de\u05ea \u05d4\u05d7\u05d9\u05d1\u05d5\u05e8\u05d9\u05dd', 'altium.draw_schematic': '\u05e0\u05e9\u05e8\u05d8\u05d8\u05d4 \u05d4\u05e1\u05db\u05de\u05d4', 'altium.place_pcb': '\u05de\u05d5\u05e7\u05de\u05d5 \u05d4\u05d7\u05dc\u05e7\u05d9\u05dd', 'altium.route_pcb': '\u05e0\u05d5\u05ea\u05d1 \u05d4\u05dc\u05d5\u05d7', 'altium.import_rules': '\u05d9\u05d5\u05d1\u05d0\u05d5 \u05d4\u05db\u05dc\u05dc\u05d9\u05dd', 'altium.run_outjob': '\u05d4\u05d5\u05e4\u05e7\u05d5 \u05e7\u05d1\u05e6\u05d9 \u05d4\u05e4\u05dc\u05d8', 'altium.run_drc': '\u05e0\u05d1\u05d3\u05e7 \u05d4\u05dc\u05d5\u05d7', 'idea.propose': '\u05e0\u05d5\u05e1\u05e4\u05d4 \u05d3\u05e8\u05d9\u05e9\u05d4', 'idea.describe': '\u05e9\u05d5\u05e0\u05d4 \u05d4\u05ea\u05d9\u05d0\u05d5\u05e8', 'idea.confirm': '\u05d4\u05e8\u05e2\u05d9\u05d5\u05df \u05d0\u05d5\u05e9\u05e8', 'bom.propose': '\u05d4\u05d5\u05e6\u05e2 \u05e9\u05d9\u05e0\u05d5\u05d9 \u05d1-BOM', 'net.set_current': '\u05d4\u05d5\u05e6\u05e2 \u05d6\u05e8\u05dd \u05dc\u05e8\u05e9\u05ea', 'idea.diagram': '\u05d4\u05d5\u05e6\u05e2 \u05e9\u05d9\u05e0\u05d5\u05d9 \u05d1\u05d3\u05d9\u05d0\u05d2\u05e8\u05de\u05d4', 'idea.diagram.edit': '\u05d4\u05d3\u05d9\u05d0\u05d2\u05e8\u05de\u05d4 \u05e0\u05e2\u05e8\u05db\u05d4', 'outjob.generate': '\u05e0\u05d5\u05e1\u05e3 \u05d4-OutJob', 'ledger.track': '\u05e0\u05d5\u05e1\u05e3 \u05e6\u05e2\u05d3 \u05dc\u05e8\u05e9\u05d9\u05de\u05d4 \u05e9\u05dc\u05da', 'idea.constrain': '\u05d4\u05d5\u05e6\u05e2 \u05d0\u05d9\u05dc\u05d5\u05e5', 'notes.write': '\u05e0\u05db\u05ea\u05d1 \u05d1-notes.md'};
+const CHAT_KEPT_HE = '\u05d3\u05e8\u05d9\u05e9\u05d4 \u05db\u05d1\u05e8 \u05e7\u05d9\u05d9\u05de\u05ea, \u05dc\u05dc\u05d0 \u05e9\u05d9\u05e0\u05d5\u05d9';
+const CHAT_CONSTRAIN_HE = {add: '\u05d0\u05d9\u05dc\u05d5\u05e5 \u05e0\u05d5\u05e1\u05e3', update: '\u05d0\u05d9\u05dc\u05d5\u05e5 \u05e9\u05d5\u05e0\u05d4', remove: '\u05d0\u05d9\u05dc\u05d5\u05e5 \u05d4\u05d5\u05e1\u05e8'};
+function chatActLabel(a, he) {
   const s = String(a), m = s.match(/^([a-z_]+(?:\.[a-z_]+)+)\s*(?::\s*(.*))?$/is);
   if (!m) return s.length > 120 ? s.slice(0, 120) + '…' : s;
   const name = CHAT_ACT_LABELS[m[1]] || (m[1].replace(/[._]+/g, ' ').replace(/^./, c => c.toUpperCase()));
   const rest = (m[2] || '').trim();
+  if (he) {          // Hebrew keeps the structure: the Hebrew name, then the same detail (cut to 120, English text in an isolate)
+    const hn = CHAT_DONE_HE[m[1]], iso = t => /[\u0590-\u05ff]/.test(t) ? t : '\u2068' + t + '\u2069', cut = t => t.length > 120 ? t.slice(0, 120) + '…' : t;
+    if (m[1] === 'idea.propose' && CHAT_KEPT.test(rest)) return CHAT_KEPT_HE + ': ' + iso(cut(rest.replace(/\s*\(.*$/s, '')));
+    if (m[1] === 'idea.constrain') {
+      const op = (/^(add|update|remove)(?![a-z])/i.exec(rest) || [])[1];
+      return (CHAT_CONSTRAIN_HE[(op || '').toLowerCase()] || hn) + CHAT_SAVE_HE;
+    }
+    if (hn) {
+      if (m[1] === 'netlist.write' && rest) return hn + ' (\u05d3\u05e3 \u2068' + rest.split(/[,\s(]/)[0] + '\u2069)';
+      return rest ? hn + ': ' + iso(cut(rest)) : hn;
+    }
+  }
   if (m[1] === 'idea.propose' && CHAT_KEPT.test(rest)) return 'Requirement already there, unchanged: ' + rest.replace(/\s*\(.*$/s, '');
   if (m[1] === 'idea.constrain') {         // "add h1 (proposed; the student confirms with Save)": the id is the tool's, the student reads what was done
     const op = (/^(add|update|remove)(?![a-z])/i.exec(rest) || [])[1];
-    return ({add: 'Constraint added', update: 'Constraint changed', remove: 'Constraint removed'}[(op || '').toLowerCase()] || 'Constraint proposed') + ' (Save to confirm)';
+    return ({add: 'Constraint added', update: 'Constraint changed', remove: 'Constraint removed'}[(op || '').toLowerCase()] || 'Constraint proposed') + ' (Save on the Idea page to confirm)';
   }
   return rest ? `${name}${name.endsWith(':') || /sheet$/.test(name) ? ' ' : ': '}${rest.length > 120 ? rest.slice(0, 120) + '…' : rest}` : name;
 }
 /* A notice about files that changed outside the project while the agent worked is not a failed step: it is told once, in neutral words,
-   and the file list opens on a click. A notice that also says the agent edited system files stays a failure (it has a Restore button). */
+   with the changed paths shown in the notice itself. A notice that also says the agent edited system files stays a failure (it has a Restore button). */
 const CHAT_FILE_NOTICE = /^(?:Other files changed|changed) while the agent worked/i;
 function chatRefusedSplit(refused) {
   const notices = [], fails = [];
@@ -557,11 +592,10 @@ function chatRefusedSplit(refused) {
 }
 function chatNoticeHTML(a) {
   const s = String(a), i = s.indexOf(':', s.search(/not part of your board|unknown/)), files = i >= 0 ? s.slice(i + 1).replace(/\.?\s*(?:Nothing was changed back|;\s*left exactly)[\s\S]*$/i, '').trim() : '';
-  const he = /[\u0590-\u05ff]/.test(arguments[1] || '');       // the notice follows the language of the reply it sits under
+  const he = chatIsHe(arguments[1]);       // the notice follows the language of the reply it sits under
   const head = he ? '\u05e7\u05d1\u05e6\u05d9\u05dd \u05d0\u05d7\u05e8\u05d9\u05dd \u05d4\u05e9\u05ea\u05e0\u05d5 \u05d1\u05d6\u05de\u05df \u05e9\u05d4\u05e1\u05d5\u05db\u05df \u05e2\u05d1\u05d3 (\u05dc\u05d0 \u05d7\u05dc\u05e7 \u05de\u05d4\u05dc\u05d5\u05d7 \u05e9\u05dc\u05da). \u05e9\u05d5\u05dd \u05d3\u05d1\u05e8 \u05dc\u05d0 \u05d4\u05d5\u05d7\u05d6\u05e8 \u05d0\u05d5 \u05e0\u05de\u05d7\u05e7, \u05d5\u05d0\u05d9\u05df \u05e6\u05d5\u05e8\u05da \u05d1\u05e4\u05e2\u05d5\u05dc\u05d4.'
     : 'Other files changed while the agent worked (not part of your board). Nothing was changed back or deleted, and nothing is needed from you.';
-  return files ? `<details class="chat-act" title="Not part of your board"><summary>${esc(head)}</summary>${esc(files)}</details>`
-    : `<span class="chat-act" title="Not part of your board">${esc(head)}</span>`;
+  return `<span class="chat-act" title="Not part of your board">${esc(head)}${files ? ' <b>' + esc(files) + '</b>' : ''}</span>`;      // the changed path is shown, not folded away (A15)
 }
 /* The red mark on "Worked: N steps" says in one line what failed: how many, and which step (and file, if one is named). */
 function chatToolsFailLine(items) {
@@ -573,17 +607,38 @@ function chatToolsFailLine(items) {
 }
 /* A refused action: what failed and why, short. Altium's own text (a DRC list runs to 600 characters) opens on a click, so
    nothing is hidden and nothing has to be read to find the reason. */
-function chatRefusedHTML(a) {
-  const s = String(a);
-  if (s.length <= 220) return `<span class="chat-act bad" title="Not applied">${esc(s)}</span>`;
-  let cut = s.slice(0, 220).replace(/[\s;,(:][^\s;,(:]*$/, '');
-  if (cut.length < 160) cut = s.slice(0, 220);          // no place to break (a long path): the reason still shows
-  return `<details class="chat-act bad" title="Not applied"><summary>${esc(cut)}<span class="more">… more</span></summary>${esc(s.slice(cut.length))}</details>`;
+const CHAT_NOT_RUN_HE = {
+  'altium.route_pcb': '\u05e0\u05d9\u05ea\u05d5\u05d1 \u05d4\u05dc\u05d5\u05d7', 'altium.place_pcb': '\u05de\u05d9\u05e7\u05d5\u05dd \u05d4\u05d7\u05dc\u05e7\u05d9\u05dd', 'altium.draw_schematic': '\u05e9\u05e8\u05d8\u05d5\u05d8 \u05d4\u05e1\u05db\u05de\u05d4', 'altium.run_outjob': '\u05d4\u05e4\u05e7\u05ea \u05e7\u05d1\u05e6\u05d9 \u05d4\u05e4\u05dc\u05d8',
+  'altium.run_drc': '\u05d1\u05d3\u05d9\u05e7\u05ea \u05d4\u05dc\u05d5\u05d7', 'library.build': '\u05d1\u05e0\u05d9\u05d9\u05ea \u05d4\u05e1\u05e4\u05e8\u05d9\u05d9\u05d4', 'altium.create_project': '\u05d9\u05e6\u05d9\u05e8\u05ea \u05e4\u05e8\u05d5\u05d9\u05e7\u05d8 Altium', 'altium.skeleton': '\u05e9\u05e8\u05d8\u05d5\u05d8 \u05de\u05e1\u05d2\u05e8\u05d5\u05ea \u05d4\u05d3\u05e4\u05d9\u05dd',
+  'altium.add_sheet': '\u05d4\u05d5\u05e1\u05e4\u05ea \u05d3\u05e3', 'altium.add_pcb': '\u05d4\u05d5\u05e1\u05e4\u05ea \u05e7\u05d5\u05d1\u05e5 \u05d4\u05dc\u05d5\u05d7', 'netlist.write': '\u05db\u05ea\u05d9\u05d1\u05ea \u05e8\u05e9\u05d9\u05de\u05ea \u05d4\u05d7\u05d9\u05d1\u05d5\u05e8\u05d9\u05dd', 'altium.import_rules': '\u05d9\u05d9\u05d1\u05d5\u05d0 \u05d4\u05db\u05dc\u05dc\u05d9\u05dd',
+  'idea.propose': '\u05d4\u05d5\u05e1\u05e4\u05ea \u05d3\u05e8\u05d9\u05e9\u05d4', 'idea.describe': '\u05e9\u05d9\u05e0\u05d5\u05d9 \u05d4\u05ea\u05d9\u05d0\u05d5\u05e8', 'idea.confirm': '\u05d0\u05d9\u05e9\u05d5\u05e8 \u05d4\u05e8\u05e2\u05d9\u05d5\u05df', 'bom.propose': '\u05d4\u05e6\u05e2\u05ea \u05e9\u05d9\u05e0\u05d5\u05d9 \u05d1-BOM',
+  'net.set_current': '\u05d4\u05e6\u05e2\u05ea \u05d6\u05e8\u05dd \u05dc\u05e8\u05e9\u05ea', 'idea.diagram': '\u05d4\u05e6\u05e2\u05ea \u05e9\u05d9\u05e0\u05d5\u05d9 \u05d1\u05d3\u05d9\u05d0\u05d2\u05e8\u05de\u05d4', 'idea.diagram.edit': '\u05e2\u05e8\u05d9\u05db\u05ea \u05d4\u05d3\u05d9\u05d0\u05d2\u05e8\u05de\u05d4', 'outjob.generate': '\u05d4\u05d5\u05e1\u05e4\u05ea \u05d4-OutJob',
+  'ledger.track': '\u05d4\u05d5\u05e1\u05e4\u05ea \u05e6\u05e2\u05d3 \u05dc\u05e8\u05e9\u05d9\u05de\u05d4 \u05e9\u05dc\u05da', 'idea.constrain': '\u05d4\u05e6\u05e2\u05ea \u05d0\u05d9\u05dc\u05d5\u05e5', 'notes.write': '\u05db\u05ea\u05d9\u05d1\u05d4 \u05d1-notes.md',
+};
+/* In a Hebrew reply a red box starts with the action in words ("\u05dc\u05d0 \u05e8\u05e5: \u05db\u05ea\u05d9\u05d1\u05ea \u05e8\u05e9\u05d9\u05de\u05ea \u05d4\u05d7\u05d9\u05d1\u05d5\u05e8\u05d9\u05dd (\u05d3\u05e3 Main):"), never the internal id; the tool's own reason
+   stays as it is, in a left-to-right isolate so its English is not reordered inside the Hebrew line. */
+function chatRefusedParts(s, he) {
+  const m = he && /^\s*([a-z_]+(?:\.[a-z_]+)+)\s*:\s*([\s\S]*)$/.exec(s);
+  if (!m || !CHAT_NOT_RUN_HE[m[1]]) return {head: '', why: s};
+  let why = m[2].replace(/^not run\.?\s*/i, ''), sheet = '';
+  const sh = /^([\w.\-]+) refused:\s*([\s\S]*)$/i.exec(why);
+  if (sh) { sheet = sh[1]; why = sh[2]; }
+  return {head: '\u05dc\u05d0 \u05e8\u05e5: ' + CHAT_NOT_RUN_HE[m[1]] + (sheet ? ' (\u05d3\u05e3 \u2068' + sheet + '\u2069)' : '') + ': ', why};
+}
+function chatRefusedHTML(a, ctx) {
+  const s = String(a), he = chatIsHe(ctx);
+  const {head, why} = chatRefusedParts(s, he);
+  const bidi = t => head ? `<bdi dir="ltr">${esc(t)}</bdi>` : esc(t);
+  const dir = head ? ' dir="auto"' : '';
+  if (why.length <= 220) return `<span class="chat-act bad" title="Not applied"${dir}>${esc(head)}${bidi(why)}</span>`;
+  let cut = why.slice(0, 220).replace(/[\s;,(:][^\s;,(:]*$/, '');
+  if (cut.length < 160) cut = why.slice(0, 220);          // no place to break (a long path): the reason still shows
+  return `<details class="chat-act bad" title="Not applied"${dir}><summary>${esc(head)}${bidi(cut)}<span class="more">… more</span></summary>${bidi(why.slice(cut.length))}</details>`;
 }
 /* An applied result with a warning: amber, the first part in a few lines, the whole text one click away (nothing is dropped). */
-function chatWarnHTML(name, text) {
+function chatWarnHTML(name, text, he) {
   const s = String(text || '');
-  const head = `<b>${esc(name)} applied with warnings:</b> `;
+  const head = `<b>${esc(name)} ${he ? '\u05d4\u05d5\u05d7\u05dc \u05e2\u05dd \u05d0\u05d6\u05d4\u05e8\u05d5\u05ea' : 'applied with warnings'}:</b> `;
   if (s.length <= 200) return `<span class="chat-act warn" title="Applied with warnings">${head}${esc(s)}</span>`;
   let cut = s.slice(0, 200).replace(/[\s;,(:][^\s;,(:]*$/, '');
   if (cut.length < 120) cut = s.slice(0, 200);
@@ -708,6 +763,11 @@ function chatMarkerText(text, history) {
   const he = /[\u0590-\u05ff]/.test(typed.slice(-3).join(' '));
   return he && CHAT_MARKER_HE[text] ? CHAT_MARKER_HE[text] : String(text).replace(/\.$/, '');
 }
+/* The language of the conversation: what the student typed last (a button's own text is the tool's English, never a hint). */
+function chatConvIsHe(history) {
+  const typed = (history || []).filter(x => x.role === 'user' && !x.generated && x.text).map(x => x.text);
+  return chatIsHe(typed.slice(-3).join(' '));
+}
 function msgHTML(m, undoTs) {
   if (m.role === 'user' && m.generated) {
     const about = m.about ? ` <span${(CHAT_CHIPS[m.about.kind] || {}).mono ? ' class="m"' : ''}>${esc(m.about.label)}</span>` : '';
@@ -724,9 +784,9 @@ function msgHTML(m, undoTs) {
     if (chatIsPartial(m)) return toolsHTML(m.tools) + chatPartialHTML(m, live) + propsHTML(m.proposals || (m.proposal ? [m.proposal] : [])) + chatDeniedHTML(m, live);
     if (m.error || m.decision) return '';      // a failed reply becomes Retry under the box; a decision is the proposal card's own state
     if (m.by === 'button') {                    // the note the server wrote for the agent after a button step: its text is not for the student, the chips are
-      const chips = chatActsGrouped(m.applied || [], m.warned || {}).map(g => (m.warned || {})[g.a]
-        ? chatWarnHTML(chatActLabel(g.a.split(/[:( ]/)[0]), m.warned[g.a])
-        : chatActGroupChip(g)).join('');
+      const he = chatConvIsHe(S.chat), chips = chatActsGrouped(m.applied || [], m.warned || {}).map(g => (m.warned || {})[g.a]
+        ? chatWarnHTML(chatActLabel(g.a.split(/[:( ]/)[0], he), m.warned[g.a], he)
+        : chatActGroupChip(g, he)).join('');
       return chips ? `<div class="msg agent note"><div class="acts">${chips}</div></div>` : '';
     }
     const props = propsHTML(m.proposals || (m.proposal ? [m.proposal] : []));
@@ -738,11 +798,12 @@ function msgHTML(m, undoTs) {
     // an applied result that carries a warning is amber and shows it in full: "done" must never hide what Altium or a check flagged
     const warned = m.warned || {};
     const {notices: chatNotices, fails} = chatRefusedSplit(m.refused);
+    const he = chatIsHe(m.text);
     const done = chatActsGrouped((m.applied || []).filter(a => a !== 'idea.ready'), warned).map(g => warned[g.a]
-      ? chatWarnHTML(chatActLabel(g.a.split(/[:( ]/)[0]), warned[g.a])
-      : chatActGroupChip(g))
-      .concat(chatNotices.map(a => chatNoticeHTML(a, m.text)), fails.map(a => chatRefusedHTML(a) +
-        (/^(altium|library)\./.test(a) && live ? btn('Retry', {kind: 'link', size: 'sm', act: 'suggest', answer: '1', text: 'Run this again: ' + String(a).slice(0, 300)}) : '') +
+      ? chatWarnHTML(chatActLabel(g.a.split(/[:( ]/)[0], he), warned[g.a], he)
+      : chatActGroupChip(g, he))
+      .concat(chatNotices.map(a => chatNoticeHTML(a, m.text)), fails.map(a => chatRefusedHTML(a, m.text) +
+        (/^(altium|library)\./.test(a) && live ? btn(he ? '\u05e9\u05d5\u05d1' : 'Retry', {kind: 'link', size: 'sm', act: 'suggest', answer: '1', text: (he ? '\u05dc\u05d4\u05e8\u05d9\u05e5 \u05e9\u05d5\u05d1: ' : 'Run this again: ') + String(a).slice(0, 300)}) : '') +
         (/the agent edited system files/.test(a) && /could NOT be restored|the rest could NOT be/.test(a) ? btn('Restore system files', {kind: 'pri', size: 'sm', act: 'tool-restore', title: 'Puts the tool\'s own files that the agent changed back to the installed version. Your projects are not touched.'}) : '')));
     const acts = done.length ? `<div class="acts">${done.join('')}</div>` : '';
     // the stored text ends with "(Not applied: ...)" for older readers; the red chips say it here
@@ -750,7 +811,7 @@ function msgHTML(m, undoTs) {
     // the engine writes its text before the actions run, so "placed" may stand above a red chip: say so before the text
     const nRef = fails.length;
     const after = m.followup ? '<div class="chat-followup" role="note">After the results</div>' : '';     // the server's own second turn, written once the actions had answered
-    const head = after + (nRef && m.text ? `<div class="acts"><span class="chat-act bad" role="note">Not all of this happened: ${nRef} step${nRef > 1 ? 's' : ''} failed (red, below)</span></div>` : '');
+    const head = after + (nRef && m.text ? `<div class="acts"><span class="chat-act bad" role="note">${he ? `\u05dc\u05d0 \u05d4\u05db\u05dc \u05d4\u05ea\u05d1\u05e6\u05e2: ${nRef} ${nRef > 1 ? '\u05e6\u05e2\u05d3\u05d9\u05dd' : '\u05e6\u05e2\u05d3'} \u05e0\u05db\u05e9\u05dc\u05d5 (\u05d1\u05d0\u05d3\u05d5\u05dd, \u05dc\u05de\u05d8\u05d4)` : `Not all of this happened: ${nRef} step${nRef > 1 ? 's' : ''} failed (red, below)`}</span></div>` : '');
     return toolsHTML(m.tools) + (m.text ? `<div class="msg agent">${head}<div class="txt" dir="auto">${chatDir(fmt(chatScrub(m.text), m.cites))}</div>${chatNotChecked(m)}${chatAnnounceNote(m)}${acts}${undo}${ready}${chatEngineFoot(m)}</div>` : '') + props + chatDeniedHTML(m, live);
   }
   return '';
@@ -809,7 +870,13 @@ const CHAT_STAGE_NAMES = {idea: 'the idea', bom: 'the BOM', sch: 'the schematic'
 function chatNextText(n) { return String(n && n.label || '').replace(/^Next:\s*/i, '').trim(); }
 function chatSuggestionItems() {
   const items = [];
-  const last = S.chat.at(-1);
+  let last = S.chat.at(-1);
+  if (!(last && last.role === 'agent' && last.ask && last.ask.question)) {
+    // a question marked keep (the schematic one) stays reachable after other messages, until it is answered or its sheet exists (A6)
+    const i = S.chat.findLastIndex(m => m && m.role === 'agent' && m.ask && m.ask.keep);
+    const open = i >= 0 && !(S.sheets && S.sheets.length) && !S.chat.slice(i + 1).some(m => m && m.role === 'user' && !m.generated && [S.chat[i].ask.yes, S.chat[i].ask.no].includes(String(m.text || '').trim()));
+    last = open ? S.chat[i] : null;
+  }
   if (last && last.role === 'agent' && last.ask && last.ask.question) {
     const ch = Array.isArray(last.ask.options) && last.ask.options.length ? last.ask.options : [last.ask.yes || 'Yes', last.ask.no || 'No'];
     ch.forEach(text => items.push({text, quick: true}));
@@ -821,7 +888,7 @@ function chatSuggestionItems() {
   const stages = Array.isArray(S.stages) ? S.stages : [];
   const here = stages.find(x => x && x.id === chatStage());       // U8: a chip speaks about the page the student is on, never about another stage
   const name = here && (CHAT_STAGE_NAMES[here.id] || here.id);
-  if (here && here.state === 'issues') items.push({text: `What is wrong in ${name}${here.open ? ` (${here.open} open)` : ''}, and how do I fix it?`});
+  if (here && here.state === 'issues') items.push({text: `What is wrong in ${name}, and how do I fix it?`});
   const nxt = chatNextText(here && here.next);
   // one next step per screen: a page that has its own Next button (every stage page but the last) is not given a second one here (X8)
   const pageNext = here && typeof stageNextBtn === 'function' ? stageNextBtn(here.id) : '';
@@ -830,6 +897,35 @@ function chatSuggestionItems() {
   items.push(...(CHAT_PROMPTS[chatStage()] || CHAT_PROMPTS.checks).filter(text => !(stocked && text === 'Check stock for the whole BOM')).map(text => ({text})));
   const seen = new Set();
   return items.filter(i => !seen.has(i.text) && seen.add(i.text)).slice(0, items.some(i => i.quick) ? 4 : 3);
+}
+/* A chip shows in the language of the conversation (Hebrew when the student's last typed messages are Hebrew); the label it shows is also the text it sends, so the bubble and the reply follow the same language. */
+const CHAT_CHIP_HE = {
+  'What is still open?': '\u05de\u05d4 \u05e2\u05d3\u05d9\u05d9\u05df \u05e4\u05ea\u05d5\u05d7?', 'What should I decide first?': '\u05e2\u05dc \u05de\u05d4 \u05db\u05d3\u05d0\u05d9 \u05dc\u05d4\u05d7\u05dc\u05d9\u05d8 \u05e7\u05d5\u05d3\u05dd?',
+  'Check stock for the whole BOM': '\u05d1\u05d3\u05d9\u05e7\u05ea \u05de\u05dc\u05d0\u05d9 \u05dc\u05db\u05dc \u05d4-BOM', 'Which parts still need models?': '\u05dc\u05d0\u05d9\u05dc\u05d5 \u05d7\u05dc\u05e7\u05d9\u05dd \u05e2\u05d3\u05d9\u05d9\u05df \u05d7\u05e1\u05e8\u05d9\u05dd \u05de\u05d5\u05d3\u05dc\u05d9\u05dd?',
+  'Which parts need a second look?': '\u05d0\u05d9\u05dc\u05d5 \u05d7\u05dc\u05e7\u05d9\u05dd \u05d3\u05d5\u05e8\u05e9\u05d9\u05dd \u05e2\u05d5\u05d3 \u05de\u05d1\u05d8?', 'Review this sheet': '\u05e1\u05e7\u05d9\u05e8\u05ea \u05d4\u05d3\u05e3 \u05d4\u05d6\u05d4',
+  'Check the power and ground connections': '\u05d1\u05d3\u05d9\u05e7\u05ea \u05d7\u05d9\u05d1\u05d5\u05e8\u05d9 \u05d4\u05de\u05ea\u05d7 \u05d5\u05d4\u05d0\u05e8\u05e7\u05d4', 'What should I place first?': '\u05de\u05d4 \u05db\u05d3\u05d0\u05d9 \u05dc\u05de\u05e7\u05dd \u05e7\u05d5\u05d3\u05dd?',
+  'Which nets are critical?': '\u05d0\u05d9\u05dc\u05d5 \u05e8\u05e9\u05ea\u05d5\u05ea \u05e7\u05e8\u05d9\u05d8\u05d9\u05d5\u05ea?', 'Which rules are below the JLC minimum?': '\u05d0\u05d9\u05dc\u05d5 \u05db\u05dc\u05dc\u05d9\u05dd \u05de\u05ea\u05d7\u05ea \u05dc\u05de\u05d9\u05e0\u05d9\u05de\u05d5\u05dd \u05e9\u05dc JLC?',
+  'Why do my rules differ from the preset?': '\u05dc\u05de\u05d4 \u05d4\u05db\u05dc\u05dc\u05d9\u05dd \u05e9\u05dc\u05d9 \u05e9\u05d5\u05e0\u05d9\u05dd \u05de\u05d4\u05e7\u05d1\u05d5\u05e2 \u05de\u05e8\u05d0\u05e9?', 'What do I send to JLC?': '\u05de\u05d4 \u05e9\u05d5\u05dc\u05d7\u05d9\u05dd \u05dc-JLC?',
+  'Is the BOM ready to export?': '\u05d4\u05d0\u05dd \u05d4-BOM \u05de\u05d5\u05db\u05df \u05dc\u05d9\u05d9\u05e6\u05d5\u05d0?', 'Which findings are real issues?': '\u05d0\u05d9\u05dc\u05d5 \u05de\u05de\u05e6\u05d0\u05d9\u05dd \u05d4\u05dd \u05d1\u05e2\u05d9\u05d5\u05ea \u05d0\u05de\u05d9\u05ea\u05d9\u05d5\u05ea?',
+  'Which parts have no datasheet?': '\u05dc\u05d0\u05d9\u05dc\u05d5 \u05d7\u05dc\u05e7\u05d9\u05dd \u05d0\u05d9\u05df \u05d3\u05e3 \u05e0\u05ea\u05d5\u05e0\u05d9\u05dd?', 'Why did we pick this part?': '\u05dc\u05de\u05d4 \u05d1\u05d7\u05e8\u05e0\u05d5 \u05d1\u05d7\u05dc\u05e7 \u05d4\u05d6\u05d4?',
+  'Find an in-stock alternative': '\u05de\u05e6\u05d0 \u05d7\u05dc\u05d5\u05e4\u05d4 \u05d1\u05de\u05dc\u05d0\u05d9', 'What should I check in the datasheet?': '\u05de\u05d4 \u05dc\u05d1\u05d3\u05d5\u05e7 \u05d1\u05d3\u05e3 \u05d4\u05e0\u05ea\u05d5\u05e0\u05d9\u05dd?', 'Yes': '\u05db\u05df', 'No': '\u05dc\u05d0',
+};
+const CHAT_STAGE_HE = {'the idea': '\u05d4\u05e8\u05e2\u05d9\u05d5\u05df', 'the BOM': '\u05d4-BOM', 'the schematic': '\u05d4\u05e1\u05db\u05de\u05d4', 'the layout': '\u05d4\u05dc\u05d5\u05d7', 'the rules': '\u05d4\u05db\u05dc\u05dc\u05d9\u05dd', 'the outputs': '\u05d4\u05e4\u05dc\u05d8\u05d9\u05dd', 'DFM': '\u05d4-DFM'};
+const CHAT_NEXT_HE = {
+  'Confirm the idea': '\u05d0\u05d9\u05e9\u05d5\u05e8 \u05d4\u05e8\u05e2\u05d9\u05d5\u05df', 'Approve the proposed parts': '\u05d0\u05d9\u05e9\u05d5\u05e8 \u05d4\u05d7\u05dc\u05e7\u05d9\u05dd \u05e9\u05d4\u05d5\u05e6\u05e2\u05d5', 'Propose the parts': '\u05d4\u05e6\u05e2\u05ea \u05d7\u05dc\u05e7\u05d9\u05dd', 'Fix the BOM': '\u05ea\u05d9\u05e7\u05d5\u05df \u05d4-BOM',
+  'Review the BOM': '\u05e1\u05e7\u05d9\u05e8\u05ea \u05d4-BOM', 'Fix the schematic': '\u05ea\u05d9\u05e7\u05d5\u05df \u05d4\u05e1\u05db\u05de\u05d4', 'Draw in Altium': '\u05e9\u05e8\u05d8\u05d5\u05d8 \u05d1-Altium', 'Place parts': '\u05de\u05d9\u05e7\u05d5\u05dd \u05d4\u05d7\u05dc\u05e7\u05d9\u05dd',
+  'Route the board': '\u05e0\u05d9\u05ea\u05d5\u05d1 \u05d4\u05dc\u05d5\u05d7', 'Finish the routing': '\u05d4\u05e9\u05dc\u05de\u05ea \u05d4\u05e0\u05d9\u05ea\u05d5\u05d1', 'See the problems': '\u05e6\u05e4\u05d9\u05d9\u05d4 \u05d1\u05d1\u05e2\u05d9\u05d5\u05ea', 'Build the library, draw again': '\u05d1\u05e0\u05d9\u05d9\u05ea \u05d4\u05e1\u05e4\u05e8\u05d9\u05d9\u05d4 \u05d5\u05e9\u05e8\u05d8\u05d5\u05d8 \u05de\u05d7\u05d3\u05e9',
+  'Check the board': '\u05d1\u05d3\u05d9\u05e7\u05ea \u05d4\u05dc\u05d5\u05d7', 'Fix the board': '\u05ea\u05d9\u05e7\u05d5\u05df \u05d4\u05dc\u05d5\u05d7', 'Apply the rules': '\u05d4\u05d7\u05dc\u05ea \u05d4\u05db\u05dc\u05dc\u05d9\u05dd', 'Generate outputs': '\u05d4\u05e4\u05e7\u05ea \u05e7\u05d1\u05e6\u05d9 \u05d4\u05e4\u05dc\u05d8',
+  'Export again': '\u05d9\u05d9\u05e6\u05d5\u05d0 \u05de\u05d7\u05d3\u05e9', 'Add a DFM report': '\u05d4\u05d5\u05e1\u05e4\u05ea \u05d3\u05d5\u05d7 DFM', 'Review the DFM report': '\u05e1\u05e7\u05d9\u05e8\u05ea \u05d3\u05d5\u05d7 \u05d4-DFM', 'Resolve the blocker': '\u05e4\u05ea\u05e8\u05d5\u05df \u05d4\u05d7\u05e1\u05dd',
+  'Idea': '\u05d4\u05e8\u05e2\u05d9\u05d5\u05df', 'BOM': '\u05d4-BOM', 'Schematic': '\u05d4\u05e1\u05db\u05de\u05d4', 'Layout': '\u05d4\u05dc\u05d5\u05d7', 'Rules': '\u05d4\u05db\u05dc\u05dc\u05d9\u05dd', 'Outputs': '\u05d4\u05e4\u05dc\u05d8\u05d9\u05dd', 'DFM': '\u05d4-DFM',
+};
+function chatChipLabel(text) {
+  if (!chatConvIsHe(S.chat)) return text;
+  if (CHAT_CHIP_HE[text]) return CHAT_CHIP_HE[text];
+  let m = /^What is wrong in (.+), and how do I fix it\?$/.exec(text);
+  if (m) return `\u05de\u05d4 \u05dc\u05d0 \u05ea\u05e7\u05d9\u05df \u05d1${(CHAT_STAGE_HE[m[1]] || m[1]).replace(/^\u05d4/, '')}, \u05d5\u05d0\u05d9\u05da \u05de\u05ea\u05e7\u05e0\u05d9\u05dd?`;
+  m = /^Help me with the next step: (.+)$/.exec(text);
+  return m ? `\u05e2\u05d6\u05e8\u05d4 \u05d1\u05e6\u05e2\u05d3 \u05d4\u05d1\u05d0: ${CHAT_NEXT_HE[m[1]] || m[1]}` : text;
 }
 const chatSuggestions = () => chatSuggestionItems().map(i => i.text);
 function chatAnnounce(text) {
@@ -950,7 +1046,7 @@ function chatSugs() {
   if (!sugs || !S) return;
   const last = S.chat.at(-1);
   const show = !pending && !chatCurrentError() && !(inp && inp.value.trim()) && !chatChip() && (!last || last.role === 'agent' || last.role === 'ctx');
-  const html = show ? chatSuggestionItems().map(s => `<button type="button" class="sug${s.quick ? ' quick' : ''}" data-act="suggest"${s.quick ? ' data-answer="1"' : ''} data-text="${esc(s.text)}">${esc(s.text)}</button>`).join('') : '';
+  const html = show ? chatSuggestionItems().map(s => `<button type="button" class="sug${s.quick ? ' quick' : ''}" data-act="suggest"${s.quick ? ' data-answer="1"' : ''} data-text="${esc(chatChipLabel(s.text))}">${esc(chatChipLabel(s.text))}</button>`).join('') : '';
   if (sugs.dataset.html !== html) { sugs.innerHTML = html; sugs.dataset.html = html; chatFollow(); }
 }
 /* the local time a usage limit lifts: a clock time today, else the date too */
@@ -963,7 +1059,7 @@ function chatResetAt(iso) {
 /* One friendly card for an engine failure the server named; '' for any other kind, which keeps the plain error line. */
 function chatErrorCard(err) {
   const retry = err.text ? btn('Retry', {size: 'sm', act: 'retry'}) : '';
-  const card = (html, acts) => `<div class="note bad chat-card" role="alert"><span>${html}</span><span class="acts">${acts || ''}${retry}</span></div>`;
+  const card = (html, acts) => banner({tone: 'bad', cls: 'chat-card', html, actions: (acts || '') + retry});       // the one message strip (kit.js banner), like every other failure
   const settings = label => btn(label, {kind: 'link', size: 'sm', act: 'chat-settings', title: 'Settings › Engine'});
   const checks = btn('Run checks', {kind: 'link', size: 'sm', act: 'chat-checks', title: 'Check what is missing and how to fix it'});
   if (err.kind === 'not_logged_in') return card('Claude Code is not signed in. Open a terminal, run <span class="m">claude auth login</span>, then press Retry.', checks);

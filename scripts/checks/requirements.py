@@ -217,7 +217,8 @@ def measure(doc, outline, items, refs=None, lines=None, size=None):
             gaps = _side_gaps(b, outline)
             side = min(gaps, key=gaps.get)
             if gaps[side] <= EDGE_GAP_MM:
-                edge_parts.append({"ref": r, "side": side, "gap_mm": round(gaps[side], 2)})
+                edge_parts.append({"ref": r, "side": side, "gap_mm": round(gaps[side], 2),
+                                   "sides": sorted(k for k, g in gaps.items() if g <= EDGE_GAP_MM)})
     facts = {"size": [round(outline[2] - outline[0], 2), round(outline[3] - outline[1], 2)] if outline else None,
              "on_board": sorted(real), "edge_parts": edge_parts, "holes": holes}
     rows, ko_rects, under = [], [], 0

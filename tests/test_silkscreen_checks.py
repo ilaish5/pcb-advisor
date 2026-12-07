@@ -340,8 +340,11 @@ def test_real_pcbdoc_parses_stroke_and_surfaces_silk_notices_only():
     # non-designator pin-number free text ('1', '2', '39', '40') on J4 is NOT flagged.
     rot_findings = _ids(silk_findings, "silk_unreadable_rotation")
     assert {r for f in rot_findings for r in f["refs"]} == {"Reg5", "DI1", "DI2"}
-    # No undetermined-tenting open-via noise on finished-board.PcbDoc
-    assert _ids(silk_findings, "silk_over_open_via") == []
+    # P32 (A47): the via records now carry their tent bits. finished-board.PcbDoc has 43 vias, none tented (bits clear, its only
+    # SolderMaskExpansion rule 'All' does not tent), so ink over a via mask opening is a confirmed open via: a notice, never a blocker.
+    open_via = _ids(silk_findings, "silk_over_open_via")
+    assert {r for f in open_via for r in f["refs"]} == {"RL1", "Rst1", "J4"}
+    assert all(f["severity"] == "info" for f in open_via)
     # Big-part skeleton artifacts (UI1 on finished-board; UI1/UC1/RLY2 on rules-board) are not flagged
     ambig_fin = _ids(silk_findings, "silk_ambiguous_designator")
     assert not any(f["refs"][0] == "UI1" for f in ambig_fin)

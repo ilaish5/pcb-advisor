@@ -68,8 +68,9 @@ def load(reload=False):
     cfg = defaults()
     path = config_path()
     if path.exists():
+        import safeio
         try:
-            cfg = _merge(cfg, json.loads(path.read_text(encoding="utf-8-sig")))
+            cfg = _merge(cfg, json.loads(safeio.read_text(path)))
         except ValueError as exc:       # JSONDecodeError or UnicodeDecodeError
             raise SystemExit(f"{path} is not valid JSON text: {exc}")
 
@@ -319,6 +320,12 @@ def describe(project=None, engine_home=None):
                      "anchor is about one BOM line"},
             {"path": rel(pdir / "chats") + "/<id>.memory.md", "write": False,
              "what": "what a conversation would otherwise forget. Bounded, and rewritten by a separate call"},
+            {"path": rel(pdir / "board-log.jsonl"), "write": False,
+             "what": "append-only: what Altium said after every Place, Route, Check board and Outputs run (ok, error, nets routed "
+                     "and failed, tracks, vias, rule check). CURRENT STATE carries the latest as last_board_runs"},
+            {"path": rel(pdir / "altium-log.jsonl"), "write": False,
+             "what": "append-only: every step the Altium bridge ran (place-pcb, route-pcb with routed and failed nets, tracks and "
+                     "vias, import-rules, draw-schematic). Read it before you say a step is not on record"},
             {"path": rel(pdir / "notes.md"), "write": True,
              "what": "the project's notes. Nothing derives from it"},
             {"path": rel(pdir / "checks"), "write": False,

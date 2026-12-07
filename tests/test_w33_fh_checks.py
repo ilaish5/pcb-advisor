@@ -94,9 +94,15 @@ def test_a_random_unplated_hole_gets_a_keepout_around_it():
     doc = {"pads": [{"x_mm": x, "y_mm": y, "hole_mm": d, "plated": False}, {"x_mm": 1, "y_mm": 1, "hole_mm": 1.0, "plated": True}]}
     got = bridge.npth_keepouts(doc)
     assert len(got) == 1 and abs((got[0][2] - got[0][0]) / 2 - d / 2 - 0.2) < 1e-3
-    for r in route.pour_rects([0.0, 0.0, 50.0, 40.0], got, 0.3):          # no pour rectangle comes nearer the wall than 0.2 mm
-        dx, dy = max(r[0] - x, 0, x - r[2]), max(r[1] - y, 0, y - r[3])
-        assert (dx * dx + dy * dy) ** 0.5 >= d / 2 + 0.2 - 1e-3, r
+    box = [0.0, 0.0, 50.0, 40.0]
+    for kw, layers in (({"pour_net": "GND"}, ["bottom"]), ({"planes": {"GND": "mid1", "3V3": "mid2"}}, ["mid1", "mid2"])):
+        cmds = route.route_commands("a.PcbDoc", [], box=box, keepouts=got, edge=0.3, **kw)      # what is drawn: one pour per layer with cut-outs
+        for layer in layers:
+            assert len([c for c in cmds if c[0] == "POLY" and c[2] == layer]) == 1
+            cuts = [tuple(float(v) for v in c[3:]) for c in cmds if c[0] == "CUTOUT" and c[2] == layer]
+            # a cut-out holds the whole circle of the hole plus 0.2 mm: no copper nearer the wall than 0.2 mm
+            assert any(c[0] <= x - d / 2 - 0.2 + 1e-3 and c[1] <= y - d / 2 - 0.2 + 1e-3 and c[2] >= x + d / 2 + 0.2 - 1e-3
+                       and c[3] >= y + d / 2 + 0.2 - 1e-3 for c in cuts), (layer, cuts)
 
 
 SQUARE = [(0.0, 0.0), (50.0, 0.0), (50.0, 40.0), (0.0, 40.0)]

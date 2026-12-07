@@ -69,6 +69,7 @@ import rule_kinds  # noqa: E402
 import rules as rules_mod  # noqa: E402
 import runlog  # noqa: E402
 import store  # noqa: E402
+import violation_pairs as vp  # noqa: E402
 import workspace  # noqa: E402
 from altium import AltiumReadError, foreground, registry, winproc  # noqa: E402
 from altium.lib import read_pcblib, read_schlib  # noqa: E402
@@ -632,17 +633,30 @@ class progress_to:
         self.fn = fn
 
     def __enter__(self):
-        self.prev = getattr(_PROGRESS, "fn", None)
-        _PROGRESS.fn = self.fn
+        self.prev, self.prev_box = getattr(_PROGRESS, "fn", None), getattr(_PROGRESS, "box", None)
+        self.box = {}                       # the last router count, kept for the "Altium is working" line (the router reports from its own thread)
+
+        def wrapped(info, fn=self.fn, box=self.box):
+            if isinstance(info, dict) and "done" in info and "total" in info:
+                box["count"] = (info["done"], info["total"])
+            return fn(info)
+        _PROGRESS.fn = wrapped if self.fn else self.fn
+        _PROGRESS.box = self.box
         return self
 
     def __exit__(self, *exc):
-        _PROGRESS.fn = self.prev
+        _PROGRESS.fn, _PROGRESS.box = self.prev, self.prev_box
 
 
 def progress_fn():
     """The function the current thread reports to (None outside a step), for work that reports from another thread."""
     return getattr(_PROGRESS, "fn", None)
+
+
+def working_text(count, quiet):
+    """The line of a step while Altium works: the router's count of its result (not a heartbeat's older one), and a quiet note."""
+    return ("Altium is working" + (f", router: {count[0]} of {count[1]} nets routed" if count else "")
+            + (f" (no news from it for {int(quiet)} s)" if quiet >= 10 else ""))
 
 
 def report_progress(info):
@@ -956,6 +970,17 @@ def _x2_titles(pids):
         return out
     except Exception:      # noqa: BLE001 - not known is a no
         return None
+
+
+def project_open_state(project_file):
+    """Is Altium up, and does one of its windows name this project file? {"running", "window", "open"}; looks only, never starts anything.
+    "open" is True when an X2.EXE window title carries the .PrjPcb name; a project added to a running Altium's group may not show in the
+    title, so the UI also stops waiting after its own cap."""
+    name = pathlib.Path(str(project_file or "")).name.lower()
+    pids = _x2_pids() if _windows() else None
+    titles = _x2_titles(pids) if pids else []
+    titles = titles or []
+    return {"running": bool(pids), "window": bool(titles), "open": bool(name) and any(name in t.lower() for t in titles)}
 
 
 _TITLE_SEP = re.compile(r"\s+[-\u2013\u2014]\s+|[\[\]()|]")
@@ -1321,7 +1346,8 @@ def _run_commands(commands, start_timeout=45, stall_timeout=60, total_timeout=30
                 if progress_fn() and time.time() - t_rep >= PROGRESS_EVERY:       # the step's line says that Altium works, and for how long
                     t_rep = time.time()                                          # from the file's stat only: the log is never opened while it runs
                     quiet = round(t_rep - t_log, 1)
-                    report_progress({"text": "Altium is working" + (f" (no news from it for {int(quiet)} s)" if quiet >= 10 else ""),
+                    cnt = (getattr(_PROGRESS, "box", None) or {}).get("count")
+                    report_progress({"text": working_text(cnt, quiet),
                                     "elapsed": round(t_rep - t0, 1), "quiet_s": quiet})
                 boxed = False
                 if time.time() - t_log > MODAL_AFTER and time.time() - t_look > MODAL_AFTER / 3:
@@ -2034,7 +2060,52 @@ def sheet_fit(project, sheet=None):
     return out
 
 
-def draw_schematic(project, sheet=None, replace=False):
+MAX_AUTO_SHEETS = 6      # a design that needs more sheets than this is not split by the tool: that is the student's call
+
+
+def _split_sheet(project, sid, sh, groups):
+    """Spread one netlist sheet over several, one per group of `draw.suggest_sheets` (each checked to fit). The first group keeps the
+    sheet's id, the others get the next free numbers; a net used in two groups keeps its name (a label on each sheet). Every write is
+    logged (undoable). Returns ([new sheet ids], [nets that run between the new sheets]), or None when nothing was changed."""
+    from altium import draw
+    sections = [x for x in sh.get("sections", []) if isinstance(x, dict) and x.get("id")]
+    ids = {x["id"] for x in sections}
+    first = sections[0]["id"] if sections else ""
+    taken, made, pieces = set(store.sheet_ids(project)), [], []
+    for k, group in enumerate(groups):
+        wanted = {i: (None if r is None else set(r)) for i, r in group}
+        parts = []
+        for p in sh.get("parts", []):
+            if not isinstance(p, dict):
+                continue
+            sec = p.get("section") if p.get("section") in ids else first
+            if sec in wanted and (wanted[sec] is None or p.get("ref") in wanted[sec]):
+                parts.append(p)
+        secs = [x for x in sections if x["id"] in {(p.get("section") if p.get("section") in ids else first) for p in parts}]
+        if k == 0:
+            nid, title = sid, sh.get("title")
+        else:
+            n = 2
+            while f"{n:02d}" in taken:
+                n += 1
+            nid, title = f"{n:02d}", (secs[0].get("title") if secs else None) or f"Sheet {n:02d}"
+            taken.add(nid)
+        pieces.append((nid, {**sh, "id": nid, "title": title or nid, "sections": secs, "parts": parts}))
+    used = [{str(pin.get("net")) for p in piece["parts"] for pin in p.get("pins", []) if isinstance(pin, dict) and pin.get("net")}
+            for _n, piece in pieces]
+    crossing = sorted(n for n in set().union(*used) if sum(n in u for u in used) > 1 and draw.net_kind(n) == "label")
+    for nid, piece in pieces[1:] + pieces[:1]:         # the new sheets first: the original is rewritten last
+        res = store.write_sheet_logged(project, nid, piece, by="server")
+        if not res.get("ok"):
+            for done in made:
+                store.remove_sheet_logged(project, done, by="server")
+            return None
+        if nid != sid:
+            made.append(nid)
+    return made, crossing
+
+
+def draw_schematic(project, sheet=None, replace=False, _split=True):
     """Draw the netlist sheet(s) of the project in Altium: every part from the project SchLib, a wire stub on every connected pin
     ending in a power port or a net label, a No ERC cross on NC pins. Then the saved SchDoc is read back and compared with the netlist.
     Always a DRAFT when it has to be: a part the library has no symbol for (or none was built, or its symbol does not fit the
@@ -2049,7 +2120,8 @@ def draw_schematic(project, sheet=None, replace=False):
     lp = library_paths(project)
     planned = _sheets(project)
     if sheet is not None:
-        planned = [s for s in planned if s[0] == str(sheet)]
+        want = {str(x) for x in (sheet if isinstance(sheet, (list, tuple, set)) else [sheet])}
+        planned = [s for s in planned if s[0] in want]
     if not planned:
         raise Fixable("prereq.no_netlist", "There is no netlist sheet to draw" + (f" (no sheet {sheet})" if sheet is not None else "")
                       + ": write the netlist first (netlist.write).")
@@ -2097,6 +2169,19 @@ def draw_schematic(project, sheet=None, replace=False):
                                aliases=aliases, placeholders=phs)      # a sheet taken over as empty is never wiped: anything on it stops the draw
         if plan["errors"]:
             msg = f"Sheet {sid} cannot be drawn: " + "; ".join(plan["errors"][:8])
+            if plan.get("fix_code") == "sheet.too_big" and _split and plan.get("split") and len(plan["split"]) <= MAX_AUTO_SHEETS:
+                # one sheet does not fit on A4 or A3, but the parts spread over a few sheets that each fit: the tool does it now, in this
+                # same Draw (it is what the student would be told to ask for), and says so; the other sheets of the run are drawn too
+                done = _split_sheet(project, sid, sh, plan["split"])
+                if done:
+                    new_ids, crossing = done
+                    again = [s_[0] for s_ in planned] + new_ids if sheet is not None else None
+                    res = draw_schematic(project, again, replace, _split=False)
+                    note = (f"Sheet {sid} did not fit on one sheet, so it is now {len(new_ids) + 1} sheets ({', '.join([sid] + new_ids)}). "
+                            + (f"Nets that run between them: {', '.join(crossing[:8])}." if crossing else "No net runs between them."))
+                    res["warnings"] = [note] + list(res.get("warnings") or [])
+                    res["split_sheets"] = [sid] + new_ids
+                    return res
             if plan.get("fix_code") == "sheet.too_big":
                 # too big even for A3: this sheet is reported and the others are still drawn (one bad sheet never blocks the Draw)
                 skipped.append((sid, msg))
@@ -2618,11 +2703,15 @@ def outline_status(project):
     both sizes are known and one side is off by more than 0.1 mm: the Layout page then offers "Set board to W x H mm"."""
     from altium.pcbdoc import board_shape_box, read_pcbdoc
     size = _board_size(project)
-    out = {"idea": [round(size[0], 3), round(size[1], 3)] if size else None, "pcb": None, "box": None, "differs": False, "parts": 0}
+    import project as projects_mod
+    out = {"idea": [round(size[0], 3), round(size[1], 3)] if size else None, "pcb": None, "box": None, "differs": False, "parts": 0,
+           "layers": projects_mod.layers(project), "pcb_layers": None, "layers_differ": False}
     try:
         pcb = _project_pcb(project)
         if not pcb or not pathlib.Path(pcb).is_file():
             return out
+        out["pcb_layers"] = _stack_count(pcb)
+        out["layers_differ"] = out["pcb_layers"] is not None and out["pcb_layers"] != out["layers"]
         box = board_shape_box(pcb)
         out["parts"] = len(read_pcbdoc(pathlib.Path(pcb)).get("components", []))
     except Exception:                                    # a status line must never stop a page
@@ -2810,6 +2899,47 @@ def _mechanical_parts(items, outline, fps, parts, refs_lines=None, size=None):
     return out["hole"], out["keepout"], rules, warnings
 
 
+_DISTANCE_LINE = re.compile(r"^(?:placement error: )?(\S+) is [\d.]+ mm from ")
+
+
+def _new_distance_lines(told, found):
+    """The distance lines of `found` (the check of the saved board) the warnings already `told` (the planner's) do not say: one line per
+    problem. The planner measures a cap to the pin it chose, the check to the nearest supply pin from Altium's pad positions: the same
+    cap can have another pin or another tenth of a mm, so a line counts as told when its cap has a distance line (with or without the
+    "placement error: " prefix, which the ranking of the warnings keys on) or the same text."""
+    capped = {m.group(1) for m in map(_DISTANCE_LINE.match, told) if m}
+    same = {w.removeprefix("placement error: ") for w in told}
+    return [w for w in found if w not in same and not ((m := _DISTANCE_LINE.match(w)) and m.group(1) in capped)]
+
+
+def _previous_board(pcb, parts, replace):
+    """(records, poses) of the placement that is on the board now: layout.constraint_records of the saved PcbDoc and {IC ref: (x, y, rot)}
+    of its U/IC parts, so the student's own moves count and a record file of an older version without offsets does no harm. When
+    the board cannot be read: the record file's records and no poses. ({}, {}) when not replacing."""
+    if not replace:
+        return {}, {}
+    from altium import layout
+    from altium.pcbdoc import read_pcbdoc
+    try:
+        doc = read_pcbdoc(pathlib.Path(pcb), geometry=True)
+        want = {p["ref"] for p in parts if layout.is_ic_ref(p["ref"])}
+        poses = {c["ref"]: (c["x_mm"], c["y_mm"], int(round(c.get("rotation") or 0)) % 360) for c in doc.get("components", [])
+                 if c.get("ref") in want and isinstance(c.get("x_mm"), (int, float)) and isinstance(c.get("y_mm"), (int, float))
+                 and int(round(c.get("rotation") or 0)) % 360 in (0, 90, 180, 270)}
+        return layout.constraint_records(doc, parts), poses
+    except Exception:                 # a parse error (struct.error ...) must not stop the placement
+        pass
+    try:
+        rec = json.loads(pathlib.Path(pcb).with_name(".advisor-placement-records.json").read_text(encoding="utf-8"))
+        return (rec if isinstance(rec, dict) else {}), {}
+    except (OSError, ValueError):
+        return {}, {}
+
+
+def _previous_records(pcb, parts, replace):
+    return _previous_board(pcb, parts, replace)[0]
+
+
 def _routing_lost(pcb):
     """{tracks, vias, pours} of copper on the saved PcbDoc: what a new placement deletes. {} when the file cannot be read (the
     caller then says it without numbers, never guesses them)."""
@@ -2900,8 +3030,9 @@ def place_on(prj, pcb, pcblib, parts, size=None, clearance_mm=0.0, replace=False
     rules["edge"].update({r: s for r, s in rf["edge"].items() if r not in rules["antenna"] and r not in rules["edge"]})
     rules["apart"] += rf["apart"]
     mech_warnings = mech_warnings + rf["notes"]
+    previous, poses = _previous_board(pcb, parts, replace)
     plan = layout.plan_placement(parts + holes, fps, outline, clearance_mm=clearance_mm, connector_dirs=connector_dirs,
-                                 edge_copper_mm=edge_copper_mm, rules=rules)
+                                 edge_copper_mm=edge_copper_mm, rules=rules, previous=previous, poses=poses)
     if plan["errors"]:
         raise BridgeError("The parts cannot be placed: " + "; ".join(plan["errors"][:6]))
     warnings += mech_warnings + plan["warnings"]
@@ -2941,11 +3072,11 @@ def place_on(prj, pcb, pcblib, parts, size=None, clearance_mm=0.0, replace=False
     problems += layout.verify_layout(saved, parts, outline, clearance_mm, places=plan["places"], footprints=fps,
                                      edge_copper_mm=edge_copper_mm)
     warnings += layout.verify_notices(saved)                      # what could not be checked: a notice, never a reason to undo
-    warnings += layout.decap_distance_warnings(saved, parts)      # a far decoupling cap is a warning, never a reason to undo the placement
+    warnings += _new_distance_lines(warnings, layout.decap_distance_warnings(saved, parts))   # a far decoupling cap is a warning, never a reason to undo the placement
     try:        # R3 / W24: a re-placement that put a constrained part (decoupling cap, crystal) farther from its pin than the last one names that record
         rec_file = pcb.with_name(".advisor-placement-records.json")
         now_rec = layout.constraint_records(saved, parts)
-        before_rec = json.loads(rec_file.read_text(encoding="utf-8")) if rec_file.is_file() else {}
+        before_rec = previous or (json.loads(rec_file.read_text(encoding="utf-8")) if rec_file.is_file() else {})   # the one the planner had
         warnings += layout.regression_warnings(before_rec, now_rec)
         if not problems:
             rec_file.write_text(json.dumps(now_rec, indent=1), encoding="utf-8")
@@ -3017,7 +3148,8 @@ def place_pcb(project, replace=False):
     res = place_on(prj, pcb, lp["pcblib"], parts, size=_board_size(project), clearance_mm=_clearance_mm(project), replace=replace,
                    layers=projects_mod.layers(project), constraint_items=items, refs_lines=constraints.known_refs(project) if items else None)
     if not res["problems"]:
-        _record_board_facts(project, pcb, outline=res["outline"])
+        facts = _record_board_facts(project, pcb, outline=res["outline"])
+        res["warnings"] = _unmet_requirements(project, facts) + list(res["warnings"])
     if res.get("mechanical", {}).get("holes") or res.get("mechanical", {}).get("keepouts"):
         res["warnings"] = list(res["warnings"]) + [
             "Mounting holes / keep-outs (" + ", ".join(res["mechanical"]["holes"] + res["mechanical"]["keepouts"]) + ") are not in the "
@@ -3206,7 +3338,9 @@ def route_on(prj, pcb, replace=False, seconds=None, keep_partial=False, pitch=0.
             except StackNotVerified as exc:      # the route is still drawn; the stack is said to be not JLC's
                 res["stack_added"] = exc.added
                 cap_warn.append(str(exc))
-        report_progress({"text": f"Drawing {plan['stats']['tracks']} tracks and {plan['stats']['vias']} vias in Altium"})
+        n_done, n_all = len(plan["routed"]), len(plan["routed"]) + len(plan["failed"])      # the router's last heartbeat count is stale: this is its result
+        report_progress({"text": f"Drawing {plan['stats']['tracks']} tracks and {plan['stats']['vias']} vias in Altium ({n_done} of {n_all} nets routed)",
+                         "done": n_done, "total": n_all, "open": n_all - n_done})
         run_commands([("PROJECT", str(prj))] + route.route_commands(pcb, plan["items"], replace, pour_net=pour_net, box=box,
                                                                      edge=rules["edge"], keepouts=_footprint_keepouts(doc) + py_keepouts + npth,
                                                                      planes=planes), total_timeout=1500)
@@ -3248,17 +3382,17 @@ def route_on(prj, pcb, replace=False, seconds=None, keep_partial=False, pitch=0.
         out = []
         if after.get("Un-Routed Net", 0) > 0:
             out.append(f"Altium's design rule check reports {after['Un-Routed Net']} un-routed connections")
-        for w in ("Clearance Constraint", "Short-Circuit", "Width Constraint"):
+        for w in vp.REJECTING_RULES:
             if after.get(w, 0) > drc_before.get(w, 0):
                 out.append(f"Altium's design rule check reports {after[w] - drc_before.get(w, 0)} new {w} violations "
-                           f"({'; '.join(v for v in drc['violations'] if w.split()[0].lower() in v.lower())[:300]})")
+                           f"({'; '.join(v for v in drc['violations'] if vp.rule_of(v) == vp.rule_of(w))[:300]})")
         return out
 
     new_probs = drc_problems(after, drc)
     if pour_net and new_probs and not pour_dep:       # the pour may be all that is wrong: take only the polygon off, keep the tracks, and check again
         # (not when the ground was routed to the pour: without the pour its pads are not connected, so the board is put back as it was)
         only_pour = all(after.get(w, 0) - drc_before.get(w, 0) <= sum(1 for v in drc["violations"] if v.startswith(w) and "polygon" in v.lower())
-                        for w in ("Clearance Constraint", "Short-Circuit", "Width Constraint")) and after.get("Un-Routed Net", 0) == 0
+                        for w in vp.REJECTING_RULES) and after.get("Un-Routed Net", 0) == 0
         if only_pour:
             try:
                 run_commands([("PROJECT", str(prj)), ("POLYDEL", str(pcb)), ("PCBSAVE", str(pcb))])
@@ -3289,6 +3423,7 @@ def route_on(prj, pcb, replace=False, seconds=None, keep_partial=False, pitch=0.
     res.update(drc_rules=dict(drc.get("rules") or {}), drc_total=drc.get("total"), drc_clean=drc_clean(drc), drc_complete=bool(drc.get("complete")), drc_stopped=bool(drc.get("stopped")), drc_line=drc_line(drc),
                drc_violations=list(drc.get("violations") or [])[:3000], drc_violations_before=list(drc_before_full.get("violations") or [])[:3000])
     res.update(_drc_explained(drc_before_full, drc, saved))
+    res.update(_open_via_info(saved, res["drc_violations"]))
     if drc.get("stopped"):
         probs.append(f"the board is unchecked (not clean): {DRC_STOPPED}")
     elif not drc.get("complete"):
@@ -3338,7 +3473,8 @@ def route_on(prj, pcb, replace=False, seconds=None, keep_partial=False, pitch=0.
     if plan["failed"]:
         probs.append("not routed: " + "; ".join(f"{n} ({why})" for n, why in plan["failed"]))
     res["problems"] = probs
-    res["saved_open"] = [n for n, _ in open_nets]        # nets still open on the saved board (the route plan's own "failed" list may name fewer)
+    # nets still open on the saved board, ours and the ones Altium's check names (the route plan's own "failed" list may name fewer)
+    res["saved_open"] = list(dict.fromkeys([n for n, _ in open_nets] + ([n for n, _ in vp.unrouted(drc.get("violations"))] if after.get("Un-Routed Net", 0) else [])))
     if probs and not (keep_partial and all(_partial_ok(p, plan["failed"]) for p in probs)):
         res["restored"] = _restore(prj, pcb, res["backup"])
     res["summary"] = (f"{len(plan['routed'])} nets routed with {res['tracks']} tracks and {res['vias']} vias"
@@ -3363,6 +3499,51 @@ def _record_board_facts(project, pcb, drc_total=None, outline=None, doc=None):
         return None
 
 
+UNMET = "requirement not met: "
+UNCHECKED = "requirement not checked: "
+CHANCE = "requirement met by chance: "
+
+
+def _edge_note(f, facts):
+    """One sentence for a requirement that puts a part at an edge while no constraint holds it, said only as far as the measurement
+    goes: not met (a measured part on another side or at no edge), met by chance (every part is on the side but nothing keeps it
+    there) or not checked (no measurement, or a name that is no part of the BOM)."""
+    who, side, refs = ", ".join(f.get("refs") or []) or f.get("subject", ""), f["side"], f.get("refs") or []
+    base = f"{who} on the {side} edge, no constraint holds it"
+    if not refs:
+        return UNCHECKED + f"{base} - \"{who}\" is not a part of the BOM, so where it is is not known: pick its part on the Layout page"
+    if not facts or "on_board" not in facts:
+        return UNCHECKED + f"{base} - the board could not be measured"
+    where = {p["ref"]: p["side"] for p in facts.get("edge_parts") or []}
+    near = {p["ref"]: p.get("sides") or [p["side"]] for p in facts.get("edge_parts") or []}     # every side within the edge gap, as the constraint check judges
+    on_board = set(facts.get("on_board") or [])
+    missing = [r for r in refs if r not in on_board]
+    if missing:
+        return UNCHECKED + f"{base} - {', '.join(missing)} {'is' if len(missing) == 1 else 'are'} not on the board"
+    wrong = [r for r in refs if side not in near.get(r, [])]
+    if wrong:
+        return UNMET + base + " - " + ", ".join(f"{r} is " + (f"on the {where[r]} edge" if r in where else "not at an edge") for r in wrong) + " - add the edge constraint on the Layout page and place again"
+    return CHANCE + f"{who} {'is' if len(refs) == 1 else 'are'} on the {side} edge, but no constraint holds {'it' if len(refs) == 1 else 'them'}, so a new placement may move {'it' if len(refs) == 1 else 'them'}"
+
+
+def _unmet_requirements(project, facts):
+    """What the placed board does not meet, in words, for the result of a placement: a confirmed constraint the measurement found violated,
+    and a requirement that puts a part at an edge while no constraint holds it (the placer reads constraints only), said as _edge_note
+    does. Never raises; [] when there is nothing to say."""
+    out = []
+    try:
+        for r in (facts or {}).get("requirements") or []:
+            if r.get("status") == "violated":
+                out.append(f"{UNMET}{r.get('need')} ({r.get('measured')})")
+        from checks import coverage
+        for f in coverage.all_findings(project):
+            if f["id"] == "edge_uncovered" and not f.get("intended"):
+                out.append(_edge_note(f, facts))
+    except Exception:                       # noqa: BLE001 - a note about the board never fails a placement
+        pass
+    return out
+
+
 def _footprint_keepouts(doc):
     """[[x0, y0, x1, y1]] mm keep-out areas that footprints carry (an antenna area, a keep-out of a constraint): the ground pour is
     drawn around them. [] when the board has none or they cannot be read."""
@@ -3380,9 +3561,21 @@ def _drc_explained(before, after, doc=None):
     try:
         from checks import drc_origin
         return {"drc_origin": drc_origin.table(after, doc),
-                "new_unwatched": drc_origin.new_unwatched((before or {}).get("rules"), (after or {}).get("rules"), DRC_WATCHED)}
+                "new_unwatched": drc_origin.new_unwatched((before or {}).get("rules"), (after or {}).get("rules"), DRC_WATCHED,
+                                                         (before or {}).get("violations"), (after or {}).get("violations"))}
     except Exception:                       # noqa: BLE001
         return {"drc_origin": [], "new_unwatched": []}
+
+
+def _open_via_info(saved, violations):
+    """{"open_vias", "vias_total", "via_note"} of the saved board read back after the route: a via is open on a side when its tent bit
+    is clear and the SolderMaskExpansion rule does not tent that side. via_note is "" when none is open. Never raises."""
+    try:
+        from checks import drc_origin
+        n_open, total = drc_origin.open_via_count(saved)
+        return {"open_vias": n_open or 0, "vias_total": total, "via_note": drc_origin.open_via_note(violations, n_open, total) if n_open else ""}
+    except Exception:                       # noqa: BLE001 - this only explains
+        return {"open_vias": 0, "vias_total": 0, "via_note": ""}
 
 
 def _pour_findings(saved, net):
@@ -3463,8 +3656,15 @@ def net_current_rows(project):
     w = netcurrent.net_widths([drawn[n] for n in nets], rules, inp["currents"], inp["estimates"], oz, rise,
                               is_rail=lambda n: bool(route._RAIL.match(n)))
     last = _last_drawn_widths(project)
+    from altium import pair as _pair
+    back = {drawn[n]: n for n in listed}
+    pairs = []
+    # net names only: the router gets its pads from the PcbDoc, where a pad "name" is the pad number, so a pair known only by a pin name is not coupled
+    for p_net, n_net, _kind in _pair.find_pairs(sorted(drawn.values())):
+        pw, gap = _pair._widths(rules, p_net, n_net)
+        pairs.append({"p": back.get(p_net, p_net), "n": back.get(n_net, n_net), "width_mm": round(pw, 3), "gap_mm": round(gap, 3)})
     return {"nets": [{"net": n, **w[drawn[n]], "drawn_mm": last.get(n)} for n in nets], "copper_oz": oz, "temp_rise_c": rise,
-            "all_nets": sorted(listed)}
+            "all_nets": sorted(listed), "pairs": pairs}
 
 
 def route_pcb(project, replace=False, keep_partial=False):
@@ -3492,7 +3692,7 @@ def route_pcb(project, replace=False, keep_partial=False):
          vias=res["vias"], replace=bool(replace), keep_partial=bool(keep_partial), backup=res["backup"], problems=res["problems"],
          restored=res["restored"], drc_before=res["drc_before"], drc_after=res["drc_after"],
          drawn_widths={n: w["width_mm"] for n, w in res["widths"].items() if w["width_mm"] is not None})
-    open_nets = list(dict.fromkeys([n for n, _ in res["failed"]] + list(res.get("saved_open") or [])))     # every open net, not only the ones the plan failed on
+    open_nets = list(dict.fromkeys([n for n, _ in res["failed"]] + list(res.get("saved_open") or []) + [n for n, _ in vp.unrouted(res.get("drc_violations"))]))     # every open net, not only the ones the plan failed on
     why = dict(res["failed"])
     partial_kept = bool(keep_partial and open_nets and res["written"] and not res["restored"] and res["problems"]
                         and all(_partial_ok(p) for p in res["problems"]))        # the student asked for it: tracks stay, the answer names the open nets
@@ -3507,6 +3707,8 @@ def route_pcb(project, replace=False, keep_partial=False):
             err.route_result = res          # the step's whole answer rides on the error: the server says what was rejected and what was restored (U4)
         if res["failed"] and not res["written"] and not keep_partial:
             err.open_nets = open_nets          # the page offers "route the rest and leave these open": the student's click is the consent
+        elif open_nets and res["restored"] and not keep_partial and res["problems"] and all(_partial_ok(p, res["failed"]) for p in res["problems"]):
+            err.open_nets = open_nets     # only open connections were wrong: the page offers a new route that keeps its tracks (this one was put back)
         raise err
     res["warnings"] = ([res["pour_warning"]] if res.get("pour_warning") and not res["restored"] else []) + res.get("pour_warnings", []) + res.get("capability_warnings", []) + [f"drill check: {m}" for m in res["drills"][:6]] + [f"footprint: {m}" for m in res.get("footprint_findings", [])[:6]] + [f"design vs board: {m}" for m in design_problems(project)[:6]]
     bad_layers = board_layers.stored_problem(projects_mod.board(project))
@@ -3517,6 +3719,8 @@ def route_pcb(project, replace=False, keep_partial=False):
         from checks import edge
         res["warnings"] += edge.findings(pcb)
     res["warnings"] += [f"not in the route's pass criteria, got worse: {m}" for m in res.get("new_unwatched", [])]
+    if res.get("via_note") and res["written"] and not res["restored"]:
+        res["warnings"].append(res["via_note"])
     _record_board_facts(project, pcb, drc_total=res.get("drc_total"))
     import readiness
     res["usual_board"] = readiness.usual_board(project)
@@ -3973,13 +4177,22 @@ def _drawn_rule_records(project, records):
     return out
 
 
+TENT_KEYS = ("ISTENTINGTOP", "ISTENTINGBOTTOM")
+
+
+def _rul_only(rec):
+    """A record that asks for tenting (a tent key TRUE), which the script path cannot set (the RULE command writes lengths only): it
+    reaches the board by the .RUL file. A record with the tent keys FALSE (Altium's default) is an ordinary rule: its length is written."""
+    return any(str(rec.get(k, "FALSE")).strip().upper() == "TRUE" for k in TENT_KEYS)
+
+
 def rules_missing(project):
     """Names of the advisor rules import_rules writes that the linked PcbDoc FILE does not have ([] without a PcbDoc)."""
     try:
         pcb = _project_pcb(project)
         have = {r.get("NAME") for r in rules_mod.read_pcbdoc(pcb).get("rules", [])}
         return [r["NAME"] for r in _plan_records(project, pcb)
-                if r.get("RULEKIND") in RULE_PROPS and r.get("NAME") and r["NAME"] not in have and _rule_values(r) is not None]
+                if r.get("RULEKIND") in RULE_PROPS and r.get("NAME") and r["NAME"] not in have and not _rul_only(r) and _rule_values(r) is not None]
     except AliasError:
         raise                  # never "nothing missing": the rules could not be planned, the caller must say so
     except (BridgeError, AltiumReadError, OSError):
@@ -4058,6 +4271,8 @@ def rule_plan(project, pcb):
     todo, skipped = [], []
     for rec in records:
         name, kind, have = rec.get("NAME", ""), rec.get("RULEKIND", ""), board.get(rec.get("NAME"))
+        if _rul_only(rec):          # never written by script and not reported as a hand step (A50): the tool tents its own vias (manual
+            continue                # mask mode); the rule only reaches the board by the downloaded .RUL, for vias the student draws
         if kind not in RULE_PROPS:
             if have is None or any(have.get(k) != v for k, v in rec.items()):
                 skipped.append({"name": name, "kind": kind, "why": "this kind of rule cannot be written to Altium yet"})
@@ -4946,7 +5161,11 @@ def build_library(project, fetch=True):
     lp = library_paths(project)
     prj = lp["prj"]
     prepared = False
-    if library_stale(project) or partlib_order.params_stale(project):      # an order-only swap leaves Altium's parameters old
+    need_prep = bool(library_stale(project) or partlib_order.params_stale(project))      # an order-only swap leaves Altium's parameters old
+    steps, done_steps = (4 if need_prep else 3), 0           # the "Step n of N" lines of the page: N is true for this build
+    if need_prep:
+        done_steps = 1
+        report_progress({"text": f"Step 1 of {steps}: preparing the parts (downloading models when they are needed)"})
         partlib.prepare(project, fetch=fetch)
         prepared = True
     build = partlib.library_dir(project) / "build"
@@ -4965,6 +5184,7 @@ def build_library(project, fetch=True):
     try:
         for attempt in (1, 2):         # Altium sometimes stops in the middle of a batch; a rebuild from the templates is safe
             try:
+                report_progress({"text": f"Step {done_steps + 1} of {steps}: making {len(syms)} symbols and footprints in Altium", "total": len(syms)})
                 expected, problems, per_symbol, per_fp, counts = _create_libraries(project, lp, release)
                 break
             except BridgeError as exc:
@@ -4980,6 +5200,7 @@ def build_library(project, fetch=True):
         # 3. compile and install; then the IntLib file and Altium's list of installed libraries are checked. The first compile
         #    of a new project's library once stopped on an Altium error box (Blinker 555, 15/11) and the same build passed when
         #    run again; compiling only reads the saved libraries, so it is run once more
+        report_progress({"text": f"Step {done_steps + 2} of {steps}: compiling the IntLib and installing it in Altium"})
         for attempt in (1, 2):
             try:
                 log = run_commands([("COMPILE", str(lp["libpkg"]), str(lp["intlib"])), ("CHECKINST", str(lp["intlib"]))],
@@ -5005,6 +5226,7 @@ def build_library(project, fetch=True):
                 note += f" {lp['intlib'].name} could NOT be added back to {prj.name}: add it in Altium (Projects panel, Add Existing to Project)."
         _log(project, "build-library", error=str(exc), backup=backup, restored=note)
         raise BridgeError(f"{exc} {note}") from exc
+    report_progress({"text": f"Step {done_steps + 3} of {steps}: checking the library and adding it to the Altium project"})
     installed = any(ln.startswith("INSTALLED yes") for ln in log)
     intlib = lp["intlib"]
     fresh = intlib.is_file() and intlib.stat().st_size > 0 and intlib.stat().st_mtime >= t0

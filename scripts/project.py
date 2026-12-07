@@ -137,7 +137,7 @@ def load_meta(name):
     if not path.exists():
         return {"name": workspace.safe_name(name), "title": name, "board": {}}
     try:
-        meta = json.loads(path.read_text(encoding="utf-8-sig"))
+        meta = json.loads(safeio.read_bytes(path).decode("utf-8-sig"))
         if isinstance(meta, dict):
             return meta
         raise ValueError("project.json is not an object")
@@ -321,7 +321,7 @@ def list_archived():
     for d in sorted((x for x in root.iterdir() if x.is_dir()), key=lambda x: x.stat().st_mtime, reverse=True):
         title = d.name
         try:
-            title = json.loads((d / "project.json").read_text(encoding="utf-8-sig")).get("title") or d.name
+            title = json.loads(safeio.read_bytes(d / "project.json").decode("utf-8-sig")).get("title") or d.name
         except (OSError, ValueError, AttributeError):
             pass
         out.append({"name": d.name, "title": str(title)})

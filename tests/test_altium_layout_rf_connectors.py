@@ -203,3 +203,26 @@ def test_a_2x5_idc_header_with_silk_noise_is_a_confirmed_guess():
     f["extent"]["silk"][1] += 0.3                                  # 0.15 mm of silk offset: noise
     deg, src = layout.opening_guess(f, {"ref": "J1", "bom_description": "IDC header 2x5"})
     assert src == "guess"
+
+
+# ---------------------------------------------------------------- A28: two connectors held on one edge
+
+def test_two_connectors_held_on_one_edge_both_fit_when_together_they_need_most_of_it():
+    big = fp("USB", row(4, pitch=3.0, size=1.5), extent={"silk": [-9, -4, 9, 4]})         # 18 mm along the edge once turned
+    fps = {"USB": big}
+    parts = [part("J1", "USB", ["A"] * 4), part("J2", "USB", ["B"] * 4)]
+    plan = layout.plan_placement(parts, fps, [0, 0, 50, 50], rules={"edge": {"J1": "L", "J2": "L"}})
+    assert plan["errors"] == []
+    boxes = []
+    for p in plan["places"]:
+        b = layout._moved(layout.rot_box(layout.footprint_box(fps["USB"]), p["rot"]), p["x"], p["y"])
+        assert b[0] < 1.0 and 0 <= b[1] and b[3] <= 50          # flush with the left edge, inside the board
+        boxes.append(b)
+    assert boxes[0][3] <= boxes[1][1] or boxes[1][3] <= boxes[0][1]
+
+
+def test_no_room_on_a_held_edge_names_the_edge():
+    big = fp("USB", row(4, pitch=6.0, size=1.5), extent={"silk": [-15, -4, 15, 4]})
+    parts = [part("J1", "USB", ["A"] * 4), part("J2", "USB", ["B"] * 4)]
+    plan = layout.plan_placement(parts, {"USB": big}, [0, 0, 50, 50], rules={"edge": {"J1": "L", "J2": "L"}})
+    assert any("left edge" in e for e in plan["errors"])

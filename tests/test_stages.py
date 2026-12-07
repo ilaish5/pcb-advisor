@@ -180,7 +180,7 @@ def test_rev_changes_when_a_log_grows_and_never_hashes_the_pcb(empty, pcb, monke
 def test_every_state_is_one_of_the_five_and_blocked_has_a_reason(empty):
     st, _ = by_id(empty)
     for s in st.values():
-        assert s["state"] in stages.STATES and set(s) - {"pins_warning", "readiness"} == {"id", "state", "severity", "reason", "open", "gate", "next", "primary"}
+        assert s["state"] in stages.STATES and set(s) - {"pins_warning", "readiness", "board_open", "cpl_flags"} == {"id", "state", "severity", "reason", "open", "gate", "next", "primary"}
 
 
 # ---- the page: the dots read S.stages only
@@ -236,7 +236,7 @@ def test_a_disabled_button_is_aria_disabled_with_a_reason_and_a_click_toasts_it(
 
 def test_the_rules_header_has_a_board_drc_row_from_board_check():
     src = _src("js/views/rules.js")
-    assert "rulesDrcRow" in src and "S.board_check" in src and "pvStepBtn('drc'" in src
+    assert "drcChip('rules')" in src and "S.board_check" in _src("js/views/previews.js") and "pvStepBtn('drc'" in _src("js/views/previews.js")
     assert "stale" in src + _src("js/views/previews.js")      # drcSummary (previews.js) words it
 
 

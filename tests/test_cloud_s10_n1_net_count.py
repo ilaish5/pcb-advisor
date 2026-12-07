@@ -58,7 +58,7 @@ def test_n1_the_schematic_header_names_the_number_of_nets(server, empty, browser
     pg.click('[data-nav="sch"]')
     pg.wait_for_selector('[data-pv="sch"]')
     head = pg.inner_text('[data-pv="sch"]')
-    assert "2 sheets" in head and "5 nets" in head and "one is the no-connect name NC" in head
+    assert "2 sheets" in head and "5 nets" in head and "(incl. NC)" in head
     pg.close()
 
 
