@@ -34,6 +34,7 @@ def refs_from_bom(lines):
     return out
 
 
+_LAYER_NAME = {1: "top layer", 32: "bottom layer", 3: "Mid-Layer 2"}
 _GND = re.compile(r"^(?:[ADPSEC]?GND\w*|VSS\w*|GROUND)$", re.I)
 
 
@@ -48,7 +49,8 @@ def _rect(p):
 
 
 def zones(doc, rules=None):
-    """[{"ref", "rect", "layer" (1 top, 32 bottom, None = both), "own": {nets}, "allow": {own nets and grounds}, "pads": [...]}] of every crystal."""
+    """[{"ref", "rect", "layer" (1 top, 32 bottom, None = both), "layers" (item layers closed to foreign copper: top {1}, bottom {32, 3}, both {1, 32, 3}; the one
+    source of the routers and of violations), "own": {nets}, "allow": {own nets and grounds}, "pads": [...]}] of every crystal."""
     refs = {str(r).upper() for r in (rules or {}).get("crystal_refs") or ()}
     by = {}
     for p in (doc or {}).get("pads", []):
@@ -67,22 +69,39 @@ def zones(doc, rules=None):
         nets = {p["net"] for p in pads if p.get("net") and str(p["net"]).upper() not in ("NC", "N/C")}
         own = {n for n in nets if not _GND.match(str(n))}
         grounds = {p["net"] for p in (doc or {}).get("pads", []) if p.get("net") and _GND.match(str(p["net"]))}
-        out.append({"ref": ref, "rect": rect, "layer": layer, "own": own, "allow": own | grounds, "pads": pads})
+        closed = {1, 32, 3} if layer is None else {1} if layer == 1 else {32, 3}          # item layers: Mid-Layer 2 (3) only under a bottom crystal
+        out.append({"ref": ref, "rect": rect, "layer": layer, "layers": closed, "own": own, "allow": own | grounds, "pads": pads})
     return out
 
 
+def _pt_seg(px, py, x1, y1, x2, y2):
+    dx, dy = x2 - x1, y2 - y1
+    t = 0.0 if dx == dy == 0 else max(0.0, min(1.0, ((px - x1) * dx + (py - y1) * dy) / (dx * dx + dy * dy)))
+    return math.hypot(px - (x1 + t * dx), py - (y1 + t * dy))
+
+
+def _seg_cross(a, b, c, d):
+    def o(p, q, r):
+        return (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])
+    return o(a, b, c) * o(a, b, d) < 0 and o(c, d, a) * o(c, d, b) < 0
+
+
 def _seg_hits_rect(x1, y1, x2, y2, half, rect):
-    """Does the track (a segment with half width) touch the rectangle? Exact: distance of the segment to the box."""
+    """Does the track (a segment with half width) touch the rectangle? Exact: the distance of the segment to the box is below the half width
+    (a track passing a corner at 45 degrees is judged by the round distance to the corner, as the routers keep it, not by a square grown box)."""
     x0, y0, X1, Y1 = rect
     if max(x1, x2) + half < x0 or min(x1, x2) - half > X1 or max(y1, y2) + half < y0 or min(y1, y2) - half > Y1:
         return False
-    n = max(2, int(math.hypot(x2 - x1, y2 - y1) / 0.05))
-    for k in range(n + 1):
-        t = k / n
-        x, y = x1 + (x2 - x1) * t, y1 + (y2 - y1) * t
-        if x0 - half <= x <= X1 + half and y0 - half <= y <= Y1 + half:
+    for x, y in ((x1, y1), (x2, y2)):
+        if x0 <= x <= X1 and y0 <= y <= Y1:
             return True
-    return False
+    corners = [(x0, y0), (X1, y0), (X1, Y1), (x0, Y1)]
+    for k in range(4):
+        if _seg_cross((x1, y1), (x2, y2), corners[k], corners[(k + 1) % 4]):
+            return True
+    d = min(_pt_seg(cx, cy, x1, y1, x2, y2) for cx, cy in corners)
+    d = min(d, math.hypot(max(x0 - x1, 0, x1 - X1), max(y0 - y1, 0, y1 - Y1)), math.hypot(max(x0 - x2, 0, x2 - X1), max(y0 - y2, 0, y2 - Y1)))
+    return d < half
 
 
 def _on_pad(pt, pad, margin):
@@ -146,14 +165,17 @@ def violations(doc, items, rules=None, max_track_mm=MAX_TRACK_MM):
         bad = {}
         for t in tracks:
             if t["net"] not in allow and _seg_hits_rect(t["x1"], t["y1"], t["x2"], t["y2"], t["width"] / 2, rect) and \
-                    (z["layer"] is None or t["layer"] in (z["layer"], 3)):
-                bad[t["net"] or "(no net)"] = "track"
+                    t["layer"] in z["layers"]:
+                bad.setdefault(t["net"] or "(no net)", ("track", set()))[1].add(_LAYER_NAME.get(t["layer"], "a layer"))
         for v in vias:
             r = v["dia"] / 2
-            if v["net"] not in allow and rect[0] - r <= v["x"] <= rect[2] + r and rect[1] - r <= v["y"] <= rect[3] + r:
-                bad[v["net"] or "(no net)"] = "via"
+            if v["net"] not in allow and math.hypot(max(rect[0] - v["x"], 0, v["x"] - rect[2]), max(rect[1] - v["y"], 0, v["y"] - rect[3])) < r:
+                bad.setdefault(v["net"] or "(no net)", ("via", set()))
         for n in sorted(bad):
-            out.append(f"{z['ref']}: a {bad[n]} of {n} runs through the crystal courtyard (no other net's copper may be under a crystal)")
+            kind, lays = bad[n]
+            lay = " and ".join(sorted(lays, key=lambda x: (x != "top layer", x)))
+            out.append(f"{z['ref']}: a {kind} of {n} runs through the crystal courtyard (" + (f"on the {lay}; " if lay else "") +
+                       "no other net's copper may be under a crystal" + (" there)" if lay else ")"))
         for net in sorted(own):
             nv = sum(1 for v in vias if v["net"] == net)
             if nv:
