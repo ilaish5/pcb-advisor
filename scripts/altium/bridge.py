@@ -2899,6 +2899,47 @@ def _mechanical_parts(items, outline, fps, parts, refs_lines=None, size=None):
     return out["hole"], out["keepout"], rules, warnings
 
 
+_DISTANCE_LINE = re.compile(r"^(?:placement error: )?(\S+) is [\d.]+ mm from ")
+
+
+def _new_distance_lines(told, found):
+    """The distance lines of `found` (the check of the saved board) the warnings already `told` (the planner's) do not say: one line per
+    problem. The planner measures a cap to the pin it chose, the check to the nearest supply pin from Altium's pad positions: the same
+    cap can have another pin or another tenth of a mm, so a line counts as told when its cap has a distance line (with or without the
+    "placement error: " prefix, which the ranking of the warnings keys on) or the same text."""
+    capped = {m.group(1) for m in map(_DISTANCE_LINE.match, told) if m}
+    same = {w.removeprefix("placement error: ") for w in told}
+    return [w for w in found if w not in same and not ((m := _DISTANCE_LINE.match(w)) and m.group(1) in capped)]
+
+
+def _previous_board(pcb, parts, replace):
+    """(records, poses) of the placement that is on the board now: layout.constraint_records of the saved PcbDoc and {IC ref: (x, y, rot)}
+    of its U/IC parts, so the student's own moves count and a record file of an older version without offsets does no harm. When
+    the board cannot be read: the record file's records and no poses. ({}, {}) when not replacing."""
+    if not replace:
+        return {}, {}
+    from altium import layout
+    from altium.pcbdoc import read_pcbdoc
+    try:
+        doc = read_pcbdoc(pathlib.Path(pcb), geometry=True)
+        want = {p["ref"] for p in parts if layout.is_ic_ref(p["ref"])}
+        poses = {c["ref"]: (c["x_mm"], c["y_mm"], int(round(c.get("rotation") or 0)) % 360) for c in doc.get("components", [])
+                 if c.get("ref") in want and isinstance(c.get("x_mm"), (int, float)) and isinstance(c.get("y_mm"), (int, float))
+                 and int(round(c.get("rotation") or 0)) % 360 in (0, 90, 180, 270)}
+        return layout.constraint_records(doc, parts), poses
+    except Exception:                 # a parse error (struct.error ...) must not stop the placement
+        pass
+    try:
+        rec = json.loads(pathlib.Path(pcb).with_name(".advisor-placement-records.json").read_text(encoding="utf-8"))
+        return (rec if isinstance(rec, dict) else {}), {}
+    except (OSError, ValueError):
+        return {}, {}
+
+
+def _previous_records(pcb, parts, replace):
+    return _previous_board(pcb, parts, replace)[0]
+
+
 def _routing_lost(pcb):
     """{tracks, vias, pours} of copper on the saved PcbDoc: what a new placement deletes. {} when the file cannot be read (the
     caller then says it without numbers, never guesses them)."""
@@ -2989,8 +3030,9 @@ def place_on(prj, pcb, pcblib, parts, size=None, clearance_mm=0.0, replace=False
     rules["edge"].update({r: s for r, s in rf["edge"].items() if r not in rules["antenna"] and r not in rules["edge"]})
     rules["apart"] += rf["apart"]
     mech_warnings = mech_warnings + rf["notes"]
+    previous, poses = _previous_board(pcb, parts, replace)
     plan = layout.plan_placement(parts + holes, fps, outline, clearance_mm=clearance_mm, connector_dirs=connector_dirs,
-                                 edge_copper_mm=edge_copper_mm, rules=rules)
+                                 edge_copper_mm=edge_copper_mm, rules=rules, previous=previous, poses=poses)
     if plan["errors"]:
         raise BridgeError("The parts cannot be placed: " + "; ".join(plan["errors"][:6]))
     warnings += mech_warnings + plan["warnings"]
@@ -3030,11 +3072,11 @@ def place_on(prj, pcb, pcblib, parts, size=None, clearance_mm=0.0, replace=False
     problems += layout.verify_layout(saved, parts, outline, clearance_mm, places=plan["places"], footprints=fps,
                                      edge_copper_mm=edge_copper_mm)
     warnings += layout.verify_notices(saved)                      # what could not be checked: a notice, never a reason to undo
-    warnings += layout.decap_distance_warnings(saved, parts)      # a far decoupling cap is a warning, never a reason to undo the placement
+    warnings += _new_distance_lines(warnings, layout.decap_distance_warnings(saved, parts))   # a far decoupling cap is a warning, never a reason to undo the placement
     try:        # R3 / W24: a re-placement that put a constrained part (decoupling cap, crystal) farther from its pin than the last one names that record
         rec_file = pcb.with_name(".advisor-placement-records.json")
         now_rec = layout.constraint_records(saved, parts)
-        before_rec = json.loads(rec_file.read_text(encoding="utf-8")) if rec_file.is_file() else {}
+        before_rec = previous or (json.loads(rec_file.read_text(encoding="utf-8")) if rec_file.is_file() else {})   # the one the planner had
         warnings += layout.regression_warnings(before_rec, now_rec)
         if not problems:
             rec_file.write_text(json.dumps(now_rec, indent=1), encoding="utf-8")

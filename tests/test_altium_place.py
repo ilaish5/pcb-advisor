@@ -292,6 +292,17 @@ def test_place_says_each_layout_warning_once_in_the_order_it_was_first_given(tmp
     assert res["warnings"] == ["first", same, "last"]
 
 
+def test_place_says_a_placement_error_once_not_again_without_its_prefix(tmp_path, monkeypatch):
+    """A44: the planner's error is "placement error: C14 is 5.3 mm ..."; the check of the saved board finds the same text without the prefix."""
+    from altium import layout
+    text = "C14 is 5.3 mm from U6 pin 8 VCC; limit 3 mm (datasheets ask for decoupling caps as close as possible to each supply pin)"
+    plan = layout.plan_placement
+    monkeypatch.setattr(layout, "plan_placement", lambda *a, **k: dict(plan(*a, **k), warnings=["placement error: " + text]))
+    monkeypatch.setattr(layout, "decap_distance_warnings", lambda doc, parts: [text, "last"])
+    res, _ = _place_fakes(monkeypatch, tmp_path, [0.0, 0.0, 30.0, 25.0])
+    assert res["warnings"] == ["placement error: " + text, "last"]
+
+
 def test_place_unread_designators_is_a_notice_not_a_problem_and_nothing_is_restored(tmp_path, monkeypatch):
     """A3: Texts6 not read -> the caller gets the notice in the warnings; it is no problem, the backup is not restored."""
     restored = []
