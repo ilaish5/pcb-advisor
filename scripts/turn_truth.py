@@ -188,6 +188,8 @@ MSG = {
     "schematic_ask_yes": {"en": "Yes, draw it", "he": "כן, תצייר"},
     "schematic_ask_no": {"en": "Not yet", "he": "עוד לא"},
     "acts_none": {"en": "No action ran in this reply", "he": "לא רצה שום פעולה בתשובה הזו"},
+    "fix_constraint": {"en": "(Note: a constraint change is only proposed. Place and the checks read the saved idea until you press Save on the Idea page)",
+                       "he": "(הערה: שינוי באילוץ רק הוצע. Place והבדיקות קוראים את הרעיון השמור עד שתלחץ Save בדף הרעיון)"},
     "no_followup": {"en": "the follow-up that was to fix this could not start", "he": "תשובת ההמשך שהייתה אמורה לתקן את זה לא יכלה להתחיל"},
 }
 # what an applied record means in words, by its kind (the part before ":")
@@ -321,6 +323,14 @@ def fact_lines(reply, facts, lang="en"):
     return out
 
 
+def constraint_note(applied, lang="en"):
+    """One line when the turn applied any idea.constrain: it went into the draft, which the placer does not read. Said whatever the reply
+    said (the reply is written before the actions run, and a model that ignores the rule would send the student to Place too early)."""
+    if any(str(x).startswith("idea.constrain:") for x in applied or []):
+        return msg("fix_constraint", lang)
+    return ""
+
+
 def closing_lines(reply, applied, proposals, refused, retry_follows=False, lang="en", facts=None, first_reply=False):
     """The correction lines to append to a stored reply ([] when the text and the records agree). A promise is left alone while a
     retry round is about to do the work (its own record tells the outcome)."""
@@ -330,6 +340,9 @@ def closing_lines(reply, applied, proposals, refused, retry_follows=False, lang=
     if fix:
         out.append(fix)
     out += fact_lines(reply, facts, lang)
+    note = constraint_note(applied, lang)
+    if note and not retry_follows:
+        out.append(note)
     if not retry_follows and promises_work(reply, applied, proposals):
         out.append(stopped_line(refused, applied, reply, lang, proposals))
     elif first_reply and not retry_follows:       # only the first reply to a user message: a retry round or follow-up shares its exchange's actions

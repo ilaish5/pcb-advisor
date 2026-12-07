@@ -477,7 +477,7 @@ const CHAT_ACT_LABELS = {
 };
 /* Several chips of one kind are one chip with a count: "13 requirements proposed", never 13 green copies. */
 const CHAT_ACT_MANY = {
-  'idea.propose': n => `${n} requirements proposed`, 'idea.constrain': n => `${n} constraints proposed (Save to confirm)`,
+  'idea.propose': n => `${n} requirements proposed`, 'idea.constrain': n => `${n} constraints proposed (Save on the Idea page to confirm)`,
   'bom.propose': n => `${n} BOM proposals`, 'net.set_current': n => `${n} net currents proposed`,
 };
 /* What a chip may count: only what really happened, under its own verb. A constraint removed or changed is not "proposed"; a requirement the server
@@ -490,7 +490,7 @@ function chatActVerb(a) {
   return '';
 }
 const CHAT_ACT_VERB_MANY = {
-  'idea.constrain:update': n => `${n} constraints changed (Save to confirm)`, 'idea.constrain:remove': n => `${n} constraints removed (Save to confirm)`,
+  'idea.constrain:update': n => `${n} constraints changed (Save on the Idea page to confirm)`, 'idea.constrain:remove': n => `${n} constraints removed (Save on the Idea page to confirm)`,
   'idea.propose:kept': n => `${n} requirements already there, unchanged`,
 };
 function chatActsGrouped(list, warned) {
@@ -543,7 +543,7 @@ function chatActLabel(a) {
   if (m[1] === 'idea.propose' && CHAT_KEPT.test(rest)) return 'Requirement already there, unchanged: ' + rest.replace(/\s*\(.*$/s, '');
   if (m[1] === 'idea.constrain') {         // "add h1 (proposed; the student confirms with Save)": the id is the tool's, the student reads what was done
     const op = (/^(add|update|remove)(?![a-z])/i.exec(rest) || [])[1];
-    return ({add: 'Constraint added', update: 'Constraint changed', remove: 'Constraint removed'}[(op || '').toLowerCase()] || 'Constraint proposed') + ' (Save to confirm)';
+    return ({add: 'Constraint added', update: 'Constraint changed', remove: 'Constraint removed'}[(op || '').toLowerCase()] || 'Constraint proposed') + ' (Save on the Idea page to confirm)';
   }
   return rest ? `${name}${name.endsWith(':') || /sheet$/.test(name) ? ' ' : ': '}${rest.length > 120 ? rest.slice(0, 120) + '…' : rest}` : name;
 }

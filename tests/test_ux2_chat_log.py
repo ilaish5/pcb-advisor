@@ -49,7 +49,7 @@ def test_chips_collapse_and_use_plain_words(tmp_path):
               "console.log(JSON.stringify({many, one, mix}));")
     out = _run(script, tmp_path)
     assert len(out["many"]) == 1 and "13 requirements proposed" in out["many"][0]
-    assert out["one"] == ["CHIP:Constraint added (Save to confirm)"]
+    assert out["one"] == ["CHIP:Constraint added (Save on the Idea page to confirm)"]
     assert "2 constraints proposed" in out["mix"][0] and len(out["mix"]) == 2
     assert not any("idea.constrain" in x or " h1" in x for x in out["many"] + out["one"] + out["mix"])
 

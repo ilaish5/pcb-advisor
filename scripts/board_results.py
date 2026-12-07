@@ -14,6 +14,7 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import ext  # noqa: E402
 import store  # noqa: E402
 
 LOG = "board-log.jsonl"
@@ -180,3 +181,65 @@ def drc_summary(res):
         return "Altium DRC finished"
     return f"Altium DRC, every rule: {line}" + class_note(res.get("rules"), res.get("violations"), res.get("total"), res.get("layers"), res.get("usual_board", True))
 
+
+
+SAME_RUN_SECONDS = 120      # the bridge writes route-pcb at the end of the step; board-log follows it at once
+
+
+def _same_run(router_ts, board_ts, before_ts):
+    """True when the bridge's route-pcb record (router_ts) is the one the newest board-log route record (board_ts) was written for:
+    after the board-log route record before it, and at most SAME_RUN_SECONDS before this one."""
+    import datetime
+    try:
+        t = datetime.datetime.fromisoformat(str(router_ts))
+        b = datetime.datetime.fromisoformat(str(board_ts))
+        prev = datetime.datetime.fromisoformat(str(before_ts)) if before_ts else None
+    except ValueError:
+        return False
+    return (prev is None or t > prev) and 0 <= (b - t).total_seconds() <= SAME_RUN_SECONDS
+
+
+@ext.register("summary")
+def _agent_summary(project, s):
+    """What the agent may say about the last Place / Route / Check board: the record's own numbers and words (the same ones the Layout
+    page keeps), so "how many nets routed" and "why did Place fail" are answered from the record or with "unknown", never from memory.
+    `stale` is true when the PcbDoc changed since the record. The router's numbers (altium-log route-pcb) go under "route" only when
+    they belong to that run; a run that failed before the router wrote anything has none, and an older run's are labelled as earlier."""
+    try:
+        recs = records(project) if project else []
+        last = latest(project) if recs else {}
+    except Exception:       # noqa: BLE001 - the agent's context must always build
+        return {}
+    out = {}
+    for op in OPS:
+        rec = last.get(op)
+        if not rec:
+            continue
+        row = {"at": rec.get("ts"), "ok": bool(rec.get("ok")), "stale": bool(rec.get("stale"))}
+        if rec.get("rejected"):
+            row["rejected"] = True
+        row.update({k: v for k, v in (rec.get("summary") or {}).items() if v not in (None, "", [])})
+        d = rec.get("drc") or {}
+        if d.get("total") is not None:
+            row["drc_total"], row["unrouted"] = d.get("total"), d.get("unrouted")
+        if rec.get("error"):
+            row["error"] = str(rec["error"])[:400]
+        out[op] = row
+    try:
+        alog = store.read_jsonl(store.pdir(project) / "altium-log.jsonl") if project else []
+    except Exception:       # noqa: BLE001
+        alog = []
+    r = next((e for e in reversed(alog) if e.get("op") == "route-pcb"), None)
+    if r:
+        numbers = {"at": r.get("ts"), "routed_nets": len(r.get("routed") or []), "failed_nets": len(r.get("failed") or []),
+                   "tracks": r.get("tracks"), "vias": r.get("vias"), "restored": bool(r.get("restored")),
+                   "problems": [str(x)[:200] for x in (r.get("problems") or [])][:5]}
+        routes = [x for x in recs if x.get("op") == "route"]
+        if not routes:
+            out["route"] = {"at": r.get("ts"), "router": numbers}
+        elif _same_run(r.get("ts"), routes[-1].get("ts"), routes[-2].get("ts") if len(routes) > 1 else ""):
+            out["route"]["router"] = numbers
+        else:
+            # the newest route step failed before the router wrote a record (rules missing, Altium down): these are an earlier run's
+            out["earlier_route"] = numbers
+    return {"last_board_runs": out} if out else {}
