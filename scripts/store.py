@@ -4680,7 +4680,8 @@ def route_state(project):
     if not out["open_nets"]:
         for v in d.get("violations") or []:
             if str(v).startswith("Un-Routed"):
-                m = re.search(r"\bNet\s+([^\s,()]+)", str(v).split(":", 1)[-1])
+                # the rule name ends in "Net Constraint", so "Net <word>" is skipped when the word is "Constraint"
+                m = re.search(r"(?<![\w-])Net\s+(?!Constraint\b)([^\s,()]+)", str(v))
                 if m and m.group(1) not in out["open_nets"]:
                     out["open_nets"].append(m.group(1))
     if chk.get("stale"):
