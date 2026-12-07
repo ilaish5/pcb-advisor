@@ -15,6 +15,9 @@ SCRIPT = r"""
   const calls = [], toasts = [];
   globalThis.fetch = async (url, init) => { calls.push([String(url), init && init.method, init && init.body]); return {ok: true, json: async () => ({ok: true})}; };
   toast = (t) => toasts.push(t);
+  // P22 (A5): after the open the action polls Altium's status every 3 s for up to 3 minutes; that poll is not under test here (tests/test_ux8_open_altium_button.py
+  // drives it), and a live timer would keep node running for those 3 minutes: no timers.
+  globalThis.setTimeout = () => 1;
   await ACTIONS['open-altium']({});
   out.calls = calls; out.toasts = toasts;
   console.log(JSON.stringify(out));
@@ -31,4 +34,4 @@ def test_button_is_grey_until_linked_and_click_posts_to_the_server(tmp_path):
     assert o["inRow"] is True
     assert len(o["calls"]) == 1 and o["calls"][0][0].startswith("/api/altium/open-project?") and o["calls"][0][1] == "POST"
     assert "project=demo" in o["calls"][0][0]
-    assert o["toasts"] == ["Opening the project in Altium"]
+    assert o["toasts"] == ["Opening the project in Altium. Altium can take a minute or two to open it."]      # P22 (A5, 3aced8f): the text says how long it can take

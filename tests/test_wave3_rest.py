@@ -43,7 +43,7 @@ def _stage(id_, state, nxt="", open_=0, primary=False):
 
 def test_chips_follow_the_stage_the_work_is_in():
     a = _chips({"chat": [], "stages": [_stage("idea", "clean"), _stage("bom", "issues", "Fix the BOM", 3, True)], "stage": "bom"})
-    assert "What is wrong in the BOM (3 open), and how do I fix it?" in [c["text"] for c in a]
+    assert "What is wrong in the BOM, and how do I fix it?" in [c["text"] for c in a]   # 5a8b4ec: the chip carries no count; the screen shows the open count once
     b = _chips({"chat": [], "stages": [_stage("idea", "clean"), _stage("bom", "clean"), _stage("sch", "not_started", "Draw in Altium", 0, True)], "stage": "sch"})
     texts = [c["text"] for c in b]
     assert "Help me with the next step: Draw in Altium" in texts

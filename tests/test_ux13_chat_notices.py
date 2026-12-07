@@ -27,9 +27,14 @@ def _run(script, tmp_path):
     return json.loads(r.stdout)
 
 
+def _notice_src():
+    """The notice code with what P18 (A12) put under it: chatNoticeHTML now asks chatIsHe (Settings > Language, else the reply's letters)."""
+    return ("const esc = s => String(s);\nconst CONFIG = {user: {language: 'auto'}};\n" + _cut("function chatIsHe", "const CHAT_DONE_HE")
+            + _cut("const CHAT_FILE_NOTICE", "/* A refused action"))
+
+
 def test_file_notice_is_neutral_and_not_counted_as_failed(tmp_path):
-    src = _cut("const CHAT_FILE_NOTICE", "/* A refused action")
-    script = ("const esc = s => String(s);\n" + src + """
+    script = (_notice_src() + """
 const note = "changed while the agent worked, and none of the agent's own write calls names them, so the writer is unknown (nobody is blamed): docs/a.md, docs/b.md; left exactly as they are, nothing was reverted or deleted";
 const sys = "the agent edited system files: x.py (Edit); they were restored";
 const sp = chatRefusedSplit([note, sys, 'altium.run_drc: not run']);
@@ -54,8 +59,7 @@ def test_source_wiring():
 
 
 def test_new_file_notice_is_neutral_and_follows_the_reply_language(tmp_path):
-    src = _cut("const CHAT_FILE_NOTICE", "/* A refused action")
-    o = _run("const esc = s => String(s);\n" + src + """
+    o = _run(_notice_src() + """
 const note = "Other files changed while the agent worked (not part of your board): docs/a.md. Nothing was changed back or deleted; nothing is needed from you";
 const sp = chatRefusedSplit([note]);
 console.log(JSON.stringify({n: sp.notices.length, f: sp.fails.length, en: chatNoticeHTML(note, 'Hello'), he: chatNoticeHTML(note, 'שלום, מה שלומך')}));

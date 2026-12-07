@@ -42,10 +42,10 @@ def node(body):
 
 def test_b13_a_line_nobody_built_yet_is_not_a_red_missing():
     out = node("""
-      const l = {key: 'X1', refs: ['R1'], library: 'missing', pins_status: 'not_applicable'};
+      const l = {key: 'X1', refs: ['R1'], library: 'missing', pins_status: 'not_applicable', mpn: 'ABC123'};
       S = {library: [{line: 'X1', status: 'missing', build_status: '', built: false}], bom: [l]};
       const before = bomStatus(l);
-      // a build ran and made no model for this line: that one IS a red Missing
+      // a build ran and made no model for this line: that one IS a red Missing   // A13 (P08): it has a part number; one with none reads 'No part number' instead (next test)
       S.library = [{line: 'X1', status: 'missing', build_status: 'missing', built: false}];
       const ran = bomStatus(l);
       // no library row at all, the line is still 'missing'
