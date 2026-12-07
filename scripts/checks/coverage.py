@@ -209,9 +209,21 @@ def coverage_findings(rows):
 # "side" only for left / right: "all parts on the top side" is the assembly side of the board, not an edge
 _EDGE_RE = re.compile(r"\b(?:on|at|along)\s+(?:the\s+)?(?:(left|right)(?:[- ]hand)?\s+(?:board\s+)?(?:edge|side)"
                       r"|(top|bottom)\s+(?:board\s+)?edge)\b", re.I)
+_PLACED_RE = re.compile(r"\b(?:on|at|along|near)\s+(?:[\w'’-]+\s+){0,3}?(?:edges?|sides?)\b", re.I)
 _NOT_A_PART = re.compile(r"\b(?:no|not|nothing|never|clear|free|holes?)\b", re.I)
 _LEAD = re.compile(r"^(?:(?:and|with|place|put|keep|the|a|an|one|its)\b\s*)+", re.I)
 _TAIL = re.compile(r"(?:\s*\b(?:must|should|will|shall|to|be|is|are|sits?|goes|placed|mounted|located|sitting)\b)+$", re.I)
+
+
+def _placed_span(clause, start, end):
+    """(begin, end) of the last placement phrase ("on board edges", "on the same edge") in clause[start:end], so that a subject never
+    runs back over a part that an earlier phrase of the same sentence already placed; None when there is none."""
+    spans = [(m.start() + start, m.end() + start) for m in _PLACED_RE.finditer(clause[start:end])]
+    return spans[-1] if spans else None
+
+
+def _clean(subject):
+    return _TAIL.sub("", _LEAD.sub("", subject.strip(" ,-"))).strip(" ,-")
 
 
 def _subjects(text):
@@ -225,8 +237,12 @@ def _subjects(text):
             if listed:
                 subject, start = listed.group(1), len(clause)
             else:
-                subject, start = clause[start:m.start()].split(":")[-1], m.end()
-            subject = _TAIL.sub("", _LEAD.sub("", subject.strip(" ,-"))).strip(" ,-")
+                placed = _placed_span(clause, start, m.start())
+                subject = _clean(clause[placed[1] if placed else start:m.start()].split(":")[-1])
+                if not subject and placed:                 # "USB-C at the board edge, on the left edge": the same part, said twice
+                    subject = _clean(clause[start:placed[0]].split(":")[-1])
+                start = m.end()
+            subject = _clean(subject)
             if subject and not _NOT_A_PART.search(subject):
                 out.append((subject, (m.group(1) or m.group(2)).lower(), "edge" if re.search(r"edge", m.group(0), re.I) else "side"))
     return out

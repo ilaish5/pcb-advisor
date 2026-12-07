@@ -186,6 +186,35 @@ def test_a_listed_part_that_resolves_but_is_not_held_is_a_finding(proj):
     assert [f["message"] for f in coverage.edge_findings(store.load_idea(p), BOM)] == ["Requirement says J2 on the left edge, no constraint holds it"]
 
 
+@pytest.mark.parametrize("text", ["USB-C and I2C connector on board edges, USB-C on the left edge",
+                                  "USB-C and I2C connector on board edges and USB-C on the left edge",
+                                  "USB-C and I2C connector on board edges with USB-C on the left edge",
+                                  "USB-C and I2C connector at an edge and USB-C on the left edge",
+                                  "USB-C and I2C connector on opposite edges, USB-C on the left edge",
+                                  "USB-C and I2C connector on the same edge, USB-C on the left edge",
+                                  "USB-C and I2C connector on the board's edges, USB-C on the left edge"])
+def test_an_earlier_placement_phrase_is_not_part_of_the_next_subject(proj, text):
+    # A27: the I2C connector (J2) was placed "on board edges", not on the left edge: no finding, whatever joins the two phrases.
+    p = proj(items=HELD, text=text)
+    assert coverage.edge_findings(store.load_idea(p), BOM) == []
+
+
+def test_a_part_placed_twice_in_one_phrase_pair_keeps_its_subject(proj):
+    # "USB-C at the board edge, on the left edge": the cut after the first phrase leaves nothing, the part before it is the subject
+    p = proj(items=[], text="USB-C connector at the board edge, on the left edge")
+    assert [f["message"] for f in coverage.edge_findings(store.load_idea(p), BOM)] == ["Requirement says J1 on the left edge, no constraint holds it"]
+
+
+def test_two_real_placements_in_one_sentence_are_both_read(proj):
+    p = proj(items=HELD, text="USB-C on the left edge and the I2C connector on the top edge")
+    assert [f["message"] for f in coverage.edge_findings(store.load_idea(p), BOM)] == ["Requirement says J2 on the top edge, no constraint holds it"]
+
+
+def test_a_part_name_with_side_or_edge_is_still_its_own_subject(proj):
+    p = proj(items=HELD, text="Side-entry I2C connector on the left edge")
+    assert [f["message"] for f in coverage.edge_findings(store.load_idea(p), BOM)] == ["Requirement says J2 on the left edge, no constraint holds it"]
+
+
 def test_a_picked_part_for_an_unknown_subject_clears_the_finding(proj):
     p = proj(items=HELD, text="The antenna must be on the top edge")
     [f] = coverage.edge_findings(store.load_idea(p), BOM)
