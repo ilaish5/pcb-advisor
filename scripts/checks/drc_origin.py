@@ -131,17 +131,27 @@ def table(drc, doc=None):
     return sorted(rows, key=lambda r: -r["n"])
 
 
-def new_unwatched(before, after, watched):
+def new_unwatched(before, after, watched, before_lines=None, after_lines=None):
     """Rules NOT in `watched` (bridge.DRC_WATCHED) whose count rose from `before` to `after` ({rule: count} dicts, full rule text
-    keys): ["Minimum Solder Mask Sliver 7 -> 21 (+14)"]. The pass criteria of a route do not change; this only says what they miss."""
-    def fold(d):
+    keys): ["Minimum Solder Mask Sliver 7 -> 21 (+14)"]. The pass criteria of a route do not change; this only says what they miss.
+    Two things are never blamed on the route: a rule the check before the route did not count at all (0 -> N then compares a rule that
+    was not checked with one that was), and a violation inside one part's own footprint (two pads of the same part: "footprint"
+    origin, see origin()) when the violation lines (before_lines, after_lines) are given: only the rest of the count is compared."""
+    def fold(d, lines):
         out = {}
+        own = {}
+        for ln in lines or []:               # footprint-origin lines of each rule: the route cannot have made them
+            rule, _, rest = str(ln).partition(":")
+            if origin(rest or ln) == "footprint":
+                k = drc_jlc_map.short(rule)
+                own[k] = own.get(k, 0) + 1
         for name, n in (d or {}).items():
             if not any(str(name).startswith(w) for w in watched):
-                out[drc_jlc_map.short(name)] = out.get(drc_jlc_map.short(name), 0) + n
-        return out
-    b, a = fold(before), fold(after)
-    return [f"{k} {b.get(k, 0)} -> {n} (+{n - b.get(k, 0)})" for k, n in sorted(a.items()) if n > b.get(k, 0)]
+                k = drc_jlc_map.short(name)
+                out[k] = out.get(k, 0) + n
+        return {k: max(0, n - own.get(k, 0)) for k, n in out.items()}, set(out)
+    (b, b_seen), (a, _) = fold(before, before_lines), fold(after, after_lines)
+    return [f"{k} {b.get(k, 0)} -> {n} (+{n - b.get(k, 0)})" for k, n in sorted(a.items()) if k in b_seen and n > b.get(k, 0)]
 
 
 _NUM = r"(-?\d+(?:\.\d+)?)(mil|mm)"

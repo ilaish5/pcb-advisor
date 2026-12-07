@@ -3561,7 +3561,8 @@ def _drc_explained(before, after, doc=None):
     try:
         from checks import drc_origin
         return {"drc_origin": drc_origin.table(after, doc),
-                "new_unwatched": drc_origin.new_unwatched((before or {}).get("rules"), (after or {}).get("rules"), DRC_WATCHED)}
+                "new_unwatched": drc_origin.new_unwatched((before or {}).get("rules"), (after or {}).get("rules"), DRC_WATCHED,
+                                                         (before or {}).get("violations"), (after or {}).get("violations"))}
     except Exception:                       # noqa: BLE001
         return {"drc_origin": [], "new_unwatched": []}
 

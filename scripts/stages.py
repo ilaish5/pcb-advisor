@@ -181,6 +181,21 @@ def _drc_words(chk):
     return _plural(chk["total"], "violation") + (f" ({', '.join(names)})" if names else "")
 
 
+def _drc_split(project, chk):
+    """{fix, accept, cosmetic} of the board check by the one classifier (readiness.drc_open), the same split the Board DRC chip says
+    ("N to fix" = JLC-reject + not classified); None when the chip would say the plain violation count instead (the check is stale,
+    partial, or its classes do not add up to the total)."""
+    try:
+        import readiness
+        d = readiness.drc_open(project)
+    except Exception:       # noqa: BLE001 - no split known: the plain total is said
+        return None
+    bc = d.get("by_class") or {}
+    if d.get("state") != "checked" or sum(bc.get(c, 0) for c in readiness.CLASSES) != chk.get("total"):
+        return None
+    return {"fix": bc["JLC-reject"] + bc["unclassified"], "accept": bc["JLC-accept"], "cosmetic": bc["cosmetic"]}
+
+
 def store_short(name):
     import re
     return re.split(r" \(|:", name, maxsplit=1)[0].replace(" Constraint", "").strip()
@@ -226,6 +241,12 @@ def pcb_stage(project, model, lt):
         return _stage("pcb", "in_progress", "The board check stopped at Altium's violation limit: fix some, check again" if chk.get("stopped") else "The board check report was incomplete: run it again", "warn", 0, next_={"label": "Check the board", "act": "go:pcb"})
     if chk["total"]:
         extra = "; the board changed since" if chk["stale"] else ""
+        split = _drc_split(project, chk)
+        if split and split["fix"] != chk["total"]:
+            # ONE number on every page: the "to fix" count the Board DRC chip shows (the 127 lines are named, not counted as 127 problems)
+            words = f"{split['fix']} to fix · {split['accept']} OK at JLC · {split['cosmetic']} cosmetic; {_drc_words(chk)} in all"
+            return _stage("pcb", "issues", "Board check: " + words + extra, "bad" if split["fix"] else "warn", split["fix"],
+                          next_={"label": "Fix the board" if split["fix"] else "See the board check", "act": "go:pcb"})
         return _stage("pcb", "issues", "Board check: " + _drc_words(chk) + extra, "bad", chk["total"], next_={"label": "Fix the board", "act": "go:pcb"})
     if chk["stale"]:
         return _stage("pcb", "issues", "The board changed since the last check: check it again", "warn", 1, next_={"label": "Check the board", "act": "go:pcb"})
