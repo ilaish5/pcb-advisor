@@ -311,7 +311,7 @@ class Router:
         for z in crystal.zones(doc, self.rules):
             allow = {self._owner(n) for n in z["allow"]}
             cells = set(self._cells_within(("rect", z["rect"]), self.wb / 2 + self.q))
-            for l in ((TOP,) if z["layer"] == 1 else (BOT,) if z["layer"] == 32 else (TOP, BOT)):
+            for l in [{1: TOP, 32: BOT}[k] for k in sorted(z["layers"]) if k in (1, 32)]:
                 self.zone_cells.append((l, cells, allow))
             for j in self._cells_within(("rect", z["rect"]), self.rules["via_dia"] / 2 + self.q):
                 self.novia[j] = 1                         # no via of any net lands where its copper would reach the courtyard

@@ -202,8 +202,12 @@ class Negotiator:
         self._crystals()
 
     def _crystals(self):
-        """R3 / W31 (altium.crystal): a crystal's courtyard is closed to every net but its own and the grounds, on the crystal's outer layer (and
-        Mid-Layer 2 under a bottom crystal); no via lands there, and a crystal net takes no via at all."""
+        """R3 / W31 (altium.crystal): a crystal's courtyard is closed to every net but its own and the grounds, on the layers of zones()["layers"] (the
+        crystal's outer layer, and Mid-Layer 2 under a bottom crystal); no via lands there, and a crystal net takes no via at all.
+        A track class is blocked at grid points nearer than max(h + EPS, hypot(h, g / sqrt 2)) to the courtyard: the search steps 45 degrees between
+        grid points and never looks at the run between them, and if both ends of a run of length L are at least D from a convex shape, every point of the
+        run is at least sqrt(D^2 - L^2 / 4) from it (L = g sqrt 2 for a 45 degree step), so with that D the whole step keeps the half width h. Vias sit on
+        grid points, so a via class keeps via_r + EPS."""
         self.zone_cells, self.no_via = {}, set()
         if self.rules.get("crystal_rules") is False:
             return
@@ -211,10 +215,10 @@ class Negotiator:
         for z in crystal.zones(self.doc, self.rules):
             allow = {self.nid[n] for n in z["allow"] if n in self.nid}
             self.no_via |= {self.nid[n] for n in z["own"] if n in self.nid}
-            top, bot = z["layer"] in (1, None), z["layer"] in (32, None)
-            layers = ([R.TOP] if top else []) + ([R.BOT] + ([MID] if self.L > MID else []) if bot else [])
+            layers = [{1: R.TOP, 32: R.BOT, 3: MID}[k] for k in sorted(z["layers"])]
             for c, h in self.halves.items():
-                cells = {j for j, d in self._cells_near(("rect", z["rect"]), (self.via_r if c == "via" else h) + EPS) if d < (self.via_r if c == "via" else h) + EPS}
+                r = self.via_r + EPS if c == "via" else max(h + EPS, math.hypot(h, self.g / SQ2))
+                cells = {j for j, d in self._cells_near(("rect", z["rect"]), r) if d < r}
                 for l in ([0] if c == "via" else [x for x in layers if x < self.L]):
                     self.zone_cells.setdefault((c, l), []).append((cells, allow))
 
