@@ -506,7 +506,19 @@ def _class_rows(rec):
     for rule, n in counts.items():
         ls = by_rule.get(rule, [])
         pairs = vp.group(ls)[:20] if vp else []
-        rows.append({"rule": rule, "count": n, "listed": len(ls), "pairs": pairs,
+        try:
+            from checks import drc_origin
+            import readiness
+            ll = drc_origin.library_lines(ls)
+            lib = {}
+            for ref, _ in ll:
+                lib[ref] = lib.get(ref, 0) + 1
+            classes = [readiness.line_class(ln) for _, ln in ll]
+            split = {"within": classes.count("JLC-accept"), "below": classes.count("JLC-reject"),
+                     "unread": len(classes) - classes.count("JLC-accept") - classes.count("JLC-reject")}
+        except Exception:       # noqa: BLE001
+            lib, split = {}, {}
+        rows.append({"rule": rule, "count": n, "listed": len(ls), "pairs": pairs, "library": lib, "library_split": split,
                      "details": [vp.pair_words(p) for p in pairs[:8]] if vp else [str(x)[:160] for x in ls[:8]]})
     return rows
 
@@ -535,6 +547,14 @@ def sync_drc(project):
             jlc = drc_jlc_map.jlc_item(r["rule"]) if drc_jlc_map else None
             strict = r["rule"] in ("Short-Circuit", "Un-Routed Net") or bool(jlc)
             detail = "; ".join(r["details"]) if r["details"] else f"{r['count']} violations; the report lists none of them by object"
+            if r.get("library"):       # the note comes first: add() keeps only the first 2000 characters
+                lib = sorted(r["library"].items(), key=lambda kv: -kv[1])
+                sp = r.get("library_split") or {}
+                parts = [f"{sp[k]} {w}" for k, w in (("within", "within the fab minimum (can be accepted)"), ("below", "below the fab minimum (fix these)"),
+                                                     ("unread", "with no measured value to judge")) if sp.get(k)]
+                detail = (f"Library footprint, not the routing: {sum(r['library'].values())} of {r['listed']} listed are inside the pads of "
+                          + ", ".join(f"{ref} ({n})" for ref, n in lib[:4]) + ". The footprint comes with the part. Of these: "
+                          + ", ".join(parts) + ". " + detail)
             it = add(project, f"drc:{r['rule']}", "drc", f"DRC {r['rule']}: {r['count']} {'violation' if r['count'] == 1 else 'violations'}",
                      detail, page="pcb", check={"type": "drc_rule", "rule": r["rule"]}, source="design rule check",
                      severity="block" if strict else "warn",
