@@ -90,7 +90,7 @@ def load_index(project=None):
     if not path.exists():
         return []
     try:
-        data = json.loads(path.read_text(encoding="utf-8-sig"))      # the same rule as safeio.keep_copy: a BOM is not damage
+        data = json.loads(safeio.read_text(path))      # the same rule as safeio.keep_copy: a BOM is not damage
     except ValueError:                  # not JSON, or not UTF-8; save_index keeps a copy before it writes over this
         return []
     return data if isinstance(data, list) else []

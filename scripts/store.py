@@ -327,7 +327,7 @@ def library_status(line, entry):
 def library_manifest(project):
     """library/manifest.json (written by partlib.prepare) as {line: entry}; {} when there is none yet."""
     try:
-        man = json.loads((pdir(project) / "library" / "manifest.json").read_text(encoding="utf-8-sig"))
+        man = json.loads(safeio.read_text(pdir(project) / "library" / "manifest.json"))
     except (OSError, ValueError):
         return {}
     return man if isinstance(man, dict) else {}
@@ -2279,7 +2279,7 @@ def load_idea(project):
     path = pdir(project) / "idea.json"
     if path.exists():
         try:
-            idea = json.loads(path.read_text(encoding="utf-8-sig"))
+            idea = json.loads(safeio.read_text(path))
         except ValueError:              # not JSON or not UTF-8; save_idea keeps a copy before it writes over this
             idea = {}
     else:
@@ -2287,7 +2287,7 @@ def load_idea(project):
         idea = {}
         if old.exists():
             try:
-                o = json.loads(old.read_text(encoding="utf-8-sig"))
+                o = json.loads(safeio.read_text(old))
                 idea = {"goal": o.get("brief", ""), "blocks": o.get("blocks", []),
                         "links": o.get("links", []), "confirmed": bool(o.get("confirmed"))}
             except ValueError:
@@ -2346,7 +2346,7 @@ def load_idea_working(project):
     path = idea_draft_path(project)
     if path.is_file():
         try:
-            d = json.loads(path.read_text(encoding="utf-8-sig"))
+            d = json.loads(safeio.read_text(path))
             if isinstance(d, dict) and isinstance(d.get("idea"), dict):
                 return _idea_defaults(d["idea"])
         except (ValueError, OSError):      # a draft that cannot be read: the saved idea shows; the bytes stay (a copy is kept before a write)
@@ -2409,7 +2409,7 @@ def idea_draft_info(project):
     path = idea_draft_path(project)
     if path.is_file():
         try:
-            d = json.loads(path.read_text(encoding="utf-8-sig"))
+            d = json.loads(safeio.read_text(path))
             info["since"] = d.get("started")
             saved, draft = load_idea(project), _idea_defaults(d["idea"])
             info["changes"] = idea_changes(saved, draft)
@@ -2431,7 +2431,7 @@ def save_idea_draft(project, idea):
     started = now()
     if path.is_file():
         try:
-            started = json.loads(path.read_text(encoding="utf-8-sig")).get("started") or started
+            started = json.loads(safeio.read_text(path)).get("started") or started
         except (ValueError, OSError):
             pass
     _atomic_write_json(path, {"started": started, "updated": now(), "idea": idea})
@@ -2452,7 +2452,7 @@ def idea_versions(project):
     if not path.is_file():
         return []
     try:
-        data = json.loads(path.read_text(encoding="utf-8-sig"))
+        data = json.loads(safeio.read_text(path))
         return data if isinstance(data, list) else []
     except (ValueError, OSError):
         return []
@@ -2898,7 +2898,7 @@ def diagram_history(project):
     if not path.is_file():
         return []
     try:
-        data = json.loads(path.read_text(encoding="utf-8-sig"))
+        data = json.loads(safeio.read_text(path))
         return data if isinstance(data, list) else []
     except Exception:
         return []
@@ -2915,7 +2915,7 @@ def _save_diagram_snapshot(project, diagram):
     history = []
     if path.is_file():
         try:
-            history = json.loads(path.read_text(encoding="utf-8-sig"))
+            history = json.loads(safeio.read_text(path))
             if not isinstance(history, list):
                 history = []
         except Exception:
@@ -2937,7 +2937,7 @@ def _undo_diagram(project):
     if not path.is_file():
         raise ValueError("no undo history")
     try:
-        history = json.loads(path.read_text(encoding="utf-8-sig"))
+        history = json.loads(safeio.read_text(path))
         if not isinstance(history, list) or not history:
             raise ValueError("no undo history")
     except Exception as exc:
@@ -3571,7 +3571,7 @@ def load_sheet(project, sheet):
     if not path.exists():
         return {}
     try:
-        return json.loads(path.read_text(encoding="utf-8-sig"))
+        return json.loads(safeio.read_text(path))
     except ValueError:
         return {}
 
@@ -4486,7 +4486,7 @@ def _nc_path(project):
 
 def _nc_stored(project):
     try:
-        doc = json.loads(_nc_path(project).read_text(encoding="utf-8"))
+        doc = json.loads(safeio.read_text(_nc_path(project), "utf-8"))
         return [i for i in doc.get("items", []) if isinstance(i, dict)]
     except (OSError, ValueError):
         return []
@@ -4532,7 +4532,7 @@ def footprint_errors(project):
     """{footprint name: [what is wrong]} of the built library whose converter could not keep the source's copper truthfully (parts.json of the
     last library prepare). Such a footprint is never written to the spec the library, the drawing and the placement are built from."""
     try:
-        parts = json.loads((pdir(project) / "library" / "build" / "parts.json").read_text(encoding="utf-8"))
+        parts = json.loads(safeio.read_text(pdir(project) / "library" / "build" / "parts.json", "utf-8"))
     except (OSError, ValueError):
         return {}
     fps = parts.get("footprints") if isinstance(parts, dict) else None

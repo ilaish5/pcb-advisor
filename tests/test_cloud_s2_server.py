@@ -3,6 +3,7 @@ import json
 import pathlib
 import sys
 import threading
+import time
 import urllib.error
 import urllib.request
 
@@ -237,8 +238,11 @@ def test_s3_a_reader_never_sees_a_half_written_project_json(proj):
         while not stop.is_set():
             try:
                 json.loads(path.read_text(encoding="utf-8"))
+            except PermissionError:       # Windows only: the open is refused for a few ms while os.replace swaps the file; not a torn read
+                continue
             except Exception as exc:      # noqa: BLE001
                 bad.append(repr(exc)[:80])
+            time.sleep(0.002)      # a reader that never lets go starves os.replace, which then (by design) writes in place
     t = threading.Thread(target=reader)
     t.start()
     for n in range(400):
@@ -248,6 +252,60 @@ def test_s3_a_reader_never_sees_a_half_written_project_json(proj):
     t.join()
     assert not bad, (len(bad), bad[:2])
     assert not list(path.parent.glob("*.tmp")), "no temp file is left behind"
+
+
+def test_s3_a_read_is_retried_while_a_save_swaps_the_file(tmp_path, monkeypatch):
+    """Windows: opening a file is refused for a few ms while os.replace swaps it. safeio.read_bytes retries; a folder and a lasting lock raise."""
+    import pathlib as pl
+    import safeio
+    f = tmp_path / "p.json"
+    f.write_text("{}", encoding="utf-8")
+    real, calls = pl.Path.read_bytes, {"n": 0}
+
+    def flaky(self):
+        calls["n"] += 1
+        if calls["n"] < 4:
+            raise PermissionError(13, "denied", str(self))
+        return real(self)
+    monkeypatch.setattr(safeio, "_WINDOWS", True)           # the retry is on (the flag, not os.name: that would break pathlib on Linux)
+    monkeypatch.setattr(pl.Path, "read_bytes", flaky)
+    assert safeio.read_json(f) == {} and calls["n"] == 4
+    monkeypatch.setattr(pl.Path, "read_bytes", lambda self: (_ for _ in ()).throw(PermissionError(13, "denied", str(self))))
+    with pytest.raises(PermissionError):
+        safeio.read_bytes(f)
+
+
+def test_s3_a_folder_read_as_a_file_is_an_is_a_folder_error_on_every_system(tmp_path, monkeypatch):
+    """Windows says PermissionError for a folder opened as a file; that would look like a lock. safeio raises IsADirectoryError instead."""
+    import safeio
+    monkeypatch.setattr(safeio, "_WINDOWS", True)
+    d = tmp_path / "log.jsonl"
+    d.mkdir()
+    for fn in (safeio.read_bytes, safeio.text_lines, safeio.read_json, safeio.read_text):
+        with pytest.raises(IsADirectoryError):
+            fn(d)
+
+
+def test_s3_a_lock_on_a_folder_that_is_not_a_read_still_gets_the_423(server, proj, monkeypatch):
+    """Archiving a project whose folder another program (Explorer, a sync client) holds: PermissionError naming the folder -> 423."""
+    import project
+    import workspace
+    folder = workspace.project_dir(proj)
+
+    def held(*a, **k):
+        raise PermissionError(13, "The process cannot access the file", str(folder))
+    monkeypatch.setattr(project, "move_to_archive", held)
+    code, body = post(server, "/api/projects/archive", {"name": proj})
+    assert code == 423 and "open in another program" in body["error"]
+
+
+def test_s3_a_get_with_a_folder_as_state_file_is_a_damaged_500(server, proj):
+    import workspace
+    path = workspace.project_dir(proj) / "bom-log.jsonl"
+    path.unlink(missing_ok=True)
+    path.mkdir()
+    code, body = get(server, f"/api/state?project={proj}")
+    assert code == 500 and body.get("damaged") and "bom-log.jsonl" in body["error"]
 
 
 def test_s3_replace_is_retried_when_another_process_holds_the_file(tmp_path, monkeypatch):

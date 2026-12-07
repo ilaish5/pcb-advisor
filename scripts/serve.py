@@ -3897,6 +3897,17 @@ class Handler(BaseHTTPRequestHandler):
             rec["traceback"] = self._tb
         runlog.event("request", **rec)
 
+    def _unreadable(self, exc):
+        """A file that cannot be opened (not a sharing violation): the answer names it."""
+        writes = self.command != "GET"              # a POST may have saved part of its change before it failed
+        after = ("Part of this change may have been saved: reload the page to see what was." if writes
+                 else "Nothing was changed: this request only reads.")
+        target = _target_of(exc)
+        what = "cannot be read or written" if writes else "cannot be read"
+        return self._send(500, {"error": f"{target.name} {what} ({exc.strerror or type(exc).__name__}): {target}. {after} "
+                                         "Fix or move the file aside, then reload the page.",
+                                "file": str(target), "damaged": not writes})
+
     def _guarded_run(self, fn):
         """A project file another program holds open (Windows: an editor) is an answer, not a dropped connection."""
         try:
@@ -3921,15 +3932,10 @@ class Handler(BaseHTTPRequestHandler):
                 if bad:
                     why = safeio.DamagedFile(bad, "it is not valid text or JSON")
                     return self._send(500, {"error": str(why), "file": str(bad), "damaged": True})
-            writes = self.command != "GET"          # a POST may have saved part of its change before it failed
-            after = ("Part of this change may have been saved: reload the page to see what was." if writes
-                     else "Nothing was changed: this request only reads.")
             if isinstance(exc, OSError) and exc.filename:       # a file that cannot be opened (not a sharing violation): which one
-                target = _target_of(exc)
-                what = "cannot be read or written" if writes else "cannot be read"
-                return self._send(500, {"error": f"{target.name} {what} ({exc.strerror or type(exc).__name__}): {target}. {after} "
-                                                 "Fix or move the file aside, then reload the page.",
-                                        "file": str(target), "damaged": not writes})
+                return self._unreadable(exc)
+            after = ("Part of this change may have been saved: reload the page to see what was." if self.command != "GET"
+                     else "Nothing was changed: this request only reads.")
             return self._send(500, {"error": f"The server could not finish this request ({type(exc).__name__}: {str(exc)[:300]}). {after} "
                                              "Reload the page; if it comes back, send the report (Help > Report a problem).", "internal": True})
 

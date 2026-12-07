@@ -5,6 +5,7 @@ Reading such a file as text raises UnicodeDecodeError for the WHOLE file. Here a
 a line that cannot be decoded or parsed is skipped when reading. Nothing is ever rewritten by a read: the bytes stay in the file.
 A whole-file JSON that cannot be read raises DamagedFile, whose message names the file and says what to do."""
 import contextlib
+import errno
 import json
 import os
 import pathlib
@@ -13,6 +14,7 @@ import threading
 import time
 
 
+_WINDOWS = os.name == "nt"      # a flag (not os.name read each time) so a test can switch the retry
 EXT = "\\\\?\\"          # the extended-length prefix: lifts the 259-character limit on Windows
 
 
@@ -47,7 +49,7 @@ def file_of(exc):
 def text_lines(path):
     """The non-blank lines of a text file as str; a line that is not valid UTF-8 (a torn tail) is left out of the result only."""
     out = []
-    for raw in pathlib.Path(path).read_bytes().split(b"\n"):
+    for raw in read_bytes(path).split(b"\n"):
         raw = raw.rstrip(b"\r")
         if not raw.strip():
             continue
@@ -72,11 +74,32 @@ def jsonl(path):
     return out
 
 
+def read_bytes(path):
+    """A file's bytes. A folder raises IsADirectoryError on every system (Windows says "permission denied" for it, which would look like a
+    lock). On Windows an open is refused with PermissionError for a few ms while another thread or process swaps the file (os.replace in
+    atomic_write_text), so that is retried (10 x 20 ms); a lock that stays still raises."""
+    path = pathlib.Path(path)
+    for attempt in range(10):
+        if path.is_dir():
+            raise IsADirectoryError(errno.EISDIR, "is a folder, not a file", str(path))
+        try:
+            return path.read_bytes()
+        except PermissionError:
+            if not _WINDOWS or attempt == 9:
+                raise
+            time.sleep(0.02)
+
+
+def read_text(path, encoding="utf-8-sig"):
+    """The text of a whole file, read as read_bytes does (UnicodeDecodeError for bytes that are not valid text, as read_text would)."""
+    return read_bytes(path).decode(encoding)
+
+
 def read_json(path, encoding="utf-8-sig"):
     """A whole-file JSON value. Raises DamagedFile (not UnicodeDecodeError / JSONDecodeError) when the file cannot be read."""
     path = pathlib.Path(path)
     try:
-        return json.loads(path.read_bytes().decode(encoding))
+        return json.loads(read_bytes(path).decode(encoding))
     except UnicodeDecodeError as exc:
         raise DamagedFile(path, "it is not valid text: " + str(exc.reason)) from exc
     except json.JSONDecodeError as exc:

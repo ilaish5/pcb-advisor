@@ -68,8 +68,9 @@ def load(reload=False):
     cfg = defaults()
     path = config_path()
     if path.exists():
+        import safeio
         try:
-            cfg = _merge(cfg, json.loads(path.read_text(encoding="utf-8-sig")))
+            cfg = _merge(cfg, json.loads(safeio.read_text(path)))
         except ValueError as exc:       # JSONDecodeError or UnicodeDecodeError
             raise SystemExit(f"{path} is not valid JSON text: {exc}")
 
