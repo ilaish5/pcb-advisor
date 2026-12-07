@@ -189,6 +189,12 @@ def build_preset(board=None) -> dict:
         "generally recommended and asks >= 0.09 mm between an opening and a neighbouring trace; a negative expansion covers the pad "
         "[P1, P7]. 2 mil (0.05 mm) is the advisor's start value inside that range, not a JLC standard.",
         attrs={"EXPANSION": "2mil"}, mm={"value_mm": round(2 * MIL, 4)})
+    add("SolderMaskExpansion", "SolderMaskExpansion_Via", "2mil",
+        "Vias tented by rule: no mask opening on either side, so a via makes no mask sliver or silk-over-mask hit. Tented is JLC's usual "
+        "via covering [P5]; a bare via on HASL needs 0.2 mm to other exposed copper. Turn this rule off to keep bare vias. "
+        "ISTENTINGTOP is the key Altium writes for 'Force complete tenting on top' (seen in real board files); the bottom key is not in "
+        "any real record at hand, so only the top side is written here. Not checked in a live Altium.",
+        attrs={"EXPANSION": "2mil", "ISTENTINGTOP": "TRUE"}, mm={"value_mm": round(2 * MIL, 4)}, scope1="IsVia")
     if tier >= 2:
         sliver_floor, sliver_mil, colour_txt = SLIVER_2OZ_MM, 8, "2 oz, any colour"
     else:

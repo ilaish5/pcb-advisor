@@ -2326,12 +2326,17 @@ begin
         V.HoleSize := MmCoord(Hole);
         V.LowLayer := eTopLayer;
         V.HighLayer := eBottomLayer;
-        { W29: tented on both sides (no mask opening): a bare via on HASL needs 0.2 mm to every other opening and makes mask webs }
+        { W29: tented on both sides (no mask opening): a bare via on HASL needs 0.2 mm to every other opening and makes mask webs.
+          Live 7 Dec: the saved vias still had no tent bit (the board's mask rule can override a via's own flag), so the flags are also
+          set once the via is on the board. This procedure cannot see what the save keeps: the route reads the saved file and says how
+          many vias are open (A47); the tenting itself comes from the preset rule SolderMaskExpansion_Via. }
         V.IsTenting_Top := True;
         V.IsTenting_Bottom := True;
         B.AddPCBObject(V);
         V.Net := N;
         N.AddPCBObject(V);
+        V.IsTenting_Top := True;
+        V.IsTenting_Bottom := True;
         PCBServer.SendMessageToRobots(B.I_ObjectAddress, c_Broadcast, PCBM_BoardRegisteration, V.I_ObjectAddress);
         Touch(Path, NetName);
     finally

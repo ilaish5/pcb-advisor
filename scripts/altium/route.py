@@ -108,6 +108,19 @@ def rules_from_doc(doc):
                 out["width"], out["width_min"], out["width_max"] = w, mn if mn is not None else w, mx if mx is not None else 10.0
     if clear:
         out["clearance"] = max(clear)
+    # A via that is not tented has a mask opening: its copper keeps the sliver rule plus the mask expansion of the via and of the pad
+    # from an SMD pad, or the mask dam between the two openings is under the rule. "via_web" is that gap beyond the clearance. It is 0
+    # when no sliver rule is on the board, or the rule that applies to vias tents every side that has SMD pads (no opening, no dam).
+    import mask_rules
+    rl = [r for r in doc.get("rules", []) if str(r.get("ENABLED", "TRUE")).upper() == "TRUE"]
+    sliver = [_len(r.get("MINSOLDERMASKWIDTH")) for r in rl if r.get("RULEKIND") == "MinimumSolderMaskSliver" and _len(r.get("MINSOLDERMASKWIDTH")) is not None]
+    tent = mask_rules.via_tenting(rl)
+    sides = {"top"} | ({"bottom"} if any(p.get("layer") == 32 and not p.get("hole_mm") for p in doc.get("pads", [])) else set())
+    if not sliver or (tent and all(tent[s] for s in sides)):
+        out["via_web"] = 0.0
+    else:
+        exp = [(_len((mask_rules.effective(rl, o)[0] or {}).get("EXPANSION")) or 0.0) for o in ("via", "pad")]
+        out["via_web"] = max(0.0, max(sliver) + sum(exp) - out["clearance"])
     out["edge"] = max(out["edge"], out["clearance"])
     return out
 
@@ -410,7 +423,7 @@ class Router:
             for j in self._cells_within(shape["geo"], r):
                 self._mark(True, l, j, owner)
         if shape["smd"]:                                  # no via in an SMD pad nor within clearance of its copper
-            for j in self._cells_within(shape["geo"], self.rules["via_dia"] / 2 + self.clear + 0.005):
+            for j in self._cells_within(shape["geo"], self.rules["via_dia"] / 2 + self.clear + self.rules.get("via_web", 0.0) + 0.005):
                 self.novia[j] = 1
         if owner == -2:
             return
@@ -917,14 +930,14 @@ class Router:
         r, clear, edge, box = self.rules["via_dia"] / 2, self.clear + margin + 2e-4, self.rules["edge"], self.box
         if x - r < box[0] + edge or x + r > box[2] - edge or y - r < box[1] + edge or y + r > box[3] - edge:
             return False
-        reach = r + clear
+        reach = r + clear + self.rules.get("via_web", 0.0)
         for s in self.shapes:
             bb = s.get("bb")
             if bb is None:
                 bb = s["bb"] = _bbox(s["geo"])
             if bb[2] < x - reach or bb[0] > x + reach or bb[3] < y - reach or bb[1] > y + reach:
                 continue
-            if (s["smd"] or s["net"] != net) and _dist(s["geo"], (x, y), (x, y)) - r < clear:
+            if (s["smd"] or s["net"] != net) and _dist(s["geo"], (x, y), (x, y)) - r < clear + (self.rules.get("via_web", 0.0) if s["smd"] else 0.0):
                 return False
         for other, rr in self.routed.items():
             if other == net:
@@ -2080,7 +2093,7 @@ def _violations(shapes, items, rules, box, nets=None):
     lay = {1: TOP, 32: BOT, 3: 2}                                # 2: Mid-Layer 2 (a 4 layer board)
     want = (lambda a, b: True) if nets is None else (lambda a, b: a in nets or b in nets)
     sh_idx = _Index([_bbox(sh["geo"]) for sh in shapes])
-    pad = clear + 0.01                                           # the reach of a clearance test beyond the copper itself
+    pad = clear + rules.get("via_web", 0.0) + 0.01               # the reach of a clearance test beyond the copper itself
     tb = [(min(t["x1"], t["x2"]) - t["width"] / 2, min(t["y1"], t["y2"]) - t["width"] / 2,
            max(t["x1"], t["x2"]) + t["width"] / 2, max(t["y1"], t["y2"]) + t["width"] / 2) for t in tracks]
     tr_idx = _Index(tb)
@@ -2118,7 +2131,7 @@ def _violations(shapes, items, rules, box, nets=None):
         for k in sh_idx.near(q):
             sh = shapes[k]
             d = _dist(sh["geo"], p, p) - r
-            if sh["smd"] and d < clear - 1e-3:                       # via-in-pad is never allowed, whatever the net
+            if sh["smd"] and d < clear + rules.get("via_web", 0.0) - 1e-3:   # via-in-pad is never allowed, whatever the net; an open via keeps the mask dam
                 if want(v["net"], sh["net"]):
                     out.append((f"via of {v['net']} at ({v['x']:.2f}, {v['y']:.2f}) is in or too near SMD pad {sh['tag']}", (v["net"], sh["net"])))
             elif sh["net"] != v["net"] and d < clear - 1e-3 and want(v["net"], sh["net"]):

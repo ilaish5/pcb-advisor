@@ -296,7 +296,7 @@ def test_import_rules_sends_the_preset_and_extras_minus_the_disabled_ones(lte, f
     assert off not in sent and set(names) - {off} <= set(sent)               # the rule that is off is not written
     assert sent["Silk_Silk"][1:3] == (str(pcb), "SilkToSilkClearance") and "SilkToSilkClearance=80000" in sent["Silk_Silk"]
     assert "Poly_Conn" not in sent                                            # a kind we cannot write is reported, not sent
-    assert [x["name"] for x in res["skipped"]] == ["Poly_Conn"]
+    assert [x["name"] for x in res["skipped"]] == ["SolderMaskExpansion_Via", "Poly_Conn"]      # the via rule reaches the board by the .RUL file only (A47)
     assert all(f.isascii() for c in sent.values() for f in c)
     assert (pathlib.Path(res["backup"]) / pcb.name).read_bytes() == (FIX / "rules-board.PcbDoc").read_bytes()
     assert any(e["op"] == "import-rules" for e in store.read_jsonl(store.pdir(lte) / "altium-log.jsonl"))
@@ -446,10 +446,11 @@ def test_import_rules_flags_a_rule_the_file_has_but_altiums_board_does_not(lte, 
     names = [rec["NAME"] for rec, _ in todo]
     lost = names[0]
     mem = [names[1:]]
+    board_had = bridge.rules_mod.read_pcbdoc(pcb)["rules"]      # what the file held before: it still holds it after Altium wrote the rest
 
     def run(cmds, **k):                  # Altium wrote the file (the read-back confirms every rule); memory lacks the first
         monkeypatch.setattr(bridge.rules_mod, "read_pcbdoc",
-                            lambda p: {"rules": [dict(rec, NAME=rec["NAME"]) for rec, _ in todo]})
+                            lambda p: {"rules": board_had + [dict(rec, NAME=rec["NAME"]) for rec, _ in todo]})
         return _in_memory(mem[0])
     monkeypatch.setattr(bridge, "run_commands", run)
     res = bridge.import_rules(lte)
