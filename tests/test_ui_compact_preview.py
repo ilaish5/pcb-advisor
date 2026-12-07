@@ -51,6 +51,7 @@ def test_the_canvas_overlay_floats_over_the_drawing_and_the_header_is_one_row():
     assert re.search(r"\.vh-main>\.acts\s*\{[^}]*margin-left:auto", base)                # the actions at the right end of the title row; Next has its own slot
     stage = re.search(r"\.pv-stage\s*\{([^}]*)\}", CSS).group(1).replace(" ", "")
     assert "flex:1" in stage and "min-height:0" in stage                               # the canvas still takes the rest of the pane
+    assert re.search(r"\.pv:has\(>\.lg-card\)>\.pv-stage\s*\{[^}]*flex:1 0 max\(360px,\s*60vh\)", CSS)   # with a Findings card the drawing keeps a floor and the page scrolls
     assert not re.search(r"#[0-9a-fA-F]{3,8}\b", CSS)
 
 
