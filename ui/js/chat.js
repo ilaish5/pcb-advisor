@@ -494,7 +494,7 @@ const CHAT_ACT_VERB_MANY = {
   'idea.propose:kept': n => `${n} requirements already there, unchanged`,
 };
 /* The same groups in Hebrew: each count says what really happened (a kept requirement and a removed constraint are not "added"). */
-const CHAT_SAVE_HE = ' (\u05e9\u05de\u05d5\u05e8 \u05db\u05d3\u05d9 \u05dc\u05d0\u05e9\u05e8)';
+const CHAT_SAVE_HE = ' (\u05e9\u05de\u05d5\u05e8 \u05d1\u05d3\u05e3 \u05d4\u05e8\u05e2\u05d9\u05d5\u05df \u05db\u05d3\u05d9 \u05dc\u05d0\u05e9\u05e8)';
 const CHAT_ACT_MANY_HE = {
   'idea.propose': n => `${n} \u05d3\u05e8\u05d9\u05e9\u05d5\u05ea \u05e0\u05d5\u05e1\u05e4\u05d5`, 'idea.constrain': n => `${n} \u05d0\u05d9\u05dc\u05d5\u05e6\u05d9\u05dd \u05d4\u05d5\u05e6\u05e2\u05d5${CHAT_SAVE_HE}`,
   'bom.propose': n => `${n} \u05d4\u05e6\u05e2\u05d5\u05ea \u05d1-BOM`, 'net.set_current': n => `${n} \u05d6\u05e8\u05de\u05d9\u05dd \u05d4\u05d5\u05e6\u05e2\u05d5 \u05dc\u05e8\u05e9\u05ea`,

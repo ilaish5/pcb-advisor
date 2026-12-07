@@ -182,11 +182,11 @@ def test_a_hebrew_kept_requirement_does_not_say_added():
 
 def test_a_hebrew_constraint_remove_says_removed_and_keeps_save_to_confirm():
     (one,) = _chips(["idea.constrain: remove h1"], "שלום")
-    assert "הוסר" in one and "שמור כדי לאשר" in one and "הוצע" not in one
+    assert "הוסר" in one and "שמור בדף הרעיון כדי לאשר" in one and "הוצע" not in one
     (upd,) = _chips(["idea.constrain: update h1 (proposed; the student confirms with Save)"], "שלום")
-    assert "שונה" in upd and "שמור כדי לאשר" in upd
+    assert "שונה" in upd and "שמור בדף הרעיון כדי לאשר" in upd
     (many,) = _chips(["idea.constrain: remove h1", "idea.constrain: remove h2"], "שלום")
-    assert "2" in many and "הוסרו" in many and "הוצע" not in many and "שמור כדי לאשר" in many
+    assert "2" in many and "הוסרו" in many and "הוצע" not in many and "שמור בדף הרעיון כדי לאשר" in many
 
 
 def test_a_hebrew_bom_chip_names_the_part_and_each_one_stays_its_own_button():

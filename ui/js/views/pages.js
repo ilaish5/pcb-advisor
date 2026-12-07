@@ -406,8 +406,9 @@ function setSkillsHTML() {
 function settingsNotices(c) {
   const chips = [], cur = ((c && c.engines) || []).find(e => e.active);
   if (cur && !cur.available) {
-    const t = `${cur.title || cur.id} can't run now${cur.reason ? ': ' + cur.reason : ''}.`;
-    chips.push({k: 'set:engine', type: 'problem', tone: 'warn', label: `${cur.title || cur.id} can't run now`, title: t, panel: `<p>${esc(t)}</p>`});
+    const own = cur.status !== 'implemented' && cur.reason, name = cur.title || cur.id;
+    const t = own ? cur.reason : `${name} can't run now${cur.reason ? ': ' + cur.reason : ''}.`;
+    chips.push({k: 'set:engine', type: 'problem', tone: 'warn', label: own ? cur.reason : `${name} can't run now`, title: t, panel: `<p>${esc(t)}</p>`});
   }
   const l = ALTIUM_DATA && ALTIUM_DATA.linked, sum = (l && l.summary) || {};
   if (l && !l.exists) chips.push({k: 'set:prj', type: 'problem', tone: 'warn', label: 'The project file is not on this machine', title: 'Change the link or unlink it', panel: '<p>The project file is not on this machine. Change the link or unlink it.</p>'});

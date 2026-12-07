@@ -144,3 +144,10 @@ def test_review_round_the_word_stays_with_its_chip_and_the_counts_have_one_defin
     assert "to fix" in _fn(prev, "drcSummary") and "OK at JLC" in _fn(prev, "drcSummary")
     assert "to fix" in _src("js/views/outputs.js") and "OK at JLC" in _src("js/views/outputs.js")
     assert "open ${open === 1 ? 'finding' : 'findings'}" in _src("js/views/ledger.js")                       # the Findings count says what it counts
+
+
+def test_settings_engine_chip_keeps_the_reason_alone_for_a_non_implemented_engine():
+    src = _src("js/views/pages.js")
+    assert "cur.status !== 'implemented' && cur.reason" in src
+    assert "label: own ? cur.reason" in src
+    assert "const t = own ? cur.reason :" in src
