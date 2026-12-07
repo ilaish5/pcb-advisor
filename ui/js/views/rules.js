@@ -88,16 +88,15 @@ function rulesHeader(rd) {
   const actions = linked ? pvStepBtn('rules')       // a step button like Draw / Place / Route: live list, Stop, the answer after a reload
     + menu({icon: 'more', title: 'More'}, [{label: 'Preset only (.RUL)', act: 'rules-preset'}]) : '';
   const primary = `<a class="btn pri" href="/api/rules/export?${q()}" download="${esc(PROJECT)}-rules${linked ? '-board' : ''}.RUL" title="${linked ? 'All the rules of your board, with the JLC values filled in' : 'The JLC preset rules'}">${icon('download')}<span>Download .RUL</span></a>`;
-  return viewHeader({title: 'Rules', meta, actions, primary, next: vhNext('rules')}) + rulesDrcRow(linked);
+  return viewHeader({title: 'Rules', meta, actions, primary, next: vhNext('rules')});
 }
-/* The second row of the header: the board's own design rule check, kept apart from the rule set above (a matching rule set says nothing about
-   the board). From S.board_check, which the server keeps (board-log.jsonl): the count, when it ran, and whether the board changed since. */
-function rulesDrcRow(linked) {
-  if (!linked) return '';
-  const c = S && S.board_check;
-  const {tone, text} = drcSummary(c);
-  return `<div class="rules-drc meta" role="status"><span class="${tone ? tone + '-t' : ''}">${esc(text)}</span> ${pvStepBtn('drc', {kind: 'link'})}</div>` +
-    (pvBusy === 'drc' ? pvStepNote('pcb', true) : '');      // the live line with the m:ss clock and Stop, as on the Layout page (the step is Layout's)
+/* The notices of the page, in the shared notice area (kit.js noticeArea): the board's own design rule check (kept apart from the rule set: a
+   matching rule set says nothing about the board), the answer of the last step, and, with no board, the way to link one.
+   The live line of a step (m:ss clock, Stop) comes first; the DRC step is Layout's, so its line is Layout's too. */
+function rulesNotices(rd) {
+  const linked = !!(rd && rd.linked_pcb);
+  return (pvBusy === 'drc' ? pvStepNote('pcb', true) : '') + pvPageNotices('rules', [
+    linked ? drcChip('rules') : {k: 'rules:link', type: 'info', label: 'No board linked: link one in Settings to compare its rules', title: 'Link a project in Settings to compare its rules', page: 'settings'}]);
 }
 
 /* ---------- the diff ---------- */
@@ -398,8 +397,8 @@ function rulesHTML(container) {
   let body;
   if (segv === 'calc') body = calcsHTML();
   else body = (linked ? rulesDiffSection(rd)
-    : banner({tone: 'info', html: `No board linked. Link a project in ${btn('Settings', {kind: 'link', page: 'settings'})} to compare its rules.`})) + rulesDiscs(rd);
-  return rulesHeader(rd) + pvStepNote('rules') + `<div class="vb rules-vb">${switcher}${body}</div>`;
+    : '') + rulesDiscs(rd);
+  return rulesHeader(rd) + rulesNotices(rd) + `<div class="vb rules-vb">${switcher}${body}</div>`;
 }
 function rulesFocus(sel) {       // a redraw drops the focus; give it back to the control the user just used
   const el = $(sel);

@@ -49,7 +49,7 @@ def test_the_flow_is_wired_to_the_server_routes_and_the_dfm_page():
     for route in ("/api/pins/confirm-data", "/api/pins/confirm", "/api/pins/revoke", "/api/pins/accept-all"):
         assert route in PINS
     checks = (UI / "js" / "views" / "checks.js").read_text(encoding="utf-8")
-    assert "pinRisksHTML()" in checks and "pinsAcceptAllBtn()" in checks
+    assert "pinRisksHTML()" in (UI / "js" / "views" / "outputs.js").read_text(encoding="utf-8") and "pinsAcceptAllBtn()" in checks      # the pin decisions are listed on Outputs; DFM links there
     assert "Accepted risk" in (UI / "js" / "views" / "bom.js").read_text(encoding="utf-8")
     assert "pinsInspHTML(l)" in (UI / "js" / "views" / "inspector.js").read_text(encoding="utf-8")
     assert "verifyToast(r.result)" in (UI / "js" / "core.js").read_text(encoding="utf-8")

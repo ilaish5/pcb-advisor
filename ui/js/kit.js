@@ -174,6 +174,45 @@ function banner(o) {
 function errorLine(what, message, actions) {
   return banner({tone: 'bad', text: `Couldn't ${what}: ${message}`, actions});
 }
+/* noticeArea(page, items, {aside}) -> THE ONE place every screen keeps its notices: a single row of small chips right under the page header,
+   on the page's own 24 px column, with the details of a chip in a panel under the row (a real button, aria-expanded, Escape closes it).
+   A chip is {k, type, tone, label, title, panel, acts, page, cls, extra}:
+     type  'problem' (needs you: a decision or a fault), 'check' (the answer of a check or a run) or 'info' (a fact, a limit, a tip).
+           Default: warn/bad tones are problems, anything else is info. The row groups chips by type, problems first.
+     tone  'ok' | 'warn' | 'bad' | '' (the dot). Only a real problem is amber or red: counts and tips stay neutral.
+     panel the html the chip opens (without it the chip is plain text); cls adds a class to the chip.
+     acts  small buttons that stay beside the chip (a decision that must not hide behind a click: Save, Revert).
+     page  the chip is a link to that page instead of a panel.
+     extra html shown under the row (a card that is more than a note, e.g. the NC proposal).
+   The previews' status row (pvStatusRow) is this same function; Rules, Outputs, DFM, BOM, Sources, Settings and Idea call it too. */
+const NA_OPEN = {};       // page -> the key of the chip whose panel is open ('' = the student closed it), kept across redraws
+const NA_TYPES = {problem: 'Needs you', check: 'Checks', info: 'Good to know'};
+/* a chip label is short: the first sentence, cut at a word; the whole text is the chip's title and its panel */
+const naShort = (t, n) => { t = String(t || '').trim(); const one = t.split(/(?<=[.!?])\s/)[0].replace(/[.:]$/, ''); n = n || 64; return one.length <= n ? one : one.slice(0, n - 1).replace(/\s+\S*$/, '') + '…'; };
+const naChipId = (page, k) => `pvsp-${page}-${String(k).replace(/[^\w]/g, '-')}`;
+function noticeArea(page, items, aside) {
+  const chips = (items || []).filter(c => c && c.label);
+  const extra = chips.map(c => c.extra || '').join('');
+  if (!chips.length && !aside) return extra ? `<div class="pv-status-extra">${extra}</div>` : '';
+  const withPanel = chips.filter(c => c.panel && !c.page);
+  const open = NA_OPEN[page] || '';
+  const typeOf = c => c.type || (c.tone === 'warn' || c.tone === 'bad' ? 'problem' : 'info');
+  const one = c => {
+    const dot = `<span class="pv-dot ${c.tone || ''}" aria-hidden="true"></span>`;
+    const cls = 'pv-chip' + (c.cls ? ' ' + c.cls : '');
+    if (c.page) return `<button type="button" class="${cls} pv-chip-link" data-page="${kesc(c.page)}" title="${kesc(c.title || '')}">${dot}<span>${kesc(c.label)}</span></button>`;
+    if (!c.panel) return `<span class="${cls}" title="${kesc(c.title || '')}">${dot}<span>${kesc(c.label)}</span></span>`;
+    return `<button type="button" class="${cls}" data-act="pv-chip" data-k="${kesc(c.k)}" aria-expanded="${open === c.k}" aria-controls="${naChipId(page, c.k)}" title="${kesc(c.title || '')}">${dot}<span>${kesc(c.label)}</span><span class="pv-chev" aria-hidden="true"></span></button>` +
+      (c.acts ? `<span class="pv-chip-acts">${c.acts}</span>` : '');
+  };
+  const groups = Object.keys(NA_TYPES).map(t => [t, chips.filter(c => typeOf(c) === t)]).filter(g => g[1].length);
+  // the type word and the group's first chip are one unit (.na-lead): the word never ends a line alone
+  const row = groups.map(([t, list]) => `<span class="na-group" role="group" aria-label="${kesc(NA_TYPES[t])}" data-type="${t}"><span class="na-lead">` +
+    (groups.length > 1 ? `<span class="na-type" aria-hidden="true">${kesc(NA_TYPES[t])}</span>` : '') + one(list[0]) + '</span>' + list.slice(1).map(one).join('') + '</span>').join('') +
+    (aside ? `<span class="pv-aside">${kesc(aside)}</span>` : '');
+  const panels = withPanel.map(c => `<div class="pv-status-panel" id="${naChipId(page, c.k)}" role="region" aria-label="${kesc(c.label)}"${open === c.k ? '' : ' hidden'}>${c.panel}</div>`).join('');
+  return `<div class="pv-status" data-page-of="${kesc(page)}" role="group" aria-label="Notices on this page">${row}</div>${panels}${extra ? `<div class="pv-status-extra">${extra}</div>` : ''}`;
+}
 function kv(pairs) {
   return '<dl class="kv">' + pairs.filter(p => p && p[1] != null && p[1] !== '').map(([k, v, raw]) => `<dt>${kesc(k)}</dt><dd>${raw ? v : kesc(v)}</dd>`).join('') + '</dl>';
 }

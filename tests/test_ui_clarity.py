@@ -201,10 +201,10 @@ def test_the_draft_info_says_when_nothing_was_ever_saved(tmp_path, monkeypatch):
 # ---- 61 / 62 ----
 def test_outputs_shows_the_pin_risks_and_the_last_board_check_survives_a_reload():
     out = _src("js/views/outputs.js")
-    assert out.count("outPinRisks()") >= 2 and "pinRisksHTML()" in out
+    assert "function outRisksChip" in out and "outRisksChip()" in out and "pinRisksHTML()" in out      # the pin decisions are one chip of Outputs' notice area
     prev = _src("js/views/previews.js")
     assert "pvSeedNote(page)" in _fn(prev, "pvStepNote") and "S.board_check" in prev
-    assert "drcSummary(c)" in _src("js/views/rules.js")      # one sentence for the Rules header and the Layout note
+    assert "drcChip('rules')" in _src("js/views/rules.js") and "drcSummary(c)" in _fn(prev, "drcChip")      # one sentence for the Rules header and the Layout note
 
 
 @needs_node

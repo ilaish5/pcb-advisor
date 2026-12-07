@@ -821,7 +821,7 @@ function chatSuggestionItems() {
   const stages = Array.isArray(S.stages) ? S.stages : [];
   const here = stages.find(x => x && x.id === chatStage());       // U8: a chip speaks about the page the student is on, never about another stage
   const name = here && (CHAT_STAGE_NAMES[here.id] || here.id);
-  if (here && here.state === 'issues') items.push({text: `What is wrong in ${name}${here.open ? ` (${here.open} open)` : ''}, and how do I fix it?`});
+  if (here && here.state === 'issues') items.push({text: `What is wrong in ${name}, and how do I fix it?`});
   const nxt = chatNextText(here && here.next);
   // one next step per screen: a page that has its own Next button (every stage page but the last) is not given a second one here (X8)
   const pageNext = here && typeof stageNextBtn === 'function' ? stageNextBtn(here.id) : '';
@@ -963,7 +963,7 @@ function chatResetAt(iso) {
 /* One friendly card for an engine failure the server named; '' for any other kind, which keeps the plain error line. */
 function chatErrorCard(err) {
   const retry = err.text ? btn('Retry', {size: 'sm', act: 'retry'}) : '';
-  const card = (html, acts) => `<div class="note bad chat-card" role="alert"><span>${html}</span><span class="acts">${acts || ''}${retry}</span></div>`;
+  const card = (html, acts) => banner({tone: 'bad', cls: 'chat-card', html, actions: (acts || '') + retry});       // the one message strip (kit.js banner), like every other failure
   const settings = label => btn(label, {kind: 'link', size: 'sm', act: 'chat-settings', title: 'Settings › Engine'});
   const checks = btn('Run checks', {kind: 'link', size: 'sm', act: 'chat-checks', title: 'Check what is missing and how to fix it'});
   if (err.kind === 'not_logged_in') return card('Claude Code is not signed in. Open a terminal, run <span class="m">claude auth login</span>, then press Retry.', checks);

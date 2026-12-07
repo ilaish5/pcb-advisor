@@ -9,7 +9,8 @@ def test_every_return_of_outputsHTML_carries_the_readiness_card():
     body = SRC[SRC.index("function outputsHTML("):SRC.index("/* ---------- action + change handlers")]
     returns = re.findall(r"return [^;]*;", body, re.S)
     assert len(returns) == 3
-    assert all("outReadyCard()" in r for r in returns)
+    assert all("outNotices(" in r for r in returns)       # the readiness card is a chip of the notice area, drawn by outNotices
+    assert "outReadyChip()" in SRC[SRC.index("function outNotices("):] and "outReadyCard(true)" in SRC[SRC.index("function outReadyChip("):]
 
 
 def test_an_unknown_readiness_shows_the_pins_and_conditions_rows_as_not_checked_never_zero_or_green():

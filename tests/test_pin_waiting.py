@@ -149,7 +149,7 @@ def test_the_waiting_line_is_on_the_bom_dfm_and_outputs_pages():
     bom, pages, checks, outputs, pins = [(UI / f).read_text(encoding="utf-8") for f in ("bom.js", "pages.js", "checks.js", "outputs.js", "pins.js")]
     # the Library page's waiting line moved with its table onto the BOM page, above the table
     top = bom[bom.index("function bomTop"):]
-    assert "pinsWaitingBar()" in top[:top.index("\n}")] and "title: 'Library'" not in pages
+    assert "pinsWaitingChip()" in top[:top.index("\n}")] and "pinsWaitingBar" in pins and "title: 'Library'" not in pages
     assert "dfmWaitingHTML" in checks and "pinsWaitingBar()" in checks
     assert "pinsConfirmAllBtn" in outputs
     assert "Confirm all" in pins and "pins-bar" in pins and "own look" in pins

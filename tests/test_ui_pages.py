@@ -191,7 +191,7 @@ def test_library_row_actions_and_keyboard():
     assert "function libRow(" not in PAGES and ".lib-tbl" not in PAGES
     assert "act: 'libexport'" in func_body(BOM, "bomHeader") and "act: 'libprepare'" in func_body(BOM, "bomHeader")
     # the install steps are a disclosure shown after an export, above the BOM table now; the old export card is gone
-    assert "<details class=\"disc lib-how\">" in func_body(PAGES, "libExportHTML")
+    assert "lib-how-b" in func_body(PAGES, "libExportHTML") and "bom:export" in func_body(PAGES, "libExportHTML")      # an info chip of the notice area; the steps are its panel
     assert "libExportHTML()" in func_body(BOM, "bomTop")
     assert "closecard" not in PAGES
 
