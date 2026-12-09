@@ -175,18 +175,98 @@ def test_p06_missing_idea_values_fall_back_and_say_so(monkeypatch):
     assert len(s["notes"]) == 2 and "default" in s["notes"][0]
 
 
-def test_p06_add_pcb_sets_the_four_layer_stack_from_the_idea(lte, monkeypatch):
-    calls = []
+def _add_pcb_env(monkeypatch, shape_why=""):
+    calls, runs = [], []
     monkeypatch.setattr(bridge, "_linked", lambda p: pathlib.Path("proj.PrjPcb"))
     monkeypatch.setattr(bridge, "read_prjpcb", lambda p: {"pcbs": []})
     monkeypatch.setattr(bridge, "_backup", lambda *a: "bk")
-    monkeypatch.setattr(bridge, "run_commands", lambda cmds: None)
+    monkeypatch.setattr(bridge, "run_commands", lambda cmds: runs.append(cmds))
     monkeypatch.setattr(pathlib.Path, "exists", lambda self: False)
     monkeypatch.setattr(pathlib.Path, "is_file", lambda self: True)
     monkeypatch.setattr(project_mod, "altium_link", lambda p: {"pcb_file": "x"})
     monkeypatch.setattr(project_mod, "board", lambda p: {"layers": 4})
     monkeypatch.setattr(bridge, "_board_size", lambda p: (50.0, 50.0))
     monkeypatch.setattr(bridge, "ensure_stack", lambda prj, pcb, n: calls.append(n))
+    monkeypatch.setattr(bridge, "_write_shape", lambda pcb, box: shape_why)
     monkeypatch.setattr(bridge, "_log", lambda *a, **k: None)
+    return calls, runs
+
+
+def test_p06_add_pcb_sets_the_four_layer_stack_and_the_outline_from_the_idea(lte, monkeypatch):
+    calls, runs = _add_pcb_env(monkeypatch)
     res = bridge.add_pcb(lte)
     assert calls == [4] and res["layers"] == 4 and res["layers_source"] == "idea"
+    outline = [c for r in runs for c in r if c[0] == "OUTLINE"]
+    assert outline and outline[0][2:] == ("0", "0", "50", "50")
+    assert res["size_applied"] is True and res["notes"] == []
+
+
+def test_p06_outline_that_cannot_be_drawn_is_told_not_claimed(lte, monkeypatch):
+    _add_pcb_env(monkeypatch, shape_why="the board shape could not be written")
+    res = bridge.add_pcb(lte)
+    assert res["size_applied"] is False
+    assert any("50 x 50 mm when the parts are placed" in n for n in res["notes"])
+
+
+# ---- P05: the hole-adding run itself raises the board's Hole Size rule ----
+def _hole_cmds(dias):
+    parts = [{"ref": f"H{i}", "footprint": "HOLE", "pins": [], "mech": "hole", "hole_mm": d} for i, d in enumerate(dias, 1)]
+    places = [{"ref": p["ref"], "footprint": "HOLE", "x": 1, "y": 1, "rot": 0} for p in parts]
+    return layout.plan_commands("b.PcbDoc", [0, 0, 50, 50], False, places, {}, parts, "l.PcbLib")
+
+
+def test_p05_placement_commands_raise_the_hole_size_rule_to_cover_the_holes():
+    cmds = _hole_cmds([3.2, 8.0])
+    rule = next(c for c in cmds if c[0] == "RULE")
+    assert rule[2] == "HoleSize" and int(rule[-1].split("=")[1]) >= round(8.0 * 10000 / 0.0254)
+    assert cmds.index(rule) > max(i for i, c in enumerate(cmds) if c[0] == "PLACEFP")
+    assert not [c for c in layout.plan_commands("b.PcbDoc", [0, 0, 50, 50], False, [], {}, [], "l.PcbLib") if c[0] == "RULE"]
+
+
+def test_p05_m3_hole_gets_at_least_the_jlc_maximum():
+    rule = next(c for c in _hole_cmds([3.2]) if c[0] == "RULE")
+    assert int(rule[-1].split("=")[1]) >= round(6.3 * 10000 / 0.0254)
+
+
+# ---- P01: the supply nets are per thread ----
+def test_p01_supply_nets_of_two_threads_do_not_mix():
+    import threading
+    a, b = [mcu({6: "RAIL_A"})], [mcu({6: "RAIL_B"})]
+    a[0]["pins"][5]["name"] = b[0]["pins"][5]["name"] = "VCAP_1"
+    seen = {}
+    ready, go = threading.Event(), threading.Event()
+
+    def other():
+        layout.register_rails(b)
+        ready.set()
+        go.wait(5)
+        seen["b"] = (layout.is_rail("RAIL_B"), layout.is_rail("RAIL_A"))
+
+    t = threading.Thread(target=other)
+    t.start()
+    ready.wait(5)
+    layout.register_rails(a)
+    go.set()
+    t.join()
+    assert seen["b"] == (True, False)
+    assert layout.is_rail("RAIL_A") and not layout.is_rail("RAIL_B")
+
+
+# ---- P03: crystal load caps next to the crystal, on the IC side ----
+def test_p03_placer_puts_the_load_cap_next_to_the_crystal_not_beyond_it():
+    parts = _topology()
+    plan = layout.plan_placement(parts, FPS, [0, 0, 60, 40])
+    osc = ("U1", "14")
+    assert dist(plan, parts, ("C3", "1"), ("Y1", "1")) <= layout.LOAD_NEAR_MM
+    # the crystal's pad is 3 mm from the pin and the MCU courtyard leaves no room between them in this footprint set: when the cap
+    # cannot be on the IC side the plan must say so, never stay silent
+    beyond = dist(plan, parts, ("C3", "1"), osc) > dist(plan, parts, ("Y1", "1"), osc) + layout.DECAP_TOL_MM
+    assert beyond == bool([w for w in plan["warnings"] if w.startswith("C3 ")])
+
+
+def test_p03_load_cap_on_the_ic_side_gets_no_warning():
+    parts = _topology()
+    pos = {("Y1", "1"): (10, 0), ("C3", "1"): (8.5, 0), ("U1", "14"): (6.0, 0)}
+    assert not [f for f in layout.role_near_findings(parts, lambda r, n: pos.get((r, str(n)))) if f["ref"] == "C3"]
+    pos[("C3", "1")] = (12.5, 0)
+    assert [f for f in layout.role_near_findings(parts, lambda r, n: pos.get((r, str(n)))) if f["ref"] == "C3"]

@@ -11,6 +11,7 @@ Units are mm, rotation is degrees counter-clockwise like Altium, y grows upwards
   unrouted(doc)                     nets whose pads are not all joined by tracks, vias and pads in a read_pcbdoc dict
   verify_layout(...)                saved PcbDoc against the netlist: parts, footprints, pad nets, overlaps, edges
 """
+import contextvars
 import math
 import re
 
@@ -43,6 +44,7 @@ XTAL_RELAX_PLACES = 60   # ... but only the nearest this many of them (by the fa
 XTAL_NEAR_MM = 5.0       # a crystal farther than this from the MCU oscillator pins gets a finding (placement guideline, ST AN2867)
 MAX_FILL = 0.55         # courtyard area / board area above which we refuse: nothing is left for routing
 MIL = 0.0254
+HOLE_RULE_MAX_MM = 6.3    # JLC drills up to this (jlc_preset Hole Size maximum): the board's rule is never set lower
 _CELL = 2.0             # mm: the cell of the obstacle index of the placement search
 LABEL_H = 1.0          # designator text height, mm
 LABEL_LINE = 0.16       # stroke, mm: JLC's minimum is 0.15, but JLCDFM warns below 6 mil (0.1524), so 0.15 gave 45 warnings (16/11)
@@ -71,12 +73,14 @@ def is_gnd(net):
     return bool(_GND.match(str(net or "").strip()))
 
 
-_EXTRA_RAILS = set()     # supply nets found from the parts' pins (supply_nets), set at the entry points of the placement and its checks
+# supply nets found from the parts' pins (supply_nets), set at the entry points of the placement and its checks. Per thread (the server
+# is threaded): a placement of another project never sees or wipes them.
+_EXTRA_RAILS = contextvars.ContextVar("extra_rails", default=frozenset())
 
 
 def is_rail(net):
     net = str(net or "").strip()
-    return (bool(_RAIL.match(net)) or net in _EXTRA_RAILS) and not is_gnd(net)
+    return (bool(_RAIL.match(net)) or net in _EXTRA_RAILS.get()) and not is_gnd(net)
 
 
 def supply_nets(parts):
@@ -103,8 +107,7 @@ def supply_nets(parts):
 
 def register_rails(parts):
     """Make the supply nets of `parts` known to is_rail (called at each entry point of the placement and its checks)."""
-    _EXTRA_RAILS.clear()
-    _EXTRA_RAILS.update(supply_nets(parts))
+    _EXTRA_RAILS.set(frozenset(supply_nets(parts)))
 
 
 def is_connector(ref):
@@ -1585,12 +1588,21 @@ def _plan_placement(parts, footprints, outline, clearance_mm, keep, connector_di
                 ic_pin = next(((o, opad) for pad, o, opad, n in links if n == lnet and o in placed), None)
                 h = None
                 if ic_pin:           # next to the crystal and on its IC side: not farther out than the crystal (a shorter oscillator loop)
-                    h = find_near(c, tg + [(sig, pad_xy(*ic_pin))], 14.0)
-                    if h is not None:        # but always next to the crystal (3 mm, as before)
-                        cx_, cy_ = pad_abs(c, sig, h[0], h[1], h[2])
-                        yx_, yy_ = pad_xy(yref, ypad)
+                    yx_, yy_ = pad_xy(yref, ypad)
+                    ix_, iy_ = pad_xy(*ic_pin)
+                    y_ic = math.hypot(yx_ - ix_, yy_ - iy_)
+                    best_ic = None
+                    for k, cand in enumerate(near_places(c, tg + [(sig, (ix_, iy_))], 14.0)):
+                        if k > 600:
+                            break
+                        cx_, cy_ = pad_abs(c, sig, cand[0], cand[1], cand[2])    # next to the crystal (3 mm), the nearest the IC pin
                         if math.hypot(cx_ - yx_, cy_ - yy_) > 3.0:
-                            h = None
+                            continue
+                        d_ic = math.hypot(cx_ - ix_, cy_ - iy_)
+                        if best_ic is None or d_ic < best_ic[0] - 1e-9:
+                            h, best_ic = cand, (d_ic,)
+                        if d_ic <= y_ic + DECAP_TOL_MM:                         # no farther out than the crystal: good, stop
+                            break
                 if h is None:
                     h = find_near(c, tg, 6.0)
                 if h is None:
@@ -2451,6 +2463,10 @@ def plan_commands(doc, outline, create_outline, places, footprints, parts, pcbli
             if net and net.upper() not in ("NC", "N/C"):
                 cmds.append(("PADNET", d, pl["ref"], str(pin.get("num", pin.get("number", ""))), net))
     cmds.append(("PCBSAVE", d))
+    holes = [float(p["hole_mm"]) for p in parts if p.get("mech") == "hole" and p.get("hole_mm")]
+    if holes:                 # the board's own Hole Size rule must cover the holes the system places (Altium's default maximum is 100 mil)
+        coord = int(round(max(max(holes), HOLE_RULE_MAX_MM) * 10000 / MIL))
+        cmds += [("RULE", d, "HoleSize", "HoleSize", "All", "All", "1", f"MaxLimit={coord}"), ("PCBSAVE", d)]
     return cmds
 
 
