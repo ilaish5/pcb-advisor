@@ -390,10 +390,13 @@ def test_the_cap_for_vdda_sits_at_the_vdda_pin_and_every_supply_pin_has_one():
 
 
 def test_a_cap_range_in_a_role_line_hints_every_cap_of_the_range():
-    """"C5-C8: U1 VDD decoupling": "-" between two designators is a range, not the separator before the note."""
-    parts = [_s5_parts()[0]] + [cap(f"C{i}", "+3V3", "100nF", "C5-C8: U1 VDD decoupling") for i in (5, 6, 7, 8)]      # U1 has 5 supply pins
+    """"C5-C8: U1 decoupling": "-" between two designators is a range, not the separator before the note. A role that writes a pin
+    name (P02: "VDD") ties only as many caps as the part has such pins; the rest of the range is left unhinted."""
+    parts = [_s5_parts()[0]] + [cap(f"C{i}", "+3V3", "100nF", "C5-C8: U1 decoupling") for i in (5, 6, 7, 8)]      # U1 has 5 supply pins
     hints = layout.decap_hints(parts)
     assert all({ic for ic, _ in hints[f"C{i}"]} == {"U1"} for i in (5, 6, 7, 8)), hints
+    vdd = layout.decap_hints([parts[0]] + [cap(f"C{i}", "+3V3", "100nF", "C5-C8: U1 VDD decoupling") for i in (5, 6, 7, 8)])
+    assert sorted(vdd) == ["C5", "C6", "C7"] and all({ic for ic, _ in vdd[c]} == {"U1"} for c in vdd), vdd      # U1 has 3 VDD pins
     assert layout._expand_refs("C5-C8, C11") == ["C5", "C6", "C7", "C8", "C11"]
     notes, shared = layout._role_clauses("C5\u2013C8: U1 VDD decoupling; C12: LDO input cap")
     assert notes["C7"] == "U1 VDD decoupling" and notes["C12"] == "LDO input cap" and not shared

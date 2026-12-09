@@ -3,6 +3,7 @@ supply pins without a cap within 3 mm, and the silk of the edge connectors close
 The board is tests/live_stm32_fixture.py (the library footprints and nets of that run, frozen; nothing under projects/ is read).
 The checks are measured from the placed geometry, not from the tool's own findings, and the tool's findings must stay truthful."""
 import math
+import re
 
 import pytest
 
@@ -74,7 +75,21 @@ def test_crystal_is_beside_the_osc_pins(board):
         d = _dist(_pad(doc, "Y1", pad), _pad(doc, "U1", pin))
         assert d <= layout.XTAL_NEAR_MM, f"Y1 pad {pad} is {d:.1f} mm from U1 pin {pin}"
     assert board["plan"]["crystals"][0]["max_mm"] <= layout.XTAL_NEAR_MM
-    assert not [f for f in board["plan"]["findings"] if "Y1" in f["text"]], board["plan"]["findings"]
+    # P03/P04: the crystal itself has no finding. Its load caps are checked too (next to the crystal, not beyond it); this tight board has no
+    # room between the crystal and the 0.5 mm fan-out band, so the placer may say a load cap sits beyond the crystal, and then the distances
+    # it names must be the ones measured from the pads.
+    said = [f for f in board["plan"]["findings"] if "Y1" in f["text"]]
+    assert not [f for f in said if f["ref"] == "Y1"], said
+    for f in said:
+        m = re.fullmatch(r"(C\d+) \(load capacitor of Y1\) is ([\d.]+) mm from the IC oscillator pin, farther than Y1 \(([\d.]+) mm\): .*", f["text"])
+        assert m and m.group(1) == f["ref"], f
+        net = next(q for q in doc["pads"] if q["ref"] == f["ref"] and q["net"] not in ("GND", ""))["net"]
+        osc = [q for q in doc["pads"] if q["ref"] == "U1" and q["net"] == net and q["name"] in ("5", "6")]
+        cap_pad = next(q for q in doc["pads"] if q["ref"] == f["ref"] and q["net"] == net)
+        y_pad = next(q for q in doc["pads"] if q["ref"] == "Y1" and q["net"] == net)
+        assert float(m.group(2)) == pytest.approx(min(_dist(cap_pad, q) for q in osc), abs=0.06), f
+        assert float(m.group(3)) == pytest.approx(min(_dist(y_pad, q) for q in osc), abs=0.06), f
+        assert float(m.group(2)) > float(m.group(3)), f
 
 
 def test_supply_pins_have_their_cap_and_a_bare_pin_is_reported_truthfully(board):

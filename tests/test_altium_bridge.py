@@ -279,6 +279,20 @@ def _linked_with_rules_board(lte, fake):
     return pathlib.Path(res["project_file"]), pcb
 
 
+def _import_run(fake):
+    """The one run of commands that writes the rules (R04: a design rule check is run before and after it, each its own run)."""
+    runs = [r for r in fake.runs if any(c[0] == "RULE" for c in r)]
+    assert len(runs) == 1
+    return runs[0]
+
+
+def _assert_drc_around(fake, import_run, pcb):
+    """R04: the rules are written between a design rule check before and one after, to show the effect of the rule change."""
+    i = fake.runs.index(import_run)
+    is_drc = lambda run: any(c[0] == "DRC" and c[1] == str(pcb) for c in run)      # noqa: E731
+    assert i > 0 and is_drc(fake.runs[i - 1]) and i + 1 < len(fake.runs) and is_drc(fake.runs[i + 1])
+
+
 def test_import_rules_sends_the_preset_and_extras_minus_the_disabled_ones(lte, fake):
     prj, pcb = _linked_with_rules_board(lte, fake)
     todo, _ = bridge.rule_plan(lte, pcb)
@@ -290,8 +304,9 @@ def test_import_rules_sends_the_preset_and_extras_minus_the_disabled_ones(lte, f
         {"name": "Silk_Silk", "kind": "SilkToSilkClearance", "values": {"gap": "8mil"}},
         {"name": "Poly_Conn", "kind": "PolygonConnect", "values": {}}]), encoding="utf-8")
     res = bridge.import_rules(lte)
-    cmds = fake.flat()
+    cmds = _import_run(fake)
     assert cmds[0] == ("PROJECT", str(prj)) and cmds[-2:] == [("SAVE", str(pcb)), ("RULESIN", str(pcb))]
+    _assert_drc_around(fake, cmds, pcb)
     sent = {c[3]: c for c in cmds if c[0] == "RULE"}
     assert off not in sent and set(names) - {off} <= set(sent)               # the rule that is off is not written
     assert sent["Silk_Silk"][1:3] == (str(pcb), "SilkToSilkClearance") and "SilkToSilkClearance=80000" in sent["Silk_Silk"]
@@ -437,7 +452,9 @@ def test_rules_in_altium_parses_the_log_and_ignores_a_partial_or_missing_list():
 def test_import_rules_ends_with_the_in_memory_listing(lte, fake):
     _, pcb = _linked_with_rules_board(lte, fake)
     bridge.import_rules(lte)
-    assert fake.flat()[-2:] == [("SAVE", str(pcb)), ("RULESIN", str(pcb))]
+    cmds = _import_run(fake)
+    assert cmds[-2:] == [("SAVE", str(pcb)), ("RULESIN", str(pcb))]
+    _assert_drc_around(fake, cmds, pcb)
 
 
 def test_import_rules_flags_a_rule_the_file_has_but_altiums_board_does_not(lte, fake, monkeypatch):

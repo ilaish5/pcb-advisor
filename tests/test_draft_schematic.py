@@ -317,7 +317,11 @@ def test_the_schematic_stage_says_draft_not_done_and_clean_only_after_the_redraw
     assert summary["text"].startswith("Draft: 1 part drawn as a placeholder") and [x["ref"] for x in summary["parts"]] == ["U1"]
     world.manifest["U1"]["symbol"] = "IC1"
     bridge.draw_schematic(world.project, replace=True)
-    assert stages.sch_stage(world.project, model)["state"] == "clean" and stages.draft_summary(world.project)["text"] == ""
+    assert stages.draft_summary(world.project)["text"] == ""
+    st = stages.sch_stage(world.project, model)             # G09: no draft left, but green also needs an ERC run on the file as drawn
+    assert st["state"] == "in_progress" and "ERC has not been run" in st["reason"] and st["next"]["label"] == "Run ERC"
+    monkeypatch.setattr(stages, "_erc", lambda p: {"state": "clean", "stale": False, "counts": {"total": 0}})
+    assert stages.sch_stage(world.project, model)["state"] == "clean"
 
 
 def test_open_pins_and_placeholders_are_both_said_by_the_schematic_stage(world, monkeypatch):

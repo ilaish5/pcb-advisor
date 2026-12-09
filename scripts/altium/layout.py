@@ -736,6 +736,14 @@ def plan_placement(parts, footprints, outline, clearance_mm=0.0, keep=None, conn
     rules = rules or {}
     edge_refs = set(rules.get("edge") or {}) | set(rules.get("antenna") or {})
     best, best_key, best_wire = None, None, None
+
+    def settled(plan, key):
+        """Nothing more for the MCU trials to fix: no error, no cap or crystal too far, no bare supply pin, no swap, and no finding
+        but the role-based near checks (P04), which the key still counts (a plan with fewer is the better one) but which moving the
+        MCU does not cure: a load cap that does not fit between the crystal and the MCU stays beyond it at every MCU place, and the
+        trials then cost 10 times the first pass for nothing."""
+        loose = sum(1 for f in plan.get("findings", []) if not f.get("role_near"))
+        return key[:4] == (0, 0, 0, 0) and key[5] == 0 and loose == 0
     for trials in (False, True):
         for shift in range(4 if any(is_connector(p["ref"]) or p["ref"] in edge_refs for p in parts) else 1):
             # the first pass makes every connector start (they are cheap) and keeps, among the plans as good as the best, the one with
@@ -751,9 +759,9 @@ def plan_placement(parts, footprints, outline, clearance_mm=0.0, keep=None, conn
             wire = wirelength(plan.get("places", []), parts, footprints)
             if best is None or key < best_key or (key == best_key and wire < best_wire - 1e-6):
                 best, best_key, best_wire = plan, key, wire
-            if trials and key == (0, 0, 0, 0, 0, 0):
+            if trials and settled(plan, key):
                 break                               # nothing left to improve
-        if best_key == (0, 0, 0, 0, 0, 0):
+        if settled(best, best_key):
             break
     best.setdefault("findings", [])
     best.setdefault("crystals", [])
@@ -1600,6 +1608,9 @@ def _plan_placement(parts, footprints, outline, clearance_mm, keep, connector_di
                             h, best_ic = cand, (d_ic,)
                         if d_ic <= y_ic + DECAP_TOL_MM:                         # no farther out than the crystal: good, stop
                             break
+                    if best_ic and best_ic[0] > y_ic + DECAP_TOL_MM:
+                        h = None            # no place on the IC side: the usual place beside the crystal (a worse place that only moves the cap
+                                            # takes room from the parts placed after it and gains nothing: the finding is made either way)
                 if h is None:
                     h = find_near(c, tg, 6.0)
                 if h is None:
@@ -1934,7 +1945,7 @@ def _plan_placement(parts, footprints, outline, clearance_mm, keep, connector_di
     # every role-based "near X" constraint, all at once, from the final positions (P04): the same checks as the read-back of the saved board
     near = role_near_findings(parts, lambda r, n: placed_pad(r, str(n)) if r in placed and str(n) in info[r]["pads"] else None)
     for f in near:
-        findings.append(f)
+        findings.append(dict(f, role_near=True))
         warnings.append(f["text"])
     return {"places": places, "warnings": warnings, "errors": errors, "findings": findings, "crystals": crystals, "decap_swaps": swaps, "bare_pins": bare_pins}
 

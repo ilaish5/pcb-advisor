@@ -1780,7 +1780,6 @@ def add_pcb(project):
 def new_board_spec(project):
     """What a new board is made as: the layer count and size the Idea has confirmed ("idea"), else the tool's default ("default", and
     the notes say so). add_pcb draws the size as the outline; when that fails the notes say it is drawn when the parts are placed."""
-    from altium import layout
     brd = project_mod.board(project) or {}
     raw = brd.get("layers")
     valid = raw is not None and not board_layers.stored_problem({"layers": raw})
@@ -3250,7 +3249,7 @@ def _partial_ok(problem, failed=()):
 
 
 def route_on(prj, pcb, replace=False, seconds=None, keep_partial=False, pitch=0.1, pour=True, currents=None, estimates=None, copper=None, names=None, stale_library=None,
-             keepout_fn=None, layers=2, crystal_refs=None):
+             keepout_fn=None, layers=2, crystal_refs=None, plane_assign=None):
     """Route the placed PcbDoc with the agent's own router (scripts/altium/route.py; Altium's autorouter cannot be run from a
     script), draw the tracks and vias, save, then check the saved file two ways: our own unrouted() on the read-back file and
     Altium's batch design rule check (no new clearance / short / width / un-routed violations over the check made before routing).
@@ -3318,7 +3317,7 @@ def route_on(prj, pcb, replace=False, seconds=None, keep_partial=False, pitch=0.
     drc_before_full = run_drc(prj, pcb, tmp / "before.txt")
     drc_before = _drc_counts(drc_before_full)
     plane_ignored = []
-    planes = route.plane_nets_for(doc, assign=projects_mod.plane_nets(project), ignored=plane_ignored) if layers == 4 else {}
+    planes = route.plane_nets_for(doc, assign=plane_assign, ignored=plane_ignored) if layers == 4 else {}
     cap_warn.extend(f"plane choice {x} not used" for x in plane_ignored)        # 4 layers: ground and the main supply are planes on the inner layers
     pour_net = route.pour_net_for(doc) if pour and not planes else None      # (the bottom layer then carries signals only)
     if layers == 4 and not planes:
@@ -3739,7 +3738,7 @@ def route_pcb(project, replace=False, keep_partial=False):
     caps = capabilities_cached()
     import project as projects_mod
     from altium import crystal as crystal_mod
-    res = route_on(prj, pcb, replace=replace, keep_partial=keep_partial, stale_library=stale, layers=projects_mod.layers(project), **net_current_inputs(project),
+    res = route_on(prj, pcb, replace=replace, keep_partial=keep_partial, stale_library=stale, layers=projects_mod.layers(project), plane_assign=projects_mod.plane_nets(project), **net_current_inputs(project),
                    keepout_fn=lambda box, doc: python_keepouts(project, doc, box), crystal_refs=crystal_mod.refs_from_bom(store.bom_lines(project)))
     if caps is not None and not caps.get("keepout_layer", True) and res.get("keepouts_held"):
         res.setdefault("capability_warnings", []).append(keepout_notice(caps))

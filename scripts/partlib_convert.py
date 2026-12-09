@@ -409,7 +409,7 @@ MIN_PIECE = 5.0                        # mil: a silk piece shorter than this aft
 # 8 mil from the copper edge or the board's own design rule check fails (218 violations on the first live STM32 board, silk 5 mil
 # from the mask). SILK_TO_PAD (JLC's fab limit, 0.15 mm = 5.9 mil) alone is not enough.
 MASK_EXPANSION_MIL = 2.0
-SILK_TO_MASK_MIL = 6.0
+SILK_TO_MASK_MIL = 7.0        # = the JLC preset's SilkToSolderMaskClearance (R03); test_partlib pins the two together
 SILK_TO_COPPER_MIL = max(SILK_TO_PAD / MM * 1000, MASK_EXPANSION_MIL + SILK_TO_MASK_MIL)    # silk edge to copper edge, mil
 
 

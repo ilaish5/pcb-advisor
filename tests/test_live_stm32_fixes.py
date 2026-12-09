@@ -109,11 +109,11 @@ def test_route_summary_carries_every_drc_rule_not_the_watched_six():
 def test_silk_clip_distance_is_mask_expansion_plus_the_silk_to_mask_rule():
     import partlib_convert as conv
     import partlib_generate as gen
-    assert conv.SILK_TO_COPPER_MIL == pytest.approx(8.0)
-    # a vendor silk line 6 mil from the copper edge is cut away (it would be 4 mil from the mask opening, rule 6)
+    assert conv.SILK_TO_COPPER_MIL == pytest.approx(9.0)      # 2 mil mask expansion + 7 mil silk-to-mask rule (R03)
+    # a vendor silk line 6 mil from the copper edge is cut away (it would be 4 mil from the mask opening, rule 7)
     lines = ["PAD|1|0|0|0|Top Layer|1|0|0|0|0|40|40|2|", "TRACK|-15|29|15|29|6.0|Top Overlay"]      # copper edge y=20, silk edge 29-3=26: 6 mil
     assert not [ln for ln in conv.clip_silk(lines) if ln.endswith("Top Overlay")]
-    ok = ["PAD|1|0|0|0|Top Layer|1|0|0|0|0|40|40|2|", "TRACK|-100|32|100|32|6.0|Top Overlay"]       # silk edge 29: 9 mil
+    ok = ["PAD|1|0|0|0|Top Layer|1|0|0|0|0|40|40|2|", "TRACK|-100|33|100|33|6.0|Top Overlay"]       # silk edge 30: 10 mil, past the 9
     assert [ln for ln in conv.clip_silk(ok) if ln.endswith("Top Overlay")] == [ok[1]]
     assert gen.CLEAR * conv.MM >= conv.SILK_TO_COPPER_MIL + 3          # generated footprints keep the same distance (centre = edge + half width)
 

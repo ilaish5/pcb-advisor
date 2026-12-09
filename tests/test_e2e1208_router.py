@@ -183,7 +183,6 @@ def test_r06_an_unusable_plane_choice_is_reported_and_a_ground_on_mid2_moves_gro
 def test_r06_a_skipped_diff_pair_rule_tells_the_student_how_to_go_on():
     import serve
     skip = {"name": "USB_pair", "kind": "DiffPairsRouting"}
-    import project
     # the reason as rule_plan writes it for a board without exactly one differential pair rule
     why = [s for s in bridge.rule_plan.__code__.co_consts if isinstance(s, str) and "differential pair rule" in s]
     assert why and "import the downloaded .RUL" in why[0]

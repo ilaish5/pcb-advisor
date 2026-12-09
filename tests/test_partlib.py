@@ -439,7 +439,7 @@ def test_vendor_silk_over_a_pad_is_cut_and_a_line_8_mil_clear_stays():
   (pad 1 smd rect (at -1 0 0) (size 1 1) (layers F.Cu F.Paste F.Mask))
   (pad 2 smd rect (at 1 0 0) (size 1 1) (layers F.Cu F.Paste F.Mask))
   (fp_line (start -2 0) (end 2 0) (layer F.SilkS) (width 0.15))
-  (fp_line (start -2 0.8) (end 2 0.8) (layer F.SilkS) (width 0.15))
+  (fp_line (start -2 0.9) (end 2 0.9) (layer F.SilkS) (width 0.15))
   (fp_circle (center -1 0) (end -0.97 0) (layer F.SilkS) (width 0.15))
   (fp_line (start -2 0) (end 2 0) (layer F.Fab) (width 0.1))
 )"""
@@ -456,8 +456,8 @@ def test_vendor_silk_over_a_pad_is_cut_and_a_line_8_mil_clear_stays():
                 assert gap >= conv.SILK_TO_COPPER_MIL - 1e-6, (f, gap)      # mask expansion + silk-to-mask rule
     mid = sorted((float(f[1]), float(f[3])) for f in silk if float(f[2]) == 0)
     assert len(mid) == 3                                            # left stub, centre gap piece, right stub
-    assert any(float(f[2]) == pytest.approx(-0.8 * MM, abs=0.01) and float(f[1]) == pytest.approx(-2 * MM, abs=0.01)
-               and float(f[3]) == pytest.approx(2 * MM, abs=0.01) for f in silk)     # 0.225 mm (8.9 mil) from the pads: kept whole
+    assert any(float(f[2]) == pytest.approx(-0.9 * MM, abs=0.01) and float(f[1]) == pytest.approx(-2 * MM, abs=0.01)
+               and float(f[3]) == pytest.approx(2 * MM, abs=0.01) for f in silk)     # 0.325 mm (12.8 mil) from the pads, past mask expansion + silk-to-mask rule (9 mil, R03): kept whole (0.8 is 8.9 mil: now cut)
     assert [ln for ln in fp["lines"] if ln.endswith("Mechanical Layer 13")]           # other layers untouched
 
 
