@@ -136,7 +136,7 @@ def key_of(text):
 
 _TOPICS = (("clearance", r"clearance|too close|spacing"), ("short", r"short[- ]?circuit|\bshort(?:s|ed)?\b"), ("unrouted", r"un-?routed|not routed"),
            ("sliver", r"sliver|solder ?mask"), ("silk", r"\bsilk"), ("hole", r"hole size|drill"), ("courtyard", r"courtyard"),
-           ("placement", r"\b(?:move|moved|placement|rotate|nudge)\b"), ("erc", r"\bERC\b|electrical rule"), ("netlist", r"netlist"))
+           ("erc", r"\bERC\b|electrical rule"), ("netlist", r"netlist"))
 
 
 def stable_key(kind, title, detail=""):
@@ -165,6 +165,8 @@ def add(project, key, kind, title, detail="", page="", check=None, source="", se
                 if it["state"] == "closed" and reopen_closed:
                     _hist(it, "open", "the finding is back")
                 if title and it["state"] in OPEN_STATES:
+                    if it["title"] != str(title)[:200]:
+                        _hist(it, it["state"], f"earlier wording: {it['title']}")       # a reworded repeat never erases the first wording
                     it["title"] = str(title)[:200]
                     if detail:
                         it["detail"] = str(detail)[:2000]

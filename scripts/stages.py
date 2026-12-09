@@ -149,28 +149,26 @@ def sch_stage(project, model):
         return _stage("sch", "in_progress", f"{_plural(counts['total'], 'sheet')} drawn; {why}", next_={"label": "Run ERC", "act": "go:sch"})
     if erc.get("state") == "violations":
         n = (erc.get("counts") or {}).get("total")
-        left = _open_on_page(project, "sch")
-        if left == 0 and _accepted_on_page(project, "sch"):
+        if _erc_all_accepted(project, erc, n):
             return _stage("sch", "done", f"{_plural(counts['total'], 'sheet')}; ERC findings accepted", next_=_go("pcb", "Next: Layout"))
         return _stage("sch", "issues", f"ERC found {n if isinstance(n, int) else 'some'} violation(s)", "warn", n if isinstance(n, int) else 1,
                       next_={"label": "Review ERC", "act": "go:sch"})
     return _stage("sch", "clean", _plural(counts["total"], "sheet"), next_=_go("pcb", "Next: Layout"))
 
 
-def _open_on_page(project, page):
+def _erc_all_accepted(project, erc, total):
+    """True when the findings the student accepted for THIS ERC run (ledger items of check type erc, keyed to the run's seq) cover every
+    violation of it and none of that run is still open. Findings of other kinds on the page say nothing about the ERC."""
+    if not isinstance(total, int) or total <= 0 or erc.get("seq") is None:
+        return False
     try:
         import ledger
-        return sum(1 for i in ledger.open_items(ledger.load(project)) if i.get("page") == page)
-    except Exception:       # noqa: BLE001 - unreadable is not zero
-        return 1
-
-
-def _accepted_on_page(project, page):
-    try:
-        import ledger
-        return sum(1 for i in ledger.load(project)["items"] if i.get("page") == page and i["state"] == "accepted")
-    except Exception:       # noqa: BLE001
-        return 0
+        items = [i for i in ledger.load(project)["items"] if (i.get("check") or {}).get("type") == "erc" and (i.get("check") or {}).get("seq") == erc.get("seq")]
+    except Exception:       # noqa: BLE001 - unreadable is not accepted
+        return False
+    if any(i["state"] in ledger.OPEN_STATES for i in items):
+        return False
+    return sum(int(i.get("count") or 0) for i in items if i["state"] == "accepted") >= total
 
 
 def draft_summary(project):
@@ -454,10 +452,16 @@ def _pcb_routed(model, lt):
 
 def _pcb_content(project):
     """(parts, copper) of the linked PcbDoc: has it components, has it routed tracks. A board placed or routed by hand in Altium leaves
-    nothing in the board log. Unreadable or not linked: (False, False). Memoised on the file's stat."""
+    nothing in the board log. Unreadable or not linked: (False, False)."""
+    return _pcb_read(project) or (False, False)
+
+
+def _pcb_read(project):
+    """(parts, copper) when the linked PcbDoc was read, None when it is not linked or cannot be read (unknown is not "empty").
+    Memoised on the file's stat."""
     pcb = _linked_pcb(project)
     if not pcb:
-        return False, False
+        return None
     key = (str(pcb), _stat(pcb))
     hit = _PCB_MEMO.get(project)
     if hit and hit[0] == key:
@@ -467,7 +471,7 @@ def _pcb_content(project):
         doc = read_pcbdoc(pcb)
         res = (bool(doc.get("components")), any(t.get("net") for t in doc.get("tracks") or []))
     except Exception:       # noqa: BLE001 - never a guess
-        res = (False, False)
+        res = None
     _PCB_MEMO[project] = (key, res)
     return res
 

@@ -123,9 +123,6 @@ def test_g09_schematic_is_not_green_before_erc_and_done_when_findings_are_accept
     assert stages.sch_stage(empty, _model(empty))["state"] == "in_progress"
     monkeypatch.setattr(stages, "_erc", lambda p: {"state": "violations", "counts": {"errors": 2, "warnings": 0, "total": 2}})
     assert stages.sch_stage(empty, _model(empty))["state"] == "issues"
-    it = ledger.add(empty, "e", "hand_step", "ERC: unconnected pin on U1", page="sch")
-    ledger.accept(empty, it["id"], "checked on the schematic, it is fine")
-    assert stages.sch_stage(empty, _model(empty))["state"] == "done"
     monkeypatch.setattr(stages, "_erc", lambda p: {"state": "clean", "counts": {"errors": 0, "warnings": 0, "total": 0}})
     assert stages.sch_stage(empty, _model(empty))["state"] == "clean"
     assert "'done'" in (REPO / "ui" / "js" / "shell.js").read_text(encoding="utf-8")
@@ -172,3 +169,36 @@ console.log(JSON.stringify({mine: pcb.mine.map(x => x.id), other: pcb.other.map(
     got = json.loads(r.stdout)
     assert got == {"mine": ["F-1", "F-4"], "other": ["F-2", "F-3"], "out": ["F-1", "F-2", "F-3", "F-4"], "n": 3}
     assert "On other pages" in LEDGER_JS
+
+
+# ---- review fixes
+def test_t13_unknown_board_content_is_never_relabelled(empty, monkeypatch):
+    monkeypatch.setattr(stages, "_linked_pcb", lambda p: None)            # not linked
+    assert readiness.board_routed(empty) is True
+    monkeypatch.setattr(stages, "_linked_pcb", lambda p: pathlib.Path("/nonexistent/x.PcbDoc"))       # unreadable
+    stages._PCB_MEMO.clear()
+    assert readiness.board_routed(empty) is True
+    import altium
+    monkeypatch.setattr(altium, "read_pcbdoc", lambda p: {"components": [{"ref": "U1"}], "tracks": []})
+    monkeypatch.setattr(stages, "_stat", lambda p: (1, 1))
+    stages._PCB_MEMO.clear()
+    assert readiness.board_routed(empty) is False                          # read, parts, no copper: the one case that is "not routed yet"
+
+
+def test_g09_an_unrelated_accepted_finding_does_not_make_the_schematic_done(empty, monkeypatch):
+    monkeypatch.setattr(store, "sheet_ids", lambda p: ["01"])
+    monkeypatch.setattr(store, "sheet_docs", lambda p: ["x"])
+    monkeypatch.setattr(stages, "_erc", lambda p: {"state": "violations", "seq": 4, "counts": {"errors": 2, "warnings": 0, "total": 2}})
+    it = ledger.add(empty, "e", "hand_step", "Rename the sheet", page="sch")
+    ledger.accept(empty, it["id"], "done it by hand in Altium")
+    assert stages.sch_stage(empty, _model(empty))["state"] == "issues"
+    e = ledger.add(empty, "erc:4", "drc", "ERC run 4: 2 violations", page="sch", check={"type": "erc", "seq": 4}, extra={"count": 2})
+    ledger.accept(empty, e["id"], "checked on the schematic, fine")
+    assert stages.sch_stage(empty, _model(empty))["state"] == "done"
+
+
+def test_g03_two_different_placement_steps_on_the_same_parts_both_stay(empty):
+    ledger._action(empty, {"type": "ledger.track", "title": "Move C5 next to U1's VDD pin", "page": "pcb"}, None)
+    ledger._action(empty, {"type": "ledger.track", "title": "Rotate C5 and U1 so the via fits", "page": "pcb"}, None)
+    titles = [i["title"] for i in ledger.load(empty)["items"]]
+    assert len(titles) == 2 and any("Move C5" in t for t in titles) and any("Rotate" in t for t in titles)

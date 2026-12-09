@@ -144,7 +144,10 @@ def board_routed(project):
     """False only when the PcbDoc is known to have no copper yet (placed, not routed). Unknown is True: nothing is relabelled on a guess."""
     try:
         import stages
-        return bool(stages._pcb_content(project)[1])
+        got = stages._pcb_read(project)
+        if got is None or not got[0]:       # not linked, unreadable, or no parts: nothing is known about the copper
+            return True
+        return bool(got[1])
     except Exception:       # noqa: BLE001
         return True
 
