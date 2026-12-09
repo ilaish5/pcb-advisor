@@ -412,11 +412,13 @@ function chatQueueHTML() {
   return chatQueueOf(S.session).map(q => `<div class="msg user queued"><div class="about">Queued${btn('', {kind: 'link', size: 'sm', icon: 'x', act: 'queue-remove', qid: q.id, title: 'Remove from the queue'})}</div>` +
     `<div class="bubble" dir="auto">${esc(q.text)}</div></div>`).join('');
 }
-function chatEnqueue(text) {
+function chatEnqueue(text, opts) {
   if (window.usage) window.usage('queued', {text});
-  const ctx = chatChip();
-  if (ctx) chatSetChip(null);
-  chatQueue = [...chatQueue, {id: ++chatQid, text, ctx, session: S.session}];
+  // a button's own context (opts.ctx, even null) is used as given and the student's chip in the box is left alone; typed text takes the box's chip
+  const own = !(opts && 'ctx' in opts);
+  const ctx = own ? chatChip() : opts.ctx;
+  if (own && ctx) chatSetChip(null);
+  chatQueue = [...chatQueue, {id: ++chatQid, text, ctx, session: S.session, answer: !!(opts && opts.answer), chip: !!(opts && opts.chip)}];
   chatAtEnd = true;                     // the student's own words: show them
   renderThread(true);
 }
@@ -1239,7 +1241,7 @@ async function chatReloadViews(m) {
 async function send(text, opts) {
   text = (text || '').trim();
   if (!text) return;
-  if (pending) { chatEnqueue(text); return; }       // never drop the text: it waits in the queue
+  if (pending) { chatEnqueue(text, opts); return; }       // never drop the text: it waits in the queue
   const own = !(opts && 'ctx' in opts);   // (opts.chip does not change the context)
   const ctx = own ? chatChip() : opts.ctx;
   if (own) chatSetChip(null);
@@ -1268,7 +1270,7 @@ async function send(text, opts) {
     else if (ctx) payload.about = entry.about;
     if (entry.generated) payload.generated = true;
     const ns = typeof nextStepOf === 'function' && S ? nextStepOf(chatStage()) : null;      // U03: the agent hears the step the page shows
-    if (ns && ns.to && ns.label) payload.next_step = {to: ns.to, label: ns.label};
+    if (ns && ns.to && ns.label) payload.next_step = {to: ns.to, label: ns.label, blocked: !!ns.blocked, why: ns.why || ''};
     if (opts && opts.queued) payload.queued = true;
     if (opts && opts.chip) payload.chip = true;
     if (opts && opts.answer) payload.answer = true;      // a button answered the agent's question: the student's decision, not a question

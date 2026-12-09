@@ -8,4 +8,4 @@
 - U05: run Check board / resize on a real board; expect a 'Still working... N s' pill after 3 s, gone when Altium answers
 - U11: open Layout on a 4-layer board; expect plain wheel scrolls the page, Ctrl+wheel zooms, the Layers menu lists Inner only when the board has inner copper (drawn by the server's layout preview, not new in this lane); clicking a track or pad highlights its net
 - U05: start a long Altium step (Check board); expect the 'Still working' pill to follow the step while it is polled, not only the first request
-- U02: stream a long answer in a narrow window; expect the conversation never shrinks to a strip and Jump to latest stays visible while it grows
+- U02 (partial: only the layout is pinned; blank-while-streaming is NOT proven fixed): stream a long answer in a narrow window and keep watching; expect the conversation never goes blank or shrinks to a strip and Jump to latest stays visible; if it still blanks, note the exact moment and the console error

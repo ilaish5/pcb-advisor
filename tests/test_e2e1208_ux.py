@@ -24,7 +24,7 @@ def test_u01_draft_kept_per_conversation_and_never_dropped():
     assert re.search(r"addEventListener\('input'.*chatDraftSave", CHAT)
     # send() while a turn runs queues the text instead of returning silently
     m = re.search(r"async function send\(text, opts\) \{(.*?)const own", CHAT, re.S)
-    assert "chatEnqueue(text)" in m.group(1) and "|| pending) return" not in m.group(1)
+    assert "chatEnqueue(text, opts)" in m.group(1) and "|| pending) return" not in m.group(1)
     assert "!e.shiftKey" in CHAT                                   # Shift+Enter stays a newline
 
 
@@ -41,8 +41,8 @@ def test_u03_one_next_source():
 
 
 def test_u04_clicked_button_is_not_swapped_by_background_render():
-    assert "uiHoldBackground" in CORE and "uiHoldBackground()) {" in CORE
-    assert "uiActAt = Date.now()" in CORE
+    assert "uiHoldBackground" not in CORE and "uiSyncBusy" in CORE        # no global hold: the page keeps redrawing during a long action
+    assert re.search(r"renderCenter\(force\); \}\s*if \(typeof uiSyncBusy", CORE)
 
 
 def test_u05_long_actions_show_elapsed_time():
@@ -106,7 +106,7 @@ def test_u03_buttons_render_from_nextstepof_and_agent_hears_it():
 
 
 def test_u04_hold_lasts_while_the_action_runs():
-    assert "UI_ACT_HOLD_MS = 60000" in CORE and "BUSY.size > 0" in CORE
+    assert "BUSY.has(busyKey(b))" in CORE and "finally { if (guard) { BUSY.delete(busyId); el.removeAttribute('aria-busy'); uiSyncBusy(); } }" in CORE
 
 
 def test_u06_fallback_is_the_servers_primary_stage():
@@ -174,3 +174,29 @@ def test_u12_outputs_list_offers_view_for_gerber_files_only():
 def test_u13_risk_button_cannot_be_read_as_make_gerbers():
     led = js("views/ledger.js")
     assert "Make it anyway" not in led and "yes: 'Accept risk'" in led
+
+
+def test_u09_timestamps_sent_to_the_pc_do_not_hide_the_real_conflict():
+    import idea_conflicts as c
+    clocks = {"topic": "Clocks", "text": "RTC keeps time when unplugged"}
+    power = {"topic": "Power", "text": "USB powered only, no battery"}
+    logger = {"topic": "Log", "text": "Log timestamps are sent over USB to the PC"}
+    assert len(c.find([clocks, logger, power])) == 1
+    synced = {"topic": "Sync", "text": "The clock is synced from the PC over USB at each connection"}
+    assert c.find([clocks, synced, power]) == []
+
+
+def test_u03_blocked_next_step_is_told_to_the_agent_as_blocked():
+    import serve
+    n = serve.chat_next_step({"to": "pcb", "label": "Next: Layout", "blocked": True, "why": "Draw the schematic first."})
+    assert n == {"to": "pcb", "label": "Next: Layout", "blocked": True, "why": "Draw the schematic first."}
+    assert "blocked" not in serve.chat_next_step({"to": "bom", "label": "Next: BOM"})
+    assert "blocked: !!ns.blocked" in CHAT
+    src = (UI.parent / "scripts" / "serve.py").read_text(encoding="utf-8")
+    assert "greyed out: not possible yet" in src
+
+
+def test_u01_queued_message_keeps_its_own_context_and_answer_flag():
+    assert "function chatEnqueue(text, opts)" in CHAT and "chatEnqueue(text, opts)" in CHAT
+    m = re.search(r"function chatEnqueue\(text, opts\) \{(.*?)\n\}", CHAT, re.S).group(1)
+    assert "'ctx' in opts" in m and "if (own && ctx) chatSetChip(null)" in m and "answer:" in m

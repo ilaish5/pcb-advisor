@@ -285,15 +285,18 @@ document.addEventListener('pointerdown', e => { uiPressed = !!(e.target.closest 
 const uiRelease = () => { if (!uiPressed) return; uiPressed = false; setTimeout(() => { if (S) render(); }, 0); };     // after the click of this press has run
 document.addEventListener('pointerup', uiRelease, true);
 document.addEventListener('pointercancel', uiRelease, true);
-/* U04: a button that was just clicked keeps its label and action (it is disabled by aria-busy) until its action has finished: a background
-   redraw does not swap it for another one (Confirm idea -> Next: BOM) under the cursor. A forced redraw (the action's own) always runs. */
-let uiActAt = 0;
-const UI_ACT_HOLD_MS = 60000;       // safety limit: a stuck action never freezes the page for good
-function uiHoldBackground() { return BUSY.size > 0 && Date.now() - uiActAt < UI_ACT_HOLD_MS; }
+/* U04: a button whose action is still running stays disabled (aria-busy) with whatever label it has: every redraw puts the busy state
+   back on the buttons of the running actions, and takes it off the ones whose action has ended. Only the clicked button is held, never the page. */
+function uiSyncBusy() {
+  document.querySelectorAll('button').forEach(b => {
+    const on = BUSY.size > 0 && BUSY.has(busyKey(b));
+    if (on) { if (b.getAttribute('aria-busy') !== 'true') b.setAttribute('aria-busy', 'true'); }
+    else if (b.getAttribute('aria-busy') === 'true') b.removeAttribute('aria-busy');
+  });
+}
 function render(force) {
   if (!S) return;
   if (uiPressed && !force) return;
-  if (!force && typeof uiHoldBackground === 'function' && uiHoldBackground()) { clearTimeout(render._t); render._t = setTimeout(() => render(), 400); return; }       // asks again until the action has finished
   // Never rebuild what is under an open menu, the palette or a dialog. A forced render that had to wait runs afterwards.
   if (uiBusy()) { pendingRender = pendingRender || !!force; return; }
   if (pendingRender) { force = true; pendingRender = false; }
@@ -305,6 +308,7 @@ function render(force) {
   renderChat(force);
   const key = JSON.stringify([S.bom, S.proposals, S.library, S.sources, S.sheets, S.idea, S.idea_draft, S.totals, S.memory, S.exports, S.checks, S.stages, S.draft, S.board_check, S.erc, S.pin_decisions, S.mcp_checks, page, tab, mainKey(), sideKey(), libExport, sheetId, impInfo, impSel, impReport, impBusy, libBusy, libNote, libProg, S.ops]);
   if (force || key !== lastCenterKey) { lastCenterKey = key; renderCenter(force); }
+  if (typeof uiSyncBusy === 'function') uiSyncBusy();
 }
 // go('workspace', 'bom') or go('bom') shows a stage in the main sheet; go('sources') a page. See shell.js.
 // select(key) marks a part and opens the inspector; it leaves bom, sch and pcb where they are.
@@ -545,7 +549,6 @@ document.addEventListener('click', async e => {
   if (guard) {
     if (BUSY.has(busyId)) return;
     BUSY.add(busyId);
-    uiActAt = Date.now();
     el.setAttribute('aria-busy', 'true');
   }
   try {
@@ -568,7 +571,7 @@ document.addEventListener('click', async e => {
     if (d.chat) { openPart(d.chat); return; }
     if (d.sheet) { sheetId = d.sheet; svgCache = {key: '', text: ''}; render(true); return; }
   } catch (err) { /* api() already toasted */ }
-  finally { if (guard) { BUSY.delete(busyId); el.removeAttribute('aria-busy'); } }
+  finally { if (guard) { BUSY.delete(busyId); el.removeAttribute('aria-busy'); uiSyncBusy(); } }
   if (el.classList.contains('sug')) { send(el.textContent); return; }
 });
 document.addEventListener('change', async e => {
