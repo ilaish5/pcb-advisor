@@ -1,6 +1,6 @@
 # Fix status: cloud round for FIX-PLAN.md (9/12/2026)
 
-Branch: `claude/blissful-rubin-6p21wk` (lanes merged here; merge to `main` waits for the owner).
+Branch: `claude/blissful-rubin-6p21wk` (all six lanes merged here; merge to `main` waits for the owner).
 Process: one Sonnet fixer per lane (own worktree, branch `fix/e2e1208-<lane>`), Opus review, at most two review rounds, then an orchestrator check (lane tests, special-case and leak scan) before merge.
 Windows/Altium checks: `WIN-CHECKS.md` (plus FIX-PLAN section 7).
 
@@ -33,5 +33,7 @@ Windows/Altium checks: `WIN-CHECKS.md` (plus FIX-PLAN section 7).
 | U02 | F | partial | 1bfd73f | test_e2e1208_ux.py | as above | layout pinned (C82); blank-while-streaming cause not found; live check |
 | U11 | F | partial | 1bfd73f | test_e2e1208_ux.py | as above | wheel scroll + Ctrl zoom, bigger diagram; net highlight/inner layers pre-existed |
 | U12 | F | partial | 1bfd73f | test_e2e1208_ux.py | as above | own RS-274X viewer; no macros/step-repeat, one layer at a time |
-| R01-R04 R06 | E | in progress | - | test_e2e1208_router.py | round 1 CHANGES | |
+| R01 R02 R04 | E | offline done | 69fe346 | test_e2e1208_router.py | 2 rounds + orchestrator check | generic diff pairs (power nets excluded), measured pair metrics, signals off plane layer unless needed (then said once), DRC before/after a rule import; live check |
+| R03 | E | offline done | 69fe346 | test_e2e1208_router.py | as above | mask expansion 0 mil (source cited), silk-to-mask 7 mil; live check |
+| R06 | E | partial | 69fe346 | test_e2e1208_router.py | as above | diff-pair rule writable (Altium property names unconfirmed: live check); plane nets set by agent action board.plane_nets, no UI control |
 | P07 R05 | - | win | - | - | - | FIX-PLAN section 7 |
