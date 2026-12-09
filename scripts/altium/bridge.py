@@ -1781,9 +1781,11 @@ def new_board_spec(project):
     """What a new board is made as: the layer count and size the Idea has confirmed ("idea"), else the tool's default ("default", and
     the notes say so). add_pcb draws the size as the outline; when that fails the notes say it is drawn when the parts are placed."""
     from altium import layout
-    raw = (project_mod.board(project) or {}).get("layers")
-    stored_ok = raw is not None and not board_layers.stored_problem({"layers": raw})
-    layers = board_layers.of_board({"layers": raw}) if stored_ok else board_layers.DEFAULT_LAYERS
+    brd = project_mod.board(project) or {}
+    raw = brd.get("layers")
+    valid = raw is not None and not board_layers.stored_problem({"layers": raw})
+    layers = board_layers.of_board({"layers": raw}) if valid else board_layers.DEFAULT_LAYERS
+    stored_ok = valid and brd.get("layers_source") == "idea"       # the engineering default in project.json is not the student's choice
     size = _board_size(project)
     notes = []
     if not stored_ok:
@@ -2946,7 +2948,7 @@ def _mechanical_parts(items, outline, fps, parts, refs_lines=None, size=None):
     return out["hole"], out["keepout"], rules, warnings
 
 
-_DISTANCE_LINE = re.compile(r"^(?:placement error: )?(\S+) is [\d.]+ mm from ")
+_DISTANCE_LINE = re.compile(r"^(?:placement error: )?(\S+) (?:is [\d.]+ mm from |\(load capacitor of |is nearer to the IC )")
 
 
 def _new_distance_lines(told, found):

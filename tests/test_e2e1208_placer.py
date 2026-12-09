@@ -56,12 +56,11 @@ def test_p01_supply_net_with_an_unusual_name_is_a_rail_through_its_pins():
     assert not layout.is_rail("CORE_REG")
 
 
-def test_p01_power_type_pin_and_power_port_make_a_rail():
+def test_p01_power_type_pin_makes_a_rail():
     p = mcu({6: "AVREF"})
     p["pins"][5]["name"] = "REF"
     p["pins"][5]["electrical"] = "Power"
     assert "AVREF" in layout.supply_nets([p])
-    assert "XRAIL" in layout.supply_nets([{"ref": "PWR1", "pins": [], "power_port_nets": ["XRAIL"]}])
 
 
 def test_p01_cap_on_an_oddly_named_supply_net_is_placed_at_its_pin_and_checked():
@@ -161,7 +160,7 @@ def test_p05_project_board_carries_the_largest_confirmed_hole(lte):
 
 # ---- P06: a new board takes layers (and says where the size comes from) from the Idea ----
 def test_p06_new_board_spec_uses_confirmed_idea_values(monkeypatch):
-    monkeypatch.setattr(project_mod, "board", lambda p: {"layers": 4})
+    monkeypatch.setattr(project_mod, "board", lambda p: {"layers": 4, "layers_source": "idea"})
     monkeypatch.setattr(bridge, "_board_size", lambda p: (50.0, 50.0))
     s = bridge.new_board_spec("x")
     assert s["layers"] == 4 and s["layers_source"] == "idea" and s["size_mm"] == [50.0, 50.0] and s["notes"] == []
@@ -184,7 +183,7 @@ def _add_pcb_env(monkeypatch, shape_why=""):
     monkeypatch.setattr(pathlib.Path, "exists", lambda self: False)
     monkeypatch.setattr(pathlib.Path, "is_file", lambda self: True)
     monkeypatch.setattr(project_mod, "altium_link", lambda p: {"pcb_file": "x"})
-    monkeypatch.setattr(project_mod, "board", lambda p: {"layers": 4})
+    monkeypatch.setattr(project_mod, "board", lambda p: {"layers": 4, "layers_source": "idea"})
     monkeypatch.setattr(bridge, "_board_size", lambda p: (50.0, 50.0))
     monkeypatch.setattr(bridge, "ensure_stack", lambda prj, pcb, n: calls.append(n))
     monkeypatch.setattr(bridge, "_write_shape", lambda pcb, box: shape_why)
@@ -270,3 +269,35 @@ def test_p03_load_cap_on_the_ic_side_gets_no_warning():
     assert not [f for f in layout.role_near_findings(parts, lambda r, n: pos.get((r, str(n)))) if f["ref"] == "C3"]
     pos[("C3", "1")] = (12.5, 0)
     assert [f for f in layout.role_near_findings(parts, lambda r, n: pos.get((r, str(n)))) if f["ref"] == "C3"]
+
+
+# ---- P06: the source is what the student chose, not the engineering default ----
+def test_p06_real_project_without_a_layer_choice_is_a_default_and_a_choice_is_the_idea(lte):
+    s = bridge.new_board_spec(lte)
+    assert s["layers_source"] == "default" and any("default" in n for n in s["notes"])
+    project_mod.set_layers(lte, 4)
+    s = bridge.new_board_spec(lte)
+    assert s["layers"] == 4 and s["layers_source"] == "idea" and not any("layer count" in n for n in s["notes"])
+
+
+def test_p06_set_layers_to_the_default_value_still_counts_as_a_choice(lte):
+    project_mod.set_layers(lte, 2)
+    assert bridge.new_board_spec(lte)["layers_source"] == "idea"
+
+
+def test_p06_the_student_is_told_the_notes(lte, monkeypatch):
+    import serve
+    monkeypatch.setattr(bridge, "add_pcb", lambda p: {"notes": ["The Idea has no confirmed layer count: the new board is 2 layers (the default)."]})
+    assert "default" in serve._prep_said(lte, "altium.add_pcb", bridge.add_pcb(lte))
+    assert serve._prep_said(lte, "altium.add_pcb", {"notes": []}) == ""
+    applied, _, refused = serve.apply_actions(lte, [{"type": "altium.add_pcb"}])
+    assert not refused and any(a.startswith("altium.add_pcb: ") and "default" in a for a in applied) and "altium.add_pcb" in applied
+
+
+# ---- P04: a role finding the plan told is not told again by the read-back ----
+def test_p04_read_back_role_lines_are_not_repeated():
+    told = ["C3 (load capacitor of Y1) is 5.5 mm from the IC oscillator pin, farther than Y1 (3.0 mm): x",
+            "U2 is nearer to the IC (1.0 mm) than to J1 pin 1 (4.5 mm) on net DP: y"]
+    found = ["C3 (load capacitor of Y1) is 5.6 mm from the IC oscillator pin, farther than Y1 (3.0 mm): x",
+             "U2 is nearer to the IC (1.1 mm) than to J1 pin 1 (4.4 mm) on net DP: y", "C9 is 8.0 mm from J1 (its BOM role names it); z"]
+    assert bridge._new_distance_lines(told, found) == [found[2]]

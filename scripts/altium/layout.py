@@ -85,15 +85,12 @@ def is_rail(net):
 
 def supply_nets(parts):
     """The supply nets of a board, by what is connected and not by a name pattern: a net on an IC pin of electrical type Power, on a pin
-    named like a supply pin (VDD*, VCC*, VBAT*, VCAP*, VDDA, AVDD...), on a power port, or on a regulator's output pin. Ground nets are
+    named like a supply pin (VDD*, VCC*, VBAT*, VCAP*, VDDA, AVDD...), or on a regulator's output pin. Ground nets are
     never supply."""
     found = set()
     for part in parts:
         ic = bool(re.match(r"^(?:U|IC|M|MOD)\d", str(part.get("ref") or ""), re.I))
         reg = ic and is_regulator(part)
-        for net in part.get("power_port_nets") or []:
-            if str(net).strip() and not is_gnd(net):
-                found.add(str(net).strip())
         for q in part.get("pins", []):
             net = str(q.get("net") or "").strip()
             if not net or is_gnd(net) or net.upper() in ("NC", "N/C"):

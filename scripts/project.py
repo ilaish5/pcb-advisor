@@ -276,9 +276,10 @@ def set_layers(name, value):
     with project_guard.locked(name):
         meta = load_meta(name)
         brd = dict(meta.get("board") or {})
-        if brd.get("layers") == n:
+        if brd.get("layers") == n and brd.get("layers_source") == "idea":
             return n
         brd["layers"] = n
+        brd["layers_source"] = "idea"          # the student chose it (the engineering default is not a choice: new_board_spec tells them apart)
         meta["board"] = brd
         save_meta(name, meta)
     return n
