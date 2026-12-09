@@ -4,3 +4,5 @@
 - G10: on a project with no netlist sheet open the Schematic page; expect "Write the netlist", not "Draw in Altium".
 - T13: run Check board on a placed, unrouted PcbDoc; expect the class line to say "N not routed yet" and "0 JLC-reject" for the Un-Routed Net violations.
 - T14: open the order manifest of a project with a part whose pins are still unverified; expect that part only under unverified, never also under checked/accepted.
+- L01: build a library with a connector whose 3D model is turned half a turn; open the footprint in Altium 3D view; expect the library row to show a "3D model looks turned 180 degrees" finding and the body to really be reversed against the pads (and no finding on a correct one).
+- L02: build a library for a part whose EasyEDA symbol has pins named only by number (for example a 6-pin ESD diode); open the SchLib in Altium; expect GND/VBUS-net pins typed Power, other pins Passive, pin names shown (taken from the sheet), and the library row says "pin types not verified".

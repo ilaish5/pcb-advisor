@@ -449,6 +449,25 @@ def offset_findings(name, off):
     return out
 
 
+def orientation_findings(name, lines, body):
+    """L01: the 3D body turned 180 degrees. The source's drawn outline (fab layer, kept from the source) and the 3D body are the same
+    part, so their centres coincide; when the body's centre is where the outline's centre MIRRORED through the
+    footprint origin (the model's turning point) would be (and not where the outline is), the model is rotated half a turn. Nothing is said when either box is missing."""
+    outline = _drawn_box(lines, FAB)
+    if not body or not outline:
+        return []
+    (ox, oy), (bx, by) = _centre(outline), _centre(body)
+    plain = math.hypot(bx - ox, by - oy)
+    mirror = math.hypot(bx + ox, by + oy)               # a model turned half a turn about the footprint origin
+    tol = max(OFFSET_MM, 0.1 * max(body[2] - body[0], body[3] - body[1]))
+    if plain <= tol or mirror > tol or math.hypot(ox, oy) <= tol:
+        return []
+    return [{"class": "production", "stage": "DFM", "code": "body_rotated_180",
+             "text": f"Production (CPL/DFM): footprint {name}: the 3D model looks turned 180 degrees: its body lies on the opposite side of the "
+                     "origin from the part's drawn outline. Turn the model half a turn in the footprint (3D body rotation Z + 180) and check "
+                     "it in the 3D view; not yet verified in Altium"}]
+
+
 def finish(fpentry):
     """Finish one built footprint (partlib.Build.footprints[name]) in place. Returns {"offsets", "findings", "issues", "paste"}
     (paste: None, or what was done to the exposed pads and on what basis)."""
@@ -465,7 +484,7 @@ def finish(fpentry):
         issues.append(f"footprint {name}: the body size was not read (no 3D model, no drawn outline); the courtyard covers the pads only")
     fp["lines"] = finish_lines(fp["lines"], body, source)
     off = offsets(fp["lines"], body)
-    findings = offset_findings(name, off)
+    findings = offset_findings(name, off) + orientation_findings(name, fp["lines"], body)
     pads = sum(ln.startswith("PASTE|") for ln in fp["lines"])
     paste = {"pads": pads, "coverage": PASTE_COVERAGE, "basis": PASTE_NOTE} if pads else None
     return {"offsets": off, "findings": findings, "issues": issues + [f["text"] for f in findings], "paste": paste}

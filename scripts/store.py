@@ -2165,8 +2165,11 @@ def _rebind_datasheet(project, cur, changes):
     """R2/W12: in the same write that changes the MPN, the datasheet follows. A bound document that does not name the new MPN is
     rebound to the project's document that does (find_for), or unbound; either way the pins are not checked against it any more
     (library verify "unchecked", evidence dropped) and the reason says so. Returns (changes, library changes or None)."""
-    if not cur or "datasheet" in changes:
+    if not cur:
         return changes, None
+    if "datasheet" in changes:
+        # T10: a different document is bound: "unreadable" belonged to the old one
+        return changes, ({"datasheet_unreadable": False} if changes["datasheet"] != cur.get("datasheet") else None)
     new_mpn = changes.get("mpn")
     if not new_mpn or new_mpn == cur.get("mpn") or not cur.get("datasheet"):
         return changes, None
@@ -2177,7 +2180,7 @@ def _rebind_datasheet(project, cur, changes):
     changes["datasheet"] = new
     why = (f"the MPN changed to {new_mpn}: datasheet {cur['datasheet']} was not for it" +
            (f", rebound to {new}, pins not compared with it yet" if new else ", unbound, no datasheet for the new part"))
-    return changes, {"verify": "unchecked", "issues": why, "pins_evidence": None, "verified_at": now()}
+    return changes, {"verify": "unchecked", "issues": why, "pins_evidence": None, "verified_at": now(), "datasheet_unreadable": False}
 
 
 def _duplicate_refs(project, line, refs):
@@ -4919,6 +4922,21 @@ def library_issue_groups(project):
     return [{"refs": refs, "what": what} for what, refs in groups.items()]
 
 
+def _ds_unreadable(project, line, entry):
+    """T10: the "unreadable" mark, never shown beside "Text extracted": a bound document whose text reads fine is not unreadable."""
+    if not entry.get("datasheet_unreadable"):
+        return False
+    ds = line.get("datasheet")
+    try:
+        import sources
+        p = pdir(project) / "sources" / sources._safe(ds) if ds else None
+        if p is not None and p.is_file() and sources.text_state(p) == "good":
+            return False
+    except Exception:           # noqa: BLE001  the mark stays when the state cannot be told
+        pass
+    return True
+
+
 def library_view(project):
     """The Altium library page: with a build manifest, every BOM line and what the build made of it; before one, the
     non-standard parts only."""
@@ -4942,7 +4960,7 @@ def library_view(project):
                      "step": bool(m.get("step") or e.get("step")), "model_source": e.get("model_source", ""),
                      "verify": e.get("verify", "unchecked"), "accepted": bool(e.get("accepted")),
                      "issues": "; ".join(issues) if m else e.get("issues", ""), "status": l["library"],
-                     "ds_unreadable": bool(e.get("datasheet_unreadable")),
+                     "ds_unreadable": _ds_unreadable(project, l, e),
                      "issue_list": issues, "issue_what": library_issue_labels(m), "source": m.get("source", ""), "build_status": m.get("status", ""), "built": bool(m.get("built")),
                      "vendor_zip": m.get("vendor_zip", ""), "package": l.get("package", "")})
     return rows

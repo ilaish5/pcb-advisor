@@ -326,12 +326,16 @@ def _sheets(project):
 def strap_findings(sheets):
     """W6: a boot/strap pin of an MCU that nothing ties at a level (boot_straps); one finding per part and pin, the student's one click marks it intended."""
     import boot_straps
-    out = []
-    for sh in sheets or []:
-        for f in boot_straps.findings(sh.get("parts") or []):
-            out.append({"id": "strap_untied", "key": f["key"], "severity": "warning", "refs": [f["ref"]], "sheet": sh.get("id"),
-                        "message": f"{f['ref']}: {f['text']}",
-                        "fix": "Tie the pin with a resistor to ground or the supply (or the part that drives it), or mark this intended."})
+    out, parts, home = [], [], {}
+    for sh in sheets or []:          # T08: a strap net may be tied on another sheet, so nets are joined by name across all sheets first
+        for p in sh.get("parts") or []:
+            parts.append(p)
+            if isinstance(p, dict) and p.get("ref"):
+                home.setdefault(p["ref"], sh.get("id"))
+    for f in boot_straps.findings(parts):
+        out.append({"id": "strap_untied", "key": f["key"], "severity": "warning", "refs": [f["ref"]], "sheet": home.get(f["ref"]),
+                    "message": f"{f['ref']}: {f['text']}",
+                    "fix": "Tie the pin with a resistor to ground or the supply (or the part that drives it), or mark this intended."})
     return out
 
 
