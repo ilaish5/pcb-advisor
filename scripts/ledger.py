@@ -904,7 +904,7 @@ def annotate_reply(project, reply, applied=None):
     import limits
     text = str(reply or "")
     own = tracked_ids(applied)
-    ids, notes, limit_ids = list(dict.fromkeys(own)), [], []
+    ids, notes, limit_ids, unfinished_ids = list(dict.fromkeys(own)), [], [], []
     try:
         tracked = [] if own else track_advice(project, text, source="agent")
         for t in tracked:
@@ -923,7 +923,7 @@ def annotate_reply(project, reply, applied=None):
         for it in track_unfinished(project, text):          # T12: a check the reply says is not done stays on the list
             if it["id"] not in ids:
                 ids.append(it["id"])
-                limit_ids.append(it["id"])           # a reminder, not a hand step: no "Press Done" line
+                unfinished_ids.append(it["id"])
     except LedgerCorrupt as exc:
         notes.append(f"Nothing in this reply was added to your Findings list. {exc}")
     if not any(n.startswith("Do not follow the step") for n in notes):
@@ -934,6 +934,10 @@ def annotate_reply(project, reply, applied=None):
     if wrong:
         notes.append(limits.correction(wrong))
     if ids:
-        steps = [i for i in ids if i not in limit_ids]
-        notes.append("Tracked on your Findings list: " + ", ".join(ids) + "." + (" Press Done there when you have done it and the tool checks the file again." if steps else " It stays there as a reminder of what the tool does not do."))
+        steps = [i for i in ids if i not in limit_ids and i not in unfinished_ids]
+        tail = (" Press Done there when you have done it and the tool checks the file again." if steps
+                else "" if unfinished_ids and len(unfinished_ids) == len(ids) else " It stays there as a reminder of what the tool does not do.")
+        if unfinished_ids:
+            tail += " Not done yet: " + ", ".join(unfinished_ids) + " stay" + ("s" if len(unfinished_ids) == 1 else "") + " on your Findings list until checked."
+        notes.append("Tracked on your Findings list: " + ", ".join(ids) + "." + tail)
     return (text + "".join("\n\n" + n for n in notes)).strip(), ids

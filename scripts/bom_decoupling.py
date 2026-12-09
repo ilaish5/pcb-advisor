@@ -74,18 +74,21 @@ def review(project, lines=None, datasheets=None):
             why = "its datasheet gives no decoupling value this tool can read" if text else "no readable datasheet text for it in Sources"
             rows.append({"ref": ref, "mpn": mpn, "status": "not_checked", "missing": [], "why": why})
             continue
+        if any(r.get("partial") for _n, r in reqs):          # one value read: the other slots are unknown, never "covered"
+            rows.append({"ref": ref, "mpn": mpn, "status": "not_checked", "missing": [], "why": "only one value read from its datasheet; other slots not checked"})
+            continue
         pool = list(pool_all)
         missing, seen = [], set()
         for name, r in reqs:
             slots, _why = _slots(r)
             for s in slots:
-                key = (r.get("group"), s["role"], s["farads"])
+                key = (r.get("group"), s.get("role"), s["farads"])
                 if key in seen:
                     continue
                 seen.add(key)
-                hit = next((c for c in pool if decap_requirements.fits(s["role"], s["farads"], c)), None)
+                hit = next((c for c in pool if decap_requirements.fits(s.get("role") or "hf", s["farads"], c)), None)
                 if hit is None:
-                    missing.append(f"{sr._fmt_farads(s['farads'])} {s['role'] and ('bulk' if s['role'] == 'bulk' else 'high-frequency')} for {name}")
+                    missing.append(f"{sr._fmt_farads(s['farads'])} {'bulk' if s.get('role') == 'bulk' else 'high-frequency'} for {name}")
                 else:
                     pool.remove(hit)
         rows.append({"ref": ref, "mpn": mpn, "status": "missing" if missing else "covered", "missing": missing,

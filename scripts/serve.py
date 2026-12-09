@@ -758,7 +758,7 @@ _OTHER_ACTION = {      # words that name ANOTHER action: a self-do clause with o
     "route": re.compile(DRAW_WORD.pattern + "|" + PLACE_WORD.pattern, re.I),
     "nc": re.compile(DRAW_WORD.pattern + "|" + PLACE_WORD.pattern + "|" + ROUTE_WORD.pattern, re.I)}
 _CLAUSE = re.compile(r"[,;.!?\n]+|\s+(?=ו)|\s+(?:and|but|while|אבל)\s+", re.I)
-_STOP = re.compile(r"\bnot yet\b|\bwait\b|\bstop\b|\bhold (?:on|off)\b|\bnever ?mind\b|\bcancel\b|\b(?:don[’']?t|do not)\b(?!\s+(?:see|know|understand|have|get|think|like|mind|remember|find|recall|trust|care|believe|hear|feel|expect)\b)"
+_STOP = re.compile(r"\bnot yet\b|\bwait\b|\bstop\b|\bhold (?:on|off)\b|\bnever ?mind\b|\bcancel\b|\b(?:don[’']?t|do not)\b(?!\s+(?:see|know|understand|have|get|remember|find|recall|hear)\b)"
                    r"|(?<!\w)(?:חכה|חכי|תחכה|עצור|תעצור|עצרי|בטל|ביטול|עזוב)(?!\w)|אל ת\S+", re.I)
 _STOP_BARE = re.compile(r"^(?:no|nope|לא)(?!\w)", re.I)      # "no" is a stop only as a short reply or at the start of a clause
 

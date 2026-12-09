@@ -47,7 +47,8 @@ def test_t07_dont_see_know_have_is_no_stop(said):
     assert not serve._STOP_ANY.search(said, "draw")
 
 
-@pytest.mark.parametrize("said", ["don't draw it", "do not replace it", "don't", "wait", "stop", "not yet", "no", "אל תשרטט"])
+@pytest.mark.parametrize("said", ["don't draw it", "do not replace it", "don't", "wait", "stop", "not yet", "no", "אל תשרטט",
+                                  "I don't think you should draw it", "I don't feel you should draw the schematic"])
 def test_t07_real_stops_still_stop(said):
     assert serve._STOP_ANY.search(said, "draw")
 
@@ -217,3 +218,47 @@ def test_t12_unfinished_check_becomes_an_open_item(empty):
 @pytest.mark.parametrize("reply", ["I checked the Y1 drive level: 0.2 mW.", "Do you want me to check the drive level?", "The BOM is done."])
 def test_t12_finished_checks_make_no_item(reply):
     assert ledger.unfinished_checks(reply) == []
+
+
+# ---- review fixes ---------------------------------------------------------------------------------------------------
+def test_r2_t12_unfinished_item_note_is_not_the_limit_note(empty):
+    new, ids = ledger.annotate_reply(empty, "I have not checked the Y1 drive level yet.", [])
+    assert ids and "does not do" not in new and "Not done yet" in new and "Findings list" in new
+
+
+def test_r3_t11_partial_flag_makes_it_not_checked(monkeypatch):
+    import decap_requirements
+    monkeypatch.setattr(decap_requirements, "requirement", lambda n, m="", t="": (
+        {"group": "g", "partial": True, "schemes": [{"per_pin": [{"role": "hf", "farads": 1e-7}], "per_device": [], "why": "w"}]} if n == "VDD" else None))
+    r = bom_decoupling.review("x", lines=_bom("100nF"), datasheets={"U1": "x"})
+    row = r["rows"][0]
+    assert row["status"] == "not_checked" and "only one value" in row["why"] and r["not_checked"] and not r["findings"]
+    assert "present on the BOM" not in r["text"]
+
+
+def test_r4_t11_missing_line_has_no_none(monkeypatch):
+    import decap_requirements
+    monkeypatch.setattr(decap_requirements, "requirement", lambda n, m="", t="": (
+        {"group": "g", "schemes": [{"per_pin": [{"farads": 4.7e-6}], "per_device": [], "why": "w"}]} if n == "VDD" else None))
+    r = bom_decoupling.review("x", lines=_bom("100nF"), datasheets={"U1": "x"})
+    assert "None" not in r["text"] and r["rows"][0]["status"] == "missing"
+
+
+def test_r5_t04_ordinary_word_idea_is_not_a_citation():
+    import shutil
+    import subprocess
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node is not installed")
+    start, end = KIT.index("const SPEC_CLAIM"), KIT.index("const NO_SOURCE_TIP")
+    code = KIT[start:end] + """
+for (const r of ['Better idea: 10 uF at 3.3 V', 'good idea, 3.3 V rail', 'my idea requirement is 3.3 V'])
+  if (!propNoSource({sources: [], reason: r})) { console.log('FAIL', r); process.exit(1); }
+if (propNoSource({sources: [], reason: 'Per the Idea requirement "Power": 3.3 V'})) { console.log('FAIL idea'); process.exit(1); }
+"""
+    r = subprocess.run([node, "-e", code], capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout + r.stderr
+
+
+def test_r6_t05_example_limits_carry_their_qualifiers():
+    assert "1 oz" in AGENTS and "0.13 mm" in AGENTS

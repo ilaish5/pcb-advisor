@@ -228,7 +228,7 @@ const PTBL_COLS = [['mpn', 'MPN', 'c-mpn'], ['manufacturer', 'Manufacturer', 'c-
    no figure ("fits the footprint") or a sourced card gets no mark. */
 const SPEC_CLAIM = /(?:^|[^A-Za-z0-9_.])[±+\-]?\d+(?:[.,]\d+)?\s*(?:k|M|G|m|µ|u|n|p)?(?:V|A|W|Hz|F|H|Ω|ohms?|%|°C|dB|bits?|pins?|mm|mil|ppm|[kM]?B)(?![A-Za-z])/;
 /* A reason that cites an Idea requirement ("Idea requirement: ...", "Idea: ...", "per the Idea ...") has a source: the student's own requirement. */
-const IDEA_CITE = /\bIdea\b(?:\s+page)?\s*(?::|requirement|row|item|says|lists|states)|\b(?:requirement|agreed)\b[^.\n]{0,40}\bIdea\b|\b(?:per|from|in|see)\s+the\s+Idea\b/i;
+const IDEA_CITE = /\bIdea\b(?:\s+page)?\s*(?::|requirement|row|item|says|lists|states)|\b(?:requirement|agreed)\b[^.\n]{0,40}\bIdea\b|\b(?:per|from|in|see)\s+the\s+Idea\b/;       // `Idea` is the page's name: capitalised, never the word
 function propCitesIdea(p) {
   return IDEA_CITE.test(String((p && p.reason) || '')) || ((p && p.sources) || []).some(s => /^\s*Idea\b/i.test(String(s)));
 }
