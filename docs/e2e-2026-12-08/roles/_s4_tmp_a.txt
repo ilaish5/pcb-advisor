@@ -1,0 +1,4 @@
+{"t":"s4-01","stage":4,"before":null,"after":"S4-01-new-tab-opens-demo-settings.jpg","kind":"wait","secs":2,"label":"Open app in new tab"}
+{"t":"s4-02","stage":4,"before":"S4-01-new-tab-opens-demo-settings.jpg","after":"S4-02-project-menu.jpg","kind":"click","x":27,"y":31,"frame_w":1036,"frame_h":526,"label":"Project menu"}
+{"t":"s4-03","stage":4,"before":"S4-02-project-menu.jpg","after":"S4-03-project-opens-on-bom.jpg","kind":"click","x":70,"y":153,"frame_w":1036,"frame_h":526,"label":"Final-E2E-4L-R3"}
+{"t":"s4-04","stage":4,"before":"S4-03-project-opens-on-bom.jpg","after":"S4-04-schematic-empty-next-layout-under-cursor.jpg","kind":"click","x":912,"y":35,"frame_w":1036,"frame_h":526,"label":"Next: Schematic"}
