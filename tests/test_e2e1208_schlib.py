@@ -36,3 +36,34 @@ def test_t10_unreadable_never_beside_text_extracted(empty):
     assert store._ds_unreadable(empty, {"datasheet": "ok.md"}, {"datasheet_unreadable": True}) is False
     assert store._ds_unreadable(empty, {"datasheet": "gone.pdf"}, {"datasheet_unreadable": True}) is True
     assert store._ds_unreadable(empty, {"datasheet": "ok.md"}, {}) is False
+
+
+def _pad(pl, x, y):
+    return f"PAD|1|{x * pl.MM}|{y * pl.MM}|0|Top Layer|1|0|0|0|0|{0.5 * pl.MM}|{0.5 * pl.MM}|0|"
+
+
+def _fab(pl, y0, y1):
+    return [f"TRACK|{a * pl.MM}|{b * pl.MM}|{c * pl.MM}|{d * pl.MM}|10|{pl.FAB}"
+            for a, b, c, d in ((-4, y0, 4, y0), (4, y0, 4, y1), (4, y1, -4, y1), (-4, y1, -4, y0))]
+
+
+def test_l01_body_turned_180_is_a_finding():
+    import partlib_land as pl
+    lines = [_pad(pl, -1, 2.4), _pad(pl, 1, 2.4)] + _fab(pl, -5.0, 2.2)      # outline lies behind the pads' y
+    turned = pl.orientation_findings("FP", lines, (-4, -2.2, 4, 5.0))          # body centre (+1.4) = outline centre (-1.4) mirrored through the origin
+    assert turned and turned[0]["code"] == "body_rotated_180" and "180" in turned[0]["text"]
+    ok = pl.orientation_findings("FP", lines, (-4, -5.0, 4, 2.2))             # same as the outline: no finding
+    assert ok == []
+    assert pl.orientation_findings("FP", lines, None) == []
+
+
+def test_l02_nameless_symbol_types_not_all_input():
+    import partlib
+    pins = [{"num": str(i), "name": str(i), "type": "Input"} for i in range(1, 7)]
+    nets = [{"num": "2", "net": "GND"}, {"num": "5", "net": "VBUS"}, {"num": "1", "net": "USB_DP"}]
+    issues = partlib._fix_pins(pins, "U", nets)
+    types = {p["num"]: p["type"] for p in pins}
+    assert types["2"] == "Power" and types["5"] == "Power" and types["1"] == "Passive" and types["3"] == "Passive"
+    assert issues and "pin types not verified" in issues[0]
+    named = [{"num": "1", "name": "IN", "type": "Input"}, {"num": "2", "name": "GND", "type": "Input"}]
+    assert partlib._fix_pins(named, "U", []) == [] and [p["type"] for p in named] == ["Input", "Power"]

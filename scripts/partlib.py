@@ -107,18 +107,32 @@ def _sheet_pins(project):
             pins = []
             for p in part.get("pins", []):
                 num = str(p.get("num", p.get("number", "")))
-                pins.append({"num": num, "name": str(p.get("name", num)), **({"side": p["side"]} if p.get("side") else {})})
+                pins.append({"num": num, "name": str(p.get("name", num)), "net": str(p.get("net") or ""),
+                             **({"side": p["side"]} if p.get("side") else {})})
             out.setdefault(part.get("ref"), pins)
     return out
 
 
-def _fix_pins(pins, prefix):
-    """The kiln fixes: passives' pins Passive, power pins Power."""
+def _fix_pins(pins, prefix, netpins=None):
+    """The kiln fixes: passives' pins Passive, power pins Power. L02: when the source gives no pin names (every name empty or only
+    its number), its pin types cannot be trusted either (a default of "Input" on every pin): a pin is Power when its name or its net says
+    supply or ground (generic name rules), every other pin Passive. Returns the issue lines ("pin types not verified")."""
+    issues = []
+    nets = {str(q.get("num")): str(q.get("net") or "") for q in netpins or []}
+    nameless = bool(pins) and prefix not in PASSIVE_PREFIX and all(
+        str(p.get("name") or "").strip() in ("", "~", str(p.get("num"))) for p in pins)
     for p in pins:
         if prefix in PASSIVE_PREFIX:
             p["type"] = "Passive"
+        elif nameless:
+            net = nets.get(str(p.get("num")), "")
+            p["type"] = "Power" if POWER_NAME.match(net) or POWER_NAME.match(p.get("name") or "") else "Passive"
         elif POWER_NAME.match(p["name"] or "") or p["type"] == "Power":
             p["type"] = "Power"
+    if nameless:
+        issues.append("pin types not verified: the source gives no pin names or types, so supply and ground pins are typed Power from "
+                      "their net names and every other pin Passive; check the pin names and types against the datasheet")
+    return issues
 
 
 def _description(line):
@@ -429,7 +443,7 @@ def prepare(project, fetch=True, refresh=False, fetcher=None, kicad_fetcher=None
         if got is None:
             continue
         pins, gfx, fpname = got
-        _fix_pins(pins, prefix)
+        e["issues"] += _fix_pins(pins, prefix, sheets.get(refs[0], []))
         name = build.symbol_name(keep or mpn)
         build.symbols[name] = {
             "name": name, "desc": _description(line), "pins": pins, "gfx": gfx, "footprint": fpname,
