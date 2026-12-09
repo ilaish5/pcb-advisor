@@ -18,7 +18,7 @@ LIMITS = [
      "instead": "Save the PDF from your browser and add the file with Add file.",
      "match": r"could not fetch|fetch(?:ing)? (?:of )?(?:the )?(?:url|document|page)[^.\n]{0,40}(?:fail|cannot|can.t)"},
     {"id": "L02", "title": "Plane clearance rules in Altium", "page": "rules", "control": "add-extra-rule", "status": "refused",
-     "says": "A plane clearance rule goes into the downloaded .RUL file, but 'Apply rules in Altium' cannot write it to the board yet. (A differential pair rule can be applied: it changes the board's own differential pair rule. Which net is the plane on an inner layer is set from the app too.)",
+     "says": "A plane clearance rule goes into the downloaded .RUL file, but 'Apply rules in Altium' cannot write it to the board yet. (A differential pair rule can be applied: it changes the board's own differential pair rule. Which net is the plane on an inner layer is set by the agent, from chat.)",
      "instead": "Import the downloaded .RUL in Altium (Design > Rules > Import Rules), or add the rule there by hand.",
      "match": r"plane ?clearance|kind of rule cannot be written"},
     {"id": "L03", "title": "JLC's own DFM verdict", "page": "checks", "control": "dfm-report", "status": "refused",

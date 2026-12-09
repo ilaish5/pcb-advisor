@@ -2664,6 +2664,9 @@ def _apply_actions(project, actions, sess=None, last_user="", meta=None, turn_st
                 before_rows = {i.get("topic"): i.get("text") for i in store.load_idea_working(project).get("agreed", [])}
                 idea = store.propose_idea(project, a["topic"], a["text"], by="agent", replace=replace, assumed=_truthy(a.get("assumed")), cites=a.get("cites"))
                 applied.append(f"idea.propose:{a['topic']}" + idea_kept_note(before_rows, idea, a))
+            elif kind == "board.plane_nets" and isinstance(a.get("planes"), dict):      # R06: which net is the plane on an inner layer
+                stored = project_mod.set_plane_nets(project, a["planes"])
+                applied.append("board.plane_nets:" + ", ".join(f"{k}={v}" for k, v in sorted(stored.items())))
             elif kind == "idea.describe" and isinstance(a.get("text"), str):
                 store.set_idea_goal(project, a["text"], by="agent")
                 applied.append("idea.describe")
@@ -5679,9 +5682,8 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError as exc:
                 return self._send(400, {"error": str(exc)})
         if path == "/api/board/planes":         # R06: which net is the plane on an inner layer ({"mid1": "GND", "mid2": "+3V3"}; "" clears one)
-            import project as project_mod
             try:
-                stored = project_mod.set_plane_nets(proj, data.get("planes") or data)
+                stored = project_mod.set_plane_nets(proj,data.get("planes") or data)
             except ValueError as exc:
                 return self._send(400, {"error": str(exc)})
             return self._send(200, {"ok": True, "plane_nets": stored})

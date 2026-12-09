@@ -47,7 +47,7 @@ def test_r01_report_carries_layer_via_and_gap_metrics_and_does_not_claim_a_pair_
     assert r["per_net"]["DP"] == {"layers": [1], "vias": 0} and r["per_net"]["DM"] == {"layers": [1, 32], "vias": 1}
     assert r["via_match"] is False and r["note"].startswith("not routed as a coupled pair")
     lines = route_outcome.pair_notices({"pairs": [r]})
-    assert len(lines) == 1 and "NOT routed as a pair" in lines[0] and "DM: 2 layer(s), 1 via(s)" in lines[0]
+    assert len(lines) == 1 and "NOT routed as a pair" in lines[0] and "DM: layer Top+Bottom, 1 via(s)" in lines[0]
 
 
 def test_r01_a_measured_pair_is_said_to_be_routed_as_a_pair():
@@ -154,3 +154,80 @@ def test_r06_limits_no_longer_say_diff_pair_rules_cannot_be_applied():
     import limits
     assert "differential pair rule" not in limits.BY_ID["L02"]["title"].lower()
     assert "DiffPairsRouting" not in limits.BY_ID["L02"]["match"]
+
+
+# ---------------------------------------------------------------- review fixes
+@pytest.mark.parametrize("p, n", [("BAT+", "BAT-"), ("V+", "V-"), ("VIN+", "VIN-"), ("MOTOR+", "MOTOR-"), ("LED_P", "LED_N"), ("AP", "AN"),
+                                  ("VP", "VN"), ("+5V_P", "+5V_N")])
+def test_r01_power_and_one_letter_names_are_not_pairs(p, n):
+    assert pair.find_pairs([p, n, "GND"]) == []
+
+
+def test_r01_a_net_with_a_current_or_width_is_not_routed_as_a_generic_pair():
+    pads = [pad("J", "1", 2.0, 5.0, "SNS+"), pad("J", "2", 2.0, 5.8, "SNS-"), pad("U", "1", 18.0, 5.0, "SNS+"), pad("U", "2", 18.0, 5.8, "SNS-")]
+    doc = {"pads": pads, "nets": ["SNS+", "SNS-"]}
+    r = rules()
+    r["net_current"] = {"SNS+": 2.0}
+    res = route.plan_routes(doc, [0, 0, 20, 12], r, seconds=30)
+    assert res["pairs"] == []
+
+
+def test_r01_not_the_same_layer_is_not_called_a_pair_and_layers_are_named():
+    e = {"nets": ["A_P", "A_N"], "coupled": True, "same_layer": False, "via_match": True, "gap_mm": 0.2, "note": "coupled",
+         "per_net": {"A_P": {"layers": [1], "vias": 0}, "A_N": {"layers": [32], "vias": 0}}}
+    line = route_outcome.pair_notices({"pairs": [e]})[0]
+    assert "NOT routed as a pair" in line and "A_P: layer Top" in line and "A_N: layer Bottom" in line
+
+
+def test_r02_the_plane_retry_is_kept_only_if_it_routes_more_nets(monkeypatch):
+    calls = []
+
+    def fake(doc, box, rules_, pitch, seconds, only, pour, planes, layers, log, exp, clock, mid_for_signals=True):
+        calls.append((seconds, mid_for_signals))
+        return {"failed": [("A", "x")] if not mid_for_signals else [("A", "x"), ("B", "y")], "items": [], "routed": [], "tag": mid_for_signals}
+    monkeypatch.setattr(negotiate, "_plan", fake)
+    res = negotiate.plan({}, [0, 0, 1, 1], None, seconds=100.0, planes={"+3V3": "mid2"}, layers=4)
+    assert res["tag"] is False and [c[1] for c in calls] == [False, True]      # the worse retry is dropped
+    assert calls[0][0] == pytest.approx(60.0)                                     # the first pass leaves 40 % of the budget for the retry
+
+
+def _import_env(monkeypatch, before, after):
+    todo = [({"NAME": "R", "RULEKIND": "MinimumSolderMaskSliver"}, {"MinSolderMaskSliver": 1})]
+    monkeypatch.setattr(bridge, "_linked", lambda p: "prj")
+    monkeypatch.setattr(bridge, "_project_pcb", lambda p: "pcb")
+    monkeypatch.setattr(bridge, "rule_plan", lambda p, pcb: (todo, []))
+    monkeypatch.setattr(bridge.rules_mod, "read_pcbdoc", lambda pcb: {"rules": [{"NAME": "R", "RULEKIND": "MinimumSolderMaskSliver"}]})
+    monkeypatch.setattr(bridge, "_backup", lambda *a: "bk")
+    monkeypatch.setattr(bridge, "run_commands", lambda cmds: [])
+    monkeypatch.setattr(bridge, "rules_in_altium", lambda log: None)
+    monkeypatch.setattr(bridge, "_rule_values", lambda rec: {"MinSolderMaskSliver": 1})
+    monkeypatch.setattr(bridge, "_log", lambda *a, **k: None)
+    seq = iter([before, after])
+    monkeypatch.setattr(bridge, "_try_drc", lambda *a, **k: next(seq))
+
+
+def test_r04_import_rules_records_the_effect_and_the_chat_warning_says_no_effect(monkeypatch):
+    import serve
+    sl = {"Minimum Solder Mask Sliver (Gap=6mil)": 11}
+    _import_env(monkeypatch, {"rules": sl}, {"rules": dict(sl)})
+    res = bridge.import_rules("p")
+    assert res["effect"]["checked"] and res["effect"]["rows"][0]["verdict"] == "no effect"
+    assert any(w.startswith("No effect: Minimum Solder Mask Sliver still shows 11") for w in serve.rules_warnings(res))
+    assert "No effect" in serve.import_rules_summary(res)
+
+
+def test_r04_import_rules_says_not_checked_when_the_check_did_not_run(monkeypatch):
+    import serve
+    _import_env(monkeypatch, None, None)
+    res = bridge.import_rules("p")
+    assert res["effect"]["checked"] is False
+    assert any("not checked" in w for w in serve.rules_warnings(res))
+
+
+def test_r06_the_agent_action_sets_the_plane_nets(monkeypatch):
+    import project
+    import serve
+    seen = {}
+    monkeypatch.setattr(project, "set_plane_nets", lambda name, m: seen.update(m) or dict(m))
+    out = serve._apply_actions("p", [{"type": "board.plane_nets", "planes": {"mid2": "+3V3"}}])
+    assert seen == {"mid2": "+3V3"} and "board.plane_nets:mid2=+3V3" in str(out)

@@ -274,11 +274,15 @@ def pair_notices(res):
         try:
             a, b = e["nets"]
             pn = e.get("per_net") or {}
-            facts = ", ".join(f"{n}: {len(pn[n]['layers'])} layer(s), {pn[n]['vias']} via(s)" for n in (a, b) if n in pn)
-            if e.get("coupled"):
+            names = {1: "Top", 32: "Bottom", 2: "Mid-Layer 1", 3: "Mid-Layer 2"}
+            facts = ", ".join(f"{n}: layer {'+'.join(names.get(l, str(l)) for l in pn[n]['layers']) or 'none'}, {pn[n]['vias']} via(s)"
+                              for n in (a, b) if n in pn)
+            if e.get("coupled") and e.get("same_layer") and e.get("via_match"):
                 out.append(f"{a}/{b} routed as a pair (gap {e.get('gap_mm')} mm, {facts}).")
             else:
                 why = str(e.get("note") or "").replace("not routed as a coupled pair: ", "")
+                if e.get("coupled"):
+                    why = "the two nets are not on one layer with matching vias"
                 out.append(f"{a}/{b} NOT routed as a pair: {why}" + (f" ({facts})" if facts else "") + ".")
         except Exception:       # noqa: BLE001 - a malformed record says nothing rather than something false
             continue

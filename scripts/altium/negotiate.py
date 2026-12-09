@@ -975,10 +975,13 @@ def plan(doc, box, rules=None, pitch=0.1, seconds=600.0, only=None, pour_net=Non
     {"layer", "nets", "segments"}, None when no signal lies on a plane layer. Mid-Layer 1 is never used."""
     plane_on_mid2 = layers == 4 and any(v == "mid2" for v in (planes or {}).values())
     t0 = time.time()
-    res = _plan(doc, box, rules, pitch, seconds, only, pour_net, planes, layers, log, expansions, clock, mid_for_signals=not plane_on_mid2)
+    first = seconds * 0.6 if plane_on_mid2 and clock is None else seconds        # the retry keeps a share of the budget
+    res = _plan(doc, box, rules, pitch, first, only, pour_net, planes, layers, log, expansions, clock, mid_for_signals=not plane_on_mid2)
     if plane_on_mid2 and res["failed"]:
         left = max(1.0, seconds - (time.time() - t0))
-        res = _plan(doc, box, rules, pitch, left, only, pour_net, planes, layers, log, expansions, clock, mid_for_signals=True)
+        res2 = _plan(doc, box, rules, pitch, left, only, pour_net, planes, layers, log, expansions, clock, mid_for_signals=True)
+        if len(res2["failed"]) < len(res["failed"]):                 # the plane layer is used only when it routes more nets
+            res = res2
     plane_nets = set((planes or {}).keys())
     code = R.PLANE_CODES["mid2"]
     segs = [i for i in res["items"] if i["kind"] == "track" and i["layer"] == code and plane_on_mid2 and i["net"] not in plane_nets]

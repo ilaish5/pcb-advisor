@@ -41,6 +41,13 @@ MAX_CHOICES = 4
 _PRE = r"(?P<pre>|[A-Z0-9_.\-]*?USB[A-Z0-9_.\-]*?)"
 _SUFFIX = [("D+", "D-"), ("DP", "DM"), ("DP", "DN"), ("DPLUS", "DMINUS")]
 _GENERIC = [("+", "-"), ("_P", "_N"), ("P", "N")]       # a bare P/N needs a prefix of 2 characters or more (see find_pairs)
+_POWER_STEM = re.compile(r"^(?:V|VCC|VDD|VEE|VSS|VBUS|VBAT|VSYS|BAT\w*|VIN\w*|VOUT\w*|PWR\w*|POWER\w*|MOTOR\w*|SUPPLY\w*|LED\w*)$")
+
+
+def _power_like(net, pre):
+    """A name pair that is a supply or load path (V+/V-, BAT+/BAT-, MOTOR+/MOTOR-, LED_P/LED_N, a ground or a rail), never a data pair."""
+    from . import route as R
+    return bool(_POWER_STEM.match(pre)) or any(R._is_gnd(n) or R._RAIL.match(n) for n in (net,))
 _PINROLE = re.compile(r"USB[A-Z0-9_.\-]*?D(?P<r>[PMN+\-])(?![A-Z0-9])")
 _PINKEYS = ("pin_name", "pin", "func", "function", "label", "signal", "name")
 
@@ -73,9 +80,12 @@ def find_pairs(x):
                     out.append(key + ("usb",))
     for up, n in by.items():                                    # any other differential naming: X+/X-, X_P/X_N, XP/XN (R01)
         for sp, sn in _GENERIC:
-            m = re.match("^(?P<pre>[A-Z0-9_.\\-]*?[A-Z0-9])" + re.escape(sp) + "$", up)
+            body = "[A-Z0-9_.\\-]+?[A-Z0-9]" if sp == "P" else "[A-Z0-9_.\\-]*?[A-Z0-9]"     # a bare P/N: a prefix of 2 characters or more
+            m = re.match("^(?P<pre>" + body + ")" + re.escape(sp) + "$", up)
             if m and (m.group("pre") + sn) in by:
                 key = (n, by[m.group("pre") + sn])
+                if _power_like(n, m.group("pre")) or _power_like(key[1], m.group("pre")):
+                    continue
                 if not any(key[0] in (a_, b_) or key[1] in (a_, b_) for a_, b_, _ in out):
                     out.append(key + ("diff",))
     if isinstance(x, dict):                                     # by pin name: nets of any name
@@ -577,6 +587,8 @@ def pre_route(rt, rules, nets, deadline=None, doc=None):
         pads = [dict(p, net=net) for net, ps in rt.pads.items() if net in nets for p in ps]
     state = {"pairs": [], "done": set()}
     for p, n, kind in find_pairs({"pads": pads}):
+        if kind == "diff" and any(x in (rules.get("net_current") or {}) or x in (rules.get("net_width") or {}) for x in (p, n)):
+            continue                                            # a net the board gives a current or its own width is a power path, not a data pair
         w, gap = _widths(rules, p, n)
         ent = {"p": p, "n": n, "kind": kind, "w": w, "gap": gap, "ok": False, "reason": None, "tie_vias": 0}
         state["pairs"].append(ent)
