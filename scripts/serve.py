@@ -1808,12 +1808,14 @@ def import_rules_summary(res):
     return (f"{len(res['created'])} added, {len(res['updated'])} updated"
             + (f", {len(res['skipped'])} skipped ({'; '.join(_skip_said(x) for x in res['skipped'])})" if res["skipped"] else "")
             + (f", not confirmed: {', '.join(res['unconfirmed'])}" if res["unconfirmed"] else "")
-            + (f". {res['message']}" if res.get("message") else ""))
+            + (f". {res['message']}" if res.get("message") else "")
+            + ((" " + " ".join((res.get("effect") or {}).get("lines") or [])) if (res.get("effect") or {}).get("lines") else ""))
 
 
 def rules_warnings(res):
     """What an import_rules result says that the student must read (amber on the button's note)."""
     out = []
+    out += [x for x in ((res.get("effect") or {}).get("lines") or []) if x.startswith(("No effect", "Worse", "Effect of the rule change: not checked"))]
     if res.get("skipped"):
         out.append(f"Skipped {len(res['skipped'])}: {'; '.join(_skip_said(x) for x in res['skipped'])}.")
     if res.get("message"):
@@ -2662,6 +2664,9 @@ def _apply_actions(project, actions, sess=None, last_user="", meta=None, turn_st
                 before_rows = {i.get("topic"): i.get("text") for i in store.load_idea_working(project).get("agreed", [])}
                 idea = store.propose_idea(project, a["topic"], a["text"], by="agent", replace=replace, assumed=_truthy(a.get("assumed")), cites=a.get("cites"))
                 applied.append(f"idea.propose:{a['topic']}" + idea_kept_note(before_rows, idea, a))
+            elif kind == "board.plane_nets" and isinstance(a.get("planes"), dict):      # R06: which net is the plane on an inner layer
+                stored = project_mod.set_plane_nets(project, a["planes"])
+                applied.append("board.plane_nets:" + ", ".join(f"{k}={v}" for k, v in sorted(stored.items())))
             elif kind == "idea.describe" and isinstance(a.get("text"), str):
                 store.set_idea_goal(project, a["text"], by="agent")
                 applied.append("idea.describe")
@@ -5700,6 +5705,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, jlc_upload.pickup(proj, kind=data.get("kind") or None, name=data.get("name") or None))
             except ValueError as exc:
                 return self._send(400, {"error": str(exc)})
+        if path == "/api/board/planes":         # R06: which net is the plane on an inner layer ({"mid1": "GND", "mid2": "+3V3"}; "" clears one)
+            try:
+                stored = project_mod.set_plane_nets(proj,data.get("planes") or data)
+            except ValueError as exc:
+                return self._send(400, {"error": str(exc)})
+            return self._send(200, {"ok": True, "plane_nets": stored})
         if path == "/api/rules/extra":
             import rule_kinds
             try:

@@ -160,7 +160,7 @@ def test_board_aware_export_roundtrip(tmp_path):
     # the IsPad-scoped silk rule is untouched; the preset rule is added at lowest priority
     assert by_uid["FNWDUPRT"]["MINSILKSCREENTOMASKGAP"] == "10mil"
     silk = [r for r in back if r["RULEKIND"] == "SilkToSolderMaskClearance" and r["UNIQUEID"] != "FNWDUPRT"]
-    assert len(silk) == 1 and silk[0]["MINSILKSCREENTOMASKGAP"] == "6mil" and silk[0]["PRIORITY"] == "2"
+    assert len(silk) == 1 and silk[0]["MINSILKSCREENTOMASKGAP"] == "7mil" and silk[0]["PRIORITY"] == "2"
 
 
 def test_diff_uses_effective_priority():
@@ -348,12 +348,12 @@ def test_verdict_hole_size_min_and_max_are_separate():
 def test_verdict_silk_and_mask():
     def silk(v):
         return [_board("SilkToSolderMaskClearance", MINSILKSCREENTOMASKGAP=v)]
-    assert _row(silk("6mil"), "SilkToSolderMaskClearance")["verdict"] == "same"
+    assert _row(silk("7mil"), "SilkToSolderMaskClearance")["verdict"] == "same"
     assert _row(silk("10mil"), "SilkToSolderMaskClearance")["verdict"] == "safer"
     row = _row(silk("5mil"), "SilkToSolderMaskClearance")           # 0.127 mm < 0.15 mm
     assert row["verdict"] == "below_fab_min" and "0.15" in row["detail"]
     # mask expansion is a standard value, not a limit: only "same" can be judged
-    assert _row([_board("SolderMaskExpansion", EXPANSION="1.9685mil")], "SolderMaskExpansion")["verdict"] == "same"
+    assert _row([_board("SolderMaskExpansion", EXPANSION="0mil")], "SolderMaskExpansion")["verdict"] == "same"
     row = _row([_board("SolderMaskExpansion", EXPANSION="4mil")], "SolderMaskExpansion")
     assert row["verdict"] == "unknown" and "direction" in row["detail"]
 
@@ -631,7 +631,7 @@ def test_mask_expansion_description_does_not_invent_a_jlc_standard():
     # the old text said "fab standard 0.05mm"; JLC accepts 1:1 openings and recommends 0.1 mm (P1, P7)
     assert "fab standard" not in me["description"].lower() and "standard 0.05" not in me["description"]
     assert "1:1" in me["description"] and "0.1 mm" in me["description"] and "0.09" in me["description"]
-    assert me["value"] == "2mil" and me["fab_min_mm"] is None
+    assert me["value"] == "0mil" and me["fab_min_mm"] is None          # R03: no expansion, so no sliver between fine-pitch pads
 
 
 def test_dfm_limits_in_the_preset_are_the_ones_jlcdfm_serves():
