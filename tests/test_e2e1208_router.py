@@ -53,8 +53,10 @@ def test_r01_report_carries_layer_via_and_gap_metrics_and_does_not_claim_a_pair_
 def test_r01_a_measured_pair_is_said_to_be_routed_as_a_pair():
     good = [_track("DP", 1, 0, 0, 10, 0), _track("DM", 1, 0, 0.4064, 10, 0.4064)]
     r = _report(good)
-    assert r["coupled"] and r["same_layer"] and r["via_match"] and r["max_gap_mm"] == pytest.approx(0.406, abs=0.001)
-    assert "routed as a pair" in route_outcome.pair_notices({"pairs": [r]})[0] and "NOT" not in route_outcome.pair_notices({"pairs": [r]})[0]
+    assert r["coupled"] and r["same_layer"] and r["via_match"] and r["max_gap_mm"] == pytest.approx(0.203, abs=0.001) and r["routed_as_pair"]
+    msg = route_outcome.pair_notices({"pairs": [r]})[0]
+    assert "routed as a pair" in msg and "NOT" not in msg
+    assert "100 % of the length" in msg and "widest 0.203 mm" in msg           # the measured values, not only the target gap
 
 
 def test_r01_a_generic_pair_is_routed_coupled_by_the_router():
@@ -114,9 +116,11 @@ def test_r04_a_rule_that_did_not_remove_its_violations_is_said_to_have_no_effect
     assert rule_effect.compare({"Clearance"}, {}, {}) == []
 
 
-def test_r04_import_rules_reports_not_checked_when_the_check_cannot_run(monkeypatch, tmp_path):
-    monkeypatch.setattr(bridge, "_try_drc", lambda *a, **k: None)
-    assert bridge._try_drc(None, None, "x") is None             # the contract the import relies on: None means "not checked"
+def test_r04_a_design_rule_check_that_raises_gives_none_not_an_error(monkeypatch):
+    def boom(*a, **k):
+        raise bridge.BridgeError("no Altium")
+    monkeypatch.setattr(bridge, "run_drc", boom)
+    assert bridge._try_drc("prj", "pcb", "x") is None          # the real helper: the import then says "not checked"
 
 
 # ---------------------------------------------------------------- R06
@@ -157,6 +161,34 @@ def test_r06_limits_no_longer_say_diff_pair_rules_cannot_be_applied():
 
 
 # ---------------------------------------------------------------- review fixes
+def test_r02_the_plane_fact_is_said_once_even_when_the_bridge_already_added_it(tmp_path):
+    res = {"plane_signals": {"layer": "Mid-Layer 2", "nets": 3, "segments": 9}, "restored": False}
+    res["warnings"] = list(route_outcome.plane_notices(res))          # what the bridge puts in capability_warnings
+    route_outcome.attach("p", res, pcb=str(tmp_path / "none.PcbDoc"))
+    assert sum("Mid-Layer 2" in w for w in res["warnings"]) == 1
+
+
+def test_r06_an_unusable_plane_choice_is_reported_and_a_ground_on_mid2_moves_ground_off_mid1():
+    doc, _ = _plane_board()
+    ign = []
+    assert route.plane_nets_for(doc, assign={"mid2": "NOPE"}, ignored=ign) == {"GND": "mid1", "+3V3": "mid2"}
+    assert len(ign) == 1 and ign[0].startswith("mid2=NOPE:")
+    ign = []
+    out = route.plane_nets_for(doc, assign={"mid2": "GND"}, ignored=ign)
+    assert out == {"+3V3": "mid1", "GND": "mid2"} and ign == []
+    ign = []
+    assert route.plane_nets_for(doc, assign={"mid1": "SIG", "mid2": "SIG"}, ignored=ign) == {"SIG": "mid1", "+3V3": "mid2"} and len(ign) == 1
+
+
+def test_r06_a_skipped_diff_pair_rule_tells_the_student_how_to_go_on():
+    import serve
+    skip = {"name": "USB_pair", "kind": "DiffPairsRouting"}
+    import project
+    # the reason as rule_plan writes it for a board without exactly one differential pair rule
+    why = [s for s in bridge.rule_plan.__code__.co_consts if isinstance(s, str) and "differential pair rule" in s]
+    assert why and "import the downloaded .RUL" in why[0]
+    assert "import the downloaded .RUL" in serve._skip_said(dict(skip, why=why[0]))
+
 @pytest.mark.parametrize("p, n", [("BAT+", "BAT-"), ("V+", "V-"), ("VIN+", "VIN-"), ("MOTOR+", "MOTOR-"), ("LED_P", "LED_N"), ("AP", "AN"),
                                   ("VP", "VN"), ("+5V_P", "+5V_N")])
 def test_r01_power_and_one_letter_names_are_not_pairs(p, n):

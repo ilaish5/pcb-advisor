@@ -2014,29 +2014,51 @@ PLANE_LAYERS = ("mid1", "mid2")        # the inner copper layers of the 4 layer 
 PLANE_CODES = {"mid1": 2, "mid2": 3}   # their Altium layer codes
 
 
-def plane_nets_for(doc, rules=None, assign=None):
+def plane_nets_for(doc, rules=None, assign=None, ignored=None):
     """{net: "mid1" | "mid2"} for a 4 layer board: the ground net (pour_net_for: a ground-named net of at least 3 pads) is the plane on
     the first inner layer, the main supply (the rail-named net, not ground, with the most pads, at least 3) the plane on the second.
     A board with no such net gets the planes it has; none is invented.
     assign ({"mid1": net, "mid2": net}, R06: what the student or the agent set with project.set_plane_nets) wins over that choice for the
-    layers it names, when the net is on the board with two pads or more; a name that is not (or an empty one) falls back to the automatic
-    choice for that layer."""
+    layers it names. A choice the router cannot use (a net that is not on the board or has fewer than 2 pads, or the same net on both
+    layers) is not used: the layer gets the automatic choice and the reason is appended to the `ignored` list, if one is given, as
+    "mid2=NET: reason". A net chosen for one layer is never also chosen automatically for the other."""
     cnt = {}
     for p in doc.get("pads", []):
         if p.get("net") and p.get("ref"):
             cnt[p["net"]] = cnt.get(p["net"], 0) + 1
+    pick = {}
+    for lay in PLANE_LAYERS:
+        v = (assign or {}).get(lay)
+        if not v:
+            continue
+        if cnt.get(v, 0) < 2:
+            if ignored is not None:
+                ignored.append(f"{lay}={v}: " + ("that net is not on the board" if not cnt.get(v) else "that net has fewer than 2 pads"))
+        elif v in pick.values():
+            if ignored is not None:
+                ignored.append(f"{lay}={v}: one net cannot be the plane on both inner layers")
+        else:
+            pick[lay] = v
+    taken = set(pick.values())
+    rails = lambda skip: sorted((n for n in cnt if _RAIL.match(n) and not _is_gnd(n) and cnt[n] >= 3 and n not in skip),   # noqa: E731
+                                key=lambda n: (-cnt[n], n))
+    g_auto = pour_net_for(doc, rules)
     out = {}
-    pick = {k: v for k, v in (assign or {}).items() if k in PLANE_LAYERS and v and cnt.get(v, 0) >= 2}
-    g = pick.get(PLANE_LAYERS[0]) or pour_net_for(doc, rules)
-    if g:
-        out[g] = PLANE_LAYERS[0]
-    sup = pick.get(PLANE_LAYERS[1])
-    if sup and sup != g:
-        out[sup] = PLANE_LAYERS[1]
-        return out
-    rails = sorted((n for n in cnt if _RAIL.match(n) and not _is_gnd(n) and cnt[n] >= 3 and n != g), key=lambda n: (-cnt[n], n))
-    if rails:
-        out[rails[0]] = PLANE_LAYERS[1]
+    m1 = pick.get(PLANE_LAYERS[0])
+    if not m1:
+        if g_auto and g_auto not in taken:
+            m1 = g_auto
+        elif g_auto and g_auto in taken:                   # the ground was given to the other layer: this one gets the main supply
+            r = rails(taken)
+            m1 = r[0] if r else None
+    if m1:
+        out[m1] = PLANE_LAYERS[0]
+    m2 = pick.get(PLANE_LAYERS[1])
+    if not m2:
+        r = rails(set(out) | taken)
+        m2 = r[0] if r else None
+    if m2:
+        out[m2] = PLANE_LAYERS[1]
     return out
 
 

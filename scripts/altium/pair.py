@@ -238,6 +238,11 @@ def _max_gap(items, p, n):
     return round(worst, 3)
 
 
+def _edge_gap(centre, w):
+    """Edge-to-edge gap (mm) from a centre-to-centre distance and the track width; None stays None."""
+    return None if centre is None else round(max(centre - w, 0.0), 3)
+
+
 def _coupling(items, p, n, dist):
     """Share (0..1) of N's length whose centre line lies at `dist` (+-0.02 mm) from P's centre line, on the same layer."""
     tp, tn = _tracks(items, p), _tracks(items, n)
@@ -692,7 +697,7 @@ def report(rt, rules, state, items):
         w = max((t["width"] for t in tp), default=e["w"])
         vias = [i for i in items if i["kind"] == "via" and i["net"] in (p, n) and i.get("role") != "tie"]
         tie_vias = [i for i in items if i["kind"] == "via" and i["net"] in (p, n) and i.get("role") == "tie"]
-        coupled, gap, reason = False, None, e["reason"]
+        coupled, gap, reason, share = False, None, e["reason"], None
         if not tp or not _tracks(items, n):
             reason = reason or "a net of the pair was not routed"
         elif e["ok"]:
@@ -721,9 +726,10 @@ def report(rt, rules, state, items):
                          "vias": sum(1 for i in items if i["kind"] == "via" and i["net"] == net and i.get("role") != "tie")}
                    for net in (p, n)}
         same_layer = bool(tp) and bool(_tracks(items, n)) and per_net[p]["layers"] == per_net[n]["layers"] and len(per_net[p]["layers"]) == 1
-        out.append({"nets": [p, n], "kind": e["kind"], "coupled": coupled, "routed_as_pair": coupled,
+        out.append({"nets": [p, n], "kind": e["kind"], "coupled": coupled, "routed_as_pair": coupled and same_layer and per_net[p]["vias"] == per_net[n]["vias"],
+                    "coupled_share": None if share is None else round(share, 2),
                     "per_net": per_net, "same_layer": same_layer, "via_match": per_net[p]["vias"] == per_net[n]["vias"],
-                    "max_gap_mm": _max_gap(items, p, n), "length_p": round(lp, 3), "length_n": round(ln, 3),
+                    "max_gap_mm": _edge_gap(_max_gap(items, p, n), w), "length_p": round(lp, 3), "length_n": round(ln, 3),
                     "mismatch_mm": mm, "mismatch_ok": mm <= TOLERANCE_MM, "gap_mm": gap, "width_mm": w,
                     "tie_vias": len(tie_vias) if coupled else 0, "note": note})
     return out

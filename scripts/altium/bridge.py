@@ -3317,7 +3317,9 @@ def route_on(prj, pcb, replace=False, seconds=None, keep_partial=False, pitch=0.
     report_progress({"text": "Checking the board in Altium before routing"})
     drc_before_full = run_drc(prj, pcb, tmp / "before.txt")
     drc_before = _drc_counts(drc_before_full)
-    planes = route.plane_nets_for(doc, assign=projects_mod.plane_nets(project)) if layers == 4 else {}        # 4 layers: ground and the main supply are planes on the inner layers
+    plane_ignored = []
+    planes = route.plane_nets_for(doc, assign=projects_mod.plane_nets(project), ignored=plane_ignored) if layers == 4 else {}
+    cap_warn.extend(f"plane choice {x} not used" for x in plane_ignored)        # 4 layers: ground and the main supply are planes on the inner layers
     pour_net = route.pour_net_for(doc) if pour and not planes else None      # (the bottom layer then carries signals only)
     if layers == 4 and not planes:
         cap_warn.append("no ground net with 3 pads or more, so the inner layers have no ground plane (Mid-Layer 1 is left empty; Mid-Layer 2 holds only tracks)")
@@ -3346,10 +3348,9 @@ def route_on(prj, pcb, replace=False, seconds=None, keep_partial=False, pitch=0.
            "pour_warnings": [], "capability_warnings": cap_warn, "drc_line": "unchecked (not run)", "drc_clean": False,
            "keepouts_held": len(py_keepouts), "planes": dict(planes), "layers": layers,
            "pairs": list(plan.get("pairs") or []), "plane_signals": plan.get("plane_signals")}
-    if plan.get("plane_signals"):             # R02: never silently: the student is told which layer carries signals and how many nets
-        ps = plan["plane_signals"]
-        cap_warn.append(f"{ps['nets']} signal net(s) run on {ps['layer']}, which also holds a plane (the plane is poured around them); "
-                        "top and bottom had no room for them")
+    if plan.get("plane_signals"):             # R02: said once, with the words route_outcome.attach uses (its duplicate check then matches)
+        import route_outcome
+        cap_warn.extend(route_outcome.plane_notices(plan))
     if plan["failed"] and not keep_partial:
         res["summary"] = "no tracks drawn: could not route " + "; ".join(f"{n} ({why})" for n, why in plan["failed"])
         return res
@@ -4338,7 +4339,7 @@ def rule_plan(project, pcb):
         if kind == "DiffPairsRouting" and have is None:       # only the board's own differential pair rule is changed (the script cannot add this kind)
             own = [r for r in board.values() if r.get("RULEKIND") == kind and r.get("NAME")]
             if len(own) != 1:
-                skipped.append({"name": name, "kind": kind, "why": "the board does not have exactly one differential pair rule to change"})
+                skipped.append({"name": name, "kind": kind, "why": "the board does not have exactly one differential pair rule to change; import the downloaded .RUL in Altium (Design > Rules > Import Rules)"})
                 continue
             have = own[0]
             rec = dict(rec, NAME=have["NAME"])

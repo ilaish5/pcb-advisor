@@ -48,7 +48,7 @@ LIMITS = [
      "instead": "If the saved board still has open vias, route again, or tent them in Altium: select one via, Find Similar Objects, then tick Tented on top and bottom in Properties. Do the other edits in Altium too, then press Check board.",
      "match": r"(?:cannot|can.t) (?:tent|edit (?:a )?pads?|move (?:the )?silk|delete (?:a )?rules?)"},
     {"id": "L09", "title": "90 ohm / differential pair routing", "page": "pcb", "control": "route", "status": "refused",
-     "says": "The router tries to route the USB D+/D- pair coupled (same width, fixed gap, lengths kept close); if it does not fit, it routes them as two nets and says why. Other pairs named like X+/X-, X_P/X_N or XP/XN get the same try. After a route each pair is reported as routed as a pair (measured: same layer, gap kept, vias matched) or as NOT routed as a pair, with the reason. It does not control 90 ohm impedance.",
+     "says": "The router tries to route the USB D+/D- pair coupled (same width, the gap kept on at least 70 % of the length, lengths kept close); if it does not fit, it routes them as two nets and says why. Other pairs named like X+/X-, X_P/X_N or XP/XN get the same try. After a route each pair is reported as routed as a pair (measured: same layer, gap kept, vias matched) or as NOT routed as a pair, with the reason. It does not control 90 ohm impedance.",
      "instead": "For a controlled impedance or another pair, route it by hand in Altium with an impedance profile, then press Check board.",
      "match": r"90 ?ohm|differential[- ]pair routing|controlled impedance"},
     {"id": "L10", "title": "Ports and nets that cross sheets", "page": "sch", "control": "draw", "status": "refused",

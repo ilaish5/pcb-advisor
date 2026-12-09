@@ -278,7 +278,11 @@ def pair_notices(res):
             facts = ", ".join(f"{n}: layer {'+'.join(names.get(l, str(l)) for l in pn[n]['layers']) or 'none'}, {pn[n]['vias']} via(s)"
                               for n in (a, b) if n in pn)
             if e.get("coupled") and e.get("same_layer") and e.get("via_match"):
-                out.append(f"{a}/{b} routed as a pair (gap {e.get('gap_mm')} mm, {facts}).")
+                share = e.get("coupled_share")
+                meas = (f"gap {e.get('gap_mm')} mm on {round(share * 100)} % of the length" if share is not None else f"gap {e.get('gap_mm')} mm")
+                if e.get("max_gap_mm") is not None:
+                    meas += f", widest {e['max_gap_mm']} mm"
+                out.append(f"{a}/{b} routed as a pair ({meas}; {facts}).")
             else:
                 why = str(e.get("note") or "").replace("not routed as a coupled pair: ", "")
                 if e.get("coupled"):
@@ -294,7 +298,7 @@ def plane_notices(res):
     ps = res.get("plane_signals") if isinstance(res, dict) else None
     if not ps:
         return []
-    return [f"{ps.get('nets')} signal net(s) run on {ps.get('layer')}, which also holds a plane (the plane is poured around them)."]
+    return [f"{ps.get('nets')} signal net(s) run on {ps.get('layer')}, which also holds a plane (the plane is poured around them)."]   # bridge uses these words too
 
 
 def attach(project, res, pcb=None):
