@@ -1,6 +1,6 @@
 # Fix status: cloud round for FIX-PLAN.md (9/12/2026)
 
-Branch: `claude/blissful-rubin-6p21wk` (all six lanes merged here; merge to `main` waits for the owner).
+Branch: `claude/blissful-rubin-6p21wk` (all six lanes merged here, then into `main` at 090266b; CI green: run 48307010401).
 Process: one Sonnet fixer per lane (own worktree, branch `fix/e2e1208-<lane>`), Opus review, at most two review rounds, then an orchestrator check (lane tests, special-case and leak scan) before merge.
 Windows/Altium checks: `WIN-CHECKS.md` (plus FIX-PLAN section 7).
 
