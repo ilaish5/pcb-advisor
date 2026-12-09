@@ -23,7 +23,7 @@ import store  # noqa: E402
 
 ORDER = ("idea", "bom", "sch", "pcb", "rules", "outputs", "checks")
 LABELS = {"idea": "Idea", "bom": "BOM", "sch": "Schematic", "pcb": "Layout", "rules": "Rules", "outputs": "Outputs", "checks": "DFM"}
-STATES = ("not_started", "in_progress", "issues", "clean", "blocked")
+STATES = ("not_started", "in_progress", "issues", "clean", "done", "blocked")       # done: the work is finished and every open item was accepted on purpose (green, with the accepted risks named)
 
 
 def _plural(n, one, many=None):
@@ -140,8 +140,37 @@ def sch_stage(project, model):
                       next_={"label": "Build the library, draw again", "act": "go:sch"})
     drawn = bool(store.sheet_docs(project))
     if not drawn:
+        if not store.sheet_ids(project):       # the same condition the bridge refuses on (no netlist sheet): never offer Draw with nothing to draw
+            return _stage("sch", "in_progress", f"{_plural(counts['total'], 'sheet')} planned, no netlist written yet", next_={"label": "Write the netlist", "act": "go:sch"})
         return _stage("sch", "in_progress", f"{_plural(counts['total'], 'sheet')} planned, not drawn in Altium yet", next_={"label": "Draw in Altium", "act": "go:sch"})
+    erc = _erc(project)
+    if not erc or erc.get("state") == "unchecked" or erc.get("stale"):       # green needs the required check to have run on the file as it is
+        why = "ERC has not been run yet" if not erc else "the last ERC is out of date or was not read in full"
+        return _stage("sch", "in_progress", f"{_plural(counts['total'], 'sheet')} drawn; {why}", next_={"label": "Run ERC", "act": "go:sch"})
+    if erc.get("state") == "violations":
+        n = (erc.get("counts") or {}).get("total")
+        left = _open_on_page(project, "sch")
+        if left == 0 and _accepted_on_page(project, "sch"):
+            return _stage("sch", "done", f"{_plural(counts['total'], 'sheet')}; ERC findings accepted", next_=_go("pcb", "Next: Layout"))
+        return _stage("sch", "issues", f"ERC found {n if isinstance(n, int) else 'some'} violation(s)", "warn", n if isinstance(n, int) else 1,
+                      next_={"label": "Review ERC", "act": "go:sch"})
     return _stage("sch", "clean", _plural(counts["total"], "sheet"), next_=_go("pcb", "Next: Layout"))
+
+
+def _open_on_page(project, page):
+    try:
+        import ledger
+        return sum(1 for i in ledger.open_items(ledger.load(project)) if i.get("page") == page)
+    except Exception:       # noqa: BLE001 - unreadable is not zero
+        return 1
+
+
+def _accepted_on_page(project, page):
+    try:
+        import ledger
+        return sum(1 for i in ledger.load(project)["items"] if i.get("page") == page and i["state"] == "accepted")
+    except Exception:       # noqa: BLE001
+        return 0
 
 
 def draft_summary(project):
@@ -508,8 +537,8 @@ def outputs_stage(project, model):
             nc = readiness.unchecked_state(project)         # the check cannot say whether every net is routed: the page offers Make anyway (recorded as not checked)
             if nc and not design:
                 gate["unchecked"] = {"code": nc["code"], "why": nc["why"]}
-                if readiness.reject_block(project):         # rejects already listed in a report not read in full are still named, with their own button
-                    gate["reject"] = readiness.drc_open(project)["by_class"]["JLC-reject"]
+            if not design and readiness.reject_block(project):         # rejects are named with their own one-click button, whether or not the report was read in full
+                gate["reject"] = readiness.drc_open(project)["by_class"]["JLC-reject"]
         except Exception:       # noqa: BLE001 - no offer is better than a wrong one
             pass
         if has_pins:
@@ -571,7 +600,7 @@ def derive(project, model):
     stages = [idea_stage(model), bom_stage(model), sch_stage(project, model), pcb_st, rules_stage(project),
               outputs_stage(project, model), checks_stage(model)]
     for s in stages:
-        if s["state"] != "clean":
+        if s["state"] not in ("clean", "done"):
             s["primary"] = True
             break
     return stages, board_check_of(lt)

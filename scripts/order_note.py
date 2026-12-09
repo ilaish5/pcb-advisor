@@ -151,8 +151,13 @@ def build(project, facts=None):
     if not items:
         L.append("- none")
     L += ["", "## Accepted risks (parts whose pins stand on a decision, not a datasheet pin table)"]
+    try:
+        acc = ledger.accepted_for_manifest(project)
+    except Exception:        # noqa: BLE001 - the Findings section above already says the ledger could not be read
+        acc = []
+    L += [f"- {a['id']} {a['title']}: {a['reason'] or 'no reason recorded'}" + (" (made anyway: the fab may reject this)" if a.get("accepted_anyway") else "") for a in acc]
     risks = pin_decisions.risks(project, real=True)        # a part checked against a datasheet page is no risk (E2E A38)
-    L += [f"- {r['line']} {r['mpn']} ({', '.join(r['refs'])}): {r['reason'] or r.get('note') or 'no reason recorded'}" for r in risks] or ["- none"]
+    L += [f"- {r['line']} {r['mpn']} ({', '.join(r['refs'])}): {r['reason'] or r.get('note') or 'no reason recorded'}" for r in risks] or ([] if acc else ["- none"])
     L += ["", "## Open DRC items"]
     try:
         import readiness
@@ -161,6 +166,8 @@ def build(project, facts=None):
             L.append("- DRC not checked on this board file")
         else:
             L.append(f"- {d['total']} open ({d['scope']}); by rule: " + (", ".join(f"{k} {v}" for k, v in (d["drc_open_by_rule"] or {}).items()) or "none"))
+        for a in readiness.drc_open(project).get("accepted") or []:
+            L.append(f"- accepted, not counted above: {a['rule']} ({a.get('count')} violation(s))" + (": made anyway, the fab may reject it" if a.get("anyway") else ""))
         for n in d.get("not_checked") or []:
             L.append(f"- not checked: {n['what']}: {n['reason']}" + (" (the files were made anyway, on the student's decision)" if n.get("made_anyway") else ""))
     except Exception as exc:        # noqa: BLE001

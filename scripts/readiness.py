@@ -125,9 +125,28 @@ def classify(rules, violations, total=None, layers=None, measured=True):
     return out
 
 
-def class_words(by_class):
-    """"1 JLC-reject, 2 JLC-accept, 0 cosmetic" (and the unclassified ones when there are any)."""
-    return ", ".join(f"{by_class[c]} {c}" for c in CLASSES if c != "unclassified" or by_class[c])
+def class_words(by_class, not_routed=0):
+    """"1 JLC-reject, 2 JLC-accept, 0 cosmetic" (and the unclassified ones when there are any). not_routed: Un-Routed Net violations on a board
+    that has no copper yet: they are "not routed yet", said apart, never counted as JLC-reject."""
+    by = dict(by_class)
+    if not_routed:
+        by["JLC-reject"] = max(0, by["JLC-reject"] - not_routed)
+    out = ", ".join(f"{by[c]} {c}" for c in CLASSES if c != "unclassified" or by[c])
+    return out + (f", {not_routed} not routed yet" if not_routed else "")
+
+
+def unrouted_count(rules):
+    """How many Un-Routed Net violations a {rule: count} table holds."""
+    return sum(n for k, n in (rules or {}).items() if n and _short(k).lower().replace(" constraint", "") in ("un-routed net", "unrouted net"))
+
+
+def board_routed(project):
+    """False only when the PcbDoc is known to have no copper yet (placed, not routed). Unknown is True: nothing is relabelled on a guess."""
+    try:
+        import stages
+        return bool(stages._pcb_content(project)[1])
+    except Exception:       # noqa: BLE001
+        return True
 
 
 def usual_board(project):
@@ -139,6 +158,27 @@ def usual_board(project):
         return float(v["copper_oz"]) <= 1 and v["mask_colour"] not in ("black", "white")
     except Exception:       # noqa: BLE001 - settings that cannot be read judge nothing
         return False
+
+
+def _plain(rule):
+    """The rule name the Findings list uses: _short without ' Constraint'."""
+    return _short(rule).replace(" Constraint", "").strip()
+
+
+def accepted_rules(project, sha):
+    """{short rule: {count, reason, anyway}} of the DRC findings the student accepted for the PcbDoc with this sha256 (an accepted finding
+    holds for the file it was accepted on only)."""
+    try:
+        import ledger
+        doc = ledger.load(project)
+    except Exception:       # noqa: BLE001 - an unreadable ledger accepts nothing
+        return {}
+    out = {}
+    for it in doc.get("items") or []:
+        rule = (it.get("check") or {}).get("rule")
+        if it.get("kind") == "drc" and it.get("state") == "accepted" and rule and (it.get("accepted_sha256") or "") == (sha or ""):
+            out[_plain(rule)] = {"count": it.get("count"), "reason": it.get("reason") or "", "anyway": bool(it.get("accepted_anyway"))}
+    return out
 
 
 def drc_open(project):
@@ -165,9 +205,21 @@ def drc_open(project):
         layers = projects_mod.layers(project)
     except Exception:       # noqa: BLE001 - a value the 2 and 4 layer minima judge differently stays unclassified
         layers = None
-    by_class = classify(d.get("rules"), d.get("violations"), total, layers, usual_board(project))
+    acc = accepted_rules(project, chk.get("pcb_sha256") or "")
+    all_rules = d.get("rules")
+    all_viol = d.get("violations")
+    if acc:       # a rule the student accepted for this very file is no longer open: the same set everywhere (gate, order note, rail)
+        gone = sum(n for k, n in rules.items() if _plain(k) in acc)
+        all_rules = {k: n for k, n in (all_rules or {}).items() if _plain(k) not in acc}
+        all_viol = [v for v in all_viol or [] if _plain(v) not in acc]
+        rules = {k: n for k, n in rules.items() if _plain(k) not in acc}
+        if isinstance(total, int):
+            total = max(0, total - gone)
+    by_class = classify(all_rules, all_viol, total, layers, usual_board(project))
     out.update(total=total, by_rule=rules, by_class=by_class, pcb_sha256=chk.get("pcb_sha256") or "",
-               scope=f"Altium design rule check, {len(rules)} rule(s) with violations, {total} violation(s) in all")
+               accepted=[{"rule": k, **v} for k, v in acc.items()],
+               scope=f"Altium design rule check, {len(rules)} rule(s) with violations, {total} violation(s) in all"
+               + (f"; {len(acc)} accepted rule(s) not counted" if acc else ""))
     if chk.get("stale"):
         out.update(state="stale", why="the PcbDoc changed since this check: it says nothing about the file as it is now")
     elif d.get("complete") is False:
@@ -338,9 +390,10 @@ def reject_block(project):
     if override_current(project):
         return ""
     rules = ", ".join(f"{k} {v}" for k, v in drc["by_rule"].items() if drc_class(k) == "JLC-reject")
+    rules = f" ({rules})" if rules else ""
     part = " (the report was not read in full, so there may be more)" if drc["state"] == "partial" else ""
-    return (f"Not made yet: the board check has {n} violation(s) JLC would reject ({rules}){part}. Fix them on the Layout page, "
-            "or press Make anyway: the files are made once and the order manifest lists these open items.")
+    return (f"Not made yet: the board check has {n} violation(s) JLC would reject{rules}{part}. Fix them on the Layout page, "
+            "or use Make anyway under Before you order on the Outputs page: the files are made once and the order note lists these open items.")
 
 
 def make_anyway(project):

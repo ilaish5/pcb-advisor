@@ -18,12 +18,24 @@ async function ledgerLoadLimits() {
   } catch (e) { /* the page works without the list */ }
 }
 
+/* ONE rule for what counts and where it shows: a finding is open when it is open or waiting and is not a limit; the badge, the card head, the
+   rail and Outputs all count that set over the whole project. A page lists its own findings first, then the ones with no page or another page
+   under "On other pages", so no finding is ever hidden (a finding with an empty page used to appear nowhere). */
+function ledgerIsOpen(i) { return i.kind !== 'limit' && (i.state === 'open' || i.state === 'student_fixed'); }
+function ledgerSplit(items, page) {
+  const list = (items || []).filter(i => i && i.kind !== 'limit');
+  if (page === 'outputs') return {mine: list, other: []};
+  const mine = list.filter(i => i.page === page);
+  return {mine, other: list.filter(i => i.page !== page)};
+}
+function ledgerOpenCount(items) { return (items || []).filter(ledgerIsOpen).length; }
+
 function ledgerItemHTML(it) {
   const [stateText, tone] = LEDGER_STATE[it.state] || [it.state, ''];
   const busy = ledgerBusy === it.id;
   const check = it.check_result && it.check_result.detail ? `<p class="muted lg-check">${esc(it.check_result.status === 'pass' ? 'Checked: ' : it.check_result.status === 'fail' ? 'Checked, still there: ' : 'Not checked: ')}${esc(it.check_result.detail)}</p>` : '';
   const conflict = it.conflict ? `<p class="warn-t lg-conflict">Do not do this: it breaks a rule of this tool (${esc(it.conflict.rule)}). ${esc(it.conflict.why)}</p>` : '';
-  const reason = it.state === 'accepted' ? `<p class="muted lg-reason">Accepted because: ${esc(it.reason)}</p>` : '';
+  const reason = it.state === 'accepted' ? `<p class="muted lg-reason">Accepted because: ${esc(it.reason)}${it.accepted_anyway ? ' (made anyway: the fab may reject this)' : ''}${it.reason_cut ? ` [${esc(it.reason_cut)}]` : ''}</p>` : '';
   const open = it.state === 'open' || it.state === 'student_fixed';
   const manual = it.kind === 'hand_step' && (it.check || {}).type === 'manual';       // the tool has no check for it: the student closes it by saying what they did
   const acts = open && manual
@@ -69,7 +81,7 @@ function ledgerDockHTML(page, noFull) {
   const card = ledgerCardHTML(page);
   if (!card) return '';
   const L = (S && S.ledger) || {items: []};
-  const open = (L.items || []).filter(i => (page === 'outputs' || i.page === page) && i.kind !== 'limit' && (i.state === 'open' || i.state === 'student_fixed')).length;
+  const open = ledgerOpenCount(L.items);       // the same set on every page and on Outputs
   const lims = ledgerLimits.filter(l => l.page === page && l.status !== 'works').length;
   const acc = page === 'outputs' && L.counts && L.counts.accepted ? `, ${L.counts.accepted} accepted` : '';
   const sum = L.error ? 'could not be read' : open ? `${open} open ${open === 1 ? 'finding' : 'findings'}${acc}` : lims ? `${lims} not automated here${acc}` : `none open${acc}`;
@@ -100,13 +112,15 @@ function ledgerCardHTML(page) {
   const L = (S && S.ledger) || {counts: {}, items: []};
   if (L.error) return `<section class="lg-card" data-ledger="${esc(page)}" aria-label="Findings"><h3>Findings</h3><p class="warn-t lg-error" role="alert">${esc(L.error)}</p></section>`;
   const all = page === 'outputs';
-  const items = (L.items || []).filter(i => (all || i.page === page) && i.kind !== 'limit' || (all && i.kind === 'limit'));
-  const open = items.filter(i => i.state === 'open' || i.state === 'student_fixed');
+  const sp = ledgerSplit(L.items, page);
+  const items = all ? (L.items || []) : sp.mine;
+  const open = ledgerOpenCount(L.items);
   const lims = ledgerLimits.filter(l => l.page === page && l.status !== 'works');       // Outputs too: its own limits (README, JLC's PCBA preview) are said at the control
-  if (!items.length && !lims.length) return '';
-  const head = all ? `Findings: ${open.length} open${L.counts && L.counts.accepted ? `, ${L.counts.accepted} accepted` : ''}` : 'Findings on this page';
+  if (!items.length && !sp.other.length && !lims.length) return '';
+  const head = `Findings: ${open} open${L.counts && L.counts.accepted ? `, ${L.counts.accepted} accepted` : ''}`;
+  const other = sp.other.length ? `<details class="lg-other"${sp.other.some(ledgerIsOpen) && !items.length ? ' open' : ''}><summary>On other pages (${ledgerOpenCount(sp.other)} open)</summary><ul class="lg-list">${sp.other.map(ledgerItemHTML).join('')}</ul></details>` : '';
   return `<section class="lg-card" data-ledger="${esc(page)}" aria-label="Findings"><h3>${esc(head)}</h3>
-    ${items.length ? `<ul class="lg-list">${items.map(ledgerItemHTML).join('')}</ul>` : ''}
+    ${items.length ? `<ul class="lg-list">${items.map(ledgerItemHTML).join('')}</ul>` : ''}${other}
     ${lims.length ? `<details class="lg-limits"${items.length && !lims.some(l => l.item) ? '' : ' open'}><summary>What the tool does not do here (${lims.length})</summary><ul class="lg-list">${lims.map(ledgerLimitHTML).join('')}</ul></details>` : ''}</section>`;
 }
 

@@ -1,0 +1,5 @@
+- G05/G06: on a board whose DRC rule finding was accepted with Make anyway, run Generate outputs; expect no refusal, the order note lists the rule under accepted risks as made anyway, and "Open DRC items" no longer counts it.
+- G09: on a drawn schematic run Check schematic (ERC); expect the Schematic rail dot not green before ERC ran, orange with ERC violations open, green when ERC is clean or its findings are accepted.
+- G10: on a project with no netlist sheet open the Schematic page; expect "Write the netlist", not "Draw in Altium".
+- T13: run Check board on a placed, unrouted PcbDoc; expect the class line to say "N not routed yet" and "0 JLC-reject" for the Un-Routed Net violations.
+- T14: open the order manifest of a project with a part whose pins are still unverified; expect that part only under unverified, never also under checked/accepted.

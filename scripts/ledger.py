@@ -31,6 +31,7 @@ OPEN_STATES = ("open", "student_fixed")
 KINDS = ("drc", "hand_step", "limit")
 _LOCK = threading.RLock()
 FILE = "ledger.json"
+REASON_CAP = 4000              # the student reason is kept whole up to this; a longer one is flagged (reason_cut), never cut silently
 MIN_REASON = 8                 # a reason is words, not a letter: "ok" is not a reason
 
 # Rules the system keeps for itself. Advice that breaks one is refused as advice (the item says so), whatever wrote it.
@@ -133,6 +134,22 @@ def key_of(text):
     return "adv:" + hashlib.sha256(_norm(text).encode("utf-8")).hexdigest()[:12]
 
 
+_TOPICS = (("clearance", r"clearance|too close|spacing"), ("short", r"short[- ]?circuit|\bshort(?:s|ed)?\b"), ("unrouted", r"un-?routed|not routed"),
+           ("sliver", r"sliver|solder ?mask"), ("silk", r"\bsilk"), ("hole", r"hole size|drill"), ("courtyard", r"courtyard"),
+           ("placement", r"\b(?:move|moved|placement|rotate|nudge)\b"), ("erc", r"\bERC\b|electrical rule"), ("netlist", r"netlist"))
+
+
+def stable_key(kind, title, detail=""):
+    """A key for the DEFECT, not for the words that describe it: kind + the parts named + the rule/topic. The same defect worded twice
+    (or checked twice) is one finding. "" when the text names no part and no topic (the caller then falls back to the title)."""
+    text = f"{title} {detail}"
+    refs = sorted(set(_REFS.findall(text)))
+    topic = next((t for t, rx in _TOPICS if re.search(rx, text, re.I)), "")
+    if not refs or not topic:
+        return ""
+    return f"sk:{kind}:{topic}:{','.join(refs)}"
+
+
 # ---------------------------------------------------------------- adding
 
 def add(project, key, kind, title, detail="", page="", check=None, source="", severity="warn", extra=None, reopen_closed=True):
@@ -142,8 +159,9 @@ def add(project, key, kind, title, detail="", page="", check=None, source="", se
         raise ValueError(f"unknown kind {kind!r}")
     with _LOCK:
         doc = load(project)
+        sk = (extra or {}).get("skey")
         for it in doc["items"]:
-            if it["key"] == key:
+            if it["key"] == key or (sk and it.get("skey") == sk and it["kind"] == kind):
                 if it["state"] == "closed" and reopen_closed:
                     _hist(it, "open", "the finding is back")
                 if title and it["state"] in OPEN_STATES:
@@ -403,6 +421,7 @@ _BACKFILL_SEEN = {}
 def backfill(project):
     """Hand-step advice the agent gave before this ledger existed (the stored chats) becomes items too: nothing said stays only in chat.
     The same key as the live path, so a reply already tracked is found, never added again. Reads a chat file again only when it changed."""
+    return       # chat sentences are not findings: only structured ledger.track actions add items
     d = store.pdir(project) / "chats"
     try:
         files = sorted(d.glob("*.jsonl"))
@@ -546,10 +565,14 @@ def accept(project, item_id, reason, make_anyway=False):
             return it
         if it.get("jlc_reject") and not make_anyway:
             raise ValueError("the fab may reject this: to accept it anyway, give the reason and confirm 'make anyway'")
-        it["reason"] = reason[:400]
+        it["reason"] = reason[:REASON_CAP]
+        if len(reason) > REASON_CAP:
+            it["reason_cut"] = f"kept the first {REASON_CAP} of {len(reason)} characters"
+        else:
+            it.pop("reason_cut", None)
         it["accepted_sha256"] = _pcb_sha(project)
         it["accepted_anyway"] = bool(make_anyway)
-        _hist(it, "accepted", f"accepted: {reason[:200]}")
+        _hist(it, "accepted", f"accepted: {reason[:REASON_CAP]}")
         _save(project, doc)
         return it
 
@@ -764,8 +787,23 @@ def counts(doc):
     for it in doc["items"]:
         c[it["state"]] = c.get(it["state"], 0) + 1
     c["blocking"] = sum(1 for it in doc["items"] if it["state"] in OPEN_STATES and it.get("severity") == "block")
-    c["open_total"] = c["open"] + c["student_fixed"]
+    opn = open_items(doc)
+    c["open_total"] = len(opn)       # ONE set for badge, list, rail, Outputs and the order note: open or waiting, no limit, one per key
+    c["open_by_page"] = {}
+    for it in opn:
+        c["open_by_page"][it.get("page") or ""] = c["open_by_page"].get(it.get("page") or "", 0) + 1
     return c
+
+
+def open_items(doc):
+    """The findings that count as open: state open or waiting, not a limit (those are reminders), one per key."""
+    seen, out = set(), []
+    for it in doc["items"]:
+        k = it.get("skey") or it.get("key")
+        if it["state"] in OPEN_STATES and it.get("kind") != "limit" and k not in seen:
+            seen.add(k)
+            out.append(it)
+    return out
 
 
 def accepted_for_manifest(project):
@@ -775,7 +813,7 @@ def accepted_for_manifest(project):
 
 def public(it):
     keep = ("id", "kind", "title", "detail", "page", "state", "severity", "source", "check", "reason", "history", "count", "jlc_item", "jlc_reject",
-            "objects", "conflict", "check_result", "last_check", "accepted_anyway", "limit", "created")
+            "objects", "conflict", "check_result", "last_check", "accepted_anyway", "limit", "created", "reason_cut")
     return {k: it[k] for k in keep if k in it}
 
 
@@ -785,7 +823,7 @@ def public(it):
 def _model(project, out):
     try:
         doc = view(project)
-        return {"ledger": {"counts": counts(doc), "items": [public(i) for i in doc["items"] if i["state"] != "closed"][:60]}}
+        return {"ledger": {"counts": counts(doc), "items": [public(i) for i in sorted((i for i in doc["items"] if i["state"] != "closed"), key=lambda i: i["state"] not in OPEN_STATES)][:200]}}       # open ones first: the cap never hides an open finding
     except LedgerCorrupt as exc:
         return {"ledger": {"error": str(exc), "counts": {k: 0 for k in STATES}, "items": []}}
     except Exception:       # noqa: BLE001 - the page loads without a ledger rather than not at all
@@ -832,8 +870,10 @@ def _post(handler, path, body):
             title = str(body.get("title") or "").strip()
             if not title:
                 raise ext.HTTPError(400, "title required")
-            it = add(proj, body.get("key") or key_of(title), "limit" if body.get("limit") else "hand_step", title, str(body.get("detail") or ""),
-                     page=str(body.get("page") or ""), source="student", extra={"limit": body["limit"]} if body.get("limit") else None)
+            kind = "limit" if body.get("limit") else "hand_step"
+            sk = stable_key(kind, title, str(body.get("detail") or ""))
+            it = add(proj, body.get("key") or sk or key_of(title), kind, title, str(body.get("detail") or ""),
+                     page=str(body.get("page") or ""), source="student", extra={"limit": body["limit"]} if body.get("limit") else ({"skey": sk} if sk else None))
             return public(it)
     except KeyError as exc:
         raise ext.HTTPError(404, str(exc.args[0]))
@@ -850,7 +890,9 @@ def _action(project, a, ctx):
     title = str(a.get("title") or "").strip()
     if not title:
         raise ValueError("ledger.track needs a title")
-    it = add(project, key_of(title), "hand_step", title, str(a.get("detail") or ""), page=str(a.get("page") or ""), source="agent")
+    sk = stable_key("hand_step", title, str(a.get("detail") or ""))
+    it = add(project, sk or key_of(title), "hand_step", title, str(a.get("detail") or ""), page=str(a.get("page") or ""), source="agent",
+             extra={"skey": sk} if sk else None)
     return f"ledger.track:{it['id']}"
 
 
@@ -871,7 +913,8 @@ def annotate_reply(project, reply, applied=None):
     own = tracked_ids(applied)
     ids, notes, limit_ids = list(dict.fromkeys(own)), [], []
     try:
-        tracked = [] if own else track_advice(project, text, source="agent")
+        load(project)       # a damaged list is still said (LedgerCorrupt), as before
+        tracked = []       # a finding comes from a structured ledger.track action, never from a plain chat sentence
         for t in tracked:
             ids.append(t["id"])
             if t.get("conflict"):
