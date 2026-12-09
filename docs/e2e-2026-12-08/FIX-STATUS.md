@@ -1,0 +1,37 @@
+# Fix status: cloud round for FIX-PLAN.md (9/12/2026)
+
+Branch: `claude/blissful-rubin-6p21wk` (lanes merged here; merge to `main` waits for the owner).
+Process: one Sonnet fixer per lane (own worktree, branch `fix/e2e1208-<lane>`), Opus review, at most two review rounds, then an orchestrator check (lane tests, special-case and leak scan) before merge.
+Windows/Altium checks: `WIN-CHECKS.md` (plus FIX-PLAN section 7).
+
+| Item | Lane | State | Merge | Test | Review | Notes |
+|---|---|---|---|---|---|---|
+| T01 | A | fixed | 7eaffd2 | test_e2e1208_truth.py | 2 rounds, CHANGES, last pass checked by orchestrator | frames editable; refusal sentence chosen by cause; claim corrected |
+| T02 | A | fixed | 7eaffd2 | test_e2e1208_truth.py | as above | |
+| T03 | A | fixed | 7eaffd2 | test_e2e1208_truth.py | as above | agent description waits as "proposed" |
+| T04 | A | fixed | 7eaffd2 | test_e2e1208_truth.py (node) | as above | Idea citation counts as a source (case-sensitive "Idea") |
+| T05 | A | fixed | 7eaffd2 | test_e2e1208_truth.py | as above | agent rules cite jlc_preset / pcb-capabilities with qualifiers |
+| T07 | A | fixed | 7eaffd2 | test_e2e1208_truth.py | as above | cause inferred ("don't see" read as stop); not reproduced from the original turn |
+| T11 | A | fixed | 7eaffd2 | test_e2e1208_truth.py | as above | new scripts/bom_decoupling.py; partial datasheet data -> "not checked" |
+| T12 | A | fixed | 7eaffd2 | test_e2e1208_truth.py | as above | unfinished check -> open Findings item |
+| G01 G02 G04 G06 G07 G10 | B | fixed | 8fe1f76 | test_e2e1208_ledger.py | 2 rounds + orchestrator check | |
+| G03 | B | fixed | 8fe1f76 | test_e2e1208_ledger.py | as above | stable key; reworded repeat keeps earlier wording |
+| G05 | B | partial | 8fe1f76 | test_e2e1208_ledger.py | as above | accepted DRC rules leave the gate; "Board unfinished" (route state) unchanged |
+| G08 | B | fixed | 8fe1f76 | test_e2e1208_ledger.py | as above | Make anyway written into the order note |
+| G09 | B | fixed | 8fe1f76 | test_e2e1208_ledger.py | as above | one ERC finding per run, one-click accept -> "done"; only Schematic has "done" |
+| T06 T14 | B | fixed | 8fe1f76 | test_e2e1208_ledger.py | as above | |
+| T13 | B | partial | 8fe1f76 | test_e2e1208_ledger.py | as above | class line says "not routed yet"; gate/by_class still count unrouted as reject |
+| G11 | - | open | - | - | - | needs W02 (Windows) |
+| T08 T09 T10 L03 L04 | C | fixed | 550875d | test_e2e1208_schlib.py | 2 rounds + orchestrator check | |
+| L01 L02 | C | offline done | 550875d | test_e2e1208_schlib.py | as above | live check in WIN-CHECKS |
+| U14 | C | partial | 550875d | test_e2e1208_schlib.py | as above | count warning + no pre-ticked cards; proposal does not auto-add missing refs |
+| P01 P02 P03 P06 | D | offline done | b908c27 | test_e2e1208_placer.py | 2 rounds + orchestrator check | live check in WIN-CHECKS; P01 has no power-port input (none in netlist data); P06 old projects without layers_source show "default" note |
+| P04 | D | fixed | b908c27 | test_e2e1208_placer.py | as above | |
+| P05 | D | offline done | b908c27 | test_e2e1208_placer.py | as above | placement run writes HoleSize rule; live check |
+| U01 U03 U04 U06 U07 U08 U09 U10 U13 | F | fixed | 1bfd73f | test_e2e1208_ux.py | 2 rounds + orchestrator check | U07 has no size inputs (endpoint takes none) |
+| U05 | F | fixed | 1bfd73f | test_e2e1208_ux.py | as above | elapsed-time pill, not real Altium progress |
+| U02 | F | partial | 1bfd73f | test_e2e1208_ux.py | as above | layout pinned (C82); blank-while-streaming cause not found; live check |
+| U11 | F | partial | 1bfd73f | test_e2e1208_ux.py | as above | wheel scroll + Ctrl zoom, bigger diagram; net highlight/inner layers pre-existed |
+| U12 | F | partial | 1bfd73f | test_e2e1208_ux.py | as above | own RS-274X viewer; no macros/step-repeat, one layer at a time |
+| R01-R04 R06 | E | in progress | - | test_e2e1208_router.py | round 1 CHANGES | |
+| P07 R05 | - | win | - | - | - | FIX-PLAN section 7 |
