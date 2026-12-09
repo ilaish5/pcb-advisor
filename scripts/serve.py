@@ -4655,7 +4655,7 @@ class Handler(BaseHTTPRequestHandler):
                 if chat_meta.get("confirm") and not ask_of(res.get("actions")) and not partial and not res.get("error"):
                     reply += "\n\n" + chat_meta["confirm"]["question"]       # the question is in the reply, so the next message is read as its answer
                 _stopped = bool(turn["cancel"].is_set() or stopped_since(proj, sess, turn["started"]))
-                _eff = turn_effects.text(applied, refused, lang, stopped=_stopped, review=review) if (review or _stopped or applied or refused) else ""
+                _eff = turn_effects.text(applied, refused, lang, stopped=_stopped, review=review, tracked=ledger_ids) if (review or _stopped or applied or refused or ledger_ids) else ""
                 if _eff:
                     reply += "\n\n" + _eff
                 rec = {"ts": now(), "role": "agent", "text": reply.strip(), "applied": applied}

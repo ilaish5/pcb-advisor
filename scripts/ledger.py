@@ -31,6 +31,8 @@ OPEN_STATES = ("open", "student_fixed")
 KINDS = ("drc", "hand_step", "limit")
 _LOCK = threading.RLock()
 FILE = "ledger.json"
+REASON_CAP = 4000              # the student reason is kept whole up to this; a longer one is flagged (reason_cut), never cut silently
+ERC_DEFAULT_REASON = "Accepted ERC result"       # the one-click accept of an ERC finding needs no typed reason
 MIN_REASON = 8                 # a reason is words, not a letter: "ok" is not a reason
 
 # Rules the system keeps for itself. Advice that breaks one is refused as advice (the item says so), whatever wrote it.
@@ -133,6 +135,22 @@ def key_of(text):
     return "adv:" + hashlib.sha256(_norm(text).encode("utf-8")).hexdigest()[:12]
 
 
+_TOPICS = (("clearance", r"clearance|too close|spacing"), ("short", r"short[- ]?circuit|\bshort(?:s|ed)?\b"), ("unrouted", r"un-?routed|not routed"),
+           ("sliver", r"sliver|solder ?mask"), ("silk", r"\bsilk"), ("hole", r"hole size|drill"), ("courtyard", r"courtyard"),
+           ("erc", r"\bERC\b|electrical rule"), ("netlist", r"netlist"))
+
+
+def stable_key(kind, title, detail=""):
+    """A key for the DEFECT, not for the words that describe it: kind + the parts named + the rule/topic. The same defect worded twice
+    (or checked twice) is one finding. "" when the text names no part and no topic (the caller then falls back to the title)."""
+    text = f"{title} {detail}"
+    refs = sorted(set(_REFS.findall(text)))
+    topic = next((t for t, rx in _TOPICS if re.search(rx, text, re.I)), "")
+    if not refs or not topic:
+        return ""
+    return f"sk:{kind}:{topic}:{','.join(refs)}"
+
+
 # ---------------------------------------------------------------- adding
 
 def add(project, key, kind, title, detail="", page="", check=None, source="", severity="warn", extra=None, reopen_closed=True):
@@ -142,11 +160,14 @@ def add(project, key, kind, title, detail="", page="", check=None, source="", se
         raise ValueError(f"unknown kind {kind!r}")
     with _LOCK:
         doc = load(project)
+        sk = (extra or {}).get("skey")
         for it in doc["items"]:
-            if it["key"] == key:
+            if it["key"] == key or (sk and it.get("skey") == sk and it["kind"] == kind):
                 if it["state"] == "closed" and reopen_closed:
                     _hist(it, "open", "the finding is back")
                 if title and it["state"] in OPEN_STATES:
+                    if it["title"] != str(title)[:200]:
+                        _hist(it, it["state"], f"earlier wording: {it['title']}")       # a reworded repeat never erases the first wording
                     it["title"] = str(title)[:200]
                     if detail:
                         it["detail"] = str(detail)[:2000]
@@ -403,6 +424,7 @@ _BACKFILL_SEEN = {}
 def backfill(project):
     """Hand-step advice the agent gave before this ledger existed (the stored chats) becomes items too: nothing said stays only in chat.
     The same key as the live path, so a reply already tracked is found, never added again. Reads a chat file again only when it changed."""
+    return       # chat sentences are not findings: only structured ledger.track actions add items
     d = store.pdir(project) / "chats"
     try:
         files = sorted(d.glob("*.jsonl"))
@@ -546,10 +568,14 @@ def accept(project, item_id, reason, make_anyway=False):
             return it
         if it.get("jlc_reject") and not make_anyway:
             raise ValueError("the fab may reject this: to accept it anyway, give the reason and confirm 'make anyway'")
-        it["reason"] = reason[:400]
+        it["reason"] = reason[:REASON_CAP]
+        if len(reason) > REASON_CAP:
+            it["reason_cut"] = f"kept the first {REASON_CAP} of {len(reason)} characters"
+        else:
+            it.pop("reason_cut", None)
         it["accepted_sha256"] = _pcb_sha(project)
         it["accepted_anyway"] = bool(make_anyway)
-        _hist(it, "accepted", f"accepted: {reason[:200]}")
+        _hist(it, "accepted", f"accepted: {reason[:REASON_CAP]}")
         _save(project, doc)
         return it
 
@@ -662,6 +688,28 @@ def _split_words(split, count):
     return ", ".join(parts)
 
 
+def sync_erc(project):
+    """One item per ERC run that found violations (page sch, check type erc, keyed to the run's seq); the item of an older run is closed.
+    Accepting it is one click (ERC_DEFAULT_REASON) and is what lets the Schematic stage reach "done". A clean, stale or unreadable run adds nothing."""
+    try:
+        import erc_results
+        pub = erc_results.public(project)
+    except Exception:       # noqa: BLE001
+        return
+    if not pub or pub.get("stale") or pub.get("state") == "unchecked":
+        return
+    total = (pub.get("counts") or {}).get("total")
+    with _LOCK:
+        doc = load(project)
+        for it in doc["items"]:
+            if (it.get("check") or {}).get("type") == "erc" and it["state"] in OPEN_STATES and (it["check"].get("seq") != pub.get("seq") or pub.get("state") == "clean"):
+                _hist(it, "closed", "a newer ERC run replaced this one")
+        _save(project, doc)
+    if pub.get("state") == "violations" and isinstance(total, int) and total > 0:
+        add(project, f"erc:{pub.get('seq')}", "drc", f"ERC: {total} violation{'' if total == 1 else 's'} on the schematic", pub.get("line") or "", page="sch",
+            check={"type": "erc", "seq": pub.get("seq")}, source="ERC", extra={"count": total}, reopen_closed=False)
+
+
 def sync_drc(project):
     """Bring the ledger to the newest design rule check: one item per rule class with violations (count and the objects the report
     names), a class that no longer has any on a complete check of THIS file is closed with that evidence. A check made on another
@@ -727,7 +775,7 @@ def sync_drc(project):
             _save(project, doc)
         doc = load(project)
         for it in doc["items"]:
-            if it["kind"] == "drc" and it["state"] in OPEN_STATES and (it.get("check") or {}).get("rule") not in seen:
+            if it["kind"] == "drc" and it["state"] in OPEN_STATES and (it.get("check") or {}).get("type") == "drc_rule" and (it.get("check") or {}).get("rule") not in seen:
                 it["last_check"] = {**_evidence(project, cur, (rec["drc"] or {}).get("total"), (rec["drc"] or {}).get("total"), 0, "drc_rule"), "status": "pass"}
                 it["count"] = 0
                 _hist(it, "closed", f"a design rule check of the board file ({cur[:12]}) shows none left")
@@ -743,6 +791,10 @@ def view(project):
         except Exception as exc:       # noqa: BLE001
             print(f"(ledger: sync failed: {type(exc).__name__}: {exc})", file=sys.stderr)
         try:
+            sync_erc(project)
+        except Exception as exc:       # noqa: BLE001
+            print(f"(ledger: ERC sync failed: {type(exc).__name__}: {exc})", file=sys.stderr)
+        try:
             backfill(project)
         except Exception as exc:       # noqa: BLE001
             print(f"(ledger: backfill failed: {type(exc).__name__}: {exc})", file=sys.stderr)
@@ -750,7 +802,7 @@ def view(project):
         cur = _pcb_sha(project)
         changed = False
         for it in doc["items"]:
-            if it["state"] == "accepted" and it.get("accepted_sha256") and cur and cur != it["accepted_sha256"]:
+            if it["state"] == "accepted" and it.get("accepted_sha256") and cur and cur != it["accepted_sha256"] and (it.get("check") or {}).get("type") != "erc":
                 _hist(it, "open", "the board file changed after it was accepted: accepted for the old file only")
                 it.pop("accepted_sha256", None)
                 changed = True
@@ -764,8 +816,23 @@ def counts(doc):
     for it in doc["items"]:
         c[it["state"]] = c.get(it["state"], 0) + 1
     c["blocking"] = sum(1 for it in doc["items"] if it["state"] in OPEN_STATES and it.get("severity") == "block")
-    c["open_total"] = c["open"] + c["student_fixed"]
+    opn = open_items(doc)
+    c["open_total"] = len(opn)       # ONE set for badge, list, rail, Outputs and the order note: open or waiting, no limit, one per key
+    c["open_by_page"] = {}
+    for it in opn:
+        c["open_by_page"][it.get("page") or ""] = c["open_by_page"].get(it.get("page") or "", 0) + 1
     return c
+
+
+def open_items(doc):
+    """The findings that count as open: state open or waiting, not a limit (those are reminders), one per key."""
+    seen, out = set(), []
+    for it in doc["items"]:
+        k = it.get("skey") or it.get("key")
+        if it["state"] in OPEN_STATES and it.get("kind") != "limit" and k not in seen:
+            seen.add(k)
+            out.append(it)
+    return out
 
 
 def accepted_for_manifest(project):
@@ -775,7 +842,7 @@ def accepted_for_manifest(project):
 
 def public(it):
     keep = ("id", "kind", "title", "detail", "page", "state", "severity", "source", "check", "reason", "history", "count", "jlc_item", "jlc_reject",
-            "objects", "conflict", "check_result", "last_check", "accepted_anyway", "limit", "created")
+            "objects", "conflict", "check_result", "last_check", "accepted_anyway", "limit", "created", "reason_cut")
     return {k: it[k] for k in keep if k in it}
 
 
@@ -785,7 +852,7 @@ def public(it):
 def _model(project, out):
     try:
         doc = view(project)
-        return {"ledger": {"counts": counts(doc), "items": [public(i) for i in doc["items"] if i["state"] != "closed"][:60]}}
+        return {"ledger": {"counts": counts(doc), "items": [public(i) for i in sorted((i for i in doc["items"] if i["state"] != "closed"), key=lambda i: i["state"] not in OPEN_STATES)][:200]}}       # open ones first: the cap never hides an open finding
     except LedgerCorrupt as exc:
         return {"ledger": {"error": str(exc), "counts": {k: 0 for k in STATES}, "items": []}}
     except Exception:       # noqa: BLE001 - the page loads without a ledger rather than not at all
@@ -832,8 +899,10 @@ def _post(handler, path, body):
             title = str(body.get("title") or "").strip()
             if not title:
                 raise ext.HTTPError(400, "title required")
-            it = add(proj, body.get("key") or key_of(title), "limit" if body.get("limit") else "hand_step", title, str(body.get("detail") or ""),
-                     page=str(body.get("page") or ""), source="student", extra={"limit": body["limit"]} if body.get("limit") else None)
+            kind = "limit" if body.get("limit") else "hand_step"
+            sk = stable_key(kind, title, str(body.get("detail") or ""))
+            it = add(proj, body.get("key") or sk or key_of(title), kind, title, str(body.get("detail") or ""),
+                     page=str(body.get("page") or ""), source="student", extra={"limit": body["limit"]} if body.get("limit") else ({"skey": sk} if sk else None))
             return public(it)
     except KeyError as exc:
         raise ext.HTTPError(404, str(exc.args[0]))
@@ -850,7 +919,9 @@ def _action(project, a, ctx):
     title = str(a.get("title") or "").strip()
     if not title:
         raise ValueError("ledger.track needs a title")
-    it = add(project, key_of(title), "hand_step", title, str(a.get("detail") or ""), page=str(a.get("page") or ""), source="agent")
+    sk = stable_key("hand_step", title, str(a.get("detail") or ""))
+    it = add(project, sk or key_of(title), "hand_step", title, str(a.get("detail") or ""), page=str(a.get("page") or ""), source="agent",
+             extra={"skey": sk} if sk else None)
     return f"ledger.track:{it['id']}"
 
 
@@ -871,7 +942,8 @@ def annotate_reply(project, reply, applied=None):
     own = tracked_ids(applied)
     ids, notes, limit_ids = list(dict.fromkeys(own)), [], []
     try:
-        tracked = [] if own else track_advice(project, text, source="agent")
+        load(project)       # a damaged list is still said (LedgerCorrupt), as before
+        tracked = []       # a finding comes from a structured ledger.track action, never from a plain chat sentence
         for t in tracked:
             ids.append(t["id"])
             if t.get("conflict"):

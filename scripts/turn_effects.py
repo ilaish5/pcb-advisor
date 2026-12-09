@@ -172,7 +172,7 @@ def _grouped(did, lang):
     return [ph + (f" (x{count[ph]})" if count[ph] > 1 else "") for ph in order]
 
 
-def text(applied, refused, lang="en", stopped=False, review=False):
+def text(applied, refused, lang="en", stopped=False, review=False, tracked=None):
     """The end line of a turn: every change by name, every action that did not run by name and reason. "" when nothing was done and
     nothing refused (a plain answer needs no such line)."""
     did = items(applied)
@@ -181,6 +181,8 @@ def text(applied, refused, lang="en", stopped=False, review=False):
     if did:
         names = "; ".join(_grouped(did, lang))
         parts.append(("Changed in this turn: " if lang != "he" else "השתנה בתור הזה: ") + names + ".")
+    elif tracked:
+        pass       # the reply already says "Tracked on your Findings list: ..." : a finding was written, so never "nothing was changed"
     elif stopped or review or refused:
         parts.append("Nothing was changed in this turn." if lang != "he" else "לא השתנה דבר בתור הזה.")
     if refused:

@@ -644,6 +644,12 @@ def _evidence_words(dec):
     return "; ".join(f"pins checked against {e['doc']}" + (f", page {e['page']}" if e.get("page") else "") for e in ev)
 
 
+def _one_status(rows, waiting):
+    """The rows whose part is not in the waiting (unverified) set: a part has ONE pin status in the order manifest, and when the two
+    sources disagree the safe one stands: unverified."""
+    return [r for r in rows if r.get("line") not in waiting]
+
+
 def risks(project, real=False):
     """The accepted risks: every part whose pins stand on the student's decision rather than a datasheet pin table.
     With `real`, a part checked against a datasheet page is left out: it is no risk (E2E A38).
@@ -673,6 +679,8 @@ def write_manifest(project, made_anyway=None):
     every, unv = risks(project), store.pins_to_resolve(project)
     acc = [r for r in every if r["basis"] != "datasheet_page"]            # real risks only; the parts checked against a page are listed apart
     paged = [r for r in every if r["basis"] == "datasheet_page"]
+    waiting = {r.get("line") for r in unv}
+    acc, paged = _one_status(acc, waiting), _one_status(paged, waiting)       # one source: a part still waiting on its pins is never also listed as checked or accepted
     warn = store.pins_warning(project, rows=unv)            # named, never a block: the order goes out with it in plain words
     board_open = ""
     try:

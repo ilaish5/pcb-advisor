@@ -102,7 +102,7 @@ function stageStatus(id) {
   const none = {tone: '', title: '', hint: ''};
   const st = S && Array.isArray(S.stages) ? S.stages.find(x => x && x.id === id) : null;
   if (!st) return none;
-  const tone = st.state === 'clean' ? 'ok' : st.state === 'blocked' ? 'bad' : st.state === 'not_started' ? '' : (st.severity === 'bad' || st.severity === 'warn' ? st.severity : '');
+  const tone = st.state === 'clean' || st.state === 'done' ? 'ok' : st.state === 'blocked' ? 'bad' : st.state === 'not_started' ? '' : (st.severity === 'bad' || st.severity === 'warn' ? st.severity : '');
   return {tone, title: st.reason || '', hint: tone && tone !== 'ok' && st.open > 0 ? String(st.open) : ''};
 }
 // The stage record of the server, and a page's Next button from stage.next ({label, act: 'go:<stage>'}); the primary stage's button is the filled one.
