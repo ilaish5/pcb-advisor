@@ -171,11 +171,14 @@ def build_preset(board=None) -> dict:
         attrs={"MINIMUMRING": mil_text(6)}, mm={"value_mm": round(6 * MIL, 4)},
         scope1="IsVia", priority=2, fab_min=round((vd - vh) / 2, 4),
         fab_basis="JLC minimum via: (diameter - hole) / 2 [P1]", dfm=["Annular ring"])
-    add("HoleSize", "HoleSize", "Min: 12mil, Max: 248.0315mil",
+    # the system places its own mounting holes (3.2 mm for M3, up to the diameter the Idea confirms): the rule covers the largest of them
+    hole_max = max(6.3, _num(board.get("max_hole_mm") if isinstance(board, dict) else None, 0.0))
+    hole_max_mil = mm_to_mil_text(hole_max) if hole_max > 6.3 else "248.0315mil"
+    add("HoleSize", "HoleSize", f"Min: 12mil, Max: {hole_max_mil[:-3]}mil",
         f"Drill range. JLC drills {_g(0.3 if v['layers'] == 1 else 0.15)} to 6.3 mm; larger holes are CNC-routed from a smaller drill [P1]. "
         "The preset minimum is the standard 0.3 mm drill: holes below it can add a surcharge [P13].",
-        attrs={"MINLIMIT": "12mil", "MAXLIMIT": "248.0315mil"},
-        mm={"min_mm": round(12 * MIL, 4), "max_mm": 6.3},
+        attrs={"MINLIMIT": "12mil", "MAXLIMIT": hole_max_mil},
+        mm={"min_mm": round(12 * MIL, 4), "max_mm": round(hole_max, 4)},
         fab_min={"min": 0.3 if v["layers"] == 1 else 0.15}, fab_basis="JLC smallest drill [P1]")
 
     # -- solder mask and silkscreen

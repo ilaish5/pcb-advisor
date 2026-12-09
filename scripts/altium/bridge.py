@@ -1749,8 +1749,33 @@ def add_pcb(project):
         raise BridgeError("Altium ran the script but did not write the PCB. Check Altium for a dialog box.")
     if not project_mod.altium_link(project).get("pcb_file"):
         project_mod.set_altium_link(project, project_file=str(prj), pcb_file=str(target))
-    _log(project, "add-pcb", file=str(target), backup=backup)
-    return {"file": str(target), "backup": backup}
+    spec = new_board_spec(project)
+    notes = list(spec["notes"])
+    if spec["layers"] == 4:          # the Idea's layer count is set on the new board now, not only when the parts are placed
+        try:
+            ensure_stack(prj, target, 4)
+        except BridgeError as exc:     # never blocks: placing the parts sets the stack-up again and says what is wrong then
+            notes.append(f"The 4 layer stack-up could not be set on the new board yet ({exc}); it is set again when the parts are placed.")
+    _log(project, "add-pcb", file=str(target), backup=backup, layers=spec["layers"], layers_source=spec["layers_source"])
+    return {"file": str(target), "backup": backup, "layers": spec["layers"], "layers_source": spec["layers_source"],
+            "size_mm": spec["size_mm"], "size_source": spec["size_source"], "notes": notes}
+
+
+def new_board_spec(project):
+    """What a new board is made as: the layer count and size the Idea has confirmed ("idea"), else the tool's default ("default", and
+    the notes say so). The size is drawn as the outline when the parts are placed (the new file holds Altium's placeholder until then)."""
+    from altium import layout
+    raw = (project_mod.board(project) or {}).get("layers")
+    stored_ok = raw is not None and not board_layers.stored_problem({"layers": raw})
+    layers = board_layers.of_board({"layers": raw}) if stored_ok else board_layers.DEFAULT_LAYERS
+    size = _board_size(project)
+    notes = []
+    if not stored_ok:
+        notes.append(f"The Idea has no confirmed layer count: the new board is {layers} layers (the default). Set it in the Idea to change it.")
+    if not size:
+        notes.append("The Idea has no confirmed board size: the new board keeps Altium's placeholder outline until a size is set in the Idea.")
+    return {"layers": layers, "layers_source": "idea" if stored_ok else "default", "size_mm": list(size) if size else None,
+            "size_source": "idea" if size else "default", "notes": notes}
 
 
 # ---------------------------------------------------------------- the skeleton

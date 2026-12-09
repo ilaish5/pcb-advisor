@@ -247,7 +247,21 @@ def touch(name, **fields):
 
 def board(name):
     """This board's engineering settings, with the global defaults underneath."""
-    return {**workspace.get("engineering_defaults", {}), **(load_meta(name).get("board") or {})}
+    out = {**workspace.get("engineering_defaults", {}), **(load_meta(name).get("board") or {})}
+    big = largest_hole_mm(name)
+    if big and "max_hole_mm" not in out:        # the rules preset must cover the holes the system places itself (jlc_preset: Hole Size max)
+        out["max_hole_mm"] = big
+    return out
+
+
+def largest_hole_mm(name):
+    """The diameter (mm) of the largest mounting hole the confirmed Idea constraints make the system place, 0.0 when there is none."""
+    try:
+        import constraints
+        idea = json.loads((pathlib.Path(dir_of(name)) / "idea.json").read_text(encoding="utf-8"))
+        return max([float(i.get("diameter_mm") or 0) for i in constraints.confirmed(idea) if i.get("kind") == "mounting_hole"] or [0.0])
+    except Exception:        # noqa: BLE001 - no idea / unreadable: nothing is added, the preset's own range stands
+        return 0.0
 
 
 def layers(name):
