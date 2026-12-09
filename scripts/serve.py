@@ -2364,10 +2364,18 @@ def _run_id(project):
         return (STEP_RUNS.get(project) or {}).get("id", "")
 
 
+def add_pcb_said(res):
+    """One short sentence on a new board when something was not taken from the Idea or not applied: its notes (default layers, default
+    or undrawn outline, stack-up not set). "" when the Idea's layers and size were applied."""
+    notes = [str(n) for n in ((res or {}).get("notes") or []) if n]
+    return " ".join(notes)
+
+
 def _prep_said(project, kind, res):
     """The sentence for a preparation that ran. Never raises: the preparation worked, a sentence that cannot be made is no failure."""
     try:
-        return library_build_summary(project, res) if kind == "library.build" else import_rules_summary(res) if kind == "altium.import_rules" else ""
+        return (library_build_summary(project, res) if kind == "library.build" else import_rules_summary(res) if kind == "altium.import_rules"
+                else add_pcb_said(res) if kind == "altium.add_pcb" else "")
     except Exception:
         return ""
 
@@ -2844,7 +2852,9 @@ def _apply_actions(project, actions, sess=None, last_user="", meta=None, turn_st
                 elif kind == "altium.skeleton":
                     bridge.skeleton(project, a.get("sheet"))
                 elif kind == "altium.add_pcb":
-                    bridge.add_pcb(project)
+                    said = add_pcb_said(bridge.add_pcb(project))
+                    if said:
+                        applied.append(f"{kind}: {said}")
                 elif kind == "altium.import_rules":
                     # the PcbDoc is copied to .advisor-backup first; the student's own rules are never deleted
                     done = _bridge_done(project, "import-rules", turn_start)

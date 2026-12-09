@@ -11,6 +11,7 @@ Units are mm, rotation is degrees counter-clockwise like Altium, y grows upwards
   unrouted(doc)                     nets whose pads are not all joined by tracks, vias and pads in a read_pcbdoc dict
   verify_layout(...)                saved PcbDoc against the netlist: parts, footprints, pad nets, overlaps, edges
 """
+import contextvars
 import math
 import re
 
@@ -43,6 +44,7 @@ XTAL_RELAX_PLACES = 60   # ... but only the nearest this many of them (by the fa
 XTAL_NEAR_MM = 5.0       # a crystal farther than this from the MCU oscillator pins gets a finding (placement guideline, ST AN2867)
 MAX_FILL = 0.55         # courtyard area / board area above which we refuse: nothing is left for routing
 MIL = 0.0254
+HOLE_RULE_MAX_MM = 6.3    # JLC drills up to this (jlc_preset Hole Size maximum): the board's rule is never set lower
 _CELL = 2.0             # mm: the cell of the obstacle index of the placement search
 LABEL_H = 1.0          # designator text height, mm
 LABEL_LINE = 0.16       # stroke, mm: JLC's minimum is 0.15, but JLCDFM warns below 6 mil (0.1524), so 0.15 gave 45 warnings (16/11)
@@ -71,8 +73,38 @@ def is_gnd(net):
     return bool(_GND.match(str(net or "").strip()))
 
 
+# supply nets found from the parts' pins (supply_nets), set at the entry points of the placement and its checks. Per thread (the server
+# is threaded): a placement of another project never sees or wipes them.
+_EXTRA_RAILS = contextvars.ContextVar("extra_rails", default=frozenset())
+
+
 def is_rail(net):
-    return bool(_RAIL.match(str(net or "").strip())) and not is_gnd(net)
+    net = str(net or "").strip()
+    return (bool(_RAIL.match(net)) or net in _EXTRA_RAILS.get()) and not is_gnd(net)
+
+
+def supply_nets(parts):
+    """The supply nets of a board, by what is connected and not by a name pattern: a net on an IC pin of electrical type Power, on a pin
+    named like a supply pin (VDD*, VCC*, VBAT*, VCAP*, VDDA, AVDD...), or on a regulator's output pin. Ground nets are
+    never supply."""
+    found = set()
+    for part in parts:
+        ic = bool(re.match(r"^(?:U|IC|M|MOD)\d", str(part.get("ref") or ""), re.I))
+        reg = ic and is_regulator(part)
+        for q in part.get("pins", []):
+            net = str(q.get("net") or "").strip()
+            if not net or is_gnd(net) or net.upper() in ("NC", "N/C"):
+                continue
+            name = str(q.get("name") or "").strip()
+            kind = str(q.get("electrical") or q.get("type") or "").strip().lower()
+            if ic and (kind == "power" or is_supply_pin_name(name) or (reg and _OUT_PIN.match(name))):
+                found.add(net)
+    return found
+
+
+def register_rails(parts):
+    """Make the supply nets of `parts` known to is_rail (called at each entry point of the placement and its checks)."""
+    _EXTRA_RAILS.set(frozenset(supply_nets(parts)))
 
 
 def is_connector(ref):
@@ -700,6 +732,7 @@ def plan_placement(parts, footprints, outline, clearance_mm=0.0, keep=None, conn
     there is first tried at the same offset from that pin, and goes elsewhere only when that place is taken (a re-placement is not
     worse for a cap that could stay as good). poses = {IC ref: (x, y, rot)} where the ICs stood: an IC with such a cap is first tried
     there too (the offset only holds when the IC stands where it stood), the usual search when that place is not free."""
+    register_rails(parts)
     rules = rules or {}
     edge_refs = set(rules.get("edge") or {}) | set(rules.get("antenna") or {})
     best, best_key, best_wire = None, None, None
@@ -907,7 +940,10 @@ def _plan_placement(parts, footprints, outline, clearance_mm, keep, connector_di
     upright = {r for r in info if is_connector(r) and r not in edge_pref and r not in antenna and r not in (connector_dirs or {})
                and is_vertical_header(footprints.get(info[r]["fp"]), info[r]["part"])}      # no opening: it goes where its nets are, like any part
     conns = sorted([r for r in todo if (is_connector(r) and r not in upright) or r in edge_pref or r in antenna], key=lambda r: -_area(info[r]))
-    ics = sorted([r for r in todo if r not in conns and re.match(r"^(?:U|IC|Q|M|MOD)\d", r, re.I)], key=lambda r: -_area(info[r]))
+    esd_on_path = esd_paths(parts)             # ESD parts go by their connector, after the connectors, not as ICs round the middle
+    cap_of_conn = connector_cap_hints(parts)   # caps whose BOM role names a connector: beside that connector
+    ics = sorted([r for r in todo if r not in conns and r not in esd_on_path and re.match(r"^(?:U|IC|Q|M|MOD)\d", r, re.I)],
+                 key=lambda r: -_area(info[r]))
     rest = [r for r in todo if r not in conns and r not in ics]
     cx, cy = (outline[0] + outline[2]) / 2, (outline[1] + outline[3]) / 2
     roomy = area < 0.25 * board
@@ -980,7 +1016,7 @@ def _plan_placement(parts, footprints, outline, clearance_mm, keep, connector_di
         if not done:
             errors.append(f"{ref}: no room for the connector on " + (f"the {_EDGE_NAME[want]} edge" if want else "an edge") + " of the board")
 
-    caps = [r for r in rest if _decap_rail(info[r])]
+    caps = [r for r in rest if _decap_rail(info[r]) and r not in cap_of_conn]
     caps.sort(key=lambda r: _farads_or_inf(info[r]))     # smallest value first: the 100 nF gets the pin's nearest place (stable: BOM order on a tie)
     hints = decap_hints(parts)                  # cap -> the pins of the part its BOM role names
     prefs = decap_pin_prefs(parts)              # cap -> the supply pin its role writes (where it goes first, no finding)
@@ -1545,7 +1581,27 @@ def _plan_placement(parts, footprints, outline, clearance_mm, keep, connector_di
                 ypad = next((p for p, _, _, n in links if n == lnet), None)
                 if ypad is None:
                     continue
-                h = find_near(c, [(sig, pad_xy(yref, ypad))], 6.0)
+                tg = [(sig, pad_xy(yref, ypad))]
+                ic_pin = next(((o, opad) for pad, o, opad, n in links if n == lnet and o in placed), None)
+                h = None
+                if ic_pin:           # next to the crystal and on its IC side: not farther out than the crystal (a shorter oscillator loop)
+                    yx_, yy_ = pad_xy(yref, ypad)
+                    ix_, iy_ = pad_xy(*ic_pin)
+                    y_ic = math.hypot(yx_ - ix_, yy_ - iy_)
+                    best_ic = None
+                    for k, cand in enumerate(near_places(c, tg + [(sig, (ix_, iy_))], 14.0)):
+                        if k > 600:
+                            break
+                        cx_, cy_ = pad_abs(c, sig, cand[0], cand[1], cand[2])    # next to the crystal (3 mm), the nearest the IC pin
+                        if math.hypot(cx_ - yx_, cy_ - yy_) > 3.0:
+                            continue
+                        d_ic = math.hypot(cx_ - ix_, cy_ - iy_)
+                        if best_ic is None or d_ic < best_ic[0] - 1e-9:
+                            h, best_ic = cand, (d_ic,)
+                        if d_ic <= y_ic + DECAP_TOL_MM:                         # no farther out than the crystal: good, stop
+                            break
+                if h is None:
+                    h = find_near(c, tg, 6.0)
                 if h is None:
                     h = find(c, *pad_xy(yref, ypad))
                 if h is None:
@@ -1820,9 +1876,29 @@ def _plan_placement(parts, footprints, outline, clearance_mm, keep, connector_di
     bands = [[r[0] + gap, r[1] + gap, r[2] - gap, r[3] - gap] for r in fan_bands(FANOUT_FREE_PITCHES)]    # an obstacle is kept `gap` away: so the band is
     for r in bands:                                                                                  # FANOUT_FREE_PITCHES from the pads
         add_obstacle(r)
+    def role_targets(ref):
+        """[(pad of ref, (x, y))] a role-bound part must be next to: an ESD part beside the connector pads of its data nets, a capacitor
+        whose BOM role names a connector beside that connector's pin on its rail. Empty: no role (or its connector is not placed)."""
+        if ref in cap_of_conn:
+            conn, cpins = cap_of_conn[ref]
+            rp = next((p for p, (_, _, n) in info[ref]["pads"].items() if n == _decap_rail(info[ref])), None)
+            if conn in placed and rp is not None and cpins and cpins[0] in info[conn]["pads"]:
+                return [(rp, pad_xy(conn, cpins[0]))]
+        if ref in esd_on_path:
+            return [(epin, pad_xy(conn, cpin)) for _, conn, cpin, epin, _ in esd_on_path[ref]
+                    if conn in placed and cpin in info[conn]["pads"] and epin in info[ref]["pads"]][:2]
+        return []
+
+    others.sort(key=lambda r: 0 if (r in cap_of_conn or r in esd_on_path) else 1)      # the role-bound parts take their places beside the connector first
     for ref in others:
         if ref in placed:
             continue
+        rt = role_targets(ref)
+        if rt:
+            hit = find_near(ref, rt, len(rt) * (ESD_NEAR_MM + 2.0))
+            if hit is not None:
+                commit(ref, *hit[:3], side=hit[3])
+                continue
         tgt = toward_middle(_target(ref, info, placed, centre, (cx, cy)))
         hit = find(ref, *tgt)
         if hit is None and bands:
@@ -1855,6 +1931,11 @@ def _plan_placement(parts, footprints, outline, clearance_mm, keep, connector_di
             else:
                 warnings.append(f"{ref}: connector turned to open out of the board edge (opening read from the "
                                 f"{'footprint outline' if src == 'outline' else src}, {deg} deg): check the mating face in 3D")
+    # every role-based "near X" constraint, all at once, from the final positions (P04): the same checks as the read-back of the saved board
+    near = role_near_findings(parts, lambda r, n: placed_pad(r, str(n)) if r in placed and str(n) in info[r]["pads"] else None)
+    for f in near:
+        findings.append(f)
+        warnings.append(f["text"])
     return {"places": places, "warnings": warnings, "errors": errors, "findings": findings, "crystals": crystals, "decap_swaps": swaps, "bare_pins": bare_pins}
 
 
@@ -2088,6 +2169,7 @@ def decap_hints(parts):
     owner. A line that annotates caps by designator ("TXS0102 (C17)") speaks for those caps only; the others share what is left.
     One line for many caps: the line names its parts' supply pins on the rail and that many caps are tied to them, the
     first ones in BOM order (the rest of the line may serve parts it does not name). No entry: the text says nothing."""
+    register_rails(parts)
     ics = [p for p in parts if _DECAP_IC.match(p["ref"])]
     wanted = {}                                           # (rail, field, clause) -> [(cap, [(ic, pin)])] in BOM order
     for cap in parts:
@@ -2118,6 +2200,8 @@ def decap_hints(parts):
                         continue
                     mine = [q for q in rpins if direction is None or direction.match(str(q.get("name") or "").strip())] or rpins
                     found += [(r, _num(q)) for q in mine]
+            if named:                                   # the role writes one supply pin of it (VDDA): the cap is for that pin only
+                found = [(r, _num(q)) for r in named for q in (_pins_in_text(on_rail[r][2], text) or on_rail[r][2])]
             if found:
                 wanted.setdefault((rail, field, text.strip().lower()), []).append((cap["ref"], found))
                 break
@@ -2133,6 +2217,7 @@ def decap_pin_prefs(parts):
     """{cap ref: [(IC ref, pin number)]} for the caps whose BOM role writes one supply pin name ("MCU VDDA decoupling", "U1 VBAT bypass")
     that exactly one IC has on the cap's rail (or that the named IC has): the pin the cap is for. Only a preference for where the placer
     puts it first (no finding is made of it); a text with several pin names ("3x VDD, VDDA, NRST") says nothing about one cap."""
+    register_rails(parts)
     ics = [p for p in parts if _DECAP_IC.match(p["ref"])]
     out = {}
     for cap in parts:
@@ -2164,6 +2249,7 @@ def decap_owners(parts, hints):
     that has an input/output pin: a part that only says "converter" or sits in a SOT-23-5 gets caps for its VDD / VCC): bulk caps (above BULK_F) go to the regulators first; then, for each regulator left, the largest cap from REG_CAP_F
     up to BULK_F (a regulator's usual 1-10 uF); the others, smallest first, to the other ICs' supply pins and only then to a
     regulator. A cap with no entry goes wherever it fits best."""
+    register_rails(parts)
     out = {c: {ic for ic, _ in pins} for c, pins in hints.items()}
     plain, regs, caps = {}, {}, {}                      # rail -> supply pins of other ICs / regulators / [(farads, ref)]
     for part in parts:
@@ -2217,6 +2303,7 @@ def decap_role_findings(parts, hints, xy, covered=(), limit=DECAP_NEAR_MM):
     regulator's pin than to any other IC's supply pin on that rail, else a warning names the part it sits at. A regulator pin whose
     rail has no capacitor, or none that sits at the regulator: a warning. `covered` holds the (IC, rail) a cap's own finding already
     tells, which the regulator check skips."""
+    register_rails(parts)
     by_ref = {p["ref"]: p for p in parts}
     covered = set(covered)
     out = []
@@ -2373,6 +2460,10 @@ def plan_commands(doc, outline, create_outline, places, footprints, parts, pcbli
             if net and net.upper() not in ("NC", "N/C"):
                 cmds.append(("PADNET", d, pl["ref"], str(pin.get("num", pin.get("number", ""))), net))
     cmds.append(("PCBSAVE", d))
+    holes = [float(p["hole_mm"]) for p in parts if p.get("mech") == "hole" and p.get("hole_mm")]
+    if holes:                 # the board's own Hole Size rule must cover the holes the system places (Altium's default maximum is 100 mil)
+        coord = int(round(max(max(holes), HOLE_RULE_MAX_MM) * 10000 / MIL))
+        cmds += [("RULE", d, "HoleSize", "HoleSize", "All", "All", "1", f"MaxLimit={coord}"), ("PCBSAVE", d)]
     return cmds
 
 
@@ -2510,6 +2601,7 @@ def decap_distance_warnings(doc, plan_parts, limit=DECAP_NEAR_MM):
     RESET/EN pin is not one), so pins without names are never checked; an IC with 4 pads or fewer is skipped. A regulator's
     own cap is not measured here (no mm limit). Texts are decap_text's. A cap whose BOM role names a part is measured to that part
     instead (any value), and a regulator's caps (nearer to another IC, or none) are told: decap_role_findings."""
+    register_rails(plan_parts)
     at = {(p.get("ref"), str(p.get("name"))): (p["x_mm"], p["y_mm"]) for p in doc.get("pads", []) if isinstance(p, dict) and "x_mm" in p and p.get("ref")}
     pins = {}                                        # rail -> [(ic, num, name, (x, y), LDO in/out pin, switcher)]
     for part in plan_parts:
@@ -2536,7 +2628,9 @@ def decap_distance_warnings(doc, plan_parts, limit=DECAP_NEAR_MM):
         if d > limit + DECAP_TOL_MM and not ldo:             # the 3 mm limit is for IC supply pins; an LDO's in/out cap follows its datasheet
             out.append(decap_text(part["ref"], d, ic, num, name, reg)[1])
             covered.add((ic, rail))
-    return out + [f["text"] for f in decap_role_findings(plan_parts, hints, lambda r, n: at.get((r, n)), covered, limit)]
+    xy = lambda r, n: at.get((r, str(n)))
+    return (out + [f["text"] for f in decap_role_findings(plan_parts, hints, xy, covered, limit)]
+            + [f["text"] for f in crystal_findings(plan_parts, xy) + role_near_findings(plan_parts, xy)])
 
 
 def constraint_records(doc, plan_parts):
@@ -2544,6 +2638,7 @@ def constraint_records(doc, plan_parts):
     "crystal", "mm", "ic", "pin"}}. A decoupling cap (a 2-pad C between a supply rail and ground, not bulk) is measured to its nearest supply pin of a
     U/IC part on the same rail; a crystal to the farthest of the oscillator pins it connects to. What cannot be measured (no pad position) is left out,
     never guessed."""
+    register_rails(plan_parts)
     at = {(p.get("ref"), str(p.get("name"))): (p["x_mm"], p["y_mm"]) for p in doc.get("pads", []) if isinstance(p, dict) and "x_mm" in p and p.get("ref")}
     out, pins = {}, {}
     for part in plan_parts:
@@ -2700,3 +2795,153 @@ def verify_layout(doc, plan_parts, outline=None, clearance_mm=0.0, places=None, 
             problems.append(f"{pl['ref']} sits at ({c.get('x_mm')}, {c.get('y_mm')}) turned {c.get('rotation')}, the plan says "
                             f"({pl['x']}, {pl['y']}) turned {pl['rot']}")
     return problems
+
+
+# ---- role-based "near X" constraints (netlist roles and topology only, never part names) ----
+ESD_NEAR_MM = 5.0         # an ESD / TVS part stands this close to the connector pad whose data net it protects
+LOAD_NEAR_MM = 4.0        # a crystal load capacitor stands this close to its crystal pad
+CONN_CAP_NEAR_MM = 5.0    # a capacitor whose BOM role names a connector stands this close to that connector's pin on its rail
+_ESD_TEXT = re.compile(r"\b(?:esd|tvs|transient|surge\s+protection)\b", re.I)
+
+
+def _is_esd(part):
+    text = " ".join(str(part.get(k) or "") for k in _ROLE_FIELDS + _NAME_FIELDS)
+    return bool(_ESD_TEXT.search(text)) and 2 <= len(part.get("pins", [])) <= 8 and not is_connector(part["ref"])
+
+
+def esd_paths(parts):
+    """{ESD ref: [(net, connector ref, connector pin, ESD pin, [(IC ref, IC pin)])]}: for every signal net the ESD part shares with a connector,
+    the connector pin, the ESD part's own pin, and the pins of other (non-connector) ICs on that net (where the data goes on to)."""
+    out = {}
+    by_net = {}
+    for p in parts:
+        for q in p.get("pins", []):
+            n = _net(q)
+            if n and not is_gnd(n) and not is_rail(n) and n.upper() not in ("NC", "N/C"):
+                by_net.setdefault(n, []).append((p["ref"], _num(q)))
+    for part in parts:
+        if not _is_esd(part):
+            continue
+        for q in part.get("pins", []):
+            n = _net(q)
+            if n not in by_net:
+                continue
+            conn = [(r, k) for r, k in by_net[n] if is_connector(r) and r != part["ref"]]
+            far = [(r, k) for r, k in by_net[n] if not is_connector(r) and r != part["ref"] and _DECAP_IC.match(r)]
+            if conn:
+                out.setdefault(part["ref"], []).append((n, conn[0][0], conn[0][1], _num(q), far))
+    return out
+
+
+def connector_cap_hints(parts):
+    """{cap ref: (connector ref, [pin numbers on the cap's rail])} for the decoupling caps whose BOM role names a connector ("J2 supply")."""
+    conns = [p for p in parts if is_connector(p["ref"])]
+    out = {}
+    for cap in parts:
+        rail, _ = _cap_pad(cap)
+        if rail is None:
+            continue
+        for field in _ROLE_FIELDS:
+            notes, shared = _role_clauses(str(cap.get(field) or ""))
+            text = notes[cap["ref"]] if cap["ref"] in notes else shared
+            hit = [c for c in conns if text and re.search(rf"(?<![A-Za-z0-9]){re.escape(c['ref'])}(?![A-Za-z0-9])", text)
+                   and any(_net(q) == rail for q in c.get("pins", []))]
+            if len(hit) == 1:
+                out[cap["ref"]] = (hit[0]["ref"], [_num(q) for q in hit[0].get("pins", []) if _net(q) == rail])
+                break
+    return out
+
+
+def crystal_loads(parts):
+    """{load cap ref: (crystal ref, crystal pad, net, cap pad)}: a 2-pad C between a crystal pad's net and ground."""
+    xt = [p for p in parts if is_crystal(p, len(p.get("pins", [])))]
+    out = {}
+    for c in parts:
+        if not re.match(r"^C\d", c["ref"], re.I) or len(c.get("pins", [])) != 2:
+            continue
+        sig = [q for q in c["pins"] if _net(q) and not is_gnd(_net(q))]
+        if len(sig) != 1 or not any(is_gnd(_net(q)) for q in c["pins"]):
+            continue
+        for y in xt:
+            for q in y.get("pins", []):
+                if _net(q) == _net(sig[0]) and not is_gnd(_net(q)):
+                    out.setdefault(c["ref"], (y["ref"], _num(q), _net(q), _num(sig[0])))
+    return out
+
+
+def role_near_findings(parts, xy):
+    """[{level, ref, text}] for every role-based "near X" constraint that xy(ref, pin) -> (x, y) | None can measure, all at once: an
+    ESD/TVS part on the connector-to-IC data path next to the connector, a crystal's load caps next to the crystal and not farther from the
+    IC's oscillator pin than the crystal, a capacitor whose role names a connector next to that connector. What cannot be measured is
+    not reported (never guessed)."""
+    out = []
+
+    def dist(a, b):
+        return None if a is None or b is None else math.hypot(a[0] - b[0], a[1] - b[1])
+
+    for esd, paths in sorted(esd_paths(parts).items()):
+        for net, conn, cpin, epin, far in paths:
+            d = dist(xy(esd, epin), xy(conn, cpin))
+            if d is None:
+                continue
+            ds = [x for x in (dist(xy(esd, epin), xy(r, k)) for r, k in far) if x is not None]
+            if d > ESD_NEAR_MM + DECAP_TOL_MM:
+                out.append({"level": "warning", "ref": esd, "text":
+                            f"{esd} is {d:.1f} mm from {conn} pin {cpin} (net {net}); an ESD part belongs next to the connector on the "
+                            f"connector-to-IC data path (limit {ESD_NEAR_MM:g} mm, this tool's threshold)"})
+            elif ds and d > min(ds) + DECAP_TOL_MM:
+                out.append({"level": "warning", "ref": esd, "text":
+                            f"{esd} is nearer to the IC ({min(ds):.1f} mm) than to {conn} pin {cpin} ({d:.1f} mm) on net {net}: "
+                            "an ESD part belongs on the connector side of the data path"})
+    by_ref = {p["ref"]: p for p in parts}
+    for cap, (y, ypad, net, cpad) in sorted(crystal_loads(parts).items()):
+        a, yp = xy(cap, cpad), xy(y, ypad)
+        d = dist(a, yp)
+        if d is None:
+            continue
+        ic_pins = [(r, _num(q)) for r, p in by_ref.items() if _DECAP_IC.match(r) for q in p.get("pins", [])
+                   if _net(q) == net and is_osc_pin(q.get("name"))]
+        di = [x for x in (dist(a, xy(r, k)) for r, k in ic_pins) if x is not None]
+        dy = [x for x in (dist(yp, xy(r, k)) for r, k in ic_pins) if x is not None]
+        if d > LOAD_NEAR_MM + DECAP_TOL_MM:
+            out.append({"level": "warning", "ref": cap, "text":
+                        f"{cap} (load capacitor of {y}) is {d:.1f} mm from {y} pad {ypad}; place it next to the crystal (limit {LOAD_NEAR_MM:g} mm, "
+                        "this tool's threshold)"})
+        elif di and dy and min(di) > min(dy) + DECAP_TOL_MM:
+            out.append({"level": "warning", "ref": cap, "text":
+                        f"{cap} (load capacitor of {y}) is {min(di):.1f} mm from the IC oscillator pin, farther than {y} ({min(dy):.1f} mm): "
+                        "the load cap sits beyond the crystal and enlarges the oscillator loop"})
+    for cap, (conn, pins) in sorted(connector_cap_hints(parts).items()):
+        _, num = _cap_pad(by_ref[cap])
+        ds = [x for x in (dist(xy(cap, num), xy(conn, k)) for k in pins) if x is not None]
+        if ds and min(ds) > CONN_CAP_NEAR_MM + DECAP_TOL_MM:
+            out.append({"level": "warning", "ref": cap, "text":
+                        f"{cap} is {min(ds):.1f} mm from {conn} (its BOM role names it); place it next to the connector "
+                        f"(limit {CONN_CAP_NEAR_MM:g} mm, this tool's threshold)"})
+    return out
+
+
+def crystal_findings(parts, xy):
+    """[{level, ref, text}] a crystal farther than XTAL_NEAR_MM from an oscillator pin of the IC it connects to (the read-back of the
+    placement's own check), measured pad to pad."""
+    out = []
+    for y in parts:
+        if not is_crystal(y, len(y.get("pins", []))):
+            continue
+        for q in y.get("pins", []):
+            n = _net(q)
+            a = xy(y["ref"], _num(q))
+            if not n or is_gnd(n) or a is None:
+                continue
+            for o in parts:
+                if o["ref"] == y["ref"] or not _DECAP_IC.match(o["ref"]):
+                    continue
+                for r in o.get("pins", []):
+                    b = xy(o["ref"], _num(r))
+                    if _net(r) == n and is_osc_pin(r.get("name")) and b is not None:
+                        d = math.hypot(a[0] - b[0], a[1] - b[1])
+                        if d > XTAL_NEAR_MM + DECAP_TOL_MM:
+                            out.append({"level": "warning", "ref": y["ref"], "text":
+                                        f"{y['ref']} is {d:.1f} mm from {o['ref']} pin {_num(r)} {str(r.get('name') or '')}".rstrip() +
+                                        f"; place the crystal as close as possible ({XTAL_NEAR_MM:g} mm is this tool's check threshold)"})
+    return out

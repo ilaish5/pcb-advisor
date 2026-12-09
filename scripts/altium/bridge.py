@@ -1749,8 +1749,51 @@ def add_pcb(project):
         raise BridgeError("Altium ran the script but did not write the PCB. Check Altium for a dialog box.")
     if not project_mod.altium_link(project).get("pcb_file"):
         project_mod.set_altium_link(project, project_file=str(prj), pcb_file=str(target))
-    _log(project, "add-pcb", file=str(target), backup=backup)
-    return {"file": str(target), "backup": backup}
+    spec = new_board_spec(project)
+    notes = list(spec["notes"])
+    if spec["layers"] == 4:          # the Idea's layer count is set on the new board now, not only when the parts are placed
+        try:
+            ensure_stack(prj, target, 4)
+        except BridgeError as exc:     # never blocks: placing the parts sets the stack-up again and says what is wrong then
+            notes.append(f"The 4 layer stack-up could not be set on the new board yet ({exc}); it is set again when the parts are placed.")
+    size_applied = False
+    if spec["size_mm"]:              # the Idea's outline is drawn on the new board now (Altium's placeholder is 152 x 101 mm)
+        from altium import layout
+        box = layout.plan_outline(tuple(spec["size_mm"]))
+        try:
+            if box is None:
+                raise BridgeError("the size is outside 10 to 500 mm")
+            run_commands([("PROJECT", str(prj))] + layout.plan_commands(target, box, True, [], {}, [], None))
+            why = _write_shape(target, box)
+            if why:
+                raise BridgeError(why)
+            size_applied = True
+        except (BridgeError, AltiumReadError, OSError) as exc:
+            notes.append(f"The board outline is drawn to {spec['size_mm'][0]:g} x {spec['size_mm'][1]:g} mm when the parts are placed "
+                         f"(it could not be drawn on the new board yet: {exc}).")
+    _log(project, "add-pcb", file=str(target), backup=backup, layers=spec["layers"], layers_source=spec["layers_source"],
+         size_applied=size_applied)
+    return {"file": str(target), "backup": backup, "layers": spec["layers"], "layers_source": spec["layers_source"],
+            "size_mm": spec["size_mm"], "size_source": spec["size_source"], "size_applied": size_applied, "notes": notes}
+
+
+def new_board_spec(project):
+    """What a new board is made as: the layer count and size the Idea has confirmed ("idea"), else the tool's default ("default", and
+    the notes say so). add_pcb draws the size as the outline; when that fails the notes say it is drawn when the parts are placed."""
+    from altium import layout
+    brd = project_mod.board(project) or {}
+    raw = brd.get("layers")
+    valid = raw is not None and not board_layers.stored_problem({"layers": raw})
+    layers = board_layers.of_board({"layers": raw}) if valid else board_layers.DEFAULT_LAYERS
+    stored_ok = valid and brd.get("layers_source") == "idea"       # the engineering default in project.json is not the student's choice
+    size = _board_size(project)
+    notes = []
+    if not stored_ok:
+        notes.append(f"The Idea has no confirmed layer count: the new board is {layers} layers (the default). Set it in the Idea to change it.")
+    if not size:
+        notes.append("The Idea has no confirmed board size: the new board keeps Altium's placeholder outline until a size is set in the Idea.")
+    return {"layers": layers, "layers_source": "idea" if stored_ok else "default", "size_mm": list(size) if size else None,
+            "size_source": "idea" if size else "default", "notes": notes}
 
 
 # ---------------------------------------------------------------- the skeleton
@@ -2888,7 +2931,7 @@ def _mechanical_parts(items, outline, fps, parts, refs_lines=None, size=None):
                                 "was not placed: run library.build, then place again")
                 continue
             out[kind].append({"ref": m["ref"], "footprint": m["footprint"], "symbol": "", "lib_ref": "", "pins": [], "mech": kind,
-                              "x": m["x"], "y": m["y"], "rect": m.get("rect")})
+                              "x": m["x"], "y": m["y"], "rect": m.get("rect"), **({"hole_mm": m["dia"]} if m.get("dia") else {})})
     have = {p["ref"] for p in parts}
     rules = {"fixed": {h["ref"]: (h["x"], h["y"], 0) for h in out["hole"]}, "keepouts": [k["rect"] for k in out["keepout"]],
              "edge": {r: s for r, s in pl["edge"].items() if r in have}, "apart": [], "antenna": {}}
@@ -2906,7 +2949,7 @@ def _mechanical_parts(items, outline, fps, parts, refs_lines=None, size=None):
     return out["hole"], out["keepout"], rules, warnings
 
 
-_DISTANCE_LINE = re.compile(r"^(?:placement error: )?(\S+) is [\d.]+ mm from ")
+_DISTANCE_LINE = re.compile(r"^(?:placement error: )?(\S+) (?:is [\d.]+ mm from |\(load capacitor of |is nearer to the IC )")
 
 
 def _new_distance_lines(told, found):
