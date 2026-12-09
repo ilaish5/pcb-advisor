@@ -227,10 +227,15 @@ const PTBL_COLS = [['mpn', 'MPN', 'c-mpn'], ['manufacturer', 'Manufacturer', 'c-
    (no datasheet page), the student must see that at a glance. Trigger: sources is empty AND the reason holds such a number+unit. A reason with
    no figure ("fits the footprint") or a sourced card gets no mark. */
 const SPEC_CLAIM = /(?:^|[^A-Za-z0-9_.])[±+\-]?\d+(?:[.,]\d+)?\s*(?:k|M|G|m|µ|u|n|p)?(?:V|A|W|Hz|F|H|Ω|ohms?|%|°C|dB|bits?|pins?|mm|mil|ppm|[kM]?B)(?![A-Za-z])/;
-function propNoSource(p) {
-  return !((p && p.sources) || []).length && SPEC_CLAIM.test(String((p && p.reason) || ''));
+/* A reason that cites an Idea requirement ("Idea requirement: ...", "Idea: ...", "per the Idea ...") has a source: the student's own requirement. */
+const IDEA_CITE = /\bIdea\b(?:\s+page)?\s*(?::|requirement|row|item|says|lists|states)|\b(?:requirement|agreed)\b[^.\n]{0,40}\bIdea\b|\b(?:per|from|in|see)\s+the\s+Idea\b/i;
+function propCitesIdea(p) {
+  return IDEA_CITE.test(String((p && p.reason) || '')) || ((p && p.sources) || []).some(s => /^\s*Idea\b/i.test(String(s)));
 }
-const NO_SOURCE_TIP = 'The agent gives figures here but listed no datasheet page. Check them before you approve.';
+function propNoSource(p) {
+  return !((p && p.sources) || []).length && SPEC_CLAIM.test(String((p && p.reason) || '')) && !propCitesIdea(p);
+}
+const NO_SOURCE_TIP = 'The card states figures but lists no datasheet page and cites no Idea requirement. Check them before you approve.';
 function noSourceTag(on) { return on ? tag('No source', 'warn', NO_SOURCE_TIP) : ''; }
 function proposalRow(r, decided, stack) {
   const cells = PTBL_COLS.map(([k, , c]) => `<td class="${c}" dir="auto">${r[k] || r[k] === 0 ? `<span class="${k === 'mpn' || k === 'lcsc' ? 'm' : ''}">${kesc(r[k])}</span>` : '<span class="muted">·</span>'}</td>`).join('');

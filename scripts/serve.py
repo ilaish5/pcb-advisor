@@ -758,7 +758,7 @@ _OTHER_ACTION = {      # words that name ANOTHER action: a self-do clause with o
     "route": re.compile(DRAW_WORD.pattern + "|" + PLACE_WORD.pattern, re.I),
     "nc": re.compile(DRAW_WORD.pattern + "|" + PLACE_WORD.pattern + "|" + ROUTE_WORD.pattern, re.I)}
 _CLAUSE = re.compile(r"[,;.!?\n]+|\s+(?=ו)|\s+(?:and|but|while|אבל)\s+", re.I)
-_STOP = re.compile(r"\bnot yet\b|\bwait\b|\bstop\b|\bhold (?:on|off)\b|\bnever ?mind\b|\bcancel\b|\bdon[’']?t\b|\bdo not\b"
+_STOP = re.compile(r"\bnot yet\b|\bwait\b|\bstop\b|\bhold (?:on|off)\b|\bnever ?mind\b|\bcancel\b|\b(?:don[’']?t|do not)\b(?!\s+(?:see|know|understand|have|get|think|like|mind|remember|find|recall|trust|care|believe|hear|feel|expect)\b)"
                    r"|(?<!\w)(?:חכה|חכי|תחכה|עצור|תעצור|עצרי|בטל|ביטול|עזוב)(?!\w)|אל ת\S+", re.I)
 _STOP_BARE = re.compile(r"^(?:no|nope|לא)(?!\w)", re.I)      # "no" is a stop only as a short reply or at the start of a clause
 
@@ -4531,11 +4531,18 @@ class Handler(BaseHTTPRequestHandler):
                         say(proj, sess, {"ts": now(), "role": "agent", "followup": True, "applied": [], "text": _review["text"], "not_checked": _review.get("not_checked") or []})
                 except Exception as exc:
                     print(f"[review] the tool's own check failed: {type(exc).__name__}: {exc}", file=sys.stderr, flush=True)
+                try:      # T11: "review the BOM" runs the per-IC datasheet decoupling check first: a missing datasheet is "not checked", never "fine"
+                    import bom_decoupling
+                    if _review is None and bom_decoupling.is_review_request(text):
+                        _review = bom_decoupling.review(proj)
+                        say(proj, sess, {"ts": now(), "role": "agent", "followup": True, "applied": [], "text": _review["text"], "not_checked": _review.get("not_checked") or []})
+                except Exception as exc:
+                    print(f"[review] the BOM decoupling check failed: {type(exc).__name__}: {exc}", file=sys.stderr, flush=True)
                 m = model.build(project=proj, session=sess)
                 ask = text
                 review = turn_effects.is_review(text, chip=_truthy(data.get("chip")), answer=_truthy(data.get("answer")))      # a suggestion chip or a bare question: answer or propose only (W11)
                 if _review:
-                    ask = ("[the tool already checked this sheet and showed the student the result below; build on it, "
+                    ask = ("[the tool already checked this and showed the student the result below; build on it, "
                            "never say there are no errors beyond its scope]\n" + _review["text"] + "\n\n" + text)
                 row = next((r for r in m["sessions"] if r["id"] == sess), {})
                 if source_file:

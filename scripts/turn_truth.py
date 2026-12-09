@@ -208,6 +208,18 @@ def stale_correction(reply, facts, lang="en"):
     return ""
 
 
+def diagram_claim_correction(reply, applied, refused, lang="en"):
+    """'' or one line: the reply says the diagram is updated while its edit was refused and no edit ran."""
+    if not any(_DIAG_REFUSAL.match(str(r).strip()) for r in refused or []):
+        return ""
+    if any(str(a).startswith(("idea.diagram.edit", "idea.diagram")) for a in applied or []):
+        return ""
+    for sent in _SENT.findall(str(reply or "")):
+        if _UPDATED.search(sent) and _UPDATED_WHAT.search(sent) and not _NOT_DONE.search(sent):
+            return msg("fix_diagram", lang)
+    return ""
+
+
 def promises_work(reply, applied, proposals):
     """True when the reply promises work it did not do: a deferral to a later reply (always), or "I will now / I'm drawing" with
     nothing applied this turn."""
@@ -240,6 +252,10 @@ MSG = {
     "hint_verb": {"en": "say '{verb} it'", "he": "כתוב לי להמשיך"},
     "hint": {"en": "say 'go on'", "he": "כתוב לי להמשיך"},
     "todo_any": {"en": "what the reply promised next", "he": "מה שהתשובה הבטיחה לאחר מכן"},
+    "diagram_refused": {"en": "The diagram was not changed: one edit named something that is not on the diagram, so none of that batch was applied. Ask again and I will redo the whole edit",
+                        "he": "הדיאגרמה לא שונתה: אחת העריכות התייחסה למשהו שאינו בדיאגרמה, ולכן שום חלק מהקבוצה לא הוחל. בקש/י שוב ואבצע את כל העריכה מחדש"},
+    "fix_diagram": {"en": "(Correction: the diagram was not changed this turn; the edit was refused)",
+                    "he": "(תיקון: הדיאגרמה לא שונתה בתור הזה; העריכה נדחתה)"},
     "not_applied": {"en": "(Not applied: {what})", "he": "(לא הוחל: {what})"},
     "not_run": {"en": "(Not run: {what})", "he": "(לא הורץ: {what})"},
     "followup_no_actions": {"en": "this reply could not make changes ({what}); write again or press the button",
@@ -380,9 +396,20 @@ def real_refusals(refused):
     return [r for r in refused or [] if not _FILE_NOTICE.match(str(r).strip())]
 
 
+_DIAG_REFUSAL = re.compile(r"^idea\.diagram\.edit\s*:", re.I)
+
+
+def plain_refusal(r, lang="en"):
+    """A refusal as a sentence for the student: the internal "idea.diagram.edit: shape x not found" never reaches the chat."""
+    r = str(r).strip()
+    if _DIAG_REFUSAL.match(r):
+        return msg("diagram_refused", lang)
+    return r
+
+
 def not_applied_text(lang, refused):
     """The "(Not applied: ...)" paragraph for the real refusals, '' when there are none."""
-    real = real_refusals(refused)
+    real = [plain_refusal(r, lang) for r in real_refusals(refused)]
     return msg("not_applied", lang, what="; ".join(real)) if real else ""
 
 
@@ -400,7 +427,7 @@ def stopped_line(refused, applied=None, reply="", lang="en", proposals=None, liv
         todo = words[2 if lang == "he" else 0] if words else msg("todo_any", lang)
         hint = msg("hint_verb", lang, verb=words[1]) if words else msg("hint", lang)
         return msg("partial", lang, done=", ".join(done), todo=todo, hint=hint)
-    why = str(refused[0]).strip() if refused else msg("nothing", lang)
+    why = plain_refusal(refused[0], lang) if refused else msg("nothing", lang)
     return msg("stopped", lang, why=why[:200].rstrip())
 
 
@@ -431,6 +458,9 @@ def closing_lines(reply, applied, proposals, refused, retry_follows=False, lang=
     if fix:
         out.append(fix)
     out += fact_lines(reply, facts, lang)
+    dfix = diagram_claim_correction(reply, applied, refused, lang)
+    if dfix:
+        out.append(dfix)
     note = constraint_note(applied, lang)
     if note and not retry_follows:
         out.append(note)
