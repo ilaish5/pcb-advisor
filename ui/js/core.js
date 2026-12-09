@@ -48,8 +48,10 @@ let workTimer = null, workSeq = 0;
 const workSay = secs => 'Still working… ' + (secs >= 60 ? Math.floor(secs / 60) + ' min ' + (secs % 60) + ' s' : secs + ' s') + ' (Altium actions can take minutes)';
 function workTick() {
   let el = document.getElementById('work-clock');
-  if (!workJobs.size) { if (el) el.remove(); clearInterval(workTimer); workTimer = null; return; }
-  const oldest = Math.min(...workJobs.values());
+  // an Altium step returns at once and is then polled: the job is "running" while the page's step is busy (previews.js pvBusy / pvStartedAt)
+  const polled = typeof pvBusy !== 'undefined' && pvBusy && typeof pvStartedAt !== 'undefined' && pvStartedAt ? pvStartedAt : 0;
+  if (!workJobs.size && !polled) { if (el) el.remove(); clearInterval(workTimer); workTimer = null; return; }
+  const oldest = Math.min(...workJobs.values(), polled || Infinity);
   const secs = Math.floor((Date.now() - oldest) / 1000);
   if (secs < 3) return;
   if (!el) { el = document.createElement('div'); el.id = 'work-clock'; el.className = 'work-clock'; el.setAttribute('role', 'status'); document.body.appendChild(el); }
@@ -286,12 +288,12 @@ document.addEventListener('pointercancel', uiRelease, true);
 /* U04: a button that was just clicked keeps its label and action (it is disabled by aria-busy) until its action has finished: a background
    redraw does not swap it for another one (Confirm idea -> Next: BOM) under the cursor. A forced redraw (the action's own) always runs. */
 let uiActAt = 0;
-const UI_ACT_HOLD_MS = 1500;
+const UI_ACT_HOLD_MS = 60000;       // safety limit: a stuck action never freezes the page for good
 function uiHoldBackground() { return BUSY.size > 0 && Date.now() - uiActAt < UI_ACT_HOLD_MS; }
 function render(force) {
   if (!S) return;
   if (uiPressed && !force) return;
-  if (!force && typeof uiHoldBackground === 'function' && uiHoldBackground()) { clearTimeout(render._t); render._t = setTimeout(() => render(), UI_ACT_HOLD_MS); return; }
+  if (!force && typeof uiHoldBackground === 'function' && uiHoldBackground()) { clearTimeout(render._t); render._t = setTimeout(() => render(), 400); return; }       // asks again until the action has finished
   // Never rebuild what is under an open menu, the palette or a dialog. A forced render that had to wait runs afterwards.
   if (uiBusy()) { pendingRender = pendingRender || !!force; return; }
   if (pendingRender) { force = true; pendingRender = false; }

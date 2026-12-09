@@ -12,6 +12,9 @@ function initialMain() {
   if (t && STAGE_TITLES[t]) return stageItem(t);
   const saved = savedMain();
   if (saved) return saved;
+  // U06: nothing saved: the stage the server says the work goes on in (S.stages[].primary), else the idea until it is confirmed, else the BOM
+  const prim = Array.isArray(S.stages) ? S.stages.find(x => x && x.primary && STAGE_TITLES[x.id]) : null;
+  if (prim) return stageItem(prim.id);
   return stageItem(!S.idea.confirmed && !S.bom.length ? 'idea' : 'bom');
 }
 

@@ -191,11 +191,11 @@ const NA_TYPES = {problem: 'Needs you', check: 'Checks', info: 'Good to know'};
 const naShort = (t, n) => { t = String(t || '').trim(); const one = t.split(/(?<=[.!?])\s/)[0].replace(/[.:]$/, ''); n = n || 64; return one.length <= n ? one : one.slice(0, n - 1).replace(/\s+\S*$/, '') + '…'; };
 const naChipId = (page, k) => `pvsp-${page}-${String(k).replace(/[^\w]/g, '-')}`;
 function noticeArea(page, items, aside) {
-  // U10: one notice per key (and per label): the same notice offered twice by a page shows once
+  // U10: one notice per key or per fact (c.fact, e.g. 'erc'): the same fact offered by two producers shows once; two notices that only share wording both show
   const seenN = new Set();
   const chips = (items || []).filter(c => {
     if (!c || !c.label) return false;
-    const ids = [c.k ? 'k:' + c.k : '', 'l:' + String(c.label).trim().toLowerCase()].filter(Boolean);
+    const ids = [c.k ? 'k:' + c.k : '', c.fact ? 'f:' + c.fact : ''].filter(Boolean);       // a key, or the fact the chip is about: never the wording
     if (ids.some(i => seenN.has(i))) return false;
     ids.forEach(i => seenN.add(i));
     return true;

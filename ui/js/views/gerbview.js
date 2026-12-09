@@ -119,7 +119,7 @@ function gerberSvg(text, opts) {
     const c = col(s.dark);
     if (s.t === 'line') out.push(`<line x1="${fx(s.x0)}" y1="${fy(s.y0)}" x2="${fx(s.x1)}" y2="${fy(s.y1)}" stroke="${c}" stroke-width="${s.w || 0.02}" stroke-linecap="round"/>`);
     else if (s.t === 'arc') out.push(`<path d="M${fx(s.x0)} ${fy(s.y0)} A${s.r.toFixed(4)} ${s.r.toFixed(4)} 0 ${s.large ? 1 : 0} ${s.cw ? 1 : 0} ${fx(s.x1)} ${fy(s.y1)}" fill="none" stroke="${c}" stroke-width="${s.w || 0.02}" stroke-linecap="round"/>`);
-    else if (s.t === 'region') out.push(`<path d="${s.pts.map((q, k) => (q.move || k === 0 ? 'M' : 'L') + fx(q.x) + ' ' + fy(q.y)).join(' ')}Z" fill="${c}"/>`);
+    else if (s.t === 'region') out.push(`<path d="${s.pts.map((q, k) => (q.move || k === 0 ? 'M' + fx(q.x) + ' ' + fy(q.y) : q.arc ? 'A' + q.arc.r.toFixed(4) + ' ' + q.arc.r.toFixed(4) + ' 0 ' + (q.arc.large ? 1 : 0) + ' ' + (q.arc.cw ? 1 : 0) + ' ' + fx(q.x) + ' ' + fy(q.y) : 'L' + fx(q.x) + ' ' + fy(q.y))).join(' ')}Z" fill="${c}"/>`);
     else if (s.t === 'flash') {
       const a = s.ap;
       if (a.k === 'C') out.push(`<circle cx="${fx(s.x)}" cy="${fy(s.y)}" r="${(a.w / 2) || 0.02}" fill="${c}"/>`);

@@ -37,7 +37,6 @@ def test_u02_render_error_keeps_content_and_offers_retry():
 
 def test_u03_one_next_source():
     assert "function nextStepOf" in SHELL
-    assert re.search(r"function stageNextBtn.*?", SHELL)
     assert "nextStepOf(here.id)" in CHAT                            # the chat chip reads the same function
 
 
@@ -78,8 +77,57 @@ def test_u09_conflict_resolved_once_any_item_says_how_the_time_is_set():
     assert c.find([clocks, fix, power]) == []
 
 
-def test_u10_notices_deduped_by_key_and_label():
-    assert "seenN" in KIT and "seenN.has(i)" in KIT
+def test_u10_notices_deduped_by_key_and_fact_never_by_wording(tmp_path):
+    from ux_node import run_ui
+    script = """
+const erc = {k: 'sch:erc', fact: 'erc', type: 'check', tone: 'warn', label: 'ERC 0 errors · 3 warnings', title: 't', panel: '<p>x</p>'};
+const step = {k: 'sch:step', fact: 'erc', type: 'check', tone: 'ok', label: 'Altium: Electrical rules check done', title: 't', panel: '<p>y</p>'};
+const needA = {k: 'a:need', type: 'problem', tone: 'warn', label: 'Needs a look', title: 'a'};
+const needB = {k: 'b:need', type: 'problem', tone: 'warn', label: 'Needs a look', title: 'b'};
+const dupK = {k: 'sch:erc', type: 'check', label: 'again'};
+const count = h => (h.match(/class="pv-chip/g) || []).length;
+console.log(JSON.stringify({both: count(noticeArea('sch', [erc, step])), same_word: count(noticeArea('sch', [needA, needB])), same_key: count(noticeArea('sch', [erc, dupK]))}));
+"""
+    o = run_ui(("js/kit.js",), script, tmp_path)
+    assert o == {"both": 1, "same_word": 2, "same_key": 1}
+    pv = js("views/previews.js")
+    assert "k: 'sch:erc', fact: 'erc'" in pv and "fact: n.step === 'erc' ? 'erc' : undefined" in pv and "undefined, step};" in pv
+
+
+def test_u03_buttons_render_from_nextstepof_and_agent_hears_it():
+    assert "const stageNextBtn = id => nextStepBtn(id)" in SHELL
+    assert re.search(r"function nextStepBtn\(id\) \{\s*const n = nextStepOf\(id\)", SHELL)
+    assert "nextStepOf(" in re.search(r"const bomNextBtn.*", SHELL).group(0)
+    assert "payload.next_step" in CHAT
+    import serve
+    assert serve.chat_next_step({"to": "bom", "label": " Next:   BOM "}) == {"to": "bom", "label": "Next: BOM"}
+    assert serve.chat_next_step({"to": "../x", "label": "a"}) is None and serve.chat_next_step({"to": "bom", "label": ""}) is None
+    assert "Next: Layout" in SHELL and "blocked: true" in SHELL            # C106: no live Next: Layout on an empty schematic
+
+
+def test_u04_hold_lasts_while_the_action_runs():
+    assert "UI_ACT_HOLD_MS = 60000" in CORE and "BUSY.size > 0" in CORE
+
+
+def test_u06_fallback_is_the_servers_primary_stage():
+    assert re.search(r"S\.stages\.find\(x => x && x\.primary && STAGE_TITLES\[x\.id\]\)", BOOT)
+    assert BOOT.index("x.primary") < BOOT.index("'idea' : 'bom'")
+
+
+def test_u01_switching_conversation_replaces_the_box_with_that_conversations_draft():
+    assert "chatDraftOf !== S.session" in CHAT
+    assert "sessionStorage.setItem(CHAT_DRAFT_KEY + chatDraftOf" in CHAT        # old text saved under the OLD id
+    assert "const sid = chatDraftOf !== null ? chatDraftOf" in CHAT
+
+
+def test_u02_layout_is_pinned_and_jump_follows_geometry():
+    css = (UI / "styles" / "chat.css").read_text(encoding="utf-8")
+    assert ".chat>.msgs{grid-row:2;min-height:120px}" in css and ".chat>.composer{grid-row:3}" in css
+    assert "const away = sc.scrollHeight - sc.scrollTop - sc.clientHeight > 48" in CHAT
+
+
+def test_u05_pill_follows_polled_altium_job():
+    assert "pvBusy" in CORE and "pvStartedAt" in CORE and "!workJobs.size && !polled" in CORE
 
 
 def test_u11_plain_wheel_scrolls_ctrl_wheel_zooms():
@@ -106,6 +154,13 @@ def test_u12_gerber_viewer_draws_lines_flashes_regions_and_says_what_it_skips():
                 % (json.dumps(path), gbr))
     assert out["s"] == 4 and abs(out["w"] - 10.2) < 0.01 and out["svg"] == "<svg"
     assert any("MYMACRO" in u for u in out["u"])
+
+
+def test_u12_arcs_inside_regions_are_drawn_as_arcs():
+    path = str(UI / "js" / "views" / "gerbview.js")
+    gbr = ("%FSLAX24Y24*%\\n%MOMM*%\\nG75*\\nG36*\\nX0Y0D02*\\nG01*\\nX100000Y0D01*\\nG03*\\nX0Y100000I-100000J0D01*\\nG01*\\nX0Y0D01*\\nG37*\\nM02*")
+    out = _node("globalThis.onAct=()=>{};const g=require(%s);const r=g.gerberSvg('%s');console.log(JSON.stringify({svg:r.svg}))" % (json.dumps(path), gbr))
+    assert re.search(r"<path d=\"M[^\"]* L[^\"]* A", out["svg"])
 
 
 def test_u12_outputs_list_offers_view_for_gerber_files_only():

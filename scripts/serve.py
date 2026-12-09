@@ -3504,6 +3504,17 @@ def chat_about(raw):
     return {"kind": raw["kind"], "id": ident, "label": str(raw.get("label") or ident).strip()[:200]}
 
 
+NEXT_STAGES = ("idea", "bom", "sch", "pcb", "rules", "outputs", "checks")
+
+
+def chat_next_step(raw):
+    """U03: the next step the page shows the student ({to: stage id, label}), cleaned, or None. The agent names this one when asked what to do next."""
+    if not isinstance(raw, dict) or raw.get("to") not in NEXT_STAGES:
+        return None
+    label = re.sub(r"\s+", " ", str(raw.get("label") or "")).strip()[:120]
+    return {"to": raw["to"], "label": label} if label else None
+
+
 def about_context(project, about):
     """What the engine is told about the thing the student pointed at, in front of their question.
     A part gets the same context card a part conversation starts with."""
@@ -4559,6 +4570,10 @@ class Handler(BaseHTTPRequestHandler):
                         ask = ("[this conversation is about one part; its context]\n"
                                f"{json.dumps(ctx, ensure_ascii=False, indent=2)}\n\n{text}")
                 ask = turn_effects.parts_turn_ask(text, generated, ask)
+                _next = chat_next_step(data.get("next_step"))
+                if _next:
+                    ask = (f"[the page shows the student this next step: \"{_next['label']}\" (stage {_next['to']}). "
+                           "When asked what to do next, name this one, not another]\n" + ask)
                 if review:
                     ask = ("[this message only asks: answer it. Do not start anything in Altium and do not change the project; the only actions "
                            "allowed are chat.ask, ledger.track and proposals]\n\n") + ask

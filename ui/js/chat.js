@@ -956,8 +956,11 @@ function chatFollow() {
     const to = chatFollowTarget(sc);
     if (Math.abs(sc.scrollTop - to) > 1) sc.scrollTop = to;
   }
+  // "Jump to latest" follows the real geometry (not only scroll events): while an answer grows below the fold it stays visible
   const j = $('#chat-jump');
-  if (j && j.hidden !== chatAtEnd) j.hidden = chatAtEnd;
+  const away = sc.scrollHeight - sc.scrollTop - sc.clientHeight > 48;
+  const hide = chatAtEnd && !away;
+  if (j && j.hidden !== hide) j.hidden = hide;
 }
 function chatJump() {
   const sc = $('#msgs'), j = $('#chat-jump');
@@ -1264,6 +1267,8 @@ async function send(text, opts) {
     if (ctx && ctx.kind === 'file') { payload.file = ctx.id; payload.source = ctx.id; }
     else if (ctx) payload.about = entry.about;
     if (entry.generated) payload.generated = true;
+    const ns = typeof nextStepOf === 'function' && S ? nextStepOf(chatStage()) : null;      // U03: the agent hears the step the page shows
+    if (ns && ns.to && ns.label) payload.next_step = {to: ns.to, label: ns.label};
     if (opts && opts.queued) payload.queued = true;
     if (opts && opts.chip) payload.chip = true;
     if (opts && opts.answer) payload.answer = true;      // a button answered the agent's question: the student's decision, not a question
@@ -1296,14 +1301,22 @@ async function send(text, opts) {
 const CHAT_DRAFT_KEY = 'chat-draft:';
 function chatDraftSave() {
   const t = $('#input');
-  try { if (t && S) { if (t.value) sessionStorage.setItem(CHAT_DRAFT_KEY + S.session, t.value); else sessionStorage.removeItem(CHAT_DRAFT_KEY + S.session); } } catch (e) { /* storage off: the box itself still keeps the text */ }
+  try { const sid = chatDraftOf !== null ? chatDraftOf : (S && S.session); if (t && sid) { if (t.value) sessionStorage.setItem(CHAT_DRAFT_KEY + sid, t.value); else sessionStorage.removeItem(CHAT_DRAFT_KEY + sid); } } catch (e) { /* storage off: the box itself still keeps the text */ }
 }
+let chatDraftOf = null;       // the conversation the text in the box belongs to
 function chatDraftRestore() {
   const t = $('#input');
-  if (!t || !S || t.value) return;                         // never overwrite what is in the box
+  if (!t || !S) return;
+  if (chatDraftOf !== null && chatDraftOf !== S.session) {      // another conversation: the box's text is saved under the old one, then the new one's draft replaces it
+    try { if (t.value) sessionStorage.setItem(CHAT_DRAFT_KEY + chatDraftOf, t.value); else sessionStorage.removeItem(CHAT_DRAFT_KEY + chatDraftOf); } catch (e) { /* ignore */ }
+    t.value = '';
+  }
+  chatDraftOf = S.session;
+  if (t.value) return;                                    // same conversation: never overwrite what is in the box
   let d = '';
   try { d = sessionStorage.getItem(CHAT_DRAFT_KEY + S.session) || ''; } catch (e) { /* ignore */ }
-  if (d) { t.value = d; chatAutosize(); }
+  if (d) t.value = d;
+  chatAutosize();
 }
 function chatSubmit() {
   const inp = $('#input');

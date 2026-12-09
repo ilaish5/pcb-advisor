@@ -572,7 +572,7 @@ function pvResultChip(page) {
   const rest = c.rest ? `<p>${esc(c.rest)}</p>` : '';
   const warns = c.warnings.length ? `<ul>${c.warnings.map(w => `<li>${esc(w)}</li>`).join('')}</ul>` : '';
   const grouped = n.seeded && page === 'pcb' && S && S.board_check && S.board_check.total ? `<p class="muted">${esc(plural(S.board_check.total, 'violation'))} in all, counted by who rejects them at JLC. The Findings under the drawing are the open findings (one per cause): a different count.</p>` : '';
-  return {k: page + ':step', type: 'check', tone, label: String(c.head).replace(/\.$/, ''), title: c.head, panel: `<p>${esc(c.head)}</p>${alerts}${rest}${warns}${grouped}<div class="acts">${acts}</div>`};
+  return {k: page + ':step', fact: n.step === 'erc' ? 'erc' : undefined, type: 'check', tone, label: String(c.head).replace(/\.$/, ''), title: c.head, panel: `<p>${esc(c.head)}</p>${alerts}${rest}${warns}${grouped}<div class="acts">${acts}</div>`};
 }
 /* Layout's notes, all as chips of one status row (never banners above the drawing): constraints to settle, the Update PCB hint, the routing audit,
    the board-size offer and the last step's answer. */
@@ -700,7 +700,7 @@ async function pvFinish(step, r, lost) {       // the answer of a step (from its
     else if (r && r.stopped) pvNote[c.page] = {kind: 'warn', stopped: true, text: (pvPrepNames(r) ? 'Altium ' + pvPrepNames(r) + '. ' : '') + r.message};       // Stop: "Stopped after <step>; nothing after it ran."
     else if (r && r.outcome && r.outcome.rejected) pvNote[c.page] = {kind: 'warn', text: first + (r.error || r.summary || r.outcome.message || ''), outcome: r.outcome, raw: r.summary_raw || r.error || '', warnings: r.warnings || [], from: 0};       // a rejected route always raises: its outcome is shown, with the error text inside it (U4)
     else if (!r || r.error) pvNote[c.page] = {kind: 'bad', text: first + ((r && r.error) || 'no answer from the server'), partial: r && Array.isArray(r.partial_offer) && r.partial_offer.length ? r.partial_offer : undefined, closeOffer: r && r.close_offer ? r.close_offer : undefined};
-    else pvNote[c.page] = {kind: pvResultTone(step, r), text: 'Altium: ' + (pvPrepNames(r) ? pvPrepNames(r) + ', then: ' : '') + (r.summary || 'done.'), warnings: r.warnings || [], from: c.page === 'outputs' ? 0 : c.page === 'rules' ? 999 : undefined};       // outputs: all warnings are listed; rules: the summary already says each one, so the list adds none
+    else pvNote[c.page] = {kind: pvResultTone(step, r), text: 'Altium: ' + (pvPrepNames(r) ? pvPrepNames(r) + ', then: ' : '') + (r.summary || 'done.'), warnings: r.warnings || [], from: c.page === 'outputs' ? 0 : c.page === 'rules' ? 999 : undefined, step};       // outputs: all warnings are listed; rules: the summary already says each one, so the list adds none
     if (pvNote[c.page] && step === 'route' && !(r && r.error) && (r.warnings || []).some(w => String(w).startsWith('crystal rule, open finding'))) {
       Object.assign(pvNote[c.page], {kind: 'warn', replace: 'route', againLabel: 'Route again'});       // R3 / W31: drawn, with the crystal finding open: one click to route again, one to keep it
     }
@@ -797,7 +797,7 @@ function ercHTML() {       // the chip of Altium's own check
   if (e.stale) { tone = tone === 'ok' ? 'warn' : tone; tail = ' The schematic changed since: check it again.'; label += ' (out of date)'; }
   else if (when) tail = ' ' + when + '.';
   const needs = !!(e.error || (e.warnings || []).length || (e.rows || []).length);
-  return {k: 'sch:erc', type: 'check', tone, label, title, panel: `<p>${from}<b>${esc(title)}.</b>${esc(tail)}</p>${needs ? ercDetailsHTML(e) : ''}`};
+  return {k: 'sch:erc', fact: 'erc', type: 'check', tone, label, title, panel: `<p>${from}<b>${esc(title)}.</b>${esc(tail)}</p>${needs ? ercDetailsHTML(e) : ''}`};
 }
 onAct('sch-ask-draw', () => {
   if (typeof showChat === 'function') showChat();
