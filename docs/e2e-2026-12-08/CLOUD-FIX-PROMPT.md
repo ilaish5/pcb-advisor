@@ -20,7 +20,7 @@ You are the orchestrator of a fix round for pcb-advisor (a B.Sc. final project: 
 |---|---|---|
 | A truth | T01 T02 T03 T04 T05 T07 T11 T12 | scripts/store.py, scripts/turn_truth.py, agent instructions/context files, ui/js/views/idea.js |
 | B ledger-gate | G01-G10 T06 T13 T14 | scripts/ledger.py, scripts/readiness.py, scripts/stages.py, ui/js/views/ledger.js, ui/js/views/outputs.js |
-| C sch-lib-bom | T08 T09 T10 L01 L02 L03 L04 U14 | scripts/coverage.py, scripts/limits.py, scripts/library.py, scripts/role_refs.py, symbol/footprint builders |
+| C sch-lib-bom | T08 T09 T10 L01 L02 L03 L04 U14 | scripts/checks/coverage.py, scripts/limits.py, scripts/library.py, scripts/role_refs.py, symbol/footprint builders |
 | D placer | P01-P06 | scripts/altium/layout.py, scripts/altium/crystal.py, scripts/jlc_preset.py (hole rule) |
 | E router-rules | R01 R02 R03 R04 R06 | scripts/altium/pair.py, route.py, negotiate.py, scripts/jlc_preset.py, scripts/route_outcome.py |
 | F ux | U01-U13 | ui/js/** , ui/css/** |

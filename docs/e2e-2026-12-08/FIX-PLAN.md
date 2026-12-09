@@ -23,11 +23,11 @@ These were the student's design calls or facts of this one board. They stay in t
 | T01 | Chat claims the diagram was updated after the edit was refused; raw error "idea.diagram.edit: shape f_board not found" shown | engineer-S1 WRONG 1, C14 | `scripts/store.py:3243` looks only in shapes, not frames; `store.py:3089` rejects the whole batch; `scripts/turn_truth.py:195` does not correct the claim | cloud |
 | T02 | Confirmed rows keep "(assumed)" in their text | engineer-S1 WRONG 2, C20 | `store.py:2524` clear_assumed only strips a trailing mark | cloud |
 | T03 | Agent's description shown "Accepted" before the student accepted it | engineer-S1 WRONG 3 | `store.py:2595`, `ui/js/views/idea.js:331` | cloud |
-| T04 | Agent invented the meaning of the "No source" tag; tag shown on a card that cites an Idea requirement | engineer-S2, designer-S6 | tag logic `ui/js/.../kit.js:231-234` ignores Idea citations; agent has no description of the tag | cloud |
+| T04 | Agent invented the meaning of the "No source" tag; tag shown on a card that cites an Idea requirement | engineer-S2, designer-S6 | tag logic `ui/js/kit.js:231-234` ignores Idea citations; agent has no description of the tag | cloud |
 | T05 | Agent retracted a sourced limit ("JLC 0.1 mm has no source") | engineer-S6 WRONG 1 | the agent context lacks `scripts/jlc_preset.py:204-209` / `pcb-capabilities.en.md:103` sources | cloud |
 | T06 | "Tracked: F-006" followed by "Nothing was changed in this turn"; chat sentences saved as findings | C102, engineer-S7 | ledger add path from chat | cloud |
 | T07 | Agent read "yes, replace" as no | C135 | consent parser in the chat turn | cloud |
-| T08 | False "BOOT0 floats" on a multi-sheet design, repeated after it was closed | engineer-S4 WRONG 1, alti-S4 | `scripts/coverage.py:330-331` checks each sheet alone; closed findings not suppressed | cloud |
+| T08 | False "BOOT0 floats" on a multi-sheet design, repeated after it was closed | engineer-S4 WRONG 1, alti-S4 | `scripts/checks/coverage.py:330-331` checks each sheet alone; closed findings not suppressed | cloud |
 | T09 | Limits list contradicts the page: "no ERC step", "multi-sheet refused", "does not fix EP paste" | engineer-S3 WRONG 5, engineer-S4 | `scripts/limits.py:35,53,57` | cloud |
 | T10 | "Datasheet unreadable" stays after the datasheet is replaced; "unreadable" next to "Text extracted" | engineer-S3 WRONG 1, designer-S3 | `store.py:2180` flag not reset on rebind | cloud |
 | T11 | BOM review answers "nothing wrong" while datasheet decoupling (F411 VDD 4.7 uF, VDDIO caps) is missing | engineer-S2 WRONG 1 | BOM check has no per-IC datasheet decoupling rule | cloud |
