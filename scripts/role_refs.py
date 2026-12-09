@@ -180,16 +180,32 @@ def implied_count(role, reason=""):
     return found.pop() if len(found) == 1 else None
 
 
+_NAMED = re.compile(r"(?<![A-Za-z0-9_])([A-Z]{1,3})(\d+)(?![A-Za-z0-9_.])")
+
+
+def named_missing(role, reason, refs, others=()):
+    """U14: designators the role or reason names ("RESET (SW1) and BOOT0 (SW2)", "C7-C10 ... (C17)") that have the prefix of the card's own refs
+    and that neither this card nor another line holds. Counted from the names, so it holds when the count forms disagree."""
+    mine = {str(r).upper() for r in refs or []}
+    prefixes = {re.match(r"[A-Za-z]+", r).group(0) for r in mine if re.match(r"[A-Za-z]+", r)}
+    held = mine | {str(r).upper() for _, rs in others for r in rs or []}
+    named = {m.group(0) for text in (str(role or ""), str(reason or "")) for m in _NAMED.finditer(text) if m.group(1) in prefixes}
+    return sorted(named - held)
+
+
 def shortfall(role, reason, refs, others=()):
     """(parts the text says, parts held) when the role or reason suggests N parts and the line holds fewer, else None.
     `others`: [(role, refs)] of the other lines. Only a shortfall counts; an unclear text says nothing."""
     n = implied_count(role, reason)
-    if not n or n < 2:
+    missing = named_missing(role, reason, refs, others)
+    if (not n or n < 2) and not missing:
         return None
     same = _key(role)
     held_elsewhere = {str(r).upper() for _, rs in others for r in rs or []}
-    n -= len((designators(role) | designators(reason)) & held_elsewhere - {str(r).upper() for r in refs or []})
+    n = (n or 0) - len((designators(role) | designators(reason)) & held_elsewhere - {str(r).upper() for r in refs or []})
     have = len(refs or []) + sum(len(rs or []) for ro, rs in others if _key(ro) == same and same)
+    if not implied_count(role, reason):                       # the count forms disagree or none applies: the names alone say how many
+        n = max(n, len(refs or []) + len(missing))
     if n < 2 or have >= n:
         return None
     return n, have

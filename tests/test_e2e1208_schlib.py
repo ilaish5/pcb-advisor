@@ -89,3 +89,18 @@ def test_l04_preview_shows_paste_reduction():
     assert d["pads"][0]["paste_pct"] < 100
     js = (root / "ui/js/views/modelpreview.js").read_text(encoding="utf-8")
     assert "paste_pads" in js and "fp-paste-red" in js and "paste_pct" not in js or "p.pct" in js
+
+
+def test_u14_named_parts_missing_from_a_card_are_a_shortfall():
+    import role_refs
+    assert role_refs.shortfall("RESET (SW1) and BOOT0 (SW2)", "", ["SW1"], []) == (2, 1)
+    assert role_refs.shortfall("VDD x4 (C7-C10) and VDDA (C17)", "", ["C7"], [])[1] == 1
+    assert role_refs.shortfall("RESET (SW1)", "", ["SW1"], []) is None
+    assert role_refs.shortfall("RESET (SW1) and BOOT0 (SW2)", "", ["SW1"], [("boot", ["SW2"])]) is None
+
+
+def test_u14_flagged_cards_are_not_preticked():
+    import pathlib
+    js = (pathlib.Path(__file__).resolve().parents[1] / "ui/js/chat.js").read_text(encoding="utf-8")
+    body = js[js.index("function propTicked"):js.index("function propTicked") + 600]
+    assert "p.count_warning" in body and "p.role_finding" in body

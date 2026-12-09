@@ -245,7 +245,8 @@ function propIsUnverified(p) {
 function propTicked(id) {
   if (Object.prototype.hasOwnProperty.call(propTicks, id)) return propTicks[id];
   const p = (S.proposals || []).find(x => x.id === id);
-  return !(p && propIsUnverified(p));
+  // U14: a card the server flagged (a part count that does not match its role, a role finding, an unverified part) is never pre-ticked
+  return !(p && (propIsUnverified(p) || p.count_warning || p.role_finding));
 }
 /* the line's own code stands beside the proposal only while the MPN stays; a code that names another part (code_mismatch) never does */
 function propKnownLcsc(c, known) {
