@@ -303,7 +303,7 @@ function reqRowHTML(i, idx) {
     : (assumed ? btn('Confirm', {size: 'sm', icon: 'check', act: 'confirm-req', title: 'This value is a guess by the agent: confirm it as yours'}) : '') +
       btn('', {size: 'sm', icon: 'edit', act: 'edit-req', title: 'Edit requirement'}) +
       btn('', {size: 'sm', icon: 'trash', act: 'delete-req', title: 'Delete requirement'});
-  return `<li class="req-row${proposed ? ' is-proposed' : ''}" tabindex="${idx === 0 ? 0 : -1}" data-index="${idx}" data-topic="${esc(i.topic)}" title="${esc(by)}">
+  return `<li class="req-row${proposed ? ' is-proposed' : ''}${assumed ? ' is-assumed' : ''}" tabindex="${idx === 0 ? 0 : -1}" data-index="${idx}" data-topic="${esc(i.topic)}" title="${esc(by)}">
       <span class="req-drag-handle" title="Drag to reorder" aria-label="Drag to reorder">${icon('grip')}</span>
       <div class="req-main">
         <div class="req-view"><p class="req-line" dir="auto">${unverified ? tag('Unverified', 'warn', i.unverified_reason || 'A part changed: check this against the new part') + ' ' : proposed ? tag('Proposed', 'warn') + ' ' : assumed ? tag('Accepted · assumed', '', ASSUMED_TIP) + ' ' : draftMark(mark[i.topic], !!i.agent_origin)}<b class="req-topic">${esc(i.topic)}</b> <span class="req-text" dir="auto">${esc(reqTextShown(i))}</span></p>${unverified && i.unverified_reason ? `<p class="why" dir="auto">${esc(i.unverified_reason)}</p>` : ''}</div>
@@ -382,8 +382,9 @@ function requirementsHTML() {
     ? `<div class="idea-split" role="separator" aria-orientation="horizontal" aria-label="Resize the requirements list" tabindex="0" aria-valuemin="${IDEA_SPLIT_MIN}" aria-valuemax="${IDEA_SPLIT_MAX}" aria-valuenow="${cap || 30}" title="Drag to resize, double-click to reset"></div>`
     : '';
   const {accept, dismiss} = ideaBulkCounts();
-  const bulk = accept > 0 || dismiss > 0
-    ? `<div class="req-bulk">${accept > 0 ? btn(`Accept all (${accept})`, {size: 'sm', kind: 'pri', icon: 'check', act: 'accept-all', title: 'Agree to every proposed requirement, the proposed description and the proposed board constraints, including what the agent marked as an assumption. Items to re-check ("unverified") are not included: use Still true on each.'}) : ''}${dismiss > 0 ? btn(`Dismiss all (${dismiss})`, {size: 'sm', act: 'dismiss-all', title: 'Remove every proposed requirement and the proposed description. Board constraints and items to re-check ("unverified") stay.'}) : ''}</div>`
+  const guesses = ideaItems().filter(i => i.status === 'confirmed' && reqAssumed(i)).length;      // U08: Accept all leaves guesses behind: one click confirms them all
+  const bulk = accept > 0 || dismiss > 0 || guesses > 0
+    ? `<div class="req-bulk">${guesses > 0 ? btn(`Confirm all guesses (${guesses})`, {size: 'sm', kind: accept > 0 ? 'line' : 'pri', icon: 'check', act: 'confirm-guesses', title: 'The agent guessed these values and Accept all kept them as guesses. Confirm every one as yours.'}) : ''}${accept > 0 ? btn(`Accept all (${accept})`, {size: 'sm', kind: 'pri', icon: 'check', act: 'accept-all', title: 'Agree to every proposed requirement, the proposed description and the proposed board constraints, including what the agent marked as an assumption. Items to re-check ("unverified") are not included: use Still true on each.'}) : ''}${dismiss > 0 ? btn(`Dismiss all (${dismiss})`, {size: 'sm', act: 'dismiss-all', title: 'Remove every proposed requirement and the proposed description. Board constraints and items to re-check ("unverified") stay.'}) : ''}</div>`
     : '';
   return `<section class="idea-reqs${ideaExpanded() ? ' is-expanded' : ''}"${cap ? ` style="max-height:${cap}%"` : ''} aria-label="Agreed requirements">
       <div class="req-scroll">${bulk}${desc}${boardSizeHTML()}${body}${typeof constraintsHTML === 'function' ? constraintsHTML() : ''}</div>
@@ -946,6 +947,12 @@ onAct('cancel-req', (el) => {
 onAct('save-req', (el) => {
   const row = reqRowOf(el);
   if (row) return saveReq(row);
+});
+onAct('confirm-guesses', async () => {
+  const rows = ideaItems().map((i, idx) => ({i, idx})).filter(x => x.i.status === 'confirmed' && reqAssumed(x.i));
+  let ok = false;
+  for (const x of rows) ok = (await ideaPost('/api/idea/item/confirm', {index: x.idx, topic: x.i.topic})) || ok;
+  if (ok) ideaRedraw();
 });
 onAct('confirm-req', async (el) => {
   const row = reqRowOf(el);

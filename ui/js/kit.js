@@ -191,7 +191,15 @@ const NA_TYPES = {problem: 'Needs you', check: 'Checks', info: 'Good to know'};
 const naShort = (t, n) => { t = String(t || '').trim(); const one = t.split(/(?<=[.!?])\s/)[0].replace(/[.:]$/, ''); n = n || 64; return one.length <= n ? one : one.slice(0, n - 1).replace(/\s+\S*$/, '') + '…'; };
 const naChipId = (page, k) => `pvsp-${page}-${String(k).replace(/[^\w]/g, '-')}`;
 function noticeArea(page, items, aside) {
-  const chips = (items || []).filter(c => c && c.label);
+  // U10: one notice per key (and per label): the same notice offered twice by a page shows once
+  const seenN = new Set();
+  const chips = (items || []).filter(c => {
+    if (!c || !c.label) return false;
+    const ids = [c.k ? 'k:' + c.k : '', 'l:' + String(c.label).trim().toLowerCase()].filter(Boolean);
+    if (ids.some(i => seenN.has(i))) return false;
+    ids.forEach(i => seenN.add(i));
+    return true;
+  });
   const extra = chips.map(c => c.extra || '').join('');
   if (!chips.length && !aside) return extra ? `<div class="pv-status-extra">${extra}</div>` : '';
   const withPanel = chips.filter(c => c.panel && !c.page);

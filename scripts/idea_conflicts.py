@@ -246,11 +246,16 @@ def find(items):
     per pair is reported. An item that is not text, or an empty one, is skipped."""
     rows = [(i, it) for i, it in enumerate(items or []) if isinstance(it, dict) and str(it.get("text") or "").strip()]
     out = []
+    # U09: "how the time is set again" may be said by ANY item that talks about the clock (the row the student edits is not always the one the
+    # conflict names): once one does, the clock/no-battery conflict is resolved for the whole idea.
+    clock_set = any(_RTC.search(_t(it)) and _HOSTSET.search(_t(it)) for _, it in rows)
     for x in range(len(rows)):
         for y in range(x + 1, len(rows)):
             (i, ia), (j, ib) = rows[x], rows[y]
             ta, tb = _t(ia), _t(ib)
             for rule in RULES:
+                if clock_set and rule is _r_rtc_no_battery:
+                    continue
                 why = None
                 for first, second, fa, fb in ((ta, tb, ia, ib), (tb, ta, ib, ia)):
                     try:

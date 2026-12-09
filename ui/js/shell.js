@@ -117,6 +117,16 @@ function bomNextBtn() {
   if (bomLibraryOpen()) return btn('Next: Build library', {kind: 'line', act: 'libbuild', title: 'The parts have no symbols or footprints yet. Build the library, then draw the schematic.'});
   return null;
 }
+/* THE next step: the chat chip, the page's line and the Next button all read this one answer: {to: stage id, label}.
+   A stage's own next step when the server points to another page, else the stage after it (none after the last stage). */
+function nextStepOf(id) {
+  const st = stageOf(id), n = st && st.next;
+  if (id === 'bom' && S && S.totals && S.totals.lines === 0) return {to: 'sch', label: 'Next: Schematic', blocked: true};
+  if (id === 'bom' && bomLibraryOpen()) return {to: 'bom', label: 'Next: Build library', act: 'libbuild'};
+  if (n && n.label && /^go:/.test(n.act || '') && n.act !== 'go:' + id) return {to: n.act.slice(3), label: n.label, primary: !!(st && st.primary)};
+  const i = STAGES.findIndex(x => x[0] === id), f = i >= 0 ? STAGES[i + 1] : null;
+  return f ? {to: f[0], label: 'Next: ' + f[1]} : null;
+}
 function stageNextBtn(id) {
   const st = stageOf(id), n = st && st.next;
   if (id === 'bom') { const b = bomNextBtn(); if (b) return b; }

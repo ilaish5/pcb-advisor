@@ -889,7 +889,8 @@ function chatSuggestionItems() {
   const here = stages.find(x => x && x.id === chatStage());       // U8: a chip speaks about the page the student is on, never about another stage
   const name = here && (CHAT_STAGE_NAMES[here.id] || here.id);
   if (here && here.state === 'issues') items.push({text: `What is wrong in ${name}, and how do I fix it?`});
-  const nxt = chatNextText(here && here.next);
+  const ns = here && typeof nextStepOf === 'function' ? nextStepOf(here.id) : null;       // U03: the same answer as the page's line and button
+  const nxt = ns ? chatNextText(ns) + (STAGE_TITLES[ns.to] && ns.to !== here.id ? ' (' + STAGE_TITLES[ns.to] + ')' : '') : chatNextText(here && here.next);
   // one next step per screen: a page that has its own Next button (every stage page but the last) is not given a second one here (X8)
   const pageNext = here && typeof stageNextBtn === 'function' ? stageNextBtn(here.id) : '';
   if (nxt && !pageNext) items.push({text: `Help me with the next step: ${nxt}`});
@@ -965,7 +966,25 @@ function chatJump() {
   chatFollow();
   if (hadFocus && sc) sc.focus({preventScroll: true});      // the button hides: focus stays in the chat
 }
+/* a render error must never blank the conversation: keep what is on screen and offer a retry */
 function renderThread(force) {
+  try { renderThreadInner(force); chatRenderFailed(false); }
+  catch (e) { console.error('chat render failed', e); lastChatKey = ''; chatRenderFailed(true); }
+}
+function chatRenderFailed(bad) {
+  const box = $('#chat-thread');
+  if (!box || !box.parentNode) return;
+  let n = document.getElementById('chat-render-retry');
+  if (!bad) { if (n) n.remove(); return; }
+  if (n) return;
+  n = document.createElement('div');
+  n.id = 'chat-render-retry';
+  n.className = 'chat-render-retry';
+  n.setAttribute('role', 'alert');
+  n.innerHTML = 'The conversation could not be redrawn; what you see is the last good version. ' + btn('Retry', {kind: 'line', size: 'sm', act: 'chat-render-retry'});
+  box.parentNode.insertBefore(n, box.nextSibling);
+}
+function renderThreadInner(force) {
   const box = $('#chat-thread');
   if (!box) return;
   const key = JSON.stringify([S.session, S.chat.length, S.chat.at(-1)?.ts, S.proposals.map(p => p.status), (S.sources || []).length, chatQueueOf(S.session).map(q => q.id),
@@ -1198,6 +1217,7 @@ function renderChat(force) {
   renderThread(force);
   renderConvs();
   renderComposer();
+  chatDraftRestore();
 }
 
 /* ---------- sending ---------- */
@@ -1215,7 +1235,8 @@ async function chatReloadViews(m) {
 /* send(text) uses the chip in the composer; send(text, {ctx}) uses that context instead (Retry). */
 async function send(text, opts) {
   text = (text || '').trim();
-  if (!text || pending) return;
+  if (!text) return;
+  if (pending) { chatEnqueue(text); return; }       // never drop the text: it waits in the queue
   const own = !(opts && 'ctx' in opts);   // (opts.chip does not change the context)
   const ctx = own ? chatChip() : opts.ctx;
   if (own) chatSetChip(null);
@@ -1271,12 +1292,26 @@ async function send(text, opts) {
   render(true);
   if (outcome !== 'error') await chatFlush(turnSession);      // an error keeps the queue; Retry or the next answer sends it
 }
+/* the draft in the box is kept per conversation (sessionStorage), so a re-render, a switch of conversation or a reload never drops typed text */
+const CHAT_DRAFT_KEY = 'chat-draft:';
+function chatDraftSave() {
+  const t = $('#input');
+  try { if (t && S) { if (t.value) sessionStorage.setItem(CHAT_DRAFT_KEY + S.session, t.value); else sessionStorage.removeItem(CHAT_DRAFT_KEY + S.session); } } catch (e) { /* storage off: the box itself still keeps the text */ }
+}
+function chatDraftRestore() {
+  const t = $('#input');
+  if (!t || !S || t.value) return;                         // never overwrite what is in the box
+  let d = '';
+  try { d = sessionStorage.getItem(CHAT_DRAFT_KEY + S.session) || ''; } catch (e) { /* ignore */ }
+  if (d) { t.value = d; chatAutosize(); }
+}
 function chatSubmit() {
   const inp = $('#input');
   const t = inp.value.trim();
   if (!t) return;
   inp.value = '';
   chatAutosize();
+  chatDraftSave();
   if (pending) { chatEnqueue(t); chatUpdateSend(); return; }      // typed while the agent works: it waits in the queue
   send(t);
 }
@@ -1299,7 +1334,7 @@ $('#msgs').addEventListener('scroll', e => {
 }, {passive: true});
 // anything that changes the height of the thread or of the box (a reply, an open list, a font, the chat resized): follow the end if the student is there
 if (window.ResizeObserver) { const ro = new ResizeObserver(() => chatFollow()); ['#msgs', '#chat-thread', '#chat-status', '#sugs'].forEach(q => { const el = $(q); if (el) ro.observe(el); }); }
-$('#input').addEventListener('input', () => { chatAutosize(); chatUpdateSend(); });
+$('#input').addEventListener('input', () => { chatAutosize(); chatUpdateSend(); chatDraftSave(); });
 $('#input').addEventListener('keydown', e => {
   // Enter sends, Shift+Enter is a new line, and Enter that confirms an IME composition (Hebrew, Chinese, ...) is left alone
   if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); chatSubmit(); }
@@ -1379,6 +1414,7 @@ onAct('chat-allow', async (el, d, e) => {
   if (!r || r.error) { el.disabled = false; toast("Couldn't allow it: " + ((r && r.error) || 'no answer'), null, {bad: true}); return; }
   await send(u.text, {ctx: chatCtxOf(u)});
 });
+onAct('chat-render-retry', () => { renderThread(true); });
 onAct('queue-remove', async (el, d, e) => { chatQueue = chatQueue.filter(q => String(q.id) !== d.qid); renderThread(true); });
 // Settings › Engine: the page, then the row that picks the engine
 onAct('chat-settings', async (el, d, e) => {

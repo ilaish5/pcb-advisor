@@ -4,3 +4,6 @@
 - G10: on a project with no netlist sheet open the Schematic page; expect "Write the netlist", not "Draw in Altium".
 - T13: run Check board on a placed, unrouted PcbDoc; expect the class line to say "N not routed yet" and "0 JLC-reject" for the Un-Routed Net violations.
 - T14: open the order manifest of a project with a part whose pins are still unverified; expect that part only under unverified, never also under checked/accepted.
+- U12: open Outputs after generating Gerbers in Altium, click View on a .GTL and a .GKO; expect copper/outline drawn, a note listing unsupported macro shapes
+- U05: run Check board / resize on a real board; expect a 'Still working... N s' pill after 3 s, gone when Altium answers
+- U11: open Layout on a 4-layer board; expect plain wheel scrolls the page, Ctrl+wheel zooms, inner layers toggle present

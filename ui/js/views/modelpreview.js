@@ -232,7 +232,7 @@ document.addEventListener('change', e => {
 });
 document.addEventListener('wheel', e => {
   const svg = e.target.closest && e.target.closest('svg.mp-svg');
-  if (!svg || !svg.dataset.vb) return;
+  if (!svg || !svg.dataset.vb || !(e.ctrlKey || e.metaKey)) return;       // U11: Ctrl+wheel zooms, the plain wheel scrolls
   e.preventDefault();
   mpZoom(svg, e.deltaY < 0 ? 0.85 : 1 / 0.85);
 }, {passive: false});
