@@ -3317,7 +3317,7 @@ def route_on(prj, pcb, replace=False, seconds=None, keep_partial=False, pitch=0.
     report_progress({"text": "Checking the board in Altium before routing"})
     drc_before_full = run_drc(prj, pcb, tmp / "before.txt")
     drc_before = _drc_counts(drc_before_full)
-    planes = route.plane_nets_for(doc) if layers == 4 else {}        # 4 layers: ground and the main supply are planes on the inner layers
+    planes = route.plane_nets_for(doc, assign=projects_mod.plane_nets(project)) if layers == 4 else {}        # 4 layers: ground and the main supply are planes on the inner layers
     pour_net = route.pour_net_for(doc) if pour and not planes else None      # (the bottom layer then carries signals only)
     if layers == 4 and not planes:
         cap_warn.append("no ground net with 3 pads or more, so the inner layers have no ground plane (Mid-Layer 1 is left empty; Mid-Layer 2 holds only tracks)")
@@ -3344,7 +3344,12 @@ def route_on(prj, pcb, replace=False, seconds=None, keep_partial=False, pitch=0.
            "stats": plan["stats"], "rules": {k: v for k, v in rules.items() if k not in ("net_width", "net_current", "net_estimate")}, "widths": shown, "backup": "", "problems": [],
            "restored": False, "drc_before": drc_before, "drc_after": {}, "drills": [], "written": False, "pour": pour_net, "pour_warning": pour_skipped,
            "pour_warnings": [], "capability_warnings": cap_warn, "drc_line": "unchecked (not run)", "drc_clean": False,
-           "keepouts_held": len(py_keepouts), "planes": dict(planes), "layers": layers}
+           "keepouts_held": len(py_keepouts), "planes": dict(planes), "layers": layers,
+           "pairs": list(plan.get("pairs") or []), "plane_signals": plan.get("plane_signals")}
+    if plan.get("plane_signals"):             # R02: never silently: the student is told which layer carries signals and how many nets
+        ps = plan["plane_signals"]
+        cap_warn.append(f"{ps['nets']} signal net(s) run on {ps['layer']}, which also holds a plane (the plane is poured around them); "
+                        "top and bottom had no room for them")
     if plan["failed"] and not keep_partial:
         res["summary"] = "no tracks drawn: could not route " + "; ".join(f"{n} ({why})" for n, why in plan["failed"])
         return res
@@ -4141,6 +4146,9 @@ RULE_PROPS = {
     "ComponentClearance": {"GAP": "Gap", "VERTICALGAP": "VerticalGap"},
     "MinimumSolderMaskSliver": {"MINSOLDERMASKWIDTH": "MinSolderMaskSliver"},
     "ViasUnderSMD": {"ALLOWED": "Allowed"},
+    # R06: the board's differential pair rule (the file record carries a width per layer; the top layer's stands for all, the script sets all)
+    "DiffPairsRouting": {"TOPLAYER_MINWIDTH": "DPMinWidth", "TOPLAYER_MAXWIDTH": "DPMaxWidth", "TOPLAYER_PREFWIDTH": "DPPrefWidth",
+                         "MINLIMIT": "DPMinGap", "MAXLIMIT": "DPMaxGap", "MOSTFREQGAP": "DPPrefGap"},
 }
 COORD_PER_MM = 10000 / 0.0254        # Altium's internal length unit per mm
 COORD_SLACK = 50                     # 0.005 mil: the board file rounds what we wrote
@@ -4327,6 +4335,13 @@ def rule_plan(project, pcb):
             if have is None or any(have.get(k) != v for k, v in rec.items()):
                 skipped.append({"name": name, "kind": kind, "why": "this kind of rule cannot be written to Altium yet"})
             continue
+        if kind == "DiffPairsRouting" and have is None:       # only the board's own differential pair rule is changed (the script cannot add this kind)
+            own = [r for r in board.values() if r.get("RULEKIND") == kind and r.get("NAME")]
+            if len(own) != 1:
+                skipped.append({"name": name, "kind": kind, "why": "the board does not have exactly one differential pair rule to change"})
+                continue
+            have = own[0]
+            rec = dict(rec, NAME=have["NAME"])
         if have is not None and have.get("RULEKIND") != kind:
             skipped.append({"name": name, "kind": kind, "why": f"the board has a {have.get('RULEKIND')} rule with this name"})
             continue
@@ -4349,6 +4364,16 @@ def rule_commands(pcb, todo):
     return cmds + [("SAVE", str(pcb)), ("RULESIN", str(pcb))]
 
 
+def _try_drc(prj, pcb, stem):
+    """parse_drc result of a design rule check into a temporary report, or None when it could not run (never raises)."""
+    import tempfile
+    try:
+        with tempfile.TemporaryDirectory() as d:
+            return run_drc(prj, pcb, pathlib.Path(d) / f"{stem}.txt")
+    except Exception:       # noqa: BLE001 - the effect is then "not checked", the rules are in either way
+        return None
+
+
 def import_rules(project):
     """Put the advisor's rules into the linked PcbDoc. Returns {created, updated, skipped, unconfirmed, backup}."""
     prj = _linked(project)
@@ -4359,6 +4384,7 @@ def import_rules(project):
         return res
     before = {r.get("NAME") for r in rules_mod.read_pcbdoc(pcb).get("rules", [])}
     res["backup"] = _backup(prj, [pcb])
+    drc_b = _try_drc(prj, pcb, "rules-before")          # R04: the check before, to compare with the check after
     log = run_commands([("PROJECT", str(prj)), *rule_commands(pcb, todo)])
     mem = rules_in_altium(log or [])         # what Altium holds in memory: a save from Altium writes this, not our file
     after = {r.get("NAME"): r for r in rules_mod.read_pcbdoc(pcb).get("rules", [])}
@@ -4371,6 +4397,13 @@ def import_rules(project):
             res["not_in_altium"].append(rec["NAME"])
             if rec["NAME"] not in res["unconfirmed"]:
                 res["unconfirmed"].append(rec["NAME"])
+    import rule_effect
+    drc_a = _try_drc(prj, pcb, "rules-after")
+    if drc_b is None or drc_a is None:
+        res["effect"] = {"checked": False, "rows": [], "lines": ["Effect of the rule change: not checked (the design rule check did not run)."]}
+    else:
+        rows = rule_effect.compare({rec["RULEKIND"] for rec, _ in todo}, drc_b.get("rules", {}), drc_a.get("rules", {}))
+        res["effect"] = {"checked": True, "rows": rows, "lines": rule_effect.lines(rows)}
     if res["not_in_altium"]:
         res["message"] = (f"Altium's open board does not have {', '.join(res['not_in_altium'])}: a save from Altium would drop "
                           "them. Import again with the board open.")

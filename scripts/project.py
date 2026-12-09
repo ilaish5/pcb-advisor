@@ -285,6 +285,43 @@ def set_layers(name, value):
     return n
 
 
+def plane_nets(name):
+    """{"mid1": net, "mid2": net} the student or the agent assigned to the inner planes of a 4 layer board (project.json `board.plane_nets`);
+    {} when none was set (the router then chooses: ground and the main supply)."""
+    pn = board(name).get("plane_nets")
+    return {k: v for k, v in pn.items() if k in ("mid1", "mid2") and isinstance(v, str) and v} if isinstance(pn, dict) else {}
+
+
+def set_plane_nets(name, mapping):
+    """Assign a net to an inner plane ({"mid1": "GND", "mid2": "+3V3"}); a layer given as "" is cleared (automatic again). Anything else
+    (an unknown layer, a name with control characters or over 80 characters, the same net on both layers) is refused with ValueError and
+    nothing is written. Returns the stored mapping. The single writer the agent's action and the endpoint share."""
+    if not isinstance(mapping, dict) or not mapping:
+        raise ValueError("give the plane layers and their nets, e.g. {\"mid1\": \"GND\"}")
+    new = {}
+    for k, v in mapping.items():
+        if k not in ("mid1", "mid2"):
+            raise ValueError(f"unknown plane layer {k!r}: use mid1 or mid2")
+        v = "" if v is None else str(v).strip()
+        if len(v) > 80 or any(ord(c) < 32 for c in v):
+            raise ValueError("a net name must be 80 characters or fewer, with no control characters")
+        new[k] = v
+    with project_guard.locked(name):
+        meta = load_meta(name)
+        brd = dict(meta.get("board") or {})
+        cur = {k: v for k, v in dict(brd.get("plane_nets") or {}).items() if k in ("mid1", "mid2") and v}
+        cur.update({k: v for k, v in new.items() if v})
+        for k, v in new.items():
+            if not v:
+                cur.pop(k, None)
+        if len(set(cur.values())) < len(cur):
+            raise ValueError("one net cannot be the plane on both inner layers")
+        brd["plane_nets"] = cur
+        meta["board"] = brd
+        save_meta(name, meta)
+    return cur
+
+
 # ---------------------------------------------------------------- listing
 
 def _lines(path):

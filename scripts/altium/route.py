@@ -2014,18 +2014,26 @@ PLANE_LAYERS = ("mid1", "mid2")        # the inner copper layers of the 4 layer 
 PLANE_CODES = {"mid1": 2, "mid2": 3}   # their Altium layer codes
 
 
-def plane_nets_for(doc, rules=None):
+def plane_nets_for(doc, rules=None, assign=None):
     """{net: "mid1" | "mid2"} for a 4 layer board: the ground net (pour_net_for: a ground-named net of at least 3 pads) is the plane on
     the first inner layer, the main supply (the rail-named net, not ground, with the most pads, at least 3) the plane on the second.
-    A board with no such net gets the planes it has; none is invented."""
+    A board with no such net gets the planes it has; none is invented.
+    assign ({"mid1": net, "mid2": net}, R06: what the student or the agent set with project.set_plane_nets) wins over that choice for the
+    layers it names, when the net is on the board with two pads or more; a name that is not (or an empty one) falls back to the automatic
+    choice for that layer."""
     cnt = {}
     for p in doc.get("pads", []):
         if p.get("net") and p.get("ref"):
             cnt[p["net"]] = cnt.get(p["net"], 0) + 1
     out = {}
-    g = pour_net_for(doc, rules)
+    pick = {k: v for k, v in (assign or {}).items() if k in PLANE_LAYERS and v and cnt.get(v, 0) >= 2}
+    g = pick.get(PLANE_LAYERS[0]) or pour_net_for(doc, rules)
     if g:
         out[g] = PLANE_LAYERS[0]
+    sup = pick.get(PLANE_LAYERS[1])
+    if sup and sup != g:
+        out[sup] = PLANE_LAYERS[1]
+        return out
     rails = sorted((n for n in cnt if _RAIL.match(n) and not _is_gnd(n) and cnt[n] >= 3 and n != g), key=lambda n: (-cnt[n], n))
     if rails:
         out[rails[0]] = PLANE_LAYERS[1]

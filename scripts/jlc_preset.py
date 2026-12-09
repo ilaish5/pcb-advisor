@@ -182,16 +182,22 @@ def build_preset(board=None) -> dict:
         fab_min={"min": 0.3 if v["layers"] == 1 else 0.15}, fab_basis="JLC smallest drill [P1]")
 
     # -- solder mask and silkscreen
-    add("SilkToSolderMaskClearance", "SilkToSolderMaskClearance", "6mil",
+    add("SilkToSolderMaskClearance", "SilkToSolderMaskClearance", "7mil",
         "Silkscreen to mask opening. JLC: pad to silkscreen 0.15 mm, silk line >= 0.15 mm [P1]. Altium measures to the mask "
-        "opening, so silk to pad is this plus the mask expansion; JLCDFM flags silk to pad Danger below 5 mil, Warning below 7 mil.",
-        attrs={"MINSILKSCREENTOMASKGAP": "6mil", "CLEARANCETOEXPOSEDCOPPER": "TRUE"},
-        mm={"value_mm": round(6 * MIL, 4)}, fab_min=0.15, fab_basis="JLC pad to silkscreen [P1]")
-    add("SolderMaskExpansion", "SolderMaskExpansion", "2mil",
-        "Mask opening beyond the pad, per side. JLC accepts 1:1 openings (zero expansion) since the June 2025 LDI upgrade, calls 0.1 mm "
-        "generally recommended and asks >= 0.09 mm between an opening and a neighbouring trace; a negative expansion covers the pad "
-        "[P1, P7]. 2 mil (0.05 mm) is the advisor's start value inside that range, not a JLC standard.",
-        attrs={"EXPANSION": "2mil"}, mm={"value_mm": round(2 * MIL, 4)})
+        "opening, so silk to pad is this plus the mask expansion (0 in this preset, so 7 mil here is 7 mil to the pad); JLCDFM flags silk "
+        "to pad Danger below 5 mil, Warning below 7 mil.",
+        attrs={"MINSILKSCREENTOMASKGAP": "7mil", "CLEARANCETOEXPOSEDCOPPER": "TRUE"},
+        mm={"value_mm": round(7 * MIL, 4)}, fab_min=0.15, fab_basis="JLC pad to silkscreen [P1]")
+    # R03: zero expansion. JLC accepts 1:1 mask openings since the June 2025 LDI upgrade (shared/reference/jlc/pcb-capabilities.en.md,
+    # "Solder mask", P1). Every mil of expansion eats the dam between two openings twice (once per pad): at 0.5 mm pitch a 0.30 mm pad leaves
+    # 0.20 mm of copper gap, and 2 mil per side takes it to ~0.10 mm, a sliver. With 0 the dam is the whole pad gap, so no pair of pads gets
+    # a sliver that the pad spacing itself does not already give. A board that wants more than 1:1 sets it per rule or per pad.
+    add("SolderMaskExpansion", "SolderMaskExpansion", "0mil",
+        "Mask opening beyond the pad, per side. 0: JLC accepts 1:1 openings (zero expansion) since the June 2025 LDI upgrade [P1], and with "
+        "0 the mask dam between two pads is the whole gap between them. Any expansion narrows that dam twice (once per pad) and makes "
+        "slivers between fine-pitch pads; JLC calls 0.1 mm generally recommended and asks >= 0.09 mm between an opening and a neighbouring "
+        "trace [P1, P7], so raise it only where the pads are far apart. A negative expansion covers the pad.",
+        attrs={"EXPANSION": "0mil"}, mm={"value_mm": 0.0})
     add("SolderMaskExpansion", "SolderMaskExpansion_Via", "2mil",
         "The tool tents the vias it draws on both sides, whether this rule is on or off. This rule reaches the board only through the "
         "downloaded .RUL, and it tents only the top side of vias drawn by hand in Altium (ISTENTINGTOP is the key Altium writes for "

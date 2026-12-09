@@ -266,6 +266,33 @@ def _attach_routing_audit(project, res, pcb=None):
         pass
 
 
+def pair_notices(res):
+    """R01: one plain line per differential pair the router found. A pair is said to be routed as a pair only when it was measured
+    on the drawn tracks (same layer, kept gap, matched vias); otherwise the line says it was not, with the measured facts."""
+    out = []
+    for e in (res.get("pairs") or []) if isinstance(res, dict) else []:
+        try:
+            a, b = e["nets"]
+            pn = e.get("per_net") or {}
+            facts = ", ".join(f"{n}: {len(pn[n]['layers'])} layer(s), {pn[n]['vias']} via(s)" for n in (a, b) if n in pn)
+            if e.get("coupled"):
+                out.append(f"{a}/{b} routed as a pair (gap {e.get('gap_mm')} mm, {facts}).")
+            else:
+                why = str(e.get("note") or "").replace("not routed as a coupled pair: ", "")
+                out.append(f"{a}/{b} NOT routed as a pair: {why}" + (f" ({facts})" if facts else "") + ".")
+        except Exception:       # noqa: BLE001 - a malformed record says nothing rather than something false
+            continue
+    return out
+
+
+def plane_notices(res):
+    """R02: say when signals were routed on a layer that also holds a plane (layer, net count)."""
+    ps = res.get("plane_signals") if isinstance(res, dict) else None
+    if not ps:
+        return []
+    return [f"{ps.get('nets')} signal net(s) run on {ps.get('layer')}, which also holds a plane (the plane is poured around them)."]
+
+
 def attach(project, res, pcb=None):
     """Put the outcome on the step's result and make its message the summary (the raw summary stays as `summary_raw`).
     For a non-rejected route, attach offline routing angle audit notices."""
@@ -276,6 +303,9 @@ def attach(project, res, pcb=None):
         res["summary"] = o["message"]
         return res
     if isinstance(res, dict) and not res.get("restored"):
+        extra = pair_notices(res) + plane_notices(res)
+        if extra:
+            res["warnings"] = list(res.get("warnings") or []) + [x for x in extra if x not in (res.get("warnings") or [])]
         _attach_routing_audit(project, res, pcb=pcb)
     return res
 

@@ -970,7 +970,23 @@ class Negotiator:
 
 def plan(doc, box, rules=None, pitch=0.1, seconds=600.0, only=None, pour_net=None, planes=None, layers=2, log=None, expansions=None, clock=None):
     """Route a placed board; the arguments and the result are those of route.plan_routes. layers=4: Mid-Layer 2 is a third routing
-    layer (the plane on it is poured around the tracks); Mid-Layer 1 is never used."""
+    layer unless a plane lies on it (R02): then signals stay on top and bottom, and only when that leaves nets unrouted is the plane
+    layer used for signals as well (the plane is poured around the tracks). The result's "plane_signals" says so:
+    {"layer", "nets", "segments"}, None when no signal lies on a plane layer. Mid-Layer 1 is never used."""
+    plane_on_mid2 = layers == 4 and any(v == "mid2" for v in (planes or {}).values())
+    t0 = time.time()
+    res = _plan(doc, box, rules, pitch, seconds, only, pour_net, planes, layers, log, expansions, clock, mid_for_signals=not plane_on_mid2)
+    if plane_on_mid2 and res["failed"]:
+        left = max(1.0, seconds - (time.time() - t0))
+        res = _plan(doc, box, rules, pitch, left, only, pour_net, planes, layers, log, expansions, clock, mid_for_signals=True)
+    plane_nets = set((planes or {}).keys())
+    code = R.PLANE_CODES["mid2"]
+    segs = [i for i in res["items"] if i["kind"] == "track" and i["layer"] == code and plane_on_mid2 and i["net"] not in plane_nets]
+    res["plane_signals"] = ({"layer": "Mid-Layer 2", "nets": len({i["net"] for i in segs}), "segments": len(segs)} if segs else None)
+    return res
+
+
+def _plan(doc, box, rules, pitch, seconds, only, pour_net, planes, layers, log, expansions, clock, mid_for_signals=True):
     from altium import netcurrent, pair as _pair
     t0 = time.time()
     rules = rules or R.rules_from_doc(doc)
@@ -980,7 +996,7 @@ def plan(doc, box, rules=None, pitch=0.1, seconds=600.0, only=None, pour_net=Non
     nets = sorted(n for n, ps in rt.pads.items() if len(ps) >= 2 and (only is None or n in only))
     planes = {n: v for n, v in (planes or {}).items() if n in nets}
     pour = pour_net if pour_net in nets and not planes else None
-    nl = 3 if layers == 4 else 2
+    nl = 3 if layers == 4 and mid_for_signals else 2
 
     if clock is not None:
         deadline.track(rt)                      # the pairs are searched under the routing clock: stall by work, never by their own 30 s

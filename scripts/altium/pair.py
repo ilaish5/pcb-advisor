@@ -40,6 +40,7 @@ CHOICE_RATIO = 1.5        # a pad pair at an end is a choice for the pair when i
 MAX_CHOICES = 4
 _PRE = r"(?P<pre>|[A-Z0-9_.\-]*?USB[A-Z0-9_.\-]*?)"
 _SUFFIX = [("D+", "D-"), ("DP", "DM"), ("DP", "DN"), ("DPLUS", "DMINUS")]
+_GENERIC = [("+", "-"), ("_P", "_N"), ("P", "N")]       # a bare P/N needs a prefix of 2 characters or more (see find_pairs)
 _PINROLE = re.compile(r"USB[A-Z0-9_.\-]*?D(?P<r>[PMN+\-])(?![A-Z0-9])")
 _PINKEYS = ("pin_name", "pin", "func", "function", "label", "signal", "name")
 
@@ -70,6 +71,13 @@ def find_pairs(x):
                 if key not in seen:
                     seen.add(key)
                     out.append(key + ("usb",))
+    for up, n in by.items():                                    # any other differential naming: X+/X-, X_P/X_N, XP/XN (R01)
+        for sp, sn in _GENERIC:
+            m = re.match("^(?P<pre>[A-Z0-9_.\\-]*?[A-Z0-9])" + re.escape(sp) + "$", up)
+            if m and (m.group("pre") + sn) in by:
+                key = (n, by[m.group("pre") + sn])
+                if not any(key[0] in (a_, b_) or key[1] in (a_, b_) for a_, b_, _ in out):
+                    out.append(key + ("diff",))
     if isinstance(x, dict):                                     # by pin name: nets of any name
         roles = {"P": set(), "N": set()}
         for p in x.get("pads", []):
@@ -201,6 +209,23 @@ def _pt_seg(px, py, ax, ay, bx, by):
     L2 = dx * dx + dy * dy
     t = 0.0 if L2 == 0 else max(0.0, min(1.0, ((px - ax) * dx + (py - ay) * dy) / L2))
     return math.hypot(px - ax - t * dx, py - ay - t * dy)
+
+
+def _max_gap(items, p, n):
+    """Largest centre-to-centre distance (mm) from a point of N's tracks to P's nearest track on the same layer; None when a net has
+    no track, or when part of N has no P track on its layer (the pair is then not side by side there)."""
+    tp, tn = _tracks(items, p), _tracks(items, n)
+    if not tp or not tn:
+        return None
+    worst = 0.0
+    for t in tn:
+        for f in (0.0, 0.5, 1.0):
+            x, y = t["x1"] + (t["x2"] - t["x1"]) * f, t["y1"] + (t["y2"] - t["y1"]) * f
+            near = min((_pt_seg(x, y, u["x1"], u["y1"], u["x2"], u["y2"]) for u in tp if u["layer"] == t["layer"]), default=None)
+            if near is None:
+                return None
+            worst = max(worst, near)
+    return round(worst, 3)
 
 
 def _coupling(items, p, n, dist):
@@ -680,7 +705,13 @@ def report(rt, rules, state, items):
             note = "not routed as a coupled pair: " + (reason or "no way")
             if vias:
                 note += f" (via(s) on {', '.join(sorted({v['net'] for v in vias}))})"
-        out.append({"nets": [p, n], "kind": e["kind"], "coupled": coupled, "length_p": round(lp, 3), "length_n": round(ln, 3),
+        per_net = {net: {"layers": sorted({t["layer"] for t in _tracks(items, net)}),
+                         "vias": sum(1 for i in items if i["kind"] == "via" and i["net"] == net and i.get("role") != "tie")}
+                   for net in (p, n)}
+        same_layer = bool(tp) and bool(_tracks(items, n)) and per_net[p]["layers"] == per_net[n]["layers"] and len(per_net[p]["layers"]) == 1
+        out.append({"nets": [p, n], "kind": e["kind"], "coupled": coupled, "routed_as_pair": coupled,
+                    "per_net": per_net, "same_layer": same_layer, "via_match": per_net[p]["vias"] == per_net[n]["vias"],
+                    "max_gap_mm": _max_gap(items, p, n), "length_p": round(lp, 3), "length_n": round(ln, 3),
                     "mismatch_mm": mm, "mismatch_ok": mm <= TOLERANCE_MM, "gap_mm": gap, "width_mm": w,
                     "tie_vias": len(tie_vias) if coupled else 0, "note": note})
     return out

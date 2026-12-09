@@ -454,6 +454,14 @@ begin
     else if (Name = 'MaxWidth') then R.MaxWidth := Value
     else if (Name = 'PreferedWidth') then R.PreferedWidth := Value
     else if (Name = 'Allowed') then R.Allowed := (Value <> 0)
+    { R06, differential pair rule: only ever set on the board's own rule (FindRule); property names from the IPCB_DifferentialPairsRoutingRule
+      interface, to be confirmed on Altium (docs/e2e-2026-12-08/WIN-CHECKS.md) }
+    else if (Name = 'DPMinWidth') then begin for L := 1 to 32 do R.MinWidth[L] := Value; end
+    else if (Name = 'DPMaxWidth') then begin for L := 1 to 32 do R.MaxWidth[L] := Value; end
+    else if (Name = 'DPPrefWidth') then begin for L := 1 to 32 do R.PreferedWidth[L] := Value; end
+    else if (Name = 'DPMinGap') then R.MinGap := Value
+    else if (Name = 'DPMaxGap') then R.MaxGap := Value
+    else if (Name = 'DPPrefGap') then R.PreferedGap := Value
     else if (Name = 'LayerMinWidth') then begin for L := 1 to 32 do R.MinWidth[L] := Value; end
     else if (Name = 'LayerMaxWidth') then begin for L := 1 to 32 do R.MaxWidth[L] := Value; end
     else if (Name = 'LayerFavoredWidth') then begin for L := 1 to 32 do R.FavoredWidth[L] := Value; end
