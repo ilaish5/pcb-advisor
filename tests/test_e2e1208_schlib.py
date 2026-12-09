@@ -76,3 +76,16 @@ def test_l03_unreadable_datasheet_has_a_choose_file_button():
     assert "ds_unreadable" in ds and "act: 'datasheet-file'" in ds
     rules = (pathlib.Path(__file__).resolve().parents[1] / "runtime/AGENTS.md").read_text(encoding="utf-8")
     assert "never tell the student to put a file in a folder" in rules
+
+
+def test_l04_preview_shows_paste_reduction():
+    import pathlib
+    import model_preview as mp
+    import partlib_land as pl
+    root = pathlib.Path(__file__).resolve().parents[1]
+    pad = lambda n, x, y, w, h: f"PAD|{n}|{x * pl.MM}|{y * pl.MM}|0|Top Layer|1|0|0|0|0|{w * pl.MM}|{h * pl.MM}|0|"
+    lines = [pad("1", 0, 0, 3, 3), f"PASTE|{pl.paste_expansion(3 * pl.MM, 3 * pl.MM) / pl.MM if False else -0.2 * pl.MM}"]
+    d = mp.footprint_from_lines("FP", lines, "build spec")
+    assert d["pads"][0]["paste_pct"] < 100
+    js = (root / "ui/js/views/modelpreview.js").read_text(encoding="utf-8")
+    assert "paste_pads" in js and "fp-paste-red" in js and "paste_pct" not in js or "p.pct" in js
