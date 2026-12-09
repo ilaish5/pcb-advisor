@@ -32,6 +32,7 @@ KINDS = ("drc", "hand_step", "limit")
 _LOCK = threading.RLock()
 FILE = "ledger.json"
 REASON_CAP = 4000              # the student reason is kept whole up to this; a longer one is flagged (reason_cut), never cut silently
+ERC_DEFAULT_REASON = "Accepted ERC result"       # the one-click accept of an ERC finding needs no typed reason
 MIN_REASON = 8                 # a reason is words, not a letter: "ok" is not a reason
 
 # Rules the system keeps for itself. Advice that breaks one is refused as advice (the item says so), whatever wrote it.
@@ -687,6 +688,28 @@ def _split_words(split, count):
     return ", ".join(parts)
 
 
+def sync_erc(project):
+    """One item per ERC run that found violations (page sch, check type erc, keyed to the run's seq); the item of an older run is closed.
+    Accepting it is one click (ERC_DEFAULT_REASON) and is what lets the Schematic stage reach "done". A clean, stale or unreadable run adds nothing."""
+    try:
+        import erc_results
+        pub = erc_results.public(project)
+    except Exception:       # noqa: BLE001
+        return
+    if not pub or pub.get("stale") or pub.get("state") == "unchecked":
+        return
+    total = (pub.get("counts") or {}).get("total")
+    with _LOCK:
+        doc = load(project)
+        for it in doc["items"]:
+            if (it.get("check") or {}).get("type") == "erc" and it["state"] in OPEN_STATES and (it["check"].get("seq") != pub.get("seq") or pub.get("state") == "clean"):
+                _hist(it, "closed", "a newer ERC run replaced this one")
+        _save(project, doc)
+    if pub.get("state") == "violations" and isinstance(total, int) and total > 0:
+        add(project, f"erc:{pub.get('seq')}", "drc", f"ERC: {total} violation{'' if total == 1 else 's'} on the schematic", pub.get("line") or "", page="sch",
+            check={"type": "erc", "seq": pub.get("seq")}, source="ERC", extra={"count": total}, reopen_closed=False)
+
+
 def sync_drc(project):
     """Bring the ledger to the newest design rule check: one item per rule class with violations (count and the objects the report
     names), a class that no longer has any on a complete check of THIS file is closed with that evidence. A check made on another
@@ -752,7 +775,7 @@ def sync_drc(project):
             _save(project, doc)
         doc = load(project)
         for it in doc["items"]:
-            if it["kind"] == "drc" and it["state"] in OPEN_STATES and (it.get("check") or {}).get("rule") not in seen:
+            if it["kind"] == "drc" and it["state"] in OPEN_STATES and (it.get("check") or {}).get("type") == "drc_rule" and (it.get("check") or {}).get("rule") not in seen:
                 it["last_check"] = {**_evidence(project, cur, (rec["drc"] or {}).get("total"), (rec["drc"] or {}).get("total"), 0, "drc_rule"), "status": "pass"}
                 it["count"] = 0
                 _hist(it, "closed", f"a design rule check of the board file ({cur[:12]}) shows none left")
@@ -768,6 +791,10 @@ def view(project):
         except Exception as exc:       # noqa: BLE001
             print(f"(ledger: sync failed: {type(exc).__name__}: {exc})", file=sys.stderr)
         try:
+            sync_erc(project)
+        except Exception as exc:       # noqa: BLE001
+            print(f"(ledger: ERC sync failed: {type(exc).__name__}: {exc})", file=sys.stderr)
+        try:
             backfill(project)
         except Exception as exc:       # noqa: BLE001
             print(f"(ledger: backfill failed: {type(exc).__name__}: {exc})", file=sys.stderr)
@@ -775,7 +802,7 @@ def view(project):
         cur = _pcb_sha(project)
         changed = False
         for it in doc["items"]:
-            if it["state"] == "accepted" and it.get("accepted_sha256") and cur and cur != it["accepted_sha256"]:
+            if it["state"] == "accepted" and it.get("accepted_sha256") and cur and cur != it["accepted_sha256"] and (it.get("check") or {}).get("type") != "erc":
                 _hist(it, "open", "the board file changed after it was accepted: accepted for the old file only")
                 it.pop("accepted_sha256", None)
                 changed = True

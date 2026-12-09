@@ -166,6 +166,9 @@ def build(project, facts=None):
             L.append("- DRC not checked on this board file")
         else:
             L.append(f"- {d['total']} open ({d['scope']}); by rule: " + (", ".join(f"{k} {v}" for k, v in (d["drc_open_by_rule"] or {}).items()) or "none"))
+        mk = readiness.override_current(project)
+        if mk:
+            L.append("- made anyway on the student's decision: " + (", ".join(f"{k} {v}" for k, v in (mk.get("open_by_rule") or {}).items()) or "JLC-reject items") + f" ({mk.get('ts')})")
         for a in readiness.drc_open(project).get("accepted") or []:
             L.append(f"- accepted, not counted above: {a['rule']} ({a.get('count')} violation(s))" + (": made anyway, the fab may reject it" if a.get("anyway") else ""))
         for n in d.get("not_checked") or []:

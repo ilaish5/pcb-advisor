@@ -163,6 +163,7 @@ def _erc_all_accepted(project, erc, total):
         return False
     try:
         import ledger
+        ledger.sync_erc(project)
         items = [i for i in ledger.load(project)["items"] if (i.get("check") or {}).get("type") == "erc" and (i.get("check") or {}).get("seq") == erc.get("seq")]
     except Exception:       # noqa: BLE001 - unreadable is not accepted
         return False
@@ -603,11 +604,18 @@ def derive(project, model):
         pcb_st["notices"] = list(ra["notices"])
     stages = [idea_stage(model), bom_stage(model), sch_stage(project, model), pcb_st, rules_stage(project),
               outputs_stage(project, model), checks_stage(model)]
-    for s in stages:
-        if s["state"] not in ("clean", "done"):
-            s["primary"] = True
-            break
+    _mark_primary(stages)
     return stages, board_check_of(lt)
+
+
+def _mark_primary(stages):
+    """The first stage with work left is the primary one. A Schematic in "issues" (ERC findings the student may accept) is orange but never
+    primary: the big first-step button must not keep sending the student back to review it."""
+    for s in stages:
+        if s["state"] in ("clean", "done") or (s["id"] == "sch" and s["state"] == "issues"):
+            continue
+        s["primary"] = True
+        break
 
 
 _CONVERSATION_LOG = re.compile(r"usage-log|chat|conversation|thread|session", re.I)    # written on every chat line / click: no stage is made from them

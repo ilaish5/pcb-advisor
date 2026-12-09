@@ -37,13 +37,14 @@ function ledgerItemHTML(it) {
   const conflict = it.conflict ? `<p class="warn-t lg-conflict">Do not do this: it breaks a rule of this tool (${esc(it.conflict.rule)}). ${esc(it.conflict.why)}</p>` : '';
   const reason = it.state === 'accepted' ? `<p class="muted lg-reason">Accepted because: ${esc(it.reason)}${it.accepted_anyway ? ' (made anyway: the fab may reject this)' : ''}${it.reason_cut ? ` [${esc(it.reason_cut)}]` : ''}</p>` : '';
   const open = it.state === 'open' || it.state === 'student_fixed';
+  const erc = (it.check || {}).type === 'erc';       // an ERC finding: Check schematic again re-runs it; accepting is one click
   const manual = it.kind === 'hand_step' && (it.check || {}).type === 'manual';       // the tool has no check for it: the student closes it by saying what they did
   const acts = open && manual
     ? btn('I did it', {kind: 'line', size: 'sm', act: 'ledger-accept', lid: it.id, did: '1', title: 'The tool cannot check this step. Say in a sentence what you did; it is kept with the outputs.'})
     : open
-    ? (it.kind === 'limit' ? '' : btn(busy ? 'Checking...' : 'Done, check again', {kind: 'line', size: 'sm', act: 'ledger-done', lid: it.id, disabled: busy || undefined,
+    ? (it.kind === 'limit' || erc ? '' : btn(busy ? 'Checking...' : 'Done, check again', {kind: 'line', size: 'sm', act: 'ledger-done', lid: it.id, disabled: busy || undefined,
         title: 'The tool checks the file again as it is now. Only a check that passes closes this finding.'})) +
-      btn('Accept with a reason', {kind: 'link', size: 'sm', act: 'ledger-accept', lid: it.id, jlc: it.jlc_reject ? '1' : undefined,
+      btn(erc ? 'Accept ERC result' : 'Accept with a reason', {kind: 'link', size: 'sm', act: 'ledger-accept', lid: it.id, erc: erc ? '1' : undefined, jlc: it.jlc_reject ? '1' : undefined,
         title: it.jlc_reject ? 'The fab may reject this. You need a reason and to confirm making it anyway.' : 'You say in a sentence why this is fine. It is kept with the outputs.'})
     : it.state === 'accepted' ? btn('Open it again', {kind: 'link', size: 'sm', act: 'ledger-reopen', lid: it.id}) : '';
   const hist = (it.history || []).slice(-6).map(h => `<li><span class="m">${esc(String(h.ts || '').replace('T', ' ').slice(0, 16))}</span> ${esc(h.note || h.state)}</li>`).join('');
@@ -139,7 +140,8 @@ const LEDGER_DID = ['I did it by hand in Altium', 'I checked it on the board and
 const LEDGER_WHY = ['The fab accepts this', 'Checked on the board: it is fine', 'Will be handled on the assembled board', 'Accept the risk: not critical'];
 onAct('ledger-accept', async (el, d) => {
   // One click picks the reason (nothing to type; "Other" is optional); the pick is kept as worded, with the outputs.
-  const reason = d.did
+  const reason = d.erc ? 'Accepted ERC result'       // one click, no typed reason (ledger.ERC_DEFAULT_REASON)
+    : d.did
     ? await askPick({title: 'Mark it as done', text: 'The tool cannot check this step. Pick what you did; it is kept with the outputs.', choices: LEDGER_DID})
     : await askPick({title: 'Accept this finding', text: 'Pick why it is fine. If you change the board file afterwards, the finding opens again.', choices: LEDGER_WHY});
   if (!reason) return;

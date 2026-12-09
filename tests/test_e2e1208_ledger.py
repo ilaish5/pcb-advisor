@@ -197,6 +197,54 @@ def test_g09_an_unrelated_accepted_finding_does_not_make_the_schematic_done(empt
     assert stages.sch_stage(empty, _model(empty))["state"] == "done"
 
 
+def test_g08_make_anyway_is_written_into_the_order_note(empty, monkeypatch):
+    monkeypatch.setattr(board_results, "_stale", lambda project, rec: False)
+    _record(empty, {SHORT: 3})
+    facts = {"layers": 2, "tenting": None, "vias": None, "notes": [], "stack": "x"}
+    assert "made anyway on the student's decision" not in order_note.build(empty, facts=facts)
+    readiness.make_anyway(empty)
+    note = order_note.build(empty, facts=facts)
+    assert "made anyway on the student's decision" in note and "Short-Circuit" in note
+
+
+def test_g09_real_erc_path_makes_one_item_per_run_one_click_to_done_and_not_primary(empty, monkeypatch):
+    import erc_results
+    monkeypatch.setattr(erc_results, "_stale", lambda project, rec: False)       # no Altium project file here
+    monkeypatch.setattr(store, "sheet_ids", lambda p: ["01"])
+    monkeypatch.setattr(store, "sheet_docs", lambda p: ["x"])
+    erc_results.record(empty, "erc", {"complete": True, "clean": False, "n_errors": 2, "n_warnings": 1, "total": 3})
+    ledger.view(empty)
+    ledger.view(empty)                                          # the same run is never a second item
+    erc_items = [i for i in ledger.load(empty)["items"] if (i.get("check") or {}).get("type") == "erc"]
+    assert len(erc_items) == 1 and erc_items[0]["count"] == 3 and erc_items[0]["page"] == "sch"
+    assert stages.sch_stage(empty, _model(empty))["state"] == "issues"
+    ledger.accept(empty, erc_items[0]["id"], ledger.ERC_DEFAULT_REASON)       # the one-click default reason passes the reason rule
+    assert stages.sch_stage(empty, _model(empty))["state"] == "done"
+    # a new run: the old item is closed, the new one is open again
+    erc_results.record(empty, "erc", {"complete": True, "clean": False, "n_errors": 1, "n_warnings": 0, "total": 1})
+    ledger.view(empty)
+    assert stages.sch_stage(empty, _model(empty))["state"] == "issues"
+    assert "one-click" in LEDGER_JS or "ERC_DEFAULT" in LEDGER_JS
+
+
+def test_g09_a_schematic_in_issues_is_not_the_primary_stage():
+    sts = [{"id": "sch", "state": "issues", "primary": False}, {"id": "pcb", "state": "not_started", "primary": False}]
+    stages._mark_primary(sts)
+    assert [s["primary"] for s in sts] == [False, True]
+
+
+def test_t14_the_written_manifest_lists_a_waiting_part_only_as_unverified(empty, monkeypatch):
+    import pin_decisions
+    risk = {"line": "U1", "refs": ["U1"], "mpn": "X", "basis": "datasheet_page", "ts": "", "reason": "", "evidence": []}
+    monkeypatch.setattr(pin_decisions, "risks", lambda p, real=False: [risk])
+    monkeypatch.setattr(store, "pins_to_resolve", lambda p, **k: [{"line": "U1", "refs": ["U1"], "status": "unverified"}])
+    monkeypatch.setattr(store, "pins_warning", lambda p, rows=None: "1 part unverified")
+    pin_decisions.write_manifest(empty)
+    man = json.loads(next((store.pdir(empty) / "exports").glob("*_order_manifest.json")).read_text(encoding="utf-8"))
+    assert [r["line"] for r in man["unverified"]] == ["U1"]
+    assert not man["checked_by_datasheet_page"] and not man["accepted_risks"]
+
+
 def test_g03_two_different_placement_steps_on_the_same_parts_both_stay(empty):
     ledger._action(empty, {"type": "ledger.track", "title": "Move C5 next to U1's VDD pin", "page": "pcb"}, None)
     ledger._action(empty, {"type": "ledger.track", "title": "Rotate C5 and U1 so the via fits", "page": "pcb"}, None)
