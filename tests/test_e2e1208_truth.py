@@ -262,3 +262,30 @@ if (propNoSource({sources: [], reason: 'Per the Idea requirement "Power": 3.3 V'
 
 def test_r6_t05_example_limits_carry_their_qualifiers():
     assert "1 oz" in AGENTS and "0.13 mm" in AGENTS
+    assert re.search(r"0\.09 mm multilayer", AGENTS) and re.search(r"0\.10 mm on 1-2 layers", AGENTS)
+
+
+@pytest.mark.parametrize("text", ["What is wrong in the BOM?", "Is the BOM ok?", "can you check the BOM", "review the BOM", "Are there missing parts in my BOM?",
+                                  "any problems with the bom"])
+def test_r7_t11_bom_questions_start_the_check(text):
+    assert bom_decoupling.is_review_request(text)
+
+
+@pytest.mark.parametrize("text", ["what is a BOM?", "add a 10k resistor", "export the BOM as CSV"])
+def test_r7_t11_other_messages_do_not(text):
+    assert not bom_decoupling.is_review_request(text)
+
+
+def test_r7_t11_wiring_in_serve_runs_the_check():
+    src = (REPO / "scripts" / "serve.py").read_text(encoding="utf-8")
+    assert "bom_decoupling.is_review_request(text)" in src and "bom_decoupling.review(proj)" in src
+
+
+def test_r8_t01_refusal_sentence_follows_the_cause():
+    nf = turn_truth.plain_refusal("idea.diagram.edit: shape f_board not found")
+    bad = turn_truth.plain_refusal("idea.diagram.edit: invalid fill")
+    assert "not on the diagram" in nf
+    assert "not on the diagram" not in bad and "not valid" in bad and "none of that batch" in bad
+    assert "idea.diagram.edit" not in bad and "fill" not in bad
+    assert "not valid" in turn_truth.plain_refusal("idea.diagram.edit: too many ops (max 100)", "en")
+    assert "frame f1 not found" not in turn_truth.plain_refusal("idea.diagram.edit: frame f1 not found")

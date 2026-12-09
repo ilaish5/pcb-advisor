@@ -18,12 +18,14 @@ import store  # noqa: E402
 # the supply pin names asked for: the generic forms of any datasheet (a family table or the text names the pin group it actually has)
 SUPPLY_NAMES = ("VDD", "VDDA", "VDDIO", "VDDIO2", "VDDD", "VCC", "VCCA", "VBAT", "VDDUSB", "VCAP")
 
-_ASKS = re.compile(r"^\s*(?:please\s+)?(?:review|check|audit)\s+(?:this\s+|the\s+|my\s+)?(?:whole\s+|current\s+)?bom\b", re.I)
+_BOM = re.compile(r"\bbom\b", re.I)
+_ASKED = re.compile(r"\b(?:review|check|audit|wrong|ok|okay|fine|missing|problems?|issues?|errors?|mistakes?|correct|complete)\b", re.I)
 
 
 def is_review_request(text):
-    """The student asks to review / check the BOM (then the tool's own check runs first, as for a sheet)."""
-    return bool(_ASKS.match(str(text or "")))
+    """The student asks about the BOM's correctness (review / check / what is wrong / is it ok / anything missing): the tool's own check runs first."""
+    t = str(text or "")
+    return bool(_BOM.search(t) and _ASKED.search(t))
 
 
 def _is_ic_line(line):

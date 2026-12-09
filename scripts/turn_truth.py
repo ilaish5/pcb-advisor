@@ -254,6 +254,8 @@ MSG = {
     "todo_any": {"en": "what the reply promised next", "he": "מה שהתשובה הבטיחה לאחר מכן"},
     "diagram_refused": {"en": "The diagram was not changed: one edit named something that is not on the diagram, so none of that batch was applied. Ask again and I will redo the whole edit",
                         "he": "הדיאגרמה לא שונתה: אחת העריכות התייחסה למשהו שאינו בדיאגרמה, ולכן שום חלק מהקבוצה לא הוחל. בקש/י שוב ואבצע את כל העריכה מחדש"},
+    "diagram_invalid": {"en": "The diagram was not changed: one edit was not valid, so none of that batch was applied. Ask again and I will redo the whole edit",
+                         "he": "הדיאגרמה לא שונתה: אחת העריכות לא תקינה, ולכן שום חלק מהקבוצה לא הוחל. בקש/י שוב ואבצע את כל העריכה מחדש"},
     "fix_diagram": {"en": "(Correction: the diagram was not changed this turn; the edit was refused)",
                     "he": "(תיקון: הדיאגרמה לא שונתה בתור הזה; העריכה נדחתה)"},
     "not_applied": {"en": "(Not applied: {what})", "he": "(לא הוחל: {what})"},
@@ -397,13 +399,14 @@ def real_refusals(refused):
 
 
 _DIAG_REFUSAL = re.compile(r"^idea\.diagram\.edit\s*:", re.I)
+_NOT_FOUND = re.compile(r"\b(?:shape|frame|connector) \S+ not found\b", re.I)
 
 
 def plain_refusal(r, lang="en"):
     """A refusal as a sentence for the student: the internal "idea.diagram.edit: shape x not found" never reaches the chat."""
     r = str(r).strip()
     if _DIAG_REFUSAL.match(r):
-        return msg("diagram_refused", lang)
+        return msg("diagram_refused" if _NOT_FOUND.search(r) else "diagram_invalid", lang)
     return r
 
 
