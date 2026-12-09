@@ -339,6 +339,11 @@ def _outline_is_not_a_courtyard(d, entry):
         d["fab"], d["courtyard"], d["courtyard_size"] = d["fab"] + d["courtyard"], [], None
 
 
+def paste_pads(d):
+    """L04: [{"num", "pct"}] of the pads whose paste opening the build reduced (the preview marks them)."""
+    return [{"num": p["num"], "pct": p.get("paste_pct")} for p in d["pads"] if "paste_w" in p]
+
+
 def footprint_preview(lib, entry):
     files = part_files(lib, entry)
     name = entry.get("footprint") or ""
@@ -367,9 +372,8 @@ def footprint_preview(lib, entry):
     if d is None:
         raise PreviewError("There is no footprint to draw yet. Build the library." if not name else "The footprint could not be read. Build the library again.")
     d["notes"] = notes
-    red = [p for p in d["pads"] if "paste_w" in p]
-    d["paste_note"] = land.PASTE_NOTE if red else None
-    d["paste_pads"] = [{"num": p["num"], "pct": p.get("paste_pct")} for p in red]       # L04: the preview marks these pads
+    d["paste_pads"] = paste_pads(d)
+    d["paste_note"] = land.PASTE_NOTE if d["paste_pads"] else None
     try:
         d["offsets"] = entry.get("offsets") or land.offsets(lines, None)
     except (ValueError, IndexError):

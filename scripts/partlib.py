@@ -119,13 +119,18 @@ def _fix_pins(pins, prefix, netpins=None):
     supply or ground (generic name rules), every other pin Passive. Returns the issue lines ("pin types not verified")."""
     issues = []
     nets = {str(q.get("num")): str(q.get("net") or "") for q in netpins or []}
+    sheet_names = {str(q.get("num")): str(q.get("name") or "").strip() for q in netpins or []}
     nameless = bool(pins) and prefix not in PASSIVE_PREFIX and all(
         str(p.get("name") or "").strip() in ("", "~", str(p.get("num"))) for p in pins)
     for p in pins:
         if prefix in PASSIVE_PREFIX:
             p["type"] = "Passive"
         elif nameless:
-            net = nets.get(str(p.get("num")), "")
+            num = str(p.get("num"))
+            known = sheet_names.get(num, "")
+            if known and known not in ("~", num):          # the sheet names the pin: its name is used
+                p["name"] = known
+            net = nets.get(num, "")
             p["type"] = "Power" if POWER_NAME.match(net) or POWER_NAME.match(p.get("name") or "") else "Passive"
         elif POWER_NAME.match(p["name"] or "") or p["type"] == "Power":
             p["type"] = "Power"

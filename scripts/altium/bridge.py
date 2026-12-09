@@ -2060,7 +2060,8 @@ def sheet_fit(project, sheet=None):
     return out
 
 
-MAX_AUTO_SHEETS = 6      # a design that needs more sheets than this is not split by the tool: that is the student's call
+from limits import MAX_AUTO_SHEETS  # noqa: E402  (one number for the code and for the limits text)
+# a design that needs more sheets than this is not split by the tool: that is the student's call
 
 
 def _split_sheet(project, sid, sh, groups):

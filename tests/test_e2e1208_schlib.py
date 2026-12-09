@@ -73,7 +73,7 @@ def test_l03_unreadable_datasheet_has_a_choose_file_button():
     import pathlib
     src = (pathlib.Path(__file__).resolve().parents[1] / "ui/js/views/inspector.js").read_text(encoding="utf-8")
     ds = src[src.index("function inspDatasheetHTML"):src.index("function inspPartHTML")]
-    assert "ds_unreadable" in ds and "act: 'datasheet-file'" in ds
+    assert "act: 'datasheet-file'" in ds
     rules = (pathlib.Path(__file__).resolve().parents[1] / "runtime/AGENTS.md").read_text(encoding="utf-8")
     assert "never tell the student to put a file in a folder" in rules
 
@@ -84,17 +84,21 @@ def test_l04_preview_shows_paste_reduction():
     import partlib_land as pl
     root = pathlib.Path(__file__).resolve().parents[1]
     pad = lambda n, x, y, w, h: f"PAD|{n}|{x * pl.MM}|{y * pl.MM}|0|Top Layer|1|0|0|0|0|{w * pl.MM}|{h * pl.MM}|0|"
-    lines = [pad("1", 0, 0, 3, 3), f"PASTE|{pl.paste_expansion(3 * pl.MM, 3 * pl.MM) / pl.MM if False else -0.2 * pl.MM}"]
+    lines = [pad("1", 0, 0, 3, 3), f"PASTE|{pl.paste_expansion(3 * pl.MM, 3 * pl.MM)}"]
     d = mp.footprint_from_lines("FP", lines, "build spec")
-    assert d["pads"][0]["paste_pct"] < 100
+    assert abs(d["pads"][0]["paste_pct"] - 65) <= 2
+    got = mp.paste_pads(d)
+    assert len(got) == 1 and got[0]["num"] == "1" and abs(got[0]["pct"] - 65) <= 2
     js = (root / "ui/js/views/modelpreview.js").read_text(encoding="utf-8")
-    assert "paste_pads" in js and "fp-paste-red" in js and "paste_pct" not in js or "p.pct" in js
+    assert "paste_pads" in js
+    assert "fp-paste-red" in js
+    assert "p.pct" in js
 
 
 def test_u14_named_parts_missing_from_a_card_are_a_shortfall():
     import role_refs
     assert role_refs.shortfall("RESET (SW1) and BOOT0 (SW2)", "", ["SW1"], []) == (2, 1)
-    assert role_refs.shortfall("VDD x4 (C7-C10) and VDDA (C17)", "", ["C7"], [])[1] == 1
+    assert role_refs.shortfall("VDD x4 (C7-C10) and VDDA (C17)", "", ["C7"], []) == (5, 1)
     assert role_refs.shortfall("RESET (SW1)", "", ["SW1"], []) is None
     assert role_refs.shortfall("RESET (SW1) and BOOT0 (SW2)", "", ["SW1"], [("boot", ["SW2"])]) is None
 
@@ -104,3 +108,25 @@ def test_u14_flagged_cards_are_not_preticked():
     js = (pathlib.Path(__file__).resolve().parents[1] / "ui/js/chat.js").read_text(encoding="utf-8")
     body = js[js.index("function propTicked"):js.index("function propTicked") + 600]
     assert "p.count_warning" in body and "p.role_finding" in body
+
+
+def test_l02_sheet_pin_names_are_used():
+    import partlib
+    pins = [{"num": "1", "name": "1", "type": "Input"}, {"num": "2", "name": "2", "type": "Input"}]
+    sheet = [{"num": "1", "name": "I/O1", "net": "USB_DP"}, {"num": "2", "name": "GND", "net": "N$5"}]
+    partlib._fix_pins(pins, "U", sheet)
+    assert [p["name"] for p in pins] == ["I/O1", "GND"] and [p["type"] for p in pins] == ["Passive", "Power"]
+
+
+def test_t09_l10_text_uses_the_real_sheet_limit():
+    import limits
+    from altium import bridge
+    assert bridge.MAX_AUTO_SHEETS == limits.MAX_AUTO_SHEETS
+    assert f"up to {limits.MAX_AUTO_SHEETS} sheets" in limits.BY_ID["L10"]["says"]
+
+
+def test_l03_choose_file_always_on_the_datasheet_row():
+    import pathlib
+    src = (pathlib.Path(__file__).resolve().parents[1] / "ui/js/views/inspector.js").read_text(encoding="utf-8")
+    ds = src[src.index("function inspDatasheetHTML"):src.index("function inspPartHTML")]
+    assert "ds_unreadable" not in ds and ds.count("datasheet-file") >= 2

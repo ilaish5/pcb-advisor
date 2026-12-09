@@ -10,6 +10,8 @@ import sys
 
 import ext
 
+MAX_AUTO_SHEETS = 6      # a design that needs more sheets than this is not split by the tool: that is the student's call
+
 LIMITS = [
     {"id": "L01", "title": "A document at a web address that cannot be fetched", "page": "sources", "control": "addurl", "status": "refused",
      "says": "The server could not download the document (the site may block automatic downloads, ask for a sign-in, or be unreachable).",
@@ -50,7 +52,7 @@ LIMITS = [
      "instead": "For a controlled impedance or another pair, route it by hand in Altium with an impedance profile, then press Check board.",
      "match": r"90 ?ohm|differential[- ]pair routing|controlled impedance"},
     {"id": "L10", "title": "Ports and nets that cross sheets", "page": "sch", "control": "draw", "status": "refused",
-     "says": "A design that needs more than one sheet is split by section and drawn on several sheets; a net that runs between sheets keeps its name as a net label on each sheet, and Altium joins them by name. The drawer does not draw sheet symbols, ports or wires between sheets; a single section that is too big for one sheet is refused with a plan.",
+     "says": f"A design that needs up to {MAX_AUTO_SHEETS} sheets is split by section and drawn on several sheets; a net that runs between sheets keeps its name as a net label on each sheet, and Altium joins them by name. The drawer does not draw sheet symbols, ports or wires between sheets; a design that needs more than {MAX_AUTO_SHEETS} sheets, or a single section too big for one sheet, is refused with a plan.",
      "instead": "Draw that part by hand in Altium, or split the design as the plan says.",
      "match": r"cross[- ]sheet|(?:cannot|can.t) draw (?:a )?ports?|needs about \d+ sheets"},
     {"id": "L11", "title": "Compile and ERC in Altium", "page": "sch", "control": "draw", "status": "refused",
