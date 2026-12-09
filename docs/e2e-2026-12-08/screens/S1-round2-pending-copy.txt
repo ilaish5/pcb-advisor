@@ -1,0 +1,28 @@
+# S1 lecturer round 2: screenshots to copy (the student session was blocked from copying out of the Chrome temp folder)
+# target name <TAB> source file in C:\Users\ilaish\AppData\Local\Temp\claude-chrome-screenshots-knlP3r\
+S1-36-reopen-demo-settings.jpg	screenshot-1796682779037-0.jpg
+S1-37-project-menu.jpg	screenshot-1796682782955-1.jpg
+S1-38-opened-on-bom.jpg	screenshot-1796682798082-2.jpg
+S1-39-idea-confirmed-v2.jpg	screenshot-1796682803989-3.jpg
+S1-40-chat-opened.jpg	screenshot-1796682816910-4.jpg
+S1-41-typed-text-vanished.jpg	screenshot-1796682824781-5.jpg
+S1-42-jump-latest-nothing-sent.jpg	screenshot-1796682830602-6.jpg
+S1-43-round2-message-typed.jpg	screenshot-1796682844998-7.jpg
+S1-44-searching-5s.jpg	screenshot-1796682863703-8.jpg
+S1-45-searching-15s.jpg	screenshot-1796682863705-9.jpg
+S1-46-agent-done-3-proposed.jpg	screenshot-1796682873647-10.jpg
+S1-47-conflict-opened.jpg	screenshot-1796682882470-11.jpg
+S1-48-accepted-all-3.jpg	screenshot-1796682888551-12.jpg
+S1-49-rtc-row.jpg	screenshot-1796682893035-13.jpg
+S1-50-rtc-row-hover-pencil.jpg	screenshot-1796682895310-14.jpg
+S1-51-rtc-edit-open.jpg	screenshot-1796682898636-15.jpg
+S1-52-rtc-edit-typed.jpg	screenshot-1796682902875-16.jpg
+S1-53-rtc-saved.jpg	screenshot-1796682908123-18.jpg
+S1-54-conflict-still-shown.jpg	screenshot-1796682911436-20.jpg
+S1-55-zoom-diagram-small.png	screenshot-1796682916283-21.png
+S1-56-splitter-drag-no-effect.jpg	screenshot-1796682920348-22.jpg
+S1-57-chat-closed.jpg	screenshot-1796682924957-23.jpg
+S1-58-diagram-zoomed-38.jpg	screenshot-1796682928948-24.jpg
+S1-59-zoom-diagram-spi-labels.png	screenshot-1796682933564-25.png
+S1-60-before-confirm-again.jpg	screenshot-1796682939903-26.jpg
+S1-61-confirmed-v3-stop.jpg	screenshot-1796682946516-27.jpg

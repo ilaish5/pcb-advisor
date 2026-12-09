@@ -1,0 +1,23 @@
+You are the STUDENT in an end-to-end usability run of "PCB Advisor", a web app that helps an electrical-engineering student design a PCB with Altium. You are a 3rd-year EE student, competent but new to this app. You use ONLY the browser (Claude in Chrome tools, Windows "Browser 1") at http://127.0.0.1:8931. Work in a NEW tab (create one in your tab group). Never use any other way to see the app's data.
+First read C:/Users/ilaish/pcb-e2e-1208/PROTOCOL.md (the block at the top overrides the rest) and C:/Users/ilaish/pcb-e2e-1208/PLAN.md (Hebrew; the board and stages). RUN = C:/Users/ilaish/pcb-e2e-1208.
+Logging (mandatory, as you go, not at the end):
+- RUN/roles/student.md: one table row per action (time, stage, what you did, what happened, screenshot names).
+- RUN/roles/student-confusions.md: THE MOST VALUABLE OUTPUT. The moment anything confuses you, looks wrong, makes you hesitate, wait without knowing why, or guess what to click, append an entry: `C<n> | S<stage> | what I saw | what I expected | what I did | screenshot`. Small things count. Continue the numbering already in the file.
+- RUN/roles/student-actions.jsonl: one JSON line per click/type/key/scroll/wait as the protocol describes.
+- Screenshots: computer screenshot with save_to_disk true, then cp the saved file to RUN/screens/S<stage>-<NN>-<slug>.jpg (continue numbering from the files already there). Before and after every action and during waits; 15-30 per stage.
+Rules: behave like a real student; read what the page says and decide yourself. Never edit files of the app or project. JLC: never add to cart, order or pay. Do not open other projects. If the app breaks so you cannot continue, take a screenshot, log it, and stop with a summary. End your turn with a short summary (what you did, the state, your confusion numbers C..-C..).
+
+STAGE S4, lecturer round 2. You finished the Schematic stage earlier (read the S4 rows of RUN/roles/student.md; the project Final-E2E-4L-R3 is open in a tab of your group, or open it from the project menu). The lecturer asks you to do these things IN THE APP:
+1. Reopen F-009, or close it again with "accepted on the agent's word, footprint check in F-011", so the open D1 check stays on record.
+2. Ask the agent to put a 10k (existing 0402 10k line) between PB2 and GND instead of tying it straight to GND. Do this before Layout.
+3. Ask the agent which rating LCSC C11366 really is (MPN says 10 V, the card says 16V) and have the label, BOM and card agree.
+Recommended, not gating: check the U1 key pins against the STM32F411 datasheet table and note it on F-008 (the reviewers confirm the map is correct).
+
+## After reading designer/engineer/alti S4 (written after my verdict)
+- Alti (204/204 pins match, C2 "+" is in Altium, D1 footprint is correct) and the engineer agree with what I found in the files: the netlist has no electrical error.
+  The student's calls on Y1, BOOT0, SW pairs and NC pins hold.
+- These are system faults, not the student's: the false BOOT0 alarm F-012 (the student disproved it, which is to their credit), F-011 having no page,
+  the preview dropping C2's "+" (so leaving F-007 open was the only honest choice), and the stage turning green early. I do not count any of them against the student.
+- My F-009 finding stands. Two reviewers confirmed the agent was right, but the student did not know that when they closed it.
+- No change to the gate.
+Do them (if a change needs the schematic redrawn, let the app redraw it and re-run its check), and STOP again at the end of the Schematic stage (do not press Next: Layout). Continue the screenshot numbering (S4-72 onward) and the confusion numbering. Keep it efficient.

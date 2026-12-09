@@ -1,0 +1,3 @@
+| s4-01 | S4 | New tab -> http://127.0.0.1:8931 | Opened "demo" project on Settings; engine already Claude Code CLI | S4-01-new-tab-opens-demo-settings |
+| s4-02 | S4 | Project menu -> Final-E2E-4L-R3 | Opened on BOM page | S4-02-project-menu, S4-03-project-opens-on-bom |
+| s4-03 | S4 | Next: Schematic | Schematic page: 1 sheet, empty Main.SchDoc, "ERC not run yet", Findings "1 open finding"; buttons Draw in Altium, Check in Altium, Next: Layout | S4-04-schematic-empty-next-layout-under-cursor |
