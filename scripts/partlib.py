@@ -113,6 +113,12 @@ def _sheet_pins(project):
     return out
 
 
+def _names_from_sheet(pins, prefix):
+    """L02: True when the source symbol gave no pin names (empty or only the number), so _fix_pins takes them from the sheet."""
+    return bool(pins) and prefix not in PASSIVE_PREFIX and all(
+        str(p.get("name") or "").strip() in ("", "~", str(p.get("num"))) for p in pins)
+
+
 def _fix_pins(pins, prefix, netpins=None):
     """The kiln fixes: passives' pins Passive, power pins Power. L02: when the source gives no pin names (every name empty or only
     its number), its pin types cannot be trusted either (a default of "Input" on every pin): a pin is Power when its name or its net says
@@ -448,7 +454,9 @@ def prepare(project, fetch=True, refresh=False, fetcher=None, kicad_fetcher=None
         if got is None:
             continue
         pins, gfx, fpname = got
+        nameless = _names_from_sheet(pins, prefix)
         e["issues"] += _fix_pins(pins, prefix, sheets.get(refs[0], []))
+        sheet_named = nameless and any(str(q.get("name") or "").strip() not in ("", "~", str(q.get("num"))) for q in sheets.get(refs[0], []))
         name = build.symbol_name(keep or mpn)
         build.symbols[name] = {
             "name": name, "desc": _description(line), "pins": pins, "gfx": gfx, "footprint": fpname,
@@ -456,8 +464,10 @@ def prepare(project, fetch=True, refresh=False, fetcher=None, kicad_fetcher=None
             "comment": clean(line.get("value") or mpn, 60) if prefix in RATING_PREFIX else clean(mpn, 60),
             "params": {"MPN": clean(line.get("mpn") or mpn, 80), "Manufacturer": clean(line.get("manufacturer"), 80),
                        "LCSC": lcsc, "Description": _description(line)},
-            "hide_pin_names": len(pins) == 2 or (e.get("symbol_from") != "netlist" and not names_fit(pins, gfx))}     # a generated body is sized to its names
+            "hide_pin_names": len(pins) == 2 or (not sheet_named and e.get("symbol_from") != "netlist" and not names_fit(pins, gfx))}     # a generated body is sized to its names; L02: names the sheet gave stay visible
         e["symbol"], e["footprint"] = name, fpname
+        if sheet_named and e.get("symbol_from") != "netlist" and not names_fit(pins, gfx):
+            e["issues"].append("pin names may overlap the body: they come from the sheet and are kept visible; check the symbol in Altium")
         if build.footprints[fpname]["steps"]:
             e["step"] = build.footprints[fpname]["steps"][0].relative_to(lib).as_posix()
         partlib_mech.annotate(build.footprints[fpname], e, line)         # radio module: antenna keep-out

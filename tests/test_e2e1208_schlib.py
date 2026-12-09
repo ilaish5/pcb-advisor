@@ -107,7 +107,7 @@ def test_u14_flagged_cards_are_not_preticked():
     import pathlib
     js = (pathlib.Path(__file__).resolve().parents[1] / "ui/js/chat.js").read_text(encoding="utf-8")
     body = js[js.index("function propTicked"):js.index("function propTicked") + 600]
-    assert "p.count_warning" in body and "p.role_finding" in body
+    assert "return false" in body and "propIsUnverified" not in body and "Approve all" in js
 
 
 def test_l02_sheet_pin_names_are_used():
@@ -130,3 +130,13 @@ def test_l03_choose_file_always_on_the_datasheet_row():
     src = (pathlib.Path(__file__).resolve().parents[1] / "ui/js/views/inspector.js").read_text(encoding="utf-8")
     ds = src[src.index("function inspDatasheetHTML"):src.index("function inspPartHTML")]
     assert "ds_unreadable" not in ds and ds.count("datasheet-file") >= 2
+
+
+def test_l02_names_from_sheet_stay_visible():
+    import partlib
+    pins = [{"num": "1", "name": "1", "type": "Input"}, {"num": "2", "name": "2", "type": "Input"}, {"num": "3", "name": "3", "type": "Input"}]
+    assert partlib._names_from_sheet(pins, "U") is True
+    assert partlib._names_from_sheet([{"num": "1", "name": "IN"}], "U") is False
+    import pathlib
+    src = (pathlib.Path(__file__).resolve().parents[1] / "scripts/partlib.py").read_text(encoding="utf-8")
+    assert "not sheet_named and e.get(\"symbol_from\")" in src

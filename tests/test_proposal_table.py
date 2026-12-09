@@ -44,7 +44,7 @@ def test_the_table_has_one_row_per_proposal_and_a_tick_each():
 
 
 def test_unverified_rows_start_unticked():
-    assert "unverified" in fn(CHAT, "propIsUnverified") and "propIsUnverified(p)" in fn(CHAT, "propTicked")
+    assert "unverified" in fn(CHAT, "propIsUnverified") and "return false" in fn(CHAT, "propTicked")
 
 
 def test_style_is_in_the_shared_sheet_not_one_view():
