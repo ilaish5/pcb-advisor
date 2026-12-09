@@ -2524,7 +2524,7 @@ def is_assumed(item):
     return bool(item.get("assumed")) or item.get("status") == "assumed" or bool(_ASSUMED_RX.search(str(item.get("text") or "")))
 
 
-_ASSUMED_TAIL_RX = re.compile(r"\s*[(\[]\s*assumed\s*[)\]]\s*\.?\s*$", re.I)
+_ASSUMED_TAIL_RX = re.compile(r"[ \t]*[(\[]\s*assumed\s*[)\]]", re.I)           # the mark anywhere in the text, not only at its end
 
 
 def clear_assumed(item):
@@ -2532,7 +2532,7 @@ def clear_assumed(item):
     "(assumed)" mark go). A bulk Accept never calls this: it keeps the mark."""
     item["assumed"] = False
     if isinstance(item.get("text"), str):
-        item["text"] = _ASSUMED_TAIL_RX.sub("", item["text"])
+        item["text"] = re.sub(r"[ \t]{2,}", " ", _ASSUMED_TAIL_RX.sub("", item["text"])).strip()
     return item
 
 
@@ -2594,8 +2594,14 @@ def set_idea_goal(project, text, by="student", keep_status=False):
     if keep_status and idea.get("goal_status") == "proposed":          # B12: a part-name fix inside a description the student has not accepted yet is not an Accept
         idea["goal"] = text
         return save_idea_draft(project, idea)
+    if by == "agent":                       # the agent's description waits for the student's Accept: never shown as accepted before
+        if idea.get("goal_status") != "proposed":
+            idea["goal_prev"] = {"text": idea.get("goal", ""), "by": idea.get("goal_by", "student")}
+        idea.update(goal=text, goal_by="agent", goal_status="proposed")
+        idea["goal_ts"] = now()
+        return save_idea_draft(project, idea)
     idea.pop("goal_prev", None)
-    idea.update(goal=text, goal_by="agent" if by == "agent" else "student", goal_status="confirmed")
+    idea.update(goal=text, goal_by="student", goal_status="confirmed")
     idea["goal_ts"] = now()
     return save_idea_draft(project, idea)
 
@@ -3124,6 +3130,16 @@ def apply_diagram_edit(project, ops):
             for k in ("text", "label"):
                 if isinstance(part.get(k), str):
                     part[k] = part[k].replace("\\n", "\n")
+        # a frame is addressed by its id like a shape: update_shape / delete_shape on a frame's id is the frame op (text is its title)
+        if op_name in ("update_shape", "delete_shape") and op.get("id") \
+                and not any(x["id"] == op["id"] for x in shapes) and any(f["id"] == op["id"] for f in frames):
+            op_name = op_name.replace("_shape", "_frame")
+            op = dict(op)
+            if "title" not in op:
+                for k in ("text", "label"):
+                    if isinstance(op.get(k), str):
+                        op["title"] = op[k]
+                        break
 
         if op_name == "add_shape":
             sid = op.get("id")

@@ -418,6 +418,41 @@ def track_message(project, text, ts="", source="agent", page="", live=True):
         return None
 
 
+# T12: a check the agent says it did not finish ("I have not checked the Y1 drive level yet") must not vanish: it becomes an open item on the list.
+_CHECK_WORD = re.compile(r"\b(?:check(?:ed|ing)?|verif(?:y|ied|ying)|confirm(?:ed|ing)?|comput(?:e|ed|ing)|calculat(?:e|ed|ing)|review(?:ed|ing)?|read|looked\s+up|compared)\b", re.I)
+_UNFINISHED = re.compile(r"\b(?:not\s+(?:yet\s+)?(?:been\s+)?(?:checked|verified|confirmed|computed|calculated|reviewed|done|finished|read)|"
+                         r"(?:have|has|had|did|do|could|can)(?:n['\u2019]?t|\s+not|not)\s+(?:yet\s+)?(?:\w+\s+)?(?:check|verify|confirm|compute|calculate|review|read|finish|complete)|"
+                         r"(?:still|yet)\s+(?:to|need(?:s)?\s+to|must)\s+(?:be\s+)?(?:check|verif|confirm|comput|calculat|review|read)|"
+                         r"unable\s+to\s+(?:check|verify|confirm|compute|calculate|read)|ran\s+out\s+of\s+(?:time|steps))", re.I)
+
+
+def unfinished_checks(reply):
+    """The sentences of a reply that say a check is not done (a check word and a not-done form in one sentence; a question is not one)."""
+    out = []
+    for sent in _sentences(original(reply)):
+        if sent.rstrip().endswith("?"):
+            continue
+        if _CHECK_WORD.search(sent) and _UNFINISHED.search(sent):
+            out.append(sent[:300])
+    return out[:5]
+
+
+def track_unfinished(project, reply, source="agent"):
+    """One open hand_step item per unfinished check the reply names (same sentence, same item). Returns the items. Never raises."""
+    items = []
+    try:
+        for sent in unfinished_checks(reply):
+            it = add(project, "chk:" + hashlib.sha256(_norm(sent).encode("utf-8")).hexdigest()[:12], "hand_step", "Not done yet: " + _cut(sent, 150),
+                     detail=sent, page="", source=source, check={"type": "manual"}, extra={"unfinished": True}, reopen_closed=False)
+            if it:
+                items.append(it)
+    except LedgerCorrupt:
+        raise
+    except Exception as exc:       # noqa: BLE001
+        print(f"(ledger: unfinished check not tracked: {type(exc).__name__}: {exc})", file=sys.stderr)
+    return items
+
+
 _BACKFILL_SEEN = {}
 
 
@@ -940,7 +975,7 @@ def annotate_reply(project, reply, applied=None):
     import limits
     text = str(reply or "")
     own = tracked_ids(applied)
-    ids, notes, limit_ids = list(dict.fromkeys(own)), [], []
+    ids, notes, limit_ids, unfinished_ids = list(dict.fromkeys(own)), [], [], []
     try:
         load(project)       # a damaged list is still said (LedgerCorrupt), as before
         tracked = []       # a finding comes from a structured ledger.track action, never from a plain chat sentence
@@ -957,6 +992,10 @@ def annotate_reply(project, reply, applied=None):
                 notes.append(f"Not done: {lim['title']}. {lim['says']} Instead: {lim['instead']}")
             if lim:
                 limit_ids.append(it["id"])
+        for it in track_unfinished(project, text):          # T12: a check the reply says is not done stays on the list
+            if it["id"] not in ids:
+                ids.append(it["id"])
+                unfinished_ids.append(it["id"])
     except LedgerCorrupt as exc:
         notes.append(f"Nothing in this reply was added to your Findings list. {exc}")
     if not any(n.startswith("Do not follow the step") for n in notes):
@@ -967,6 +1006,10 @@ def annotate_reply(project, reply, applied=None):
     if wrong:
         notes.append(limits.correction(wrong))
     if ids:
-        steps = [i for i in ids if i not in limit_ids]
-        notes.append("Tracked on your Findings list: " + ", ".join(ids) + "." + (" Press Done there when you have done it and the tool checks the file again." if steps else " It stays there as a reminder of what the tool does not do."))
+        steps = [i for i in ids if i not in limit_ids and i not in unfinished_ids]
+        tail = (" Press Done there when you have done it and the tool checks the file again." if steps
+                else "" if unfinished_ids and len(unfinished_ids) == len(ids) else " It stays there as a reminder of what the tool does not do.")
+        if unfinished_ids:
+            tail += " Not done yet: " + ", ".join(unfinished_ids) + " stay" + ("s" if len(unfinished_ids) == 1 else "") + " on your Findings list until checked."
+        notes.append("Tracked on your Findings list: " + ", ".join(ids) + "." + tail)
     return (text + "".join("\n\n" + n for n in notes)).strip(), ids
