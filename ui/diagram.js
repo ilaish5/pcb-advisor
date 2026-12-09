@@ -2005,6 +2005,7 @@
       // Canvas Zoom wheel
       this.canvasWrap.addEventListener('wheel', (e) => {
         if (e.target.closest('.diag-popover')) return;   // a long popover scrolls itself
+        if (!(e.ctrlKey || e.metaKey)) return;           // U11: the plain wheel scrolls the page; Ctrl+wheel and the buttons zoom
         e.preventDefault();
         this.userHasPannedOrZoomed = true;
         const rect = this.svgEl.getBoundingClientRect();

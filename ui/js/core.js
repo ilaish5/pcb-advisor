@@ -42,7 +42,34 @@ function apiFailTitle(path, status) {
   for (const [rx, t] of API_FAIL_TITLES) if (rx.test(String(path))) return t;
   return status >= 500 ? 'The app hit a problem' : 'That did not work';
 }
+/* U05: any action (POST) that runs longer than a moment shows "Still working… N s" in one fixed spot until it ends. The chat has its own working line. */
+const workJobs = new Map();
+let workTimer = null, workSeq = 0;
+const workSay = secs => 'Still working… ' + (secs >= 60 ? Math.floor(secs / 60) + ' min ' + (secs % 60) + ' s' : secs + ' s') + ' (Altium actions can take minutes)';
+function workTick() {
+  let el = document.getElementById('work-clock');
+  // an Altium step returns at once and is then polled: the job is "running" while the page's step is busy (previews.js pvBusy / pvStartedAt)
+  const polled = typeof pvBusy !== 'undefined' && pvBusy && typeof pvStartedAt !== 'undefined' && pvStartedAt ? pvStartedAt : 0;
+  if (!workJobs.size && !polled) { if (el) el.remove(); clearInterval(workTimer); workTimer = null; return; }
+  const oldest = Math.min(...workJobs.values(), polled || Infinity);
+  const secs = Math.floor((Date.now() - oldest) / 1000);
+  if (secs < 3) return;
+  if (!el) { el = document.createElement('div'); el.id = 'work-clock'; el.className = 'work-clock'; el.setAttribute('role', 'status'); document.body.appendChild(el); }
+  el.textContent = workSay(secs);
+}
+function workStart(path, body) {
+  if (body === undefined || /^\/api\/chat\b/.test(path)) return 0;
+  const id = ++workSeq;
+  workJobs.set(id, Date.now());
+  if (!workTimer) workTimer = setInterval(workTick, 1000);
+  return id;
+}
+function workEnd(id) { if (id) { workJobs.delete(id); workTick(); } }
 async function api(path, body, opts = {}) {
+  const job = workStart(path, body);
+  try { return await apiInner(path, body, opts); } finally { workEnd(job); }
+}
+async function apiInner(path, body, opts = {}) {
   const sep = path.includes('?') ? '&' : '?';
   const url = path + sep + q();
   const sid = {'X-Usage-Session': window.USAGE_SESSION || ''};      // which page load this request came from (the usage log)
@@ -258,6 +285,15 @@ document.addEventListener('pointerdown', e => { uiPressed = !!(e.target.closest 
 const uiRelease = () => { if (!uiPressed) return; uiPressed = false; setTimeout(() => { if (S) render(); }, 0); };     // after the click of this press has run
 document.addEventListener('pointerup', uiRelease, true);
 document.addEventListener('pointercancel', uiRelease, true);
+/* U04: a button whose action is still running stays disabled (aria-busy) with whatever label it has: every redraw puts the busy state
+   back on the buttons of the running actions, and takes it off the ones whose action has ended. Only the clicked button is held, never the page. */
+function uiSyncBusy() {
+  document.querySelectorAll('button').forEach(b => {
+    const on = BUSY.size > 0 && BUSY.has(busyKey(b));
+    if (on) { if (b.getAttribute('aria-busy') !== 'true') b.setAttribute('aria-busy', 'true'); }
+    else if (b.getAttribute('aria-busy') === 'true') b.removeAttribute('aria-busy');
+  });
+}
 function render(force) {
   if (!S) return;
   if (uiPressed && !force) return;
@@ -272,6 +308,7 @@ function render(force) {
   renderChat(force);
   const key = JSON.stringify([S.bom, S.proposals, S.library, S.sources, S.sheets, S.idea, S.idea_draft, S.totals, S.memory, S.exports, S.checks, S.stages, S.draft, S.board_check, S.erc, S.pin_decisions, S.mcp_checks, page, tab, mainKey(), sideKey(), libExport, sheetId, impInfo, impSel, impReport, impBusy, libBusy, libNote, libProg, S.ops]);
   if (force || key !== lastCenterKey) { lastCenterKey = key; renderCenter(force); }
+  if (typeof uiSyncBusy === 'function') uiSyncBusy();
 }
 // go('workspace', 'bom') or go('bom') shows a stage in the main sheet; go('sources') a page. See shell.js.
 // select(key) marks a part and opens the inspector; it leaves bom, sch and pcb where they are.
@@ -418,14 +455,14 @@ function askText(o) {
     dlg.setAttribute('aria-labelledby', 'dlg-title');
     dlg.innerHTML = `<form method="dialog"><h2 id="dlg-title">${esc(o.title || '')}</h2>
       <label class="field"><span>${esc(o.label || '')}</span><input class="in" name="v" value="${esc(o.value || '')}" placeholder="${esc(o.placeholder || '')}" autocomplete="off" required>${o.hint ? `<small>${esc(o.hint)}</small>` : ''}</label>
-      ${o.layers ? `<label class="field"><span>Copper layers</span><select class="in" name="layers"><option value="2">2 layers</option><option value="4">4 layers</option></select></label>` : ''}
+      ${o.layers ? `<fieldset class="field layers-pick"><legend>Copper layers</legend><label><input type="radio" name="layers" value="2" checked> 2 layers</label> <label><input type="radio" name="layers" value="4"> 4 layers</label><small>Board size is set in mm on the Idea page.</small></fieldset>` : ''}
       <div class="acts"><button type="button" class="btn" data-cancel>Cancel</button><button type="submit" class="btn pri" value="ok">${esc(o.confirm || 'OK')}</button></div></form>`;
     // Cancel is not a submit button: Enter in the field submits the form through its first submit button, which must be the OK one
     dlg.querySelector('[data-cancel]').addEventListener('click', () => dlg.close('cancel'));
     dlg.addEventListener('close', () => {
       const v = dlg.querySelector('input').value.trim();
       const ok = dlg.returnValue === 'ok' && v;
-      const ls = dlg.querySelector('select[name=layers]');
+      const ls = dlg.querySelector('input[name=layers]:checked');       // U07: the visibly chosen option is the one that is sent
       askText.layers = ls ? Number(ls.value) : null;
       dlg.remove();
       resolve(ok ? v : null);
@@ -534,7 +571,7 @@ document.addEventListener('click', async e => {
     if (d.chat) { openPart(d.chat); return; }
     if (d.sheet) { sheetId = d.sheet; svgCache = {key: '', text: ''}; render(true); return; }
   } catch (err) { /* api() already toasted */ }
-  finally { if (guard) { BUSY.delete(busyId); el.removeAttribute('aria-busy'); } }
+  finally { if (guard) { BUSY.delete(busyId); el.removeAttribute('aria-busy'); uiSyncBusy(); } }
   if (el.classList.contains('sug')) { send(el.textContent); return; }
 });
 document.addEventListener('change', async e => {

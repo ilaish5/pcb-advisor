@@ -116,7 +116,7 @@ def test_jump_to_latest_floats_without_taking_room():
 
 def test_the_list_follows_its_end_only_while_the_student_is_there():
     follow = body("function chatFollow(", "function chatJump(")
-    assert "if (chatAtEnd" in follow and "j.hidden = chatAtEnd" in follow
+    assert "if (chatAtEnd" in follow and "const hide = chatAtEnd && !away" in follow
     rt = body("function renderThread(", "/* ---------- the composer ---------- */")
     assert "S.chat.at(-1).role === 'user'" in rt, "only the student's own message brings them back to the end"
     assert "chatAtEnd = sc.scrollHeight - sc.scrollTop - sc.clientHeight <" in CHAT_JS

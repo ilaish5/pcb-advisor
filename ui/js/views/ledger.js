@@ -147,7 +147,7 @@ onAct('ledger-accept', async (el, d) => {
   if (!reason) return;
   let anyway = false;
   if (d.jlc) {
-    const ok = await askChoice({title: 'The fab may reject this', text: 'JLC may refuse or change the board because of this finding. Make it anyway?', yes: 'Make it anyway', no: false});
+    const ok = await askChoice({title: 'The fab may reject this', text: 'JLC may refuse or change the board because of this finding. Accept this risk?', yes: 'Accept risk', no: false});
     if (!ok) return;
     anyway = true;
   }

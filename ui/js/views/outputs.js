@@ -379,7 +379,7 @@ function outRow(f, showTimes, showLin) {
     ${showTimes ? `<td class="muted c-mod" title="${esc(outFull(at))}">${at ? `<time datetime="${esc(at)}" data-ago>${esc(outAgo(at))}</time>` : ''}</td>` : ''}
     ${showLin ? `<td class="c-lin">${outLineage(f)}</td>` : ''}
     <td class="num">${esc(outSize(f.size))}</td>
-    <td><div class="row-acts">${showLin ? outRemakeBtn(f) : ''}<a class="btn icon sm out-dl" href="${esc(outUrl(f.name))}" download="${esc(f.name)}" title="Download ${esc(f.name)}" aria-label="Download ${esc(f.name)}">${icon('download')}</a></div></td></tr>`;
+    <td><div class="row-acts">${typeof GERBER_FILE !== 'undefined' && GERBER_FILE.test(f.name || '') ? btn('View', {kind: 'line', size: 'sm', act: 'gerber-view', name: f.name, title: 'Look at this Gerber layer in the app (basic viewer)'}) : ''}${showLin ? outRemakeBtn(f) : ''}<a class="btn icon sm out-dl" href="${esc(outUrl(f.name))}" download="${esc(f.name)}" title="Download ${esc(f.name)}" aria-label="Download ${esc(f.name)}">${icon('download')}</a></div></td></tr>`;
 }
 /* ---------- what Altium wrote into its own outputs folder ("Project Outputs for ..."), read from the server ---------- */
 let OUT_ALT = null, outAltFor = null, outAltNote = null;      // OUT_ALT: {root, folders:[{folder, files, newest}], files, newest}; outAltNote: {text, bad} of the last run

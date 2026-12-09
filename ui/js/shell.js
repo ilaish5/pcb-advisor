@@ -111,21 +111,26 @@ const stageOf = id => (S && Array.isArray(S.stages) ? S.stages.find(x => x && x.
 function bomLibraryOpen() {
   return (S && Array.isArray(S.bom) ? S.bom : []).some(l => l && !l.dnp && !l.nobuy && l.library === 'missing');
 }
-function bomNextBtn() {
-  const lines = S && S.totals ? S.totals.lines : null;
-  if (lines === 0) return btn('Next: Schematic', {kind: 'line', act: 'stage-next', stage: 'bom', to: 'sch', disabled: true, title: 'Add parts to the BOM first.'});
-  if (bomLibraryOpen()) return btn('Next: Build library', {kind: 'line', act: 'libbuild', title: 'The parts have no symbols or footprints yet. Build the library, then draw the schematic.'});
-  return null;
+function nextStepBtn(id) {
+  const n = nextStepOf(id);
+  if (!n) return '';
+  if (n.act) return btn(n.label, {kind: 'line', act: n.act, title: 'The parts have no symbols or footprints yet. Build the library, then draw the schematic.'});
+  if (n.blocked) return btn(n.label, {kind: 'line', act: 'stage-next', stage: id, to: n.to, disabled: true, title: n.why || ''});
+  return btn(n.label, {kind: n.primary ? 'pri' : 'line', act: 'stage-next', stage: id, to: n.to});
 }
-function stageNextBtn(id) {
+/* THE next step: the chat chip, the page's line, the button and the agent's context all read this one answer: {to: stage id, label}.
+   BOM first waits for parts, then for the library; then the server's step when it leads to another page; else the stage after this one. */
+function nextStepOf(id) {
   const st = stageOf(id), n = st && st.next;
-  if (id === 'bom') { const b = bomNextBtn(); if (b) return b; }
-  // the server's own next step when it leads to another page; when it is on this very page (draw, place, route, review...) or empty, the
-  // page still offers the following stage as an outlined "Next: <stage>" so every stage page has one (the last stage, DFM, has none)
-  if (n && n.label && /^go:/.test(n.act || '') && n.act !== 'go:' + id) return btn(n.label, {kind: st.primary ? 'pri' : 'line', act: 'stage-next', stage: id, to: n.act.slice(3)});
-  const i = STAGES.findIndex(s => s[0] === id), f = i >= 0 ? STAGES[i + 1] : null;
-  return f ? btn('Next: ' + f[1], {kind: 'line', act: 'stage-next', stage: id, to: f[0]}) : '';
+  if (id === 'bom' && S && S.totals && S.totals.lines === 0) return {to: 'sch', label: 'Next: Schematic', blocked: true, why: 'Add parts to the BOM first.'};
+  if (id === 'bom' && bomLibraryOpen()) return {to: 'bom', label: 'Next: Build library', act: 'libbuild'};
+  if (id === 'sch' && S && Array.isArray(S.sheets) && !S.sheets.length) return {to: 'pcb', label: 'Next: Layout', blocked: true, why: 'Draw the schematic first: there is nothing to lay out yet.'};       // C106
+  if (n && n.label && /^go:/.test(n.act || '') && n.act !== 'go:' + id) return {to: n.act.slice(3), label: n.label, primary: !!(st && st.primary)};
+  const i = STAGES.findIndex(x => x[0] === id), f = i >= 0 ? STAGES[i + 1] : null;
+  return f ? {to: f[0], label: 'Next: ' + f[1]} : null;
 }
+const bomNextBtn = () => { const n = nextStepOf('bom'); return n && (n.blocked || n.act) ? nextStepBtn('bom') : null; };
+const stageNextBtn = id => nextStepBtn(id);
 // Library and Sources are not stages: their Next goes to the stage where the work goes on (the server's primary one), else none
 function pageNextBtn() {
   const p = S && Array.isArray(S.stages) ? S.stages.find(x => x && x.primary) : null;

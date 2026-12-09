@@ -3514,6 +3514,23 @@ def chat_about(raw):
     return {"kind": raw["kind"], "id": ident, "label": str(raw.get("label") or ident).strip()[:200]}
 
 
+NEXT_STAGES = ("idea", "bom", "sch", "pcb", "rules", "outputs", "checks")
+
+
+def chat_next_step(raw):
+    """U03: the next step the page shows the student ({to: stage id, label}), cleaned, or None. The agent names this one when asked what to do next."""
+    if not isinstance(raw, dict) or raw.get("to") not in NEXT_STAGES:
+        return None
+    label = re.sub(r"\s+", " ", str(raw.get("label") or "")).strip()[:120]
+    if not label:
+        return None
+    out = {"to": raw["to"], "label": label}
+    if raw.get("blocked") is True:       # the page shows this step greyed out
+        out["blocked"] = True
+        out["why"] = re.sub(r"\s+", " ", str(raw.get("why") or "")).strip()[:160]
+    return out
+
+
 def about_context(project, about):
     """What the engine is told about the thing the student pointed at, in front of their question.
     A part gets the same context card a part conversation starts with."""
@@ -4576,6 +4593,13 @@ class Handler(BaseHTTPRequestHandler):
                         ask = ("[this conversation is about one part; its context]\n"
                                f"{json.dumps(ctx, ensure_ascii=False, indent=2)}\n\n{text}")
                 ask = turn_effects.parts_turn_ask(text, generated, ask)
+                _next = chat_next_step(data.get("next_step"))
+                if _next and _next.get("blocked"):
+                    ask = (f"[the page shows the student \"{_next['label']}\" (stage {_next['to']}) greyed out: not possible yet. "
+                           f"When asked what to do next, say first: {_next.get('why') or 'finish this stage'}. Do not send them to {_next['to']} yet]\n" + ask)
+                elif _next:
+                    ask = (f"[the page shows the student this next step: \"{_next['label']}\" (stage {_next['to']}). "
+                           "When asked what to do next, name this one, not another]\n" + ask)
                 if review:
                     ask = ("[this message only asks: answer it. Do not start anything in Altium and do not change the project; the only actions "
                            "allowed are chat.ask, ledger.track and proposals]\n\n") + ask

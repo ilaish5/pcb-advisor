@@ -11,3 +11,8 @@
 - P03: run Place parts on a board with a connector data path through an ESD part, a crystal with load caps and a cap whose role names a connector; expect ESD next to the connector, load caps next to the crystal, the connector cap next to the connector, and no placement warning for them
 - P06: run Add PcbDoc on a project whose Idea says 4 layers and 50x50 mm; expect the new PcbDoc to hold 4 copper layers (Mid-Layer 1 and 2) and a 50x50 mm outline at once (size_applied true), and the action result to say layers from the Idea; with no Idea values expect 2 layers, the placeholder outline and "default" notes
 - P05: run Place parts with M3 holes then DRC; expect no Hole Size violation on H*; the board's HoleSize rule Max is at least 6.3 mm after the run
+- U12: open Outputs after generating Gerbers in Altium, click View on a .GTL and a .GKO; expect copper/outline drawn, a note listing unsupported macro shapes
+- U05: run Check board / resize on a real board; expect a 'Still working... N s' pill after 3 s, gone when Altium answers
+- U11: open Layout on a 4-layer board; expect plain wheel scrolls the page, Ctrl+wheel zooms, the Layers menu lists Inner only when the board has inner copper (drawn by the server's layout preview, not new in this lane); clicking a track or pad highlights its net
+- U05: start a long Altium step (Check board); expect the 'Still working' pill to follow the step while it is polled, not only the first request
+- U02 (partial: only the layout is pinned; blank-while-streaming is NOT proven fixed): stream a long answer in a narrow window and keep watching; expect the conversation never goes blank or shrinks to a strip and Jump to latest stays visible; if it still blanks, note the exact moment and the console error
