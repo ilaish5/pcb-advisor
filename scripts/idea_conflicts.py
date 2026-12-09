@@ -40,6 +40,11 @@ _PERSIST = re.compile(r"\b(?:unplugged|power[- ]?(?:off|down|loss|cycle|fail\w*)
                       r"retain\w*|stay(?:s)? correct|survives?|remember\w*)\b")
 _HOSTSET = re.compile(r"\b(?:set|sent|sync\w*|updated|provided|supplied|received|pushed|loaded|fed)\b.{0,40}\b(?:from|by|over|via|through|with|to)\b.{0,30}\b(?:pc|host|computer|phone|app|usb|ntp|gps|network|server|laptop)\b"
                       r"|\b(?:pc|host|computer|phone|app|laptop)\b.{0,30}\b(?:sets?|sends?|supplies|provides|pushes)\b|\bat every (?:connection|plug|boot|start)|each time (?:the board is )?plugged|every time (?:it is )?(?:plugged|connected)")
+# the time ITSELF is set from outside: "the PC sets the RTC time", "clock is synced over USB". "Timestamps are sent to the PC" is not this.
+_TIME_OBJ = r"(?:time|clock|rtc|date)"
+_SETS_TIME = re.compile(rf"\b(?:sets?|setting|sync\w*|updat\w*|program\w*|writes?|loads?|provid\w*|suppl\w*)\b[^.;]{{0,25}}\b{_TIME_OBJ}\b"
+                        rf"|\b{_TIME_OBJ}\b[^.;]{{0,25}}\b(?:is|are|gets?|being)?\s*(?:set|synced|synchroni[sz]ed|updated|provided|loaded|received)\b"
+                        rf"|\b(?:pc|host|computer|phone|app|laptop)\b[^.;]{{0,30}}\b(?:sets?|sends?|syncs?|supplies|provides|pushes)\b[^.;]{{0,25}}\b{_TIME_OBJ}\b")
 _RADIO = re.compile(r"\b(?:bluetooth|ble\b|bt\b|wi-?fi|wlan|802\.11|lora(?:wan)?|zigbee|thread\b|nfc|rfid|sub-?ghz|2\.4\s?ghz|cellular|lte\b|nb-?iot|gsm|gprs|esp32|esp8266|nrf5\d|"
                     r"radio|wireless|rf (?:module|transceiver|link|front)|transmitter|transceiver|antenna)")
 _NO_RADIO = re.compile(rf"\b{_NEG}\s+(?:\w+\s+){{0,3}}?(?:radio|wireless|rf\b|transmitter|transceiver|bluetooth|wi-?fi|ble\b|cellular|antenna)|\b(?:radio|wireless)[- ]?(?:less|free)\b")
@@ -246,11 +251,16 @@ def find(items):
     per pair is reported. An item that is not text, or an empty one, is skipped."""
     rows = [(i, it) for i, it in enumerate(items or []) if isinstance(it, dict) and str(it.get("text") or "").strip()]
     out = []
+    # U09: "how the time is set again" may be said by ANY item that talks about the clock (the row the student edits is not always the one the
+    # conflict names): once one does, the clock/no-battery conflict is resolved for the whole idea.
+    clock_set = any(_HOSTSET.search(_t(it)) and _SETS_TIME.search(_t(it)) for _, it in rows)
     for x in range(len(rows)):
         for y in range(x + 1, len(rows)):
             (i, ia), (j, ib) = rows[x], rows[y]
             ta, tb = _t(ia), _t(ib)
             for rule in RULES:
+                if clock_set and rule is _r_rtc_no_battery:
+                    continue
                 why = None
                 for first, second, fa, fb in ((ta, tb, ia, ib), (tb, ta, ib, ia)):
                     try:

@@ -58,7 +58,13 @@ def test_placement_no_overlap_and_honest_findings(board):
     assert plan["errors"] == [] and problems == []                  # every part placed, 0 overlaps, inside the outline, nets as the netlist
     assert not [p for p in problems if "overlap" in p]
     # every decoupling cap is within 3 mm of its supply pin: no finding on a cap (the crystal has its own test)
-    assert errors == [] and [f for f in plan["findings"] if f["ref"] != "Y1"] == [], plan["findings"]
+    # P04: the load caps of the crystal are checked too (beside the crystal, not beyond it). This dense board has no room between the
+    # crystal and the MCU, so the tool may say so; it must say it truthfully (measured from the placed pads) and nothing else is found.
+    assert errors == []
+    other = [f for f in plan["findings"] if f["ref"] != "Y1"]
+    assert all(f.get("role_near") and "(load capacitor of Y1)" in f["text"] and "beyond the crystal" in f["text"] for f in other), plan["findings"]
+    xy = lambda r, n: next(((p["x_mm"], p["y_mm"]) for p in doc["pads"] if p["ref"] == r and p["name"] == str(n)), None)      # noqa: E731
+    assert sorted(f["text"] for f in other) == sorted(f["text"] for f in layout.role_near_findings(parts, xy)), plan["findings"]
 
 
 def test_every_decap_near_its_vdd_pin_or_a_truthful_warning(board):

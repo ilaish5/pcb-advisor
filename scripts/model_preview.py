@@ -304,6 +304,7 @@ def footprint_from_lines(name, lines, source):
             elif f[0] == "PASTE" and pads:                  # the paste opening of the pad before it
                 p, e = pads[-1], _mm(f[1])
                 p["paste_w"], p["paste_h"] = round(p["w"] + 2 * e, 4), round(p["h"] + 2 * e, 4)
+                p["paste_pct"] = round(100 * p["paste_w"] * p["paste_h"] / (p["w"] * p["h"])) if p["w"] and p["h"] else None
             elif f[0] == "TRACK" and LAYER_KIND.get(f[6]):
                 art[LAYER_KIND[f[6]]].append({"k": "line", "x1": _mm(f[1]), "y1": _mm(f[2]), "x2": _mm(f[3]), "y2": _mm(f[4]), "w": _mm(f[5])})
             elif f[0] == "ARC" and LAYER_KIND.get(f[7]):
@@ -338,6 +339,11 @@ def _outline_is_not_a_courtyard(d, entry):
         d["fab"], d["courtyard"], d["courtyard_size"] = d["fab"] + d["courtyard"], [], None
 
 
+def paste_pads(d):
+    """L04: [{"num", "pct"}] of the pads whose paste opening the build reduced (the preview marks them)."""
+    return [{"num": p["num"], "pct": p.get("paste_pct")} for p in d["pads"] if "paste_w" in p]
+
+
 def footprint_preview(lib, entry):
     files = part_files(lib, entry)
     name = entry.get("footprint") or ""
@@ -366,7 +372,8 @@ def footprint_preview(lib, entry):
     if d is None:
         raise PreviewError("There is no footprint to draw yet. Build the library." if not name else "The footprint could not be read. Build the library again.")
     d["notes"] = notes
-    d["paste_note"] = land.PASTE_NOTE if any("paste_w" in p for p in d["pads"]) else None
+    d["paste_pads"] = paste_pads(d)
+    d["paste_note"] = land.PASTE_NOTE if d["paste_pads"] else None
     try:
         d["offsets"] = entry.get("offsets") or land.offsets(lines, None)
     except (ValueError, IndexError):

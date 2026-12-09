@@ -97,6 +97,6 @@ def test_agent_tracked_items_are_not_counted_twice(empty):
     (store.pdir(empty) / "chats" / "c.jsonl").write_text(json.dumps(rec) + "\n", encoding="utf-8")
     ledger.backfill(empty)
     assert len(ledger.load(empty)["items"]) == 2
-    # without the agent's own items the reply still gets one
+    # without a structured ledger.track a plain sentence is no finding (E2E T06)
     ledger.annotate_reply(empty, "Move C9 by hand in Altium, then press Done.", [])
-    assert len(ledger.load(empty)["items"]) == 3
+    assert len(ledger.load(empty)["items"]) == 2

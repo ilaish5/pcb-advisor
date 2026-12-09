@@ -171,24 +171,33 @@ def build_preset(board=None) -> dict:
         attrs={"MINIMUMRING": mil_text(6)}, mm={"value_mm": round(6 * MIL, 4)},
         scope1="IsVia", priority=2, fab_min=round((vd - vh) / 2, 4),
         fab_basis="JLC minimum via: (diameter - hole) / 2 [P1]", dfm=["Annular ring"])
-    add("HoleSize", "HoleSize", "Min: 12mil, Max: 248.0315mil",
+    # the system places its own mounting holes (3.2 mm for M3, up to the diameter the Idea confirms): the rule covers the largest of them
+    hole_max = max(6.3, _num(board.get("max_hole_mm") if isinstance(board, dict) else None, 0.0))
+    hole_max_mil = mm_to_mil_text(hole_max) if hole_max > 6.3 else "248.0315mil"
+    add("HoleSize", "HoleSize", f"Min: 12mil, Max: {hole_max_mil[:-3]}mil",
         f"Drill range. JLC drills {_g(0.3 if v['layers'] == 1 else 0.15)} to 6.3 mm; larger holes are CNC-routed from a smaller drill [P1]. "
         "The preset minimum is the standard 0.3 mm drill: holes below it can add a surcharge [P13].",
-        attrs={"MINLIMIT": "12mil", "MAXLIMIT": "248.0315mil"},
-        mm={"min_mm": round(12 * MIL, 4), "max_mm": 6.3},
+        attrs={"MINLIMIT": "12mil", "MAXLIMIT": hole_max_mil},
+        mm={"min_mm": round(12 * MIL, 4), "max_mm": round(hole_max, 4)},
         fab_min={"min": 0.3 if v["layers"] == 1 else 0.15}, fab_basis="JLC smallest drill [P1]")
 
     # -- solder mask and silkscreen
-    add("SilkToSolderMaskClearance", "SilkToSolderMaskClearance", "6mil",
+    add("SilkToSolderMaskClearance", "SilkToSolderMaskClearance", "7mil",
         "Silkscreen to mask opening. JLC: pad to silkscreen 0.15 mm, silk line >= 0.15 mm [P1]. Altium measures to the mask "
-        "opening, so silk to pad is this plus the mask expansion; JLCDFM flags silk to pad Danger below 5 mil, Warning below 7 mil.",
-        attrs={"MINSILKSCREENTOMASKGAP": "6mil", "CLEARANCETOEXPOSEDCOPPER": "TRUE"},
-        mm={"value_mm": round(6 * MIL, 4)}, fab_min=0.15, fab_basis="JLC pad to silkscreen [P1]")
-    add("SolderMaskExpansion", "SolderMaskExpansion", "2mil",
-        "Mask opening beyond the pad, per side. JLC accepts 1:1 openings (zero expansion) since the June 2025 LDI upgrade, calls 0.1 mm "
-        "generally recommended and asks >= 0.09 mm between an opening and a neighbouring trace; a negative expansion covers the pad "
-        "[P1, P7]. 2 mil (0.05 mm) is the advisor's start value inside that range, not a JLC standard.",
-        attrs={"EXPANSION": "2mil"}, mm={"value_mm": round(2 * MIL, 4)})
+        "opening, so silk to pad is this plus the mask expansion (0 in this preset, so 7 mil here is 7 mil to the pad); JLCDFM flags silk "
+        "to pad Danger below 5 mil, Warning below 7 mil.",
+        attrs={"MINSILKSCREENTOMASKGAP": "7mil", "CLEARANCETOEXPOSEDCOPPER": "TRUE"},
+        mm={"value_mm": round(7 * MIL, 4)}, fab_min=0.15, fab_basis="JLC pad to silkscreen [P1]")
+    # R03: zero expansion. JLC accepts 1:1 mask openings since the June 2025 LDI upgrade (shared/reference/jlc/pcb-capabilities.en.md,
+    # "Solder mask", P1). Every mil of expansion eats the dam between two openings twice (once per pad): at 0.5 mm pitch a 0.30 mm pad leaves
+    # 0.20 mm of copper gap, and 2 mil per side takes it to ~0.10 mm, a sliver. With 0 the dam is the whole pad gap, so no pair of pads gets
+    # a sliver that the pad spacing itself does not already give. A board that wants more than 1:1 sets it per rule or per pad.
+    add("SolderMaskExpansion", "SolderMaskExpansion", "0mil",
+        "Mask opening beyond the pad, per side. 0: JLC accepts 1:1 openings (zero expansion) since the June 2025 LDI upgrade [P1], and with "
+        "0 the mask dam between two pads is the whole gap between them. Any expansion narrows that dam twice (once per pad) and makes "
+        "slivers between fine-pitch pads; JLC calls 0.1 mm generally recommended and asks >= 0.09 mm between an opening and a neighbouring "
+        "trace [P1, P7], so raise it only where the pads are far apart. A negative expansion covers the pad.",
+        attrs={"EXPANSION": "0mil"}, mm={"value_mm": 0.0})
     add("SolderMaskExpansion", "SolderMaskExpansion_Via", "2mil",
         "The tool tents the vias it draws on both sides, whether this rule is on or off. This rule reaches the board only through the "
         "downloaded .RUL, and it tents only the top side of vias drawn by hand in Altium (ISTENTINGTOP is the key Altium writes for "

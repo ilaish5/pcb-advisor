@@ -207,9 +207,11 @@ function inspLibHTML(l) {
 }
 function inspDatasheetHTML(l) {
   if (l.datasheet) {
-    const known = !!srcByName(l.datasheet);
+    const known = !!srcByName(l.datasheet), r = bomLibRow(l);
+    // L03: the status says "attach a datasheet that can be read": the button for it is here, one click (upload + link + check)
+    const swap = btn('Choose file', {size: 'sm', kind: 'line', act: 'datasheet-file', line: l.key, title: 'Pick another datasheet from this computer (replaces the linked one)'});
     return inspSec('Datasheet', known ? btn('', {kind: 'link', src: l.datasheet, html: `<span class="m">${esc(l.datasheet)}</span>`})
-      : `<span class="m muted" title="Not in Sources">${esc(l.datasheet)}</span>`);
+      : `<span class="m muted" title="Not in Sources">${esc(l.datasheet)}</span>`, swap);
   }
   // two ways in: the agent finds and downloads it, or the student picks a file from their computer
   return inspSec('Datasheet', '<p class="muted">None stored</p>', btn('Get datasheet', {size: 'sm', kind: 'line', act: 'get-datasheet', line: l.key, title: 'Find and download it'}) +
@@ -223,7 +225,7 @@ function inspPartHTML(l) {
     {label: 'Alternatives', act: 'alts', attrs: {line: l.key}},
     {label: 'Show on schematic', act: 'show-sch', attrs: {key: l.key}, disabled: !onSheet},
     {label: 'Show on layout', act: 'show-pcb', attrs: {key: l.key}, disabled: !inspHasPcb()},
-    ...(l.datasheet ? [{label: 'Open datasheet', attrs: {src: l.datasheet}}]
+    ...(l.datasheet ? [{label: 'Open datasheet', attrs: {src: l.datasheet}}, {label: 'Choose datasheet file', act: 'datasheet-file', attrs: {line: l.key}}]
       : [{label: 'Get datasheet', act: 'get-datasheet', attrs: {line: l.key}}, {label: 'Choose datasheet file', act: 'datasheet-file', attrs: {line: l.key}}]),
     'sep',
     // a line with some refs on no sheet: removing just those is one click; the whole line is the other

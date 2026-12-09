@@ -191,7 +191,15 @@ const NA_TYPES = {problem: 'Needs you', check: 'Checks', info: 'Good to know'};
 const naShort = (t, n) => { t = String(t || '').trim(); const one = t.split(/(?<=[.!?])\s/)[0].replace(/[.:]$/, ''); n = n || 64; return one.length <= n ? one : one.slice(0, n - 1).replace(/\s+\S*$/, '') + '…'; };
 const naChipId = (page, k) => `pvsp-${page}-${String(k).replace(/[^\w]/g, '-')}`;
 function noticeArea(page, items, aside) {
-  const chips = (items || []).filter(c => c && c.label);
+  // U10: one notice per key or per fact (c.fact, e.g. 'erc'): the same fact offered by two producers shows once; two notices that only share wording both show
+  const seenN = new Set();
+  const chips = (items || []).filter(c => {
+    if (!c || !c.label) return false;
+    const ids = [c.k ? 'k:' + c.k : '', c.fact ? 'f:' + c.fact : ''].filter(Boolean);       // a key, or the fact the chip is about: never the wording
+    if (ids.some(i => seenN.has(i))) return false;
+    ids.forEach(i => seenN.add(i));
+    return true;
+  });
   const extra = chips.map(c => c.extra || '').join('');
   if (!chips.length && !aside) return extra ? `<div class="pv-status-extra">${extra}</div>` : '';
   const withPanel = chips.filter(c => c.panel && !c.page);
@@ -227,10 +235,15 @@ const PTBL_COLS = [['mpn', 'MPN', 'c-mpn'], ['manufacturer', 'Manufacturer', 'c-
    (no datasheet page), the student must see that at a glance. Trigger: sources is empty AND the reason holds such a number+unit. A reason with
    no figure ("fits the footprint") or a sourced card gets no mark. */
 const SPEC_CLAIM = /(?:^|[^A-Za-z0-9_.])[±+\-]?\d+(?:[.,]\d+)?\s*(?:k|M|G|m|µ|u|n|p)?(?:V|A|W|Hz|F|H|Ω|ohms?|%|°C|dB|bits?|pins?|mm|mil|ppm|[kM]?B)(?![A-Za-z])/;
-function propNoSource(p) {
-  return !((p && p.sources) || []).length && SPEC_CLAIM.test(String((p && p.reason) || ''));
+/* A reason that cites an Idea requirement ("Idea requirement: ...", "Idea: ...", "per the Idea ...") has a source: the student's own requirement. */
+const IDEA_CITE = /\bIdea\b(?:\s+page)?\s*(?::|requirement|row|item|says|lists|states)|\b(?:requirement|agreed)\b[^.\n]{0,40}\bIdea\b|\b(?:per|from|in|see)\s+the\s+Idea\b/;       // `Idea` is the page's name: capitalised, never the word
+function propCitesIdea(p) {
+  return IDEA_CITE.test(String((p && p.reason) || '')) || ((p && p.sources) || []).some(s => /^\s*Idea\b/i.test(String(s)));
 }
-const NO_SOURCE_TIP = 'The agent gives figures here but listed no datasheet page. Check them before you approve.';
+function propNoSource(p) {
+  return !((p && p.sources) || []).length && SPEC_CLAIM.test(String((p && p.reason) || '')) && !propCitesIdea(p);
+}
+const NO_SOURCE_TIP = 'The card states figures but lists no datasheet page and cites no Idea requirement. Check them before you approve.';
 function noSourceTag(on) { return on ? tag('No source', 'warn', NO_SOURCE_TIP) : ''; }
 function proposalRow(r, decided, stack) {
   const cells = PTBL_COLS.map(([k, , c]) => `<td class="${c}" dir="auto">${r[k] || r[k] === 0 ? `<span class="${k === 'mpn' || k === 'lcsc' ? 'm' : ''}">${kesc(r[k])}</span>` : '<span class="muted">·</span>'}</td>`).join('');

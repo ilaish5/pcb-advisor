@@ -266,6 +266,41 @@ def _attach_routing_audit(project, res, pcb=None):
         pass
 
 
+def pair_notices(res):
+    """R01: one plain line per differential pair the router found. A pair is said to be routed as a pair only when it was measured
+    on the drawn tracks (same layer, kept gap, matched vias); otherwise the line says it was not, with the measured facts."""
+    out = []
+    for e in (res.get("pairs") or []) if isinstance(res, dict) else []:
+        try:
+            a, b = e["nets"]
+            pn = e.get("per_net") or {}
+            names = {1: "Top", 32: "Bottom", 2: "Mid-Layer 1", 3: "Mid-Layer 2"}
+            facts = ", ".join(f"{n}: layer {'+'.join(names.get(l, str(l)) for l in pn[n]['layers']) or 'none'}, {pn[n]['vias']} via(s)"
+                              for n in (a, b) if n in pn)
+            if e.get("coupled") and e.get("same_layer") and e.get("via_match"):
+                share = e.get("coupled_share")
+                meas = (f"gap {e.get('gap_mm')} mm on {round(share * 100)} % of the length" if share is not None else f"gap {e.get('gap_mm')} mm")
+                if e.get("max_gap_mm") is not None:
+                    meas += f", widest {e['max_gap_mm']} mm"
+                out.append(f"{a}/{b} routed as a pair ({meas}; {facts}).")
+            else:
+                why = str(e.get("note") or "").replace("not routed as a coupled pair: ", "")
+                if e.get("coupled"):
+                    why = "the two nets are not on one layer with matching vias"
+                out.append(f"{a}/{b} NOT routed as a pair: {why}" + (f" ({facts})" if facts else "") + ".")
+        except Exception:       # noqa: BLE001 - a malformed record says nothing rather than something false
+            continue
+    return out
+
+
+def plane_notices(res):
+    """R02: say when signals were routed on a layer that also holds a plane (layer, net count)."""
+    ps = res.get("plane_signals") if isinstance(res, dict) else None
+    if not ps:
+        return []
+    return [f"{ps.get('nets')} signal net(s) run on {ps.get('layer')}, which also holds a plane (the plane is poured around them)."]   # bridge uses these words too
+
+
 def attach(project, res, pcb=None):
     """Put the outcome on the step's result and make its message the summary (the raw summary stays as `summary_raw`).
     For a non-rejected route, attach offline routing angle audit notices."""
@@ -276,6 +311,9 @@ def attach(project, res, pcb=None):
         res["summary"] = o["message"]
         return res
     if isinstance(res, dict) and not res.get("restored"):
+        extra = pair_notices(res) + plane_notices(res)
+        if extra:
+            res["warnings"] = list(res.get("warnings") or []) + [x for x in extra if x not in (res.get("warnings") or [])]
         _attach_routing_audit(project, res, pcb=pcb)
     return res
 

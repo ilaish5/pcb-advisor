@@ -244,8 +244,7 @@ function propIsUnverified(p) {
 }
 function propTicked(id) {
   if (Object.prototype.hasOwnProperty.call(propTicks, id)) return propTicks[id];
-  const p = (S.proposals || []).find(x => x.id === id);
-  return !(p && propIsUnverified(p));
+  return false;          // U14: no card starts ticked; Approve all is the one-click batch, Approve selected takes what the student ticks
 }
 /* the line's own code stands beside the proposal only while the MPN stays; a code that names another part (code_mismatch) never does */
 function propKnownLcsc(c, known) {
@@ -412,11 +411,13 @@ function chatQueueHTML() {
   return chatQueueOf(S.session).map(q => `<div class="msg user queued"><div class="about">Queued${btn('', {kind: 'link', size: 'sm', icon: 'x', act: 'queue-remove', qid: q.id, title: 'Remove from the queue'})}</div>` +
     `<div class="bubble" dir="auto">${esc(q.text)}</div></div>`).join('');
 }
-function chatEnqueue(text) {
+function chatEnqueue(text, opts) {
   if (window.usage) window.usage('queued', {text});
-  const ctx = chatChip();
-  if (ctx) chatSetChip(null);
-  chatQueue = [...chatQueue, {id: ++chatQid, text, ctx, session: S.session}];
+  // a button's own context (opts.ctx, even null) is used as given and the student's chip in the box is left alone; typed text takes the box's chip
+  const own = !(opts && 'ctx' in opts);
+  const ctx = own ? chatChip() : opts.ctx;
+  if (own && ctx) chatSetChip(null);
+  chatQueue = [...chatQueue, {id: ++chatQid, text, ctx, session: S.session, answer: !!(opts && opts.answer), chip: !!(opts && opts.chip)}];
   chatAtEnd = true;                     // the student's own words: show them
   renderThread(true);
 }
@@ -889,7 +890,8 @@ function chatSuggestionItems() {
   const here = stages.find(x => x && x.id === chatStage());       // U8: a chip speaks about the page the student is on, never about another stage
   const name = here && (CHAT_STAGE_NAMES[here.id] || here.id);
   if (here && here.state === 'issues') items.push({text: `What is wrong in ${name}, and how do I fix it?`});
-  const nxt = chatNextText(here && here.next);
+  const ns = here && typeof nextStepOf === 'function' ? nextStepOf(here.id) : null;       // U03: the same answer as the page's line and button
+  const nxt = ns ? chatNextText(ns) + (STAGE_TITLES[ns.to] && ns.to !== here.id ? ' (' + STAGE_TITLES[ns.to] + ')' : '') : chatNextText(here && here.next);
   // one next step per screen: a page that has its own Next button (every stage page but the last) is not given a second one here (X8)
   const pageNext = here && typeof stageNextBtn === 'function' ? stageNextBtn(here.id) : '';
   if (nxt && !pageNext) items.push({text: `Help me with the next step: ${nxt}`});
@@ -912,6 +914,7 @@ const CHAT_CHIP_HE = {
 };
 const CHAT_STAGE_HE = {'the idea': '\u05d4\u05e8\u05e2\u05d9\u05d5\u05df', 'the BOM': '\u05d4-BOM', 'the schematic': '\u05d4\u05e1\u05db\u05de\u05d4', 'the layout': '\u05d4\u05dc\u05d5\u05d7', 'the rules': '\u05d4\u05db\u05dc\u05dc\u05d9\u05dd', 'the outputs': '\u05d4\u05e4\u05dc\u05d8\u05d9\u05dd', 'DFM': '\u05d4-DFM'};
 const CHAT_NEXT_HE = {
+  'Write the netlist': '\u05db\u05ea\u05d9\u05d1\u05ea \u05e8\u05e9\u05d9\u05de\u05ea \u05d4\u05d7\u05d9\u05d1\u05d5\u05e8\u05d9\u05dd', 'Run ERC': '\u05d4\u05e8\u05e6\u05ea \u05d4-ERC', 'Review ERC': '\u05e1\u05e7\u05d9\u05e8\u05ea \u05d4-ERC',
   'Confirm the idea': '\u05d0\u05d9\u05e9\u05d5\u05e8 \u05d4\u05e8\u05e2\u05d9\u05d5\u05df', 'Approve the proposed parts': '\u05d0\u05d9\u05e9\u05d5\u05e8 \u05d4\u05d7\u05dc\u05e7\u05d9\u05dd \u05e9\u05d4\u05d5\u05e6\u05e2\u05d5', 'Propose the parts': '\u05d4\u05e6\u05e2\u05ea \u05d7\u05dc\u05e7\u05d9\u05dd', 'Fix the BOM': '\u05ea\u05d9\u05e7\u05d5\u05df \u05d4-BOM',
   'Review the BOM': '\u05e1\u05e7\u05d9\u05e8\u05ea \u05d4-BOM', 'Fix the schematic': '\u05ea\u05d9\u05e7\u05d5\u05df \u05d4\u05e1\u05db\u05de\u05d4', 'Draw in Altium': '\u05e9\u05e8\u05d8\u05d5\u05d8 \u05d1-Altium', 'Place parts': '\u05de\u05d9\u05e7\u05d5\u05dd \u05d4\u05d7\u05dc\u05e7\u05d9\u05dd',
   'Route the board': '\u05e0\u05d9\u05ea\u05d5\u05d1 \u05d4\u05dc\u05d5\u05d7', 'Finish the routing': '\u05d4\u05e9\u05dc\u05de\u05ea \u05d4\u05e0\u05d9\u05ea\u05d5\u05d1', 'See the problems': '\u05e6\u05e4\u05d9\u05d9\u05d4 \u05d1\u05d1\u05e2\u05d9\u05d5\u05ea', 'Build the library, draw again': '\u05d1\u05e0\u05d9\u05d9\u05ea \u05d4\u05e1\u05e4\u05e8\u05d9\u05d9\u05d4 \u05d5\u05e9\u05e8\u05d8\u05d5\u05d8 \u05de\u05d7\u05d3\u05e9',
@@ -955,8 +958,11 @@ function chatFollow() {
     const to = chatFollowTarget(sc);
     if (Math.abs(sc.scrollTop - to) > 1) sc.scrollTop = to;
   }
+  // "Jump to latest" follows the real geometry (not only scroll events): while an answer grows below the fold it stays visible
   const j = $('#chat-jump');
-  if (j && j.hidden !== chatAtEnd) j.hidden = chatAtEnd;
+  const away = sc.scrollHeight - sc.scrollTop - sc.clientHeight > 48;
+  const hide = chatAtEnd && !away;
+  if (j && j.hidden !== hide) j.hidden = hide;
 }
 function chatJump() {
   const sc = $('#msgs'), j = $('#chat-jump');
@@ -965,7 +971,25 @@ function chatJump() {
   chatFollow();
   if (hadFocus && sc) sc.focus({preventScroll: true});      // the button hides: focus stays in the chat
 }
+/* a render error must never blank the conversation: keep what is on screen and offer a retry */
 function renderThread(force) {
+  try { renderThreadInner(force); chatRenderFailed(false); }
+  catch (e) { console.error('chat render failed', e); lastChatKey = ''; chatRenderFailed(true); }
+}
+function chatRenderFailed(bad) {
+  const box = $('#chat-thread');
+  if (!box || !box.parentNode) return;
+  let n = document.getElementById('chat-render-retry');
+  if (!bad) { if (n) n.remove(); return; }
+  if (n) return;
+  n = document.createElement('div');
+  n.id = 'chat-render-retry';
+  n.className = 'chat-render-retry';
+  n.setAttribute('role', 'alert');
+  n.innerHTML = 'The conversation could not be redrawn; what you see is the last good version. ' + btn('Retry', {kind: 'line', size: 'sm', act: 'chat-render-retry'});
+  box.parentNode.insertBefore(n, box.nextSibling);
+}
+function renderThreadInner(force) {
   const box = $('#chat-thread');
   if (!box) return;
   const key = JSON.stringify([S.session, S.chat.length, S.chat.at(-1)?.ts, S.proposals.map(p => p.status), (S.sources || []).length, chatQueueOf(S.session).map(q => q.id),
@@ -1198,6 +1222,7 @@ function renderChat(force) {
   renderThread(force);
   renderConvs();
   renderComposer();
+  chatDraftRestore();
 }
 
 /* ---------- sending ---------- */
@@ -1215,7 +1240,8 @@ async function chatReloadViews(m) {
 /* send(text) uses the chip in the composer; send(text, {ctx}) uses that context instead (Retry). */
 async function send(text, opts) {
   text = (text || '').trim();
-  if (!text || pending) return;
+  if (!text) return;
+  if (pending) { chatEnqueue(text, opts); return; }       // never drop the text: it waits in the queue
   const own = !(opts && 'ctx' in opts);   // (opts.chip does not change the context)
   const ctx = own ? chatChip() : opts.ctx;
   if (own) chatSetChip(null);
@@ -1243,6 +1269,8 @@ async function send(text, opts) {
     if (ctx && ctx.kind === 'file') { payload.file = ctx.id; payload.source = ctx.id; }
     else if (ctx) payload.about = entry.about;
     if (entry.generated) payload.generated = true;
+    const ns = typeof nextStepOf === 'function' && S ? nextStepOf(chatStage()) : null;      // U03: the agent hears the step the page shows
+    if (ns && ns.to && ns.label) payload.next_step = {to: ns.to, label: ns.label, blocked: !!ns.blocked, why: ns.why || ''};
     if (opts && opts.queued) payload.queued = true;
     if (opts && opts.chip) payload.chip = true;
     if (opts && opts.answer) payload.answer = true;      // a button answered the agent's question: the student's decision, not a question
@@ -1271,12 +1299,34 @@ async function send(text, opts) {
   render(true);
   if (outcome !== 'error') await chatFlush(turnSession);      // an error keeps the queue; Retry or the next answer sends it
 }
+/* the draft in the box is kept per conversation (sessionStorage), so a re-render, a switch of conversation or a reload never drops typed text */
+const CHAT_DRAFT_KEY = 'chat-draft:';
+function chatDraftSave() {
+  const t = $('#input');
+  try { const sid = chatDraftOf !== null ? chatDraftOf : (S && S.session); if (t && sid) { if (t.value) sessionStorage.setItem(CHAT_DRAFT_KEY + sid, t.value); else sessionStorage.removeItem(CHAT_DRAFT_KEY + sid); } } catch (e) { /* storage off: the box itself still keeps the text */ }
+}
+let chatDraftOf = null;       // the conversation the text in the box belongs to
+function chatDraftRestore() {
+  const t = $('#input');
+  if (!t || !S) return;
+  if (chatDraftOf !== null && chatDraftOf !== S.session) {      // another conversation: the box's text is saved under the old one, then the new one's draft replaces it
+    try { if (t.value) sessionStorage.setItem(CHAT_DRAFT_KEY + chatDraftOf, t.value); else sessionStorage.removeItem(CHAT_DRAFT_KEY + chatDraftOf); } catch (e) { /* ignore */ }
+    t.value = '';
+  }
+  chatDraftOf = S.session;
+  if (t.value) return;                                    // same conversation: never overwrite what is in the box
+  let d = '';
+  try { d = sessionStorage.getItem(CHAT_DRAFT_KEY + S.session) || ''; } catch (e) { /* ignore */ }
+  if (d) t.value = d;
+  chatAutosize();
+}
 function chatSubmit() {
   const inp = $('#input');
   const t = inp.value.trim();
   if (!t) return;
   inp.value = '';
   chatAutosize();
+  chatDraftSave();
   if (pending) { chatEnqueue(t); chatUpdateSend(); return; }      // typed while the agent works: it waits in the queue
   send(t);
 }
@@ -1299,7 +1349,7 @@ $('#msgs').addEventListener('scroll', e => {
 }, {passive: true});
 // anything that changes the height of the thread or of the box (a reply, an open list, a font, the chat resized): follow the end if the student is there
 if (window.ResizeObserver) { const ro = new ResizeObserver(() => chatFollow()); ['#msgs', '#chat-thread', '#chat-status', '#sugs'].forEach(q => { const el = $(q); if (el) ro.observe(el); }); }
-$('#input').addEventListener('input', () => { chatAutosize(); chatUpdateSend(); });
+$('#input').addEventListener('input', () => { chatAutosize(); chatUpdateSend(); chatDraftSave(); });
 $('#input').addEventListener('keydown', e => {
   // Enter sends, Shift+Enter is a new line, and Enter that confirms an IME composition (Hebrew, Chinese, ...) is left alone
   if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); chatSubmit(); }
@@ -1379,6 +1429,7 @@ onAct('chat-allow', async (el, d, e) => {
   if (!r || r.error) { el.disabled = false; toast("Couldn't allow it: " + ((r && r.error) || 'no answer'), null, {bad: true}); return; }
   await send(u.text, {ctx: chatCtxOf(u)});
 });
+onAct('chat-render-retry', () => { renderThread(true); });
 onAct('queue-remove', async (el, d, e) => { chatQueue = chatQueue.filter(q => String(q.id) !== d.qid); renderThread(true); });
 // Settings › Engine: the page, then the row that picks the engine
 onAct('chat-settings', async (el, d, e) => {

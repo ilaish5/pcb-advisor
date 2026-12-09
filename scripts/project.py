@@ -247,7 +247,21 @@ def touch(name, **fields):
 
 def board(name):
     """This board's engineering settings, with the global defaults underneath."""
-    return {**workspace.get("engineering_defaults", {}), **(load_meta(name).get("board") or {})}
+    out = {**workspace.get("engineering_defaults", {}), **(load_meta(name).get("board") or {})}
+    big = largest_hole_mm(name)
+    if big and "max_hole_mm" not in out:        # the rules preset must cover the holes the system places itself (jlc_preset: Hole Size max)
+        out["max_hole_mm"] = big
+    return out
+
+
+def largest_hole_mm(name):
+    """The diameter (mm) of the largest mounting hole the confirmed Idea constraints make the system place, 0.0 when there is none."""
+    try:
+        import constraints
+        idea = json.loads((pathlib.Path(dir_of(name)) / "idea.json").read_text(encoding="utf-8"))
+        return max([float(i.get("diameter_mm") or 0) for i in constraints.confirmed(idea) if i.get("kind") == "mounting_hole"] or [0.0])
+    except Exception:        # noqa: BLE001 - no idea / unreadable: nothing is added, the preset's own range stands
+        return 0.0
 
 
 def layers(name):
@@ -262,12 +276,50 @@ def set_layers(name, value):
     with project_guard.locked(name):
         meta = load_meta(name)
         brd = dict(meta.get("board") or {})
-        if brd.get("layers") == n:
+        if brd.get("layers") == n and brd.get("layers_source") == "idea":
             return n
         brd["layers"] = n
+        brd["layers_source"] = "idea"          # the student chose it (the engineering default is not a choice: new_board_spec tells them apart)
         meta["board"] = brd
         save_meta(name, meta)
     return n
+
+
+def plane_nets(name):
+    """{"mid1": net, "mid2": net} the student or the agent assigned to the inner planes of a 4 layer board (project.json `board.plane_nets`);
+    {} when none was set (the router then chooses: ground and the main supply)."""
+    pn = board(name).get("plane_nets")
+    return {k: v for k, v in pn.items() if k in ("mid1", "mid2") and isinstance(v, str) and v} if isinstance(pn, dict) else {}
+
+
+def set_plane_nets(name, mapping):
+    """Assign a net to an inner plane ({"mid1": "GND", "mid2": "+3V3"}); a layer given as "" is cleared (automatic again). Anything else
+    (an unknown layer, a name with control characters or over 80 characters, the same net on both layers) is refused with ValueError and
+    nothing is written. Returns the stored mapping. The single writer the agent's action and the endpoint share."""
+    if not isinstance(mapping, dict) or not mapping:
+        raise ValueError("give the plane layers and their nets, e.g. {\"mid1\": \"GND\"}")
+    new = {}
+    for k, v in mapping.items():
+        if k not in ("mid1", "mid2"):
+            raise ValueError(f"unknown plane layer {k!r}: use mid1 or mid2")
+        v = "" if v is None else str(v).strip()
+        if len(v) > 80 or any(ord(c) < 32 for c in v):
+            raise ValueError("a net name must be 80 characters or fewer, with no control characters")
+        new[k] = v
+    with project_guard.locked(name):
+        meta = load_meta(name)
+        brd = dict(meta.get("board") or {})
+        cur = {k: v for k, v in dict(brd.get("plane_nets") or {}).items() if k in ("mid1", "mid2") and v}
+        cur.update({k: v for k, v in new.items() if v})
+        for k, v in new.items():
+            if not v:
+                cur.pop(k, None)
+        if len(set(cur.values())) < len(cur):
+            raise ValueError("one net cannot be the plane on both inner layers")
+        brd["plane_nets"] = cur
+        meta["board"] = brd
+        save_meta(name, meta)
+    return cur
 
 
 # ---------------------------------------------------------------- listing

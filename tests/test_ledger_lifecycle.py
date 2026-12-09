@@ -190,7 +190,9 @@ def test_every_stage_page_gets_exactly_one_first_step():
 
 def test_new_project_asks_the_layer_count_and_the_server_stores_it():
     assert "layers: true" in (_UI / "shell.js").read_text(encoding="utf-8")
-    assert 'select class="in" name="layers"' in (_UI / "core.js").read_text(encoding="utf-8")
+    core = (_UI / "core.js").read_text(encoding="utf-8")
+    assert 'type="radio" name="layers" value="2" checked' in core and 'type="radio" name="layers" value="4"' in core      # U07: visible choice, 2 preselected
+    assert 'select class="in" name="layers"' not in core and "input[name=layers]:checked" in core
     assert 'project_mod.set_layers(created' in (pathlib.Path(__file__).resolve().parent.parent / "scripts" / "serve.py").read_text(encoding="utf-8")
 
 

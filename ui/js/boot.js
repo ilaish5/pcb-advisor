@@ -1,6 +1,7 @@
 /* PCB Advisor UI - boot: runs last. Immediate top-level code that needs every other file already loaded. */
 
 initLayout();
+const LAST_PROJECT_KEY = 'pcb-last-project';
 
 // The first sheet: ?page= names a page or a stage, ?tab= a stage; with neither, an empty project opens on the idea.
 function initialMain() {
@@ -11,6 +12,9 @@ function initialMain() {
   if (t && STAGE_TITLES[t]) return stageItem(t);
   const saved = savedMain();
   if (saved) return saved;
+  // U06: nothing saved: the stage the server says the work goes on in (S.stages[].primary), else the idea until it is confirmed, else the BOM
+  const prim = Array.isArray(S.stages) ? S.stages.find(x => x && x.primary && STAGE_TITLES[x.id]) : null;
+  if (prim) return stageItem(prim.id);
   return stageItem(!S.idea.confirmed && !S.bom.length ? 'idea' : 'bom');
 }
 
@@ -34,10 +38,13 @@ function bootFailed(err) {
     const p = await (await fetch('/api/projects')).json();
     PROJECTS = p.projects || [];
     PROJECTS_ARCHIVED = p.archive || [];
+    // U06: no ?project= -> the project the student last worked in (if it still exists), then the server's default; the stage is restored by savedMain()
+    if (!PROJECT) { const last = lsGet(LAST_PROJECT_KEY); if (last && PROJECTS.some(x => x.name === last)) PROJECT = last; }
     if (!PROJECT) PROJECT = p.default || (PROJECTS[0] && PROJECTS[0].name) || 'demo';
     const st = await api('/api/state'); setState(st);
     const [sk, cfg] = await Promise.all([api('/api/skills', undefined, {soft: true}), api('/api/config', undefined, {soft: true})]);
     SKILLS = sk.skills || []; CONFIG = cfg;
+    lsSet(LAST_PROJECT_KEY, PROJECT);
     initMain(initialMain());
     restoreSide();
     if (URLQ.get('sel')) sel = URLQ.get('sel');

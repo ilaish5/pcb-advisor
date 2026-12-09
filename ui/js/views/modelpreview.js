@@ -89,8 +89,9 @@ function mpFootprintSVG(d) {
   // MP_MASK_EXP on each side; paste: the SMD pad itself, none on a hole), and say so beside the toggles.
   const mask = d.pads.map(p => `<g transform="translate(${p.x} ${-p.y}) rotate(${-p.rot})"><rect class="fp-mask" x="${-(p.w / 2 + MP_MASK_EXP)}" y="${-(p.h / 2 + MP_MASK_EXP)}" width="${p.w + 2 * MP_MASK_EXP}" height="${p.h + 2 * MP_MASK_EXP}"/></g>`).join('');
   const paste = d.pads.filter(p => !p.thru).map(p => { const w = p.paste_w || p.w, h = p.paste_h || p.h; return `<g transform="translate(${p.x} ${-p.y}) rotate(${-p.rot})"><rect class="fp-paste" x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}"/></g>`; }).join('');
+  const reduced = d.pads.filter(p => p.paste_w && !p.thru).map(p => `<g transform="translate(${p.x} ${-p.y}) rotate(${-p.rot})"><rect class="fp-paste-red" x="${-p.paste_w / 2}" y="${-p.paste_h / 2}" width="${p.paste_w}" height="${p.paste_h}"/></g>`).join('');
   return `<svg class="mp-svg" data-vb="${mpNum(x0)} ${mpNum(y0)} ${mpNum(w)} ${mpNum(h)}" viewBox="${mpNum(x0)} ${mpNum(y0)} ${mpNum(w)} ${mpNum(h)}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Footprint ${esc(d.name)}, ${d.pads.length} pads, pin 1 marked">` +
-    `<g class="fp-lyr-mask" hidden>${mask}</g>` + mpFpArt(d.fab, 'fp-fab') + mpFpArt(d.courtyard, 'fp-court') + mpFpArt(d.silk, 'fp-silk') + pads + `<g class="fp-lyr-paste" hidden>${paste}</g>` +
+    `<g class="fp-lyr-mask" hidden>${mask}</g>` + mpFpArt(d.fab, 'fp-fab') + mpFpArt(d.courtyard, 'fp-court') + mpFpArt(d.silk, 'fp-silk') + pads + `<g class="fp-reduced">${reduced}</g><g class="fp-lyr-paste" hidden>${paste}</g>` +
     `<g class="fp-scale"><line x1="${b[0]}" y1="${by}" x2="${b[0] + bar}" y2="${by}"/><text x="${b[0] + bar + fs * 0.4}" y="${by + fs * 0.35}" font-size="${fs}">${bar} mm</text></g></svg>`;
 }
 function mpFootprintFacts(d) {
@@ -99,6 +100,8 @@ function mpFootprintFacts(d) {
   const o = d.offsets, xy = v => `x ${v[0].toFixed(2)}, y ${v[1].toFixed(2)} mm`;
   if (o) f.push(`pad centre from origin ${xy(o.origin_to_pad_centre_mm)}`,
     o.body_to_pad_centre_mm ? `body centre from pad centre ${xy(o.body_to_pad_centre_mm)}` : 'body centre not read');
+  const rp = d.paste_pads || [];       // L04: the exposed pads whose paste opening the build reduced, said in numbers
+  if (rp.length) f.push(`exposed pad ${rp.map(p => p.num).join(', ')}: paste opening reduced to ${rp.map(p => p.pct == null ? '?' : p.pct).join(', ')} % of the pad (dashed outline)`);
   if (d.paste_note) f.push(d.paste_note);            // the caller escapes the whole caption
   f.push(`pads span ${d.pad_extent[0]} × ${d.pad_extent[1]} mm`);
   f.push(d.courtyard_size ? `courtyard ${d.courtyard_size[0]} × ${d.courtyard_size[1]} mm` : 'no courtyard yet (build the library)');
@@ -232,7 +235,7 @@ document.addEventListener('change', e => {
 });
 document.addEventListener('wheel', e => {
   const svg = e.target.closest && e.target.closest('svg.mp-svg');
-  if (!svg || !svg.dataset.vb) return;
+  if (!svg || !svg.dataset.vb || !(e.ctrlKey || e.metaKey)) return;       // U11: Ctrl+wheel zooms, the plain wheel scrolls
   e.preventDefault();
   mpZoom(svg, e.deltaY < 0 ? 0.85 : 1 / 0.85);
 }, {passive: false});

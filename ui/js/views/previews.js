@@ -75,6 +75,7 @@ function initZoomPan(wrapId, zoomState) {
   wrap.dataset.zoomInited = '1';
 
   wrap.addEventListener('wheel', e => {
+    if (!(e.ctrlKey || e.metaKey)) return;       // U11: the plain wheel scrolls the page; Ctrl+wheel (or pinch) and the buttons zoom
     e.preventDefault();
     const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
     const r = wrap.getBoundingClientRect();
@@ -571,7 +572,7 @@ function pvResultChip(page) {
   const rest = c.rest ? `<p>${esc(c.rest)}</p>` : '';
   const warns = c.warnings.length ? `<ul>${c.warnings.map(w => `<li>${esc(w)}</li>`).join('')}</ul>` : '';
   const grouped = n.seeded && page === 'pcb' && S && S.board_check && S.board_check.total ? `<p class="muted">${esc(plural(S.board_check.total, 'violation'))} in all, counted by who rejects them at JLC. The Findings under the drawing are the open findings (one per cause): a different count.</p>` : '';
-  return {k: page + ':step', type: 'check', tone, label: String(c.head).replace(/\.$/, ''), title: c.head, panel: `<p>${esc(c.head)}</p>${alerts}${rest}${warns}${grouped}<div class="acts">${acts}</div>`};
+  return {k: page + ':step', fact: n.step === 'erc' ? 'erc' : undefined, type: 'check', tone, label: String(c.head).replace(/\.$/, ''), title: c.head, panel: `<p>${esc(c.head)}</p>${alerts}${rest}${warns}${grouped}<div class="acts">${acts}</div>`};
 }
 /* Layout's notes, all as chips of one status row (never banners above the drawing): constraints to settle, the Update PCB hint, the routing audit,
    the board-size offer and the last step's answer. */
@@ -699,7 +700,7 @@ async function pvFinish(step, r, lost) {       // the answer of a step (from its
     else if (r && r.stopped) pvNote[c.page] = {kind: 'warn', stopped: true, text: (pvPrepNames(r) ? 'Altium ' + pvPrepNames(r) + '. ' : '') + r.message};       // Stop: "Stopped after <step>; nothing after it ran."
     else if (r && r.outcome && r.outcome.rejected) pvNote[c.page] = {kind: 'warn', text: first + (r.error || r.summary || r.outcome.message || ''), outcome: r.outcome, raw: r.summary_raw || r.error || '', warnings: r.warnings || [], from: 0};       // a rejected route always raises: its outcome is shown, with the error text inside it (U4)
     else if (!r || r.error) pvNote[c.page] = {kind: 'bad', text: first + ((r && r.error) || 'no answer from the server'), partial: r && Array.isArray(r.partial_offer) && r.partial_offer.length ? r.partial_offer : undefined, closeOffer: r && r.close_offer ? r.close_offer : undefined};
-    else pvNote[c.page] = {kind: pvResultTone(step, r), text: 'Altium: ' + (pvPrepNames(r) ? pvPrepNames(r) + ', then: ' : '') + (r.summary || 'done.'), warnings: r.warnings || [], from: c.page === 'outputs' ? 0 : c.page === 'rules' ? 999 : undefined};       // outputs: all warnings are listed; rules: the summary already says each one, so the list adds none
+    else pvNote[c.page] = {kind: pvResultTone(step, r), text: 'Altium: ' + (pvPrepNames(r) ? pvPrepNames(r) + ', then: ' : '') + (r.summary || 'done.'), warnings: r.warnings || [], from: c.page === 'outputs' ? 0 : c.page === 'rules' ? 999 : undefined, step};       // outputs: all warnings are listed; rules: the summary already says each one, so the list adds none
     if (pvNote[c.page] && step === 'route' && !(r && r.error) && (r.warnings || []).some(w => String(w).startsWith('crystal rule, open finding'))) {
       Object.assign(pvNote[c.page], {kind: 'warn', replace: 'route', againLabel: 'Route again'});       // R3 / W31: drawn, with the crystal finding open: one click to route again, one to keep it
     }
@@ -796,7 +797,7 @@ function ercHTML() {       // the chip of Altium's own check
   if (e.stale) { tone = tone === 'ok' ? 'warn' : tone; tail = ' The schematic changed since: check it again.'; label += ' (out of date)'; }
   else if (when) tail = ' ' + when + '.';
   const needs = !!(e.error || (e.warnings || []).length || (e.rows || []).length);
-  return {k: 'sch:erc', type: 'check', tone, label, title, panel: `<p>${from}<b>${esc(title)}.</b>${esc(tail)}</p>${needs ? ercDetailsHTML(e) : ''}`};
+  return {k: 'sch:erc', fact: 'erc', type: 'check', tone, label, title, panel: `<p>${from}<b>${esc(title)}.</b>${esc(tail)}</p>${needs ? ercDetailsHTML(e) : ''}`};
 }
 onAct('sch-ask-draw', () => {
   if (typeof showChat === 'function') showChat();
@@ -830,7 +831,7 @@ function schHTML(container) {
   return `<div class="pv" data-pv="sch">` +
     viewHeader({title: 'Schematic', meta: metaLine([{n: pvRealSheets(sheets), label: pvRealSheets(sheets) === 1 ? 'sheet' : 'sheets'}, ...(S.net_count ? [{n: S.net_count, label: (S.net_count === 1 ? 'net' : 'nets') + (S.net_has_nc ? ' (incl. NC)' : ''), title: S.net_has_nc ? 'One of the nets is the no-connect name NC' : ''}] : [])]), actions: pvStepBtn('draw') + pvStepBtn('erc')}) +
     pvStatusRow('sch', [pvDraftNote(), ercHTML(), mcpChecksHTML(), typeof outBlockNote === 'function' ? outBlockNote('sch') : null, typeof outNcChip === 'function' ? outNcChip() : null, pvResultChip('sch')], '× = no connect') + tabs +
-    `<div class="pv-stage"><div class="pv-canvas sch-canvas" id="schwrap" tabindex="0" aria-label="Schematic sheet ${esc(sheetId)}, drawn from the netlist (a grey cross on a pin means no connect). Scroll to zoom, drag to pan.">${inner}</div>${pvZoomHTML('sch')}${pvBarHTML('sch')}</div></div>`;
+    `<div class="pv-stage"><div class="pv-canvas sch-canvas" id="schwrap" tabindex="0" aria-label="Schematic sheet ${esc(sheetId)}, drawn from the netlist (a grey cross on a pin means no connect). Ctrl+scroll or the + and - buttons zoom, drag to pan.">${inner}</div>${pvZoomHTML('sch')}${pvBarHTML('sch')}</div></div>`;
 }
 /* Offline second-opinion schematic checks (S.mcp_checks, ported from altium-mcp: drafting, hierarchy, netlist diff).
    Information only, never blocking. A file that could not be read is listed as "not read" with the reason. */
@@ -1004,7 +1005,7 @@ function pcbHTML(container) {
   const zoom = text || pvPcbErr ? pvZoomHTML('pcb') : '';
   return `<div class="pv" data-pv="pcb">` +
     viewHeader({title: 'Layout', meta, actions: pvStepBtn('place') + pvStepBtn('route') + pvStepBtn('drc'), next: vhNext('pcb')}) + pcbStatusHTML() +
-    `<div class="pv-stage"><div class="pv-canvas pcb-canvas" id="pcbwrap" tabindex="0" aria-label="PCB layout. Scroll to zoom, drag to pan.">${inner}</div>${zoom}${pvBarHTML('pcb', pvLayersHTML(layers))}</div></div>`;
+    `<div class="pv-stage"><div class="pv-canvas pcb-canvas" id="pcbwrap" tabindex="0" aria-label="PCB layout. Ctrl+scroll or the + and - buttons zoom, drag to pan.">${inner}</div>${zoom}${pvBarHTML('pcb', pvLayersHTML(layers))}</div></div>`;
 }
 async function loadPcb(container) {
   if (!$('.pv[data-pv="pcb"]')) return;

@@ -758,7 +758,7 @@ _OTHER_ACTION = {      # words that name ANOTHER action: a self-do clause with o
     "route": re.compile(DRAW_WORD.pattern + "|" + PLACE_WORD.pattern, re.I),
     "nc": re.compile(DRAW_WORD.pattern + "|" + PLACE_WORD.pattern + "|" + ROUTE_WORD.pattern, re.I)}
 _CLAUSE = re.compile(r"[,;.!?\n]+|\s+(?=ו)|\s+(?:and|but|while|אבל)\s+", re.I)
-_STOP = re.compile(r"\bnot yet\b|\bwait\b|\bstop\b|\bhold (?:on|off)\b|\bnever ?mind\b|\bcancel\b|\bdon[’']?t\b|\bdo not\b"
+_STOP = re.compile(r"\bnot yet\b|\bwait\b|\bstop\b|\bhold (?:on|off)\b|\bnever ?mind\b|\bcancel\b|\b(?:don[’']?t|do not)\b(?!\s+(?:see|know|understand|have|get|remember|find|recall|hear)\b)"
                    r"|(?<!\w)(?:חכה|חכי|תחכה|עצור|תעצור|עצרי|בטל|ביטול|עזוב)(?!\w)|אל ת\S+", re.I)
 _STOP_BARE = re.compile(r"^(?:no|nope|לא)(?!\w)", re.I)      # "no" is a stop only as a short reply or at the start of a clause
 
@@ -1808,12 +1808,14 @@ def import_rules_summary(res):
     return (f"{len(res['created'])} added, {len(res['updated'])} updated"
             + (f", {len(res['skipped'])} skipped ({'; '.join(_skip_said(x) for x in res['skipped'])})" if res["skipped"] else "")
             + (f", not confirmed: {', '.join(res['unconfirmed'])}" if res["unconfirmed"] else "")
-            + (f". {res['message']}" if res.get("message") else ""))
+            + (f". {res['message']}" if res.get("message") else "")
+            + ((" " + " ".join((res.get("effect") or {}).get("lines") or [])) if (res.get("effect") or {}).get("lines") else ""))
 
 
 def rules_warnings(res):
     """What an import_rules result says that the student must read (amber on the button's note)."""
     out = []
+    out += [x for x in ((res.get("effect") or {}).get("lines") or []) if x.startswith(("No effect", "Worse", "Effect of the rule change: not checked"))]
     if res.get("skipped"):
         out.append(f"Skipped {len(res['skipped'])}: {'; '.join(_skip_said(x) for x in res['skipped'])}.")
     if res.get("message"):
@@ -2364,10 +2366,18 @@ def _run_id(project):
         return (STEP_RUNS.get(project) or {}).get("id", "")
 
 
+def add_pcb_said(res):
+    """One short sentence on a new board when something was not taken from the Idea or not applied: its notes (default layers, default
+    or undrawn outline, stack-up not set). "" when the Idea's layers and size were applied."""
+    notes = [str(n) for n in ((res or {}).get("notes") or []) if n]
+    return " ".join(notes)
+
+
 def _prep_said(project, kind, res):
     """The sentence for a preparation that ran. Never raises: the preparation worked, a sentence that cannot be made is no failure."""
     try:
-        return library_build_summary(project, res) if kind == "library.build" else import_rules_summary(res) if kind == "altium.import_rules" else ""
+        return (library_build_summary(project, res) if kind == "library.build" else import_rules_summary(res) if kind == "altium.import_rules"
+                else add_pcb_said(res) if kind == "altium.add_pcb" else "")
     except Exception:
         return ""
 
@@ -2654,6 +2664,9 @@ def _apply_actions(project, actions, sess=None, last_user="", meta=None, turn_st
                 before_rows = {i.get("topic"): i.get("text") for i in store.load_idea_working(project).get("agreed", [])}
                 idea = store.propose_idea(project, a["topic"], a["text"], by="agent", replace=replace, assumed=_truthy(a.get("assumed")), cites=a.get("cites"))
                 applied.append(f"idea.propose:{a['topic']}" + idea_kept_note(before_rows, idea, a))
+            elif kind == "board.plane_nets" and isinstance(a.get("planes"), dict):      # R06: which net is the plane on an inner layer
+                stored = project_mod.set_plane_nets(project, a["planes"])
+                applied.append("board.plane_nets:" + ", ".join(f"{k}={v}" for k, v in sorted(stored.items())))
             elif kind == "idea.describe" and isinstance(a.get("text"), str):
                 store.set_idea_goal(project, a["text"], by="agent")
                 applied.append("idea.describe")
@@ -2844,7 +2857,9 @@ def _apply_actions(project, actions, sess=None, last_user="", meta=None, turn_st
                 elif kind == "altium.skeleton":
                     bridge.skeleton(project, a.get("sheet"))
                 elif kind == "altium.add_pcb":
-                    bridge.add_pcb(project)
+                    said = add_pcb_said(bridge.add_pcb(project))
+                    if said:
+                        applied.append(f"{kind}: {said}")
                 elif kind == "altium.import_rules":
                     # the PcbDoc is copied to .advisor-backup first; the student's own rules are never deleted
                     done = _bridge_done(project, "import-rules", turn_start)
@@ -3502,6 +3517,23 @@ def chat_about(raw):
     if not ident:
         return None
     return {"kind": raw["kind"], "id": ident, "label": str(raw.get("label") or ident).strip()[:200]}
+
+
+NEXT_STAGES = ("idea", "bom", "sch", "pcb", "rules", "outputs", "checks")
+
+
+def chat_next_step(raw):
+    """U03: the next step the page shows the student ({to: stage id, label}), cleaned, or None. The agent names this one when asked what to do next."""
+    if not isinstance(raw, dict) or raw.get("to") not in NEXT_STAGES:
+        return None
+    label = re.sub(r"\s+", " ", str(raw.get("label") or "")).strip()[:120]
+    if not label:
+        return None
+    out = {"to": raw["to"], "label": label}
+    if raw.get("blocked") is True:       # the page shows this step greyed out
+        out["blocked"] = True
+        out["why"] = re.sub(r"\s+", " ", str(raw.get("why") or "")).strip()[:160]
+    return out
 
 
 def about_context(project, about):
@@ -4531,11 +4563,18 @@ class Handler(BaseHTTPRequestHandler):
                         say(proj, sess, {"ts": now(), "role": "agent", "followup": True, "applied": [], "text": _review["text"], "not_checked": _review.get("not_checked") or []})
                 except Exception as exc:
                     print(f"[review] the tool's own check failed: {type(exc).__name__}: {exc}", file=sys.stderr, flush=True)
+                try:      # T11: "review the BOM" runs the per-IC datasheet decoupling check first: a missing datasheet is "not checked", never "fine"
+                    import bom_decoupling
+                    if _review is None and bom_decoupling.is_review_request(text):
+                        _review = bom_decoupling.review(proj)
+                        say(proj, sess, {"ts": now(), "role": "agent", "followup": True, "applied": [], "text": _review["text"], "not_checked": _review.get("not_checked") or []})
+                except Exception as exc:
+                    print(f"[review] the BOM decoupling check failed: {type(exc).__name__}: {exc}", file=sys.stderr, flush=True)
                 m = model.build(project=proj, session=sess)
                 ask = text
                 review = turn_effects.is_review(text, chip=_truthy(data.get("chip")), answer=_truthy(data.get("answer")))      # a suggestion chip or a bare question: answer or propose only (W11)
                 if _review:
-                    ask = ("[the tool already checked this sheet and showed the student the result below; build on it, "
+                    ask = ("[the tool already checked this and showed the student the result below; build on it, "
                            "never say there are no errors beyond its scope]\n" + _review["text"] + "\n\n" + text)
                 row = next((r for r in m["sessions"] if r["id"] == sess), {})
                 if source_file:
@@ -4559,6 +4598,13 @@ class Handler(BaseHTTPRequestHandler):
                         ask = ("[this conversation is about one part; its context]\n"
                                f"{json.dumps(ctx, ensure_ascii=False, indent=2)}\n\n{text}")
                 ask = turn_effects.parts_turn_ask(text, generated, ask)
+                _next = chat_next_step(data.get("next_step"))
+                if _next and _next.get("blocked"):
+                    ask = (f"[the page shows the student \"{_next['label']}\" (stage {_next['to']}) greyed out: not possible yet. "
+                           f"When asked what to do next, say first: {_next.get('why') or 'finish this stage'}. Do not send them to {_next['to']} yet]\n" + ask)
+                elif _next:
+                    ask = (f"[the page shows the student this next step: \"{_next['label']}\" (stage {_next['to']}). "
+                           "When asked what to do next, name this one, not another]\n" + ask)
                 if review:
                     ask = ("[this message only asks: answer it. Do not start anything in Altium and do not change the project; the only actions "
                            "allowed are chat.ask, ledger.track and proposals]\n\n") + ask
@@ -4655,7 +4701,7 @@ class Handler(BaseHTTPRequestHandler):
                 if chat_meta.get("confirm") and not ask_of(res.get("actions")) and not partial and not res.get("error"):
                     reply += "\n\n" + chat_meta["confirm"]["question"]       # the question is in the reply, so the next message is read as its answer
                 _stopped = bool(turn["cancel"].is_set() or stopped_since(proj, sess, turn["started"]))
-                _eff = turn_effects.text(applied, refused, lang, stopped=_stopped, review=review) if (review or _stopped or applied or refused) else ""
+                _eff = turn_effects.text(applied, refused, lang, stopped=_stopped, review=review, tracked=ledger_ids) if (review or _stopped or applied or refused or ledger_ids) else ""
                 if _eff:
                     reply += "\n\n" + _eff
                 rec = {"ts": now(), "role": "agent", "text": reply.strip(), "applied": applied}
@@ -5659,6 +5705,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, jlc_upload.pickup(proj, kind=data.get("kind") or None, name=data.get("name") or None))
             except ValueError as exc:
                 return self._send(400, {"error": str(exc)})
+        if path == "/api/board/planes":         # R06: which net is the plane on an inner layer ({"mid1": "GND", "mid2": "+3V3"}; "" clears one)
+            try:
+                stored = project_mod.set_plane_nets(proj,data.get("planes") or data)
+            except ValueError as exc:
+                return self._send(400, {"error": str(exc)})
+            return self._send(200, {"ok": True, "plane_nets": stored})
         if path == "/api/rules/extra":
             import rule_kinds
             try:

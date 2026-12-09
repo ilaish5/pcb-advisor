@@ -198,7 +198,7 @@ def test_b4_a_decided_card_keeps_the_checks_it_had(server, empty):
 def test_r3_once_the_student_confirms_the_idea_its_description_is_the_idea_text(server, empty):
     import store
     store.set_idea_goal(empty, "Sensor board, 30x20 mm board", by="agent")
-    assert _get(server, empty, "/api/state")["idea"]["board"]["source"] == "agent_goal"      # in the draft, not yet the student's
+    assert _get(server, empty, "/api/state")["idea"]["board"]["source"] in ("agent_goal", "assumed")      # in the draft, proposed (T03), not yet the student's
     store.confirm_idea(empty)
     assert _get(server, empty, "/api/state")["idea"]["board"]["source"] == "text"
 

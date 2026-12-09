@@ -180,16 +180,43 @@ def implied_count(role, reason=""):
     return found.pop() if len(found) == 1 else None
 
 
+_NAMED = re.compile(r"(?<![A-Za-z0-9_])([A-Z]{1,3})(\d+)(?![A-Za-z0-9_.])")
+
+
+def named_parts(role, reason, refs):
+    """U14: designators the role or reason names ("RESET (SW1) and BOOT0 (SW2)", "C7-C10 ... (C17)") that have the prefix of the card's own refs
+    and that neither this card nor another line holds. Counted from the names, so it holds when the count forms disagree."""
+    mine = {str(r).upper() for r in refs or []}
+    prefixes = {re.match(r"[A-Za-z]+", r).group(0) for r in mine if re.match(r"[A-Za-z]+", r)}
+    named = set()
+    for text in (str(role or ""), str(reason or "")):
+        named |= {m.group(0) for m in _NAMED.finditer(text) if m.group(1) in prefixes}
+        for m in _RANGE.finditer(text):                    # "C7-C10" names C8 and C9 too
+            a, b = int(m.group(2)), int(m.group(3))
+            if m.group(1) in prefixes and a < b <= a + 60:
+                named |= {f"{m.group(1)}{i}" for i in range(a, b + 1)}
+    return named
+
+
+def named_missing(role, reason, refs, others=()):
+    """Named parts (named_parts) that neither this card nor another line holds."""
+    held = {str(r).upper() for r in refs or []} | {str(r).upper() for _, rs in others for r in rs or []}
+    return sorted(named_parts(role, reason, refs) - held)
+
+
 def shortfall(role, reason, refs, others=()):
     """(parts the text says, parts held) when the role or reason suggests N parts and the line holds fewer, else None.
     `others`: [(role, refs)] of the other lines. Only a shortfall counts; an unclear text says nothing."""
     n = implied_count(role, reason)
-    if not n or n < 2:
+    missing = named_missing(role, reason, refs, others)
+    if (not n or n < 2) and not missing:
         return None
     same = _key(role)
     held_elsewhere = {str(r).upper() for _, rs in others for r in rs or []}
-    n -= len((designators(role) | designators(reason)) & held_elsewhere - {str(r).upper() for r in refs or []})
+    n = (n or 0) - len((designators(role) | designators(reason)) & held_elsewhere - {str(r).upper() for r in refs or []})
     have = len(refs or []) + sum(len(rs or []) for ro, rs in others if _key(ro) == same and same)
+    # the names themselves say how many too (a range in the text, a count form that disagrees): the larger count wins
+    n = max(n, len(missing) + len(named_parts(role, reason, refs) & {str(r).upper() for r in refs or []}))
     if n < 2 or have >= n:
         return None
     return n, have

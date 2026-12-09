@@ -170,6 +170,7 @@ def run_drc(project, bridge):
         res["layers"] = projects_mod.layers(project)          # the track and space minimum depends on it
         import readiness
         res["usual_board"] = readiness.usual_board(project)
+        res["routed"] = readiness.board_routed(project)       # a board with no copper yet has its unrouted nets "not routed yet", not "JLC-reject"
     except Exception:       # noqa: BLE001
         pass
     why = bridge.DRC_STOPPED if res.get("stopped") else "the design rule check report is incomplete"
@@ -185,19 +186,20 @@ def run_drc(project, bridge):
     return res
 
 
-def class_note(rules, violations, total=None, layers=None, measured=True):
+def class_note(rules, violations, total=None, layers=None, measured=True, routed=True):
     """"; JLC classes of the violations: ..." or "" when there is none."""
     if not any((rules or {}).values()):
         return ""
     import readiness
-    return f"; JLC classes of the violations: {readiness.class_words(readiness.classify(rules, violations, total, layers, measured))}"
+    nr = 0 if routed else readiness.unrouted_count(rules)
+    return f"; JLC classes of the violations: {readiness.class_words(readiness.classify(rules, violations, total, layers, measured), nr)}"
 
 
 def drc_summary(res):
     line = res.get("drc_line") or ""
     if not line:
         return "Altium DRC finished"
-    return f"Altium DRC, every rule: {line}" + class_note(res.get("rules"), res.get("violations"), res.get("total"), res.get("layers"), res.get("usual_board", True))
+    return f"Altium DRC, every rule: {line}" + class_note(res.get("rules"), res.get("violations"), res.get("total"), res.get("layers"), res.get("usual_board", True), res.get("routed", True))
 
 
 

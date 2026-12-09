@@ -23,7 +23,7 @@ import store  # noqa: E402
 
 ORDER = ("idea", "bom", "sch", "pcb", "rules", "outputs", "checks")
 LABELS = {"idea": "Idea", "bom": "BOM", "sch": "Schematic", "pcb": "Layout", "rules": "Rules", "outputs": "Outputs", "checks": "DFM"}
-STATES = ("not_started", "in_progress", "issues", "clean", "blocked")
+STATES = ("not_started", "in_progress", "issues", "clean", "done", "blocked")       # done: the work is finished and every open item was accepted on purpose (green, with the accepted risks named)
 
 
 def _plural(n, one, many=None):
@@ -140,8 +140,36 @@ def sch_stage(project, model):
                       next_={"label": "Build the library, draw again", "act": "go:sch"})
     drawn = bool(store.sheet_docs(project))
     if not drawn:
+        if not store.sheet_ids(project):       # the same condition the bridge refuses on (no netlist sheet): never offer Draw with nothing to draw
+            return _stage("sch", "in_progress", f"{_plural(counts['total'], 'sheet')} planned, no netlist written yet", next_={"label": "Write the netlist", "act": "go:sch"})
         return _stage("sch", "in_progress", f"{_plural(counts['total'], 'sheet')} planned, not drawn in Altium yet", next_={"label": "Draw in Altium", "act": "go:sch"})
+    erc = _erc(project)
+    if not erc or erc.get("state") == "unchecked" or erc.get("stale"):       # green needs the required check to have run on the file as it is
+        why = "ERC has not been run yet" if not erc else "the last ERC is out of date or was not read in full"
+        return _stage("sch", "in_progress", f"{_plural(counts['total'], 'sheet')} drawn; {why}", next_={"label": "Run ERC", "act": "go:sch"})
+    if erc.get("state") == "violations":
+        n = (erc.get("counts") or {}).get("total")
+        if _erc_all_accepted(project, erc, n):
+            return _stage("sch", "done", f"{_plural(counts['total'], 'sheet')}; ERC findings accepted", next_=_go("pcb", "Next: Layout"))
+        return _stage("sch", "issues", f"ERC found {n if isinstance(n, int) else 'some'} violation(s)", "warn", n if isinstance(n, int) else 1,
+                      next_={"label": "Review ERC", "act": "go:sch"})
     return _stage("sch", "clean", _plural(counts["total"], "sheet"), next_=_go("pcb", "Next: Layout"))
+
+
+def _erc_all_accepted(project, erc, total):
+    """True when the findings the student accepted for THIS ERC run (ledger items of check type erc, keyed to the run's seq) cover every
+    violation of it and none of that run is still open. Findings of other kinds on the page say nothing about the ERC."""
+    if not isinstance(total, int) or total <= 0 or erc.get("seq") is None:
+        return False
+    try:
+        import ledger
+        ledger.sync_erc(project)
+        items = [i for i in ledger.load(project)["items"] if (i.get("check") or {}).get("type") == "erc" and (i.get("check") or {}).get("seq") == erc.get("seq")]
+    except Exception:       # noqa: BLE001 - unreadable is not accepted
+        return False
+    if any(i["state"] in ledger.OPEN_STATES for i in items):
+        return False
+    return sum(int(i.get("count") or 0) for i in items if i["state"] == "accepted") >= total
 
 
 def draft_summary(project):
@@ -425,10 +453,16 @@ def _pcb_routed(model, lt):
 
 def _pcb_content(project):
     """(parts, copper) of the linked PcbDoc: has it components, has it routed tracks. A board placed or routed by hand in Altium leaves
-    nothing in the board log. Unreadable or not linked: (False, False). Memoised on the file's stat."""
+    nothing in the board log. Unreadable or not linked: (False, False)."""
+    return _pcb_read(project) or (False, False)
+
+
+def _pcb_read(project):
+    """(parts, copper) when the linked PcbDoc was read, None when it is not linked or cannot be read (unknown is not "empty").
+    Memoised on the file's stat."""
     pcb = _linked_pcb(project)
     if not pcb:
-        return False, False
+        return None
     key = (str(pcb), _stat(pcb))
     hit = _PCB_MEMO.get(project)
     if hit and hit[0] == key:
@@ -438,7 +472,7 @@ def _pcb_content(project):
         doc = read_pcbdoc(pcb)
         res = (bool(doc.get("components")), any(t.get("net") for t in doc.get("tracks") or []))
     except Exception:       # noqa: BLE001 - never a guess
-        res = (False, False)
+        res = None
     _PCB_MEMO[project] = (key, res)
     return res
 
@@ -508,8 +542,8 @@ def outputs_stage(project, model):
             nc = readiness.unchecked_state(project)         # the check cannot say whether every net is routed: the page offers Make anyway (recorded as not checked)
             if nc and not design:
                 gate["unchecked"] = {"code": nc["code"], "why": nc["why"]}
-                if readiness.reject_block(project):         # rejects already listed in a report not read in full are still named, with their own button
-                    gate["reject"] = readiness.drc_open(project)["by_class"]["JLC-reject"]
+            if not design and readiness.reject_block(project):         # rejects are named with their own one-click button, whether or not the report was read in full
+                gate["reject"] = readiness.drc_open(project)["by_class"]["JLC-reject"]
         except Exception:       # noqa: BLE001 - no offer is better than a wrong one
             pass
         if has_pins:
@@ -570,11 +604,18 @@ def derive(project, model):
         pcb_st["notices"] = list(ra["notices"])
     stages = [idea_stage(model), bom_stage(model), sch_stage(project, model), pcb_st, rules_stage(project),
               outputs_stage(project, model), checks_stage(model)]
-    for s in stages:
-        if s["state"] != "clean":
-            s["primary"] = True
-            break
+    _mark_primary(stages)
     return stages, board_check_of(lt)
+
+
+def _mark_primary(stages):
+    """The first stage with work left is the primary one. A Schematic in "issues" (ERC findings the student may accept) is orange but never
+    primary: the big first-step button must not keep sending the student back to review it."""
+    for s in stages:
+        if s["state"] in ("clean", "done") or (s["id"] == "sch" and s["state"] == "issues"):
+            continue
+        s["primary"] = True
+        break
 
 
 _CONVERSATION_LOG = re.compile(r"usage-log|chat|conversation|thread|session", re.I)    # written on every chat line / click: no stage is made from them

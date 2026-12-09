@@ -52,7 +52,7 @@ function verifyToast(v) {
   v = v || {};
   const head = {pass: 'Pins verified against the datasheet', mismatch: 'Pins conflict with the datasheet', unchecked: 'Could not verify the pins'}[v.verify] || ('Result: ' + v.verify);
   const why = String(v.issues || '').split(/;\s|\.\s/)[0].trim();
-  return head + (why && v.verify !== 'pass' ? ': ' + why.slice(0, 170) : '') + (v.verify === 'unchecked' ? '. Attach a datasheet or use Confirm pins.' : '');
+  return head + (why && v.verify !== 'pass' ? ': ' + why.slice(0, 170) : '') + (v.verify === 'unchecked' ? '. Use Choose file on the Datasheet row, or Confirm pins.' : '');
 }
 /* The waiting line, on every page that shows the waiting parts (Library, DFM, Outputs): one sentence and one button for everything the
    server cannot settle itself. S.pin_decisions.waiting = {questions, own_look, auto_verified, fetchable, groups: [{id, lines, refs, mpn,

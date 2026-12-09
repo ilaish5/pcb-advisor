@@ -1749,8 +1749,50 @@ def add_pcb(project):
         raise BridgeError("Altium ran the script but did not write the PCB. Check Altium for a dialog box.")
     if not project_mod.altium_link(project).get("pcb_file"):
         project_mod.set_altium_link(project, project_file=str(prj), pcb_file=str(target))
-    _log(project, "add-pcb", file=str(target), backup=backup)
-    return {"file": str(target), "backup": backup}
+    spec = new_board_spec(project)
+    notes = list(spec["notes"])
+    if spec["layers"] == 4:          # the Idea's layer count is set on the new board now, not only when the parts are placed
+        try:
+            ensure_stack(prj, target, 4)
+        except BridgeError as exc:     # never blocks: placing the parts sets the stack-up again and says what is wrong then
+            notes.append(f"The 4 layer stack-up could not be set on the new board yet ({exc}); it is set again when the parts are placed.")
+    size_applied = False
+    if spec["size_mm"]:              # the Idea's outline is drawn on the new board now (Altium's placeholder is 152 x 101 mm)
+        from altium import layout
+        box = layout.plan_outline(tuple(spec["size_mm"]))
+        try:
+            if box is None:
+                raise BridgeError("the size is outside 10 to 500 mm")
+            run_commands([("PROJECT", str(prj))] + layout.plan_commands(target, box, True, [], {}, [], None))
+            why = _write_shape(target, box)
+            if why:
+                raise BridgeError(why)
+            size_applied = True
+        except (BridgeError, AltiumReadError, OSError) as exc:
+            notes.append(f"The board outline is drawn to {spec['size_mm'][0]:g} x {spec['size_mm'][1]:g} mm when the parts are placed "
+                         f"(it could not be drawn on the new board yet: {exc}).")
+    _log(project, "add-pcb", file=str(target), backup=backup, layers=spec["layers"], layers_source=spec["layers_source"],
+         size_applied=size_applied)
+    return {"file": str(target), "backup": backup, "layers": spec["layers"], "layers_source": spec["layers_source"],
+            "size_mm": spec["size_mm"], "size_source": spec["size_source"], "size_applied": size_applied, "notes": notes}
+
+
+def new_board_spec(project):
+    """What a new board is made as: the layer count and size the Idea has confirmed ("idea"), else the tool's default ("default", and
+    the notes say so). add_pcb draws the size as the outline; when that fails the notes say it is drawn when the parts are placed."""
+    brd = project_mod.board(project) or {}
+    raw = brd.get("layers")
+    valid = raw is not None and not board_layers.stored_problem({"layers": raw})
+    layers = board_layers.of_board({"layers": raw}) if valid else board_layers.DEFAULT_LAYERS
+    stored_ok = valid and brd.get("layers_source") == "idea"       # the engineering default in project.json is not the student's choice
+    size = _board_size(project)
+    notes = []
+    if not stored_ok:
+        notes.append(f"The Idea has no confirmed layer count: the new board is {layers} layers (the default). Set it in the Idea to change it.")
+    if not size:
+        notes.append("The Idea has no confirmed board size: the new board keeps Altium's placeholder outline until a size is set in the Idea.")
+    return {"layers": layers, "layers_source": "idea" if stored_ok else "default", "size_mm": list(size) if size else None,
+            "size_source": "idea" if size else "default", "notes": notes}
 
 
 # ---------------------------------------------------------------- the skeleton
@@ -2060,7 +2102,8 @@ def sheet_fit(project, sheet=None):
     return out
 
 
-MAX_AUTO_SHEETS = 6      # a design that needs more sheets than this is not split by the tool: that is the student's call
+from limits import MAX_AUTO_SHEETS  # noqa: E402  (one number for the code and for the limits text)
+# a design that needs more sheets than this is not split by the tool: that is the student's call
 
 
 def _split_sheet(project, sid, sh, groups):
@@ -2887,7 +2930,7 @@ def _mechanical_parts(items, outline, fps, parts, refs_lines=None, size=None):
                                 "was not placed: run library.build, then place again")
                 continue
             out[kind].append({"ref": m["ref"], "footprint": m["footprint"], "symbol": "", "lib_ref": "", "pins": [], "mech": kind,
-                              "x": m["x"], "y": m["y"], "rect": m.get("rect")})
+                              "x": m["x"], "y": m["y"], "rect": m.get("rect"), **({"hole_mm": m["dia"]} if m.get("dia") else {})})
     have = {p["ref"] for p in parts}
     rules = {"fixed": {h["ref"]: (h["x"], h["y"], 0) for h in out["hole"]}, "keepouts": [k["rect"] for k in out["keepout"]],
              "edge": {r: s for r, s in pl["edge"].items() if r in have}, "apart": [], "antenna": {}}
@@ -2905,7 +2948,7 @@ def _mechanical_parts(items, outline, fps, parts, refs_lines=None, size=None):
     return out["hole"], out["keepout"], rules, warnings
 
 
-_DISTANCE_LINE = re.compile(r"^(?:placement error: )?(\S+) is [\d.]+ mm from ")
+_DISTANCE_LINE = re.compile(r"^(?:placement error: )?(\S+) (?:is [\d.]+ mm from |\(load capacitor of |is nearer to the IC )")
 
 
 def _new_distance_lines(told, found):
@@ -3206,7 +3249,7 @@ def _partial_ok(problem, failed=()):
 
 
 def route_on(prj, pcb, replace=False, seconds=None, keep_partial=False, pitch=0.1, pour=True, currents=None, estimates=None, copper=None, names=None, stale_library=None,
-             keepout_fn=None, layers=2, crystal_refs=None):
+             keepout_fn=None, layers=2, crystal_refs=None, plane_assign=None):
     """Route the placed PcbDoc with the agent's own router (scripts/altium/route.py; Altium's autorouter cannot be run from a
     script), draw the tracks and vias, save, then check the saved file two ways: our own unrouted() on the read-back file and
     Altium's batch design rule check (no new clearance / short / width / un-routed violations over the check made before routing).
@@ -3273,7 +3316,9 @@ def route_on(prj, pcb, replace=False, seconds=None, keep_partial=False, pitch=0.
     report_progress({"text": "Checking the board in Altium before routing"})
     drc_before_full = run_drc(prj, pcb, tmp / "before.txt")
     drc_before = _drc_counts(drc_before_full)
-    planes = route.plane_nets_for(doc) if layers == 4 else {}        # 4 layers: ground and the main supply are planes on the inner layers
+    plane_ignored = []
+    planes = route.plane_nets_for(doc, assign=plane_assign, ignored=plane_ignored) if layers == 4 else {}
+    cap_warn.extend(f"plane choice {x} not used" for x in plane_ignored)        # 4 layers: ground and the main supply are planes on the inner layers
     pour_net = route.pour_net_for(doc) if pour and not planes else None      # (the bottom layer then carries signals only)
     if layers == 4 and not planes:
         cap_warn.append("no ground net with 3 pads or more, so the inner layers have no ground plane (Mid-Layer 1 is left empty; Mid-Layer 2 holds only tracks)")
@@ -3300,7 +3345,11 @@ def route_on(prj, pcb, replace=False, seconds=None, keep_partial=False, pitch=0.
            "stats": plan["stats"], "rules": {k: v for k, v in rules.items() if k not in ("net_width", "net_current", "net_estimate")}, "widths": shown, "backup": "", "problems": [],
            "restored": False, "drc_before": drc_before, "drc_after": {}, "drills": [], "written": False, "pour": pour_net, "pour_warning": pour_skipped,
            "pour_warnings": [], "capability_warnings": cap_warn, "drc_line": "unchecked (not run)", "drc_clean": False,
-           "keepouts_held": len(py_keepouts), "planes": dict(planes), "layers": layers}
+           "keepouts_held": len(py_keepouts), "planes": dict(planes), "layers": layers,
+           "pairs": list(plan.get("pairs") or []), "plane_signals": plan.get("plane_signals")}
+    if plan.get("plane_signals"):             # R02: said once, with the words route_outcome.attach uses (its duplicate check then matches)
+        import route_outcome
+        cap_warn.extend(route_outcome.plane_notices(plan))
     if plan["failed"] and not keep_partial:
         res["summary"] = "no tracks drawn: could not route " + "; ".join(f"{n} ({why})" for n, why in plan["failed"])
         return res
@@ -3689,7 +3738,7 @@ def route_pcb(project, replace=False, keep_partial=False):
     caps = capabilities_cached()
     import project as projects_mod
     from altium import crystal as crystal_mod
-    res = route_on(prj, pcb, replace=replace, keep_partial=keep_partial, stale_library=stale, layers=projects_mod.layers(project), **net_current_inputs(project),
+    res = route_on(prj, pcb, replace=replace, keep_partial=keep_partial, stale_library=stale, layers=projects_mod.layers(project), plane_assign=projects_mod.plane_nets(project), **net_current_inputs(project),
                    keepout_fn=lambda box, doc: python_keepouts(project, doc, box), crystal_refs=crystal_mod.refs_from_bom(store.bom_lines(project)))
     if caps is not None and not caps.get("keepout_layer", True) and res.get("keepouts_held"):
         res.setdefault("capability_warnings", []).append(keepout_notice(caps))
@@ -4097,6 +4146,9 @@ RULE_PROPS = {
     "ComponentClearance": {"GAP": "Gap", "VERTICALGAP": "VerticalGap"},
     "MinimumSolderMaskSliver": {"MINSOLDERMASKWIDTH": "MinSolderMaskSliver"},
     "ViasUnderSMD": {"ALLOWED": "Allowed"},
+    # R06: the board's differential pair rule (the file record carries a width per layer; the top layer's stands for all, the script sets all)
+    "DiffPairsRouting": {"TOPLAYER_MINWIDTH": "DPMinWidth", "TOPLAYER_MAXWIDTH": "DPMaxWidth", "TOPLAYER_PREFWIDTH": "DPPrefWidth",
+                         "MINLIMIT": "DPMinGap", "MAXLIMIT": "DPMaxGap", "MOSTFREQGAP": "DPPrefGap"},
 }
 COORD_PER_MM = 10000 / 0.0254        # Altium's internal length unit per mm
 COORD_SLACK = 50                     # 0.005 mil: the board file rounds what we wrote
@@ -4283,6 +4335,13 @@ def rule_plan(project, pcb):
             if have is None or any(have.get(k) != v for k, v in rec.items()):
                 skipped.append({"name": name, "kind": kind, "why": "this kind of rule cannot be written to Altium yet"})
             continue
+        if kind == "DiffPairsRouting" and have is None:       # only the board's own differential pair rule is changed (the script cannot add this kind)
+            own = [r for r in board.values() if r.get("RULEKIND") == kind and r.get("NAME")]
+            if len(own) != 1:
+                skipped.append({"name": name, "kind": kind, "why": "the board does not have exactly one differential pair rule to change; import the downloaded .RUL in Altium (Design > Rules > Import Rules)"})
+                continue
+            have = own[0]
+            rec = dict(rec, NAME=have["NAME"])
         if have is not None and have.get("RULEKIND") != kind:
             skipped.append({"name": name, "kind": kind, "why": f"the board has a {have.get('RULEKIND')} rule with this name"})
             continue
@@ -4305,6 +4364,16 @@ def rule_commands(pcb, todo):
     return cmds + [("SAVE", str(pcb)), ("RULESIN", str(pcb))]
 
 
+def _try_drc(prj, pcb, stem):
+    """parse_drc result of a design rule check into a temporary report, or None when it could not run (never raises)."""
+    import tempfile
+    try:
+        with tempfile.TemporaryDirectory() as d:
+            return run_drc(prj, pcb, pathlib.Path(d) / f"{stem}.txt")
+    except Exception:       # noqa: BLE001 - the effect is then "not checked", the rules are in either way
+        return None
+
+
 def import_rules(project):
     """Put the advisor's rules into the linked PcbDoc. Returns {created, updated, skipped, unconfirmed, backup}."""
     prj = _linked(project)
@@ -4315,6 +4384,7 @@ def import_rules(project):
         return res
     before = {r.get("NAME") for r in rules_mod.read_pcbdoc(pcb).get("rules", [])}
     res["backup"] = _backup(prj, [pcb])
+    drc_b = _try_drc(prj, pcb, "rules-before")          # R04: the check before, to compare with the check after
     log = run_commands([("PROJECT", str(prj)), *rule_commands(pcb, todo)])
     mem = rules_in_altium(log or [])         # what Altium holds in memory: a save from Altium writes this, not our file
     after = {r.get("NAME"): r for r in rules_mod.read_pcbdoc(pcb).get("rules", [])}
@@ -4327,6 +4397,13 @@ def import_rules(project):
             res["not_in_altium"].append(rec["NAME"])
             if rec["NAME"] not in res["unconfirmed"]:
                 res["unconfirmed"].append(rec["NAME"])
+    import rule_effect
+    drc_a = _try_drc(prj, pcb, "rules-after")
+    if drc_b is None or drc_a is None:
+        res["effect"] = {"checked": False, "rows": [], "lines": ["Effect of the rule change: not checked (the design rule check did not run)."]}
+    else:
+        rows = rule_effect.compare({rec["RULEKIND"] for rec, _ in todo}, drc_b.get("rules", {}), drc_a.get("rules", {}))
+        res["effect"] = {"checked": True, "rows": rows, "lines": rule_effect.lines(rows)}
     if res["not_in_altium"]:
         res["message"] = (f"Altium's open board does not have {', '.join(res['not_in_altium'])}: a save from Altium would drop "
                           "them. Import again with the board open.")

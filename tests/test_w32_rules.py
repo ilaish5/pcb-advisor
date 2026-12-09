@@ -20,7 +20,7 @@ def test_the_form_offers_only_what_apply_writes():
     offered = {k["kind"] for k in rule_kinds.form_kinds()}
     assert offered and offered <= set(bridge.RULE_PROPS)
     refused = {k["kind"] for k in rule_kinds.refused_kinds()}
-    assert {"PlaneClearance", "DiffPairsRouting"} <= refused and offered | refused == set(rule_kinds.KINDS)
+    assert {"PlaneClearance"} <= refused and "DiffPairsRouting" in set(bridge.RULE_PROPS) and offered | refused == set(rule_kinds.KINDS)
 
 
 def test_an_exported_but_unwritable_rule_is_marked_on_its_row_and_stays_in_the_rul():

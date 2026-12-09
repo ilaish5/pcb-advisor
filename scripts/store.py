@@ -2165,8 +2165,11 @@ def _rebind_datasheet(project, cur, changes):
     """R2/W12: in the same write that changes the MPN, the datasheet follows. A bound document that does not name the new MPN is
     rebound to the project's document that does (find_for), or unbound; either way the pins are not checked against it any more
     (library verify "unchecked", evidence dropped) and the reason says so. Returns (changes, library changes or None)."""
-    if not cur or "datasheet" in changes:
+    if not cur:
         return changes, None
+    if "datasheet" in changes:
+        # T10: a different document is bound: "unreadable" belonged to the old one
+        return changes, ({"datasheet_unreadable": False} if changes["datasheet"] != cur.get("datasheet") else None)
     new_mpn = changes.get("mpn")
     if not new_mpn or new_mpn == cur.get("mpn") or not cur.get("datasheet"):
         return changes, None
@@ -2177,7 +2180,7 @@ def _rebind_datasheet(project, cur, changes):
     changes["datasheet"] = new
     why = (f"the MPN changed to {new_mpn}: datasheet {cur['datasheet']} was not for it" +
            (f", rebound to {new}, pins not compared with it yet" if new else ", unbound, no datasheet for the new part"))
-    return changes, {"verify": "unchecked", "issues": why, "pins_evidence": None, "verified_at": now()}
+    return changes, {"verify": "unchecked", "issues": why, "pins_evidence": None, "verified_at": now(), "datasheet_unreadable": False}
 
 
 def _duplicate_refs(project, line, refs):
@@ -2521,7 +2524,7 @@ def is_assumed(item):
     return bool(item.get("assumed")) or item.get("status") == "assumed" or bool(_ASSUMED_RX.search(str(item.get("text") or "")))
 
 
-_ASSUMED_TAIL_RX = re.compile(r"\s*[(\[]\s*assumed\s*[)\]]\s*\.?\s*$", re.I)
+_ASSUMED_TAIL_RX = re.compile(r"[ \t]*[(\[]\s*assumed\s*[)\]]", re.I)           # the mark anywhere in the text, not only at its end
 
 
 def clear_assumed(item):
@@ -2529,7 +2532,7 @@ def clear_assumed(item):
     "(assumed)" mark go). A bulk Accept never calls this: it keeps the mark."""
     item["assumed"] = False
     if isinstance(item.get("text"), str):
-        item["text"] = _ASSUMED_TAIL_RX.sub("", item["text"])
+        item["text"] = re.sub(r"[ \t]{2,}", " ", _ASSUMED_TAIL_RX.sub("", item["text"])).strip()
     return item
 
 
@@ -2591,8 +2594,14 @@ def set_idea_goal(project, text, by="student", keep_status=False):
     if keep_status and idea.get("goal_status") == "proposed":          # B12: a part-name fix inside a description the student has not accepted yet is not an Accept
         idea["goal"] = text
         return save_idea_draft(project, idea)
+    if by == "agent":                       # the agent's description waits for the student's Accept: never shown as accepted before
+        if idea.get("goal_status") != "proposed":
+            idea["goal_prev"] = {"text": idea.get("goal", ""), "by": idea.get("goal_by", "student")}
+        idea.update(goal=text, goal_by="agent", goal_status="proposed")
+        idea["goal_ts"] = now()
+        return save_idea_draft(project, idea)
     idea.pop("goal_prev", None)
-    idea.update(goal=text, goal_by="agent" if by == "agent" else "student", goal_status="confirmed")
+    idea.update(goal=text, goal_by="student", goal_status="confirmed")
     idea["goal_ts"] = now()
     return save_idea_draft(project, idea)
 
@@ -3121,6 +3130,16 @@ def apply_diagram_edit(project, ops):
             for k in ("text", "label"):
                 if isinstance(part.get(k), str):
                     part[k] = part[k].replace("\\n", "\n")
+        # a frame is addressed by its id like a shape: update_shape / delete_shape on a frame's id is the frame op (text is its title)
+        if op_name in ("update_shape", "delete_shape") and op.get("id") \
+                and not any(x["id"] == op["id"] for x in shapes) and any(f["id"] == op["id"] for f in frames):
+            op_name = op_name.replace("_shape", "_frame")
+            op = dict(op)
+            if "title" not in op:
+                for k in ("text", "label"):
+                    if isinstance(op.get(k), str):
+                        op["title"] = op[k]
+                        break
 
         if op_name == "add_shape":
             sid = op.get("id")
@@ -4919,6 +4938,21 @@ def library_issue_groups(project):
     return [{"refs": refs, "what": what} for what, refs in groups.items()]
 
 
+def _ds_unreadable(project, line, entry):
+    """T10: the "unreadable" mark, never shown beside "Text extracted": a bound document whose text reads fine is not unreadable."""
+    if not entry.get("datasheet_unreadable"):
+        return False
+    ds = line.get("datasheet")
+    try:
+        import sources
+        p = pdir(project) / "sources" / sources._safe(ds) if ds else None
+        if p is not None and p.is_file() and sources.text_state(p) == "good":
+            return False
+    except Exception:           # noqa: BLE001  the mark stays when the state cannot be told
+        pass
+    return True
+
+
 def library_view(project):
     """The Altium library page: with a build manifest, every BOM line and what the build made of it; before one, the
     non-standard parts only."""
@@ -4942,7 +4976,7 @@ def library_view(project):
                      "step": bool(m.get("step") or e.get("step")), "model_source": e.get("model_source", ""),
                      "verify": e.get("verify", "unchecked"), "accepted": bool(e.get("accepted")),
                      "issues": "; ".join(issues) if m else e.get("issues", ""), "status": l["library"],
-                     "ds_unreadable": bool(e.get("datasheet_unreadable")),
+                     "ds_unreadable": _ds_unreadable(project, l, e),
                      "issue_list": issues, "issue_what": library_issue_labels(m), "source": m.get("source", ""), "build_status": m.get("status", ""), "built": bool(m.get("built")),
                      "vendor_zip": m.get("vendor_zip", ""), "package": l.get("package", "")})
     return rows

@@ -166,3 +166,10 @@
 .chat button.chat-act{border:0;font:inherit;font-size:var(--t-xs);cursor:pointer;text-align:left}
 .chat button.chat-act:hover{text-decoration:underline}
 .chat-idle{margin-top:4px;font-size:12.5px;color:var(--warn,var(--ink-2));overflow-wrap:anywhere}
+.chat-render-retry{margin:8px 12px;padding:8px 10px;border:1px solid var(--bad);border-radius:8px;font-size:13px}
+/* U02 (C82, S6-19): the three rows of the column are pinned, so no stray in-flow child can push the composer into the middle,
+   and the conversation can never shrink to a strip */
+.chat>.chat-h{grid-row:1}
+.chat>.msgs{grid-row:2;min-height:120px}
+.chat>.composer{grid-row:3}
+.chat>:not(.chat-h):not(.msgs):not(.composer){position:absolute}

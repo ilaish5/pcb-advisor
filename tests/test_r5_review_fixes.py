@@ -33,15 +33,17 @@ def test_one_reply_makes_one_item_with_every_part_it_names(empty):
 
 
 def test_the_annotated_and_the_stored_reply_are_the_same_item(empty):
-    text, ids = ledger.annotate_reply(empty, REPLY)
-    assert len(ids) == 1 and "Tracked on your Findings list" in text
-    ledger.track_advice(empty, text)                       # the same reply read back from the stored chat, with the annotation on it
+    ledger.add(empty, "k-r", "hand_step", "Move C3 away from U1", source="agent")
+    text, ids = ledger.annotate_reply(empty, REPLY, ["ledger.track:F-001"])
+    assert ids == ["F-001"] and "Tracked on your Findings list" in text
+    ledger.backfill(empty)                                 # the stored chat adds nothing: a sentence is not a finding
     assert len(ledger.load(empty)["items"]) == 1
 
 
 def test_backfill_does_not_add_what_is_tracked_nor_reopen_what_was_done(empty):
     import store
-    text, ids = ledger.annotate_reply(empty, REPLY)
+    ledger.add(empty, "k-r", "hand_step", "Move C3 away from U1", source="agent")
+    text, ids = ledger.annotate_reply(empty, REPLY, ["ledger.track:F-001"])
     chats = store.pdir(empty) / "chats"
     chats.mkdir(parents=True, exist_ok=True)
     (chats / "s1.jsonl").write_text(json.dumps({"role": "agent", "text": text, "ts": "t"}) + "\n", encoding="utf-8")

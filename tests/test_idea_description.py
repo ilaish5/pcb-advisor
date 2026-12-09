@@ -52,11 +52,12 @@ def test_the_agents_text_goes_into_the_draft_and_revert_puts_the_saved_text_back
     store.save_idea_from_draft(empty)
     store.set_idea_goal(empty, "First try.", by="agent")
     idea = store.set_idea_goal(empty, "Second try.", by="agent")
-    assert idea["goal"] == "Second try." and idea["goal_status"] == "confirmed" and idea["goal_by"] == "agent"
+    assert idea["goal"] == "Second try." and idea["goal_status"] == "proposed" and idea["goal_by"] == "agent"      # T03: waits for the student's Accept
     assert store.load_idea(empty)["goal"] == "Mine.", "the saved idea is untouched until Save"
     assert store.idea_draft_info(empty)["marks"]["goal"] == "changed"
     store.revert_idea_draft(empty)
     assert store.load_idea_working(empty)["goal"] == "Mine."
+    assert store.load_idea_working(empty).get("goal_status") != "proposed"
     with pytest.raises(KeyError):
         store.decide_idea_goal(empty, accept=True)          # nothing proposed now
     with pytest.raises(ValueError):
@@ -73,7 +74,7 @@ def test_the_agent_proposes_with_idea_describe(empty):
     applied, _, refused = serve.apply_actions(empty, [{"type": "idea.describe", "text": "A tracker for bikes."}])
     assert applied == ["idea.describe"] and not refused
     idea = store.load_idea_working(empty)
-    assert idea["goal"] == "A tracker for bikes." and idea["goal_by"] == "agent" and idea["goal_status"] == "confirmed"
+    assert idea["goal"] == "A tracker for bikes." and idea["goal_by"] == "agent" and idea["goal_status"] == "proposed"
     _, _, refused = serve.apply_actions(empty, [{"type": "idea.describe", "text": ""}])
     assert refused and refused[0].startswith("idea.describe")
     # the agent sees its text in the working idea (the draft)
