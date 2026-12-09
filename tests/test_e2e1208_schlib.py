@@ -67,3 +67,12 @@ def test_l02_nameless_symbol_types_not_all_input():
     assert issues and "pin types not verified" in issues[0]
     named = [{"num": "1", "name": "IN", "type": "Input"}, {"num": "2", "name": "GND", "type": "Input"}]
     assert partlib._fix_pins(named, "U", []) == [] and [p["type"] for p in named] == ["Input", "Power"]
+
+
+def test_l03_unreadable_datasheet_has_a_choose_file_button():
+    import pathlib
+    src = (pathlib.Path(__file__).resolve().parents[1] / "ui/js/views/inspector.js").read_text(encoding="utf-8")
+    ds = src[src.index("function inspDatasheetHTML"):src.index("function inspPartHTML")]
+    assert "ds_unreadable" in ds and "act: 'datasheet-file'" in ds
+    rules = (pathlib.Path(__file__).resolve().parents[1] / "runtime/AGENTS.md").read_text(encoding="utf-8")
+    assert "never tell the student to put a file in a folder" in rules

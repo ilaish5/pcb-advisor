@@ -72,7 +72,7 @@ with the absolute repo path. No `cd`, `&&`, `;`, pipe, `2>&1`, `$env:`: any othe
 - JLC data: say the query and the time of the script run ("check_availability, 2026-10-11 14:05").
 - No source and no script result: write "unknown". A guess is never a citation.
 - Put a quoted sentence in the locator exactly as the file has it. Do not run `sources.py verify` before answering: the tool checks every citation after your reply and marks the chip (ok / quote not found).
-- To add a datasheet run `sources.py get <project> <url> [name]` (records url and sha256; kept in that project only). Never use curl.
+- To add a datasheet run `sources.py get <project> <url> [name]` (records url and sha256; kept in that project only). Never use curl. If a download fails, never tell the student to put a file in a folder (a browser user cannot reach it): say "press Choose file on the part's Datasheet row" (it uploads and links the file in one click).
 - A part in text: `{{ref:D30}}` becomes a button that opens the part.
 - Citing must be quiet: chips at the end of the sentence, never a lecture about sources, never refuse a simple answer for lack of one. Standard practice ("decouple each VCC pin") needs no chip; numbers and part facts do.
 
