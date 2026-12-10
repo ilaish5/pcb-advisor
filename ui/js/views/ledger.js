@@ -21,7 +21,7 @@ async function ledgerLoadLimits() {
 /* ONE rule for what counts and where it shows: a finding is open when it is open or waiting and is not a limit; the badge, the card head, the
    rail and Outputs all count that set over the whole project. A page lists its own findings first, then the ones with no page or another page
    under "On other pages", so no finding is ever hidden (a finding with an empty page used to appear nowhere). */
-function ledgerIsOpen(i) { return i.kind !== 'limit' && (i.state === 'open' || i.state === 'student_fixed'); }
+function ledgerIsOpen(i) { return i.kind !== 'limit' && !i.passed_by_make_anyway && (i.state === 'open' || i.state === 'student_fixed'); }
 function ledgerSplit(items, page) {
   const list = (items || []).filter(i => i && i.kind !== 'limit');
   if (page === 'outputs') return {mine: list, other: []};

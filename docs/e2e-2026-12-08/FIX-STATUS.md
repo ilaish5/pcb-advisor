@@ -16,11 +16,11 @@ Windows/Altium checks: `WIN-CHECKS.md` (plus FIX-PLAN section 7).
 | T12 | A | fixed | 7eaffd2 | test_e2e1208_truth.py | as above | unfinished check -> open Findings item |
 | G01 G02 G04 G06 G07 G10 | B | fixed | 8fe1f76 | test_e2e1208_ledger.py | 2 rounds + orchestrator check | |
 | G03 | B | fixed | 8fe1f76 | test_e2e1208_ledger.py | as above | stable key; reworded repeat keeps earlier wording |
-| G05 | B | partial | 8fe1f76 | test_e2e1208_ledger.py | as above | accepted DRC rules leave the gate; "Board unfinished" (route state) unchanged |
+| G05 | B+H | fixed | lane H commit | test_e2e1208_ledger.py, test_e2e1208_gate2.py | board_state gives text and kind; the tag says "Made with accepted risks" when only Make anyway items remain, "Board unfinished" only for really open items | none |
 | G08 | B | fixed | 8fe1f76 | test_e2e1208_ledger.py | as above | Make anyway written into the order note |
 | G09 | B | fixed | 8fe1f76 | test_e2e1208_ledger.py | as above | one ERC finding per run, one-click accept -> "done"; only Schematic has "done" |
 | T06 T14 | B | fixed | 8fe1f76 | test_e2e1208_ledger.py | as above | |
-| T13 | B | partial | 8fe1f76 | test_e2e1208_ledger.py | as above | class line says "not routed yet"; gate/by_class still count unrouted as reject |
+| T13 | B+H | fixed | lane H commit | test_e2e1208_ledger.py, test_e2e1208_gate2.py | drc_open moves Un-Routed of a copper-less board out of JLC-reject into not_routed (gate, summary item, order note, rail); unknown boards unchanged | none |
 | G11 | - | open | - | - | - | needs W02 (Windows) |
 | T08 T09 T10 L03 L04 | C | fixed | 550875d | test_e2e1208_schlib.py | 2 rounds + orchestrator check | |
 | L01 L02 | C | offline done | 550875d | test_e2e1208_schlib.py | as above | live check in WIN-CHECKS |

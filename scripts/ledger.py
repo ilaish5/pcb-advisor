@@ -887,7 +887,18 @@ def public(it):
 def _model(project, out):
     try:
         doc = view(project)
-        return {"ledger": {"counts": counts(doc), "items": [public(i) for i in sorted((i for i in doc["items"] if i["state"] != "closed"), key=lambda i: i["state"] not in OPEN_STATES)][:200]}}       # open ones first: the cap never hides an open finding
+        passed, no_copper = False, False
+        try:
+            import readiness
+            passed = bool(readiness.override_current(project))       # Make anyway covers the JLC-reject findings of this very check
+            no_copper = bool(readiness.drc_open(project).get("not_routed"))
+        except Exception:       # noqa: BLE001 - not known is not passed
+            pass
+
+        def pub(i):       # unrouted nets on a board with no copper were never part of what Make anyway covered
+            unr = no_copper and bool(readiness.unrouted_count({(i.get("check") or {}).get("rule", ""): 1}))
+            return {**public(i), **({"passed_by_make_anyway": True} if passed and i.get("jlc_reject") and i["state"] in OPEN_STATES and not unr else {})}
+        return {"ledger": {"counts": counts(doc), "items": [pub(i) for i in sorted((i for i in doc["items"] if i["state"] != "closed"), key=lambda i: i["state"] not in OPEN_STATES)][:200]}}       # open ones first: the cap never hides an open finding
     except LedgerCorrupt as exc:
         return {"ledger": {"error": str(exc), "counts": {k: 0 for k in STATES}, "items": []}}
     except Exception:       # noqa: BLE001 - the page loads without a ledger rather than not at all

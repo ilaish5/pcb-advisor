@@ -219,9 +219,9 @@ def _drc_split(project, chk):
     except Exception:       # noqa: BLE001 - no split known: the plain total is said
         return None
     bc = d.get("by_class") or {}
-    if d.get("state") != "checked" or sum(bc.get(c, 0) for c in readiness.CLASSES) != chk.get("total"):
+    if d.get("state") != "checked" or sum(bc.get(c, 0) for c in readiness.CLASSES) + d.get("not_routed", 0) != chk.get("total"):
         return None
-    return {"fix": bc["JLC-reject"] + bc["unclassified"], "accept": bc["JLC-accept"], "cosmetic": bc["cosmetic"]}
+    return {"not_routed": d.get("not_routed", 0), "fix": bc["JLC-reject"] + bc["unclassified"], "accept": bc["JLC-accept"], "cosmetic": bc["cosmetic"]}
 
 
 def store_short(name):
@@ -270,6 +270,10 @@ def pcb_stage(project, model, lt):
     if chk["total"]:
         extra = "; the board changed since" if chk["stale"] else ""
         split = _drc_split(project, chk)
+        if split and split["not_routed"]:       # no copper yet: the unrouted nets are said first, never hidden in a "0 to fix"
+            n = split["not_routed"]
+            return _stage("pcb", "issues", f"{_plural(n, 'net')} not routed yet" + (f"; {split['fix']} more to fix" if split["fix"] else ""), "bad", n + split["fix"],
+                          next_={"label": "Route the board", "act": "go:pcb"})
         if split and split["fix"] != chk["total"]:
             # ONE number on every page: the "to fix" count the Board DRC chip shows (the 127 lines are named, not counted as 127 problems)
             words = f"{split['fix']} to fix · {split['accept']} OK at JLC · {split['cosmetic']} cosmetic; {_drc_words(chk)} in all"
@@ -510,9 +514,10 @@ def outputs_stage(project, model):
                                                               "state": "not_checked", "page": "outputs", "why": str(exc)[:200]}]}
     try:
         import readiness
-        board_open = readiness.board_open(project)       # the board's own state, whatever the gate or a Make anyway says
+        bs = readiness.board_state(project)       # the board's own state, whatever the gate or a Make anyway says
+        board_open, board_kind = bs["text"], bs["kind"]
     except Exception:       # noqa: BLE001
-        board_open = ""
+        board_open, board_kind = "", ""
     cpl_flags = []
     try:
         from skills import export_cpl
@@ -531,7 +536,7 @@ def outputs_stage(project, model):
                         next_={"label": "Place parts", "act": "go:pcb"})
             st["pins_warning"] = warn
             st["readiness"] = ready
-            st.update(board_open=board_open, cpl_flags=cpl_flags)
+            st.update(board_open=board_open, board_open_kind=board_kind, cpl_flags=cpl_flags)
             return st
         gaps = _gate_gaps(project)
         has_pins = bool(gaps["open"] or gaps["unlisted"] or gaps["pads"] or gaps["nopad"])
@@ -554,7 +559,7 @@ def outputs_stage(project, model):
                     next_={"label": label, "act": "go:" + page})
         st["pins_warning"] = warn
         st["readiness"] = ready
-        st.update(board_open=board_open, cpl_flags=cpl_flags)
+        st.update(board_open=board_open, board_open_kind=board_kind, cpl_flags=cpl_flags)
         return st
     ex = model.get("exports") or []
     if not ex:
@@ -571,7 +576,7 @@ def outputs_stage(project, model):
             st = _stage("outputs", "clean", _plural(len(ex), "file"), next_=_go("checks", "Next: DFM"))
     st["pins_warning"] = warn
     st["readiness"] = ready
-    st.update(board_open=board_open, cpl_flags=cpl_flags)
+    st.update(board_open=board_open, board_open_kind=board_kind, cpl_flags=cpl_flags)
     return st
 
 

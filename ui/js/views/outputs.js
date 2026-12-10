@@ -20,6 +20,10 @@ function outBoardOpen() {
   const st = typeof stageOf === 'function' ? stageOf('outputs') : null;
   return (st && st.board_open) || '';
 }
+function outBoardKind() {                       // "unfinished" (really open) or "accepted" (only what Make anyway passed)
+  const st = typeof stageOf === 'function' ? stageOf('outputs') : null;
+  return (st && st.board_open_kind) || 'unfinished';
+}
 /* "Made" for the wording of the gate: files of the gated kind exist (Gerber, drill, OutJob outputs or the zip). A BOM or CPL alone does not make
    "Not made yet" into "Not made again yet". */
 const OUT_GATED_FILE = /\.(gbr|gbl|gtl|gbo|gto|gbs|gts|gbp|gtp|gko|gml|gm\d+|g\d+|gp\d+|drl|outjob)$|gerber.*\.zip$/i;
@@ -106,7 +110,7 @@ function outReadyCard(inPanel) {
     ? `DRC: not checked. ${esc(unknown ? unknown.why || '' : 'The server sent no board check state.')}`
     : drc.state !== 'checked'
     ? `DRC: the board check is ${esc(String(drc.state).replace('_', ' '))}. ${esc(drc.why || '')}`
-    : `DRC: ${(bc['JLC-reject'] || 0) + (bc.unclassified || 0)} to fix · ${bc['JLC-accept'] || 0} OK at JLC · ${bc.cosmetic || 0} cosmetic${/in all/.test(drc.scope || '') ? '' : ` (${drc.total} violation${drc.total === 1 ? '' : 's'} in all)`}. ${esc(drc.scope || '')}`;       // the same words and numbers as the board-check chip on Layout and Rules
+    : `DRC: ${drc.not_routed > 0 ? `${drc.not_routed} not routed yet (press Route board) · ` : ''}${(bc['JLC-reject'] || 0) + (bc.unclassified || 0)} to fix · ${bc['JLC-accept'] || 0} OK at JLC · ${bc.cosmetic || 0} cosmetic${/in all/.test(drc.scope || '') ? '' : ` (${drc.total} violation${drc.total === 1 ? '' : 's'} in all)`}. ${esc(drc.scope || '')}`;       // the same words and numbers as the board-check chip on Layout and Rules
   const pins = item('unverified_parts'), conds = item('open_conditions');
   const row = (open, html, link) => `<li class="${open ? 'warn' : 'ok'}"><span class="out-rd-t">${html}</span> <span class="out-rd-acts">${link}</span></li>`;
   const unch = item('route_unchecked');       // the check cannot say whether every net is routed: never a pass; Make anyway is recorded as "not checked"
@@ -115,7 +119,7 @@ function outReadyCard(inPanel) {
     + (unch && !unch.made_anyway ? ' ' + btn('Make anyway (routing not checked)', {kind: 'link', size: 'sm', act: 'out-make-anyway', what: 'unchecked', title: 'Makes the files once; routing stays "not checked" in every record'}) : '');
   return `<section class="out-ready" data-ready="1">${inPanel ? '' : '<h3>Before you order</h3>'}<ul>` +
     (unknown ? row(true, `${esc(unknown.label || 'Readiness could not be worked out')}: ${esc(unknown.why || '')}`, btn('Open DFM', {kind: 'link', size: 'sm', page: 'checks'})) : '') +
-    row(!drc.state || !!(item('drc_state') || item('drc_reject') || item('drc_unclassified') || item('drc_cosmetic') || unch), drcText + (unch ? ` Not checked: ${esc(unch.why)}${unch.made_anyway ? ' (the files were made anyway)' : ''}.` : ''), btn('Open Layout', {kind: 'link', size: 'sm', page: 'pcb'}) + anyway.trim()) +
+    row(!drc.state || !!(item('drc_state') || item('drc_reject') || item('drc_unclassified') || item('drc_cosmetic') || item('not_routed') || unch), drcText + (unch ? ` Not checked: ${esc(unch.why)}${unch.made_anyway ? ' (the files were made anyway)' : ''}.` : ''), btn('Open Layout', {kind: 'link', size: 'sm', page: 'pcb'}) + anyway.trim()) +
     row(!!pins || !!unknown, pins ? `${pins.count} unverified part${pins.count === 1 ? '' : 's'}: pins not checked against a datasheet (${esc(pins.why)}).` : unknown ? `Unverified parts: not checked. ${esc(unknown.why || '')}` : '0 unverified parts: every part is checked, accepted or has no pins to check.', btn('Open DFM', {kind: 'link', size: 'sm', page: 'checks'})) +
     row(!!conds || !!unknown, conds && conds.state === 'not_checked' ? `Open conditions not checked: ${esc(conds.why)}.` : conds ? `${conds.count} open condition${conds.count === 1 ? '' : 's'}: requirements not met or not measured on this board (${esc(conds.why)}).` : unknown ? `Open conditions: not checked. ${esc(unknown.why || '')}` : outNoConditionsText(r, drc), btn('Open Layout', {kind: 'link', size: 'sm', page: 'pcb'})) +
     `</ul></section>`;
@@ -243,7 +247,8 @@ function outLineage(f) {
   const t = tag(text, tone, [made, why].filter(Boolean).join(' ') || (l.status === 'fresh' ? 'Matches the design it was made from' : ''));
   // "Current" only says the file matches the design; while the server's gate is closed the board itself is not finished (not routed or checked)
   const open = l.status === 'fresh' ? outBoardOpen() : '';       // the board's own state from the server, whatever the gate page or a Make anyway says
-  return open ? t + ' ' + tag('Board unfinished', 'warn', open) : t;
+  if (!open) return t;
+  return t + ' ' + (outBoardKind() === 'accepted' ? tag('Made with accepted risks', '', open) : tag('Board unfinished', 'warn', open));
 }
 
 /* ---------- Make again: rerun the exporter that made a stale or edited file (the lineage record's `tool`) ---------- */
