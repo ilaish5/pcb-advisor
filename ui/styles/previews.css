@@ -172,3 +172,5 @@
 .work:has(>#detail:not([hidden])) .pv-aside{display:none}
 /* Full height: no drawing, so no sheet tabs either */
 .pv:has(>.pv-fd.full)>.pv-tabs{display:none}
+.pv-planes{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:0 24px 8px}
+.pv-planes .plane-pick{display:inline-flex;align-items:center;gap:6px}
