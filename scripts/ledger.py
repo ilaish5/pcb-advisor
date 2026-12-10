@@ -28,11 +28,12 @@ import store  # noqa: E402
 
 STATES = ("open", "student_fixed", "closed", "accepted")
 OPEN_STATES = ("open", "student_fixed")
-KINDS = ("drc", "hand_step", "limit")
+KINDS = ("drc", "hand_step", "limit", "placement")
 _LOCK = threading.RLock()
 FILE = "ledger.json"
 REASON_CAP = 4000              # the student reason is kept whole up to this; a longer one is flagged (reason_cut), never cut silently
 ERC_DEFAULT_REASON = "Accepted ERC result"       # the one-click accept of an ERC finding needs no typed reason
+PLACEMENT_DEFAULT_REASON = "Accepted as designed (placement practice not met)"     # the one-click accept of a placement warning: no typed reason
 MIN_REASON = 8                 # a reason is words, not a letter: "ok" is not a reason
 
 # Rules the system keeps for itself. Advice that breaks one is refused as advice (the item says so), whatever wrote it.
@@ -592,8 +593,13 @@ def mark_done(project, item_id, runner=None):
 
 
 def accept(project, item_id, reason, make_anyway=False):
-    """Accept the finding with a reason (at least MIN_REASON characters of words). A finding the fab may reject also needs make_anyway."""
+    """Accept the finding with a reason (at least MIN_REASON characters of words). A finding the fab may reject also needs make_anyway.
+    A placement warning is a decision of the student, not a fab reject: one click, the default reason is recorded."""
     reason = str(reason or "").strip()
+    if not reason:
+        with _LOCK:
+            if (_find(load(project), item_id).get("kind")) == "placement":
+                reason = PLACEMENT_DEFAULT_REASON
     if len(reason) < MIN_REASON or not re.search(r"[A-Za-z֐-׿]{3}", reason):
         raise ValueError("a reason is needed to accept a finding: say in a sentence why it is fine")
     with _LOCK:
@@ -723,6 +729,47 @@ def _split_words(split, count):
     return ", ".join(parts)
 
 
+_PLACE_DIST = re.compile(r"^(?:placement error: )?([A-Z]{1,3}\d{1,3}) (?:is [\d.]+ mm from |\(load capacitor of |is nearer to the IC )")
+_PLACE_KINDS = (("esd", r"\bESD\b"), ("crystal", r"load capacitor|crystal|oscillator"), ("connector", r"BOM role names it"),
+                ("worse", r"this placement is worse"), ("decap", r"."))
+
+
+def placement_key(text):
+    """(key, kind, refs) of a placement-practice warning (a part farther from its pin / crystal / connector than the practice asks), or None for any
+    other text. The key is the kind and the parts named, never the distance, so a re-placement that says it again with other numbers is one finding."""
+    t = str(text or "").strip()
+    m = _PLACE_DIST.match(t)
+    if not m:
+        return None
+    refs = sorted(set(_REFS.findall(t.split(";")[0].split(":")[0])))
+    kind = next(k for k, rx in _PLACE_KINDS if re.search(rx, t, re.I))
+    return f"place:{kind}:{','.join(refs)}", kind, refs
+
+
+def sync_placement(project, warnings):
+    """The placement warnings of ONE successful placement (decoupling / crystal / ESD / connector distances) become Findings items on the Layout page:
+    one per kind+parts, an item already there is updated not duplicated, and an item the placement no longer reports is closed (an accepted one too:
+    it no longer applies). Accepting is one click. They are warnings: never blocking, and never a way to say 'I did it' (the tool cannot verify a move)."""
+    seen = {}
+    for w in warnings or []:
+        pk = placement_key(w)
+        if pk and pk[0] not in seen:
+            seen[pk[0]] = (pk, str(w).removeprefix("placement error: "))
+    for key, (pk, text) in seen.items():
+        add(project, key, "placement", text, "The placer could not meet this placement practice. It is your decision: move the part in Altium and place again, "
+            "or accept it as designed.", page="pcb", check={"type": "placement"}, source="place", severity="warn", extra={"refs": pk[2]})
+    with _LOCK:
+        doc = load(project)
+        changed = False
+        for it in doc["items"]:
+            if it.get("kind") == "placement" and it["state"] != "closed" and it["key"] not in seen:
+                _hist(it, "closed", "the latest placement no longer reports this")
+                changed = True
+        if changed:
+            _save(project, doc)
+    return load(project)
+
+
 def sync_erc(project):
     """One item per ERC run that found violations (page sch, check type erc, keyed to the run's seq); the item of an older run is closed.
     Accepting it is one click (ERC_DEFAULT_REASON) and is what lets the Schematic stage reach "done". A clean, stale or unreadable run adds nothing."""
@@ -837,7 +884,7 @@ def view(project):
         cur = _pcb_sha(project)
         changed = False
         for it in doc["items"]:
-            if it["state"] == "accepted" and it.get("accepted_sha256") and cur and cur != it["accepted_sha256"] and (it.get("check") or {}).get("type") != "erc":
+            if it["state"] == "accepted" and it.get("accepted_sha256") and cur and cur != it["accepted_sha256"] and (it.get("check") or {}).get("type") not in ("erc", "placement"):
                 _hist(it, "open", "the board file changed after it was accepted: accepted for the old file only")
                 it.pop("accepted_sha256", None)
                 changed = True

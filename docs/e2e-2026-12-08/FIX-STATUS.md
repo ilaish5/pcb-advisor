@@ -21,7 +21,7 @@ Windows/Altium checks: `WIN-CHECKS.md` (plus FIX-PLAN section 7).
 | G09 | B | fixed | 8fe1f76 | test_e2e1208_ledger.py | as above | one ERC finding per run, one-click accept -> "done"; only Schematic has "done" |
 | T06 T14 | B | fixed | 8fe1f76 | test_e2e1208_ledger.py | as above | |
 | T13 | B+H | fixed | lane H commit | test_e2e1208_ledger.py, test_e2e1208_gate2.py | drc_open moves Un-Routed of a copper-less board out of JLC-reject into not_routed (gate, summary item, order note, rail); unknown boards unchanged | none |
-| G11 | - | open | - | - | - | needs W02 (Windows) |
+| G11 | - | partial | - | - | - | placement warnings (distance, crystal load caps, ESD, connector caps) are Findings items on Layout: deduped by kind+parts, closed when a later placement no longer reports them, one-click "Accept as designed" (default reason), listed in the order note, never blocking. Moving a part from the app still needs W02 (Windows) |
 | T08 T09 T10 L03 L04 | C | fixed | 550875d | test_e2e1208_schlib.py | 2 rounds + orchestrator check | |
 | L01 L02 | C | offline done | 550875d | test_e2e1208_schlib.py | as above | live check in WIN-CHECKS |
 | U14 | C | partial | 550875d | test_e2e1208_schlib.py | as above | count warning + no pre-ticked cards; proposal does not auto-add missing refs |
