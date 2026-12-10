@@ -37,3 +37,4 @@ Windows/Altium checks: `WIN-CHECKS.md` (plus FIX-PLAN section 7).
 | R03 | E | offline done | 69fe346 | test_e2e1208_router.py | as above | mask expansion 0 mil (source cited), silk-to-mask 7 mil; live check |
 | R06 | E | partial | 69fe346 | test_e2e1208_router.py | as above | diff-pair rule writable (Altium property names unconfirmed: live check); plane nets set by agent action board.plane_nets, UI control added (lane I): per inner layer select on Layout, 4-layer only, GET/POST /api/board/planes, router's plane-choice warning shown; test_e2e1208_planes_ui.py |
 | P07 R05 | - | win | - | - | - | FIX-PLAN section 7 |
+| Load caps (dense STM32 fixture) | J | not fixable on that geometry | 0130a13 | test_e2e1208_xtal.py | orchestrator check | crystal within 5 mm leaves no free cap place on the IC side (searched 400 crystal poses); clearing it puts the crystal 7-8 mm out and placement 12 s -> 112 s; honest role_near warning kept |
