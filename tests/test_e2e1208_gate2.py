@@ -143,3 +143,33 @@ def test_r4_unchecked_passed_by_make_anyway_is_accepted_risk(empty, monkeypatch)
     assert readiness.make_anyway_unchecked(empty)
     b = readiness.board_state(empty)
     assert b["kind"] == "accepted" and "routing not checked" in b["text"]
+
+
+# ---- review round 2
+@pytest.mark.route_gate
+def test_r5_make_anyway_for_a_short_does_not_pass_unrouted_nets_on_a_board_with_no_copper(empty, monkeypatch):
+    _record(empty, {UNR: 155, SHORT: 2}, unrouted=155)
+    _routed(monkeypatch, False)
+    readiness.make_anyway(empty)
+    assert "Route" in store.manufacturing_block(empty)
+
+
+def test_r6_make_anyway_record_and_order_note_leave_unrouted_out(empty, monkeypatch):
+    _record(empty, {UNR: 155, SHORT: 2}, unrouted=155)
+    _routed(monkeypatch, False)
+    rec = readiness.make_anyway(empty)
+    assert rec["open_by_rule"] and not any("Un-Routed" in k for k in rec["open_by_rule"])
+    line = [x for x in order_note.build(empty).splitlines() if "made anyway on the student" in x]
+    assert line and "Un-Routed" not in line[0]
+
+
+def test_r7_ledger_keeps_the_unrouted_finding_counted_after_make_anyway(empty, monkeypatch):
+    import ledger
+    _record(empty, {UNR: 155, SHORT: 2}, unrouted=155)
+    _routed(monkeypatch, False)
+    for rule, n in (("Short-Circuit", 2), ("Un-Routed Net", 155)):
+        ledger.add(empty, "drc:" + rule, "drc", f"DRC {rule}: {n}", page="pcb", check={"type": "drc_rule", "rule": rule},
+                   severity="block", extra={"count": n, "jlc_reject": True})
+    readiness.make_anyway(empty)
+    by = {i["check"]["rule"]: i for i in ledger._model(empty, {})["ledger"]["items"]}
+    assert by["Short-Circuit"].get("passed_by_make_anyway") and not by["Un-Routed Net"].get("passed_by_make_anyway")

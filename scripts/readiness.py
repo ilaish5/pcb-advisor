@@ -434,7 +434,7 @@ def make_anyway(project):
     """The student's one-run decision: remember which check (PcbDoc sha256, reject count) it covers and which items stay open."""
     drc = drc_open(project)
     rec = {"ts": store.now(), "pcb_sha256": drc["pcb_sha256"], "check_id": check_id(project), "reject": drc["by_class"]["JLC-reject"],
-           "open_by_rule": {k: v for k, v in drc["by_rule"].items() if drc_class(k) == "JLC-reject"}}
+           "open_by_rule": {k: v for k, v in drc["by_rule"].items() if drc_class(k) == "JLC-reject" and not (drc.get("not_routed") and unrouted_count({k: v}))}}
     store._write_text(_override_path(project), store.json.dumps(rec, indent=2))
     return rec
 
