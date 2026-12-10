@@ -3212,6 +3212,12 @@ def place_pcb(project, replace=False):
          backup=res["backup"], problems=res["problems"], warnings=res["warnings"])
     res["warnings"] = list(dict.fromkeys(res["warnings"] + [f"drill check: {m}" for m in res["drill_findings"][:6]]
                                          + [f"design vs board: {m}" for m in design_problems(project)[:6]]))
+    if not res["problems"] and not res.get("restored"):
+        try:        # G11: a practice the placer could not meet is the student's decision: a Findings item (one-click accept), never a block
+            import ledger
+            ledger.sync_placement(project, res["warnings"])
+        except Exception as exc:       # noqa: BLE001 - the warnings stay in the answer
+            res["warnings"] = list(res["warnings"]) + [f"the placement warnings could not be written to the findings list ({type(exc).__name__}): they stay in this answer"]
     if res["problems"]:
         raise BridgeError(f"Placed {len(res['placed'])} parts but the saved board does not check out: "
                           + "; ".join(res["problems"][:6]) + (f" (+{len(res['problems']) - 6} more)" if len(res["problems"]) > 6 else "")

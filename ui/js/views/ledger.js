@@ -39,7 +39,12 @@ function ledgerItemHTML(it) {
   const open = it.state === 'open' || it.state === 'student_fixed';
   const erc = (it.check || {}).type === 'erc';       // an ERC finding: Check schematic again re-runs it; accepting is one click
   const manual = it.kind === 'hand_step' && (it.check || {}).type === 'manual';       // the tool has no check for it: the student closes it by saying what they did
-  const acts = open && manual
+  const placement = it.kind === 'placement';       // a placement warning: the student decides; one click, nothing to type, no "I did it" (the tool cannot check a move)
+  const acts = open && placement
+    ? btn(busy ? 'Checking...' : 'Check again', {kind: 'line', size: 'sm', act: 'ledger-done', lid: it.id, disabled: busy || undefined,
+        title: 'After moving the part in Altium and saving: the tool measures the saved board again. Only a passing measurement closes this.'}) +
+      btn('Accept as designed', {kind: 'link', size: 'sm', act: 'ledger-accept', lid: it.id, plc: '1', title: 'Keep the placement as it is. Listed under accepted risks with the outputs.'})
+    : open && manual
     ? btn('I did it', {kind: 'line', size: 'sm', act: 'ledger-accept', lid: it.id, did: '1', title: 'The tool cannot check this step. Say in a sentence what you did; it is kept with the outputs.'})
     : open
     ? (it.kind === 'limit' || erc ? '' : btn(busy ? 'Checking...' : 'Done, check again', {kind: 'line', size: 'sm', act: 'ledger-done', lid: it.id, disabled: busy || undefined,
@@ -140,7 +145,8 @@ const LEDGER_DID = ['I did it by hand in Altium', 'I checked it on the board and
 const LEDGER_WHY = ['The fab accepts this', 'Checked on the board: it is fine', 'Will be handled on the assembled board', 'Accept the risk: not critical'];
 onAct('ledger-accept', async (el, d) => {
   // One click picks the reason (nothing to type; "Other" is optional); the pick is kept as worded, with the outputs.
-  const reason = d.erc ? 'Accepted ERC result'       // one click, no typed reason (ledger.ERC_DEFAULT_REASON)
+  const reason = d.plc ? 'Accepted as designed (placement practice not met)'     // one click (ledger.PLACEMENT_DEFAULT_REASON)
+    : d.erc ? 'Accepted ERC result'       // one click, no typed reason (ledger.ERC_DEFAULT_REASON)
     : d.did
     ? await askPick({title: 'Mark it as done', text: 'The tool cannot check this step. Pick what you did; it is kept with the outputs.', choices: LEDGER_DID})
     : await askPick({title: 'Accept this finding', text: 'Pick why it is fine. If you change the board file afterwards, the finding opens again.', choices: LEDGER_WHY});

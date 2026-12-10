@@ -74,7 +74,7 @@ function askAbout(ctx) {
   }
   chatAutosize();
   chatUpdateSend();
-  inp.focus();
+  inp.focus({preventScroll: true});
   if (fresh && inp.value) inp.select(); else inp.setSelectionRange(inp.value.length, inp.value.length);
 }
 
@@ -540,7 +540,9 @@ onAct('chat-act-open', async (el, d) => {
     const rows = [...document.querySelectorAll(`tr[data-pid="${CSS.escape(pend.id)}"]`)].filter(r => r.getClientRects().length);
     const row = rows.find(r => r.closest('.chat')) || rows[0];
     if (!row) return false;
-    row.scrollIntoView({block: 'center'});
+    const sc = row.closest('#msgs');
+    if (sc) sc.scrollTop += row.getBoundingClientRect().top - sc.getBoundingClientRect().top - (sc.clientHeight - row.offsetHeight) / 2;     // the thread scrolls itself; scrollIntoView would also move the clipped chat pane
+    else row.scrollIntoView({block: 'center'});
     row.classList.add('flash');
     setTimeout(() => row.classList.remove('flash'), 1800);
     return true;
@@ -844,7 +846,7 @@ function chatCloseConvs(focusTrigger) {
   if (!convsOpen) return;
   convsOpen = false;
   renderConvs();
-  if (focusTrigger) { const t = $('[data-act="convs"]'); if (t) t.focus(); }
+  if (focusTrigger) { const t = $('[data-act="convs"]'); if (t) t.focus({preventScroll: true}); }
 }
 
 /* ---------- the thread ---------- */
@@ -1341,6 +1343,9 @@ async function switchSession(id) { SESSION = id; convsOpen = false; await refres
 /* ---------- events ---------- */
 $('#form').addEventListener('submit', e => { e.preventDefault(); if (pending) chatStop(); else chatSubmit(); });      // the button is Stop while the agent works
 $('#chat-status').addEventListener('toggle', e => { if (e.target.matches('.chat-steps')) { chatStepsOpen = e.target.open; chatFollow(); } }, true);
+// a browser without overflow:clip could still scroll the pane itself (focus, scrollIntoView): put it back at once
+const chatPane = document.querySelector('.chat');
+if (chatPane) chatPane.addEventListener('scroll', () => { chatPane.scrollTop = 0; chatPane.scrollLeft = 0; });
 $('#msgs').addEventListener('scroll', e => {
   const sc = e.currentTarget;
   const sugsH = ($('#sugs') && $('#sugs').offsetHeight) || 0;
@@ -1367,26 +1372,26 @@ document.addEventListener('keydown', e => {
   if (!rows.length || (i < 0 && !document.activeElement.closest('[data-act="convs"]'))) return;
   e.preventDefault();
   const next = e.key === 'ArrowDown' ? rows[i + 1] || rows[0] : (i > 0 ? rows[i - 1] : rows[rows.length - 1]);
-  next.focus();
+  next.focus({preventScroll: true});
 });
 
 /* ---------- action handlers (dispatched by the delegates in core.js) ---------- */
 onAct('clear-chip', async (el, d, e) => {
   chatSetChip(null);
   const inp = $('#input');
-  if (inp) inp.focus();
+  if (inp) inp.focus({preventScroll: true});
 });
 onAct('convs', async (el, d, e) => {
   convsOpen = !convsOpen;
   renderConvs();
-  if (convsOpen) { const cur = document.querySelector('#convs .conv[aria-current="true"]') || document.querySelector('#convs .conv'); if (cur) cur.focus(); }
+  if (convsOpen) { const cur = document.querySelector('#convs .conv[aria-current="true"]') || document.querySelector('#convs .conv'); if (cur) cur.focus({preventScroll: true}); }
 });
 onAct('new', async (el, d, e) => {
   const r = await api('/api/sessions/new', {});
   SESSION = r.created; convsOpen = false;
   await refresh(true);
   const inp = $('#input');
-  if (inp) inp.focus();
+  if (inp) inp.focus({preventScroll: true});
 });
 onAct('rename', async (el, d, e) => {
   const row = currentRow();
