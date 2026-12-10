@@ -3688,6 +3688,23 @@ def _last_drawn_widths(project):
     return {}
 
 
+def plane_choices(project):
+    """What the Layout page's plane control shows (R06): {layers, assigned: {mid1, mid2}, nets: supply/ground first, then the rest,
+    warnings: "plane choice ... not used: reason" lines from the last route, only while the assignment is the one that route ran with}."""
+    from altium import route
+    listed = {(p.get("net") or "").strip() for _, _, sh in _sheets(project) for part in sh.get("parts", []) for p in part.get("pins", [])}
+    listed.discard("")
+    nets = sorted(listed, key=lambda n: (0 if (route._is_gnd(n) or route._RAIL.match(n)) else 1, n.lower()))
+    assigned = project_mod.plane_nets(project)
+    warnings = []
+    for e in reversed(store.read_jsonl(store.pdir(project) / "altium-log.jsonl")):
+        if e.get("op") == "route-pcb":
+            if (e.get("plane_assign") or {}) == assigned:
+                warnings = [str(w) for w in e.get("plane_warnings") or []]
+            break
+    return {"layers": project_mod.layers(project), "assigned": assigned, "nets": nets, "warnings": warnings}
+
+
 def net_current_rows(project):
     """What the Rules tab shows: {nets: [{net, current_a, source, width_mm, note, drawn_mm}], copper_oz, temp_rise_c}. Rows are the
     supply (rail) nets of the netlist, every net with a current and every regulator output. Widths come from the same rules the router
@@ -3746,7 +3763,9 @@ def route_pcb(project, replace=False, keep_partial=False):
     _log(project, "route-pcb", pcb=str(pcb), routed=res["routed"], failed=[n for n, _ in res["failed"]], tracks=res["tracks"],
          vias=res["vias"], replace=bool(replace), keep_partial=bool(keep_partial), backup=res["backup"], problems=res["problems"],
          restored=res["restored"], drc_before=res["drc_before"], drc_after=res["drc_after"],
-         drawn_widths={n: w["width_mm"] for n, w in res["widths"].items() if w["width_mm"] is not None})
+         drawn_widths={n: w["width_mm"] for n, w in res["widths"].items() if w["width_mm"] is not None},
+         plane_assign=project_mod.plane_nets(project),
+         plane_warnings=[w for w in res.get("capability_warnings", []) if str(w).startswith("plane choice")])
     open_nets = list(dict.fromkeys([n for n, _ in res["failed"]] + list(res.get("saved_open") or []) + [n for n, _ in vp.unrouted(res.get("drc_violations"))]))     # every open net, not only the ones the plan failed on
     why = dict(res["failed"])
     partial_kept = bool(keep_partial and open_nets and res["written"] and not res["restored"] and res["problems"]

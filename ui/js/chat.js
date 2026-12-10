@@ -1240,7 +1240,7 @@ async function chatReloadViews(m) {
 /* send(text) uses the chip in the composer; send(text, {ctx}) uses that context instead (Retry). */
 async function send(text, opts) {
   text = (text || '').trim();
-  if (!text) return;
+  if (!text || !S) return;      // no project loaded yet: pending must never be set for a turn that cannot run
   if (pending) { chatEnqueue(text, opts); return; }       // never drop the text: it waits in the queue
   const own = !(opts && 'ctx' in opts);   // (opts.chip does not change the context)
   const ctx = own ? chatChip() : opts.ctx;
@@ -1324,6 +1324,7 @@ function chatSubmit() {
   const inp = $('#input');
   const t = inp.value.trim();
   if (!t) return;
+  if (!S) return;      // the project has not loaded yet: the text stays in the box, and no turn is started that could never end
   inp.value = '';
   chatAutosize();
   chatDraftSave();

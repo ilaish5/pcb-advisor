@@ -4763,7 +4763,8 @@ def manufacturing_block(project):
     design, board = manufacturing_warning(project), route_block(project)
     try:
         import readiness
-        if board and route_state(project).get("unrouted_only") and readiness.override_current(project):
+        if (board and route_state(project).get("unrouted_only") and readiness.override_current(project)
+                and not readiness.drc_open(project).get("not_routed")):       # no copper at all: Make anyway names the other rejects, never the unrouted nets
             board = ""             # Make anyway was pressed for exactly this check (this PcbDoc, this count): unrouted nets are among the rejects it names
         elif board and route_state(project).get("unchecked") and readiness.unchecked_override_current(project):
             board = ""             # Make anyway was pressed for this very unchecked state (this PcbDoc): the files are made, and every record says "not checked"

@@ -166,6 +166,8 @@ def build(project, facts=None):
             L.append("- DRC not checked on this board file")
         else:
             L.append(f"- {d['total']} open ({d['scope']}); by rule: " + (", ".join(f"{k} {v}" for k, v in (d["drc_open_by_rule"] or {}).items()) or "none"))
+        if d.get("drc_not_routed"):
+            L.append(f"- {d['drc_not_routed']} net(s) not routed yet: the board has no copper, so this is not a JLC-reject count")
         mk = readiness.override_current(project)
         if mk:
             L.append("- made anyway on the student's decision: " + (", ".join(f"{k} {v}" for k, v in (mk.get("open_by_rule") or {}).items()) or "JLC-reject items") + f" ({mk.get('ts')})")
