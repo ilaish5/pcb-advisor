@@ -785,6 +785,34 @@ def placement_key(text):
     return f"place:{kind}:{','.join(refs)}", kind, refs
 
 
+def _first_mm(text):
+    m = re.search(r"(\d+(?:\.\d+)?) mm", text)
+    return float(m.group(1)) if m else None
+
+
+def _refresh_accepted_placement(project, key, text):
+    """An accepted placement item says what was accepted: when a later placement reports the same part with other words, the item shows the new text
+    (the old wording stays in its history). It is re-opened (one click to accept again) when the problem changed or the distance grew; a part that is
+    now nearer or the same keeps the acceptance with the new numbers."""
+    with _LOCK:
+        doc = load(project)
+        for it in doc["items"]:
+            if it["key"] != key or it.get("kind") != "placement" or it["state"] != "accepted" or it["title"] == str(text)[:200]:
+                continue
+            old = it["title"]
+            # the problem is the subject up to the distance and the advice after the first ':' / ';': the pin and the part it is measured to may change
+            shape = lambda t: (t.split(" mm", 1)[0].rsplit(" ", 1)[0], re.sub(r"\d+(?:\.\d+)?", "N", re.split(r"[:;]", t, maxsplit=1)[-1]))
+            a, b = _first_mm(old), _first_mm(text)
+            grew = shape(old) != shape(text) or a is None or b is None or b > a
+            it["history"].append({"ts": _now(), "state": "accepted", "note": f"earlier wording: {old}"})
+            it["title"] = str(text)[:200]
+            if grew:
+                _hist(it, "open", "a later placement reports this part worse or differently: accept it again if it is still fine")
+                it.pop("accepted_sha256", None)
+            _save(project, doc)
+            return
+
+
 def sync_placement(project, warnings):
     """The placement warnings of ONE successful placement (decoupling / crystal / ESD / connector distances) become Findings items on the Layout page:
     one per kind+parts, an item already there is updated not duplicated, and an item the placement no longer reports is closed (an accepted one too:
@@ -795,6 +823,7 @@ def sync_placement(project, warnings):
         if pk and pk[0] not in seen:
             seen[pk[0]] = (pk, str(w).removeprefix("placement error: "))
     for key, (pk, text) in seen.items():
+        _refresh_accepted_placement(project, key, text)
         add(project, key, "placement", text, "The placer could not meet this placement practice. It is your decision: accept it as designed, or move the part in Altium, "
             "save, and press Check again (the tool re-measures the saved board).", page="pcb", check={"type": "placement"}, source="place", severity="warn", extra={"refs": pk[2]})
     with _LOCK:

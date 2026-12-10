@@ -126,6 +126,35 @@ def test_check_again_never_passes_what_it_cannot_measure(empty, monkeypatch):
     assert r["state"] == "student_fixed" and r["check_result"]["status"] == "not_checked"
 
 
+def test_accepted_item_with_a_farther_part_reopens_with_the_new_text(empty):
+    ledger.sync_placement(empty, [CAP])
+    ledger.accept(empty, _items(empty)[0]["id"], "")
+    far = CAP.replace("6.4 mm", "15.0 mm")
+    ledger.sync_placement(empty, [far])
+    it = _items(empty)[0]
+    assert it["state"] == "open" and "15.0 mm" in it["title"]
+    assert any("6.4 mm" in h["note"] for h in it["history"])
+    assert not ledger.accepted_for_manifest(empty)
+
+
+def test_accepted_item_with_a_nearer_part_stays_accepted_with_the_new_text(empty):
+    ledger.sync_placement(empty, [CAP])
+    ledger.accept(empty, _items(empty)[0]["id"], "")
+    ledger.sync_placement(empty, [CAP_2])
+    it = _items(empty)[0]
+    assert it["state"] == "accepted" and "5.1 mm" in it["title"]
+    assert "6.4 mm" not in ledger.accepted_for_manifest(empty)[0]["title"]
+
+
+def test_accepted_item_with_another_problem_reopens(empty):
+    a = "C3 (load capacitor of Y1) is 2.0 mm from Y1 pad 2; place it next to the crystal"
+    b = "C3 (load capacitor of Y1) is 2.0 mm from the IC oscillator pin, farther than Y1 (1.0 mm): the load cap sits beyond the crystal"
+    ledger.sync_placement(empty, [a])
+    ledger.accept(empty, _items(empty)[0]["id"], "")
+    ledger.sync_placement(empty, [b])
+    assert _items(empty)[0]["state"] == "open"
+
+
 def test_ui_offers_check_again_and_accept_for_placement():
     i = LEDGER_JS.index("const placement")
     seg = LEDGER_JS[i:i + 900]
