@@ -14,7 +14,7 @@ from altium import layout, route
 # renewed while nets are still closing (route.Clock), so the time cap is not what decides the result. The speed guard is the number of
 # cells the searches expanded (deterministic, the same on every machine): a regression of the search shows there, a slow runner does not.
 # Placement: its time is printed; PLACE_HANG_S (several times the measured 5-20 s) only catches a hang.
-PLACE_HANG_S = 120.0
+PLACE_HANG_S = 600.0                      # hang guard only (owner 10/12: placement gets time; a slow run must not fail a correct board)
 ROUTE_SECONDS = route.SEGMENT_S            # one segment (120 s) ...
 ROUTE_MAX_SECONDS = route.SECONDS_MAX      # ... renewed while nets are still closing, as route_on does
 MAX_EXPANSIONS = 6_000_000                 # measured 1.3 to 1.8 million on 2026-11-27; a search more than three times as costly is a regression
