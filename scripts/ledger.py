@@ -28,11 +28,12 @@ import store  # noqa: E402
 
 STATES = ("open", "student_fixed", "closed", "accepted")
 OPEN_STATES = ("open", "student_fixed")
-KINDS = ("drc", "hand_step", "limit")
+KINDS = ("drc", "hand_step", "limit", "placement")
 _LOCK = threading.RLock()
 FILE = "ledger.json"
 REASON_CAP = 4000              # the student reason is kept whole up to this; a longer one is flagged (reason_cut), never cut silently
 ERC_DEFAULT_REASON = "Accepted ERC result"       # the one-click accept of an ERC finding needs no typed reason
+PLACEMENT_DEFAULT_REASON = "Accepted as designed (placement practice not met)"     # the one-click accept of a placement warning: no typed reason
 MIN_REASON = 8                 # a reason is words, not a letter: "ok" is not a reason
 
 # Rules the system keeps for itself. Advice that breaks one is refused as advice (the item says so), whatever wrote it.
@@ -547,8 +548,44 @@ def check_item(project, item, runner=None):
         n = int(drc.get("total") or 0)
         ev = _evidence(project, cur, n, n, n, "drc_clean", f"total {n}")
         return {"status": "pass" if n == 0 else "fail", "detail": f"the board check shows {n} violations", "evidence": ev, "count": n}
+    if typ == "placement":
+        return _check_placement(project, item, cur)
     return {"status": "not_checked", "detail": "the tool has no automatic check for this step. Accept it with a note of what you did, or leave it open.",
             "evidence": None}
+
+
+def _placement_now(project):
+    """(warnings, refs that have a pad on the saved board): the placement distance warnings measured on the saved PcbDoc, read offline (no Altium)."""
+    from altium import bridge, layout
+    from altium.pcbdoc import read_pcbdoc
+    saved = read_pcbdoc(bridge._project_pcb(project), geometry=True)
+    return layout.decap_distance_warnings(saved, bridge._netlist_parts(project)), {p.get("ref") for p in saved.get("pads", []) if isinstance(p, dict)}
+
+
+def _check_placement(project, item, cur):
+    """Re-measure a placement warning on the board file as it is now. Passes only when its part is measurable and the warning is gone."""
+    def nc(why):
+        return {"status": "not_checked", "detail": why, "evidence": None}
+    if not cur:
+        return nc("there is no board file linked to check")
+    ref = (item.get("refs") or [""])[0]
+    if "place:worse:" in item.get("key", ""):
+        return nc("a comparison with the previous placement cannot be re-measured: accept it as designed or place again")
+    try:
+        warns, measured = _placement_now(project)
+    except Exception as exc:       # noqa: BLE001 - a check that could not run is not_checked, with the reason
+        return nc(f"the saved board could not be read: {type(exc).__name__}")
+    now = {}
+    for w in warns:
+        pk = placement_key(w)
+        if pk:
+            now.setdefault(pk[0], w)
+    ev = _evidence(project, cur, 1, 1, 1 if item["key"] in now else 0, "placement", ref)
+    if item["key"] in now:
+        return {"status": "fail", "detail": now[item["key"]], "evidence": ev}
+    if ref not in measured:
+        return nc(f"{ref or 'the part'} has no pad on the saved board, so it could not be measured")
+    return {"status": "pass", "detail": f"{ref} is within the practice on the saved board", "evidence": ev}
 
 
 # ---------------------------------------------------------------- the student's moves
@@ -592,8 +629,13 @@ def mark_done(project, item_id, runner=None):
 
 
 def accept(project, item_id, reason, make_anyway=False):
-    """Accept the finding with a reason (at least MIN_REASON characters of words). A finding the fab may reject also needs make_anyway."""
+    """Accept the finding with a reason (at least MIN_REASON characters of words). A finding the fab may reject also needs make_anyway.
+    A placement warning is a decision of the student, not a fab reject: one click, the default reason is recorded."""
     reason = str(reason or "").strip()
+    if not reason:
+        with _LOCK:
+            if (_find(load(project), item_id).get("kind")) == "placement":
+                reason = PLACEMENT_DEFAULT_REASON
     if len(reason) < MIN_REASON or not re.search(r"[A-Za-z֐-׿]{3}", reason):
         raise ValueError("a reason is needed to accept a finding: say in a sentence why it is fine")
     with _LOCK:
@@ -723,6 +765,79 @@ def _split_words(split, count):
     return ", ".join(parts)
 
 
+_PLACE_DIST = re.compile(r"^(?:placement error: )?([A-Z]{1,3}\d{1,3}) (?:is [\d.]+ mm from |\(load capacitor of |is nearer to the IC )")
+_PLACE_KINDS = (("esd", r"\bESD\b"), ("crystal", r"load capacitor|crystal|oscillator"), ("connector", r"BOM role names it"),
+                ("worse", r"this placement is worse"), ("decap", r"."))
+
+
+def placement_key(text):
+    """(key, kind, refs) of a placement-practice warning (a part farther from its pin / crystal / connector than the practice asks), or None for any
+    other text. The key is the kind and the parts named, never the distance, so a re-placement that says it again with other numbers is one finding."""
+    t = str(text or "").strip()
+    m = _PLACE_DIST.match(t)
+    if not m:
+        return None
+    refs = [m.group(1)]           # the subject part only: pin names and the part it is measured to change between placements, the defect does not
+    xt = re.match(r"^(?:placement error: )?\S+ \(load capacitor of ([A-Z]{1,3}\d{1,3})\)", t)
+    if xt:
+        refs.append(xt.group(1))      # a load cap of another crystal is another finding
+    kind = next(k for k, rx in _PLACE_KINDS if re.search(rx, t, re.I))
+    return f"place:{kind}:{','.join(refs)}", kind, refs
+
+
+def _first_mm(text):
+    m = re.search(r"(\d+(?:\.\d+)?) mm", text)
+    return float(m.group(1)) if m else None
+
+
+def _refresh_accepted_placement(project, key, text):
+    """An accepted placement item says what was accepted: when a later placement reports the same part with other words, the item shows the new text
+    (the old wording stays in its history). It is re-opened (one click to accept again) when the problem changed or the distance grew; a part that is
+    now nearer or the same keeps the acceptance with the new numbers."""
+    with _LOCK:
+        doc = load(project)
+        for it in doc["items"]:
+            if it["key"] != key or it.get("kind") != "placement" or it["state"] != "accepted" or it["title"] == str(text)[:200]:
+                continue
+            old = it["title"]
+            # the problem is the subject up to the distance and the advice after the first ':' / ';': the pin and the part it is measured to may change
+            shape = lambda t: (t.split(" mm", 1)[0].rsplit(" ", 1)[0], re.sub(r"\d+(?:\.\d+)?", "N", re.split(r"[:;]", t, maxsplit=1)[-1]))
+            a, b = _first_mm(old), _first_mm(text)
+            grew = shape(old) != shape(text) or a is None or b is None or b > a
+            it["history"].append({"ts": _now(), "state": "accepted", "note": f"earlier wording: {old}"})
+            it["title"] = str(text)[:200]
+            if grew:
+                _hist(it, "open", "a later placement reports this part worse or differently: accept it again if it is still fine")
+                it.pop("accepted_sha256", None)
+            _save(project, doc)
+            return
+
+
+def sync_placement(project, warnings):
+    """The placement warnings of ONE successful placement (decoupling / crystal / ESD / connector distances) become Findings items on the Layout page:
+    one per kind+parts, an item already there is updated not duplicated, and an item the placement no longer reports is closed (an accepted one too:
+    it no longer applies). Accepting is one click. They are warnings: never blocking, and never a way to say 'I did it' (the tool cannot verify a move)."""
+    seen = {}
+    for w in warnings or []:
+        pk = placement_key(w)
+        if pk and pk[0] not in seen:
+            seen[pk[0]] = (pk, str(w).removeprefix("placement error: "))
+    for key, (pk, text) in seen.items():
+        _refresh_accepted_placement(project, key, text)
+        add(project, key, "placement", text, "The placer could not meet this placement practice. It is your decision: accept it as designed, or move the part in Altium, "
+            "save, and press Check again (the tool re-measures the saved board).", page="pcb", check={"type": "placement"}, source="place", severity="warn", extra={"refs": pk[2]})
+    with _LOCK:
+        doc = load(project)
+        changed = False
+        for it in doc["items"]:
+            if it.get("kind") == "placement" and it["state"] != "closed" and it["key"] not in seen:
+                _hist(it, "closed", "the latest placement no longer reports this")
+                changed = True
+        if changed:
+            _save(project, doc)
+    return load(project)
+
+
 def sync_erc(project):
     """One item per ERC run that found violations (page sch, check type erc, keyed to the run's seq); the item of an older run is closed.
     Accepting it is one click (ERC_DEFAULT_REASON) and is what lets the Schematic stage reach "done". A clean, stale or unreadable run adds nothing."""
@@ -837,7 +952,7 @@ def view(project):
         cur = _pcb_sha(project)
         changed = False
         for it in doc["items"]:
-            if it["state"] == "accepted" and it.get("accepted_sha256") and cur and cur != it["accepted_sha256"] and (it.get("check") or {}).get("type") != "erc":
+            if it["state"] == "accepted" and it.get("accepted_sha256") and cur and cur != it["accepted_sha256"] and (it.get("check") or {}).get("type") not in ("erc", "placement"):
                 _hist(it, "open", "the board file changed after it was accepted: accepted for the old file only")
                 it.pop("accepted_sha256", None)
                 changed = True
