@@ -46,6 +46,18 @@ def test_r06_ui_control_only_for_4_layers_one_click_no_typing():
     assert "planesLoad();" in re.search(r"function afterPcb\(\) \{(.*?)\n  const wrap", PREV, re.S).group(1)
 
 
+def test_r06_selects_never_guess_automatic_when_the_setting_is_unknown():
+    html = re.search(r"function planesHTML\(\) \{(.*?)\n\}\n", PREV, re.S).group(1)
+    assert "if (!p)" in html and "not loaded" in html and html.index("if (!p)") < html.index("<select")
+    load = re.search(r"async function planesLoad\(\) \{(.*?)\n\}\n", PREV, re.S).group(1)
+    assert "!r.error ? r : null" in load and "PROJECT" in load      # an error answer or another project's data is not kept
+
+
+def test_r06_failed_save_puts_the_saved_choice_back():
+    h = re.search(r"plane-select'\), async e => \{(.*?)\n\}\);", PREV, re.S).group(1)
+    assert h.index("sel.value = ") < h.index("return;") and "pvPlanes.assigned" in h[:h.index("return;")]
+
+
 def test_r06_endpoint_wired_get_and_post():
     s = (UI.parent / "scripts" / "serve.py").read_text(encoding="utf-8")
     assert "bridge.plane_choices(" in s and s.count('path == "/api/board/planes"') == 2

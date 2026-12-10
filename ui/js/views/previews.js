@@ -992,11 +992,12 @@ function pcbLayerList(svgText, plan) {
 }
 /* R06: which net is the plane on each inner layer of a 4 layer board. One select per layer ("Automatic" or a net, supply/ground first), saved
    at once through /api/board/planes; the router's "plane choice not used: reason" lines show in the same row. */
-let pvPlanes = null;
+let pvPlanes = null, pvPlanesProject = '';
 function planesHTML() {
   const b = S.board || {};
   if (Number(b.layers) !== 4) return '';
-  const p = pvPlanes;
+  const p = pvPlanes && pvPlanesProject === PROJECT ? pvPlanes : null;
+  if (!p) return '<div class="pv-planes" aria-label="Inner layer planes"><span class="muted">Planes: not loaded</span></div>';
   const opt = (v, cur, label) => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(label || v)}</option>`;
   const sel = (lay, label) => {
     const cur = p && p.assigned ? (p.assigned[lay] || '') : '';
@@ -1010,7 +1011,10 @@ function planesHTML() {
 async function planesLoad() {
   const root = $('.pv[data-pv="pcb"]');
   if (!root || Number((S.board || {}).layers) !== 4) return;
-  try { pvPlanes = await api('/api/board/planes', undefined, {soft: true}); } catch (e) { return; }
+  let r = null;
+  try { r = await api('/api/board/planes', undefined, {soft: true}); } catch (e) { r = null; }
+  pvPlanes = r && !r.error ? r : null;       // an error answer is not a setting: the row says "not loaded" instead of guessing Automatic
+  pvPlanesProject = PROJECT;
   const old = root.querySelector('.pv-planes');
   if (old) old.outerHTML = planesHTML();
 }
@@ -1023,7 +1027,11 @@ onChange(t => t.classList && t.classList.contains('plane-select'), async e => {
     if (pvPlanes) { pvPlanes.assigned = r.plane_nets || {}; pvPlanes.warnings = []; }      // the next route says again whether the choice can be used
     toast(sel.value ? 'Plane set: ' + sel.value : 'Plane set to automatic');
   } catch (err) {
-    if (err instanceof TypeError) { toast("Couldn't reach the server"); return; }
+    if (err instanceof TypeError) {
+      sel.value = (pvPlanes && pvPlanes.assigned && pvPlanes.assigned[sel.dataset.layer]) || '';       // nothing was stored: show what is
+      toast("Couldn't reach the server");
+      return;
+    }
   }
   await planesLoad();       // refused: the selects show the saved choice again (api() showed the reason)
 });
