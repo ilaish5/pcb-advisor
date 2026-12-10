@@ -65,3 +65,68 @@ def test_accepted_placement_is_in_the_order_note(empty):
 def test_ui_has_one_click_accept_and_no_i_did_it_for_placement():
     assert "Accept as designed" in LEDGER_JS
     assert "manual = it.kind === 'hand_step'" in LEDGER_JS      # the unverifiable "I did it" stays hand_step only
+
+
+# ---- review round 1
+import pytest
+
+
+def test_key_ignores_pin_names_and_the_measured_to_part(empty):
+    ledger.sync_placement(empty, [CAP])
+    ledger.accept(empty, _items(empty)[0]["id"], "")
+    ledger.sync_placement(empty, ["C7 is 6.0 mm from U3 pin 48 VDD1: place it as close as possible (see the regulator datasheet's layout section)"])
+    its = _items(empty)
+    assert len(its) == 1 and its[0]["state"] == "accepted"
+
+
+def test_crystal_load_caps_of_two_crystals_stay_two_items(empty):
+    a = "C3 (load capacitor of Y1) is 9.0 mm from Y1 pad 2; place it next to the crystal"
+    b = "C3 (load capacitor of Y2) is 9.0 mm from Y2 pad 2; place it next to the crystal"
+    ledger.sync_placement(empty, [a, b])
+    assert len(_items(empty)) == 2
+
+
+def test_accept_without_reason_records_default_on_placement(empty):
+    ledger.sync_placement(empty, [CAP])
+    r = ledger.accept(empty, _items(empty)[0]["id"], "")
+    assert r["state"] == "accepted" and r["reason"] == ledger.PLACEMENT_DEFAULT_REASON
+
+
+def test_other_items_still_refuse_an_empty_reason(empty):
+    it = ledger.add(empty, "k", "hand_step", "Widen the keepout", page="pcb")
+    with pytest.raises(ValueError):
+        ledger.accept(empty, it["id"], "")
+
+
+def _sha(monkeypatch, sha="a" * 64):
+    monkeypatch.setattr(ledger, "_pcb_sha", lambda p: sha)
+
+
+def test_check_again_closes_when_the_saved_board_no_longer_has_it(empty, monkeypatch):
+    _sha(monkeypatch)
+    ledger.sync_placement(empty, [CAP])
+    monkeypatch.setattr(ledger, "_placement_now", lambda p: ([], {"C7"}))
+    r = ledger.mark_done(empty, _items(empty)[0]["id"])
+    assert r["state"] == "closed"
+
+
+def test_check_again_keeps_it_open_when_still_there(empty, monkeypatch):
+    _sha(monkeypatch)
+    ledger.sync_placement(empty, [CAP])
+    monkeypatch.setattr(ledger, "_placement_now", lambda p: ([CAP_2], {"C7"}))
+    r = ledger.mark_done(empty, _items(empty)[0]["id"])
+    assert r["state"] == "open" and r["check_result"]["status"] == "fail"
+
+
+def test_check_again_never_passes_what_it_cannot_measure(empty, monkeypatch):
+    _sha(monkeypatch)
+    ledger.sync_placement(empty, [CAP])
+    monkeypatch.setattr(ledger, "_placement_now", lambda p: ([], set()))       # no pad of C7 on the saved board
+    r = ledger.mark_done(empty, _items(empty)[0]["id"])
+    assert r["state"] == "student_fixed" and r["check_result"]["status"] == "not_checked"
+
+
+def test_ui_offers_check_again_and_accept_for_placement():
+    i = LEDGER_JS.index("const placement")
+    seg = LEDGER_JS[i:i + 900]
+    assert "ledger-done" in seg and "Accept as designed" in seg

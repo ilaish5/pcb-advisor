@@ -548,8 +548,44 @@ def check_item(project, item, runner=None):
         n = int(drc.get("total") or 0)
         ev = _evidence(project, cur, n, n, n, "drc_clean", f"total {n}")
         return {"status": "pass" if n == 0 else "fail", "detail": f"the board check shows {n} violations", "evidence": ev, "count": n}
+    if typ == "placement":
+        return _check_placement(project, item, cur)
     return {"status": "not_checked", "detail": "the tool has no automatic check for this step. Accept it with a note of what you did, or leave it open.",
             "evidence": None}
+
+
+def _placement_now(project):
+    """(warnings, refs that have a pad on the saved board): the placement distance warnings measured on the saved PcbDoc, read offline (no Altium)."""
+    from altium import bridge, layout
+    from altium.pcbdoc import read_pcbdoc
+    saved = read_pcbdoc(bridge._project_pcb(project), geometry=True)
+    return layout.decap_distance_warnings(saved, bridge._netlist_parts(project)), {p.get("ref") for p in saved.get("pads", []) if isinstance(p, dict)}
+
+
+def _check_placement(project, item, cur):
+    """Re-measure a placement warning on the board file as it is now. Passes only when its part is measurable and the warning is gone."""
+    def nc(why):
+        return {"status": "not_checked", "detail": why, "evidence": None}
+    if not cur:
+        return nc("there is no board file linked to check")
+    ref = (item.get("refs") or [""])[0]
+    if "place:worse:" in item.get("key", ""):
+        return nc("a comparison with the previous placement cannot be re-measured: accept it as designed or place again")
+    try:
+        warns, measured = _placement_now(project)
+    except Exception as exc:       # noqa: BLE001 - a check that could not run is not_checked, with the reason
+        return nc(f"the saved board could not be read: {type(exc).__name__}")
+    now = {}
+    for w in warns:
+        pk = placement_key(w)
+        if pk:
+            now.setdefault(pk[0], w)
+    ev = _evidence(project, cur, 1, 1, 1 if item["key"] in now else 0, "placement", ref)
+    if item["key"] in now:
+        return {"status": "fail", "detail": now[item["key"]], "evidence": ev}
+    if ref not in measured:
+        return nc(f"{ref or 'the part'} has no pad on the saved board, so it could not be measured")
+    return {"status": "pass", "detail": f"{ref} is within the practice on the saved board", "evidence": ev}
 
 
 # ---------------------------------------------------------------- the student's moves
@@ -741,7 +777,10 @@ def placement_key(text):
     m = _PLACE_DIST.match(t)
     if not m:
         return None
-    refs = sorted(set(_REFS.findall(t.split(";")[0].split(":")[0])))
+    refs = [m.group(1)]           # the subject part only: pin names and the part it is measured to change between placements, the defect does not
+    xt = re.match(r"^(?:placement error: )?\S+ \(load capacitor of ([A-Z]{1,3}\d{1,3})\)", t)
+    if xt:
+        refs.append(xt.group(1))      # a load cap of another crystal is another finding
     kind = next(k for k, rx in _PLACE_KINDS if re.search(rx, t, re.I))
     return f"place:{kind}:{','.join(refs)}", kind, refs
 
@@ -756,8 +795,8 @@ def sync_placement(project, warnings):
         if pk and pk[0] not in seen:
             seen[pk[0]] = (pk, str(w).removeprefix("placement error: "))
     for key, (pk, text) in seen.items():
-        add(project, key, "placement", text, "The placer could not meet this placement practice. It is your decision: move the part in Altium and place again, "
-            "or accept it as designed.", page="pcb", check={"type": "placement"}, source="place", severity="warn", extra={"refs": pk[2]})
+        add(project, key, "placement", text, "The placer could not meet this placement practice. It is your decision: accept it as designed, or move the part in Altium, "
+            "save, and press Check again (the tool re-measures the saved board).", page="pcb", check={"type": "placement"}, source="place", severity="warn", extra={"refs": pk[2]})
     with _LOCK:
         doc = load(project)
         changed = False

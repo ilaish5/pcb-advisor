@@ -41,7 +41,9 @@ function ledgerItemHTML(it) {
   const manual = it.kind === 'hand_step' && (it.check || {}).type === 'manual';       // the tool has no check for it: the student closes it by saying what they did
   const placement = it.kind === 'placement';       // a placement warning: the student decides; one click, nothing to type, no "I did it" (the tool cannot check a move)
   const acts = open && placement
-    ? btn('Accept as designed', {kind: 'line', size: 'sm', act: 'ledger-accept', lid: it.id, plc: '1', title: 'Keep the placement as it is. Listed under accepted risks with the outputs. Placing again without this warning closes it.'})
+    ? btn(busy ? 'Checking...' : 'Check again', {kind: 'line', size: 'sm', act: 'ledger-done', lid: it.id, disabled: busy || undefined,
+        title: 'After moving the part in Altium and saving: the tool measures the saved board again. Only a passing measurement closes this.'}) +
+      btn('Accept as designed', {kind: 'link', size: 'sm', act: 'ledger-accept', lid: it.id, plc: '1', title: 'Keep the placement as it is. Listed under accepted risks with the outputs.'})
     : open && manual
     ? btn('I did it', {kind: 'line', size: 'sm', act: 'ledger-accept', lid: it.id, did: '1', title: 'The tool cannot check this step. Say in a sentence what you did; it is kept with the outputs.'})
     : open
