@@ -20,6 +20,10 @@ function outBoardOpen() {
   const st = typeof stageOf === 'function' ? stageOf('outputs') : null;
   return (st && st.board_open) || '';
 }
+function outBoardKind() {                       // "unfinished" (really open) or "accepted" (only what Make anyway passed)
+  const st = typeof stageOf === 'function' ? stageOf('outputs') : null;
+  return (st && st.board_open_kind) || 'unfinished';
+}
 /* "Made" for the wording of the gate: files of the gated kind exist (Gerber, drill, OutJob outputs or the zip). A BOM or CPL alone does not make
    "Not made yet" into "Not made again yet". */
 const OUT_GATED_FILE = /\.(gbr|gbl|gtl|gbo|gto|gbs|gts|gbp|gtp|gko|gml|gm\d+|g\d+|gp\d+|drl|outjob)$|gerber.*\.zip$/i;
@@ -243,7 +247,8 @@ function outLineage(f) {
   const t = tag(text, tone, [made, why].filter(Boolean).join(' ') || (l.status === 'fresh' ? 'Matches the design it was made from' : ''));
   // "Current" only says the file matches the design; while the server's gate is closed the board itself is not finished (not routed or checked)
   const open = l.status === 'fresh' ? outBoardOpen() : '';       // the board's own state from the server, whatever the gate page or a Make anyway says
-  return open ? t + ' ' + tag('Board unfinished', 'warn', open) : t;
+  if (!open) return t;
+  return t + ' ' + (outBoardKind() === 'accepted' ? tag('Made with accepted risks', '', open) : tag('Board unfinished', 'warn', open));
 }
 
 /* ---------- Make again: rerun the exporter that made a stale or edited file (the lineage record's `tool`) ---------- */

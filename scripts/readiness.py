@@ -187,13 +187,13 @@ def accepted_rules(project, sha):
 def drc_open(project):
     """The design rule check of the PcbDoc as it is now:
     {state: not_checked|stale|partial|checked, total, by_rule, by_class, pcb_sha256, scope, why}. The counts are Altium's own report
-    (every rule it ran), so the scope says which rules and how many violations; `by_class` sums to `total`."""
+    (every rule it ran), so the scope says which rules and how many violations; `by_class` plus `not_routed` sums to `total`."""
     try:
         import board_results
         chk = (board_results.latest(project) or {}).get("board_check")
     except Exception:       # noqa: BLE001 - no readable log is no check
         chk = None
-    out = {"state": "not_checked", "total": None, "by_rule": {}, "by_class": {c: 0 for c in CLASSES}, "pcb_sha256": "", "scope": "",
+    out = {"state": "not_checked", "total": None, "by_rule": {}, "by_class": {c: 0 for c in CLASSES}, "not_routed": 0, "pcb_sha256": "", "scope": "",
            "why": "no design rule check of the PcbDoc is on record"}
     if not chk:
         return out
@@ -219,7 +219,11 @@ def drc_open(project):
         if isinstance(total, int):
             total = max(0, total - gone)
     by_class = classify(all_rules, all_viol, total, layers, usual_board(project))
-    out.update(total=total, by_rule=rules, by_class=by_class, pcb_sha256=chk.get("pcb_sha256") or "",
+    not_routed = 0
+    if not board_routed(project):       # placed, no copper yet: unrouted nets are "not routed yet" (the route gate, one click: Route), not JLC-reject
+        not_routed = min(unrouted_count(rules), by_class["JLC-reject"])
+        by_class["JLC-reject"] -= not_routed
+    out.update(not_routed=not_routed, total=total, by_rule=rules, by_class=by_class, pcb_sha256=chk.get("pcb_sha256") or "",
                accepted=[{"rule": k, **v} for k, v in acc.items()],
                scope=f"Altium design rule check, {len(rules)} rule(s) with violations, {total} violation(s) in all"
                + (f"; {len(acc)} accepted rule(s) not counted" if acc else ""))
@@ -266,25 +270,49 @@ def open_conditions(project):
 UNREAD = "conditions_unread"
 
 
-def board_open(project):
-    """The board's own open state in words, whatever Make anyway says ("" when the copper is complete and no JLC-reject is open): a file
-    made from such a board is never plain "Current", and the order manifest names it. Overrides open the gate, not the board."""
-    parts = []
+def board_state(project):
+    """{"text", "kind"} of the board's own open state, whatever Make anyway says. kind: "" (copper complete, nothing open), "unfinished"
+    (nets really unrouted, or not checked, or a JLC-reject nobody passed) or "accepted" (the only open items were passed by the student's
+    Make anyway: said as accepted risks, never as the board being unfinished). Unrouted nets are always "unfinished", with their count."""
+    parts, accepted = [], []
     st = {}
     try:
         st = store.route_state(project)
         if not st["ready"]:
-            parts.append(st["why"])
+            if st.get("unchecked") and readiness_unchecked_passed(project):
+                accepted.append("routing not checked: " + st["why"])
+            else:
+                parts.append(st["why"])
     except Exception:       # noqa: BLE001 - not known is said by the gate, not invented here
         pass
     try:
         d = drc_open(project)
         rej = d["by_class"]["JLC-reject"] if d["state"] in ("checked", "partial") else 0
-        if rej > (st.get("unrouted") or 0):
-            parts.append(f"{rej} DRC violation(s) JLC would reject")
+        nr = d.get("not_routed") or 0
+        if nr and not st.get("unrouted"):
+            parts.append(f"{nr} net(s) not routed yet")
+        if rej > (0 if nr else (st.get("unrouted") or 0)):
+            (accepted if override_current(project) else parts).append(f"{rej} DRC violation(s) JLC would reject")
     except Exception:       # noqa: BLE001
         pass
-    return "; ".join(p for p in parts if p)
+    if parts:
+        return {"text": "; ".join(p for p in parts if p), "kind": "unfinished"}
+    if accepted:
+        return {"text": "made with accepted risks: " + "; ".join(accepted), "kind": "accepted"}
+    return {"text": "", "kind": ""}
+
+
+def readiness_unchecked_passed(project):
+    try:
+        return bool(unchecked_override_current(project))
+    except Exception:       # noqa: BLE001
+        return False
+
+
+def board_open(project):
+    """The board's own open state in words ("" when the copper is complete and nothing is open): a file made from such a board is never
+    plain "Current", and the order manifest names it. Overrides open the gate, not the board."""
+    return board_state(project)["text"]
 
 
 def _conditions_words(project, conds):
@@ -324,6 +352,9 @@ def summary(project, bom=None):
     if rej:
         items.append({"id": "drc_reject", "label": f"{rej} DRC violation(s) JLC would reject", "count": rej, "state": "open", "page": "pcb",
                       "why": "short circuits and unrouted nets"})
+    if drc.get("not_routed"):
+        items.append({"id": "not_routed", "label": f"{drc['not_routed']} net(s) not routed yet", "count": drc["not_routed"], "state": "open", "page": "pcb",
+                      "why": "the board has no copper yet: press Route board"})
     if unc:
         items.append({"id": "drc_unclassified", "label": f"{unc} DRC violation(s) not classified", "count": unc, "state": "open", "page": "pcb",
                       "why": "no measured size on record: nobody has said whether JLC accepts them"})
@@ -354,7 +385,7 @@ def manifest_block(project):
     nc = unchecked_state(project)
     state = "partly checked" if nc and drc["state"] == "checked" else drc["state"]       # never "checked" next to a list of what was not checked
     return {"state": state, "pcb_sha256": drc["pcb_sha256"], "total": drc["total"], "scope": drc["scope"] or drc["why"],
-            "drc_open_by_rule": drc["by_rule"], "drc_by_class": drc["by_class"],
+            "drc_open_by_rule": drc["by_rule"], "drc_by_class": drc["by_class"], "drc_not_routed": drc.get("not_routed", 0),
             # what the check did NOT cover, in words, for the order note and the manifest: "not checked", never a pass
             "not_checked": ([{"what": "routing completeness (Un-Routed Net rule)", "reason": nc["why"], "made_anyway": nc["made_anyway"]}] if nc else [])}
 
