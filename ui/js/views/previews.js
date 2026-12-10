@@ -990,6 +990,51 @@ function pcbLayerList(svgText, plan) {
   if (plan) active.push({value: 'plan', label: 'Plan'});
   return active;
 }
+/* R06: which net is the plane on each inner layer of a 4 layer board. One select per layer ("Automatic" or a net, supply/ground first), saved
+   at once through /api/board/planes; the router's "plane choice not used: reason" lines show in the same row. */
+let pvPlanes = null, pvPlanesProject = '';
+function planesHTML() {
+  const b = S.board || {};
+  if (Number(b.layers) !== 4) return '';
+  const p = pvPlanes && pvPlanesProject === PROJECT ? pvPlanes : null;
+  if (!p) return '<div class="pv-planes" aria-label="Inner layer planes"><span class="muted">Planes: not loaded</span></div>';
+  const opt = (v, cur, label) => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(label || v)}</option>`;
+  const sel = (lay, label) => {
+    const cur = p && p.assigned ? (p.assigned[lay] || '') : '';
+    const nets = p && Array.isArray(p.nets) ? p.nets : [];
+    const list = cur && !nets.includes(cur) ? [cur].concat(nets) : nets;
+    return `<label class="plane-pick">${esc(label)} <select class="in plane-select" data-layer="${lay}" aria-label="${esc(label)} plane net">${opt('', cur, 'Automatic')}${list.map(n => opt(n, cur)).join('')}</select></label>`;
+  };
+  const warn = p && Array.isArray(p.warnings) && p.warnings.length ? `<span class="plane-warn" role="status">${p.warnings.map(esc).join('; ')}</span>` : '';
+  return `<div class="pv-planes" aria-label="Inner layer planes"><span class="muted">Planes</span>${sel('mid1', 'Mid-Layer 1')}${sel('mid2', 'Mid-Layer 2')}${warn}</div>`;
+}
+async function planesLoad() {
+  const root = $('.pv[data-pv="pcb"]');
+  if (!root || Number((S.board || {}).layers) !== 4) return;
+  let r = null;
+  try { r = await api('/api/board/planes', undefined, {soft: true}); } catch (e) { r = null; }
+  pvPlanes = r && !r.error ? r : null;       // an error answer is not a setting: the row says "not loaded" instead of guessing Automatic
+  pvPlanesProject = PROJECT;
+  const old = root.querySelector('.pv-planes');
+  if (old) old.outerHTML = planesHTML();
+}
+onChange(t => t.classList && t.classList.contains('plane-select'), async e => {
+  const sel = e.target;
+  const planes = {};
+  planes[sel.dataset.layer] = sel.value;
+  try {
+    const r = await api('/api/board/planes', {planes});
+    if (pvPlanes) { pvPlanes.assigned = r.plane_nets || {}; pvPlanes.warnings = []; }      // the next route says again whether the choice can be used
+    toast(sel.value ? 'Plane set: ' + sel.value : 'Plane set to automatic');
+  } catch (err) {
+    if (err instanceof TypeError) {
+      sel.value = (pvPlanes && pvPlanes.assigned && pvPlanes.assigned[sel.dataset.layer]) || '';       // nothing was stored: show what is
+      toast("Couldn't reach the server");
+      return;
+    }
+  }
+  await planesLoad();       // refused: the selects show the saved choice again (api() showed the reason)
+});
 function pcbHTML(container) {
   const text = pcbSvgCache.text;
   const fix = (typeof constraintFixHTML === 'function' ? constraintFixHTML() : '') + (typeof constraintAltiumNoteHTML === 'function' ? constraintAltiumNoteHTML() : '');
@@ -1004,7 +1049,7 @@ function pcbHTML(container) {
   const inner = pvPcbErr ? `<div class="pv-note">${errorLine('draw the layout', pvPcbErr, btn('Try again', {size: 'sm', act: 'pcb-retry'}))}</div>` : formatPcbPreview(text);
   const zoom = text || pvPcbErr ? pvZoomHTML('pcb') : '';
   return `<div class="pv" data-pv="pcb">` +
-    viewHeader({title: 'Layout', meta, actions: pvStepBtn('place') + pvStepBtn('route') + pvStepBtn('drc'), next: vhNext('pcb')}) + pcbStatusHTML() +
+    viewHeader({title: 'Layout', meta, actions: pvStepBtn('place') + pvStepBtn('route') + pvStepBtn('drc'), next: vhNext('pcb')}) + pcbStatusHTML() + planesHTML() +
     `<div class="pv-stage"><div class="pv-canvas pcb-canvas" id="pcbwrap" tabindex="0" aria-label="PCB layout. Ctrl+scroll or the + and - buttons zoom, drag to pan.">${inner}</div>${zoom}${pvBarHTML('pcb', pvLayersHTML(layers))}</div></div>`;
 }
 async function loadPcb(container) {
@@ -1046,6 +1091,7 @@ onAct('pcb-outline-resize', async (el) => {
 });
 function afterPcb() {
   loadPcbOutline();
+  planesLoad();
   const wrap = $('#pcbwrap');
   const svg = wrap && wrap.querySelector('svg');
   if (!svg) return;

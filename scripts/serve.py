@@ -4321,6 +4321,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/jlc/gerber-zip":            # the zip made last time (files, when written, what is missing); nothing is built
             import jlc_upload
             return self._send(200, jlc_upload.zip_info(self.project()))
+        if path == "/api/board/planes":             # R06: the plane control on Layout (4 layer boards)
+            from altium import bridge
+            return self._send(200, bridge.plane_choices(self.project()))
         if path == "/api/net-currents":             # supply nets with their current, where it came from and the track width it gives
             from altium import bridge
             return self._send(200, bridge.net_current_rows(self.project()))

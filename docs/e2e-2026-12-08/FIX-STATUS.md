@@ -35,5 +35,5 @@ Windows/Altium checks: `WIN-CHECKS.md` (plus FIX-PLAN section 7).
 | U12 | F | partial | 1bfd73f | test_e2e1208_ux.py | as above | own RS-274X viewer; no macros/step-repeat, one layer at a time |
 | R01 R02 R04 | E | offline done | 69fe346 | test_e2e1208_router.py | 2 rounds + orchestrator check | generic diff pairs (power nets excluded), measured pair metrics, signals off plane layer unless needed (then said once), DRC before/after a rule import; live check |
 | R03 | E | offline done | 69fe346 | test_e2e1208_router.py | as above | mask expansion 0 mil (source cited), silk-to-mask 7 mil; live check |
-| R06 | E | partial | 69fe346 | test_e2e1208_router.py | as above | diff-pair rule writable (Altium property names unconfirmed: live check); plane nets set by agent action board.plane_nets, no UI control |
+| R06 | E | partial | 69fe346 | test_e2e1208_router.py | as above | diff-pair rule writable (Altium property names unconfirmed: live check); plane nets set by agent action board.plane_nets, UI control added (lane I): per inner layer select on Layout, 4-layer only, GET/POST /api/board/planes, router's plane-choice warning shown; test_e2e1208_planes_ui.py |
 | P07 R05 | - | win | - | - | - | FIX-PLAN section 7 |
