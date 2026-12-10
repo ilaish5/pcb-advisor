@@ -59,7 +59,7 @@ def test_every_ask_button_in_the_app_has_one_entry_point_for_all_kinds():
     body = CHAT_JS[CHAT_JS.index("function askAbout("):CHAT_JS.index("/* ---------- small helpers")]
     assert "typeof showChat === 'function'" in body       # the shell's show-the-chat, when the chat can be hidden
     assert "setView('chat')" in body                      # and the narrow-screen view switch
-    assert ".focus()" in body
+    assert ".focus({preventScroll: true})" in body
     assert "const fresh = !inp.value.trim()" in body      # the default question goes into an empty box only, never over a draft
 
 
