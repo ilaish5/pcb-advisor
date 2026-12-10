@@ -30,7 +30,7 @@ Windows/Altium checks: `WIN-CHECKS.md` (plus FIX-PLAN section 7).
 | P05 | D | offline done | b908c27 | test_e2e1208_placer.py | as above | placement run writes HoleSize rule; live check |
 | U01 U03 U04 U06 U07 U08 U09 U10 U13 | F | fixed | 1bfd73f | test_e2e1208_ux.py | 2 rounds + orchestrator check | U07 has no size inputs (endpoint takes none) |
 | U05 | F | fixed | 1bfd73f | test_e2e1208_ux.py | as above | elapsed-time pill, not real Altium progress |
-| U02 | F | partial | - | test_e2e1208_u02.py | Playwright (node) streaming repro | not reproduced: thread, composer and Working line stay put at 2 sizes with scroll-up; fixed send() with no state loaded (stuck busy); live check |
+| U02 | F | partial | - | test_e2e1208_u02.py | Playwright (node) streaming repro | not reproduced (stub + 6 real Claude Code turns, 2 sizes, scroll-up/page switch/typing, 500 ms polls; real turns only lasted 2-9 s, so long turns untested): thread, composer and Working line stay put; fixed send() with no state loaded (stuck busy); live check |
 | U11 | F | partial | 1bfd73f | test_e2e1208_ux.py | as above | wheel scroll + Ctrl zoom, bigger diagram; net highlight/inner layers pre-existed |
 | U12 | F | partial | 1bfd73f | test_e2e1208_ux.py | as above | own RS-274X viewer; no macros/step-repeat, one layer at a time |
 | R01 R02 R04 | E | offline done | 69fe346 | test_e2e1208_router.py | 2 rounds + orchestrator check | generic diff pairs (power nets excluded), measured pair metrics, signals off plane layer unless needed (then said once), DRC before/after a rule import; live check |
