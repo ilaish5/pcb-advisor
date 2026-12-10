@@ -221,7 +221,7 @@ def _drc_split(project, chk):
     bc = d.get("by_class") or {}
     if d.get("state") != "checked" or sum(bc.get(c, 0) for c in readiness.CLASSES) + d.get("not_routed", 0) != chk.get("total"):
         return None
-    return {"fix": bc["JLC-reject"] + bc["unclassified"], "accept": bc["JLC-accept"], "cosmetic": bc["cosmetic"]}
+    return {"not_routed": d.get("not_routed", 0), "fix": bc["JLC-reject"] + bc["unclassified"], "accept": bc["JLC-accept"], "cosmetic": bc["cosmetic"]}
 
 
 def store_short(name):
@@ -270,6 +270,10 @@ def pcb_stage(project, model, lt):
     if chk["total"]:
         extra = "; the board changed since" if chk["stale"] else ""
         split = _drc_split(project, chk)
+        if split and split["not_routed"]:       # no copper yet: the unrouted nets are said first, never hidden in a "0 to fix"
+            n = split["not_routed"]
+            return _stage("pcb", "issues", f"{_plural(n, 'net')} not routed yet" + (f"; {split['fix']} more to fix" if split["fix"] else ""), "bad", n + split["fix"],
+                          next_={"label": "Route the board", "act": "go:pcb"})
         if split and split["fix"] != chk["total"]:
             # ONE number on every page: the "to fix" count the Board DRC chip shows (the 127 lines are named, not counted as 127 problems)
             words = f"{split['fix']} to fix · {split['accept']} OK at JLC · {split['cosmetic']} cosmetic; {_drc_words(chk)} in all"

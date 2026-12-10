@@ -87,3 +87,59 @@ def test_g05_outputs_tag_follows_the_kind():
     out = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True).stdout.split()
     assert out == ["accepted", "unfinished"]
     assert "Made with accepted risks" in OUT_JS
+
+
+# ---- review fixes
+@pytest.mark.skipif(not shutil.which("node"), reason="node not installed")
+def test_r1_outputs_ready_row_is_open_and_says_not_routed_yet():
+    i = OUT_JS.index("function outReadyCard")
+    j = OUT_JS.index("onAct('out-make-anyway'")
+    ready = {"drc": {"state": "checked", "total": 155, "scope": "155 violation(s) in all", "not_routed": 155,
+                     "by_class": {"JLC-reject": 0, "JLC-accept": 0, "cosmetic": 0, "unclassified": 0}},
+             "items": [{"id": "not_routed", "count": 155}]}
+    script = ("const esc=x=>String(x), btn=()=>'', outReady=()=>(" + json.dumps(ready) + ");\nconst outNoConditionsText=()=>'';\n"
+              + OUT_JS[i:j] + "\nconsole.log(outReadyCard(true));")
+    out = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True).stdout
+    first = out[out.index("<li"):out.index("</li>")]
+    assert 'class="warn"' in first and "155 not routed yet" in first
+
+
+def test_r2_rail_says_not_routed_yet_when_the_copper_is_gone(empty, monkeypatch):
+    import board_results
+    import stages
+    _record(empty, {UNR: 155}, unrouted=155)
+    _routed(monkeypatch, False)
+    lt = board_results.latest(empty)
+    split = stages._drc_split(empty, stages.board_check_of(lt))
+    assert split and split["not_routed"] == 155
+    st = stages.pcb_stage(empty, {"altium_ok": {"route-pcb": True}}, lt)
+    assert "155 nets not routed yet" in st["reason"] and st["severity"] == "bad" and st["open"] == 155
+    assert st["next"]["label"] == "Route the board"
+
+
+def test_r3_make_anyway_drops_the_passed_rejects_from_the_ledger_count(empty, monkeypatch):
+    import ledger
+    _record(empty, {SHORT: 3})
+    _routed(monkeypatch, True)
+    ledger.add(empty, "drc:Short", "drc", "DRC Short: 3", page="pcb", check={"type": "drc_rule", "rule": "Short-Circuit Constraint"},
+               severity="block", extra={"count": 3, "jlc_reject": True})
+    before = ledger._model(empty, {})["ledger"]["items"]
+    assert before and not any(i.get("passed_by_make_anyway") for i in before)
+    readiness.make_anyway(empty)
+    after = ledger._model(empty, {})["ledger"]["items"]
+    assert all(i.get("passed_by_make_anyway") for i in after if i.get("jlc_reject"))
+    assert "!i.passed_by_make_anyway" in (REPO / "ui" / "js" / "views" / "ledger.js").read_text(encoding="utf-8")
+
+
+@pytest.mark.route_gate
+def test_r4_unchecked_passed_by_make_anyway_is_accepted_risk(empty, monkeypatch):
+    import board_results
+    monkeypatch.setattr(board_results, "_stale", lambda project, rec: False)
+    monkeypatch.setattr(readiness, "board_routed", lambda project: True)
+    drc = {"rules": {SHORT: 0}, "total": 0, "unrouted": 0, "clean": True, "complete": False, "violations": []}
+    rec = {"ts": 1, "op": "drc", "ok": True, "pcb": "x.PcbDoc", "pcb_sha256": "", "drc": drc}
+    (store.pdir(empty) / "board-log.jsonl").write_text(json.dumps(rec) + "\n", encoding="utf-8")
+    assert readiness.board_state(empty)["kind"] == "unfinished"
+    assert readiness.make_anyway_unchecked(empty)
+    b = readiness.board_state(empty)
+    assert b["kind"] == "accepted" and "routing not checked" in b["text"]

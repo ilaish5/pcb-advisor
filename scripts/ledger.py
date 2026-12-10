@@ -887,7 +887,14 @@ def public(it):
 def _model(project, out):
     try:
         doc = view(project)
-        return {"ledger": {"counts": counts(doc), "items": [public(i) for i in sorted((i for i in doc["items"] if i["state"] != "closed"), key=lambda i: i["state"] not in OPEN_STATES)][:200]}}       # open ones first: the cap never hides an open finding
+        passed = False
+        try:
+            import readiness
+            passed = bool(readiness.override_current(project))       # Make anyway covers the JLC-reject findings of this very check
+        except Exception:       # noqa: BLE001 - not known is not passed
+            pass
+        pub = lambda i: {**public(i), **({"passed_by_make_anyway": True} if passed and i.get("jlc_reject") and i["state"] in OPEN_STATES else {})}  # noqa: E731
+        return {"ledger": {"counts": counts(doc), "items": [pub(i) for i in sorted((i for i in doc["items"] if i["state"] != "closed"), key=lambda i: i["state"] not in OPEN_STATES)][:200]}}       # open ones first: the cap never hides an open finding
     except LedgerCorrupt as exc:
         return {"ledger": {"error": str(exc), "counts": {k: 0 for k in STATES}, "items": []}}
     except Exception:       # noqa: BLE001 - the page loads without a ledger rather than not at all
