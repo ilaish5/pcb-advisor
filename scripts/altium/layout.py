@@ -1924,7 +1924,7 @@ def _plan_placement(parts, footprints, outline, clearance_mm, keep, connector_di
         if d > DECAP_NEAR_MM + DECAP_TOL_MM and (f is None or f <= BULK_F) and info[ic]["ldo"] and _REG_PIN.match(name):      # an LDO's in/out cap: decap_role_findings
             reg_far += 1
         elif d > DECAP_NEAR_MM + DECAP_TOL_MM and (f is None or f <= BULK_F):
-            level, text = decap_text(ref, d, ic, pad, name, info[ic]["reg"] and not info[ic]["ldo"])
+            level, text = decap_text(ref, d, ic, pad, name, info[ic]["reg"] and not info[ic]["ldo"], _part_label(info[ic]["part"]))
             findings.append({"level": level, "ref": ref, "text": text})
             warnings.append(Warn("requirement" if level == "error" else "decap_distance", ("placement error: " if level == "error" else "") + text))
             covered.add((ic, rail))
@@ -2098,11 +2098,18 @@ def _farads_or_inf(i):
     return float("inf") if f is None else f
 
 
-def decap_text(cap, d, ic, pad, name, regulator=False):
+def pin_text(ic, pad, name="", label=""):
+    """The one wording of the pin a cap is measured to: "U1 pin 22 VDD (STM32F103)". The placement finding, the read-back finding, the
+    role finding and the 'was N mm in the previous placement' line all name their target through this, so the same cap names the same
+    pin the same way in every line (W20)."""
+    return f"{ic} pin {pad} {name or ''}".rstrip() + (f" ({label})" if label else "")
+
+
+def decap_text(cap, d, ic, pad, name, regulator=False, label=""):
     """(level, text) of a decoupling cap that is `d` mm from its supply pin. An LDO's in/out cap never gets here (no mm limit). A switching
     regulator's cap: a warning, as close as possible (see the regulator datasheet's layout section). Any other IC: an error at
     DECAP_NEAR_MM, this tool's own threshold (datasheets only ask for 'as close as possible')."""
-    pin = f"{ic} pin {pad} {name or ''}".rstrip()
+    pin = pin_text(ic, pad, name, label)
     if regulator:
         return "warning", f"{cap} is {d:.1f} mm from {pin}: place it as close as possible (see the regulator datasheet's layout section)"
     return "error", (f"{cap} is {d:.1f} mm from {pin}; limit {DECAP_NEAR_MM:g} mm (datasheets ask for decoupling caps as close as possible "
@@ -2412,7 +2419,7 @@ def decap_role_findings(parts, hints, xy, covered=(), limit=DECAP_NEAR_MM):
                 d = dist(a, xy(o["ref"], _num(q)))
                 if best is None or d < best[0]:
                     lab = _part_label(o)
-                    best = (d, f"{o['ref']} pin {_num(q)} {name}".rstrip() + (f" ({lab})" if lab else ""))
+                    best = (d, pin_text(o["ref"], _num(q), name, lab))
         return best
 
     for ref, pins in hints.items():
@@ -2426,7 +2433,7 @@ def decap_role_findings(parts, hints, xy, covered=(), limit=DECAP_NEAR_MM):
         name = next((str(q.get("name") or "") for q in part.get("pins", []) if _num(q) == pad), "")
         reg = is_linear_in_out(part, name)      # only an LDO's in/out pin; a switcher, or a VDD/VCC/BIAS pin, keeps the 3 mm
         label = _part_label(part)
-        pin = f"{ic} pin {pad} {name}".rstrip() + (f" ({label})" if label else "")
+        pin = pin_text(ic, pad, name, label)
         if reg:
             if d <= limit + DECAP_TOL_MM:                    # a cap this close does sit at the regulator, whatever else is nearer
                 continue
@@ -2717,7 +2724,7 @@ def decap_distance_warnings(doc, plan_parts, limit=DECAP_NEAR_MM):
             continue
         d, ic, num, name, _, ldo, reg = min(((math.hypot(xy[0] - q[3][0], xy[1] - q[3][1]), *q) for q in pins[rail]), key=lambda t: t[0])
         if d > limit + DECAP_TOL_MM and not ldo:             # the 3 mm limit is for IC supply pins; an LDO's in/out cap follows its datasheet
-            level, text = decap_text(part["ref"], d, ic, num, name, reg)
+            level, text = decap_text(part["ref"], d, ic, num, name, reg, _part_label(next((q for q in plan_parts if q["ref"] == ic), {})))
             out.append(Warn("requirement" if level == "error" else "decap_distance", text))
             covered.add((ic, rail))
     xy = lambda r, n: at.get((r, str(n)))
@@ -2772,6 +2779,12 @@ def constraint_records(doc, plan_parts):
         other = next((str(q.get("num", q.get("number", ""))) for q in part.get("pins", []) if str(q.get("num", q.get("number", ""))) != cap_num), None)
         oxy = at.get((ref, other))
         out[ref] = {"kind": "decap", "mm": round(d, 2), "ic": ic, "pin": num}
+        ic_part = next((q for q in plan_parts if q["ref"] == ic), {})
+        pin_name = next((str(q.get("name") or "") for q in ic_part.get("pins", []) if str(q.get("num", q.get("number", ""))) == num), "")
+        if pin_name:
+            out[ref]["name"] = pin_name
+        if _part_label(ic_part):
+            out[ref]["label"] = _part_label(ic_part)
         if limit != DECAP_NEAR_MM:
             out[ref]["limit"] = limit
         if oxy is not None:               # where the cap stood: its rail pad and its other pad from the pin pad (a re-placement tries it first)
@@ -2795,6 +2808,8 @@ def constraint_records(doc, plan_parts):
                         d = math.hypot(a[0] - b[0], a[1] - b[1])
                         if far is None or d > far["mm"]:
                             far = {"kind": "crystal", "mm": round(d, 2), "ic": o["ref"], "pin": str(q.get("num", q.get("number", "")))}
+                            if q.get("name"):
+                                far["name"] = str(q["name"])
         if far:
             out[part["ref"]] = far
     return out
@@ -2810,7 +2825,7 @@ def regression_warnings(previous, current, tol_mm=0.5):
         if (a.get("ic"), str(a.get("pin"))) != (b.get("ic"), str(b.get("pin"))):
             continue                                 # another target than before: the old number measured something else
         if b["mm"] > a["mm"] + tol_mm:
-            out.append(Warn("regression", f"{ref} is {b['mm']:.1f} mm from {b['ic']} pin {b['pin']} (was {a['mm']:.1f} mm in the previous placement): this placement is worse for it"))
+            out.append(Warn("regression", f"{ref} is {b['mm']:.1f} mm from {pin_text(b['ic'], b['pin'], b.get('name', ''), b.get('label', ''))} (was {a['mm']:.1f} mm in the previous placement): this placement is worse for it"))
     return out
 
 
@@ -3088,6 +3103,6 @@ def crystal_findings(parts, xy):
                         d = math.hypot(a[0] - b[0], a[1] - b[1])
                         if d > XTAL_NEAR_MM + DECAP_TOL_MM:
                             out.append({"level": "warning", "ref": y["ref"], "text":
-                                        f"{y['ref']} is {d:.1f} mm from {o['ref']} pin {_num(r)} {str(r.get('name') or '')}".rstrip() +
+                                        f"{y['ref']} is {d:.1f} mm from {pin_text(o['ref'], _num(r), str(r.get('name') or ''))}" +
                                         f"; place the crystal as close as possible ({XTAL_NEAR_MM:g} mm is this tool's check threshold)"})
     return out

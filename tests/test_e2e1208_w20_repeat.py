@@ -81,3 +81,18 @@ def test_replace_does_not_start_from_the_board_on_the_table(tmp_path, monkeypatc
     run2 = _place_on_plan(tmp_path, monkeypatch, board2)
     assert key(run1["plan"]) == key(run2["plan"])
     assert run1["plan"]["warnings"] == run2["plan"]["warnings"]
+
+
+def test_cap_warning_and_was_line_name_the_target_in_one_wording():
+    """W20/3: the warning of a far cap and the 'was N mm in the previous placement' line of the same cap say the same target
+    (part, pin number, pin name), from the one function layout.pin_text."""
+    from test_altium_layout_decap_xtal import mcu, part
+    parts = [mcu("+3V3", ("OSC_IN", "OSC_OUT")), part("C1", "C0402", ["+3V3", "GND"], value="100nF")]
+    pads = [{"ref": "U1", "name": "6", "x_mm": 20.0, "y_mm": 10.0}, {"ref": "C1", "name": "1", "x_mm": 30.0, "y_mm": 10.0},
+            {"ref": "C1", "name": "2", "x_mm": 31.0, "y_mm": 10.0}]
+    now = layout.constraint_records({"pads": pads}, parts)
+    was = layout.regression_warnings({"C1": dict(now["C1"], mm=1.5)}, now)
+    told = [str(w) for w in layout.decap_distance_warnings({"pads": pads}, parts) if str(w).startswith("C1 ")]
+    assert was and told
+    target = layout.pin_text(now["C1"]["ic"], now["C1"]["pin"], now["C1"].get("name", ""))
+    assert "VDD" in target and target in str(was[0]) and target in told[0], (target, was, told)
