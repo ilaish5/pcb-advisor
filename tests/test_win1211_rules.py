@@ -125,3 +125,24 @@ def test_w11_the_file_route_serves_a_non_ascii_file_name(empty, tmp_path, server
     with urllib.request.urlopen(url, timeout=10) as r:
         assert r.status == 200 and r.read() == b"%FSLAX24Y24*%\nM02*\n"
         assert "UTF-8''" + urllib.parse.quote("לוח.GTL") in r.headers["Content-Disposition"]
+
+
+def test_w11_disposition_helper_ascii_unchanged_and_non_ascii_gets_fallback_and_star():
+    import urllib.parse
+    import serve
+    assert serve._disposition("attachment", "board.GTL") == 'attachment; filename="board.GTL"'
+    v = serve._disposition("inline", "לוח.GTL")
+    v.encode("latin-1")
+    assert v.startswith('inline; filename="') and "filename*=UTF-8''" + urllib.parse.quote("לוח.GTL") in v
+    assert serve._disposition("attachment", "לוח") == "attachment; filename=\"file\"; filename*=UTF-8''" + urllib.parse.quote("לוח")
+
+
+def test_w11_rul_download_with_a_hebrew_project_name(home, server):
+    import urllib.parse
+    import urllib.request
+    import project
+    name = project.create("פרויקט", title="T")
+    url = f"{server}/api/rules/export?project={urllib.parse.quote(name)}"
+    with urllib.request.urlopen(url, timeout=10) as r:
+        cd = r.headers["Content-Disposition"]
+        assert r.status == 200 and "filename*=UTF-8''" in cd and cd.split("filename*=UTF-8''")[1].endswith(".RUL")
