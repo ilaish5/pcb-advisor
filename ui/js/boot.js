@@ -12,9 +12,6 @@ function initialMain() {
   if (t && STAGE_TITLES[t]) return stageItem(t);
   const saved = savedMain();
   if (saved) return saved;
-  return defaultMain();
-}
-function defaultMain() {
   // U06: nothing saved: the stage the server says the work goes on in (S.stages[].primary), else the idea until it is confirmed, else the BOM
   const prim = Array.isArray(S.stages) ? S.stages.find(x => x && x.primary && STAGE_TITLES[x.id]) : null;
   if (prim) return stageItem(prim.id);
@@ -53,13 +50,7 @@ function bootFailed(err) {
     if (URLQ.get('sel')) sel = URLQ.get('sel');
     if (URLQ.get('sheet')) sheetId = URLQ.get('sheet');
     if (URLQ.get('convs')) convsOpen = true;
-    try { render(true); } catch (e) {
-      // NEW-1: a page that cannot be drawn never locks the project out: forget the remembered page and open the default one
-      console.error('render failed on', mainItem && mainItem.id, e);
-      lsDel(MAIN_KEY + PROJECT);
-      const dflt = defaultMain();
-      if (mainItem && itemKey(mainItem) !== itemKey(dflt)) { initMain(dflt); render(true); } else throw e;
-    }
+    render(true);
     updLoad(false);                // the server checked GitHub at its start: offer Update when this install is behind
     try { const nn = sessionStorage.getItem('pcb-new-note'); if (nn) { sessionStorage.removeItem('pcb-new-note'); toast(nn); } } catch (e) { /* no note */ }
     chatResume();                  // a reply the server is still writing (page reloaded mid-turn): show it as working
