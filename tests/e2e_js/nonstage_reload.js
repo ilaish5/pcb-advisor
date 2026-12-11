@@ -12,7 +12,7 @@ const url = process.argv[2];
   await pg.waitForFunction(() => typeof S !== 'undefined' && !!S && typeof PROJECT === 'string', null, { timeout: 15000 });
   const project = await pg.evaluate(() => PROJECT);
   const pages = await pg.evaluate(() => Object.keys(PAGE_TITLES));
-  const cases = [...pages.map(p => ['saved', 'page:' + p]), ['saved', 'page:nosuchpage'], ['saved', 'stage:nosuchstage'], ['saved', 'garbage'],
+  const cases = [...pages.map(p => ['saved', 'page:' + p]), ['saved', 'stage:rules'], ['saved', 'stage:bom'], ['saved', 'page:nosuchpage'], ['saved', 'stage:nosuchstage'], ['saved', 'garbage'],
     ...pages.map(p => ['query', p])];
   for (const [how, ref] of cases) {
     errs.length = 0;
@@ -27,6 +27,8 @@ const url = process.argv[2];
       saved: localStorage.getItem('pcb_advisor_main:' + PROJECT) }));
     if (r.failed) problems.push(`${how} ${ref}: "could not be opened"`);
     if (!r.main) problems.push(`${how} ${ref}: no main sheet`);
+    const want = how === 'query' ? 'page:' + ref : /^(page:(sources|skills|settings)|stage:(rules|bom))$/.test(ref) ? ref : null;
+    if (want && r.main !== want) problems.push(`${how} ${ref}: reopened on ${r.main}, not the remembered ${want}`);
     if (errs.length) problems.push(`${how} ${ref}: page errors: ${errs.join(' | ')}`);
   }
   // the class: a page whose drawing throws must not lock the project out; it opens the default page and forgets the remembered one
