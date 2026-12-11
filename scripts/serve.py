@@ -4030,7 +4030,7 @@ class Handler(BaseHTTPRequestHandler):
             after = ("Part of this change may have been saved: reload the page to see what was." if self.command != "GET"
                      else "Nothing was changed: this request only reads.")
             return self._send(500, {"error": f"The server could not finish this request ({type(exc).__name__}: {str(exc)[:300]}). {after} "
-                                             "Reload the page; if it comes back, send the report (Help > Report a problem).", "internal": True})
+                                             "Reload the page; if it comes back, save the report (Settings > Save diagnostic report) and send it.", "internal": True})
 
     def _get(self):
         path = self.path.split("?")[0]
@@ -5628,6 +5628,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(400, {"error": str(exc.args[0])})
             return self._send(200, {**state(), "detached": res})
 
+        if path == "/api/sources/restore":      # the Sources page's Restore button: the same code as `sources.py restore`; it takes no path, so nothing outside the repo's folders is touched
+            res = sources.restore_summary(proj)
+            return self._send(200, {**state(), "restore": res})
+
         if path == "/api/fetch_source":
             url = data.get("url")
             if not url:
@@ -5708,7 +5712,22 @@ class Handler(BaseHTTPRequestHandler):
 
         if path == "/api/outjob/generate":
             import outjob
+            from altium import bridge
             res = outjob.generate_outjob(proj, filename=data.get("filename"))
+            res["in_project"] = False
+            try:        # a linked Altium project gets the file in its own folder (nothing to copy); without one the download stays
+                put = bridge.put_outjob_in_project(proj, res["path"])
+                if put.get("listed"):
+                    res["message"] = f"Your Altium project already has an OutJob ({put['listed']}); Generate outputs uses it. This one is only for download."
+                    return self._send(200, res)
+                res.update(in_project=True, project_folder=put["folder"], project_file=put["file"], backup=put["backup"],
+                           message=f"OutJob saved in your Altium project folder ({put['file']})."
+                                   + (" The file that was there is kept in the project's .advisor-backup folder." if put["backup"] else "")
+                                   + " Generate outputs adds it to the project.")
+            except bridge.Fixable:
+                res["message"] = "OutJob made. No Altium project is linked yet, so download it."
+            except OSError as exc:
+                res["message"] = f"OutJob made, but it could not be saved in the Altium project folder ({exc.__class__.__name__}). Download it instead."
             return self._send(200, res)
 
         if path == "/api/cpl/export":

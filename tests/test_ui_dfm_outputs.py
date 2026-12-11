@@ -120,7 +120,7 @@ def test_outputs_exports_through_the_bom_acts_and_says_what_it_wrote():
     # the OutJob and the pick and place file refresh the list, then toast with a Download action
     wrote = _block(OUTPUTS, "outWrote")
     assert "await refresh(true)" in wrote and "label: 'Download'" in wrote and "bomDownload(file)" in wrote
-    assert "outWrote('OutJob generated." in OUTPUTS and "outWrote('Pick and place (CPL) exported'" in OUTPUTS
+    assert "outWrote(r.message || 'OutJob generated." in OUTPUTS and "outWrote('Pick and place (CPL) exported'" in OUTPUTS
     # the palette runs gen-outjob without a button, so the act must not depend on the element
     gen = OUTPUTS[OUTPUTS.index("onAct('gen-outjob'"):OUTPUTS.index("onAct('gen-cpl'")]
     assert "el." not in gen

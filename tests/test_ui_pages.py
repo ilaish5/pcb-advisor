@@ -126,8 +126,7 @@ def test_sources_has_two_scopes_and_adds_into_the_project():
     assert "act: 'src-filter'" in src
     assert "Upload file" in src and "From URL" in src and "act: 'upload'" in src and "act: 'addurl'" in src
     assert PAGES.count("api('/api/upload'") == 1 and PAGES.count("api('/api/fetch_source'") == 1
-    assert "python scripts/sources.py restore" in PAGES, "the restore command is shown when files are missing"
-    assert "act: 'src-copy'" in src
+    assert "python scripts/sources.py" not in PAGES and "act: 'src-restore'" in src, "missing files get a Restore button, not a shell command"
     row = func_body(PAGES, "srcRow")
     assert "data-src=" in row, "a name opens the document through the generic data-src route"
     assert "'Missing'" in row

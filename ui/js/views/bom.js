@@ -77,6 +77,7 @@ function bomStatus(l) {
   if (r && r.ds_unreadable && (l.pins_status === 'unverified' || l.pins_status === 'not_checked'))
     return {text: 'Datasheet unreadable', tone: 'warn', say: 'The linked datasheet could not be read by the tool, so the pins are not checked. Look at the pins on the datasheet page yourself and confirm them, or attach a datasheet that can be read.'};
   if (l.pins_status === 'unverified') return {text: 'Verify pins', tone: 'warn', say: 'The pins are not checked against a datasheet yet.'};
+  if (l.pins_status === 'not_checked' && typeof pinsLater === 'function' && pinsLater(l)) return {text: 'Pins not checked', tone: 'warn', say: 'Asked once a pin is wired on the schematic; until then the pins are not checked.'};
   if (l.pins_status === 'not_checked') return {text: 'Pins not checked', tone: 'warn', say: l.pins_issues || 'No check compared the pins of this part with a datasheet.'};
   if (l.pins_status === 'verified' && l.pins_basis === 'library_model' && !l.pin_decision) return {text: 'Pins not checked', tone: 'warn', say: 'The pins agree with the library model of the part, but no datasheet pin table was compared with them (W14): check them or accept them.'};
   if (!r) return l.library === 'missing' ? BOM_NOT_BUILT : {text: 'To review', tone: 'warn', say: 'Not reviewed yet.'};
@@ -141,7 +142,7 @@ function bomHeader(t) {
   const check = btn(bomChecking ? 'Checking…' : 'Check stock', {kind: 'line', act: 'check-all', disabled: bomChecking || !t.lines, title: t.lines ? 'Look up stock and prices for every line' : 'Nothing to check yet: the BOM has no parts'});
   // an empty BOM has nothing to build: both stay (disabled, outlined) and the empty state's own button is the one filled button
   const build = btn(libBusyNow() === 'build' ? 'Building…' : 'Build library', {kind: t.lines ? 'pri' : 'line', act: 'libbuild', disabled: !!libBusyNow() || !t.lines,
-    title: t.lines ? 'Download, convert and generate the models, compile the IntLib in Altium and install it' : 'Nothing to build yet: the BOM has no parts'});
+    title: !t.lines ? 'Nothing to build yet: the BOM has no parts' : impInfo && !impInfo.linked ? 'Create the Altium project first (see the notice under the title)' : 'Download, convert and generate the models, compile the IntLib in Altium and install it'});
   if (!t.lines) return viewHeader({title: 'BOM', actions: check, primary: build});
   const nextDup = typeof bomLibraryOpen === 'function' && bomLibraryOpen() ? '' : undefined;       // the filled Build library IS the next step: not a second 'Next: Build library'
   const fee = t.extended_fee || 0, cost = t.cost_per_board ?? t.cost ?? 0;
@@ -178,9 +179,13 @@ function bomLibNote() {       // the library build's note; while the build runs 
     const t = 'The last library build was interrupted when the app restarted. Altium may hold a half-built library: build again.';
     return {k: 'bom:lib', type: 'problem', tone: 'warn', label: 'The last library build was interrupted', title: t, panel: `<p>${esc(t)}</p>`};
   }
+  const noProject = btn('Create an Altium project', {size: 'sm', act: 'altium-create', title: 'Altium makes the project, an empty PCB and one sheet per planned sheet, with no components'}) + btn('Link a project', {size: 'sm', act: 'pv-link'});
+  if (!libNote && impInfo && !impInfo.linked && lines().length) {       // known before the click: the build needs an Altium project (the server still refuses without one)
+    const t = 'Create the Altium project first: Build library installs the parts into it.';
+    return {k: 'bom:lib', type: 'problem', tone: 'warn', label: 'Create the Altium project first', title: t, panel: `<p>${esc(t)}</p><div class="acts">${noProject}</div>`};
+  }
   if (!libNote) return null;
-  const acts = /No Altium project is linked/.test(libNote.text)
-    ? btn('Create an Altium project', {size: 'sm', act: 'altium-create', title: 'Altium makes the project, an empty PCB and one sheet per planned sheet, with no components'}) + btn('Link a project', {size: 'sm', act: 'pv-link'}) : '';
+  const acts = /No Altium project is linked/.test(libNote.text) ? noProject : '';
   const bad = libNote.tone === 'warn' || libNote.tone === 'bad';
   return {k: 'bom:lib', type: bad ? 'problem' : 'check', tone: libNote.tone === 'info' ? '' : libNote.tone, label: naShort(libNote.text), title: libNote.text, panel: `<p>${esc(libNote.text)}</p>${acts ? `<div class="acts">${acts}</div>` : ''}`};
 }

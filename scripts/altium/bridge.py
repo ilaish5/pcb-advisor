@@ -4551,6 +4551,26 @@ def add_outjob(project):
     return {"file": str(target), "backup": backup}
 
 
+def put_outjob_in_project(project, generated):
+    """Copy the OutJob the tool just made (`generated`, in exports/) into the linked Altium project's folder, next to the project file,
+    under the name the Generate outputs step expects (_new_outjob). A different file already there (the student's own, or an earlier
+    one) is saved to the backup folder first; an identical one is left alone. The project file is not touched: the Generate outputs
+    step adds the OutJob to the project. A project that already lists an OutJob is left as it is (-> `listed` names it, nothing written). Raises Fixable when no project is linked. -> {file, folder, backup}."""
+    prj = _linked(project)
+    listed = read_prjpcb(prj)["outjobs"]
+    if listed:          # the project already has an OutJob (the Generate outputs step uses it, the student may have changed it): nothing is written
+        return {"file": "", "folder": str(prj.parent), "backup": "", "listed": pathlib.PurePosixPath(listed[0].replace("\\", "/")).name}
+    target = prj.parent / f"{prj.stem}.OutJob"
+    new = pathlib.Path(generated).read_bytes()
+    backup = ""
+    if target.is_file() and target.read_bytes() != new:
+        backup = _backup(prj, [target])
+    if not target.is_file() or backup:
+        target.write_bytes(new)
+    _log(project, "put-outjob", outjob=str(target), backup=backup)
+    return {"file": target.name, "folder": str(prj.parent), "backup": backup}
+
+
 def _project_docs(prj):
     """The project's sheets and boards that are on the disk, then the project file itself."""
     summary = read_prjpcb(prj)

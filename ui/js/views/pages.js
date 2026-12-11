@@ -7,7 +7,7 @@
 const pgPl = (n, one, many) => `${n} ${n === 1 ? one : (many || one + 's')}`;
 const pgBase = p => String(p || '').split(/[\\/]/).pop();
 const PG_LANGS = [['auto', 'Auto'], ['en', 'English'], ['he', '&#1506;&#1489;&#1512;&#1497;&#1514;']];   // labels are markup: the Hebrew name is an entity
-const PG_RESTORE = 'python scripts/sources.py restore';
+let srcRestoring = false;                    // the Restore button is running
 const PG_COURSE_LIB = 'course/ad20-essentials/m29-integrated-library.en.md';   // a general source: its name is its path under shared/reference
 
 let srcUnmatched = [];                       // uploaded documents no part claimed yet: asked about in Sources
@@ -195,7 +195,7 @@ function sourcesHTML(container) {
   const primary = menu({label: 'Add', kind: 'pri', icon: 'plus', iconAfter: 'chev'}, [
     {label: 'Upload file', icon: 'upload', act: 'upload'}, {label: 'From URL', icon: 'ext', act: 'addurl'}]);
   const note = missing ? {k: 'src:missing', type: 'problem', tone: 'warn', label: `${pgPl(missing, 'file')} missing`, title: 'Listed by a sidecar but not on this machine',
-    panel: `<p>${esc(pgPl(missing, 'file'))} missing. Run <code>${esc(PG_RESTORE)}</code>.</p><div class="acts">${btn('Copy', {size: 'sm', act: 'src-copy', title: 'Copy the command'})}</div>`} : null;
+    panel: `<p>${esc(pgPl(missing, 'file'))} missing from this computer. Restore downloads them again from the address saved with each one.</p><div class="acts">${btn(srcRestoring ? 'Restoring…' : 'Restore', {size: 'sm', act: 'src-restore', disabled: srcRestoring, title: 'Download the missing documents again'})}</div>`} : null;
   // a column that says the same thing on every row is left out: all PDFs need no Type, and no "used for" needs no column
   const cols = {type: shown.some(s => s.kind && s.kind !== 'PDF'), used: shown.some(s => s.used_for && s.used_for !== '—')};
   let body;
@@ -576,19 +576,19 @@ onAct('libexport', async (el, d, e) => {
 onAct('src-filter', async (el, d, e) => {
   srcFilter = d.value || 'all'; renderCenter(true);
 });
-onAct('src-copy', async (el, d, e) => {
-  let ok = false;
-  try { await navigator.clipboard.writeText(PG_RESTORE); ok = true; } catch (err) { /* no clipboard: fall back below */ }
-  if (!ok) {
-    const ta = document.createElement('textarea');
-    ta.value = PG_RESTORE;
-    document.body.appendChild(ta);
-    ta.select();
-    try { ok = document.execCommand('copy'); } catch (err) { ok = false; }
-    ta.remove();
-  }
-  if (ok) { const s = el.querySelector('span'); if (s) { s.textContent = 'Copied'; setTimeout(() => { s.textContent = 'Copy'; }, 1500); } }
-  else toast('Couldn\'t copy. Select the command and copy it.');
+onAct('src-restore', async () => {
+  if (srcRestoring) return;
+  srcRestoring = true; renderCenter(true);
+  try {
+    const r = await api('/api/sources/restore', {});
+    setState(r);
+    const x = r.restore || {};
+    const hand = (x.skipped || []).length;       // uploaded by hand: no address to download from, only the student can add them again
+    const parts = [`${pgPl(x.got, 'document')} restored`];
+    if (x.failed) parts.push(`${x.failed} could not be downloaded (${(x.failures[0] || '').slice(0, 90)})`);
+    if (hand) parts.push(`${hand} ${hand === 1 ? 'was' : 'were'} uploaded by hand: upload ${hand === 1 ? 'it' : 'them'} again`);
+    toast(parts.join('; '), hand ? {label: 'Upload', onClick: () => $('#filepick').click()} : null, {bad: !!x.failed || (!x.got && !!hand)});
+  } finally { srcRestoring = false; render(true); }
 });
 onAct('upload', async (el, d, e) => {
   $('#filepick').click();
