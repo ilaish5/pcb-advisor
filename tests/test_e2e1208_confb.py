@@ -128,7 +128,40 @@ PINS_JS = (REPO / "ui" / "js" / "views" / "pins.js").read_text(encoding="utf-8")
 VIEWER_JS = (REPO / "ui" / "js" / "viewer.js").read_text(encoding="utf-8")
 
 
-def test_the_one_chip_carries_the_by_hand_list_and_the_viewer_fits_the_width():
-    assert "pinsByHandHTML" in PINS_JS
-    assert PINS_JS.count("'pins:wait'") == 2       # still the one chip, same record
-    assert "view=FitH" in VIEWER_JS
+def test_the_viewer_fits_the_width():
+    assert "view=FitH" in VIEWER_JS and "#page=" in VIEWER_JS
+
+
+def _chip(waiting, now_record, tmp_path):
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node is not installed")
+    src = PINS_JS[PINS_JS.index("function pinsByHandHTML"):PINS_JS.index("function dfmRecheckBusyNow")]
+    pre = ("globalThis.esc = s => String(s); globalThis.btn = (t, o) => '<b data-src=\"' + (o && o.src) + '\">' + (o && o.html || t) + '</b>';\n"
+           "globalThis.refsLabel = r => r.join(','); globalThis.pinsNum = n => String(n); globalThis.dfmRecheckBusyNow = () => false;\n"
+           "globalThis.pinsConfirmAllBtn = () => ''; globalThis.pinsBulkGroups = () => []; globalThis.dfmRecheckBusy = false;\n"
+           "const W = " + json.dumps(waiting) + ";\n"
+           "globalThis.pinsWaiting = () => W; globalThis.pinsCount = k => W[k] || 0;\n"
+           "globalThis.nowChip = " + ("(id, here, x) => ({k: 'now:' + id, label: 'HEADER', ...x})" if now_record else "() => null") + ";\n")
+    (tmp_path / "c.js").write_text(pre + src + "\nconsole.log(JSON.stringify(pinsWaitingChip()));\n", encoding="utf-8")
+    r = subprocess.run([node, str(tmp_path / "c.js")], capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0, r.stderr[-1500:]
+    return json.loads(r.stdout.strip().splitlines()[-1])
+
+
+HAND = [{"line": "a", "refs": ["U1"], "datasheet": "a.pdf"}, {"line": "b", "refs": ["U7"], "datasheet": "b.pdf"}]
+
+
+@pytest.mark.parametrize("now_record", [True, False])
+def test_node_the_one_chip_panel_lists_the_by_hand_parts(tmp_path, now_record):
+    chip = _chip({"questions": 0, "to_confirm": 0, "conflicts": 0, "groups": [], "by_hand": HAND}, now_record, tmp_path)
+    assert chip is not None
+    assert "U1" in chip["panel"] and "U7" in chip["panel"] and "2 datasheets" in chip["panel"] and 'data-src="a.pdf"' in chip["panel"]
+    if not now_record:
+        assert chip["label"] == "2 datasheets to check by hand"
+
+
+def test_node_the_label_stays_the_waiting_label_when_parts_wait_and_no_list_means_no_chip(tmp_path):
+    chip = _chip({"questions": 1, "to_confirm": 3, "conflicts": 0, "groups": [], "by_hand": HAND}, False, tmp_path)
+    assert chip["label"] == "3 parts wait for your confirmation" and "U7" in chip["panel"]
+    assert _chip({"questions": 0, "by_hand": []}, False, tmp_path) is None
