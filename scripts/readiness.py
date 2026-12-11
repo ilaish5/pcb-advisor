@@ -219,11 +219,18 @@ def drc_open(project):
         if isinstance(total, int):
             total = max(0, total - gone)
     by_class = classify(all_rules, all_viol, total, layers, usual_board(project))
+    measured = usual_board(project)
+    reject_by_rule = {}            # W9: how many JLC-reject lines each rule holds (a sliver rule is a reject only by its measured lines)
+    for k, n in rules.items():
+        got = classify({k: n}, all_viol, None, layers, measured)["JLC-reject"]
+        if got:
+            reject_by_rule[k] = got
     not_routed = 0
     if not board_routed(project):       # placed, no copper yet: unrouted nets are "not routed yet" (the route gate, one click: Route), not JLC-reject
         not_routed = min(unrouted_count(rules), by_class["JLC-reject"])
         by_class["JLC-reject"] -= not_routed
-    out.update(not_routed=not_routed, total=total, by_rule=rules, by_class=by_class, pcb_sha256=chk.get("pcb_sha256") or "",
+        reject_by_rule = {k: v for k, v in reject_by_rule.items() if not unrouted_count({k: v})}
+    out.update(reject_by_rule=reject_by_rule, not_routed=not_routed, total=total, by_rule=rules, by_class=by_class, pcb_sha256=chk.get("pcb_sha256") or "",
                accepted=[{"rule": k, **v} for k, v in acc.items()],
                scope=f"Altium design rule check, {len(rules)} rule(s) with violations, {total} violation(s) in all"
                + (f"; {len(acc)} accepted rule(s) not counted" if acc else ""))
@@ -434,7 +441,7 @@ def make_anyway(project):
     """The student's one-run decision: remember which check (PcbDoc sha256, reject count) it covers and which items stay open."""
     drc = drc_open(project)
     rec = {"ts": store.now(), "pcb_sha256": drc["pcb_sha256"], "check_id": check_id(project), "reject": drc["by_class"]["JLC-reject"],
-           "open_by_rule": {k: v for k, v in drc["by_rule"].items() if drc_class(k) == "JLC-reject" and not (drc.get("not_routed") and unrouted_count({k: v}))}}
+           "open_by_rule": dict(drc.get("reject_by_rule") or {})}
     store._write_text(_override_path(project), store.json.dumps(rec, indent=2))
     return rec
 

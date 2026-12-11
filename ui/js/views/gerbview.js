@@ -131,9 +131,10 @@ function gerberSvg(text, opts) {
   return {svg, unsupported: p.unsupported, unit: p.unit, width: b.x1 - b.x0, height: b.y1 - b.y0, shapes: p.shapes.length};
 }
 const GERBER_FILE = /\.(gbr|gbl|gtl|gbo|gto|gbs|gts|gbp|gtp|gko|gml|gm\d+|g\d+|gp\d+)$/i;
-async function gerberOpen(name) {
+async function gerberOpen(name, folder) {
   let txt = '';
-  try { txt = await (await fetch('/api/export/' + encodeURIComponent(name) + '?' + q())).text(); } catch (e) { toast("Couldn't read " + name, null, {bad: true}); return; }
+  const url = folder ? `/api/altium/outputs/file?${q()}&folder=${encodeURIComponent(folder)}&name=${encodeURIComponent(name)}` : '/api/export/' + encodeURIComponent(name) + '?' + q();
+  try { txt = await (await fetch(url)).text(); } catch (e) { toast("Couldn't read " + name, null, {bad: true}); return; }
   const r = gerberSvg(txt);
   const dlg = document.createElement('dialog');
   dlg.className = 'dlg gerb-dlg';
@@ -146,5 +147,5 @@ async function gerberOpen(name) {
   document.body.appendChild(dlg);
   dlg.showModal();
 }
-onAct('gerber-view', (el, d) => gerberOpen(d.name));
+onAct('gerber-view', (el, d) => gerberOpen(d.name, d.folder));
 if (typeof module !== 'undefined') module.exports = {gerberParse, gerberSvg, GERBER_FILE};

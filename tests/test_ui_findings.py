@@ -15,9 +15,15 @@ def test_new_project_with_a_taken_name_is_refused_with_the_existing_name(server,
     assert code == 200 and body["created"] == "Kiln-2" and body["folder"] == "Kiln-2" and "Kiln-2" in body["note"]
 
 
-def test_new_project_with_odd_characters_names_the_folder_used(server, empty):
+def test_new_project_with_odd_characters_is_refused_with_the_rule(server, empty):
+    """Owner, 11/12: new names are English-only (was: the folder silently became "a-b-c")."""
     code, body = call(server, "POST", "/api/projects/new", empty, {"name": "a/b<c>"})
-    assert code == 200 and body["created"] == "a-b-c" and "a-b-c" in body["note"]
+    assert code == 400 and "English letters" in body["error"]
+
+
+def test_new_project_with_spaces_names_the_folder_used(server, empty):
+    code, body = call(server, "POST", "/api/projects/new", empty, {"name": "My Board"})
+    assert code == 200 and body["created"] == "My-Board" and "My-Board" in body["note"]
 
 
 def test_new_project_body_must_be_an_object_with_a_name(server, empty):

@@ -3773,6 +3773,14 @@ def _target_of(exc):
     return pathlib.Path(re.sub(r"\.\d+\.\d+\.tmp$", "", names[0]))
 
 
+def _disposition(kind, name, ascii_name=None):
+    """A Content-Disposition value http.server can send (headers are latin-1): an ASCII fallback `filename`, plus `filename*=UTF-8''`
+    carrying the real name, always (as the report download did before: test_project_report). One place for every download and inline file."""
+    name = str(name)
+    fallback = ascii_name or re.sub(r"[^A-Za-z0-9._-]+", "_", name).strip("_") or "file"
+    return f"{kind}; filename=\"{fallback}\"; filename*=UTF-8''{quote(name)}"
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         """One line per request, unless --quiet. A rejected write used to leave no
@@ -3869,7 +3877,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(500, {"error": f"The report could not be made ({type(exc).__name__}: {exc})"})
         if not make:
             return self._send(200, zpath.read_bytes(), "application/zip",
-                              {"Content-Disposition": f'attachment; filename="{zpath.name}"'})
+                              {"Content-Disposition": _disposition("attachment", zpath.name)})
         return self._send(200, {"path": str(zpath), "name": zpath.name, "size": zpath.stat().st_size})
 
     def _library_preview(self, path):
@@ -3888,7 +3896,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not isinstance(entry, dict):
                     return self._send(404, {"error": "This line is not in the library yet. Build the library."})
                 data, ctype, name = model_preview.model_file(lib, entry, self.query("format") or "")
-                return self._send(200, data, ctype, {"Content-Disposition": f'inline; filename="{name}"'})
+                return self._send(200, data, ctype, {"Content-Disposition": _disposition("inline", name)})
             return self._send(200, model_preview.preview(lib, manifest, self.query("line") or "", self.query("kind") or ""))
         except model_preview.PreviewError as exc:
             return self._send(exc.code, {"error": str(exc)})
@@ -3914,7 +3922,7 @@ class Handler(BaseHTTPRequestHandler):
         stamp = found.group(1) if found else "now"
         ascii_name = "pcb-advisor-report-" + (re.sub(r"[^A-Za-z0-9._-]+", "_", name).strip("_") or "project") + "-" + stamp + ".zip"
         return self._send(200, data, "application/zip", {
-            "Content-Disposition": f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{quote(zpath.name)}"})
+            "Content-Disposition": _disposition("attachment", zpath.name, ascii_name)})
 
     def _send_ui_static(self, rel):
         """GET /ui/<rel>: any file under ui_dir with an allowed extension (scripts, styles, images, fonts, json).
@@ -4208,7 +4216,7 @@ class Handler(BaseHTTPRequestHandler):
             f = model.project_dir(self.project()) / "notes.md"
             if not f.is_file():
                 return self._send(404, {"error": "no notes yet"})
-            extra = {"Content-Disposition": 'attachment; filename="notes.md"'} if self.query("download") == "1" else {}
+            extra = {"Content-Disposition": _disposition("attachment", "notes.md")} if self.query("download") == "1" else {}
             return self._send(200, f.read_bytes(), "text/plain; charset=utf-8", extra=extra)
         if path.startswith("/api/source/"):
             name = unquote(path.split("/api/source/", 1)[1])
@@ -4221,7 +4229,7 @@ class Handler(BaseHTTPRequestHandler):
                     ctype = "text/plain; charset=utf-8"  # never let an uploaded .html run in the UI origin
                 extra = {}
                 if self.query("download") == "1":
-                    extra["Content-Disposition"] = f'attachment; filename="{f.name}"'
+                    extra["Content-Disposition"] = _disposition("attachment", f.name)
                 return self._send(200, f.read_bytes(), ctype, extra=extra)
             return self._send(404, {"error": "not in the library"})
         if path.startswith("/api/export/"):
@@ -4229,7 +4237,7 @@ class Handler(BaseHTTPRequestHandler):
             f = model.project_dir(self.project()) / "exports" / name
             if f.exists():
                 return self._send(200, f.read_bytes(), "application/octet-stream",
-                                  {"Content-Disposition": f'attachment; filename="{name}"'})
+                                  {"Content-Disposition": _disposition("attachment", name)})
             return self._send(404, {"error": "no such export"})
         if path == "/api/parts/alternatives":
             proj = self.project()
@@ -4318,6 +4326,17 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/altium/outputs":            # what Altium's outputs folder holds now (folders, file counts, newest time)
             import jlc_upload
             return self._send(200, jlc_upload.outputs_summary(self.project()))
+        if path in ("/api/altium/outputs/files", "/api/altium/outputs/file"):       # W11: one folder row of the list, and one file of it (read only)
+            import jlc_upload
+            folder = self.query("folder") or ""
+            if path.endswith("/files"):
+                return self._send(200, jlc_upload.outputs_files(self.project(), folder))
+            try:
+                f = jlc_upload.outputs_file(self.project(), folder, self.query("name") or "")
+                return self._send(200, f.read_bytes(), "application/octet-stream", {
+                    "Content-Disposition": _disposition("attachment", f.name)})
+            except (jlc_upload.UploadError, OSError) as exc:
+                return self._send(404, {"error": str(exc)})
         if path == "/api/jlc/gerber-zip":            # the zip made last time (files, when written, what is missing); nothing is built
             import jlc_upload
             return self._send(200, jlc_upload.zip_info(self.project()))
@@ -4410,7 +4429,7 @@ class Handler(BaseHTTPRequestHandler):
             records = rule_kinds.append_extra_records(records, _extra_rules_load(model.project_dir(proj) / "rules.json"))
             b = rules_mod.format_rul_bytes(records)
             left = [r["name"] for r in rule_kinds.mark_skipped(_extra_rules_load(model.project_dir(proj) / "rules.json")) if r.get("skipped")]
-            hdr = {"Content-Disposition": f'attachment; filename="{proj}-rules{"-board" if board_aware else ""}.RUL"'}
+            hdr = {"Content-Disposition": _disposition("attachment", proj + "-rules" + ("-board" if board_aware else "") + ".RUL")}
             if left:
                 hdr["X-Rules-Skipped"] = ", ".join(left)[:500]          # the file cannot say it: the header and the Rules page do
             return self._send(200, b, "application/octet-stream", hdr)
@@ -5473,8 +5492,9 @@ class Handler(BaseHTTPRequestHandler):
 
         if path == "/api/projects/new":
             name = _text_field(data, "name")
-            if not name:
-                return self._send(400, {"error": "Give the project a name"})
+            problem = workspace.new_name_problem(name)  # English-only names (owner, 11/12); existing projects are not checked
+            if problem:
+                return self._send(400, {"error": problem})
             wanted = workspace.safe_name(name)          # the folder name this text gives
             if project_mod.exists(wanted) and not data.get("allow_copy"):
                 # never a silent "name-2": the page asks whether to open the one that is there

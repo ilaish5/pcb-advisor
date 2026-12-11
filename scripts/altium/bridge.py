@@ -4269,13 +4269,26 @@ def _rul_only(rec):
     return any(str(rec.get(k, "FALSE")).strip().upper() == "TRUE" for k in TENT_KEYS)
 
 
+def _on_boards_own_diffpair(rec, board_rules):
+    """W4: rule_plan writes a differential pair extra rule onto the board's only DiffPairsRouting rule (under that rule's name). Such a
+    record is present when that rule already has its values, so it is judged by the board's rule, not by its own name."""
+    if rec.get("RULEKIND") != "DiffPairsRouting":
+        return False
+    own = [r for r in board_rules if r.get("RULEKIND") == "DiffPairsRouting" and r.get("NAME")]
+    if len(own) != 1:
+        return False
+    return _same_values(_rule_values(rec) or {}, _rule_values(own[0]) or {}) and rules_mod._rule_scopes(own[0]) == rules_mod._rule_scopes(rec)
+
+
 def rules_missing(project):
     """Names of the advisor rules import_rules writes that the linked PcbDoc FILE does not have ([] without a PcbDoc)."""
     try:
         pcb = _project_pcb(project)
-        have = {r.get("NAME") for r in rules_mod.read_pcbdoc(pcb).get("rules", [])}
+        rules = rules_mod.read_pcbdoc(pcb).get("rules", [])
+        have = {r.get("NAME") for r in rules}
         return [r["NAME"] for r in _plan_records(project, pcb)
-                if r.get("RULEKIND") in RULE_PROPS and r.get("NAME") and r["NAME"] not in have and not _rul_only(r) and _rule_values(r) is not None]
+                if r.get("RULEKIND") in RULE_PROPS and r.get("NAME") and r["NAME"] not in have and not _rul_only(r) and _rule_values(r) is not None
+                and not _on_boards_own_diffpair(r, rules)]
     except AliasError:
         raise                  # never "nothing missing": the rules could not be planned, the caller must say so
     except (BridgeError, AltiumReadError, OSError):

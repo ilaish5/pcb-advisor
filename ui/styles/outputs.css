@@ -3,7 +3,7 @@
 .out-tbl thead th{width:1%;white-space:nowrap}
 .out-tbl thead th:first-child{width:auto}
 .out-tbl td{white-space:nowrap}
-.out-tbl td.out-n{white-space:normal;font-family:var(--f-mono);font-size:12.5px;font-weight:500;overflow-wrap:anywhere}
+.out-tbl td.out-n{white-space:normal;font-family:var(--f-mono);font-size:12.5px;font-weight:500;overflow-wrap:break-word;min-width:14rem}   /* W13: a name never wraps a letter or two per line; it breaks at - _ . and, only if one word is longer than the column, inside it */
 .out-open{font:inherit;color:var(--ink);text-align:left}
 .out-open:hover{text-decoration:underline}
 .out-tbl .row-acts{display:flex;justify-content:flex-end}
@@ -11,9 +11,9 @@
 .out-dl:hover{text-decoration:none}
 
 /* a narrow sheet (a file open beside it) keeps the name and the size */
-@container (max-width:560px){.out-tbl .c-mod{display:none}}
+@container (max-width:720px){.out-tbl .c-mod{display:none}}
 .out-tbl .c-lin{white-space:nowrap}
-@container (max-width:420px){.out-tbl .c-lin{display:none}}
+@container (max-width:620px){.out-tbl .c-lin{display:none}}
 .out-tbl .row-acts{gap:8px;align-items:center}
 .out-remake-why{font-size:var(--t-xs);white-space:nowrap}
 .dlg p{line-height:1.45}
@@ -26,3 +26,6 @@
 .out-ready .out-rd-t{flex:1 1 22em;min-width:0;overflow-wrap:anywhere}
 .out-ready .out-rd-acts{display:flex;flex-wrap:wrap;gap:4px 16px;max-width:100%;min-width:0}
 .out-ready .out-rd-acts .btn{max-width:100%;white-space:normal;text-align:left}
+
+.out-tbl tr.out-alt-file td.out-n{padding-inline-start:28px;font-weight:400}
+.out-alt-toggle{margin-inline-start:8px}

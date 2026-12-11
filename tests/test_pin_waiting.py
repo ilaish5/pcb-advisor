@@ -5,7 +5,6 @@ import pathlib
 import sys
 
 import pin_decisions
-import pin_model
 import sources
 import store
 from test_pin_model import _bom, _draw, _library
@@ -124,7 +123,7 @@ def test_confirm_all_settles_every_question_that_is_not_a_mismatch(empty):
     assert set(_decisions(empty)) == {"D1", "D2"}
 
 
-def test_a_part_the_library_verified_waits_like_any_other_and_is_listed_in_the_order_manifest(empty):
+def test_a_part_the_library_verified_waits_like_any_other_and_is_listed_in_the_order_manifest_only_as_verified(empty):
     _library(empty, {"D1": "C84256"})
     _bom(empty, "D1", "C84256")
     _draw(empty, {"D1": [("2", "+", "N1"), ("1", "-", "GND")]})
@@ -132,8 +131,9 @@ def test_a_part_the_library_verified_waits_like_any_other_and_is_listed_in_the_o
     assert w["questions"] == 1 and w["auto_verified"] == 1 and w["bulk"] == ["D1"]      # no datasheet evidence: it waits (W14, N2)
     pin_decisions.write_manifest(empty)
     doc = json.loads((store.pdir(empty) / "exports" / f"{empty}_order_manifest.json").read_text(encoding="utf-8"))
-    assert [v["line"] for v in doc["verified_by_library_model"]] == ["D1"]
-    assert doc["verified_by_library_model"][0]["basis"] == pin_model.BASIS and [u["line"] for u in doc["unverified"]] == ["D1"]
+    assert doc["verified_by_library_model"] == []          # W10: no datasheet record, so never "verified" anywhere in the manifest
+    assert [u["line"] for u in doc["unverified"]] == ["D1"]
+    assert doc["unverified"][0]["library_model_agrees"] is True and doc["unverified"][0]["library_reason"] is not None
 
 
 def test_library_rows_carry_no_pin_button_unless_the_row_needs_its_own_look(empty):
