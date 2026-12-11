@@ -745,7 +745,14 @@ def write_manifest(project, made_anyway=None):
     try:
         old = json.loads(path.read_text(encoding="utf-8"))
         if made_anyway is None:
-            made_anyway = old.get("made_anyway")          # the record of the last Make anyway stays until another run replaces it
+            made_anyway = old.get("made_anyway")          # the record of the last Make anyway stays until another run replaces it ...
+            if made_anyway:                               # ... but only for the board state it was made on (W19): another board drops it
+                try:
+                    import readiness
+                    if made_anyway.get("check_id") != readiness.check_id(project):
+                        made_anyway = None
+                except Exception:       # noqa: BLE001 - a record that cannot be tied to this board is not carried
+                    made_anyway = None
         same = (old.get("made_anyway") == made_anyway and old.get("accepted_risks") == acc and old.get("checked_by_datasheet_page", []) == paged and old.get("accepted_findings", []) == findings and old.get("unverified") == unv
                 and old.get("verified_by_library_model", []) == lib and old.get("board_check") == json.loads(json.dumps(board, default=str)) and old.get("warning", "") == warn
                 and old.get("drc_open") == json.loads(json.dumps(drc, default=str))

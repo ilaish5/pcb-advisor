@@ -20,5 +20,6 @@
 - U12: open Outputs after generating Gerbers in Altium, click View on a .GTL and a .GKO; expect copper/outline drawn, a note listing unsupported macro shapes
 - U05: run Check board / resize on a real board; expect a 'Still working... N s' pill after 3 s, gone when Altium answers
 - U11: open Layout on a 4-layer board; expect plain wheel scrolls the page, Ctrl+wheel zooms, the Layers menu lists Inner only when the board has inner copper (drawn by the server's layout preview, not new in this lane); clicking a track or pad highlights its net
+- C10: in Altium edit the open PcbDoc without saving, then press Place parts; expect the refusal names Ctrl+S and shows "Save in Altium and run again"; pressing it saves the board in Altium (the file changes, no dialog) and places; with nothing unsaved, POST /api/altium/save-board answers saved []
 - U05: start a long Altium step (Check board); expect the 'Still working' pill to follow the step while it is polled, not only the first request
 - U02: in the real app press a proposal chip that scrolls to a card in the chat, switch chats, send during a long answer, at 900 px wide; expect the chat header, thread and composer never move out of the pane (cause fixed: the clipped chat pane was being scrolled by scrollIntoView/focus); if it still blanks, note the page and the last action

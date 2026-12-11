@@ -341,7 +341,7 @@ def _build(project=None, session=None):
             for e in exports_list:
                 row = rows.get(e["name"])
                 if row:
-                    e["lineage"] = {k: row.get(k) for k in ("status", "reasons", "written", "tool", "version")}
+                    e["lineage"] = {k: row.get(k) for k in ("status", "reasons", "written", "tool", "version", "needs_generate")}
         except Exception as exc:                 # lineage never takes the state down
             for e in exports_list:
                 e["lineage"] = {"status": "unknown", "reasons": [f"lineage could not be read: {exc}"]}

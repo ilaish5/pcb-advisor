@@ -36,7 +36,7 @@ def _plan(row):
 
 
 def _row(name, tool, status="stale", reasons=()):
-    return {"name": name, "lineage": {"status": status, "tool": tool, "reasons": list(reasons)}}
+    return {"name": name, "lineage": {"status": status, "tool": tool, "reasons": list(reasons), **({"needs_generate": True} if any("saved after" in r for r in reasons) else {})}}
 
 
 def test_every_tool_the_plan_knows_is_recorded_by_an_exporter():
@@ -90,6 +90,10 @@ class TestPlan:
     def test_gerber_zip_with_a_changed_board_goes_through_altium(self):
         p = _plan(_row("demo_gerbers.zip", "gerber_zip", reasons=["demo.PcbDoc was saved after these Gerbers were generated"]))
         assert (p["kind"], p["label"]) == ("altium", "Generate the outputs in Altium first")
+
+    def test_gerber_zip_with_the_board_changed_since_but_gerbers_newer_is_zipped_again(self):
+        p = _plan(_row("demo_gerbers.zip", "gerber_zip", reasons=["demo.PcbDoc changed since"]))
+        assert (p["kind"], p["label"]) == ("api", "Make again")
 
     def test_gerber_zip_for_another_reason_is_just_zipped_again(self):
         assert _plan(_row("demo_gerbers.zip", "gerber_zip", "edited"))["kind"] == "api"

@@ -230,8 +230,14 @@ STATE_CHANGED = {
 def _saved_after(rec) -> str:
     """The board was saved after the files made from it: Gerbers generated before the last save."""
     pcb = next((i for i in rec.get("inputs", []) if i.get("role") == "pcb"), None)
-    made = [i.get("mtime") or 0 for i in rec.get("inputs", []) if i.get("role") in ("gerber", "drill")]
-    if pcb and made and (pcb.get("mtime") or 0) - max(made) > SAVED_AFTER_S:
+
+    def live(i):          # the file as it is now (Generate may have written the Gerbers again since the zip was made); the record only when it is gone
+        try:
+            return os.stat(i["path"]).st_mtime
+        except (OSError, KeyError):
+            return i.get("mtime") or 0
+    made = [live(i) for i in rec.get("inputs", []) if i.get("role") in ("gerber", "drill")]
+    if pcb and made and live(pcb) - max(made) > SAVED_AFTER_S:
         return f"{pathlib.Path(pcb['path']).name} was saved after these Gerbers were generated"
     return ""
 
@@ -252,6 +258,8 @@ def check(project, rec) -> dict:
     if early:
         reasons.insert(0, early)
     row.update(status="stale" if reasons else "fresh", reasons=reasons)
+    if early:
+        row["needs_generate"] = True      # the Gerbers on disk really are older than the board: only Altium can write them again (the page tests this flag, not the words)
     return row
 
 

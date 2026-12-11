@@ -333,7 +333,7 @@ const pvZoomHTML = kind => `<div class="pv-zoom" role="group" aria-label="Zoom">
 const PV_STEPS = {
   draw: {url: '/api/altium/draw-schematic', page: 'sch', doing: 'Drawing', ask: 'Replacing redraws every sheet that already has a drawing, from the netlist; each file as it is now is copied to .advisor-backup first.', label: 'Draw in Altium', again: 'Replace the existing drawing', busy: 'Altium is drawing the schematic. It may take a minute and flash while it works.',
          title: 'Altium draws the netlist on the schematic sheet, with the parts from the project library, and the saved sheet is checked against the netlist. Any file it changes is copied to .advisor-backup first.'},
-  place: {url: '/api/altium/place', page: 'pcb', doing: 'Placing', ask: 'Replacing removes the parts and copper on the board and places again; the file as it is now is copied to .advisor-backup first.', label: 'Place parts', again: 'Replace the existing placement', busy: 'Altium is placing the parts. It may take a minute and flash while it works.',
+  place: {url: '/api/altium/place', page: 'pcb', doing: 'Placing', ask: 'Replacing removes the parts and copper on the board, including any part you moved by hand, and places again from the plan; the file as it is now is copied to .advisor-backup first.', label: 'Place parts', again: 'Replace the existing placement', busy: 'Altium is placing the parts. It may take a minute and flash while it works.',
           title: 'Altium places the parts of the netlist on the PcbDoc, and makes the board outline from the board size when there is none. The saved board is checked. The PcbDoc is copied to .advisor-backup first.'},
   route: {url: '/api/altium/route', page: 'pcb', doing: 'Routing', ask: 'Replacing removes the tracks, vias and pours and routes again; the file as it is now is copied to .advisor-backup first.', label: 'Route board', again: 'Replace the existing routes', busy: 'Altium is routing the board. Altium will flash while it works.',
           title: 'Draws the tracks and vias on the placed board, plus a ground pour when it can, then checks the result with the design rule check. The PcbDoc is copied to .advisor-backup before it draws, and put back if a check fails.'},
@@ -374,7 +374,21 @@ function drcSummary(c) {
   return {tone, text};
 }
 const pvSeedGone = {};       // page -> the board_check ts whose seeded note was dismissed
-function pvSeedNote(page) {       // after a reload there is no note in memory: the last board check is the one on the Layout page
+/* PLACE-SEED BEGIN */
+/* After a reload the Layout page has no note in memory. The newest answer of the two (Place, board check) is the one it shows, as the same chip with the
+   same grouped warnings. lp = S.last_place (server: board_results, the record of the last successful Place), chk = S.board_check, gone = the ts of a
+   Place answer the student dismissed. Returns the note, or null when the board check is the newer one (its own seed note is shown) or the answer was dismissed. */
+function pvPlaceSeed(lp, chk, gone, fileGone) {
+  if (fileGone || !lp || !lp.ts || lp.ts === gone) return null;       // no board file linked: an old answer says nothing about it
+  if (chk && chk.ts && String(chk.ts) > String(lp.ts)) return null;
+  const warnings = (lp.warnings || []).map(String);
+  const text = (lp.summary ? 'Altium: ' + lp.summary : 'Altium placed the parts.') + (lp.stale ? ' The board changed after this placement.' : '');
+  return {kind: warnings.length ? 'warn' : 'ok', text, warnings, items: Array.isArray(lp.warning_items) && lp.warning_items.length ? lp.warning_items : undefined, step: 'place', seeded: true, seedTs: lp.ts};
+}
+/* PLACE-SEED END */
+function pvSeedNote(page) {       // after a reload there is no note in memory: the last Place answer or board check is the one on the Layout page
+  const pl = page === 'pcb' && S && pvPlaceSeed(S.last_place, S.board_check, pvSeedGone['pcb:place'], pcbFileGone());
+  if (pl) return pl;
   const c = page === 'pcb' && S && S.board_check;
   if (!c || pcbFileGone() || pvSeedGone[page] === c.ts) return null;
   const s = drcSummary(c);
@@ -443,10 +457,25 @@ function vhNext(stage) {
   const prim = S && Array.isArray(S.stages) ? S.stages.find(x => x && x.primary) : null;
   return here && prim && here.state === 'not_started' && prim.id !== stage && typeof STAGE_TITLES !== 'undefined' && STAGE_TITLES[prim.id] ? '' : undefined;
 }
+/* REPLACE-ACTION BEGIN */
+/* "Replace the existing ..." as a visible button next to the step's own button (not only inside the note's chip panel): the step answered that something
+   is already there and a replace is the one way on. Its words say what is lost (W20: Place is deterministic, so a replace drops hand moves). */
+const PV_REPLACE_WORDS = {
+  place: 'Replace the placement (hand moves are lost)',
+  draw: 'Replace the drawing (hand edits are lost)',
+  route: 'Replace the routes (hand-routed tracks are lost)',
+};
+function pvReplaceAction(step, note, busy) {
+  if (!note || note.replace !== step || busy || !PV_REPLACE_WORDS[step]) return null;
+  return {label: PV_REPLACE_WORDS[step]};
+}
+/* REPLACE-ACTION END */
 function pvStepBtn(step, o) {       // o.disabled / o.title: the page can hold the button back with its reason (Outputs: unverified pins)
   const c = PV_STEPS[step];
   o = o || {};
   if (step === 'place' && typeof constraintTargetsOpen === 'function' && constraintTargetsOpen().length) o = {...o, disabled: true, title: 'Pick the part of each constraint listed on the Layout page first'};
+  const rep = pvAltiumLinked() ? pvReplaceAction(step, pvNote[c.page], pvBusy) : null;       // the replace is offered where the step is offered
+  if (rep) return btn(rep.label, {kind: 'pri', act: 'altium-step', step, replace: '1', title: c.ask, disabled: o.disabled ? true : undefined});       // INSTEAD of the step's own button: pressing that again would only repeat the refusal
   return pvAltiumLinked() ? btn(pvBusy === step ? c.doing : c.label, {kind: o.kind || 'line', act: 'altium-step', step, title: o.title || c.title, disabled: pvBusy || o.disabled ? true : undefined}) : '';
 }
 function pvStepText(st, i, all) {       // the words of one step of the live list
@@ -506,8 +535,17 @@ function pvLaterOk(n) {        // the same step succeeded after this note was ma
 }
 /* slim: the schematic and layout pages show this on the canvas (pvBarHTML): the run is ONE status line (pvRunSlim) that opens to the full
    list, and the answer is a compact banner. Rules and Outputs call it without slim: the full list under their header. */
+/* SAVE-OFFER BEGIN */
+/* The step refused because the board is open in Altium with unsaved changes: one click saves it there and runs the step again. */
+function pvSaveOffer(n, busy) {
+  if (!n || !n.saveOffer || busy) return null;
+  return {step: n.saveOffer.step, replace: n.saveOffer.replace ? '1' : '', partial: n.saveOffer.partial ? '1' : '', label: 'Save in Altium and run again', title: 'Saves the board in Altium (your edits are kept) and runs this step again'};
+}
+/* SAVE-OFFER END */
 function pvNoteActs(n, page) {       // the buttons of a step's answer
-  return (n.partial ? btn('Route the rest and leave ' + n.partial.join(', ') + ' open', {size: 'sm', kind: 'line', act: 'altium-step', step: 'route', partial: '1', disabled: pvBusy ? true : undefined,
+  const so = pvSaveOffer(n, pvBusy);
+  return (so ? btn(so.label, {size: 'sm', kind: 'pri', act: 'altium-save-board', step: so.step, replace: so.replace, partial: so.partial, title: so.title}) : '') +
+    (n.partial ? btn('Route the rest and leave ' + n.partial.join(', ') + ' open', {size: 'sm', kind: 'line', act: 'altium-step', step: 'route', partial: '1', disabled: pvBusy ? true : undefined,
       title: 'Routes every net that can be routed, keeps those tracks, and leaves ' + n.partial.join(', ') + ' unrouted for you to finish in Altium'}) : '') +
     (n.replace ? btn(n.againLabel || PV_STEPS[n.replace].again, {size: 'sm', kind: 'line', act: 'altium-step', step: n.replace, replace: '1', disabled: pvBusy ? true : undefined}) : '') +
     (n.closeOffer && n.step ? btn('Close Altium and retry', {size: 'sm', kind: 'pri', act: 'altium-close-retry', step: n.step, docs: (n.closeOffer.docs || []).join('|'), pid: n.closeOffer.pid || '', known: n.closeOffer.docs_known ? '1' : '', disabled: pvBusy ? true : undefined,
@@ -574,7 +612,7 @@ function pvResultChip(page) {
     warns = pvWarnGroupsHTML(groups, page, pvMoreOpen);
     label = pvWarnLabel(groups);
   }
-  const grouped = n.seeded && page === 'pcb' && S && S.board_check && S.board_check.total ? `<p class="muted">${esc(plural(S.board_check.total, 'violation'))} in all, counted by who rejects them at JLC. The Findings under the drawing are the open findings (one per cause): a different count.</p>` : '';
+  const grouped = n.seeded && !n.step && page === 'pcb' && S && S.board_check && S.board_check.total ? `<p class="muted">${esc(plural(S.board_check.total, 'violation'))} in all, counted by who rejects them at JLC. The Findings under the drawing are the open findings (one per cause): a different count.</p>` : '';
   return {k: page + ':step', fact: n.step === 'erc' ? 'erc' : undefined, type: 'check', tone, label, title: c.head, panel: `<p>${esc(c.head)}</p>${rest}${warns}${grouped}<div class="acts">${acts}</div>`};
 }
 /* Layout's notes, all as chips of one status row (never banners above the drawing): constraints to settle, the Update PCB hint, the routing audit,
@@ -721,7 +759,7 @@ async function pvRunStep(step, replace, partial, closeAltium) {
   let r = null, lost = false;
   try { r = await api(c.url, {replace: !!replace, ...(partial ? {keep_partial: true} : {}), ...(closeAltium ? {close_altium: true} : {})}, {soft: true}); } catch (err) { lost = true; }
   pvPollStop();
-  await pvFinish(step, r, lost);
+  await pvFinish(step, r, lost, {replace: !!replace, partial: !!partial});
 }
 /* The tone of a finished step's note comes from what the step READ BACK, never from "it ran": a design rule check with violations or an
    incomplete report is never green, and a route that left DRC violations is not green either (R2, U3, U2). */
@@ -734,7 +772,7 @@ function pvResultTone(step, r) {
   if (step === 'place' && (r.warnings || []).length) return 'warn';
   return (r.warnings || []).length ? 'warn' : 'ok';
 }
-async function pvFinish(step, r, lost) {       // the answer of a step (from its own POST, or read after a reload): the note, then the pages read again
+async function pvFinish(step, r, lost, flags) {      // the answer of a step (from its own POST, or read after a reload): the note, then the pages read again
   const at0 = Date.now();
   const c = PV_STEPS[step];
   pvBusy = '';
@@ -750,7 +788,7 @@ async function pvFinish(step, r, lost) {       // the answer of a step (from its
     else if (r && r.gone) pvNote[c.page] = {kind: 'warn', text: 'The step ended while this page was loading, and its answer went to the page that started it. Look at the board in Altium, and at the chat, before starting it again.'};       // ended, not "succeeded": this page never saw the answer
     else if (r && r.stopped) pvNote[c.page] = {kind: 'warn', stopped: true, text: (pvPrepNames(r) ? 'Altium ' + pvPrepNames(r) + '. ' : '') + r.message};       // Stop: "Stopped after <step>; nothing after it ran."
     else if (r && r.outcome && r.outcome.rejected) pvNote[c.page] = {kind: 'warn', text: first + (r.error || r.summary || r.outcome.message || ''), outcome: r.outcome, raw: r.summary_raw || r.error || '', warnings: r.warnings || [], from: 0};       // a rejected route always raises: its outcome is shown, with the error text inside it (U4)
-    else if (!r || r.error) pvNote[c.page] = {kind: 'bad', text: first + ((r && r.error) || 'no answer from the server'), partial: r && Array.isArray(r.partial_offer) && r.partial_offer.length ? r.partial_offer : undefined, closeOffer: r && r.close_offer ? r.close_offer : undefined};
+    else if (!r || r.error) pvNote[c.page] = {kind: 'bad', text: first + ((r && r.error) || 'no answer from the server'), partial: r && Array.isArray(r.partial_offer) && r.partial_offer.length ? r.partial_offer : undefined, closeOffer: r && r.close_offer ? r.close_offer : undefined, saveOffer: r && r.save_offer ? {step, replace: !!(flags && flags.replace), partial: !!(flags && flags.partial)} : undefined};
     else pvNote[c.page] = {kind: pvResultTone(step, r), text: 'Altium: ' + (pvPrepNames(r) ? pvPrepNames(r) + ', then: ' : '') + (r.summary || 'done.'), warnings: r.warnings || [], items: Array.isArray(r.warning_items) ? r.warning_items : undefined, from: c.page === 'outputs' ? 0 : c.page === 'rules' ? 999 : undefined, step};       // outputs: all warnings are listed; rules: the summary already says each one, so the list adds none
     if (pvNote[c.page] && step === 'route' && !(r && r.error) && (r.warnings || []).some(w => String(w).startsWith('crystal rule, open finding'))) {
       Object.assign(pvNote[c.page], {kind: 'warn', replace: 'route', againLabel: 'Route again'});       // R3 / W31: drawn, with the crystal finding open: one click to route again, one to keep it
@@ -785,6 +823,12 @@ onAct('altium-step', async (el, d, e) => {
   if (el.disabled || !PV_STEPS[d.step]) return;
   await pvRunStep(d.step, d.replace === '1', d.partial === '1');
 });
+onAct('altium-save-board', async (el, d) => {       // the click is the consent: Altium saves the board (nothing is lost), then the step runs again
+  if (el.disabled || pvBusy || !PV_STEPS[d.step]) return;
+  const r = await api('/api/altium/save-board', {}, {soft: true});
+  if (!r || r.error) { toast((r && r.error) || "Couldn't save the board in Altium.", null, {bad: true}); return; }
+  await pvRunStep(d.step, d.replace === '1', d.partial === '1');       // the same click as the refused one
+});
 onAct('altium-close-retry', async (el, d, e) => {       // the click is the consent, after a plain warning: unsaved work in Altium is lost
   if (el.disabled || pvBusy || !PV_STEPS[d.step]) return;
   const docs = String(d.docs || '').split('|').filter(Boolean);
@@ -807,6 +851,7 @@ onAct('altium-step-stop', async (el, d, e) => {       // the run ends before its
 onAct('altium-step-dismiss', async (el, d, e) => {
   delete pvNote[d.page];
   if (S && S.board_check && d.page === 'pcb') pvSeedGone.pcb = S.board_check.ts;
+  if (S && S.last_place && d.page === 'pcb') pvSeedGone['pcb:place'] = S.last_place.ts;
   renderCenter(true);
 });
 
