@@ -19,10 +19,15 @@ assert.strictEqual(quote.kind, 'quote'); assert(!bad.test(quote.plain), quote.pl
 const proj = api.altiumFailPlain(raw[1], {linked: false, reachable: true});
 assert.strictEqual(proj.kind, 'project'); assert(!bad.test(proj.plain), proj.plain); assert.strictEqual(proj.retry, false);
 assert.strictEqual(api.altiumFailPlain(raw[1], {linked: true, reachable: true}).retry, true);      // a project is linked now: the cause is gone
+api.setReach({reachable: false, state: 'closed'});
 const down = api.altiumFailPlain(raw[2], {linked: true, reachable: false});
 assert.strictEqual(down.kind, 'altium'); assert(!bad.test(down.plain), down.plain);
 assert.strictEqual(down.plain, api.REASON + ' ' + api.ACTION); assert.strictEqual(down.retry, false);
-assert.strictEqual(api.altiumFailPlain(raw[2], {linked: true, reachable: true}).retry, true);
+const up = api.altiumFailPlain(raw[2], {linked: true, reachable: true});
+assert.strictEqual(up.kind, ''); assert.strictEqual(up.retry, true);       // Altium is up: the row stays as it is
+const miss = api.altiumFailPlain('altium.place_pcb: bridge script missing: x.pas', {linked: true, reachable: true});
+assert(!miss.plain.includes(api.REASON) && miss.kind === '' && miss.retry === true);
+assert(!api.altiumFailPlain('bridge script missing', {linked: true, reachable: null}).plain.includes(api.REASON));
 assert.strictEqual(api.altiumFailPlain('something else broke', {}).kind, '');       // unknown text stays as it is
 // the two causes stay distinct
 assert.notStrictEqual(proj.plain, down.plain);
@@ -36,14 +41,15 @@ const mk = () => {
     querySelectorAll: sel => els.filter(e => sel.includes(`"${e.act}"`)),
     querySelector: sel => sel === '[data-altium-down]' ? (inserted ? {} : null) : head}};
 };
+api.setReach({reachable: null, state: 'unknown', detail: ''});
 let g = mk();
 assert.strictEqual(api.altiumGateApply(g.root), 0); assert.strictEqual(g.inserted, '');
 api.setReach({reachable: true, state: 'ok'});
 assert.strictEqual(api.altiumGateApply(g.root), 0);
-api.setReach({reachable: false, state: 'closed', detail: 'no Altium process'});
+api.setReach({reachable: false, state: 'modal', reason: 'Altium is showing its Sign In window: sign in, then click again.', action: '', detail: 'x'});
 assert.strictEqual(api.altiumGateApply(g.root), 2);
 assert(g.els[0].disabled && g.els[1].disabled && !g.els[2].disabled);
-assert.strictEqual(g.els[0].title, 'Altium is not reachable. Open Altium, then click Check again.');
+assert.strictEqual(g.els[0].title, 'Altium is showing its Sign In window: sign in, then click again.');
 assert.strictEqual((g.inserted.match(/altium-recheck/g) || []).length, 1);
 api.altiumGateApply(g.root);
 assert.strictEqual((g.inserted.match(/altium-recheck/g) || []).length, 1);       // one notice, never stacked

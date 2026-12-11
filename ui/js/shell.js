@@ -709,21 +709,23 @@ const ALTIUM_REACH_REASON = 'Altium is not reachable.', ALTIUM_REACH_ACTION = 'O
 const ALTIUM_ACTS = ['libbuild', 'gen-gerber-zip', 'altium-step', 'altium-create', 'altium-save-board', 'altium-reload-board', 'erc'];
 let altiumReach = {reachable: null, state: 'unknown', detail: ''};       // null: not probed yet, nothing is disabled on a guess
 const altiumDown = () => altiumReach.reachable === false;
+/* the server's own words (a named window, still starting, ...), else the shared sentence */
+const altiumReachText = () => [altiumReach.reason || ALTIUM_REACH_REASON, altiumReach.reason ? altiumReach.action : ALTIUM_REACH_ACTION].filter(Boolean).join(' ');
 const ALTIUM_FAIL_QUOTE = /student_said|verbatim quote/i, ALTIUM_FAIL_PROJECT = /no altium project is linked|link(ed)? an altium project/i;
-const ALTIUM_FAIL_DOWN = /bridge|not windows|works on windows|only on windows|altium (is not|isn't) (running|reachable|open)|window open that blocks|sign in\b|could not start altium|executor/i;
+const ALTIUM_FAIL_DOWN = /not windows|works on windows|only on windows|altium (is not|isn't) (running|reachable|open)|window open that blocks|sign in\b|could not start altium/i;
 /* a failed tool row: {kind: 'quote' | 'project' | 'altium' | '', plain, raw, retry}. ctx = {linked, reachable}: Retry only when nothing known would fail it again */
 function altiumFailPlain(text, ctx) {
   const raw = String(text || ''), c = ctx || {};
   if (ALTIUM_FAIL_PROJECT.test(raw)) return {kind: 'project', plain: 'No Altium project is linked yet. Link or create one on the Layout page.', raw, retry: !!c.linked};
   if (ALTIUM_FAIL_QUOTE.test(raw)) return {kind: 'quote', plain: 'This step did not run: I could not match it to what you wrote. Say it again in the chat.', raw, retry: false};
-  if (ALTIUM_FAIL_DOWN.test(raw)) return {kind: 'altium', plain: ALTIUM_REACH_REASON + ' ' + ALTIUM_REACH_ACTION, raw, retry: c.reachable === true};
+  if (c.reachable === false && ALTIUM_FAIL_DOWN.test(raw)) return {kind: 'altium', plain: altiumReachText(), raw, retry: false};       // only when the probe says it holds: never tell a student Altium is down when it is up
   return {kind: '', plain: raw, raw, retry: true};
 }
 function altiumGateApply(root) {
   if (!root || !altiumDown()) return 0;
   const els = [...root.querySelectorAll(ALTIUM_ACTS.map(a => `[data-act="${a}"]`).join(','))];
   if (!els.length) return 0;
-  const why = ALTIUM_REACH_REASON + ' ' + ALTIUM_REACH_ACTION;
+  const why = altiumReachText();
   els.forEach(el => { el.disabled = true; el.setAttribute('aria-disabled', 'true'); el.title = why; el.dataset.altiumGated = '1'; });
   if (!root.querySelector('[data-altium-down]')) {
     const host = root.querySelector('.vh .acts') || root.querySelector('.vh');

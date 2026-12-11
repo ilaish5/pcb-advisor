@@ -10,12 +10,11 @@ from altium import bridge
 JS = pathlib.Path(__file__).resolve().parent / "e2e_js"
 
 
-def test_every_cause_gives_the_same_reason_and_action():
-    for args, state in (((True, [], [], ""), "closed"), ((True, [1], [], ""), "starting"), ((True, [1], ["x"], "a window blocks it"), "modal"),
-                        ((False, None, [], ""), "unsupported")):
+def test_gating_states_say_a_reason_and_closed_does_not_gate():
+    for args, state in (((True, [1], [], ""), "starting"), ((True, [1], ["x"], "a window blocks it"), "modal"), ((False, None, [], ""), "unsupported")):
         r = bridge.classify_reach(*args)
-        assert r["state"] == state and r["reachable"] is False
-        assert r["reason"] == bridge.REACH_REASON and r["action"] == bridge.REACH_ACTION
+        assert r["state"] == state and r["reachable"] is False and r["reason"]
+    assert bridge.classify_reach(True, [], [], "")["reachable"] is True
     assert bridge.classify_reach(True, [1], ["Altium Designer"], "")["reachable"] is True
 
 
