@@ -28,6 +28,23 @@ Ranked by how much it stops or confuses a first-time student: no clear next step
 | 11 | "Build library" with no Altium project: nothing in the idea/BOM stages warns, the click only raises a chip; the button gives no feedback | R08 C75; R29 C20; R27 C41 C48 | Server refuses at `scripts/altium/bridge.py:1476`; the chip with "Create an Altium project" is built in `bom.js:182` (an action exists now, but only after the click) | First click looks broken | Offer "Create the Altium project" before or inside the Build click | offline |
 | 12 | Datasheets the tool cannot read (scans, drawings): no single list "check these by hand before the schematic"; the viewer has no jump-to-page or fit-to-width | R08 C45 C53 C55 C58 C69 C72 C84 C91; R07 C75 C76; R29 C41 C59; R27 C59 C65 | Status text says what to do per row (`bom.js:78`) and "Choose file" exists (`inspector.js:212`); no combined list; viewer unchanged | Students decide pin-1 or detect pads from low-res images with no anchor | Group list on the BOM; open the PDF at the page the pin table is on (R07 C84 shows chips exist for the pin dialog only) | offline |
 
+## Rows 2-4: the one `now` list (S1). Inventory of every consumer of a stage's primary / next / reason
+
+Cause: each stage derived its own next step and "primary" was the first stage that is not clean. Consumers found by grep (before the change):
+
+| consumer | reads | after S1 |
+|---|---|---|
+| `scripts/stages.py` `_mark_primary` | state of each stage | primary = the stage of `now[0]` (`stages.derive_now`) |
+| `ui/js/shell.js` `stageStatus` (rail dot, tooltip, count) | state, severity, reason, open | unchanged fields; BOM state now carries the pins label |
+| `shell.js` `nextStepOf` / `nextStepBtn` / `stageNextBtn` (page Next, header slot `.vh-next`) | `stage.next`, `primary` | same; `primary` now follows `now[0]` |
+| `shell.js` `pageNextBtn`, `firstStepEnsure`; `previews.js` `vhNext`; `boot.js` first page | `primary` | same flag, now from `now` |
+| `ui/js/chat.js` chips (`nextStepOf`, "Save on the Idea page" chip) and `payload.next_step` -> `serve.py chat_next_step` -> the agent's turn prompt | page's Next | the Next of the page; the server also adds the `now` head to the prompt (`agent.py` `_now`) |
+| `scripts/agent.py` `_stages` (state context of the agent) | state, reason, next, primary | adds `now` (same record) and `current` from `primary` |
+| `scripts/agent.py` `_outputs_gate`, `_pins_warning`; Outputs page and gate (`store.manufacturing_*`) | gate / store facts, not primary | untouched (gates do not read `now`) |
+| `scripts/turn_truth.py`, `readiness.py` (`stages._pcb_read` only), ledger, order note | no stage next / primary / reason | nothing to change (cannot contradict `now`) |
+
+What an idea edit does (code, not guesses): `store.save_idea_from_draft` sets `changed_since_confirm` when an agreed item changed and already re-reads the board size and the layer count (`board_from_text`, `sync_layers_from_idea`) at Save. `store.confirm_idea` accepts the proposed items, saves the draft, re-reads the same two values, stamps `confirmed_at` and clears the flag. Nothing there touches BOM lines, the library, the schematic or the layout: they are not redone and not re-checked. So the `now` text names that.
+
 ## Fixed (code read on main)
 
 | point | sources | commit : code line |
