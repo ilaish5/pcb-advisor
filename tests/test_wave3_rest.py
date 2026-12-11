@@ -79,7 +79,7 @@ def test_outputs_is_one_table_with_altium_folders_as_rows():
     start = OUT_JS.index("function outAltRows")
     end = OUT_JS.index("function outLimits")
     js = ("const esc = s => String(s); const tag = (t, tone, title) => `<span class=\"tag\">${t}</span>`; const outFull = s => s; const outAgo = s => 'now';\n"
-          "const outRow = f => `<tr class=\"file\">${f.name}</tr>`; const outOld = () => [];\n"
+          "const outRow = f => `<tr class=\"file\">${f.name}</tr>`; const outOld = () => [];const outAltOpen = new Set(), outAltFiles = {}; const btn = (t, o) => `<button>${t}</button>`;\n"
           + OUT_JS[start:end]
           + "\nconst a = {root: 'R', folders: [{folder: '.', files: 2, newest: 'x'}, {folder: 'Gerber', files: 12, newest: 'x'}]};"
           "\nconsole.log(JSON.stringify({t: outTable([{name: 'a.csv'}], a)}));")
