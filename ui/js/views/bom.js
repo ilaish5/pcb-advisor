@@ -330,7 +330,7 @@ function bomStockEndText(count, res) {       // `count`: the server's ONE count 
   else if (!c.looked_up) parts.push(`Stock was not checked: no supplier answered. ${say}`);
   else parts.push(say);
   if (failed.length) parts.push(`${failed.join(', ')} did not answer.`);
-  if (c && c.looked_up && c.no_answer) parts.push(`${bomPl(c.no_answer, 'line')} with a part number got no answer.`);
+  if (c && c.looked_up && c.no_answer) parts.push(`${bomPl(c.no_answer, 'line')} with a part number ${c.no_answer === 1 ? 'has' : 'have'} no stock answer yet: press Check stock.`);       // an auto check asks only new lines
   return parts.join(' ');
 }
 function bomFoot() {

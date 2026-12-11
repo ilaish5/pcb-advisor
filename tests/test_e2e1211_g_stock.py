@@ -40,6 +40,20 @@ def test_a_line_with_no_stock_value_is_not_looked_up():
     assert c["looked_up"] == 0 and c["no_answer"] == 3
 
 
+def test_another_parts_stock_is_not_a_look_up():
+    for rec in ({"stock": 900, "exact": False}, {"stock": 900, "code_mismatch": True}):
+        c = ca.stock_count(_lines(), {"a": {"LCSC": rec}})
+        assert c["looked_up"] == 0, rec                      # the row shows no stock for it either (bomStockNum)
+    assert ca.stock_count(_lines(), {"a": {"LCSC": {"stock": 0, "exact": True}}})["looked_up"] == 1
+
+
+def test_the_end_text_never_says_unasked_lines_got_no_answer():
+    i = BOM.index("function bomStockEndText")
+    fn = BOM[i:BOM.index("\n}\n", i)]
+    assert "got no answer" not in fn                         # an auto check after an approval asks only the new lines
+    assert "no stock answer yet" in fn
+
+
 def test_run_skill_check_returns_the_count():
     s = (ROOT / "scripts" / "serve.py").read_text(encoding="utf-8")
     seg = s[s.index('if name == "check":'):s.index('if name == "verify":')]

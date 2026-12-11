@@ -197,7 +197,9 @@ def stock_count(lines, supply):
     says the same M and K as a full one): looked_up = lines with a current supply answer (`supply`: store.supply_for), no_part_number =
     lines with nothing to look up yet, no_answer = lines with a part number nobody answered for."""
     scope = [l for l in lines if store.qty(l)]
-    looked = sum(1 for l in scope if any(v.get("stock") is not None for v in (supply.get(l["key"]) or {}).values()))
+    def answered(v):        # an answer about THIS part: a non-exact or mismatched record is another part's stock (the row shows none either)
+        return v.get("stock") is not None and v.get("exact") is not False and not v.get("code_mismatch")
+    looked = sum(1 for l in scope if any(answered(v) for v in (supply.get(l["key"]) or {}).values()))
     nopn = sum(1 for l in scope if not _has_part_number(l) and not (supply.get(l["key"]) or {}))
     return {"lines": len(scope), "looked_up": looked, "no_part_number": nopn, "no_answer": len(scope) - looked - nopn}
 
