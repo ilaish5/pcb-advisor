@@ -6,11 +6,18 @@ assert(m, 'SAVE-OFFER block not found');
 const {pvSaveOffer} = new Function(m[1] + '; return {pvSaveOffer};')();
 assert.strictEqual(pvSaveOffer(null, ''), null);
 assert.strictEqual(pvSaveOffer({kind: 'bad'}, ''), null, 'no offer unless the server made one');
-assert.strictEqual(pvSaveOffer({saveOffer: 'place'}, 'place'), null, 'not while a step runs');
-const o = pvSaveOffer({saveOffer: 'place'}, '');
+assert.strictEqual(pvSaveOffer({saveOffer: {step: 'place'}}, 'place'), null, 'not while a step runs');
+const o = pvSaveOffer({saveOffer: {step: 'place', replace: false, partial: false}}, '');
 assert.strictEqual(o.step, 'place');
+assert.strictEqual(o.replace, '');
+// the re-run keeps the flags of the refused click (Replace, Route the rest)
+const r = pvSaveOffer({saveOffer: {step: 'place', replace: true, partial: false}}, '');
+assert.strictEqual(r.replace, '1');
+assert.strictEqual(pvSaveOffer({saveOffer: {step: 'route', replace: false, partial: true}}, '').partial, '1');
+assert(/pvRunStep\(d\.step, d\.replace === '1', d\.partial === '1'\)/.test(js), 'the handler re-runs with the same flags');
+assert(/pvFinish\(step, r, lost, \{replace: !!replace, partial: !!partial\}\)/.test(js), 'the flags reach the note');
 assert(/Save in Altium/.test(o.label));
 // the page wires it: the note keeps the offer, the action and its endpoint exist
-assert(/saveOffer: r && r\.save_offer \? step/.test(js));
+assert(/saveOffer: r && r\.save_offer \? \{step,/.test(js));
 assert(/onAct\('altium-save-board'/.test(js) && /\/api\/altium\/save-board/.test(js));
 console.log('ok');

@@ -539,12 +539,12 @@ function pvLaterOk(n) {        // the same step succeeded after this note was ma
 /* The step refused because the board is open in Altium with unsaved changes: one click saves it there and runs the step again. */
 function pvSaveOffer(n, busy) {
   if (!n || !n.saveOffer || busy) return null;
-  return {step: n.saveOffer, label: 'Save in Altium and run again', title: 'Saves the board in Altium (your edits are kept) and runs this step again'};
+  return {step: n.saveOffer.step, replace: n.saveOffer.replace ? '1' : '', partial: n.saveOffer.partial ? '1' : '', label: 'Save in Altium and run again', title: 'Saves the board in Altium (your edits are kept) and runs this step again'};
 }
 /* SAVE-OFFER END */
 function pvNoteActs(n, page) {       // the buttons of a step's answer
   const so = pvSaveOffer(n, pvBusy);
-  return (so ? btn(so.label, {size: 'sm', kind: 'pri', act: 'altium-save-board', step: so.step, title: so.title}) : '') +
+  return (so ? btn(so.label, {size: 'sm', kind: 'pri', act: 'altium-save-board', step: so.step, replace: so.replace, partial: so.partial, title: so.title}) : '') +
     (n.partial ? btn('Route the rest and leave ' + n.partial.join(', ') + ' open', {size: 'sm', kind: 'line', act: 'altium-step', step: 'route', partial: '1', disabled: pvBusy ? true : undefined,
       title: 'Routes every net that can be routed, keeps those tracks, and leaves ' + n.partial.join(', ') + ' unrouted for you to finish in Altium'}) : '') +
     (n.replace ? btn(n.againLabel || PV_STEPS[n.replace].again, {size: 'sm', kind: 'line', act: 'altium-step', step: n.replace, replace: '1', disabled: pvBusy ? true : undefined}) : '') +
@@ -759,7 +759,7 @@ async function pvRunStep(step, replace, partial, closeAltium) {
   let r = null, lost = false;
   try { r = await api(c.url, {replace: !!replace, ...(partial ? {keep_partial: true} : {}), ...(closeAltium ? {close_altium: true} : {})}, {soft: true}); } catch (err) { lost = true; }
   pvPollStop();
-  await pvFinish(step, r, lost);
+  await pvFinish(step, r, lost, {replace: !!replace, partial: !!partial});
 }
 /* The tone of a finished step's note comes from what the step READ BACK, never from "it ran": a design rule check with violations or an
    incomplete report is never green, and a route that left DRC violations is not green either (R2, U3, U2). */
@@ -772,7 +772,7 @@ function pvResultTone(step, r) {
   if (step === 'place' && (r.warnings || []).length) return 'warn';
   return (r.warnings || []).length ? 'warn' : 'ok';
 }
-async function pvFinish(step, r, lost) {       // the answer of a step (from its own POST, or read after a reload): the note, then the pages read again
+async function pvFinish(step, r, lost, flags) {      // the answer of a step (from its own POST, or read after a reload): the note, then the pages read again
   const at0 = Date.now();
   const c = PV_STEPS[step];
   pvBusy = '';
@@ -788,7 +788,7 @@ async function pvFinish(step, r, lost) {       // the answer of a step (from its
     else if (r && r.gone) pvNote[c.page] = {kind: 'warn', text: 'The step ended while this page was loading, and its answer went to the page that started it. Look at the board in Altium, and at the chat, before starting it again.'};       // ended, not "succeeded": this page never saw the answer
     else if (r && r.stopped) pvNote[c.page] = {kind: 'warn', stopped: true, text: (pvPrepNames(r) ? 'Altium ' + pvPrepNames(r) + '. ' : '') + r.message};       // Stop: "Stopped after <step>; nothing after it ran."
     else if (r && r.outcome && r.outcome.rejected) pvNote[c.page] = {kind: 'warn', text: first + (r.error || r.summary || r.outcome.message || ''), outcome: r.outcome, raw: r.summary_raw || r.error || '', warnings: r.warnings || [], from: 0};       // a rejected route always raises: its outcome is shown, with the error text inside it (U4)
-    else if (!r || r.error) pvNote[c.page] = {kind: 'bad', text: first + ((r && r.error) || 'no answer from the server'), partial: r && Array.isArray(r.partial_offer) && r.partial_offer.length ? r.partial_offer : undefined, closeOffer: r && r.close_offer ? r.close_offer : undefined, saveOffer: r && r.save_offer ? step : undefined};
+    else if (!r || r.error) pvNote[c.page] = {kind: 'bad', text: first + ((r && r.error) || 'no answer from the server'), partial: r && Array.isArray(r.partial_offer) && r.partial_offer.length ? r.partial_offer : undefined, closeOffer: r && r.close_offer ? r.close_offer : undefined, saveOffer: r && r.save_offer ? {step, replace: !!(flags && flags.replace), partial: !!(flags && flags.partial)} : undefined};
     else pvNote[c.page] = {kind: pvResultTone(step, r), text: 'Altium: ' + (pvPrepNames(r) ? pvPrepNames(r) + ', then: ' : '') + (r.summary || 'done.'), warnings: r.warnings || [], items: Array.isArray(r.warning_items) ? r.warning_items : undefined, from: c.page === 'outputs' ? 0 : c.page === 'rules' ? 999 : undefined, step};       // outputs: all warnings are listed; rules: the summary already says each one, so the list adds none
     if (pvNote[c.page] && step === 'route' && !(r && r.error) && (r.warnings || []).some(w => String(w).startsWith('crystal rule, open finding'))) {
       Object.assign(pvNote[c.page], {kind: 'warn', replace: 'route', againLabel: 'Route again'});       // R3 / W31: drawn, with the crystal finding open: one click to route again, one to keep it
@@ -827,7 +827,7 @@ onAct('altium-save-board', async (el, d) => {       // the click is the consent:
   if (el.disabled || pvBusy || !PV_STEPS[d.step]) return;
   const r = await api('/api/altium/save-board', {}, {soft: true});
   if (!r || r.error) { toast((r && r.error) || "Couldn't save the board in Altium.", null, {bad: true}); return; }
-  await pvRunStep(d.step, false, false);
+  await pvRunStep(d.step, d.replace === '1', d.partial === '1');       // the same click as the refused one
 });
 onAct('altium-close-retry', async (el, d, e) => {       // the click is the consent, after a plain warning: unsaved work in Altium is lost
   if (el.disabled || pvBusy || !PV_STEPS[d.step]) return;
