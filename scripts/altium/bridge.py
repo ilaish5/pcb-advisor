@@ -402,13 +402,30 @@ MODAL_WORDS = re.compile(r"sign in window|window open that blocks it", re.I)
 _PURE_REFUSAL = re.compile(re.escape(SIGN_IN_OPEN) + r"|Altium has a window open that blocks it( \([^)]*\))?: close it, then click again\.")
 
 
+SIGN_IN_SEEN = {"episodes": 0, "open": False}       # Sign In windows seen holding Altium (a window that stays open is ONE episode); read by the setup check
+
+
+def note_sign_in(said):
+    """Count the Sign In window the checks above saw: an episode starts when it was not the last thing seen. Never raises."""
+    now = said == SIGN_IN_OPEN
+    if now and not SIGN_IN_SEEN["open"]:
+        SIGN_IN_SEEN["episodes"] += 1
+    SIGN_IN_SEEN["open"] = now
+
+
+def sign_in_episodes():
+    return SIGN_IN_SEEN["episodes"]
+
+
 def modal_now():
     """The sentence of the window of Altium's own that blocks it right now ("" when none, or when it cannot be looked at: a failed look never
     holds a run). Looks only; the same evidence rule as modal_blocker."""
     try:
-        return modal_blocker(_x2_windows())
+        said = modal_blocker(_x2_windows())
     except Exception:  # noqa: BLE001 - not knowing is not a reason to wait
         return ""
+    note_sign_in(said)
+    return said
 
 
 def modal_refusal(exc):
@@ -424,6 +441,7 @@ def check_no_modal():
     """Before any bridge step: refuse (BridgeError, plain sentence) while a modal window of Altium's own is open. Nothing is closed."""
     wins = _x2_windows()
     said = modal_blocker(wins)
+    note_sign_in(said)
     if said:
         runlog.event("altium-modal-window", project=getattr(runlog.ctx, "project", "") or "", text=said,
                      windows=[f"{w.get('cls')}: {w.get('title')}" for w in wins if w.get("visible")][:12])

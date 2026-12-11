@@ -123,6 +123,28 @@ def test_a_wait_never_fails_on_its_own_timeout(empty, world, modal):
     assert code == 200 and "error" not in body and modal["polls"] > 60
 
 
+def test_b_sign_in_episodes_are_counted_once_per_window(monkeypatch):
+    monkeypatch.setattr(bridge, "SIGN_IN_SEEN", {"episodes": 0, "open": False})
+    for said in ("", bridge.SIGN_IN_OPEN, bridge.SIGN_IN_OPEN, "", bridge.SIGN_IN_OPEN):
+        bridge.note_sign_in(said)
+    assert bridge.sign_in_episodes() == 2
+
+
+def _signin_line(tmp_path, episodes, windows=True):
+    import doctor
+    from test_doctor import FakeProbe
+    p = FakeProbe(tmp_path, windows=windows, sign_in_episodes=lambda: episodes)
+    return [c for c in doctor.run(p)["checks"] if c["id"] == "altium-signin"]
+
+
+def test_b_check_line_only_after_sign_in_was_seen_again_and_again(tmp_path):
+    assert _signin_line(tmp_path, 0) == [] and _signin_line(tmp_path / "a", 1) == []
+    (line,) = _signin_line(tmp_path / "b", 2)
+    assert line["title"] == "Altium keeps asking you to sign in" and line["status"] == "warn"
+    assert "once" in line["detail"] and "offline" in line["detail"] and "http" not in line["detail"]
+    assert _signin_line(tmp_path / "c", 5, windows=False) == []
+
+
 def test_modal_refusal_kinds():
     assert bridge.modal_refusal(bridge.BridgeError(bridge.SIGN_IN_OPEN)) == "pure"
     assert bridge.modal_refusal(bridge.BridgeError("Altium has a window open that blocks it (X): close it, then click again.")) == "pure"
