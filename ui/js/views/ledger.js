@@ -45,12 +45,12 @@ function ledgerItemHTML(it) {
         title: 'After moving the part in Altium and saving: the tool measures the saved board again. Only a passing measurement closes this.'}) +
       btn('Accept as designed', {kind: 'link', size: 'sm', act: 'ledger-accept', lid: it.id, plc: '1', title: 'Keep the placement as it is. Listed under accepted risks with the outputs.'})
     : open && manual
-    ? btn('I did it', {kind: 'line', size: 'sm', act: 'ledger-accept', lid: it.id, did: '1', title: 'The tool cannot check this step. Say in a sentence what you did; it is kept with the outputs.'})
+    ? btn('I did it', {kind: 'line', size: 'sm', act: 'ledger-accept', lid: it.id, did: '1', title: 'The tool cannot check this step. Pick what you did (one click); it is kept with the outputs.'})
     : open
     ? (it.kind === 'limit' || erc ? '' : btn(busy ? 'Checking...' : 'Done, check again', {kind: 'line', size: 'sm', act: 'ledger-done', lid: it.id, disabled: busy || undefined,
         title: 'The tool checks the file again as it is now. Only a check that passes closes this finding.'})) +
-      btn(erc ? 'Accept ERC result' : 'Accept with a reason', {kind: 'link', size: 'sm', act: 'ledger-accept', lid: it.id, erc: erc ? '1' : undefined, jlc: it.jlc_reject ? '1' : undefined,
-        title: it.jlc_reject ? 'The fab may reject this. You need a reason and to confirm making it anyway.' : 'You say in a sentence why this is fine. It is kept with the outputs.'})
+      btn(erc ? 'Accept ERC result' : 'Accept…', {kind: 'link', size: 'sm', act: 'ledger-accept', lid: it.id, erc: erc ? '1' : undefined, jlc: it.jlc_reject ? '1' : undefined,
+        title: it.jlc_reject ? 'The fab may reject this. Pick why it is fine, then confirm making it anyway.' : 'Pick why it is fine (one click). It is kept with the outputs.'})
     : it.state === 'accepted' ? btn('Open it again', {kind: 'link', size: 'sm', act: 'ledger-reopen', lid: it.id}) : '';
   const hist = (it.history || []).slice(-6).map(h => `<li><span class="m">${esc(String(h.ts || '').replace('T', ' ').slice(0, 16))}</span> ${esc(h.note || h.state)}</li>`).join('');
   return `<li class="lg-item" data-lg="${esc(it.id)}" data-state="${esc(it.state)}"><div class="lg-head"><span class="chip m">${esc(it.id)}</span> <strong>${esc(it.title)}</strong>
@@ -142,15 +142,19 @@ onAct('ledger-done', async (el, d) => {
   ledgerBusy = '';
   await refresh(true);
 });
-const LEDGER_DID = ['I did it by hand in Altium', 'I checked it on the board and it is fine', 'It is not needed for this board'];
-const LEDGER_WHY = ['The fab accepts this', 'Checked on the board: it is fine', 'Will be handled on the assembled board', 'Accept the risk: not critical'];
+const LEDGER_PLC = 'Accepted as designed (placement practice not met)', LEDGER_ERC = 'Accepted ERC result';       // = ledger.PLACEMENT_DEFAULT_REASON / ERC_DEFAULT_REASON
+function ledgerPresetsOf(id) { const it = (((S && S.ledger) || {}).items || []).find(i => i.id === id); return it && it.presets && it.presets.length ? it.presets : null; }
 onAct('ledger-accept', async (el, d) => {
-  // One click picks the reason (nothing to type; "Other" is optional); the pick is kept as worded, with the outputs.
-  const reason = d.plc ? 'Accepted as designed (placement practice not met)'     // one click (ledger.PLACEMENT_DEFAULT_REASON)
-    : d.erc ? 'Accepted ERC result'       // one click, no typed reason (ledger.ERC_DEFAULT_REASON)
-    : d.did
-    ? await askPick({title: 'Mark it as done', text: 'The tool cannot check this step. Pick what you did; it is kept with the outputs.', choices: LEDGER_DID})
-    : await askPick({title: 'Accept this finding', text: 'Pick why it is fine. If you change the board file afterwards, the finding opens again.', choices: LEDGER_WHY});
+  // The reasons come with the finding (ledger.REASON_PRESETS, by kind; ERC and placement are one-click). One preset = one click accepts at once; several = one pick, "Other" is optional.
+  // Without them (stale card) nothing is claimed on the student's behalf: the list is refreshed and the right presets are used, else nothing is stored.
+  let presets = ledgerPresetsOf(d.lid);
+  if (!presets && d.plc) presets = [LEDGER_PLC];
+  else if (!presets && d.erc) presets = [LEDGER_ERC];
+  if (!presets) { await refresh(true); presets = ledgerPresetsOf(d.lid); }
+  if (!presets) return;
+  const reason = presets.length === 1 ? presets[0]
+    : await askPick({title: d.did ? 'Mark it as done' : 'Accept this finding',
+        text: d.did ? 'The tool cannot check this step. Pick what you did; it is kept with the outputs.' : 'Pick why it is fine. If you change the board file afterwards, the finding opens again.', choices: presets});
   if (!reason) return;
   let anyway = false;
   if (d.jlc) {

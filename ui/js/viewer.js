@@ -130,7 +130,7 @@ async function renderFileTabContent(tabObj, container) {
 
   if (!isExport && (ft === 'pdf' || ext === '.pdf')) {
     const m = (tabObj.where || '').match(/\b(?:p\.?|page)\s*(\d+)\b/i);
-    const frame = raw + (m ? '#page=' + m[1] : '');
+    const frame = raw + (m ? '#page=' + m[1] + '&view=FitH' : '#view=FitH');       // fitted to the width; the page when the link names one
     const head = docHeader({name, sub: docSourceSub(name, m ? `Page ${m[1]}` : ''), download, open: frame});
     paint('', {head, body: loadingLine('Checking the PDF')});
     let bad = null;
