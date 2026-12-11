@@ -682,12 +682,14 @@ def write_manifest(project, made_anyway=None):
         lib = pin_model.verified_lines(project)
     except Exception:       # noqa: BLE001
         lib = []
-    verified = {r.get("line") for r in lib}
-    unv = [r for r in unv if r.get("line") not in verified]       # W10: a part the library model verifies is not unverified: ONE bucket, the stronger verdict
     acc = [r for r in every if r["basis"] != "datasheet_page"]            # real risks only; the parts checked against a page are listed apart
     paged = [r for r in every if r["basis"] == "datasheet_page"]
     waiting = {r.get("line") for r in unv}
-    acc, paged = _one_status(acc, waiting), _one_status(paged, waiting)       # one source: a part still waiting on its pins is never also listed as checked or accepted
+    acc, paged, lib_all = _one_status(acc, waiting), _one_status(paged, waiting), lib
+    lib = _one_status(lib, waiting)       # W10: a library-model match is no datasheet record: the part stays waiting, never "verified" here
+    agree = {r.get("line"): r for r in lib_all if r.get("line") in waiting}
+    unv = [dict(r, library_model_agrees=True, library_reason=agree[r.get("line")].get("reason") or "") if r.get("line") in agree else r for r in unv]       # one fact in one entry
+    # one source: a part still waiting on its pins is never also listed as checked or accepted
     warn = store.pins_warning(project, rows=unv)            # named, never a block: the order goes out with it in plain words
     board_open = ""
     try:

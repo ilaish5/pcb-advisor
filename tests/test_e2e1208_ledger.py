@@ -252,19 +252,22 @@ def test_g03_two_different_placement_steps_on_the_same_parts_both_stay(empty):
     assert len(titles) == 2 and any("Move C5" in t for t in titles) and any("Rotate" in t for t in titles)
 
 
-def test_w10_a_part_the_library_model_verifies_is_not_also_unverified(empty, monkeypatch):
+def test_w10_a_part_the_library_model_agrees_on_stays_unverified_as_one_fact(empty, monkeypatch):
     import pin_decisions
     import pin_model
     monkeypatch.setattr(pin_decisions, "risks", lambda p, real=False: [])
     rows = [{"line": "D1", "refs": ["D1"], "status": "unverified"}, {"line": "U9", "refs": ["U9"], "status": "unverified"}]
     monkeypatch.setattr(store, "pins_to_resolve", lambda p, **k: rows)
-    monkeypatch.setattr(pin_model, "verified_lines", lambda p: [{"line": "D1", "refs": ["D1"], "mpn": "X", "basis": "library_model", "reason": "", "evidence": []}])
+    monkeypatch.setattr(pin_model, "verified_lines", lambda p: [{"line": "D1", "refs": ["D1"], "mpn": "X", "basis": "library_model", "reason": "pins match the library model", "evidence": []}])
     seen = []
     monkeypatch.setattr(store, "pins_warning", lambda p, rows=None: seen.append([r["line"] for r in rows]) or "")
     pin_decisions.write_manifest(empty)
     man = json.loads(next((store.pdir(empty) / "exports").glob("*_order_manifest.json")).read_text(encoding="utf-8"))
-    assert [r["line"] for r in man["unverified"]] == ["U9"] and [r["line"] for r in man["verified_by_library_model"]] == ["D1"]
-    assert seen == [["U9"]]
+    assert [r["line"] for r in man["unverified"]] == ["D1", "U9"] and man["verified_by_library_model"] == []
+    by = {r["line"]: r for r in man["unverified"]}
+    assert by["D1"]["library_model_agrees"] is True and by["D1"]["library_reason"] == "pins match the library model"
+    assert "library_model_agrees" not in by["U9"]
+    assert seen == [["D1", "U9"]]
 
 
 # ---- W9 (WIN-RUN 11/12): the made-anyway record names the rules; the note counts them once, as accepted risk

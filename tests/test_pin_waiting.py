@@ -132,9 +132,9 @@ def test_a_part_the_library_verified_waits_like_any_other_and_is_listed_in_the_o
     assert w["questions"] == 1 and w["auto_verified"] == 1 and w["bulk"] == ["D1"]      # no datasheet evidence: it waits (W14, N2)
     pin_decisions.write_manifest(empty)
     doc = json.loads((store.pdir(empty) / "exports" / f"{empty}_order_manifest.json").read_text(encoding="utf-8"))
-    assert [v["line"] for v in doc["verified_by_library_model"]] == ["D1"]
-    assert doc["verified_by_library_model"][0]["basis"] == pin_model.BASIS
-    assert doc["unverified"] == []          # WIN-RUN W10: one bucket per part in the manifest, the library model's verdict is the stronger one
+    assert doc["verified_by_library_model"] == []          # W10: no datasheet record, so never "verified" anywhere in the manifest
+    assert [u["line"] for u in doc["unverified"]] == ["D1"]
+    assert doc["unverified"][0]["library_model_agrees"] is True and doc["unverified"][0]["library_reason"] is not None
 
 
 def test_library_rows_carry_no_pin_button_unless_the_row_needs_its_own_look(empty):
