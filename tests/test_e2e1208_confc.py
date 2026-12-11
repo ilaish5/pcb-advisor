@@ -167,4 +167,12 @@ def test_c3_zip_row_follows_the_gerbers_on_disk_after_generate(empty, tmp_path):
             os.utime(g, (newest + 1200, newest + 1200))
     row = lineage.by_name(empty)[name]
     assert row["status"] == "stale"                 # the zip itself is still the old one: Make again
-    assert not any("saved after" in r for r in row["reasons"])
+    assert not any("saved after" in r for r in row["reasons"]) and not row.get("needs_generate")
+    # the student also saved the board after the zip, then Generate ran: the PcbDoc "changed since" is no reason to Generate again
+    pcb.write_bytes(b"pcb edited")
+    os.utime(pcb, (newest + 900, newest + 900))
+    row = lineage.by_name(empty)[name]
+    assert any("changed since" in r for r in row["reasons"]) and not row.get("needs_generate")
+    import model
+    ex = {e["name"]: e for e in model.build(empty)["exports"]}
+    assert not ex[name]["lineage"].get("needs_generate")

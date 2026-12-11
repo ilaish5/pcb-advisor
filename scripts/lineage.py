@@ -258,6 +258,8 @@ def check(project, rec) -> dict:
     if early:
         reasons.insert(0, early)
     row.update(status="stale" if reasons else "fresh", reasons=reasons)
+    if early:
+        row["needs_generate"] = True      # the Gerbers on disk really are older than the board: only Altium can write them again (the page tests this flag, not the words)
     return row
 
 

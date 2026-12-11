@@ -280,7 +280,7 @@ function outRemakePlan(f) {
   if (!l || (l.status !== 'stale' && l.status !== 'edited')) return {kind: 'none', label: '', why: '', edited: false};
   const edited = l.status === 'edited', tool = l.tool || '';
   if (tool === 'gerber_zip') {       // the zip is built from Altium's Gerbers: when the board was saved after them, Altium must write them again
-    if ((l.reasons || []).some(r => /saved after|\.pcbdoc/i.test(r)))
+    if (l.needs_generate)
       return {kind: 'altium', label: 'Generate the outputs in Altium first', edited,
         why: 'The board was saved after these Gerbers were generated. Altium writes the Gerbers; then the zip is made again.'};
     return {kind: 'api', label: 'Make again', why: 'Zips the newest Gerber and NC drill set of the linked Altium project again.', edited};
