@@ -5,7 +5,7 @@ import pytest
 
 from altium import bridge
 
-SIGN_IN = "Altium is showing its Sign In window: sign in or close it, then click again."
+SIGN_IN = bridge.SIGN_IN_OPEN
 
 
 def win(hwnd, title, cls="HwndWrapper[DefaultDomain;;x]", visible=True, enabled=True, owner=0):

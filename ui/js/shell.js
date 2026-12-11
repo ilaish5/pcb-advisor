@@ -346,6 +346,7 @@ function renderItem(item, container, force) {
   }
   if (typeof ledgerAppendCard === 'function') ledgerAppendCard(container, item.kind === 'stage' ? item.stage : item.page);   // every page shows its Findings and what the tool does not do here
   if (typeof firstStepEnsure === 'function' && item.kind === 'stage') firstStepEnsure(container, item.stage);
+  if (typeof altiumGateApply === 'function') altiumGateApply(container);        // after the page is drawn: Altium-only controls follow the one reach state
   if (changed) container.scrollTop = 0;
 }
 /* T-H: a page that has no work yet shows exactly ONE filled (primary) button: the step that is next for the project. The server marks the
@@ -697,6 +698,50 @@ document.addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === 'j' || e.key === 'J')) { e.preventDefault(); toggleChat(); return; }
   if (e.key === 'Escape' && chatDrawer && !convsOpen && !e.defaultPrevented && !uiBusy()) hideChat();
 });
+
+/* ---------- THE one "Altium not reachable" state (E-#5+#2) ----------
+   The server (bridge.reach, GET /api/altium/reach, looks only) says closed / starting / a modal window / not Windows: the student reads ONE reason and ONE
+   action for all of them. Altium-only controls are disabled with that sentence, the header gets ONE "Check again" button, and a chat tool failure
+   that comes from it (or from a missing Altium project, a different cause) is a plain sentence without its Retry while the cause holds. The raw text
+   stays in the row's title and fold, for developers. */
+/* ALTIUM-REACH BEGIN */
+const ALTIUM_REACH_REASON = 'Altium is not reachable.', ALTIUM_REACH_ACTION = 'Open Altium, then click Check again.';
+const ALTIUM_ACTS = ['libbuild', 'altium-step', 'altium-create', 'altium-save-board', 'altium-reload-board', 'erc'];
+let altiumReach = {reachable: null, state: 'unknown', detail: ''};       // null: not probed yet, nothing is disabled on a guess
+const altiumDown = () => altiumReach.reachable === false;
+/* the server's own words (a named window, still starting, ...), else the shared sentence */
+const altiumReachText = () => [altiumReach.reason || ALTIUM_REACH_REASON, altiumReach.reason ? altiumReach.action : ALTIUM_REACH_ACTION].filter(Boolean).join(' ');
+const ALTIUM_FAIL_QUOTE = /student_said|verbatim quote/i, ALTIUM_FAIL_PROJECT = /no altium project is linked|link(ed)? an altium project/i;
+const ALTIUM_FAIL_DOWN = /not windows|works on windows|only on windows|altium (is not|isn't) (running|reachable|open)|window open that blocks|sign in\b|could not start altium/i;
+/* a failed tool row: {kind: 'quote' | 'project' | 'altium' | '', plain, raw, retry}. ctx = {linked, reachable}: Retry only when nothing known would fail it again */
+function altiumFailPlain(text, ctx) {
+  const raw = String(text || ''), c = ctx || {};
+  if (ALTIUM_FAIL_PROJECT.test(raw)) return {kind: 'project', plain: 'No Altium project is linked yet. Link or create one on the Layout page.', raw, retry: !!c.linked};
+  if (ALTIUM_FAIL_QUOTE.test(raw)) return {kind: 'quote', plain: 'This step did not run: I could not match it to what you wrote. Say it again in the chat.', raw, retry: false};
+  if (c.reachable === false && ALTIUM_FAIL_DOWN.test(raw)) return {kind: 'altium', plain: altiumReachText(), raw, retry: false};       // only when the probe says it holds: never tell a student Altium is down when it is up
+  return {kind: '', plain: raw, raw, retry: true};
+}
+function altiumGateApply(root) {
+  if (!root || !altiumDown()) return 0;
+  const els = [...root.querySelectorAll(ALTIUM_ACTS.map(a => `[data-act="${a}"]`).join(','))];
+  if (!els.length) return 0;
+  const why = altiumReachText();
+  els.forEach(el => { el.disabled = true; el.setAttribute('aria-disabled', 'true'); el.title = why; el.dataset.altiumGated = '1'; });
+  if (!root.querySelector('[data-altium-down]')) {
+    const host = root.querySelector('.vh .acts') || root.querySelector('.vh');
+    if (host) host.insertAdjacentHTML('afterbegin', `<span class="altium-down" data-altium-down="1" role="status" title="${esc(altiumReach.detail || '')}"><span class="muted">${esc(why)}</span> ${btn('Check again', {size: 'sm', kind: 'line', act: 'altium-recheck'})}</span>`);
+  }
+  return els.length;
+}
+/* ALTIUM-REACH END */
+async function altiumProbe() {
+  try {
+    const r = await api('/api/altium/reach', undefined, {soft: true});
+    if (r && typeof r.reachable === 'boolean') altiumReach = r;
+  } catch (e) { /* not known stays not known: nothing is disabled on a guess */ }
+  return altiumReach;
+}
+onAct('altium-recheck', async () => { await altiumProbe(); if (!altiumDown()) toast('Altium is reachable', null, {bad: false}); render(true); if (typeof renderThread === 'function') renderThread(true); });
 
 /* ---------- action handlers (dispatched by the delegates in core.js) ---------- */
 onAct('toggle-chat', async () => { toggleChat(); });

@@ -4095,6 +4095,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, turn_progress((proj, self.session(proj))))
         if path == "/api/altium":
             return self._send(200, _altium_state(self.project()))
+        if path == "/api/altium/reach":           # read only, never run on page load: can Altium take a step now? (the one "not reachable" state)
+            from altium import bridge
+            return self._send(200, bridge.reach())
         if path == "/api/altium/open-status":     # read only: has the project that "Open in Altium" asked for come up in Altium yet?
             from altium import bridge
             prj = project_mod.altium_link(self.project()).get("project_file") or ""

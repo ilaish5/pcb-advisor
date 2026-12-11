@@ -78,13 +78,14 @@ const OUT_GATE_PAGE = {sch: 'Open Schematic', pcb: 'Open Layout', checks: 'Open 
 function outPinsWarn() {
   const st = typeof stageOf === 'function' ? stageOf('outputs') : null;
   // the server's lead "(the outputs are still made)" means "this warning does not stop the outputs": say that, also where none were made
-  return ((st && st.pins_warning) || '').replace(/^Warning \(the outputs are still made\):/, 'Warning (this does not stop the outputs):');
+  // one sentence: while the gate refuses the files the warning must not also say they are made (doc#12)
+  return ((st && st.pins_warning) || '').replace(/^Warning \(the outputs are still made\):/, outBlockWhy() ? 'Warning:' : 'Warning (this does not stop the outputs):');
 }
 function outPinsChip() {       // never a block: a chip with the server's words and the buttons in its panel
   const w = outPinsWarn();
   if (!w) return null;
   const acts = (typeof pinsConfirmAllBtn === 'function' ? pinsConfirmAllBtn() : '') + btn('Open DFM', {kind: 'link', page: 'checks'});
-  return {k: 'out:pins', type: 'problem', tone: 'warn', label: 'Pins not checked (the outputs are still made)', title: w, panel: `<div data-pins-warn="1"><p>${esc(w)}</p><div class="acts">${acts}</div></div>`};
+  return {k: 'out:pins', type: 'problem', tone: 'warn', label: outBlockWhy() ? 'Pins not checked' : 'Pins not checked (the outputs are still made)', title: w, panel: `<div data-pins-warn="1"><p>${esc(w)}</p><div class="acts">${acts}</div></div>`};
 }
 /* "Before you order": every open count the server read back (stage 'outputs' readiness), each with a link. No evidence is never "0 open":
    a check that was not run, is stale or was read in part is listed as such, and the dot in the nav is green only when this card has nothing open. */
@@ -371,7 +372,7 @@ function outAltiumBtn(primary) {
   const why = outBlockWhy();
   return pvStepBtn('outputs', {kind: primary ? 'pri' : 'line', disabled: !!why, title: why || undefined});
 }
-const outOutjobBtn = primary => btn('Generate OutJob', {kind: primary ? 'pri' : 'line', act: 'gen-outjob', title: OUT_OUTJOB + ' With a linked Altium project it is saved into that folder; without one you download it.'});
+const outOutjobBtn = primary => btn('Generate OutJob', {kind: primary && !outBlockWhy() ? 'pri' : 'line', act: 'gen-outjob', title: OUT_OUTJOB + ' With a linked Altium project it is saved into that folder; without one you download it.'});
 function outHeader(files, hasAlt) {
   if (!files.length && !hasAlt) return viewHeader({title: 'Outputs', next: vhNext('outputs')});
   const linked = outLinked();

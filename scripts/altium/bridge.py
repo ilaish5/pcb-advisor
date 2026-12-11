@@ -325,7 +325,7 @@ def _dialog_boxes():
         return []
 
 
-SIGN_IN_OPEN = "Altium is showing its Sign In window: sign in or close it, then click again."
+SIGN_IN_OPEN = "Altium is showing its Sign In window: sign in to Altium (or choose to work offline) so it stops asking, then click again."
 _BUSY_BOX = re.compile(r"another instance of\b.{0,40}\bbut it is busy", re.I)
 _DIALOG_CLASSES = ("#32770", "TMessageForm")     # message boxes: the foreign-box path owns them, never the modal check
 
@@ -364,6 +364,11 @@ def modal_blocker(windows):
     it says nothing): a modal is a visible, enabled, titled window OWNED BY a visible top-level Altium window that is disabled. A window
     titled "Sign In" is named as such; any other is named by its title, but only when no message box (#32770 / TMessageForm) is open (the
     box path owns that case) and the window is not a tool window. Pure: `windows` is _x2_windows(). Nothing is ever closed or pressed."""
+    # the live Sign In window (HwndWrapper) is a top-level window the main one does not own: it counts only with evidence that Altium is held (a
+    # visible top-level Altium window is disabled); a visible, harmless Sign In next to an enabled main window blocks nothing
+    if (any(w.get("visible") and not w.get("owner") and (w.get("title") or "").strip().lower() == "sign in" for w in windows)
+            and any(w.get("visible") and not w.get("enabled", True) and not w.get("owner") and w.get("title") for w in windows)):
+        return SIGN_IN_OPEN
     if any(w.get("visible") and w.get("cls") in _DIALOG_CLASSES for w in windows):
         return ""
     off = {w["hwnd"] for w in windows if w.get("visible") and not w.get("enabled", True) and not w.get("owner") and w.get("title")}
@@ -1084,6 +1089,43 @@ def project_open_state(project_file):
     return {"running": bool(pids), "window": bool(titles), "open": bool(name) and any(name in t.lower() for t in titles)}
 
 
+REACH_REASON = "Altium is not reachable."
+REACH_ACTION = "Open Altium, then click Check again."
+
+
+def classify_reach(is_windows, pids, titles, modal):
+    """THE one "Altium not reachable" state, pure: {"state", "reachable", "reason", "action", "detail"}. reachable is True, False, or None (not known).
+    ok: a window is up. closed: no Altium process; on Windows a step starts Altium itself, so this does NOT gate. starting: a process without a
+    window yet. modal: a window of Altium's own blocks it (named in `reason`). unsupported: this computer is not Windows (the platform words are
+    `detail`, for developers only). unknown: the process list or the titles could not be read: nothing is gated on a guess."""
+    if not is_windows:
+        return {"state": "unsupported", "reachable": False, "reason": REACH_REASON, "action": REACH_ACTION, "detail": "this computer is not Windows"}
+    if pids is None or (pids and titles is None):
+        return {"state": "unknown", "reachable": None, "reason": "", "action": "", "detail": "Altium's processes or windows could not be read"}
+    if not pids:
+        return {"state": "closed", "reachable": True, "reason": "", "action": "", "detail": "Altium is closed: a step starts it"}
+    if modal:
+        return {"state": "modal", "reachable": False, "reason": modal, "action": "", "detail": modal}
+    if not titles:
+        return {"state": "starting", "reachable": False, "reason": "Altium is still starting.", "action": "Wait until it is open, then click Check again.",
+                "detail": "Altium has no window yet"}
+    return {"state": "ok", "reachable": True, "reason": "", "action": "", "detail": ""}
+
+
+def reach():
+    """Looks only (no script is started, nothing is pressed or closed): is Altium up, showing a window and not held by a modal one?"""
+    win = _windows()
+    pids = _x2_pids() if win else None
+    titles = _x2_titles(pids) if pids else []
+    modal = ""
+    if pids and titles:
+        try:
+            modal = modal_blocker(_x2_windows())
+        except Exception:      # noqa: BLE001 - not known is not a modal
+            modal = ""
+    return classify_reach(win, pids, titles, modal)
+
+
 _TITLE_SEP = re.compile(r"\s+[-\u2013\u2014]\s+|[\[\]()|]")
 _DOC_END = re.compile(r"\.(?:PrjPcb|PcbDoc|SchDoc|PcbLib|SchLib|IntLib|OutJob|DsnWrk)$", re.I)
 
@@ -1379,6 +1421,7 @@ def _run_commands(commands, start_timeout=45, stall_timeout=60, total_timeout=30
             released = None
             try:
                 if not cold:
+                    check_no_modal()                      # a blocking window (Sign In) is refused at once: never waited for, never launched into
                     running = _x2_pids()
                     _wait_until_answering(commands, running, max(stall_timeout, 60))
                     _warn_near_limits(running)
