@@ -608,15 +608,17 @@ def search_hint(part):
     ]
 
 
-def restore(log=print, report=None):
+def restore(log=print, report=None, project=None):
     """
     Re-fetch every document that has a sidecar with a url but no file on this machine:
-    the shared library and every project's sources/. Vendor PDFs are not redistributed
+    the shared library and every project's sources/ (only `project`'s when one is named). Vendor PDFs are not redistributed
     with this repo, so a fresh clone runs this once.
     """
     folders = [cache()]
     root = workspace.projects_dir()
-    if root.exists():
+    if project is not None:
+        folders += [d for d in [workspace.project_dir(project) / "sources"] if d.is_dir()]
+    elif root.exists():
         folders += [d / "sources" for d in sorted(root.iterdir()) if (d / "sources").is_dir()]
     failed = 0
     report = report if report is not None else {}
@@ -655,10 +657,10 @@ def restore(log=print, report=None):
     return failed
 
 
-def restore_summary():
+def restore_summary(project=None):
     """What the Sources page's Restore button runs: the same restore(), no output, and a small result for the page."""
     rep = {}
-    failed = restore(log=lambda *_: None, report=rep)
+    failed = restore(log=lambda *_: None, report=rep, project=project)
     return {"got": rep["got"], "failed": failed, "failures": rep["failures"], "skipped": rep["skipped"]}
 
 

@@ -91,6 +91,27 @@ def test_row9_restore_reports_files_uploaded_by_hand(server, empty, monkeypatch)
     assert "uploaded by hand" in pages and "x.skipped" in pages
 
 
+def test_row9_restore_only_covers_this_project_and_the_shared_folder(server, empty, monkeypatch):
+    import project as project_mod
+    import sources
+    other = project_mod.create("other", title="Other")
+    for name, folder in (("mine.pdf", sources.folder_of(empty)), ("theirs.pdf", sources.folder_of(other)), ("shared.pdf", sources.cache())):
+        pathlib.Path(folder).mkdir(parents=True, exist_ok=True)
+        (pathlib.Path(folder) / (name + ".json")).write_text(json.dumps({"url": "https://v.example/" + name}), encoding="utf-8")
+    seen = []
+
+    class Resp:
+        def read(self):
+            return b"%PDF"
+    real = urllib.request.urlopen
+    monkeypatch.setattr(urllib.request, "urlopen",
+                        lambda req, timeout=0: (seen.append(req.full_url) or Resp()) if "v.example" in getattr(req, "full_url", "") else real(req, timeout=timeout))
+    monkeypatch.setattr(sources, "fetch", lambda url, name=None, **k: seen.append(url) or {})
+    code, body = _post(server, "/api/sources/restore", {}, empty)
+    assert code == 200 and sorted(seen) == ["https://v.example/mine.pdf", "https://v.example/shared.pdf"]
+    assert not (pathlib.Path(sources.folder_of(other)) / "theirs.pdf").exists()
+
+
 def test_row9_ui_has_a_button_not_a_shell_command():
     pages = _t("ui/js/views/pages.js")
     assert "python scripts/sources.py" not in pages and "src-copy" not in pages
