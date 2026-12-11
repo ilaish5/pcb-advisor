@@ -3639,7 +3639,9 @@ def run_skill(name, project, *args):
         return export_bom.export(project, *args)
     if name == "check":
         import check_availability
-        return {"results": check_availability.check(project, set(args) or None)}
+        keys = set(args) or None
+        res = check_availability.check(project, keys)
+        return {"results": res, "count": check_availability.stock_count(store.bom_lines(project), res, keys)}
     if name == "verify":
         import verify_part
         return verify_part.verify(project, args[0])

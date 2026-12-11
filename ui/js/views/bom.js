@@ -114,6 +114,10 @@ function bomOrphan(l) {
   const refs = l.refs || [], off = l.off_sheet || [];
   return refs.length > 0 && off.length === refs.length;
 }
+function bomStockNum(l) {       // the stock a check really got: the largest answer of any supplier; null (nothing shown) when nothing was looked up
+  const v = l.supply ? SUPS.map(s => l.supply[s]).filter(x => x && x.stock != null).map(x => x.stock) : [];
+  return v.length ? Math.max(...v) : null;
+}
 function bomRow(l) {
   const q = qty(l), b = best(l), refs = l.refs || [], label = refsLabel(refs);
   const real = v => (v && !/^[-–—\s]+$/.test(v)) ? v : '';        // "-" and an em dash stand for "none"
@@ -126,12 +130,15 @@ function bomRow(l) {
   const supCell = sup.text ? `<button type="button" class="sup-btn" data-act="sup-open" data-line="${esc(l.key)}" aria-haspopup="dialog" aria-expanded="${bomSupOpen === l.key}" aria-label="${esc(`Supply of ${label}: ${sup.text}. Open the stock and supplier details`)}" title="${esc(sup.title + '. Click for every supplier')}">${tag(sup.text, sup.tone)}</button>` +
       (sup.risks.length ? tag('+' + sup.risks.length, 'warn', sup.risks.map(x => x.text).join(', ') + '. Click the supply tag to see why.') : '')
     : '<span class="muted">·</span>';
+  const sn = bomStockNum(l), noPn = q && l.supply == null && !(String(mpn).trim() || String(l.lcsc || '').trim());
+  const supExtra = (sn != null ? ` <span class="bom-stock-n num muted" title="Stock the last check found">${esc(num(sn))}</span>` : '') +
+    (noPn ? ' ' + btn('Find a part', {kind: 'line', size: 'sm', act: 'bom-find-mpn', line: l.key, title: 'Ask the agent to propose a part number for this line. You approve it as usual.'}) : '');
   return `<tr data-key="${esc(l.key)}" tabindex="0" class="${picked ? 'sel' : ''}${q ? '' : ' off'}">
     <td class="bom-ref" title="${esc(refs.join(', '))}">${esc(label)}</td>
     <td class="c-part" title="${esc([l.description, mpn, maker, l.package, l.library_type].filter(Boolean).join(' · '))}"><span class="main">${esc(main)}</span>${sub ? `<span class="sub m">${esc(sub)}</span>` : ''}</td>
     <td class="num">${l.dnp ? 'DNP' : q || '—'}</td>
     <td class="c-mdl">${bomModels(l)}</td>
-    <td class="c-sup">${supCell}</td>
+    <td class="c-sup">${supCell}${supExtra}</td>
     <td class="c-st">${tag(st.text, st.tone, st.say + (st.tone ? ' Click the row for the details.' : ''))}${bomLibNoteTag(l)}${l.role_finding ? tag('Check qty', 'warn', l.role_finding) : ''}${orphan ? tag('not on any sheet', 'warn', `${label} is on no schematic sheet. If it is not part of the design, delete it (Undo puts it back).`) : ''}</td>
     <td><div class="row-acts">${orphan ? btn('', {icon: 'trash', size: 'sm', title: `Delete ${label} from the BOM`, act: 'bom-delete', line: l.key}) : ''}${btn('', {icon: 'chat', size: 'sm', title: `Ask about ${label}`, act: 'ask-part', line: l.key})}${btn('', {html: BOM_SWAP, cls: 'icon', size: 'sm', title: 'Alternatives', 'aria-label': `Alternatives for ${label}`, act: 'alts', line: l.key})}</div></td></tr>`;
 }
@@ -304,8 +311,8 @@ function bomStockEndSave(text, tone) { try { sessionStorage.setItem('pcb.stockEn
 function bomStockRunText() {
   const s = Math.floor((Date.now() - bomStockRun.since) / 1000);
   return s >= STOCK_IDLE_SAY
-    ? `No progress for ${s} s. Still running: waiting for the suppliers to answer about ${bomPl(bomStockRun.asked, 'line')}. You can keep waiting, or press Check stock again later.`
-    : `Checking stock: ${bomPl(bomStockRun.asked, 'line')} sent to the suppliers, ${s} s so far.`;
+    ? `No progress for ${s} s. Still running: waiting for the suppliers to answer. You can keep waiting, or press Check stock again later.`
+    : `Checking stock: sent to the suppliers, ${s} s so far.`;
 }
 function bomStockRunLine() {       // while it runs: a live line (spinner, the seconds), rewritten in place by the timer
   return bomStockRun ? `<div class="pv-note bom-stock-run bom-live"><div class="loading" role="status"><span class="spin" aria-hidden="true"></span><span id="bom-stock-run">${esc(bomStockRunText())}</span></div></div>` : '';
@@ -315,14 +322,15 @@ function bomStockNote() {       // how the last check ended: a chip that says it
   return e ? {k: 'bom:stock', type: 'check', tone: e.tone === 'info' ? '' : e.tone, cls: 'bom-stock-end wide', label: e.text, title: e.text} : null;
 }
 /* what a finished check says it did: which lines were asked, which got an answer, which supplier failed, which lines were not looked up */
-function bomStockEndText(asked, noMpn, res) {
+function bomStockEndText(count, res) {       // `count`: the server's ONE count of this check (check_availability.stock_count)
   const failed = [...new Set(res.filter(x => x.error).map(x => x.supplier))];
-  const okLines = new Set(res.filter(x => !x.error).map(x => x.line));
-  const parts = [];
-  if (!okLines.size) parts.push(`Stock was not checked: no supplier answered for ${bomPl(asked, 'line')}.`);
-  else parts.push(`Stock check finished: ${okLines.size} of ${bomPl(asked, 'line')} got an answer.`);
+  const c = count || null, parts = [];
+  const say = c ? `Looked up ${c.looked_up} of ${bomPl(c.lines, 'line')}${c.no_part_number ? ` (${c.no_part_number} ${c.no_part_number === 1 ? 'has' : 'have'} no part number yet)` : ''}.` : '';
+  if (!c) parts.push('Stock check finished.');
+  else if (!c.looked_up) parts.push(`Stock was not checked: no supplier answered. ${say}`);
+  else parts.push(say);
   if (failed.length) parts.push(`${failed.join(', ')} did not answer.`);
-  if (noMpn) parts.push(`${bomPl(noMpn, 'line')} without a part number ${noMpn === 1 ? 'was' : 'were'} not looked up.`);
+  if (c && c.looked_up && c.no_answer) parts.push(`${bomPl(c.no_answer, 'line')} with a part number got no answer.`);
   return parts.join(' ');
 }
 function bomFoot() {
@@ -538,19 +546,17 @@ async function bomCheckStock(keys) {
   if (bomChecking) return;
   bomChecking = true;
   const inView = !!$('.bom-view');
-  const scope = (keys && keys.length ? keys.map(lineByKey).filter(Boolean) : lines());
-  const hasMpn = l => !!String(l.mpn || '').trim().replace(/^[-–—]+$/, '');
-  const asked = scope.filter(hasMpn).length, noMpn = scope.length - asked;
-  bomStockRun = {since: Date.now(), asked};
+  bomStockRun = {since: Date.now()};
   clearInterval(bomStockTimer);
   bomStockTimer = setInterval(() => { const el = $('#bom-stock-run'); if (el && bomStockRun) el.textContent = bomStockRunText(); }, 1000);
   if (inView) renderCenter(true); else toast('Checking stock…');
-  let errs = [], got = 0, res = [], threw = false;
+  let errs = [], got = 0, res = [], count = null, threw = false;
   try {
     // keys: only these lines (the ones an approval just added); none: the whole BOM (the header button)
     const r = await (keys && keys.length ? api('/api/skill', {name: 'check', args: keys}) : api('/api/skill', {name: 'check'}));
     setState(r.state);
     res = (r.result && r.result.results) || [];
+    count = (r.result && r.result.count) || null;
     errs = res.filter(x => x.error);
     got = res.length - errs.length;
   } catch (err) { threw = true; /* api() already said it */ }
@@ -558,8 +564,8 @@ async function bomCheckStock(keys) {
   bomStockRun = null;
   clearInterval(bomStockTimer);
   // the one end message of this check: what was checked and what was not (kept for a reload)
-  const end = threw ? 'Stock was not checked: the lookup did not finish. Press Check stock to try again.' : bomStockEndText(asked, noMpn, res);
-  bomStockEndSave(end, threw || (errs.length && !got) ? 'bad' : errs.length || noMpn ? 'warn' : 'ok');
+  const end = threw ? 'Stock was not checked: the lookup did not finish. Press Check stock to try again.' : bomStockEndText(count, res);
+  bomStockEndSave(end, threw || (errs.length && !got) ? 'bad' : errs.length || (count && (count.no_part_number || count.no_answer)) ? 'warn' : 'ok');
   render(true);
   // O4: a check the network refused says so. "Stock checked" is only said when at least one supplier answered.
   if (errs.length && !got) toast(`Stock was not checked: ${errs[0].supplier} did not answer (${String(errs[0].error).slice(0, 140)}). Check your connection, then press Check stock again.`, null, {bad: true, title: 'Stock was not checked', plain: `${errs[0].supplier} did not answer.`, next: 'Check your connection, then press Check stock again.'});
@@ -571,7 +577,15 @@ onAct('bom-propose-parts', async () => {
   setView('chat');
   send('Propose the parts for the confirmed idea.', {ctx: null, generated: true});
 });
-onAct('check-all', async () => { await bomCheckStock(); });
+onAct('bom-find-mpn', async (el, d) => {       // a line with no part number: one click asks the agent for a proposal card (approved as usual)
+  const l = lineByKey(d.line || d.key);
+  if (!l) return;
+  if (typeof showChat === 'function') showChat();
+  setView('chat');
+  const what = [l.value || l.description, l.package].filter(v => v && !/^[-–—\s]+$/.test(v)).join(' ');
+  send(`Propose a part number (MPN) for ${refsLabel(l.refs || [])}${what ? ` (${what})` : ''} as a BOM proposal card.`, {ctx: null, generated: true});
+});
+onAct('check-all',async () => { await bomCheckStock(); });
 /* UX 10 (C33): approving proposals makes new BOM lines that have no stock answer yet (the agent's own lookup is not a supply record).
    The student should not have to press Check stock: after an approval, one check runs for the lines that want one and have none
    (R7: only those lines, by key; the whole BOM is checked again only by the header button). */

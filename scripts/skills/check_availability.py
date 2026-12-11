@@ -187,6 +187,21 @@ def mouser(mpn):
             "model": p.get("ManufacturerPartNumber"), "exact": True}
 
 
+def _has_part_number(line):
+    mpn = (line.get("mpn") or "").strip()
+    return mpn not in ("", "—", "-") or bool((line.get("lcsc") or "").strip())      # a declared code is enough, as in check()
+
+
+def stock_count(lines, results, keys=None):
+    """THE count of a stock check, said the same wherever it is shown: lines = the fitted lines in scope, looked_up = those a supplier
+    answered for, no_part_number = those with nothing to look up yet, no_answer = those with a part number nobody answered for."""
+    scope = [l for l in lines if (not keys or l["key"] in keys) and store.qty(l)]
+    answered = {r["line"] for r in results if not r.get("error")}
+    looked = sum(1 for l in scope if l["key"] in answered)
+    nopn = sum(1 for l in scope if not _has_part_number(l))
+    return {"lines": len(scope), "looked_up": looked, "no_part_number": nopn, "no_answer": len(scope) - looked - nopn}
+
+
 def check(project, keys=None):
     results = []
     for line in store.bom_lines(project):
