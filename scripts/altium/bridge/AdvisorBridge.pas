@@ -454,14 +454,15 @@ begin
     else if (Name = 'MaxWidth') then R.MaxWidth := Value
     else if (Name = 'PreferedWidth') then R.PreferedWidth := Value
     else if (Name = 'Allowed') then R.Allowed := (Value <> 0)
-    { R06, differential pair rule: only ever set on the board's own rule (FindRule); property names from the IPCB_DifferentialPairsRoutingRule
-      interface, to be confirmed on Altium (docs/e2e-2026-12-08/WIN-CHECKS.md) }
+    { R06, differential pair rule: only ever set on the board's own rule (FindRule). Names confirmed on Altium 26.8 (11/12/2026):
+      widths per layer MinWidth[L] / MaxWidth[L] / PreferedWidth[L] (L 1..32), the gap is MinLimit / MaxLimit / MostFrequentGap
+      (the file keys MINLIMIT, MAXLIMIT, MOSTFREQGAP); MinGap / MaxGap / PreferedGap do not exist and stop the script. }
     else if (Name = 'DPMinWidth') then begin for L := 1 to 32 do R.MinWidth[L] := Value; end
     else if (Name = 'DPMaxWidth') then begin for L := 1 to 32 do R.MaxWidth[L] := Value; end
     else if (Name = 'DPPrefWidth') then begin for L := 1 to 32 do R.PreferedWidth[L] := Value; end
-    else if (Name = 'DPMinGap') then R.MinGap := Value
-    else if (Name = 'DPMaxGap') then R.MaxGap := Value
-    else if (Name = 'DPPrefGap') then R.PreferedGap := Value
+    else if (Name = 'DPMinGap') then R.MinLimit := Value
+    else if (Name = 'DPMaxGap') then R.MaxLimit := Value
+    else if (Name = 'DPPrefGap') then R.MostFrequentGap := Value
     else if (Name = 'LayerMinWidth') then begin for L := 1 to 32 do R.MinWidth[L] := Value; end
     else if (Name = 'LayerMaxWidth') then begin for L := 1 to 32 do R.MaxWidth[L] := Value; end
     else if (Name = 'LayerFavoredWidth') then begin for L := 1 to 32 do R.FavoredWidth[L] := Value; end
@@ -546,6 +547,55 @@ begin
         PCBServer.PostProcess;
     end;
     Log('rule ' + Field(Line, 3));
+end;
+
+{ MASKSYNC pcb  Altium caches the solder and paste mask expansion of every pad and via whose mask follows the rules, and a rule
+  changed by a script does not refresh that cache: the DRC and the Gerbers then use the old expansion (seen live 11/12/2026).
+  Setting the mode to "rule" again inside a modify makes Altium look the rule up again. Manual (per-pad) settings are left alone.
+  Log "MASKSYNC n" (objects refreshed), "MASKSYNC none" when the board is not open. No Exit between PreProcess and PostProcess. }
+procedure MaskSync(Path: String);
+var
+    B, It, P : IDispatch;
+    N : Integer;
+    Hit : Boolean;
+begin
+    B := nil;
+    if (PCBServer <> nil) then B := PCBServer.GetPCBBoardByPath(Path);
+    if (B = nil) then
+    begin
+        Log('MASKSYNC none');
+        Exit;
+    end;
+    N := 0;
+    It := B.BoardIterator_Create;
+    It.AddFilter_ObjectSet(MkSet(ePadObject, eViaObject));
+    It.AddFilter_LayerSet(AllLayers);
+    It.AddFilter_Method(eProcessAll);
+    PCBServer.PreProcess;
+    try
+        P := It.FirstPCBObject;
+        while (P <> nil) do
+        begin
+            Hit := (P.SolderMaskExpansionMode = 1);                        { 1 = eMaskExpansionMode_Rule }
+            if (P.ObjectId = ePadObject) then Hit := Hit or (P.PasteMaskExpansionMode = 1);
+            if Hit then
+            begin
+                PCBServer.SendMessageToRobots(P.I_ObjectAddress, c_Broadcast, PCBM_BeginModify, c_NoEventData);
+                P.BeginModify;
+                if (P.SolderMaskExpansionMode = 1) then P.SolderMaskExpansionMode := 1;
+                if (P.ObjectId = ePadObject) then
+                    if (P.PasteMaskExpansionMode = 1) then P.PasteMaskExpansionMode := 1;
+                P.EndModify;
+                PCBServer.SendMessageToRobots(P.I_ObjectAddress, c_Broadcast, PCBM_EndModify, c_NoEventData);
+                N := N + 1;
+            end;
+            P := It.NextPCBObject;
+        end;
+    finally
+        PCBServer.PostProcess;
+    end;
+    B.BoardIterator_Destroy(It);
+    Log('MASKSYNC ' + IntToStr(N));
 end;
 
 { RULESIN pcb  the names of the rules on the board Altium holds in memory (not the file): log lines "RULEIN name", then
@@ -3044,6 +3094,7 @@ begin
                  StringReplace(Field(Line, 6), '\n', #13#10, REPLACEALL))
     else if (Cmd = 'RULE') then ApplyRule(Line)
     else if (Cmd = 'RULESIN') then RulesIn(Field(Line, 1))
+    else if (Cmd = 'MASKSYNC') then MaskSync(Field(Line, 1))
     else if (Cmd = 'ADDDOC') then AddDocument(Field(Line, 1), Field(Line, 2))
     else if (Cmd = 'OUTJOB') then RunOutJob(Field(Line, 1), Field(Line, 2), Field(Line, 3), Field(Line, 4))
     else if (Cmd = 'UNMARK') then Unmark(Field(Line, 1))

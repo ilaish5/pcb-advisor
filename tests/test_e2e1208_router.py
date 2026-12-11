@@ -116,6 +116,16 @@ def test_r04_a_rule_that_did_not_remove_its_violations_is_said_to_have_no_effect
     assert rule_effect.compare({"Clearance"}, {}, {}) == []
 
 
+def test_r04_a_mask_expansion_change_is_judged_by_the_slivers_and_silk_it_causes():
+    # live 11/12/2026: an expansion rule has no violations of its own; its effect is in the sliver and silk-to-mask counts
+    before = {"Minimum Solder Mask Sliver (Gap=6mil) (All),(All)": 115, "Silk To Solder Mask (Clearance=7mil) (All),(All)": 33}
+    after = {"Minimum Solder Mask Sliver (Gap=6mil) (All),(All)": 2, "Silk To Solder Mask (Clearance=7mil) (All),(All)": 13}
+    by = {r["kind"]: r for r in rule_effect.compare({"SolderMaskExpansion"}, before, after)}
+    assert by["MinimumSolderMaskSliver"]["verdict"] == "dropped" and by["SilkToSolderMaskClearance"]["verdict"] == "dropped"
+    assert by["MinimumSolderMaskSliver"]["before"] == 115 and by["MinimumSolderMaskSliver"]["after"] == 2
+    assert rule_effect.compare({"Clearance"}, before, after) == []           # an unrelated kind still gets no rows
+
+
 def test_r04_a_design_rule_check_that_raises_gives_none_not_an_error(monkeypatch):
     def boom(*a, **k):
         raise bridge.BridgeError("no Altium")

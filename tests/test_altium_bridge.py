@@ -312,9 +312,31 @@ def test_import_rules_sends_the_preset_and_extras_minus_the_disabled_ones(lte, f
     assert sent["Silk_Silk"][1:3] == (str(pcb), "SilkToSilkClearance") and "SilkToSilkClearance=80000" in sent["Silk_Silk"]
     assert "Poly_Conn" not in sent                                            # a kind we cannot write is reported, not sent
     assert [x["name"] for x in res["skipped"]] == ["Poly_Conn"]      # the via rule is not a hand step (A50): the tool tents its own vias
+    # R03/R05 (live 11/12/2026): Altium keeps each pad's rule-driven mask expansion cached; after a scripted rule change the DRC
+    # measured the old expansion. The pads are refreshed after the rules and before the save.
+    assert ("MASKSYNC", str(pcb)) in cmds and cmds.index(("MASKSYNC", str(pcb))) > max(i for i, c in enumerate(cmds) if c[0] == "RULE")
+    assert cmds.index(("MASKSYNC", str(pcb))) < cmds.index(("SAVE", str(pcb)))
     assert all(f.isascii() for c in sent.values() for f in c)
     assert (pathlib.Path(res["backup"]) / pcb.name).read_bytes() == (FIX / "rules-board.PcbDoc").read_bytes()
     assert any(e["op"] == "import-rules" for e in store.read_jsonl(store.pdir(lte) / "altium-log.jsonl"))
+
+
+def test_the_diff_pair_gap_uses_the_property_names_altium_has():
+    # R06, live 11/12/2026: R.MinGap / MaxGap / PreferedGap stopped the script ("script exception at step 1: RULE")
+    pas = (pathlib.Path(bridge.__file__).parent / "bridge" / "AdvisorBridge.pas").read_text(encoding="utf-8")
+    assert "R.MinLimit := Value" in pas and "R.MaxLimit := Value" in pas and "R.MostFrequentGap := Value" in pas
+    for wrong in ("R.MinGap", "R.MaxGap", "R.PreferedGap"):
+        assert wrong not in pas
+
+
+def test_the_bridge_script_refreshes_rule_driven_pad_masks():
+    pas = (pathlib.Path(bridge.__file__).parent / "bridge" / "AdvisorBridge.pas").read_text(encoding="utf-8")
+    body = pas[pas.index("procedure MaskSync"):]
+    body = body[:body.index("\nend;") + 5]
+    assert "(Cmd = 'MASKSYNC')" in pas
+    assert "SolderMaskExpansionMode" in body and "PasteMaskExpansionMode" in body
+    assert "PreProcess" in body and "PostProcess" in body and "BeginModify" in body and "EndModify" in body
+    assert "Exit" not in body.split("PCBServer.PreProcess")[1].split("PCBServer.PostProcess")[0]   # no Exit between Pre and Post
 
 
 def test_import_rules_lengths_are_altium_units_and_every_property_is_one_the_kind_has(lte, fake):

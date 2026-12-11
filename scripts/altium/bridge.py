@@ -4386,7 +4386,9 @@ def rule_commands(pcb, todo):
     cmds = [("RULE", str(pcb), rec["RULEKIND"], rec["NAME"], rec.get("SCOPE1EXPRESSION", "All"),
              rec.get("SCOPE2EXPRESSION", "All"), str(rules_mod._prio(rec)), *[f"{k}={v}" for k, v in vals.items()])
             for rec, vals in todo]
-    return cmds + [("SAVE", str(pcb)), ("RULESIN", str(pcb))]
+    # MASKSYNC: Altium caches each pad's rule-driven mask expansion and a scripted rule change does not refresh it, so the DRC
+    # measured the old expansion (R03/R05, seen live 11/12/2026: 0 mil rule, pads still at 2 mil, 98 false slivers).
+    return cmds + [("MASKSYNC", str(pcb)), ("SAVE", str(pcb)), ("RULESIN", str(pcb))]
 
 
 def _try_drc(prj, pcb, stem):

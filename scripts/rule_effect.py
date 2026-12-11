@@ -26,11 +26,21 @@ def count_of(kind, drc_rules):
     return total
 
 
+# A rule kind that has no violations of its own is judged by the violations it drives: the solder mask expansion sets the dams
+# between mask openings (sliver) and how close the silk comes to an opening (seen live 11/12/2026: no line at all before this).
+DRIVES = {
+    "SolderMaskExpansion": ("MinimumSolderMaskSliver", "SilkToSolderMaskClearance"),
+}
+
+
 def compare(kinds, before_rules, after_rules):
-    """[{"kind", "label", "before", "after", "verdict"}] for the written kinds that had violations before or after.
-    verdict: "dropped" (fewer after), "no effect" (the same number), "worse" (more)."""
+    """[{"kind", "label", "before", "after", "verdict"}] for the written kinds (and the violation kinds they drive, DRIVES) that had
+    violations before or after. verdict: "dropped" (fewer after), "no effect" (the same number), "worse" (more)."""
     rows = []
-    for kind in sorted(set(kinds)):
+    every = set(kinds)
+    for kind in kinds:
+        every.update(DRIVES.get(kind, ()))
+    for kind in sorted(every):
         b, a = count_of(kind, before_rules), count_of(kind, after_rules)
         if b == 0 and a == 0:
             continue
