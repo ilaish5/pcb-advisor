@@ -85,6 +85,7 @@ async function apiInner(path, body, opts = {}) {
   }
   if (!r.ok && data.project_missing) { PROJECT_GONE = true; if (typeof bootFailed === 'function') bootFailed(new Error(data.error)); throw new Error(data.error); }       // a stale tab or a typo: say so once, do not ask again every 4 s
   if (!r.ok && /altium/i.test(String(data.error || '')) && typeof readyTried !== 'undefined') { readyTried = true; if (typeof readyShow === 'function') readyShow(); }       // an Altium action was tried: the not-linked banner may show
+  if (!r.ok && !opts.soft && typeof altiumRefusalTouched === 'function') altiumRefusalTouched(data.error);       // a refusal of the reach kind: ask Altium now
   if (!r.ok && !opts.soft) { toast(data.error || ('Error ' + r.status), data.internal && typeof go === 'function' ? {label: 'Open Settings', onClick: () => go('settings')} : null, {bad: true, title: apiFailTitle(path, r.status)}); throw new Error(data.error || r.status); }
   return data;
 }
@@ -583,6 +584,7 @@ document.addEventListener('click', async e => {
     // A registered data-act wins over the generic data-* routes below, so a button may carry data-ref / data-src as
     // arguments for its action (btn() in kit.js turns plain keys into data-* attributes).
     const fn = d.act && ACTIONS[d.act];
+    if (d.act && typeof ALTIUM_ACTS !== 'undefined' && ALTIUM_ACTS.includes(d.act) && typeof altiumActionTouched === 'function') altiumActionTouched();       // gate by itself when Altium starts from closed
     if (fn) { await fn(el, d, e); return; }
     if (d.decide) { setState(await api('/api/proposal', {id: d.pid, decision: d.decide})); render(true); if (d.decide === 'approved' && typeof bomAutoCheckAfterApproval === 'function') bomAutoCheckAfterApproval(); return; }      // the proposal card shows the decision; no toast
     if (d.accept) { setState(await api('/api/library/accept', {line: d.accept})); render(true); toast('Accepted'); return; }

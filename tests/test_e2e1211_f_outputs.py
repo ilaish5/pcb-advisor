@@ -60,3 +60,15 @@ def test_make_all_again_is_held_by_the_same_gate():
 def test_the_outputs_header_never_shows_the_exports_path():
     head = OUT[OUT.index("function outHeader"):OUT.index("const outExportItems")]
     assert "exports_dir" not in head and "in exports/" in head
+
+
+@needs_node
+def test_g_export_menu_bom_and_cpl_items_use_the_same_gate(tmp_path):
+    why = "Not made yet: the board has unrouted nets."
+    pre = "const BOM_EXPORTS={jlc:'J',generic:'G'};"
+    seg = OUT[OUT.index("const outExportItems"):OUT.index("function outRow")]
+    tail = ";process.stdout.write(JSON.stringify(outExportItems()))"
+    items = _run(tmp_path, _src(tmp_path, {"blocked": True, "why": why, "page": "pcb"}) + pre + seg + tail)
+    assert len(items) == 4 and all(i["disabled"] and i["why"] == why for i in items)
+    items = _run(tmp_path, _src(tmp_path, None) + pre + seg + tail)
+    assert not any(i["disabled"] for i in items)

@@ -2124,6 +2124,71 @@ def _stop_check(project):
             raise StepStopped()
 
 
+# A window of Altium's own (Sign In) can open between two steps, or stop a step. The run then WAITS: it never pauses a running script, never closes
+# the window, never fails on its own timeout (only Stop ends the wait). The gate is before each bridge step; a step that comes back with the plain
+# refusal ("pure": nothing was written) is run again after the window closed. A step that stopped for the window after it had written ("mixed")
+# is run again only when its script is idempotent, decided per step from what it does:
+#   library.build   rebuilds the project library from the BOM: same input, same files            -> again
+#   altium.import_rules  rules are matched by name and updated                                      -> again
+#   outjob.generate / run_outjob  rewrites the OutJob / the output files                            -> again
+#   run_drc / run_erc  only read the design and write their report                                  -> again
+#   add_pcb         adds a document to the project (a second run would add a second one)           -> never after writes
+#   draw, place, route  change the board / sheets in place (the half-changed words offer the reload) -> never after writes
+MODAL_WAIT_S = 3.0
+RERUN_AFTER_WRITE = {"library.build", "altium.import_rules", "outjob.generate", "altium.run_outjob", "altium.run_drc", "altium.run_erc"}
+MODAL_RERUN_MAX = 3         # refusals in a row with no window to see: not a window we can wait for
+
+
+def _modal_text(said):
+    from altium import bridge
+    if said == bridge.SIGN_IN_OPEN:
+        return "Altium opened its Sign In window: sign in (or choose to work offline). I'll continue by myself when it closes."
+    return said.split(":")[0].rstrip(". ") + ": close it. I'll continue by myself when it closes."
+
+
+def _modal_wait(project, bridge):
+    """Before a bridge step: while Altium shows a blocking window, the run says so (the live list's line) and checks again every few seconds.
+    Stop is read each time round. Returns at once when there is no such window."""
+    said = bridge.modal_now()
+    if not said:
+        return
+    try:
+        while said:
+            _stop_check(project)
+            with RUNS_LOCK:
+                run = STEP_RUNS.get(project)
+                if run is not None:
+                    run["waiting"] = _modal_text(said)
+            _run_progress(project, {"text": _modal_text(said)})
+            time.sleep(MODAL_WAIT_S)
+            said = bridge.modal_now()
+    finally:
+        with RUNS_LOCK:
+            run = STEP_RUNS.get(project)
+            if run is not None:
+                run.pop("waiting", None)
+                run.pop("progress", None)
+
+
+def _gated(project, bridge, key, fn):
+    """Run one bridge step behind the modal gate (see above). `key` names the step in RERUN_AFTER_WRITE."""
+    seen = 0
+    while True:
+        _modal_wait(project, bridge)
+        try:
+            return fn()
+        except bridge.BridgeError as exc:
+            kind = bridge.modal_refusal(exc)
+            if not (kind == "pure" or (kind == "mixed" and key in RERUN_AFTER_WRITE)):
+                raise
+            seen += 1
+            if seen > MODAL_RERUN_MAX and not bridge.modal_now():
+                raise
+            if not bridge.modal_now():
+                _stop_check(project)
+                time.sleep(MODAL_WAIT_S)
+
+
 def _stopped_body(project, done):
     """The answer of a stopped run: what ran last, and that nothing after it did."""
     with RUNS_LOCK:
@@ -2389,6 +2454,10 @@ def _prep_said(project, kind, res):
         return ""
 
 
+_STEP_KEY = {"draw": "altium.draw_schematic", "place": "altium.place_pcb", "route": "altium.route_pcb", "rules": "altium.import_rules",
+             "outputs": "altium.run_outjob", "drc": "altium.run_drc", "erc": "altium.run_erc"}
+
+
 def _run_step(project, sess, step, data, bridge):
     final, done, current = _CONSENT_ACTION[step], [], _CONSENT_ACTION[step]
     replace = _truthy(data.get("replace"))        # for the step itself: a preparation never replaces anything
@@ -2408,7 +2477,7 @@ def _run_step(project, sess, step, data, bridge):
             _run_mark(project, current, "running")
             if current == "library.build":
                 try:
-                    res = bridge.build_library(project)
+                    res = _gated(project, bridge, current, lambda: bridge.build_library(project))
                 except bridge.BridgeError as exc:
                     if step != "draw":
                         raise
@@ -2416,11 +2485,11 @@ def _run_step(project, sess, step, data, bridge):
                     _run_mark(project, current, "failed", _short(str(exc)))
                     continue
             elif current == "altium.add_pcb":
-                res = bridge.add_pcb(project)
+                res = _gated(project, bridge, current, lambda: bridge.add_pcb(project))
             elif current == "outjob.generate":
-                res = bridge.add_outjob(project)
+                res = _gated(project, bridge, current, lambda: bridge.add_outjob(project))
             else:
-                res = bridge.import_rules(project)
+                res = _gated(project, bridge, current, lambda: bridge.import_rules(project))
             said = _prep_said(project, current, res)
             done.append((current, said))
             _run_mark(project, current, "done", said or pathlib.Path(str((res or {}).get("file") or "")).name)
@@ -2449,7 +2518,7 @@ def _run_step(project, sess, step, data, bridge):
             current = "library.build"
             _run_insert(project, current, final)
             try:
-                res = bridge.build_library(project)
+                res = _gated(project, bridge, current, lambda: bridge.build_library(project))
                 said = _prep_said(project, current, res)
                 done.append((current, said))
                 _run_mark(project, current, "done", said)
@@ -2460,7 +2529,7 @@ def _run_step(project, sess, step, data, bridge):
             _stop_check(project)
         _run_mark(project, final, "running")
         try:
-            res = the_step()
+            res = _gated(project, bridge, _STEP_KEY[step], the_step)
         except bridge.BridgeError as exc:
             # the library exists but lacks a part of this sheet (a line approved after the last build): the step says so before it
             # touches anything. That is the one case where a rebuild is needed, so build and try the step once more
@@ -2468,14 +2537,14 @@ def _run_step(project, sess, step, data, bridge):
                 raise
             current = "library.build"
             _run_insert(project, current, final)
-            res = bridge.build_library(project)
+            res = _gated(project, bridge, current, lambda: bridge.build_library(project))
             said = _prep_said(project, current, res)
             done.append((current, said))
             _run_mark(project, current, "done", said)
             current = final
             _stop_check(project)
             _run_mark(project, final, "running")
-            res = the_step()
+            res = _gated(project, bridge, _STEP_KEY[step], the_step)
     except StepStopped:           # nothing is running in Altium now; what ran before stays done and is told to the agent
         body = _stopped_body(project, done)
         _step_note(project, sess, step, done, failure=f"then the student pressed Stop: {body['message']}")
@@ -3639,7 +3708,9 @@ def run_skill(name, project, *args):
         return export_bom.export(project, *args)
     if name == "check":
         import check_availability
-        return {"results": check_availability.check(project, set(args) or None)}
+        keys = set(args) or None
+        res = check_availability.check(project, keys)
+        return {"results": res, "count": check_availability.stock_count(store.bom_lines(project), store.supply_for(project))}
     if name == "verify":
         import verify_part
         return verify_part.verify(project, args[0])
@@ -5080,6 +5151,18 @@ class Handler(BaseHTTPRequestHandler):
                 })
                 return self._send(200, {**state(), "proposed": {"id": rec["id"], "footprint_lock": rec["changes"].get("footprint_lock") or "",
                                                                 "lock_note": rec.get("lock_note", "")}})
+            except Exception as exc:
+                return self._send(400, {"error": str(exc)})
+
+        if path == "/api/bom/propose-missing":         # one click on the 'role names N parts' warning: a normal card for the missing refs
+            line_key = data.get("line")
+            try:
+                rec = store.propose_missing_refs(proj, line_key, session=sess)
+                import background
+                background.proposal_lcsc_async(proj)
+                say(proj, sess, {"ts": now(), "role": "agent", "text": f"Proposed the missing refs for {line_key}: {', '.join(rec['changes'].get('refs') or [])}",
+                                 "proposals": [rec["id"]]})
+                return self._send(200, {**state(), "proposed": {"id": rec["id"]}})
             except Exception as exc:
                 return self._send(400, {"error": str(exc)})
 

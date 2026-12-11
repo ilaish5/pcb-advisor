@@ -295,8 +295,8 @@ function outRemakeBtn(f) {
   const p = outRemakePlan(f);
   if (p.kind === 'none') return p.why ? `<span class="out-remake-why muted" title="${esc(p.why)}">No Make again</span>` : '';
   const altium = p.kind === 'altium', block = outBlockWhy();       // ONE gate, the header's: while the board blocks the outputs no row makes anything again
-  const title = altium && !outAltiumLinked() ? 'Link an Altium project in Settings first: Altium has to write the Gerbers.' : block || p.why;
-  return btn(p.label, {kind: 'line', size: 'sm', act: 'remake', name: f.name, title, disabled: (altium && !outAltiumLinked()) || !!block || !!pvBusy, cls: 'out-remake'});
+  const title = block || (altium && !outAltiumLinked() ? 'Link an Altium project in Settings first: Altium has to write the Gerbers.' : p.why);
+  return btn(block ? 'Make again' : p.label, {kind: 'line', size: 'sm', act: 'remake', name: f.name, title, disabled: (altium && !outAltiumLinked()) || !!block || !!pvBusy, cls: 'out-remake'});
 }
 // An in-page confirm dialog, not the browser one: resolves true on the confirm button, false on Cancel or Esc.
 function outConfirm({title, body, confirm}) {
@@ -383,10 +383,10 @@ function outHeader(files, hasAlt) {
     {n: old, label: 'out of date', tone: 'warn', title: 'Made from a design that has changed since, or edited by hand: export again before ordering'}]);
   return viewHeader({title: 'Outputs', meta, actions, primary, next: vhNext('outputs')});
 }
-const outExportItems = () => [
-  {label: BOM_EXPORTS.jlc, act: 'export', attrs: {fmt: 'jlc'}},
-  {label: BOM_EXPORTS.generic, act: 'export', attrs: {fmt: 'generic'}},
-  {label: 'Pick and place (CPL)', act: 'gen-cpl'},
+const outExportItems = () => [       // every item reads the ONE gate (outBlockWhy), the same as the Make again rows
+  {label: BOM_EXPORTS.jlc, act: 'export', attrs: {fmt: 'jlc'}, disabled: !!outBlockWhy(), why: outBlockWhy()},
+  {label: BOM_EXPORTS.generic, act: 'export', attrs: {fmt: 'generic'}, disabled: !!outBlockWhy(), why: outBlockWhy()},
+  {label: 'Pick and place (CPL)', act: 'gen-cpl', disabled: !!outBlockWhy(), why: outBlockWhy()},
   {label: 'Gerber zip for JLC', hint: outBlockWhy() ? 'blocked' : 'from Altium', act: 'gen-gerber-zip', disabled: !!outBlockWhy(), why: outBlockWhy()},
 ];
 function outRow(f, showTimes, showLin) {
@@ -485,6 +485,7 @@ onAct('gen-outjob', async (el, d, e) => {
   return;
 });
 onAct('gen-cpl', async (el, d, e) => {
+  if (outBlockWhy()) { toast(outBlockWhy(), null, {bad: true}); return; }
   const r = await api('/api/cpl/export', {});
   (r.warnings || []).forEach(w => toast(w, null, {bad: true}));
   await outWrote('Pick and place (CPL) exported', r.name);

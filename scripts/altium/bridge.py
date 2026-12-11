@@ -398,10 +398,50 @@ def plain_blocker(windows, boxes):
     return ""
 
 
+MODAL_WORDS = re.compile(r"sign in window|window open that blocks it", re.I)
+_PURE_REFUSAL = re.compile(re.escape(SIGN_IN_OPEN) + r"|Altium has a window open that blocks it( \([^)]*\))?: close it, then click again\.")
+
+
+SIGN_IN_SEEN = {"episodes": 0, "open": False}       # Sign In windows seen holding Altium (a window that stays open is ONE episode); read by the setup check
+
+
+def note_sign_in(said):
+    """Count the Sign In window the checks above saw: an episode starts when it was not the last thing seen. Never raises."""
+    now = said == SIGN_IN_OPEN
+    if now and not SIGN_IN_SEEN["open"]:
+        SIGN_IN_SEEN["episodes"] += 1
+    SIGN_IN_SEEN["open"] = now
+
+
+def sign_in_episodes():
+    return SIGN_IN_SEEN["episodes"]
+
+
+def modal_now():
+    """The sentence of the window of Altium's own that blocks it right now ("" when none, or when it cannot be looked at: a failed look never
+    holds a run). Looks only; the same evidence rule as modal_blocker."""
+    try:
+        said = modal_blocker(_x2_windows())
+    except Exception:  # noqa: BLE001 - not knowing is not a reason to wait
+        return ""
+    note_sign_in(said)
+    return said
+
+
+def modal_refusal(exc):
+    """How a stopped step relates to a blocking window: "pure" (the refusal before anything was written: re-running the step is always safe),
+    "mixed" (the step stopped for that window after it had written: the words carry the half-changed advice) or "" (some other failure)."""
+    text = str(exc)
+    if _PURE_REFUSAL.fullmatch(text.strip()):
+        return "pure"
+    return "mixed" if MODAL_WORDS.search(text) else ""
+
+
 def check_no_modal():
     """Before any bridge step: refuse (BridgeError, plain sentence) while a modal window of Altium's own is open. Nothing is closed."""
     wins = _x2_windows()
     said = modal_blocker(wins)
+    note_sign_in(said)
     if said:
         runlog.event("altium-modal-window", project=getattr(runlog.ctx, "project", "") or "", text=said,
                      windows=[f"{w.get('cls')}: {w.get('title')}" for w in wins if w.get("visible")][:12])
@@ -2824,8 +2864,18 @@ _RELOAD_SHEETS = {}     # project -> the SchDocs a half-drawn sheet left open, f
 
 
 def _discard_words(what):
-    return (f"Altium could not close the half-{what} board from here: click {RELOAD_WORDS}. That discards every unsaved change to the board "
-            f"in Altium, including the half-finished {what} work; the file on disk is kept.")
+    """ONE next step: the one click. (The cause's own advice, such as "sign in, then click again", is dropped by _cause_words.)"""
+    return (f"Altium could not close the half-{what} board from here. Click {RELOAD_WORDS} (it discards every unsaved change to the board "
+            f"in Altium; the file on disk is kept).")
+
+
+def _cause_words(exc):
+    """The cause of a stop as a fact, without its own next step: a message that ends in advice ("..., then click again") would be a second
+    next step beside the reload click. Only the part before its first colon is kept then."""
+    text = str(exc)
+    if re.search(r"\b(click|try|run it) again\b", text, re.I):
+        text = text.split(":")[0].rstrip(". ") + "."
+    return text
 
 
 def _revert(prj, pcb, what):
@@ -2842,7 +2892,7 @@ def _half_changed(exc, prj, pcb, what, tail=""):
     """The error to raise after a step's writes started: exc's text plus _revert's words (and `tail`); the reload offer is set only when
     the board is still open in Altium."""
     words = _revert(prj, pcb, what)
-    return (BoardHalfChanged if RELOAD_WORDS in words else BridgeError)(str(exc) + words + tail)
+    return (BoardHalfChanged if RELOAD_WORDS in words else BridgeError)(_cause_words(exc) + words + tail)
 
 
 def _half_sheets(exc, project, prj, docs):
@@ -2852,8 +2902,8 @@ def _half_sheets(exc, project, prj, docs):
         return BridgeError(str(exc) + " The unfinished sheet was closed in Altium without saving; the file on disk is as it was.")
     except BridgeError:
         _RELOAD_SHEETS[project] = [str(d) for d in docs]
-        err = BoardHalfChanged(str(exc) + " Altium could not close the half-drawn sheet from here: click Reload the sheets from disk. That "
-                               "discards every unsaved change to those sheets in Altium, including the half-drawn work; the files on disk are kept.")
+        err = BoardHalfChanged(_cause_words(exc) + " Altium could not close the half-drawn sheet from here. Click Reload the sheets from disk (it "
+                               "discards every unsaved change to those sheets in Altium; the files on disk are kept).")
         err.reload_offer = "sheet"
         return err
 

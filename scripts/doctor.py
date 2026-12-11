@@ -102,6 +102,14 @@ class Probe:
         except Exception:
             return None
 
+    def sign_in_episodes(self):
+        """How many times Altium's Sign In window held it while this app was running (counted by the bridge)."""
+        try:
+            import altium.bridge as bridge
+            return bridge.sign_in_episodes()
+        except Exception:  # noqa: BLE001
+            return 0
+
     def altium_status(self):
         """{running, executor ("ok" / "blocked" / "not tested"), error}: a PING script in the open Altium (bridge.status)."""
         try:
@@ -261,6 +269,14 @@ def check_altium(p, ping=False):
                   "Set its folder in Settings (altium.install_path).", click="settings")
 
 
+def check_altium_signin(p):
+    """One line, only once Sign In was seen holding Altium more than once: how to make it stop. Nothing of Altium's login is automated."""
+    if not p.windows or p.sign_in_episodes() < 2:
+        return None
+    return _check("altium-signin", "Altium keeps asking you to sign in", "warn",
+                  "Sign in to Altium once, or choose to work offline in Altium's own settings. Then it stops asking.")
+
+
 def check_network(p):
     if p.reachable(JLC_URL):
         return _check("network", "Network to JLCPCB", "ok", "jlcpcb.com reachable")
@@ -310,7 +326,7 @@ def run(probe=None, engine=None, altium=False):
     p = probe or Probe()
     checks = [check_python(p), check_python_alias(p), check_venv(p), check_requirements(p), check_git(p)]
     claude = check_claude(p, engine)
-    checks += [claude, check_signin(p, engine, claude), check_agy(p, engine), check_altium(p, altium), check_network(p),
+    checks += [claude, check_signin(p, engine, claude), check_agy(p, engine), check_altium(p, altium), check_altium_signin(p), check_network(p),
                check_port(p), check_workspace(p), check_path_chars(p)]
     checks = [c for c in checks if c]
     return {"checks": checks, "ok": not any(c["blocking"] for c in checks),
