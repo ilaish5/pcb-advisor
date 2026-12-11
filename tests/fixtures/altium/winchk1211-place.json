@@ -1,0 +1,24 @@
+{
+  "board": "WinChk-1211 (4 layers, 50 x 50 mm), after Place (replace) + C11 moved by script; unrouted",
+  "captured": "2026-12-11 live, Altium AD26, main 3e71dec",
+  "units": "mil, Altium board origin",
+  "C11": {"x": 2299.213, "y": 1807.087, "rotation": 90, "layer": "Top Layer", "footprint": "C0402",
+          "pad1": {"net": "+3V3", "x": 2299.213, "y": 1790.552, "size": [19.685, 21.26]},
+          "pad2": {"net": "GND", "x": 2299.213, "y": 1823.622, "size": [19.685, 21.26]}},
+  "U1_pin9_VDDA": {"x": 2253.937, "y": 1872.047},
+  "C11_to_U1_pin9_mm": 2.4,
+  "verdict": "NOT LEGAL",
+  "clearance_checks": {
+    "C11-1 vs Y1-3 (HSE_OUT)": {"distance_mil": 0.0, "rule_gap_mil": 6.0, "violates": true, "note": "copper of pad C11-1 touches/overlaps crystal pad Y1-3 (Y1-3 55.1 x 47.2 mil at 2287.4,1765.7; C11-1 spans y 1779.9-1801.2): this is the 'pad C11-1 is too close to other copper' of Route"},
+    "C11-2 vs Y1-3": {"distance_mil": 24.4, "violates": false},
+    "C11-2 vs U1-9": {"distance_mil": 38.0, "violates": false},
+    "check_placement C11": "bounding_box_overlap with Y1 (45.3 x 33.5 mil) and with U1 (45.3 x 20.7 mil)"
+  },
+  "batch_drc": {
+    "violations_total": 165,
+    "Clearance": 0, "Short-Circuit": 0, "Un-Routed Net": 155, "Board Clearance": 2, "Annular Ring": 4,
+    "Silk To Solder Mask": 3, "Silk To Silk": 1,
+    "note": "Altium batch DRC and check_objects_drc report 0 Clearance/Short for C11 although the clearance tool measures 0 mil to Y1-3: the DRC does not see this overlap (pad pair not checked). Judge by the clearance tool / geometry, not by DRC."
+  },
+  "scrubbed": "the user name and local paths in the binary were overwritten by same-length filler; parser read_pcbdoc still reads the file"
+}
