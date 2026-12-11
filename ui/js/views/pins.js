@@ -43,8 +43,11 @@ function pinsCanVerify(l) {      // Verify is foregone for a diode/LED (text can
   if (!pinsOpen_(l)) return true;
   return !!l.datasheet && !((l.refs || []).length && (l.refs || []).every(r => /^(D|LED)\d/i.test(r)));
 }
+/* a part the server lists under "later" (off every sheet, or no pin wired) cannot be asked about yet: no button that only toasts "Nothing to confirm yet" */
+function pinsLater(l) { const w = pinsWaiting(); return !!(l && w && (w.later || []).some(r => r.line === l.key)); }
 function pinsConfirmBtn(key, o) {
   const l = (S.bom || []).find(b => b.key === key);
+  if (pinsLater(l)) return '<span class="m pins-later" title="Pins are asked about once a pin of this part is wired on the schematic">Asked once a pin is wired</span>';
   return pinsOpen_(l) ? btn('Confirm pins', {...o, act: 'confirm-pins', line: key, title: 'Look at the datasheet page next to the pins, then one click'}) : '';
 }
 /* what the Verify toast says: the result and its first reason, never the bare word "unchecked" */

@@ -135,6 +135,40 @@ def test_row11_build_library_says_create_the_project_first_before_any_click():
     assert "No Altium project is linked" in _t("scripts/altium/bridge.py")  # the server refusal stays
 
 
+def _run_pins_js(state):
+    import shutil
+    import subprocess
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node is not installed")
+    src = _t("ui/js/views/pins.js")
+    i = src.index("function pinsOpen_(l)")
+    body = src[i:src.index("/* what the Verify toast says")]
+    j = src.index("function pinsWaiting()")
+    waiting = src[j:src.index("\n", j)]
+    prog = ("const esc = s => String(s); const btn = (t, o) => '<button>' + t + '</button>';\n"
+            f"let S = {json.dumps(state)};\n{waiting}\n{body}\n"
+            "console.log(JSON.stringify([pinsConfirmBtn('a'), pinsConfirmBtn('b'), pinsLater(S.bom[0])]));")
+    out = subprocess.run([node, "-e", prog], capture_output=True, text=True, timeout=30)
+    assert out.returncode == 0, out.stderr
+    return json.loads(out.stdout)
+
+
+def test_row1_no_confirm_button_on_a_part_with_no_wired_pin():
+    st = {"bom": [{"key": "a", "refs": ["U1"], "pins_status": "not_checked"}, {"key": "b", "refs": ["U2"], "pins_status": "not_checked"}],
+          "pin_decisions": {"waiting": {"groups": [{"lines": ["b"]}], "later": [{"line": "a", "refs": ["U1"]}]}}}
+    a, b, later = _run_pins_js(st)
+    assert "Confirm pins" not in a and "once a pin is wired" in a             # the dead button is replaced by its reason
+    assert "Confirm pins" in b                                                # a wired part keeps the button
+    assert later is True
+
+
+def test_row1_bom_status_text_says_when_it_is_asked_and_the_tag_stays_orange():
+    bom = _t("ui/js/views/bom.js")
+    assert "pinsLater(l)" in bom and "'Pins not checked'" in bom
+    assert "once a pin is wired" in bom
+
+
 def test_row10_ui_does_not_tell_the_student_to_copy():
     out = _t("ui/js/views/outputs.js")
     assert "Copy it into your Altium project folder" not in out
