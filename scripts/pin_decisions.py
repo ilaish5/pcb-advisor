@@ -446,13 +446,18 @@ def waiting(project):
     qs = questions(project, rows)
     bom = {l["key"]: l for l in store.bom(project, write=False)}
     bulk = [ln for q in qs if not q["own_look"] for ln in q["lines"]]
+    lib = {r["line"]: r for r in store.library_view(project)}
+    # The datasheets the tool could not read: ONE list "check these by hand" built from the same rows (a subset of all_rows, so never a second count)
+    by_hand = [{"line": r["line"], "refs": r["refs"], "mpn": r.get("mpn") or "", "datasheet": (bom.get(r["line"]) or {}).get("datasheet") or ""}
+               for r in all_rows if (lib.get(r["line"]) or {}).get("ds_unreadable") and r.get("status") in ("unverified", "not_checked")]
     # one count for every place that shows it (E11): parts (designators), from the same rows the gate refuses on
     return {**store.pin_counts(all_rows), "questions": len(qs),
             "later": [{"line": r["line"], "refs": r["refs"], "mpn": r.get("mpn") or "", "issues": r["issues"]} for r in all_rows if not r.get("decidable", True)], "own_look": sum(1 for q in qs if q["own_look"]),
             "auto_verified": sum(1 for l in bom.values() if l.get("pins_basis") == "library_model"),
             "fetchable": sum(1 for q in qs if q["fetchable"]), "groups": qs, "bulk": bulk,
             "blind": [r for q in qs if q["blind"] for r in q["refs"]],
-            "lib_buttons": {r["line"]: row_buttons(r, bom.get(r["line"])) for r in store.library_view(project)}}
+            "by_hand": by_hand,
+            "lib_buttons": {r["line"]: row_buttons(r, bom.get(r["line"])) for r in lib.values()}}
 
 
 def accept_all(project, lines=None, reason="", basis=None):

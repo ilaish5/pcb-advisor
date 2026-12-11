@@ -88,15 +88,24 @@ function pinsWaitingBar() {
   const fetch = w.fetchable ? btn(dfmRecheckBusyNow() ? 'Fetching…' : 'Fetch datasheets', {kind: 'line', size: 'sm', act: 'recheck-pins', title: 'The tool downloads the datasheet itself and checks the pins against it'}) : '';
   return `<div class="pins-bar" role="status"><span class="pins-bar-t">${head}${ownTxt}${auto}</span>${pinsConfirmAllBtn()}${fetch}</div>`;
 }
+/* ONE list "check these by hand before the schematic": the parts whose linked datasheet the tool could not read (server: waiting.by_hand, a subset of the
+   waiting parts, so never a second count). Shown inside the waiting chip's own panel; each name opens its datasheet, fitted to the width. */
+function pinsByHandHTML(w) {
+  const h = (w && w.by_hand) || [];
+  if (!h.length) return '';
+  const one = x => (x.datasheet ? btn('', {kind: 'link', src: x.datasheet, html: `<span class="m">${esc(refsLabel(x.refs))}</span>`, title: 'Open the datasheet: look at the pin table yourself'}) : `<span class="m">${esc(refsLabel(x.refs))}</span>`);
+  return `<p><strong>Check by hand: ${h.length} ${h.length === 1 ? 'datasheet' : 'datasheets'} the tool could not read</strong> ${h.map(one).join(' ')}</p>`;
+}
 function pinsWaitingChip() {       // the same facts as the bar, as a chip of the notice area; the buttons stay beside it
   const w = pinsWaiting();
-  if (!w || !w.questions) return null;
+  if (!w || !(w.questions || (w.by_hand || []).length)) return null;
   const n = pinsCount('to_confirm'), nOwn = pinsCount('conflicts');
   const fetch = w.fetchable ? btn(dfmRecheckBusyNow() ? 'Fetching…' : 'Fetch datasheets', {kind: 'line', size: 'sm', act: 'recheck-pins', title: 'The tool downloads the datasheet itself and checks the pins against it'}) : '';
-  const label = [n ? `${pinsNum(n)} ${n === 1 ? 'part waits' : 'parts wait'} for your confirmation` : '', nOwn ? `${pinsNum(nOwn)} ${nOwn === 1 ? 'part needs' : 'parts need'} your own look` : ''].filter(Boolean).join(' · ');
+  const hand = (w.by_hand || []).length;
+  const label = [n ? `${pinsNum(n)} ${n === 1 ? 'part waits' : 'parts wait'} for your confirmation` : '', nOwn ? `${pinsNum(nOwn)} ${nOwn === 1 ? 'part needs' : 'parts need'} your own look` : '', !n && !nOwn && hand ? `${hand} ${hand === 1 ? 'datasheet' : 'datasheets'} to check by hand` : ''].filter(Boolean).join(' · ');
   const g = pinsBulkGroups(), own = (w.groups || []).filter(x => x.own_look);
   const names = g.slice(0, 6).map(x => refsLabel(x.refs)).join(', ') + (g.length > 6 ? ` and ${g.length - 6} more` : '');
-  const panel = `<p>${n ? `<strong>${esc(label.split(' · ')[0])}</strong> <span class="m">${esc(names)}</span>` : ''}${nOwn ? `${n ? '<br>' : ''}<strong>${pinsNum(nOwn)} ${nOwn === 1 ? 'part needs' : 'parts need'} your own look</strong> <span class="m">${esc(own.map(x => refsLabel(x.refs)).join(', '))}</span>` : ''}</p><p class="muted">Pins nobody has checked against a datasheet. Accept them as drawn (each stays listed as an accepted risk and can be revoked), or fetch the datasheets.</p>`;
+  const panel = `<p>${n ? `<strong>${esc(label.split(' · ')[0])}</strong> <span class="m">${esc(names)}</span>` : ''}${nOwn ? `${n ? '<br>' : ''}<strong>${pinsNum(nOwn)} ${nOwn === 1 ? 'part needs' : 'parts need'} your own look</strong> <span class="m">${esc(own.map(x => refsLabel(x.refs)).join(', '))}</span>` : ''}</p>${pinsByHandHTML(w)}<p class="muted">Pins nobody has checked against a datasheet. Accept them as drawn (each stays listed as an accepted risk and can be revoked), or fetch the datasheets.</p>`;
   const mine = {k: 'pins:wait', type: 'problem', tone: 'warn', label, title: 'Pins nobody has checked against a datasheet', panel, acts: pinsConfirmAllBtn() + fetch};
   return (typeof nowChip === 'function' && nowChip('bom:pins', 'bom', {k: 'pins:wait', panel, acts: mine.acts})) || mine;       // the header's words for the same fact
 }

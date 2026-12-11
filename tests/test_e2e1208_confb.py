@@ -79,3 +79,33 @@ S.ledger.items = [{id: 'F-1', presets: ['First reason here', 'Second reason here
     assert out["a"][0] == ["First reason here", "Second reason here"]
     assert out["a"][1][0][1]["reason"] == "Second reason here"
     assert out["b"][0] is None and out["b"][1][0][1]["reason"] == "Only one reason"      # one preset: one click, no dialog
+
+
+# ---- row 12: one list "check these by hand" -------------------------------------------------------------------------------------------
+
+def test_by_hand_list_is_a_subset_of_pins_to_resolve_and_names_only_unreadable_datasheets(empty, monkeypatch):
+    import pin_decisions
+    import store
+    rows = [{"line": "a", "refs": ["U1"], "mpn": "X1", "status": "unverified", "decidable": True, "issues": ""},
+            {"line": "b", "refs": ["U2"], "mpn": "X2", "status": "unverified", "decidable": False, "issues": ""},
+            {"line": "c", "refs": ["U3"], "mpn": "X3", "status": "unverified", "decidable": True, "issues": ""},
+            {"line": "d", "refs": ["U4"], "mpn": "X4", "status": "mismatch", "decidable": True, "issues": ""}]
+    monkeypatch.setattr(store, "pins_to_resolve", lambda *a, **k: rows)
+    monkeypatch.setattr(store, "library_view", lambda p: [{"line": "a", "ds_unreadable": True}, {"line": "b", "ds_unreadable": True},
+                                                          {"line": "c", "ds_unreadable": False}, {"line": "d", "ds_unreadable": True}])
+    monkeypatch.setattr(store, "bom", lambda p, write=False: [{"key": k, "refs": [], "datasheet": k + ".pdf"} for k in "abcd"])
+    monkeypatch.setattr(pin_decisions, "questions", lambda p, r=None: [])
+    w = pin_decisions.waiting(empty)
+    assert [h["line"] for h in w["by_hand"]] == ["a", "b"]       # not-yet-decidable rows are in the list too; a conflict has its own look
+    assert {h["line"] for h in w["by_hand"]} <= {r["line"] for r in store.pins_to_resolve(empty)}
+    assert w["parts"] == 4 and w["by_hand"][0]["datasheet"] == "a.pdf"
+
+
+PINS_JS = (REPO / "ui" / "js" / "views" / "pins.js").read_text(encoding="utf-8")
+VIEWER_JS = (REPO / "ui" / "js" / "viewer.js").read_text(encoding="utf-8")
+
+
+def test_the_one_chip_carries_the_by_hand_list_and_the_viewer_fits_the_width():
+    assert "pinsByHandHTML" in PINS_JS
+    assert PINS_JS.count("'pins:wait'") == 2       # still the one chip, same record
+    assert "view=FitH" in VIEWER_JS
