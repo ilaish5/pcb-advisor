@@ -42,3 +42,10 @@ def test_w5_a_tenting_preset_rule_the_script_never_writes_is_covered_not_differs
     assert row.get("tool_covered") is True and ".RUL" in row["detail"]
     # the other rules carry no such flag
     assert not [r for r in rules_mod.diff_rules(board, preset) if r["rule"] != via["name"] and r.get("tool_covered")]
+
+
+def test_w8_gate_chip_names_the_reject_items_not_waiting_for_the_board():
+    import pathlib
+    js = (pathlib.Path(__file__).resolve().parent.parent / "ui" / "js" / "views" / "outputs.js").read_text(encoding="utf-8")
+    assert "g.reject ? `${plural(g.reject, 'DRC item')} JLC would reject`" in js
+    assert js.index("g.reject ? `${plural") < js.index("waiting for ${OUT_WAITS")

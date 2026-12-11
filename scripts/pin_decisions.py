@@ -677,6 +677,13 @@ def write_manifest(project, made_anyway=None):
     import workspace
     path = store.pdir(project) / "exports" / f"{workspace.safe_name(project)}_order_manifest.json"
     every, unv = risks(project), store.pins_to_resolve(project)
+    try:
+        import pin_model
+        lib = pin_model.verified_lines(project)
+    except Exception:       # noqa: BLE001
+        lib = []
+    verified = {r.get("line") for r in lib}
+    unv = [r for r in unv if r.get("line") not in verified]       # W10: a part the library model verifies is not unverified: ONE bucket, the stronger verdict
     acc = [r for r in every if r["basis"] != "datasheet_page"]            # real risks only; the parts checked against a page are listed apart
     paged = [r for r in every if r["basis"] == "datasheet_page"]
     waiting = {r.get("line") for r in unv}
@@ -690,11 +697,6 @@ def write_manifest(project, made_anyway=None):
             warn = (warn + " " if warn else "") + "Warning: the board is unfinished: " + board_open + "."
     except Exception:       # noqa: BLE001 - the manifest is still written
         pass
-    try:
-        import pin_model
-        lib = pin_model.verified_lines(project)
-    except Exception:       # noqa: BLE001
-        lib = []
     try:
         import ledger
         findings = ledger.accepted_for_manifest(project)       # findings accepted with a reason (Findings list)

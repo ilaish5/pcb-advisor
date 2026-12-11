@@ -165,7 +165,7 @@ function outBlockNote(where) {
     return mine ? {k: 'sch:gate', type: 'problem', tone: 'warn', label: items.length ? `Outputs wait: ${plural(items.length, 'pin')} to decide` : 'Outputs wait for the schematic', title: outWhyWords(why), panel} : null;
   }
   const made = outGatedMade();
-  return {k: 'out:gate', type: 'problem', tone: 'warn', label: `${made ? 'Not made again yet' : 'Not made yet'}: waiting for ${OUT_WAITS[g.page] || OUT_WAITS.checks}`, title: outWhyWords(why), panel};
+  return {k: 'out:gate', type: 'problem', tone: 'warn', label: `${made ? 'Not made again yet' : 'Not made yet'}: ${g.reject ? `${plural(g.reject, 'DRC item')} JLC would reject` : `waiting for ${OUT_WAITS[g.page] || OUT_WAITS.checks}`}`, title: outWhyWords(why), panel};
 }
 function outNcChip() {       // the agent's NC proposal waits for the student's approval: a chip, its card (tick, Approve, Dismiss) in the panel
   const g = outGate();
