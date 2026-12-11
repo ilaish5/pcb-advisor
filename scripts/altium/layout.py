@@ -2769,11 +2769,13 @@ def constraint_records(doc, plan_parts):
 
 def regression_warnings(previous, current, tol_mm=0.5):
     """R3 / W24: a placement that moved a constrained part farther from its pin than the previous placement had it names that record:
-    ["C13 is 6.4 mm from U1 pin 22 (was 2.1 mm in the previous placement): this placement is worse for it"]. Records only one side has are
-    not compared."""
+    ["C13 is 6.4 mm from U1 pin 22 (was 2.1 mm in the previous placement): this placement is worse for it"]. Records only one side has, and records
+    whose target (part and pin) changed, are not compared."""
     out = []
     for ref in sorted(set(previous or {}) & set(current or {})):
         a, b = previous[ref], current[ref]
+        if (a.get("ic"), str(a.get("pin"))) != (b.get("ic"), str(b.get("pin"))):
+            continue                                 # another target than before: the old number measured something else
         if b["mm"] > a["mm"] + tol_mm:
             out.append(f"{ref} is {b['mm']:.1f} mm from {b['ic']} pin {b['pin']} (was {a['mm']:.1f} mm in the previous placement): this placement is worse for it")
     return out
