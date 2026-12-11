@@ -34,7 +34,8 @@ function ledgerItemHTML(it) {
   const [stateText, tone] = LEDGER_STATE[it.state] || [it.state, ''];
   const busy = ledgerBusy === it.id;
   const check = it.check_result && it.check_result.detail ? `<p class="muted lg-check">${esc(it.check_result.status === 'pass' ? 'Checked: ' : it.check_result.status === 'fail' ? 'Checked, still there: ' : 'Not checked: ')}${esc(it.check_result.detail)}</p>` : '';
-  const stale = it.stale_measure && (it.state === 'open' || it.state === 'student_fixed') ? `<p class="warn-t lg-stale">${esc(it.stale_measure[0].toUpperCase() + it.stale_measure.slice(1))}.</p>` : '';
+  const staleHow = (it.check || {}).type === 'manual' ? 'measure it again in Altium' : 'check again';       // only an item with a check button can be checked again
+  const stale = it.stale_measure && (it.state === 'open' || it.state === 'student_fixed') ? `<p class="warn-t lg-stale">Measured on the previous placement: ${staleHow}.</p>` : '';
   const conflict = it.conflict ? `<p class="warn-t lg-conflict">Do not do this: it breaks a rule of this tool (${esc(it.conflict.rule)}). ${esc(it.conflict.why)}</p>` : '';
   const reason = it.state === 'accepted' ? `<p class="muted lg-reason">Accepted because: ${esc(it.reason)}${it.accepted_anyway ? ' (made anyway: the fab may reject this)' : ''}${it.reason_cut ? ` [${esc(it.reason_cut)}]` : ''}</p>` : '';
   const open = it.state === 'open' || it.state === 'student_fixed';

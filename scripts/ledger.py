@@ -661,8 +661,8 @@ def mark_done(project, item_id, runner=None):
         doc = load(project)
         it = _find(doc, item_id)
         it["check_result"] = {"status": res["status"], "detail": res["detail"]}
-        if res["status"] in ("pass", "fail"):
-            it.pop("stale_measure", None)           # measured again: the quoted measurement is current
+        if res["status"] in ("pass", "fail") and (it.get("check") or {}).get("type") == "placement":
+            it.pop("stale_measure", None)           # only a placement measurement makes the quoted distance current (a DRC check does not measure it)
         if res.get("evidence"):
             it["last_check"] = {**res["evidence"], "status": res["status"]}
         if res["status"] == "pass":
@@ -865,15 +865,22 @@ def _refresh_accepted_placement(project, key, text):
 
 
 _MEASURE_MM = r"\d+(?:\.\d+)?\s*mm\b"
+_DISTANCE_WORD = re.compile(r"\b(?:from|at|away|apart|distance|closer|farther|further|far|nearer|near)\b", re.I)
 
 
-def _quotes_measurement(it):
-    """An agent-made step whose text quotes a distance in mm right after one of the parts it names ("C12 at 6.61 mm"): its evidence is a placement
-    measurement. Decided by what the text quotes about the parts the item holds, never by which part."""
+def _quotes_measurement(project, it):
+    """An agent-made step whose text quotes a DISTANCE in mm of one of the parts it names ("C12 at 6.61 mm", "C11 is 8.9 mm from U1"): its evidence is
+    a placement measurement. A distance word must stand between the part and the number or right after it, so a track width or a pad size is not one.
+    The parts are the item's own, else the ones its text names (a step the agent filed with ledger.track has no refs). Never decided by which part."""
     if it.get("kind") != "hand_step" or not str(it.get("source", "")).startswith("agent"):
         return False
     text = f"{it.get('title', '')}\n{it.get('detail', '')}"
-    return any(re.search(r"\b" + re.escape(r) + r"\b[^.;\n]{0,40}?" + _MEASURE_MM, text) for r in it.get("refs") or [])
+    refs = it.get("refs") or _known_refs(project, sorted(set(_REFS.findall(text))))[0]
+    for r in refs:
+        for m in re.finditer(r"\b" + re.escape(r) + r"\b[^.;\n]{0,40}?" + _MEASURE_MM, text):
+            if _DISTANCE_WORD.search(m.group(0) + text[m.end():m.end() + 12]):
+                return True
+    return False
 
 
 def _placement_replaced(project):
@@ -888,8 +895,8 @@ def _placement_replaced(project):
                 it.pop("check_result", None)
                 it["last_check"] = None
                 changed = True
-            elif it["state"] in OPEN_STATES and not it.get("stale_measure") and _quotes_measurement(it):
-                it["stale_measure"] = "measured on the previous placement - check again"
+            elif it["state"] in OPEN_STATES and not it.get("stale_measure") and _quotes_measurement(project, it):
+                it["stale_measure"] = True
                 changed = True
         if changed:
             _save(project, doc)

@@ -63,7 +63,83 @@ def test_fstale_agent_finding_quoting_a_measurement_goes_stale_after_place(empty
     assert ledger.public(by["F-901"])["stale_measure"]
 
 
-def test_c10_the_refusal_chip_carries_the_save_button_beside_it():
-    js = (JS / "views" / "previews.js").read_text(encoding="utf-8")
-    chip = js[js.index("function pvResultChip"):js.index("function pcbStatusHTML")]
-    assert "pvSaveOffer(n, pvBusy)" in chip and "altium-save-board" in chip and "acts: soBtn" in chip
+def _agent_item(i, title, detail, refs=None, check=None):
+    it = {"kind": "hand_step", "state": "open", "severity": "warn", "source": "agent", "check": check or {"type": "manual"}, "history": [], "reason": "",
+          "opened_sha256": "", "last_check": None, "created": "t", "page": "", "id": f"F-{i}", "key": f"k{i}", "title": title, "detail": detail}
+    if refs is not None:
+        it["refs"] = refs
+    return it
+
+
+def test_review1_track_action_items_without_refs_go_stale(empty):
+    import ledger
+    doc = ledger.load(empty)
+    doc["items"].append(_agent_item(910, "Move C12 closer", "C12 at 6.61 mm from the pin is too far."))      # no refs, as ledger.track makes it
+    doc["seq"] = 910
+    ledger._save(empty, doc)
+    ledger.sync_placement(empty, [])
+    assert ledger.load(empty)["items"][0].get("stale_measure") is True
+
+
+def test_review4_numbers_that_are_not_distances_do_not_go_stale(empty):
+    import ledger
+    doc = ledger.load(empty)
+    doc["items"] += [_agent_item(911, "Route C12", "Route C12 with a 0.5 mm track.", ["C12"]), _agent_item(912, "Pad", "C12 pad 1.2 mm wide.", ["C12"])]
+    doc["seq"] = 912
+    ledger._save(empty, doc)
+    ledger.sync_placement(empty, [])
+    assert not any(i.get("stale_measure") for i in ledger.load(empty)["items"])
+
+
+def test_review2_a_drc_check_does_not_clear_the_stale_mark(empty):
+    import ledger
+    doc = ledger.load(empty)
+    doc["items"].append({**_agent_item(913, "Move C12 closer", "C12 at 6.61 mm from the pin; clearance too small", ["C12"], {"type": "drc_clean"}), "stale_measure": True})
+    doc["seq"] = 913
+    ledger._save(empty, doc)
+    orig = ledger.check_item
+    ledger.check_item = lambda project, it, runner=None: {"status": "fail", "detail": "still there", "evidence": None}
+    try:
+        it = ledger.mark_done(empty, "F-913")
+    finally:
+        ledger.check_item = orig
+    assert it.get("stale_measure") is True
+
+
+def test_review3_the_stale_note_has_no_check_again_for_manual_steps():
+    js = (JS / "views" / "ledger.js").read_text(encoding="utf-8")
+    assert "check again" not in js[js.index("const stale ="):js.index("const conflict =")] or "manual" in js[js.index("const stale ="):js.index("const conflict =")]
+    assert "measure it again in Altium" in js
+
+
+@needs_node
+def test_c10_the_refusal_chip_draws_the_save_button_beside_it(tmp_path):
+    kit, prev = (JS / "kit.js").read_text(encoding="utf-8"), (JS / "views" / "previews.js").read_text(encoding="utf-8")
+
+    def fn(src, name, end):
+        i = src.index(name)
+        return src[i:src.index(end, i)]
+    code = (fn(kit, "const NA_OPEN", "function kv(") + fn(prev, "function pvSaveOffer", "function pvNoteActs") + fn(prev, "function pvResultChip", "/* Layout's notes"))
+    stubs = ("const kesc=s=>String(s).replace(/&/g,'&amp;').replace(/\"/g,'&quot;').replace(/</g,'&lt;');const esc=kesc;"
+             "const btn=(l,o)=>`<button data-act=\"${o.act}\" data-step=\"${o.step||''}\">${l}</button>`;"
+             "let S={},pvBusy='',pvNote={pcb:{kind:'bad',text:'Altium refused a step: the board is open in Altium with unsaved changes.',warnings:[],step:'place',"
+             "saveOffer:{step:'place',replace:true}}};const pvResume=()=>{};const PV_STEPS={};const pvLaterOk=()=>false,pvCauseGone=()=>false;"
+             "const pvNoteActs=()=>'';const pvCompact=(t,w)=>({head:t,rest:'',warnings:w});const groupWarnings=()=>[];const pvSeedNote=()=>null;const plural=(n,w)=>n+' '+w;const pvMoreOpen={};")
+    out = _run(stubs + code + ";process.stdout.write(JSON.stringify(noticeArea('pcb',[pvResultChip('pcb')])));", tmp_path)
+    acts = out[out.index('pv-chip-acts'):]
+    assert 'data-act="altium-save-board"' in acts[:acts.index("</span>")]
+    assert out.index('class="pv-chip"') < out.index("pv-chip-acts")
+
+
+@needs_node
+def test_s1b_the_layout_notice_area_draws_the_now_chip(tmp_path):
+    kit, shell = (JS / "kit.js").read_text(encoding="utf-8"), (JS / "shell.js").read_text(encoding="utf-8")
+    i = kit.index("const NA_OPEN")
+    na = kit[i:kit.index("function kv(", i)]
+    j = shell.index("/* ---------- THE one Now (S1)")
+    nowc = shell[j:shell.index("\n}\n", shell.index("function nowHeaderHTML")) + 3]
+    now = [{"id": "stage:pcb", "what": "Fix the board", "why": "2 unrouted", "page": "pcb", "act": "go:pcb", "blocks": True, "tone": "bad"}]
+    stubs = ("const kesc=s=>String(s).replace(/&/g,'&amp;').replace(/\"/g,'&quot;');const esc=kesc;const STAGE_TITLES={pcb:'Layout'};const btn=()=>'';const menu=()=>'';"
+             f"let S={{now:{json.dumps(now)}}};")
+    out = _run(stubs + na + nowc + ";process.stdout.write(JSON.stringify(noticeArea('pcb',[nowTopChip('pcb')])));", tmp_path)
+    assert "Fix the board" in out and 'data-page-of="pcb"' in out
