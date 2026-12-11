@@ -122,7 +122,7 @@ function nextStepBtn(id) {
    BOM first waits for parts, then for the library; then the server's step when it leads to another page; else the stage after this one. */
 function nextStepOf(id) {
   const st = stageOf(id), n = st && st.next;
-  if (id === 'bom' && S && S.totals && S.totals.lines === 0) return {to: 'sch', label: 'Next: Schematic', blocked: true, why: 'Add parts to the BOM first.'};
+  if (id === 'bom' && S && S.totals && S.totals.lines === 0) return {to: 'sch', label: 'Next: Schematic', blocked: true, why: (S.proposals || []).some(p => p.status === 'pending' && (p.kind || 'bom') === 'bom') ? 'Approve the proposed parts first.' : 'Add parts to the BOM first.'};
   if (id === 'bom' && bomLibraryOpen()) return {to: 'bom', label: 'Next: Build library', act: 'libbuild'};
   if (id === 'sch' && S && Array.isArray(S.sheets) && !S.sheets.length) return {to: 'pcb', label: 'Next: Layout', blocked: true, why: 'Draw the schematic first: there is nothing to lay out yet.'};       // C106
   if (n && n.label && /^go:/.test(n.act || '') && n.act !== 'go:' + id) return {to: n.act.slice(3), label: n.label, primary: !!(st && st.primary)};
@@ -159,6 +159,16 @@ function nowChip(id, here, extra) {
   const x = extra || {};
   return {...c, ...x, acts: (x.acts || '') + goBtn};
 }
+/* The "+N more" list: what comes after the first item, each wording once, and never the step of the page the student is on (it is the page). */
+function nowRest(list, here) {
+  const seen = new Set([String(list[0].what).trim().toLowerCase()]);
+  return list.slice(1).filter(n => {
+    const k = String(n.what).trim().toLowerCase();
+    if (seen.has(k) || (n.page === here && /^stage:/.test(n.id))) return false;
+    seen.add(k);
+    return true;
+  });
+}
 function nowHeaderHTML(here) {
   const list = nowList();
   if (!list.length) return '';
@@ -167,8 +177,8 @@ function nowHeaderHTML(here) {
   const head = v.go
     ? `<button type="button" class="vh-now-t link" data-act="stage-next" data-to="${esc(v.go.to)}" title="${esc(v.title)}">${esc(v.text)}</button>`
     : `<span class="vh-now-t" title="${esc(v.title)}">${esc(v.text)}</span>`;
-  const rest = list.slice(1);
-  const more = rest.length ? menu({label: `+${rest.length} more`, kind: 'line', size: 'sm', title: 'Everything that is waiting for you, most important first'},
+  const rest = nowRest(list, here);
+  const more = rest.length ? menu({label: `+${rest.length} more`, kind: 'line', size: 'sm', title: 'All steps still to do, most important first'},
     rest.map(n => { const w = nowView(n, here); return {label: w.text, hint: w.why, title: w.title, act: 'stage-next', attrs: {to: w.page}}; }), {cls: 'vh-now-more'}) : '';
   return `<div class="vh-now ${v.tone}" data-now="${esc(list[0].id)}" role="status" aria-label="What is next">${dotc}${head}${more}</div>`;
 }

@@ -40,7 +40,7 @@ const NOW = [
       if (!m.cut && m.text.length > 60) problems.push(`${tag}: a long item is not truncated`);
       if (!m.title || !m.title.includes(NOW[0].why.slice(0, 20))) problems.push(`${tag}: no full tooltip: ${m.title}`);
       if (!m.more || m.more.w <= 0 || m.more.r > m.vw) problems.push(`${tag}: "+N more" is not visible`);
-      if (m.moreText !== '+3 more') problems.push(`${tag}: more says "${m.moreText}"`);
+      if (m.moreText !== (page === 'pcb' ? '+2 more' : '+3 more')) problems.push(`${tag}: more says "${m.moreText}"`);
       if (m.now && m.vh && m.now.h > 31) problems.push(`${tag}: the item is ${m.now.h}px high`);
       // the header and the stage keep their size without the item
       {
@@ -57,7 +57,7 @@ const NOW = [
       // the list opens and an item goes to its page
       await pg.click('.vh-now-more [data-menu]');
       const items = await pg.$$eval('.vh-now-more .menu button', bs => bs.map(x => x.textContent.trim()));
-      if (items.length !== 3) problems.push(`${tag}: the list has ${items.length} items`);
+      if (items.length !== (page === 'pcb' ? 2 : 3)) problems.push(`${tag}: the list has ${items.length} items`);
       await pg.keyboard.press('Escape');
     }
     if (errs.length) problems.push(`${w}x${h}: page errors ${errs.join(' | ')}`);

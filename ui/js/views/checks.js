@@ -408,17 +408,18 @@ async function dfmFolderLoad() {
 }
 function dfmGuideHTML(empty) {
   dfmZipSync();
-  if (dfmFolderAsked !== PROJECT) dfmFolderLoad();
-  const folder = dfmFolder ? `<span class="m">${esc(dfmFolder)}</span>` : 'your Downloads folder';
+  const folder = 'your Downloads folder';      // never a machine path: the student knows their Downloads folder, not the path to it
   const held = typeof outBlockWhy === 'function' ? outBlockWhy() : '';      // the server's gate (unrouted board, unfinished design): the zip is refused, so the button says why before the click
   const zipBtn = btn(dfmZip && dfmZip.exists ? 'Make it again' : 'Get the zip', {kind: 'line', size: 'sm', act: 'dfm-zip', disabled: dfmZipBusy || !!held, title: held || undefined});
+  const lock = !(dfmZip && dfmZip.exists), lockWhy = 'Get the Gerber zip first (step 1).';      // steps 2-4 need the zip: they stay locked until it exists
+  const lockNote = lock ? `<p class="muted dfm-lock">${lockWhy}</p>` : '';
   const steps = [
     dfmStep('Get the Gerber zip', zipBtn, (held ? `<p class="muted dfm-zip-why">The zip is held back: the reason is on Outputs.</p>` : '') + dfmZipBody()),
-    dfmStep('Open jlcdfm.com and sign in', `<a class="btn line sm" href="${DFM_JLC}" target="_blank" rel="noopener"><span>Open jlcdfm.com</span>${icon('ext', 's')}</a>`,
-      '<p>Use your own JLCPCB account. The advisor never asks for your password.</p>'),
-    dfmStep('Upload and run the checks', '', '<p>Upload the zip and run PCB DFM. For assembly, also run SMT DFM with the BOM and CPL. Then export the PDF report.</p>'),
-    dfmStep('Find my report', btn('Find my report', {kind: 'line', size: 'sm', act: 'dfm-find', disabled: dfmLooking}),
-      `<p>Save the PDF in ${folder}. The advisor looks there when you come back to this window.</p>`),
+    dfmStep('Open jlcdfm.com and sign in', lock ? btn('Open jlcdfm.com', {kind: 'line', size: 'sm', disabled: true, title: lockWhy}) : `<a class="btn line sm" href="${DFM_JLC}" target="_blank" rel="noopener"><span>Open jlcdfm.com</span>${icon('ext', 's')}</a>`,
+      lockNote + '<p>Use your own JLCPCB account. The advisor never asks for your password.</p>'),
+    dfmStep('Upload and run the checks', '', lockNote + '<p>Upload the zip and run PCB DFM. For assembly, also run SMT DFM with the BOM and CPL. Then export the PDF report.</p>'),
+    dfmStep('Find my report', btn('Find my report', {kind: 'line', size: 'sm', act: 'dfm-find', disabled: dfmLooking || lock, title: lock ? lockWhy : undefined}),
+      lockNote + `<p>Save the PDF in ${folder}. The advisor looks there when you come back to this window.</p>`),
   ];
   const ask = btn('Ask', {kind: 'line', size: 'sm', icon: 'chat', act: 'ask-jlc-upload', title: 'Ask the agent to walk you through the upload'});
   const hide = empty ? '' : btn('Hide', {kind: 'line', size: 'sm', act: 'dfm-guide'});
