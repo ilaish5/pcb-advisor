@@ -333,7 +333,7 @@ const pvZoomHTML = kind => `<div class="pv-zoom" role="group" aria-label="Zoom">
 const PV_STEPS = {
   draw: {url: '/api/altium/draw-schematic', page: 'sch', doing: 'Drawing', ask: 'Replacing redraws every sheet that already has a drawing, from the netlist; each file as it is now is copied to .advisor-backup first.', label: 'Draw in Altium', again: 'Replace the existing drawing', busy: 'Altium is drawing the schematic. It may take a minute and flash while it works.',
          title: 'Altium draws the netlist on the schematic sheet, with the parts from the project library, and the saved sheet is checked against the netlist. Any file it changes is copied to .advisor-backup first.'},
-  place: {url: '/api/altium/place', page: 'pcb', doing: 'Placing', ask: 'Replacing removes the parts and copper on the board and places again; the file as it is now is copied to .advisor-backup first.', label: 'Place parts', again: 'Replace the existing placement', busy: 'Altium is placing the parts. It may take a minute and flash while it works.',
+  place: {url: '/api/altium/place', page: 'pcb', doing: 'Placing', ask: 'Replacing removes the parts and copper on the board, including any part you moved by hand, and places again from the plan; the file as it is now is copied to .advisor-backup first.', label: 'Place parts', again: 'Replace the existing placement', busy: 'Altium is placing the parts. It may take a minute and flash while it works.',
           title: 'Altium places the parts of the netlist on the PcbDoc, and makes the board outline from the board size when there is none. The saved board is checked. The PcbDoc is copied to .advisor-backup first.'},
   route: {url: '/api/altium/route', page: 'pcb', doing: 'Routing', ask: 'Replacing removes the tracks, vias and pours and routes again; the file as it is now is copied to .advisor-backup first.', label: 'Route board', again: 'Replace the existing routes', busy: 'Altium is routing the board. Altium will flash while it works.',
           title: 'Draws the tracks and vias on the placed board, plus a ground pour when it can, then checks the result with the design rule check. The PcbDoc is copied to .advisor-backup before it draws, and put back if a check fails.'},
@@ -443,11 +443,26 @@ function vhNext(stage) {
   const prim = S && Array.isArray(S.stages) ? S.stages.find(x => x && x.primary) : null;
   return here && prim && here.state === 'not_started' && prim.id !== stage && typeof STAGE_TITLES !== 'undefined' && STAGE_TITLES[prim.id] ? '' : undefined;
 }
+/* REPLACE-ACTION BEGIN */
+/* "Replace the existing ..." as a visible button next to the step's own button (not only inside the note's chip panel): the step answered that something
+   is already there and a replace is the one way on. Its words say what is lost (W20: Place is deterministic, so a replace drops hand moves). */
+const PV_REPLACE_WORDS = {
+  place: 'Replace the placement (hand moves are lost)',
+  draw: 'Replace the drawing (hand edits are lost)',
+  route: 'Replace the routes (hand-routed tracks are lost)',
+};
+function pvReplaceAction(step, note, busy) {
+  if (!note || note.replace !== step || busy || !PV_REPLACE_WORDS[step]) return null;
+  return {label: PV_REPLACE_WORDS[step]};
+}
+/* REPLACE-ACTION END */
 function pvStepBtn(step, o) {       // o.disabled / o.title: the page can hold the button back with its reason (Outputs: unverified pins)
   const c = PV_STEPS[step];
   o = o || {};
   if (step === 'place' && typeof constraintTargetsOpen === 'function' && constraintTargetsOpen().length) o = {...o, disabled: true, title: 'Pick the part of each constraint listed on the Layout page first'};
-  return pvAltiumLinked() ? btn(pvBusy === step ? c.doing : c.label, {kind: o.kind || 'line', act: 'altium-step', step, title: o.title || c.title, disabled: pvBusy || o.disabled ? true : undefined}) : '';
+  const rep = pvAltiumLinked() ? pvReplaceAction(step, pvNote[c.page], pvBusy) : null;       // the replace is offered where the step is offered
+  return (pvAltiumLinked() ? btn(pvBusy === step ? c.doing : c.label, {kind: o.kind || 'line', act: 'altium-step', step, title: o.title || c.title, disabled: pvBusy || o.disabled ? true : undefined}) : '') +
+    (rep ? btn(rep.label, {kind: 'pri', act: 'altium-step', step, replace: '1', title: c.ask, disabled: o.disabled ? true : undefined}) : '');
 }
 function pvStepText(st, i, all) {       // the words of one step of the live list
   return st.state === 'running' && i === all.length - 1 ? PV_STEPS[pvBusy].busy : st.label + (st.state === 'done' && st.note ? ': ' + st.note : '');

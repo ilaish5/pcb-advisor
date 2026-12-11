@@ -17,3 +17,7 @@ def _node(name):
 
 def test_c2_make_anyway_words():
     _node("made_anyway_words.js")
+
+
+def test_c5_replace_is_a_visible_action_that_says_hand_moves_are_lost():
+    _node("replace_action.js")
