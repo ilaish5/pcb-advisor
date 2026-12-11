@@ -768,8 +768,32 @@ async function altiumProbe() {
     const r = await api('/api/altium/reach', undefined, {soft: true});
     if (r && typeof r.reachable === 'boolean') altiumReach = r;
   } catch (e) { /* not known stays not known: nothing is disabled on a guess */ }
+  altiumPollSync();
   return altiumReach;
 }
+/* ALTIUM-POLL BEGIN */
+/* The gate must appear and lift on its own: while Altium says it is starting or held by a window of its own (the states that gate and pass by themselves)
+   the page asks again every few seconds; the timer stops the moment the state is anything else (ready, closed, not known, not Windows). A focus
+   on this window asks once too. Never at page load, never in a tight loop, never while the tab is hidden or an earlier ask is still out. */
+const ALTIUM_POLL_MS = 4000, ALTIUM_WAIT_STATES = ['starting', 'modal'];
+let altiumPollTimer = null, altiumPollBusy = false;
+const altiumGateKey = () => altiumReach.state + '/' + altiumReach.reachable + '/' + (altiumReach.reason || '');
+function altiumPollSync() {
+  const want = altiumReach.reachable === false && ALTIUM_WAIT_STATES.includes(altiumReach.state);
+  if (want && !altiumPollTimer) altiumPollTimer = setInterval(() => altiumAskAgain(), ALTIUM_POLL_MS);
+  else if (!want && altiumPollTimer) { clearInterval(altiumPollTimer); altiumPollTimer = null; }
+}
+async function altiumAskAgain() {
+  if (altiumPollBusy || document.hidden) return;
+  altiumPollBusy = true;
+  try {
+    const was = altiumGateKey();
+    await altiumProbe();
+    if (altiumGateKey() !== was) { render(true); if (typeof renderThread === 'function') renderThread(true); }
+  } finally { altiumPollBusy = false; }
+}
+if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('focus', () => (altiumReach.state !== 'unsupported' ? altiumAskAgain() : undefined));
+/* ALTIUM-POLL END */
 onAct('altium-recheck', async () => { await altiumProbe(); if (!altiumDown()) toast('Altium is reachable', null, {bad: false}); render(true); if (typeof renderThread === 'function') renderThread(true); });
 
 /* ---------- action handlers (dispatched by the delegates in core.js) ---------- */
