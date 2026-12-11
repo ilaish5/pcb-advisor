@@ -398,6 +398,28 @@ def plain_blocker(windows, boxes):
     return ""
 
 
+MODAL_WORDS = re.compile(r"sign in window|window open that blocks it", re.I)
+_PURE_REFUSAL = re.compile(re.escape(SIGN_IN_OPEN) + r"|Altium has a window open that blocks it( \([^)]*\))?: close it, then click again\.")
+
+
+def modal_now():
+    """The sentence of the window of Altium's own that blocks it right now ("" when none, or when it cannot be looked at: a failed look never
+    holds a run). Looks only; the same evidence rule as modal_blocker."""
+    try:
+        return modal_blocker(_x2_windows())
+    except Exception:  # noqa: BLE001 - not knowing is not a reason to wait
+        return ""
+
+
+def modal_refusal(exc):
+    """How a stopped step relates to a blocking window: "pure" (the refusal before anything was written: re-running the step is always safe),
+    "mixed" (the step stopped for that window after it had written: the words carry the half-changed advice) or "" (some other failure)."""
+    text = str(exc)
+    if _PURE_REFUSAL.fullmatch(text.strip()):
+        return "pure"
+    return "mixed" if MODAL_WORDS.search(text) else ""
+
+
 def check_no_modal():
     """Before any bridge step: refuse (BridgeError, plain sentence) while a modal window of Altium's own is open. Nothing is closed."""
     wins = _x2_windows()

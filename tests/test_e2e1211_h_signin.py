@@ -3,7 +3,7 @@ import re
 
 import pytest
 
-from scripts.altium import bridge
+from altium import bridge
 
 
 @pytest.fixture
@@ -39,3 +39,92 @@ def test_sheet_message_one_step(monkeypatch):
     monkeypatch.setattr(bridge, "run_commands", boom)
     err = bridge._half_sheets(bridge.BridgeError(bridge.SIGN_IN_OPEN), "proj", "p.PrjPcb", ["a.SchDoc"])
     assert str(err).count("Click ") == 1 and "again" not in str(err) and "WITHOUT" not in str(err)
+
+
+# ---- (a) the run waits for a blocking window between steps ----
+import serve  # noqa: E402
+from test_chat_turns import call, server  # noqa: E402, F401
+from test_step_buttons import BUILT, IMPORTED, PLACED, spy, world  # noqa: E402, F401
+
+
+@pytest.fixture
+def modal(monkeypatch):
+    m = {"now": "", "polls": 0, "on_poll": None}
+    monkeypatch.setattr(serve, "MODAL_WAIT_S", 0.01)
+
+    def now():
+        m["polls"] += 1
+        if m["on_poll"]:
+            m["on_poll"](m)
+        return m["now"]
+    monkeypatch.setattr(bridge, "modal_now", now)
+    return m
+
+
+def test_modal_before_a_step_waits_then_runs_by_itself(empty, world, modal):
+    modal["now"] = bridge.SIGN_IN_OPEN
+    seen = []
+
+    def on_poll(m):
+        st = serve.step_status(empty)
+        if st.get("waiting"):
+            seen.append((st["waiting"], st["progress"]["text"]))
+            if len(seen) == 3:
+                m["now"] = ""                   # the student signed in
+    modal["on_poll"] = on_poll
+    code, body, _ = serve.run_step_button(empty, None, "place", {})
+    assert code == 200 and "error" not in body
+    assert [n for n, _, _ in world["log"]] == ["place_pcb"]
+    assert len(seen) == 3 and seen[0][0] == seen[0][1]
+    assert seen[0][0].startswith("Altium opened its Sign In window: sign in (or choose to work offline). I'll continue by myself when it closes.")
+    assert "waiting" not in serve.step_status(empty)
+
+
+def test_a_step_that_comes_back_with_the_refusal_is_run_again_after_the_window_closed(empty, world, monkeypatch, modal):
+    calls = []
+    good = bridge.place_pcb
+
+    def flaky(project, *a, **k):
+        calls.append(1)
+        if len(calls) == 1:
+            modal["now"] = bridge.SIGN_IN_OPEN
+            raise bridge.BridgeError(bridge.SIGN_IN_OPEN)       # refused before anything was written
+        return good(project, *a, **k)
+    monkeypatch.setattr(bridge, "place_pcb", flaky)
+    modal["on_poll"] = lambda m: m.update(now="") if m["polls"] > 3 else None
+    code, body, _ = serve.run_step_button(empty, None, "place", {})
+    assert code == 200 and "error" not in body and len(calls) == 2
+
+
+def test_after_writes_a_placement_is_not_run_again(empty, world, monkeypatch, modal):
+    calls = []
+
+    def half(project, *a, **k):
+        calls.append(1)
+        raise bridge.BoardHalfChanged(bridge._cause_words(bridge.BridgeError(bridge.SIGN_IN_OPEN)) + " " + bridge._discard_words("placed"))
+    monkeypatch.setattr(bridge, "place_pcb", half)
+    code, body, _ = serve.run_step_button(empty, None, "place", {})
+    assert code == 400 and len(calls) == 1 and body["error"].count("Click ") == 1
+
+
+def test_stop_during_the_wait_ends_the_run_cleanly(empty, world, modal):
+    modal["now"] = bridge.SIGN_IN_OPEN
+    modal["on_poll"] = lambda m: serve.step_stop(empty) if serve.step_status(empty).get("waiting") else None
+    code, body, _ = serve.run_step_button(empty, None, "place", {})
+    assert code == 200 and body["stopped"] is True and world["log"] == []
+    st = serve.step_status(empty)
+    assert st["running"] is False and "waiting" not in st and not serve.STEP_LOCK.locked()
+
+
+def test_a_wait_never_fails_on_its_own_timeout(empty, world, modal):
+    modal["now"] = bridge.SIGN_IN_OPEN
+    modal["on_poll"] = lambda m: m.update(now="") if m["polls"] > 60 else None
+    code, body, _ = serve.run_step_button(empty, None, "place", {})
+    assert code == 200 and "error" not in body and modal["polls"] > 60
+
+
+def test_modal_refusal_kinds():
+    assert bridge.modal_refusal(bridge.BridgeError(bridge.SIGN_IN_OPEN)) == "pure"
+    assert bridge.modal_refusal(bridge.BridgeError("Altium has a window open that blocks it (X): close it, then click again.")) == "pure"
+    assert bridge.modal_refusal(bridge.BridgeError("Altium is showing its Sign In window. Altium could not close ...")) == "mixed"
+    assert bridge.modal_refusal(bridge.BridgeError("Net not found")) == ""
