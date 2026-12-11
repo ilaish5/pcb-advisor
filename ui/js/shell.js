@@ -361,9 +361,10 @@ function firstStepEnsure(container, stage) {
   if (here.state === 'not_started' && prim.id !== stage && STAGE_TITLES[prim.id]) {
     filled().forEach(b => b.classList.remove('pri'));
     if (container.querySelector('[data-first-step]')) return;
-    const n = prim.next || {};
-    const label = n.label && /^go:/.test(n.act || '') && n.act !== 'go:' + stage ? n.label : 'Start with ' + STAGE_TITLES[prim.id];
-    const html = btn(label, {kind: 'pri', act: 'stage-next', stage: stage, to: prim.id, 'first-step': '1'});
+    const n = prim.next || {}, nh = typeof nowList === 'function' ? nowList()[0] : null;       // S1: the words and the target of the header's Now, never another stage's own next
+    const to = nh && STAGE_TITLES[nh.page] ? nh.page : prim.id;
+    const label = nh && STAGE_TITLES[nh.page] ? nh.what : n.label && /^go:/.test(n.act || '') && n.act !== 'go:' + stage ? n.label : 'Start with ' + STAGE_TITLES[prim.id];
+    const html = btn(label, {kind: 'pri', act: 'stage-next', stage: stage, to, 'first-step': '1'});
     const host = container.querySelector('.vh-next') || container.querySelector('.vh .acts') || container.querySelector('.vh');
     if (host) host.insertAdjacentHTML('afterbegin', html);
     return;
