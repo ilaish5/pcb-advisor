@@ -2251,7 +2251,7 @@ def _step_failed(project, sess, step, done, current, exc, unexpected):
     if not unexpected and getattr(exc, "save_offer", False):
         body["save_offer"] = True           # the board is open with unsaved changes: the page offers Save in Altium, then runs the step again (the click is the consent)
     if not unexpected and getattr(exc, "reload_offer", False):
-        body["reload_offer"] = True         # a step stopped half-way and the board is still open in Altium: the page offers Reload the board from disk
+        body["reload_offer"] = exc.reload_offer         # a step stopped half-way and the board is still open in Altium: the page offers Reload the board from disk
     if final and not unexpected and needs_replace(exc):
         body["needs_replace"] = True       # the caller drops it when replace was on
     _run_mark(project, current, "failed", reason)
@@ -5463,7 +5463,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(409, {"error": "Altium is busy with another step; try again when it is done."})
             try:
                 with project_busy(proj):
-                    bridge.reload_board(proj)
+                    bridge.reload_board(proj, "sheet" if data.get("kind") == "sheet" else "board")
             except bridge.BridgeError as exc:
                 return self._send(409, {"error": str(exc)})
             finally:

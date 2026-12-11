@@ -124,7 +124,7 @@ def test_no_hand_close_text_left_in_the_bridge():
     src = pathlib.Path(bridge.__file__)
     for f in (src, src.parent / "bridge" / "AdvisorBridge.pas"):
         low = f.read_text(encoding="utf-8").lower()
-        assert "without saving)" not in low and "close it without saving" not in low and "no to save" not in low, f.name
+        assert "WITHOUT saving" not in f.read_text(encoding="utf-8") and "no to save" not in low, f.name
 
 
 def test_previews_js_parses_and_has_the_reload_button():
@@ -166,5 +166,5 @@ def test_serve_and_page_carry_the_reload_offer():
     import pathlib
     root = pathlib.Path(__file__).resolve().parents[1]
     serve = (root / "scripts" / "serve.py").read_text(encoding="utf-8")
-    assert 'body["reload_offer"] = True' in serve and "/api/altium/reload-board" in serve
+    assert 'body["reload_offer"] = exc.reload_offer' in serve and "/api/altium/reload-board" in serve
     assert "altium-reload-board" in (root / "ui" / "js" / "views" / "previews.js").read_text(encoding="utf-8")

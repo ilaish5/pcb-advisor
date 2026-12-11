@@ -288,7 +288,7 @@ def test_the_layer_stack_makes_every_check_before_its_first_change():
         assert body.index(check) < first, check
     assert "no room for two more" not in body, "a check that can never fire is not kept"
     assert body.count("InsertInStackBelow(") == 2 and body.index("if (M2 = nil) then") > first
-    assert "close it WITHOUT saving" in body
+    assert "already inserted in the open board" in body
 
 
 def test_after_a_failed_cold_start_the_cleanup_preflight_has_no_evidence_of_a_pause(world, monkeypatch):

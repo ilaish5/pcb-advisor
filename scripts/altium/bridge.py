@@ -350,7 +350,8 @@ def _x2_windows():
                 user32.GetClassNameW(hwnd, cls, 128)
                 user32.GetWindowTextW(hwnd, title, 512)
                 found.append({"hwnd": hwnd, "title": title.value.strip(), "cls": cls.value, "visible": bool(user32.IsWindowVisible(hwnd)),
-                              "enabled": bool(user32.IsWindowEnabled(hwnd)), "owner": int(user32.GetWindow(hwnd, 4) or 0)})   # 4 = GW_OWNER
+                              "enabled": bool(user32.IsWindowEnabled(hwnd)), "owner": int(user32.GetWindow(hwnd, 4) or 0),    # 4 = GW_OWNER
+                              "tool": bool(user32.GetWindowLongW(hwnd, -20) & 0x80)})       # -20 = GWL_EXSTYLE, 0x80 = WS_EX_TOOLWINDOW
             return True
         user32.EnumWindows(each, 0)
         return found
@@ -359,17 +360,20 @@ def _x2_windows():
 
 
 def modal_blocker(windows):
-    """The plain sentence for a window of Altium that blocks it, or "". A visible window titled "Sign In", or (generically) a visible, enabled
-    window while a visible top-level Altium window with a title is disabled (what a modal window does to its owner). Message boxes
-    (#32770 / TMessageForm) are not judged here. Pure: `windows` is _x2_windows(). Nothing is ever closed or pressed."""
-    shown = [w for w in windows if w.get("visible") and w.get("cls") not in _DIALOG_CLASSES]
-    for w in shown:
-        if w.get("title", "").strip().lower() == "sign in":
+    """The plain sentence for a window of Altium that blocks it, or "". Narrow on purpose (a false positive blocks every step; when in doubt
+    it says nothing): a modal is a visible, enabled, titled window OWNED BY a visible top-level Altium window that is disabled. A window
+    titled "Sign In" is named as such; any other is named by its title, but only when no message box (#32770 / TMessageForm) is open (the
+    box path owns that case) and the window is not a tool window. Pure: `windows` is _x2_windows(). Nothing is ever closed or pressed."""
+    if any(w.get("visible") and w.get("cls") in _DIALOG_CLASSES for w in windows):
+        return ""
+    off = {w["hwnd"] for w in windows if w.get("visible") and not w.get("enabled", True) and not w.get("owner") and w.get("title")}
+    owned = [w for w in windows if w.get("visible") and w.get("enabled", True) and w.get("owner") in off and w.get("title")
+             and not w.get("tool")]
+    for w in owned:
+        if w["title"].strip().lower() == "sign in":
             return SIGN_IN_OPEN
-    if any(not w.get("enabled", True) and w.get("title") and not w.get("owner") for w in shown):
-        for w in shown:
-            if w.get("enabled", True) and w.get("owner") and w.get("title"):
-                return f"Altium has a window open that blocks it ({w['title'][:60]}): close it, then click again."
+    if owned:
+        return f"Altium has a window open that blocks it ({owned[0]['title'][:60]}): close it, then click again."
     return ""
 
 
@@ -2379,13 +2383,7 @@ def draw_schematic(project, sheet=None, replace=False, _split=True):
         run_commands(cmds, total_timeout=900)
     except BridgeError as exc:
         # a half-drawn sheet must not be saveable by the student: close it without saving (the file on disk is still the old one)
-        closed = ""
-        try:
-            run_commands([("PROJECT", str(prj))] + [("REVERT", str(d)) for _, d, _, _ in plans])
-            closed = " The unfinished sheet was closed in Altium without saving; the file on disk is as it was."
-        except BridgeError:
-            closed = " Altium could not close the half-drawn sheet from here: close it there and answer No to Save."
-        raise BridgeError(str(exc) + closed) from exc
+        raise _half_sheets(exc, project, prj, [d for _, d, _, _ in plans]) from exc
     finally:
         if draft_items:
             _close_draft_library(project)
@@ -2773,12 +2771,18 @@ def stack_altium_check(prj, pcb):
 
 
 class BoardHalfChanged(BridgeError):
-    """A writing step stopped part-way and the board could not be closed from here: `reload_offer`: the page offers "Reload the board from
-    disk" (one click, the bridge's own REVERT)."""
-    reload_offer = True
+    """A writing step stopped part-way and the document could not be closed from here: `reload_offer` ("board" or "sheet"): the page offers
+    one click to reload it from disk (the bridge's own REVERT)."""
+    reload_offer = "board"
 
 
 RELOAD_WORDS = "Reload the board from disk"
+_RELOAD_SHEETS = {}     # project -> the SchDocs a half-drawn sheet left open, for reload_board(project, "sheet")
+
+
+def _discard_words(what):
+    return (f"Altium could not close the half-{what} board from here: click {RELOAD_WORDS}. That discards every unsaved change to the board "
+            f"in Altium, including the half-finished {what} work; the file on disk is kept.")
 
 
 def _revert(prj, pcb, what):
@@ -2788,7 +2792,7 @@ def _revert(prj, pcb, what):
         run_commands([("PROJECT", str(prj)), ("REVERT", str(pcb))])
         return " The unfinished board was closed in Altium without saving; the file on disk is as it was."
     except BridgeError:
-        return f" Altium could not close the half-{what} board from here: click {RELOAD_WORDS}."
+        return " " + _discard_words(what)
 
 
 def _half_changed(exc, prj, pcb, what, tail=""):
@@ -2798,10 +2802,29 @@ def _half_changed(exc, prj, pcb, what, tail=""):
     return (BoardHalfChanged if RELOAD_WORDS in words else BridgeError)(str(exc) + words + tail)
 
 
-def reload_board(project):
-    """Reload the board from disk (one click): Altium closes the linked PcbDoc without saving (the bridge's own REVERT); what the file holds is
-    what the next step opens. Raises BridgeError when Altium refuses (its own plain sentence says why)."""
-    run_commands([("PROJECT", str(_linked(project))), ("REVERT", str(_project_pcb(project)))])
+def _half_sheets(exc, project, prj, docs):
+    """After a sheet draw stopped: close the half-drawn sheets without saving, or offer one click (Reload the sheets from disk)."""
+    try:
+        run_commands([("PROJECT", str(prj))] + [("REVERT", str(d)) for d in docs])
+        return BridgeError(str(exc) + " The unfinished sheet was closed in Altium without saving; the file on disk is as it was.")
+    except BridgeError:
+        _RELOAD_SHEETS[project] = [str(d) for d in docs]
+        err = BoardHalfChanged(str(exc) + " Altium could not close the half-drawn sheet from here: click Reload the sheets from disk. That "
+                               "discards every unsaved change to those sheets in Altium, including the half-drawn work; the files on disk are kept.")
+        err.reload_offer = "sheet"
+        return err
+
+
+def reload_board(project, kind="board"):
+    """Reload from disk (one click): Altium closes the linked PcbDoc (or, kind "sheet", the sheets a draw left half-drawn) without saving, with
+    the bridge's own REVERT; what the file holds is what the next step opens. Raises BridgeError when Altium refuses (its own plain sentence)."""
+    prj = _linked(project)
+    docs = _RELOAD_SHEETS.get(project) if kind == "sheet" else [str(_project_pcb(project))]
+    if not docs:
+        raise BridgeError("Nothing is waiting to be reloaded.")
+    run_commands([("PROJECT", str(prj))] + [("REVERT", d) for d in docs])
+    if kind == "sheet":
+        _RELOAD_SHEETS.pop(project, None)
     return True
 
 

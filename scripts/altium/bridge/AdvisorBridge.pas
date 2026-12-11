@@ -3059,7 +3059,7 @@ begin
     if (M2 = nil) then
     begin
         { not expected after the capacity check above; the first layer is in the open board and nothing is saved after an ERR }
-        Say('ERR the stack has no free signal layer for the second inner layer (the first inner layer was already inserted in the open board: close it WITHOUT saving)');
+        Say('ERR the stack has no free signal layer for the second inner layer (the first inner layer was already inserted in the open board)');
         Exit;
     end;
     Log('stack step: second inner layer ' + M2.Name);
