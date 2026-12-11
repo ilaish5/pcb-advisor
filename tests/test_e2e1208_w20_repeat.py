@@ -96,3 +96,64 @@ def test_cap_warning_and_was_line_name_the_target_in_one_wording():
     assert was and told
     target = layout.pin_text(now["C1"]["ic"], now["C1"]["pin"], now["C1"].get("name", ""))
     assert "VDD" in target and target in str(was[0]) and target in told[0], (target, was, told)
+
+
+def _place_with_table(tmp_path, monkeypatch, parts, table):
+    """place_on(replace=True) of the small decap fixture with `table` on the table; after the writer ran, read-back = the plan's board."""
+    from test_altium_layout_decap_xtal import FPS, OUT
+    from test_p30_decap_rerun import _saved
+    lib, pcb = tmp_path / "L.PcbLib", tmp_path / "B.PcbDoc"
+    lib.write_bytes(b"x")
+    pcb.write_bytes(b"pcb")
+    state, kw = {"plan": None, "wrote": False}, {}
+    real = layout.plan_placement
+    box = "box_mil=0,0,%d,%d" % (OUT[2] / 0.0254, OUT[3] / 0.0254)
+
+    def spy(*a, **k):
+        kw.update(k)
+        state["plan"] = real(*a, **k)
+        return state["plan"]
+
+    def runner(cmds, **k):
+        state["wrote"] = state["wrote"] or len(cmds) > 2
+        return ["pcbcheck rect=1 objects=2 parts=2 tracks=0 outline_pts=4 " + box]
+
+    def reader(p, geometry=False):
+        return dict(_saved(state["plan"], parts) if state["wrote"] else table, texts=[], tracks=[])
+    monkeypatch.setattr(bridge, "read_pcblib", lambda p: {"footprints": list(FPS.values())})
+    monkeypatch.setattr(bridge, "_sch_links", lambda prj: {})
+    monkeypatch.setattr(bridge, "_backup", lambda prj, files: None)
+    monkeypatch.setattr(pcbdoc, "read_pcbdoc", reader)
+    monkeypatch.setattr(layout, "verify_layout", lambda *a, **k: [])
+    monkeypatch.setattr(bridge, "run_commands", runner)
+    monkeypatch.setattr(layout, "plan_placement", spy)
+    res = bridge.place_on(tmp_path / "P.PrjPcb", pcb, lib, [dict(p, lib_ref=p["ref"]) for p in parts], replace=True)
+    return res, kw
+
+
+def test_place_on_never_passes_previous_or_poses_to_the_planner(tmp_path, monkeypatch):
+    from test_altium_layout_decap_xtal import FPS, OUT
+    from test_p30_decap_rerun import _parts, _saved
+    parts = _parts(2)
+    table = _saved(layout.plan_placement(parts, FPS, OUT), parts)
+    _, kw = _place_with_table(tmp_path, monkeypatch, parts, table)
+    assert "previous" not in kw and "poses" not in kw
+
+
+def test_a_cap_worse_than_the_board_on_the_table_is_named_through_place_on(tmp_path, monkeypatch):
+    """The board on the table has C1 right at its supply pin; the new plan puts it elsewhere (changed inputs): the line 'was N mm in the
+    previous placement' fires through place_on, the target named by layout.pin_text."""
+    from test_altium_layout_decap_xtal import FPS, OUT
+    from test_p30_decap_rerun import _parts, _saved
+    parts = _parts(2)
+    table = _saved(layout.plan_placement(parts, FPS, OUT), parts)
+    pin = layout.constraint_records(table, parts)["C1"]["pin"]        # the pin the new plan measures C1 to: the same target is compared
+    pad = next(p for p in table["pads"] if p["ref"] == "U1" and p["name"] == pin)
+    for p in table["pads"]:
+        if p["ref"] == "C1":
+            p["x_mm"], p["y_mm"] = pad["x_mm"] + (0.4 if p["name"] == "1" else 1.2), pad["y_mm"]
+    res, _ = _place_with_table(tmp_path, monkeypatch, parts, table)
+    was = [str(w) for w in res["warnings"] if "in the previous placement" in str(w) and str(w).startswith("C1 ")]
+    assert was, res["warnings"]
+    rec = layout.constraint_records(table, parts)["C1"]
+    assert layout.pin_text(rec["ic"], rec["pin"], rec.get("name", ""), rec.get("label", "")) in was[0]

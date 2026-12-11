@@ -760,6 +760,7 @@ def plan_placement(parts, footprints, outline, clearance_mm=0.0, keep=None, conn
       "edge"     {ref: "L"|"R"|"T"|"B"|""} the part goes flush with that edge ("" = any edge), like a connector
       "apart"    [(ref a, ref b, min mm)] the two parts' boxes keep at least that far apart (a hard filter of every candidate place)
       "antenna"  {ref: degrees} the way a radio module's antenna faces at rotation 0: the module goes to an edge, antenna outwards
+    NOT USED by place_on since W20 (11/12): a replace plans fresh for repeatability (same inputs -> same board); this is kept for direct callers and tests. Do not pass the board on the table here: it made placement drift (36-39 of 60 parts moved per re-run).
     previous = the records of the last placement (constraint_records): a decoupling cap that was within DECAP_NEAR_MM of its supply pin
     there is first tried at the same offset from that pin, and goes elsewhere only when that place is taken (a re-placement is not
     worse for a cap that could stay as good). poses = {IC ref: (x, y, rot)} where the ICs stood: an IC with such a cap is first tried
@@ -1065,6 +1066,7 @@ def _plan_placement(parts, footprints, outline, clearance_mm, keep, connector_di
     def may(c, ic):
         return c not in owners or ic in owners[c]
 
+    # previous/poses: NOT USED by place_on since W20 (11/12): a replace plans fresh for repeatability (same inputs -> same board); this is kept for direct callers and tests. Do not pass the board on the table here: it made placement drift (36-39 of 60 parts moved per re-run).
     prior = {}          # cap -> (IC, pad, (dx, dy) of its rail pad from that pin pad, (dx, dy) of its other pad): where it stood within reach last time
     for c in caps + sorted(cap_of_conn):
         r = (previous or {}).get(c)
@@ -2787,7 +2789,7 @@ def constraint_records(doc, plan_parts):
             out[ref]["label"] = _part_label(ic_part)
         if limit != DECAP_NEAR_MM:
             out[ref]["limit"] = limit
-        if oxy is not None:               # where the cap stood: its rail pad and its other pad from the pin pad (a re-placement tries it first)
+        if oxy is not None:               # where the cap stood: its rail pad and its other pad from the pin pad (only plan_placement's unused-by-place_on previous= path reads it, see W20)
             out[ref].update(off=[round(xy[0] - pin_xy[0], 3), round(xy[1] - pin_xy[1], 3)],
                             gnd=[round(oxy[0] - pin_xy[0], 3), round(oxy[1] - pin_xy[1], 3)])
     for part in plan_parts:

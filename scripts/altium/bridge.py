@@ -3127,7 +3127,7 @@ def place_on(prj, pcb, pcblib, parts, size=None, clearance_mm=0.0, replace=False
     try:        # R3 / W24: a re-placement that put a constrained part (decoupling cap, crystal) farther from its pin than the last one names that record
         rec_file = pcb.with_name(".advisor-placement-records.json")
         now_rec = layout.constraint_records(saved, parts)
-        before_rec = previous or (json.loads(rec_file.read_text(encoding="utf-8")) if rec_file.is_file() else {})   # the one the planner had
+        before_rec = previous or (json.loads(rec_file.read_text(encoding="utf-8")) if rec_file.is_file() else {})   # the board on the table (the planner is not given it, W20): only the comparison below uses it
         warnings += layout.regression_warnings(before_rec, now_rec)
         if not problems:
             rec_file.write_text(json.dumps(now_rec, indent=1), encoding="utf-8")
