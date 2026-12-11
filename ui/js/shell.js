@@ -777,15 +777,24 @@ async function altiumProbe() {
    on this window asks once too. Never at page load, never in a tight loop, never while the tab is hidden or an earlier ask is still out. */
 const ALTIUM_POLL_MS = 4000, ALTIUM_WAIT_STATES = ['starting', 'modal'];
 let altiumPollTimer = null, altiumPollBusy = false;
+/* An Altium action click opens a watch window: Altium may be launched by that very click, so its first answer is "closed" and the window that holds it
+   (Sign In) comes seconds later. While the watch lasts the poll runs whatever the state, until Altium is ready ('ok'). */
+const ALTIUM_WATCH_MS = 180000;
+let altiumWatchUntil = 0;
 const altiumGateKey = () => altiumReach.state + '/' + altiumReach.reachable + '/' + (altiumReach.reason || '');
 function altiumPollSync() {
-  const want = altiumReach.reachable === false && ALTIUM_WAIT_STATES.includes(altiumReach.state);
+  if (altiumReach.state === 'ok' || altiumReach.state === 'unsupported') altiumWatchUntil = 0;
+  const want = (altiumReach.reachable === false && ALTIUM_WAIT_STATES.includes(altiumReach.state)) || Date.now() < altiumWatchUntil;
   if (want && !altiumPollTimer) altiumPollTimer = setInterval(() => altiumAskAgain(), ALTIUM_POLL_MS);
   else if (!want && altiumPollTimer) { clearInterval(altiumPollTimer); altiumPollTimer = null; }
 }
 /* An Altium action was clicked, or the server refused one for the reach reason: ask now (the first ask also starts the poll when Altium answers starting/modal),
    so the gate appears by itself when Altium starts from closed. Not awaited by the caller; redraws only when the answer changed the gate. */
-const altiumActionTouched = () => (altiumReach.state === 'unsupported' ? undefined : altiumAskAgain());
+const altiumActionTouched = () => {
+  if (altiumReach.state === 'unsupported') return undefined;
+  altiumWatchUntil = Date.now() + ALTIUM_WATCH_MS;
+  return altiumAskAgain();
+};
 const altiumRefusalTouched = text => (ALTIUM_FAIL_DOWN.test(String(text || '')) ? altiumActionTouched() : undefined);
 async function altiumAskAgain() {
   if (altiumPollBusy || document.hidden) return;

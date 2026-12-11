@@ -64,13 +64,18 @@ CLOSED = "{state:'closed',reachable:true,reason:'',action:''}"
 
 @needs_node
 def test_h_probe_action_click_from_closed_probes_and_starts_poll(tmp_path):
-    o = _run(tmp_path, f"queue=[{CLOSED},{MODAL},{MODAL},{OK}];await altiumProbe();out.push([log.timers,altiumDown()]);"
-                       "await altiumActionTouched();out.push([log.fetch,altiumDown(),log.timers,!!tick,log.render]);"
+    # Altium is still closed when the click probes (it is launched by the click's own request): the poll must run anyway
+    o = _run(tmp_path, f"queue=[{CLOSED},{CLOSED},{CLOSED},{CLOSED},{MODAL},{MODAL},{OK}];await altiumProbe();out.push([log.timers,altiumDown()]);"
+                       "await altiumActionTouched();out.push([altiumDown(),log.timers,!!tick,log.render]);"
+                       "await tick();out.push([altiumDown(),!!tick]);await tick();out.push([altiumDown(),!!tick]);"
+                       "await tick();out.push([altiumDown(),!!tick,log.render]);"
                        "await tick();out.push([altiumDown(),!!tick]);await tick();out.push([altiumDown(),!!tick])")
     assert o[0] == [0, False]
-    assert o[1] == [2, True, 1, True, 1]        # the click probed, the gate shows, the poll runs, the page was redrawn, no focus event
-    assert o[2] == [True, True]
-    assert o[3] == [False, False]               # ready: the poll stops as before
+    assert o[1] == [False, 1, True, 0]          # first answer closed: no gate, but the watch window runs the timer
+    assert o[2] == [False, True] and o[3] == [False, True]
+    assert o[4] == [True, True, 1]              # Sign In appears later: the gate shows and the page redraws, no focus event
+    assert o[5] == [True, True]
+    assert o[6] == [False, False]               # ready: the poll stops
 
 
 @needs_node
