@@ -112,7 +112,7 @@ function menu(trigger, items, o) {
     if (it.group) return `<div class="lbl">${kesc(it.group)}</div>`;
     if (it.html) return it.html;                  // a block the caller built (a search box, a collapsed group): kit-escaped by the caller
     const a = Object.assign({act: it.act, disabled: it.disabled, title: it.title}, it.attrs || {});
-    if (a.disabled) { a['aria-disabled'] = 'true'; a.why = it.why || it.title || 'Not available right now.'; delete a.disabled; }      // a click says why (see the handler above)
+    if (a.disabled) { a['aria-disabled'] = 'true'; a.why = it.why || it.title || 'Not available right now.'; if (!a.title) a.title = a.why; delete a.disabled; }      // a click says why (see the handler above)
     const role = it.checked != null ? 'menuitemradio' : 'menuitem';
     return `<button type="button" role="${role}"${it.checked != null ? ` aria-checked="${!!it.checked}"` : ''}${it.danger ? ' class="danger"' : ''}${kattrs(a)}>${it.icon ? icon(it.icon) : ''}<span>${kesc(it.label)}</span>${it.hint ? `<span class="d">${kesc(it.hint)}</span>` : ''}</button>`;
   }).join('');
