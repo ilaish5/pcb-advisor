@@ -1252,20 +1252,29 @@ def _plan_placement(parts, footprints, outline, clearance_mm, keep, connector_di
                     best_far = (score, h, ic, pad)         # a place, but farther than DECAP_NEAR_MM: only when no pin has a better one
             if best:
                 break
-        if best is None:         # no free place within the limit at the usual distance from the pin's IC: once more with ic_gap to its courtyard
+        if best is None:         # no free place within the limit at the usual distance from the pin's IC: once more with ic_gap to its courtyard,
+            bands = fan_bands()  # the places outside the fan-out band of the pins first (as the neighbourhood search), those inside it after
             for group, cnt in [(g, c) for g in (pins, others_) for c in sorted({pin_caps.get((ic, pad), 0) for _, _, ic, pad in g})]:
                 for x, y, ic, pad in group:
                     if pin_caps.get((ic, pad), 0) != cnt:
                         continue
                     near_box[0] = placed[ic]["box"]            # the courtyards already keep 0.5 mm between the parts: ic_gap, as the crystal's second try
                     try:
-                        h = next(near_places(ref, [(rp, (x, y))], DECAP_NEAR_MM + DECAP_TOL_MM, step=FINE_STEP_MM), None)
+                        h, inside = None, None
+                        for cand in near_places(ref, [(rp, (x, y))], DECAP_NEAR_MM + DECAP_TOL_MM, step=FINE_STEP_MM):
+                            if any(_hit(full_box(ref, cand[2], cand[0], cand[1], cand[3])[0], r, 0) for r in bands):
+                                inside = inside or cand
+                            else:
+                                h = cand
+                                break
+                        h = h or inside
+                        h_in = h is inside and h is not None
                     finally:
                         near_box[0] = None
                     if h is not None:
                         score = h[4] + CAP_SHARE_MM * assigned.get((ic, rail), 0)
-                        if best is None or score < best[0] - 1e-9:
-                            best = (score, h, ic, pad)
+                        if best is None or (h_in, score) < (best_in, best[0] - 1e-9):
+                            best, best_in = (score, h, ic, pad), h_in
                 if best:
                     break
         if best is None and only:

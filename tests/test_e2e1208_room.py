@@ -39,3 +39,27 @@ def test_a_cap_with_room_only_at_ic_gap_stands_within_the_limit_and_clear_of_eve
     assert h.problems(plan["places"], fx.PARTS, fx.FPS, rf.HAND_OUTLINE, near="U1", near_gap=NEAR_GAP) == []
     assert not [w for w in plan["warnings"] if w.startswith(("C22 ", "C1 "))]
     assert all(c["max_mm"] <= layout.XTAL_NEAR_MM for c in plan["crystals"])
+
+
+def _fan_band(places):
+    """The fan-out band of the fine-pitch MCU as the placer draws it: its pad box grown by FANOUT_PITCHES pitches."""
+    u = next(p for p in places if p["ref"] == "U1")
+    fpd = fx.FPS[next(p for p in fx.PARTS if p["ref"] == "U1")["footprint"]]
+    pb = layout._moved(layout.rot_box(layout.pads_box(fpd), u["rot"]), u["x"], u["y"])
+    d = layout.FANOUT_PITCHES * 0.5                       # the pitch of this footprint, mm
+    return [pb[0] - d, pb[1] - d, pb[2] + d, pb[3] + d]
+
+
+def test_the_retried_cap_stays_out_of_the_fan_out_band_when_a_spot_outside_it_exists():
+    """On the frozen corner C22 has legal spots within the limit outside the band (found by hand: 5 of 66); C1 has none (9, all inside),
+    so only C22 is held to it."""
+    plan = _plan()
+    boxes = h.boxes_of(plan["places"], fx.PARTS, fx.FPS)
+    assert not layout._hit(boxes["C22"], _fan_band(plan["places"]), 0)
+
+
+def test_the_plan_passes_the_real_extents_check_the_bridge_runs_after_placement():
+    plan = _plan()
+    doc = h.doc_of(plan["places"], fx.PARTS, fx.FPS)
+    bad = layout.verify_layout(doc, fx.PARTS, rf.HAND_OUTLINE, CLEARANCE, places=plan["places"], footprints=fx.FPS)
+    assert not [p for p in bad if "overlap" in p or "sticks out" in p or "clearance" in p], bad
