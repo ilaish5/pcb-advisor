@@ -51,7 +51,7 @@ def label_rect_of(pl, box):
 def problems(places, parts, fps, outline, gap=None, only=None, near=None, near_gap=0.0):
     """Overlaps (designator boxes included, `gap` apart as in the placer) and parts or designators outside the outline (EDGE_MM; a
     connector may touch the edge). Every place needs a "label" [x, y]. `only` limits the report to pairs/parts naming one of these refs. `near` = ref of the IC whose courtyard parts beside its
-    pins may stand `near_gap` from (the placer's ic_gap: min(GAP_MM, max(IC_GAP_MM, clearance - 2 * COURT_MM)) for a part box, not a designator)."""
+    pins may stand `near_gap` from, designators included (the placer's ic_gap: min(GAP_MM, max(IC_GAP_MM, clearance - 2 * COURT_MM)))."""
     gap = layout.GAP_MM if gap is None else gap
     boxes = boxes_of(places, parts, fps)
     items = []
@@ -68,7 +68,7 @@ def problems(places, parts, fps, outline, gap=None, only=None, near=None, near_g
                 continue
             if only is not None and ra not in only and rb not in only:
                 continue
-            g = near_gap if (near and ((ra == near and ka == "part") or (rb == near and kb == "part")) and "label" not in (ka, kb)) else gap
+            g = near_gap if (near and ((ra == near and ka == "part") or (rb == near and kb == "part"))) else gap
             if layout._hit(a, b, g):
                 out.append(f"{ra} {ka} touches {rb} {kb}")
     return out
