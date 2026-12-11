@@ -2824,8 +2824,18 @@ _RELOAD_SHEETS = {}     # project -> the SchDocs a half-drawn sheet left open, f
 
 
 def _discard_words(what):
-    return (f"Altium could not close the half-{what} board from here: click {RELOAD_WORDS}. That discards every unsaved change to the board "
-            f"in Altium, including the half-finished {what} work; the file on disk is kept.")
+    """ONE next step: the one click. (The cause's own advice, such as "sign in, then click again", is dropped by _cause_words.)"""
+    return (f"Altium could not close the half-{what} board from here. Click {RELOAD_WORDS} (it discards every unsaved change to the board "
+            f"in Altium; the file on disk is kept).")
+
+
+def _cause_words(exc):
+    """The cause of a stop as a fact, without its own next step: a message that ends in advice ("..., then click again") would be a second
+    next step beside the reload click. Only the part before its first colon is kept then."""
+    text = str(exc)
+    if re.search(r"\b(click|try|run it) again\b", text, re.I):
+        text = text.split(":")[0].rstrip(". ") + "."
+    return text
 
 
 def _revert(prj, pcb, what):
@@ -2842,7 +2852,7 @@ def _half_changed(exc, prj, pcb, what, tail=""):
     """The error to raise after a step's writes started: exc's text plus _revert's words (and `tail`); the reload offer is set only when
     the board is still open in Altium."""
     words = _revert(prj, pcb, what)
-    return (BoardHalfChanged if RELOAD_WORDS in words else BridgeError)(str(exc) + words + tail)
+    return (BoardHalfChanged if RELOAD_WORDS in words else BridgeError)(_cause_words(exc) + words + tail)
 
 
 def _half_sheets(exc, project, prj, docs):
@@ -2852,8 +2862,8 @@ def _half_sheets(exc, project, prj, docs):
         return BridgeError(str(exc) + " The unfinished sheet was closed in Altium without saving; the file on disk is as it was.")
     except BridgeError:
         _RELOAD_SHEETS[project] = [str(d) for d in docs]
-        err = BoardHalfChanged(str(exc) + " Altium could not close the half-drawn sheet from here: click Reload the sheets from disk. That "
-                               "discards every unsaved change to those sheets in Altium, including the half-drawn work; the files on disk are kept.")
+        err = BoardHalfChanged(_cause_words(exc) + " Altium could not close the half-drawn sheet from here. Click Reload the sheets from disk (it "
+                               "discards every unsaved change to those sheets in Altium; the files on disk are kept).")
         err.reload_offer = "sheet"
         return err
 
