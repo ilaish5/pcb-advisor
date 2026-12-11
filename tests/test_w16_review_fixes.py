@@ -37,3 +37,40 @@ def test_no_was_line_when_the_previous_record_names_another_part_or_pin():
     assert layout.regression_warnings({"C17": {"mm": 3.0, "ic": "U1", "pin": "1"}}, new) == []
     assert layout.regression_warnings({"C17": {"mm": 3.0, "ic": "J2", "pin": "4"}}, new) == []
     assert len(layout.regression_warnings({"C17": {"mm": 3.0, "ic": "J2", "pin": "1"}}, new)) == 1
+
+
+# ---- finding 3: the text states the limit that was applied ----
+def test_esd_text_states_the_limit_actually_applied():
+    flat = _findings({("J1", "1"): (0, 0), ("U1", "1"): (30, 0), ("U2", "1"): (9.0, 0), ("U2", "6"): (10.0, 0)},
+                     {"J1": [-0.6, -1.27, 0.6, 1.27]}, (0.5, 1.27))[0]["text"]
+    assert "(limit 5 mm, this tool's threshold)" in flat and "the pin lies inside" not in flat      # depth 0: the text is as before
+    deep = _findings({("J1", "1"): (0, 0), ("U1", "1"): (30, 0), ("U2", "1"): (12.0, 0), ("U2", "6"): (13.0, 0)},
+                     {"J1": [-2.05, -5, 5, 5]}, (0.25, 0.6))[0]["text"]
+    assert "(limit 5 mm + 1.8 mm: the pin lies inside the connector body" in deep, deep
+
+
+def _conn_cap():
+    from test_placer_role_parts import mcu, part
+    parts = [mcu({1: "+3V3", 6: "+3V3"}), part("J1", "HDR", ["+3V3", "GND"], ["VCC", "GND"]), part("C1", "C0402", ["+3V3", "GND"], value="100nF")]
+    parts[2]["bom_role"] = "J1 supply"
+    return parts
+
+
+def test_connector_cap_text_states_the_limit_actually_applied():
+    pos = {("U1", "1"): (60, 0), ("J1", "1"): (0, 0), ("C1", "1"): (12.0, 0), ("C1", "2"): (13.0, 0)}
+    xy = lambda r, n: pos.get((r, str(n)))
+    flat = layout.role_near_findings(_conn_cap(), xy)[0]["text"]
+    assert "(limit 5 mm, this tool's threshold)" in flat and "the pin lies inside" not in flat
+    deep = layout.role_near_findings(_conn_cap(), xy, {"J1": [-2.05, -5, 5, 5]}.get, _rect(pos, (0.25, 0.6)))[0]["text"]
+    assert "(limit 5 mm + 1.8 mm: the pin lies inside the connector body" in deep, deep
+
+
+def test_longer_limit_text_keeps_the_ledger_key_and_kind():
+    import ledger
+    a = ("D1 is 14.0 mm from J2 pin 3 (net DP); an ESD part belongs next to the connector on the connector-to-IC data path "
+         "(limit 5 mm, this tool's threshold)")
+    b = a.replace("(limit 5 mm,", "(limit 5 mm + 1.8 mm: the pin lies inside the connector body;")
+    c = ("C4 is 14.0 mm from J1 (its BOM role names it); place it next to the connector "
+         "(limit 5 mm + 1.8 mm: the pin lies inside the connector body; this tool's threshold)")
+    assert ledger.placement_key(a) == ledger.placement_key(b) and ledger.placement_key(b)[1] == "esd"
+    assert ledger.placement_key(c)[1] == "connector" and ledger.placement_key(c)[2] == ["C4"]

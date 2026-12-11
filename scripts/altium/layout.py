@@ -2965,6 +2965,13 @@ def _pin_depth(box, p, pad=None):
     return max(0.0, min(x0 - box[0], box[2] - x1, y0 - box[1], box[3] - y1))
 
 
+def _limit_text(base, depth):
+    """The limit a "near the connector" warning states: the base, and the depth a pin hidden in its connector body adds (0: the base only)."""
+    if depth > 0:
+        return f"limit {base:g} mm + {depth:.1f} mm: the pin lies inside the connector body, this tool's threshold"
+    return f"limit {base:g} mm, this tool's threshold"
+
+
 def role_near_findings(parts, xy, box=None, pad=None):
     """[{level, ref, text}] for every role-based "near X" constraint that xy(ref, pin) -> (x, y) | None can measure, all at once: an
     ESD/TVS part on the connector-to-IC data path next to the connector (a data net that passes through the part, one pin on each
@@ -2994,7 +3001,7 @@ def role_near_findings(parts, xy, box=None, pad=None):
             if d > ESD_NEAR_MM + DECAP_TOL_MM + depth(conn, cpin):
                 out.append({"level": "warning", "ref": esd, "text":
                             f"{esd} is {d:.1f} mm from {conn} pin {cpin} (net {net}); an ESD part belongs next to the connector on the "
-                            f"connector-to-IC data path (limit {ESD_NEAR_MM:g} mm, this tool's threshold)"})
+                            f"connector-to-IC data path ({_limit_text(ESD_NEAR_MM, depth(conn, cpin))})"})
             elif ds and d > min(ds) + DECAP_TOL_MM:
                 out.append({"level": "warning", "ref": esd, "text":
                             f"{esd} is nearer to the IC ({min(ds):.1f} mm) than to {conn} pin {cpin} ({d:.1f} mm) on net {net}: "
@@ -3023,7 +3030,7 @@ def role_near_findings(parts, xy, box=None, pad=None):
         if ds and all(x > CONN_CAP_NEAR_MM + DECAP_TOL_MM + dp for x, dp in ds):
             out.append({"level": "warning", "ref": cap, "text":
                         f"{cap} is {min(x for x, _ in ds):.1f} mm from {conn} (its BOM role names it); place it next to the connector "
-                        f"(limit {CONN_CAP_NEAR_MM:g} mm, this tool's threshold)"})
+                        f"({_limit_text(CONN_CAP_NEAR_MM, min(ds)[1])})"})
     return out
 
 
