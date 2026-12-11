@@ -1,7 +1,6 @@
 """Helpers of the room tests (lane `room`): a hand-made arrangement is judged with the placer's OWN geometry (the same footprint_box,
 rot_box, label rectangle, _hit gap and inside-outline test the placer uses) and its distances with the functions that write the warnings
 (layout.decap_distance_warnings, layout.crystal_loads/role_near_findings). No second geometry lives here."""
-import math
 
 from altium import layout
 

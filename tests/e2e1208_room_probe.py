@@ -1,5 +1,4 @@
 """Measuring helper (not a test): places the W16-shaped board and prints the distances the warning functions report."""
-import math
 import os
 import sys
 import time
