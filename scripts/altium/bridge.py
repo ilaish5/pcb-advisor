@@ -3079,9 +3079,11 @@ def place_on(prj, pcb, pcblib, parts, size=None, clearance_mm=0.0, replace=False
     rules["edge"].update({r: s for r, s in rf["edge"].items() if r not in rules["antenna"] and r not in rules["edge"]})
     rules["apart"] += rf["apart"]
     mech_warnings = mech_warnings + layout.tag_warnings("other", rf["notes"])
-    previous, poses = _previous_board(pcb, parts, replace)
+    # W20: the board on the table is only compared with (regression_warnings below), never started from. A plan that starts from
+    # the last board's caps and IC poses drifts: the same BOM placed twice gave caps 2.5 -> 7.3 mm from their pin (live 11/12).
+    previous, _poses = _previous_board(pcb, parts, replace)
     plan = layout.plan_placement(parts + holes, fps, outline, clearance_mm=clearance_mm, connector_dirs=connector_dirs,
-                                 edge_copper_mm=edge_copper_mm, rules=rules, previous=previous, poses=poses)
+                                 edge_copper_mm=edge_copper_mm, rules=rules)
     if plan["errors"]:
         raise BridgeError("The parts cannot be placed: " + "; ".join(plan["errors"][:6]))
     warnings += mech_warnings + plan["warnings"]
