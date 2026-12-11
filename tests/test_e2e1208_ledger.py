@@ -317,7 +317,7 @@ def test_w12_the_old_reason_is_dropped_when_the_violations_change(empty):
 
 
 def test_w12_an_old_acceptance_with_no_record_of_its_subject_does_not_keep_its_reason(empty):
-    it = ledger.add(empty, "drc:S2", "drc", "DRC S2: 5 violations", "x", page="pcb", extra={"count": 5, "objects": []})
+    ledger.add(empty, "drc:S2", "drc", "DRC S2: 5 violations", "x", page="pcb", extra={"count": 5, "objects": []})
     doc = ledger.load(empty)
     doc["items"][0].update(reason="an older reason about J1", state="open")
     ledger._save(empty, doc)
