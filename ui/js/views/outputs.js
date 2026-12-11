@@ -181,7 +181,7 @@ function outBlockNote(where) {
   const made = outGatedMade();
   const did = outAnywayWords((outReady() || {}).made_anyway);       // Make anyway was pressed: say what it covers, then what the files still wait for
   const waits = g.reject ? `${plural(g.reject, 'DRC item')} JLC would reject` : `waiting for ${OUT_WAITS[g.page] || OUT_WAITS.checks}`;
-  const head = did ? `Made anyway: ${did}. Not made yet: ${waits}` : `${made ? 'Not made again yet' : 'Not made yet'}: ${waits}`;
+  const head = did ? `Make anyway accepts: ${did}. Outputs not made yet: ${waits}` : `${made ? 'Not made again yet' : 'Not made yet'}: ${waits}`;
   return {k: 'out:gate', type: 'problem', tone: 'warn', label: head, title: outWhyWords(why), panel: did ? `<p>Make anyway covers: ${esc(did)}.</p>` + panel : panel};
 }
 function outNcChip() {       // the agent's NC proposal waits for the student's approval: a chip, its card (tick, Approve, Dismiss) in the panel

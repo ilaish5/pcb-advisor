@@ -9,4 +9,6 @@ assert.strictEqual(outAnywayWords({reject: {count: 3, open_by_rule: {Sliver: 2, 
 assert.strictEqual(outAnywayWords({reject: {count: 1, open_by_rule: {}}, unchecked: null}), '1 JLC-reject item accepted');
 assert.strictEqual(outAnywayWords({reject: null, unchecked: {reason: 'rule not run'}}), 'routing completeness not checked (rule not run)');
 assert.strictEqual(outAnywayWords({reject: {count: 1, open_by_rule: {}}, unchecked: {reason: ''}}), '1 JLC-reject item accepted; routing completeness not checked');
+// Make anyway records an acceptance; it makes no files, so the chip never says "made"
+assert(/Make anyway accepts: \$\{did\}\. Outputs not made yet:/.test(js) && !/Made anyway: \$\{did\}/.test(js));
 console.log('ok');
