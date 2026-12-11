@@ -5628,6 +5628,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(400, {"error": str(exc.args[0])})
             return self._send(200, {**state(), "detached": res})
 
+        if path == "/api/sources/restore":      # the Sources page's Restore button: the same code as `sources.py restore`; it takes no path, so nothing outside the repo's folders is touched
+            res = sources.restore_summary()
+            return self._send(200, {**state(), "restore": res})
+
         if path == "/api/fetch_source":
             url = data.get("url")
             if not url:

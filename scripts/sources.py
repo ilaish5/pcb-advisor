@@ -608,7 +608,7 @@ def search_hint(part):
     ]
 
 
-def restore():
+def restore(log=print, report=None):
     """
     Re-fetch every document that has a sidecar with a url but no file on this machine:
     the shared library and every project's sources/. Vendor PDFs are not redistributed
@@ -619,6 +619,8 @@ def restore():
     if root.exists():
         folders += [d / "sources" for d in sorted(root.iterdir()) if (d / "sources").is_dir()]
     failed = 0
+    report = report if report is not None else {}
+    report.update(got=0, failures=[])
     for folder in folders:
         for side in sorted(folder.glob("*.json")):
             base = side.name[:-5]
@@ -630,10 +632,10 @@ def restore():
                 continue
             url = meta.get("url")
             if (folder / base).exists():
-                print(f"  have  {base}")
+                log(f"  have  {base}")
                 continue
             if not url:
-                print(f"  skip  {base}: no url recorded (it was uploaded by hand)")
+                log(f"  skip  {base}: no url recorded (it was uploaded by hand)")
                 continue
             try:
                 if folder == cache():
@@ -641,13 +643,22 @@ def restore():
                 else:
                     blob = urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA}), timeout=45).read()
                     (folder / base).write_bytes(blob)
-                print(f"  got   {base}")
+                report["got"] += 1
+                log(f"  got   {base}")
             except Exception as exc:
-                print(f"  FAIL  {base}: {exc}")
+                log(f"  FAIL  {base}: {exc}")
+                report["failures"].append(f"{base}: {exc}")
                 failed += 1
     if failed:
-        print(f"\n{failed} document(s) could not be fetched. Citations of them stay unchecked.")
+        log(f"\n{failed} document(s) could not be fetched. Citations of them stay unchecked.")
     return failed
+
+
+def restore_summary():
+    """What the Sources page's Restore button runs: the same restore(), no output, and a small result for the page."""
+    rep = {}
+    failed = restore(log=lambda *_: None, report=rep)
+    return {"got": rep["got"], "failed": failed, "failures": rep["failures"]}
 
 
 if __name__ == "__main__":
