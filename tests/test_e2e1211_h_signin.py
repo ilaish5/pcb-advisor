@@ -124,7 +124,7 @@ def test_a_wait_never_fails_on_its_own_timeout(empty, world, modal):
 
 
 def test_b_sign_in_episodes_are_counted_once_per_window(monkeypatch):
-    monkeypatch.setattr(bridge, "SIGN_IN_SEEN", {"episodes": 0, "open": False})
+    monkeypatch.setattr(bridge, "SIGN_IN_SEEN", {"episodes": 0, "open": False, "loaded": True})      # counting only: no stored count folded in
     for said in ("", bridge.SIGN_IN_OPEN, bridge.SIGN_IN_OPEN, "", bridge.SIGN_IN_OPEN):
         bridge.note_sign_in(said)
     assert bridge.sign_in_episodes() == 2

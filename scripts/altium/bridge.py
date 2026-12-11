@@ -405,15 +405,39 @@ _PURE_REFUSAL = re.compile(re.escape(SIGN_IN_OPEN) + r"|Altium has a window open
 SIGN_IN_SEEN = {"episodes": 0, "open": False}       # Sign In windows seen holding Altium (a window that stays open is ONE episode); read by the setup check
 
 
+_SIGN_IN_FILE = ".signin-episodes"      # in the projects folder (like .last-project): the count survives a server restart
+
+
+def _episodes_file():
+    return workspace.projects_dir() / _SIGN_IN_FILE
+
+
+def _load_episodes():
+    """Fold the stored count in once per process. Never raises: a missing or unreadable file is a count of 0."""
+    if SIGN_IN_SEEN.get("loaded"):
+        return
+    SIGN_IN_SEEN["loaded"] = True
+    try:
+        SIGN_IN_SEEN["episodes"] += max(0, int(_episodes_file().read_text(encoding="utf-8").strip() or 0))
+    except (OSError, ValueError):
+        pass
+
+
 def note_sign_in(said):
     """Count the Sign In window the checks above saw: an episode starts when it was not the last thing seen. Never raises."""
     now = said == SIGN_IN_OPEN
     if now and not SIGN_IN_SEEN["open"]:
+        _load_episodes()
         SIGN_IN_SEEN["episodes"] += 1
+        try:
+            _episodes_file().write_text(str(SIGN_IN_SEEN["episodes"]), encoding="utf-8")
+        except OSError:
+            pass
     SIGN_IN_SEEN["open"] = now
 
 
 def sign_in_episodes():
+    _load_episodes()
     return SIGN_IN_SEEN["episodes"]
 
 
