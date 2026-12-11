@@ -44,6 +44,28 @@ def test_propose_missing_makes_a_normal_pending_card(empty, key, role, refs, val
     assert line["refs"] == refs + added and line["value"] == value and not line["role_finding"] and not line["role_missing"]
 
 
+def _pending(project, key, role, refs, value):
+    store.propose_bom(project, key, {"mpn": "", "refs": refs, "value": value, "role": role}, new=True)
+    return store.proposals(project)[-1]
+
+
+def test_a_pending_card_with_the_warning_gets_one_merged_card(empty):
+    first = _pending(empty, "R1", "CC1/CC2 pull-downs", ["R1"], "5.1k")
+    card = [p for p in store.proposals(empty) if p["id"] == first["id"]][0]
+    assert card["role_finding"] and card["role_missing"] == 1
+    rec = store.propose_missing_refs(empty, "R1")
+    pend = [p for p in store.proposals(empty) if p["status"] == "pending"]
+    assert [p["id"] for p in pend] == [rec["id"]]                       # ONE card: the first one is replaced
+    assert rec["new"] and rec["changes"]["refs"] == ["R1", "R2"] and rec["changes"]["value"] == "5.1k"
+    assert not pend[0].get("role_finding") and pend[0].get("role_missing", 0) == 0
+
+
+def test_the_card_shows_the_same_button():
+    chat = (ROOT / "ui/js/chat.js").read_text(encoding="utf-8")
+    seg = chat[chat.index("p.role_finding ?"):][:700]
+    assert "p.role_missing" in seg and "Propose the missing refs" in seg and "bom-propose-missing" in seg
+
+
 def test_nothing_missing_is_an_honest_error(empty):
     _line(empty, "R1", "pull-up", ["R1"])
     with pytest.raises(ValueError):

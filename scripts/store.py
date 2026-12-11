@@ -487,6 +487,17 @@ def qty(line):
 def role_findings(lines, waiting=(), extra=()):
     """{line key: finding} where a line holds fewer parts than its role names (role_refs). With `waiting` (pending BOM
     proposals) each of those is judged as the BOM would read with all of them approved, and the keys are their ids."""
+    judged, rows = _role_judged(lines, waiting, extra)
+    return {k: f for k, row in judged for f in [role_refs.finding(row, rows)] if f}
+
+
+def role_missing(lines, waiting=(), extra=()):
+    """{key or card id: parts missing}, the same judgement and keys as role_findings, only where there is a finding."""
+    judged, rows = _role_judged(lines, waiting, extra)
+    return {k: n for k, row in judged for n in [role_refs.missing_count(row, rows)] if n and role_refs.finding(row, rows)}
+
+
+def _role_judged(lines, waiting=(), extra=()):
     state = {l["key"]: {"key": l["key"], "role": l.get("role"), "refs": l.get("refs")} for l in lines}
     for row in extra:            # the lines the same turn proposes, not recorded yet: their parts count for a line judged before them
         state.setdefault(row["key"], dict(row))
@@ -496,16 +507,24 @@ def role_findings(lines, waiting=(), extra=()):
         row.update({k: v for k, v in (p.get("changes") or {}).items() if k in ("role", "refs")})
     rows = list(state.values())
     judged = [(p["id"], state[p["line"]]) for p in waiting] if waiting else [(r["key"], r) for r in rows]
-    return {k: f for k, row in judged for f in [role_refs.finding(row, rows)] if f}
+    return judged, rows
 
 
 def propose_missing_refs(project, line, session=None):
     """The one-click answer to 'the role names N parts but there are M': a normal pending BOM card that gives the line the next free
-    refs of its prefix (propose_bom's qty path), so value, package and MPN stay the line's own. ValueError when nothing is missing."""
+    refs of its prefix (propose_bom's qty path), so value, package and MPN stay the line's own. For a line still waiting for approval
+    the card is its own card raised (propose_bom replaces it), so there is still ONE card. ValueError when nothing is missing."""
     lines = bom_lines(project)
-    rows = [{"key": l["key"], "role": l.get("role"), "refs": l.get("refs")} for l in lines]
-    row = next((r for r in rows if r["key"] == line), None)
-    n = role_refs.missing_count(row, rows) if row else 0
+    waiting = [p for p in proposals(project) if (p.get("kind") or "bom") == "bom" and p.get("status") == "pending"
+               and p.get("new") and p.get("line") == line and line not in {l["key"] for l in lines} and not delete_spec(p)]
+    if waiting:
+        card = waiting[-1]
+        n = role_missing(lines, [card]).get(card["id"], 0)
+        row = {"refs": list((card.get("changes") or {}).get("refs") or []), "role": (card.get("changes") or {}).get("role")}
+    else:
+        rows = [{"key": l["key"], "role": l.get("role"), "refs": l.get("refs")} for l in lines]
+        row = next((r for r in rows if r["key"] == line), None)
+        n = role_refs.missing_count(row, rows) if row else 0
     if n < 1:
         raise ValueError(f"Nothing is missing on {line}: its role does not name more parts than it holds")
     return propose_bom(project, line, {"qty": len(row["refs"]) + n}, session=session,
@@ -691,10 +710,12 @@ def proposals(project):
     waiting = [r for r in rows.values()
                if (r.get("kind") or "bom") == "bom" and r.get("status") == "pending" and r.get("line") and not delete_spec(r)]
     if waiting:                         # the card says when the line would hold fewer parts than its role names
-        short = role_findings(bom_lines(project), waiting)
+        all_lines = bom_lines(project)
+        short, miss = role_findings(all_lines, waiting), role_missing(all_lines, waiting)
         for r in waiting:
             if r["id"] in short:
                 r["role_finding"] = short[r["id"]]
+                r["role_missing"] = miss.get(r["id"], 0)
     return list(rows.values())
 
 
