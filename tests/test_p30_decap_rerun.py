@@ -95,7 +95,7 @@ def test_with_caps_to_spare_the_recorded_pin_is_kept():
         assert min(_mm(plan, parts, c["ref"], pin) for c in parts[1:]) <= NEAR, pin
 
 
-def test_place_on_takes_the_previous_records_from_the_board_not_from_an_old_record_file(tmp_path, monkeypatch):
+def test_place_on_reads_the_previous_records_from_the_board_for_the_comparison_only(tmp_path, monkeypatch):
     """Review 2: place_on is given a record file without off/gnd (every file written so far) and a board with pad positions: the planner
     gets the records of the board, and the cap's offset from the board is tried first."""
     import json
@@ -127,9 +127,10 @@ def test_place_on_takes_the_previous_records_from_the_board_not_from_an_old_reco
         bridge.place_on(tmp_path / "P.PrjPcb", pcb, lib, [dict(p, lib_ref=p["ref"]) for p in parts], replace=True)
     except Exception:            # noqa: BLE001  (only the planner's arguments and its plan are looked at)
         pass
-    assert seen["previous"]["C1"]["off"] == [2.0, 1.0] and seen["previous"]["C1"]["pin"] == "6"
-    a, b = pad_xy(seen["plan"], parts, "C1", "1"), pad_xy(seen["plan"], parts, "U1", "6")
-    assert (round(a[0] - b[0], 2), round(a[1] - b[1], 2)) == (2.0, 1.0)
+    # W20: the planner is NOT started from the board on the table (a re-placement of the same BOM must give the same board); the records
+    # of that board are only what the regression warning compares with
+    assert not seen.get("previous") and not seen.get("poses")
+    assert bridge._previous_records(pcb, parts, True)["C1"]["off"] == [2.0, 1.0]
 
 
 def test_previous_records_fall_back_to_the_file_only_when_the_board_cannot_be_read(tmp_path, monkeypatch):
