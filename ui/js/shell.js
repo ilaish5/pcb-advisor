@@ -165,6 +165,11 @@ function nowChip(id, here, extra) {
   const x = extra || {};
   return {...c, ...x, acts: (x.acts || '') + goBtn};
 }
+/* the header's Now as a chip of the page's own notice area, when that item is about this page (S1-b): the same record, the same words and action */
+function nowTopChip(here) {
+  const top = nowList()[0];
+  return top && top.page === here ? nowChip(top.id, here) : null;
+}
 /* The "+N more" list: what comes after the first item, each wording once, and never the step of the page the student is on (it is the page). */
 function nowRest(list, here) {
   const seen = new Set([String(list[0].what).trim().toLowerCase()]);
