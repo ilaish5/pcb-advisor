@@ -683,7 +683,9 @@ def derive_now(model, stages, pins=0):
         gate = st.get("gate") or {}
         blocks = (st["state"] == "blocked" and not gate.get("quiet")) or (st["state"] == "issues" and st.get("severity") == "bad")
         nxt = st.get("next") or {}
-        item = _item("stage:" + sid, nxt.get("label") or LABELS[sid], st.get("reason") or "", sid, nxt.get("act") or "go:" + sid, blocks,
+        act = nxt.get("act") or "go:" + sid
+        page = act[3:] if act.startswith("go:") and act[3:] in LABELS else sid       # the page the step is on (a blocked Outputs says "Route the board": Layout)
+        item = _item("stage:" + sid, nxt.get("label") or LABELS[sid], st.get("reason") or "", page, act, blocks,
                      "bad" if blocks else (st.get("severity") or ""))
         if blocks:
             blockers.append(item)
