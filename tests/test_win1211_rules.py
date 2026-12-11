@@ -137,7 +137,35 @@ def test_w11_disposition_helper_ascii_unchanged_and_non_ascii_gets_fallback_and_
     assert serve._disposition("attachment", "לוח") == "attachment; filename=\"file\"; filename*=UTF-8''" + urllib.parse.quote("לוח")
 
 
+def test_w11_new_project_names_are_english_only(home, server):
+    """Owner, 11/12: a new project's name is English letters, digits, space, - and _; anything else is refused
+    with one message saying what is allowed (the page shows the server's error in its notice)."""
+    import json
+    import urllib.error
+    import urllib.request
+
+    def new(name):
+        req = urllib.request.Request(f"{server}/api/projects/new", data=json.dumps({"name": name}).encode(),
+                                     headers={"Content-Type": "application/json"}, method="POST")
+        try:
+            with urllib.request.urlopen(req, timeout=10) as r:
+                return r.status, json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            return e.code, json.loads(e.read())
+
+    code, body = new("Door sensor_v2-A")
+    assert code == 200 and body["created"] == "Door-sensor_v2-A"
+    code, body = new("חיישן דלת")
+    assert code == 400 and body["error"] == "Use English letters, digits, spaces, - and _ only."
+    for ch in '/\\:*?"<>|':
+        code, body = new(f"board{ch}x")
+        assert code == 400 and "English letters" in body["error"], ch
+    code, body = new("___")
+    assert code == 400
+
+
 def test_w11_rul_download_with_a_hebrew_project_name(home, server):
+    """A project made before the English-only rule still opens and downloads (no migration, no block)."""
     import urllib.parse
     import urllib.request
     import project

@@ -249,6 +249,21 @@ def default_project():
 _UNSAFE = re.compile(r'[/\\<>:"|?*\x00-\x1f]')
 
 
+NEW_NAME_RULE = "Use English letters, digits, spaces, - and _ only."
+_NEW_NAME_OK = re.compile(r"[A-Za-z0-9 _-]+")
+
+
+def new_name_problem(name):
+    """The one rule for a NEW project's name (owner, 11/12: names English-only), or None when it is fine.
+    Only creation checks it: a project that already has another name still opens and works (safe_name keeps it)."""
+    name = str(name or "").strip()
+    if not name:
+        return "Give the project a name"
+    if not _NEW_NAME_OK.fullmatch(name) or not re.search(r"[A-Za-z0-9]", name):
+        return NEW_NAME_RULE
+    return None
+
+
 def safe_name(name):
     """A project name is a folder name. Non-Latin names are kept as they are;
     what must never survive is anything that could escape the projects dir."""

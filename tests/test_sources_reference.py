@@ -143,7 +143,9 @@ def test_a_reference_document_is_served_by_the_endpoint_the_viewer_uses(lte, lib
 
 def test_a_reference_document_can_be_downloaded(lte, library, server):
     status, headers, _ = fetch(server, f"/api/source/jlc/limits.en.md?project={lte}&download=1")
-    assert status == 200 and headers["content-disposition"] == 'attachment; filename="limits.en.md"'
+    assert status == 200
+    # one behaviour for every download (serve._disposition): the ASCII name plus the real name as filename*
+    assert headers["content-disposition"] == 'attachment; filename="limits.en.md"; filename*=UTF-8\'\'limits.en.md'
 
 
 def test_the_real_pcb_capabilities_document_is_served(lte, server):

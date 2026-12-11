@@ -5492,8 +5492,9 @@ class Handler(BaseHTTPRequestHandler):
 
         if path == "/api/projects/new":
             name = _text_field(data, "name")
-            if not name:
-                return self._send(400, {"error": "Give the project a name"})
+            problem = workspace.new_name_problem(name)  # English-only names (owner, 11/12); existing projects are not checked
+            if problem:
+                return self._send(400, {"error": problem})
             wanted = workspace.safe_name(name)          # the folder name this text gives
             if project_mod.exists(wanted) and not data.get("allow_copy"):
                 # never a silent "name-2": the page asks whether to open the one that is there
