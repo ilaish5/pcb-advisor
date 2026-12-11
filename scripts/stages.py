@@ -503,6 +503,33 @@ def _board_started(project, model):
     return bool(lt.get("place") or lt.get("route") or lt.get("board_check") or ok_log.get("place-pcb") or ok_log.get("route-pcb")) or any(_pcb_content(project))
 
 
+NO_PROJECT = "No Altium project linked"
+
+
+def _altium_linked(project):
+    """True when an Altium project file is linked and exists. Unreadable counts as linked: no cause is invented."""
+    try:
+        import pathlib
+        import project as project_mod
+        prj = project_mod.altium_link(project).get("project_file")
+        return bool(prj and pathlib.Path(prj).is_file())
+    except Exception:       # noqa: BLE001
+        return True
+
+
+def blocker_label(design="", page="", pins=0, draft=0, linked=True):
+    """The short name of what holds the outputs back (the Now item's `what`, the primary button): the cause, never a generic label."""
+    if draft and not linked:
+        return NO_PROJECT
+    if pins:
+        return f"Decide {_plural(pins, 'open pin')}"
+    if draft:
+        return "Draw the schematic with real parts"
+    if page == "checks":
+        return "Fix the design problems"
+    return "Fix what holds the outputs back"
+
+
 def outputs_stage(project, model):
     """Blocked exactly when store.manufacturing_block says so: one gate for the button, the dot, the banner and the agent. That is the
     design (store.manufacturing_warning: footprints, open pins, a draft) and the board (store.route_block: unrouted nets, or a board
@@ -565,7 +592,11 @@ def outputs_stage(project, model):
         if has_pins:
             gate["gaps"] = gaps
             gate["nc_proposal"] = store.nc_proposal(project)
-        label = ("Check the board" if _pcb_content(project)[1] else "Route the board") if page == "pcb" else "Resolve the blocker"
+        n_gaps = len(gaps["open"]) + len(gaps["unlisted"]) + len(gaps["pads"]) + len(gaps["nopad"])
+        label = ("Check the board" if _pcb_content(project)[1] else "Route the board") if page == "pcb" else blocker_label(
+            design=design, page=page, pins=n_gaps, draft=len(store.draft_parts(project)), linked=_altium_linked(project))
+        if label == NO_PROJECT:        # the control that unblocks it is the Layout page's link / create button
+            page = gate["page"] = "pcb"
         st = _stage("outputs", "blocked", why, "bad", len(gaps["open"]) + len(gaps["unlisted"]) + len(gaps["pads"]) + len(gaps["nopad"]) or 1, gate=gate,
                     next_={"label": label, "act": "go:" + page})
         st["pins_warning"] = warn
@@ -762,7 +793,10 @@ def derive_now(model, stages, pins=0, idea_change=None):
         nxt = st.get("next") or {}
         act = nxt.get("act") or "go:" + sid
         page = act[3:] if act.startswith("go:") and act[3:] in LABELS else sid       # the page the step is on (a blocked Outputs says "Route the board": Layout)
-        item = _item("stage:" + sid, nxt.get("label") or LABELS[sid], st.get("reason") or "", page, act, blocks,
+        what = nxt.get("label") or LABELS[sid]
+        if sid == "bom" and what == "Review the BOM" and st.get("reason"):
+            what = f"Review the BOM: {st['reason']}"           # E-#8: the item says why it stays, from the very state that keeps it
+        item = _item("stage:" + sid, what, st.get("reason") or "", page, act, blocks,
                      "bad" if blocks else (st.get("severity") or ""))
         if blocks:
             blockers.append(item)
