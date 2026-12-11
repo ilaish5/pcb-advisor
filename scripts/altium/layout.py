@@ -2616,7 +2616,7 @@ def _abs_pad_rect(p):
 
 def _pad_rects(doc):
     """{(ref, pad name): [x0, y0, x1, y1]} the copper of every pad of a saved board."""
-    return {(p.get("ref"), str(p.get("name"))): _abs_pad_rect(p) for p in doc.get("pads", []) if p.get("ref") and "x_mm" in p}
+    return {(p.get("ref"), str(p.get("name"))): _abs_pad_rect(p) for p in doc.get("pads", []) if isinstance(p, dict) and p.get("ref") and "x_mm" in p}
 
 
 def real_boxes(doc, footprints=None):
