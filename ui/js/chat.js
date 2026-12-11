@@ -1291,12 +1291,12 @@ async function send(text, opts) {
   S.chat = [...S.chat, entry];
   renderChat(true);
   try {
-    const payload = {text};
+    const payload = {text, project: PROJECT};
     if (ctx && ctx.kind === 'file') { payload.file = ctx.id; payload.source = ctx.id; }
     else if (ctx) payload.about = entry.about;
     if (entry.generated) payload.generated = true;
     const ns = typeof nextStepOf === 'function' && S ? nextStepOf(chatStage()) : null;      // U03: the agent hears the step the page shows
-    if (ns && ns.to && ns.label) payload.next_step = {to: ns.to, label: ns.label, blocked: !!ns.blocked, why: ns.why || ''};
+    if (ns && ns.to && ns.label) payload.next_step = {to: ns.to, label: ns.label, blocked: !!ns.blocked, why: ns.why || ''};      // the server puts now[0] in front itself (chat_now_ask)
     if (opts && opts.queued) payload.queued = true;
     if (opts && opts.chip) payload.chip = true;
     if (opts && opts.answer) payload.answer = true;      // a button answered the agent's question: the student's decision, not a question
