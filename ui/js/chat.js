@@ -1279,7 +1279,7 @@ async function send(text, opts) {
   S.chat = [...S.chat, entry];
   renderChat(true);
   try {
-    const payload = {text};
+    const payload = {text, project: PROJECT};
     if (ctx && ctx.kind === 'file') { payload.file = ctx.id; payload.source = ctx.id; }
     else if (ctx) payload.about = entry.about;
     if (entry.generated) payload.generated = true;

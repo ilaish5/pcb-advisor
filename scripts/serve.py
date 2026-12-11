@@ -4077,9 +4077,11 @@ class Handler(BaseHTTPRequestHandler):
             return self._send_ui_static(path[len("/ui/"):])
         if path == "/api/projects":
             return self._send(200, {"projects": model.list_projects(), "archive": project_mod.list_archived(),
-                                    "default": DEFAULT_PROJECT or workspace.default_project()})
+                                    "default": workspace.last_project() or DEFAULT_PROJECT or workspace.default_project()})
         if path == "/api/state":
             proj = self.project()
+            if self.query("project") is not None:
+                workspace.set_last_project(proj)       # the page opened this project: a reload reopens it
             m = model.build(project=proj, session=self.session(proj))
             m["backend"] = m["engine"] = gateway.resolve(BACKEND)
             m["followup_running"] = followup_running(proj, self.session(proj))
@@ -4576,6 +4578,10 @@ class Handler(BaseHTTPRequestHandler):
             text = _text_field(data, "text")
             if not text:
                 return self._send(400, {"error": "text required"})
+            if self.query("project") is None:      # never fall back to the default: the message goes to the project the page shows
+                return self._send(400, {"error": "Which project is this message for? Reload the page and send it again."})
+            if data.get("project") and workspace.safe_name(data["project"]) != proj:
+                return self._send(409, {"error": "This message was meant for another project than the one the server has open. It was not sent: reload the page."})
             source_file = data.get("file") or data.get("source")
             about = None if source_file else chat_about(data.get("about"))
             tkey = (proj, sess)
@@ -5555,6 +5561,7 @@ class Handler(BaseHTTPRequestHandler):
             if data.get("layers") in (2, 4, "2", "4"):
                 project_mod.set_layers(created, data.get("layers"))
             runlog.usage(created, "project", action="create", name=name, ok=True)
+            workspace.set_last_project(created)
             out = {"created": created, "projects": model.list_projects()}
             if created != name:                         # the folder is not the text typed: say what it is
                 out["folder"] = created
