@@ -503,6 +503,33 @@ def _board_started(project, model):
     return bool(lt.get("place") or lt.get("route") or lt.get("board_check") or ok_log.get("place-pcb") or ok_log.get("route-pcb")) or any(_pcb_content(project))
 
 
+NO_PROJECT = "No Altium project linked"
+
+
+def _altium_linked(project):
+    """True when an Altium project file is linked and exists. Unreadable counts as linked: no cause is invented."""
+    try:
+        import pathlib
+        import project as project_mod
+        prj = project_mod.altium_link(project).get("project_file")
+        return bool(prj and pathlib.Path(prj).is_file())
+    except Exception:       # noqa: BLE001
+        return True
+
+
+def blocker_label(design="", page="", pins=0, draft=0, linked=True):
+    """The short name of what holds the outputs back (the Now item's `what`, the primary button): the cause, never a generic label."""
+    if draft and not linked:
+        return NO_PROJECT
+    if pins:
+        return f"Decide {_plural(pins, 'open pin')}"
+    if draft:
+        return "Draw the schematic with real parts"
+    if page == "checks":
+        return "Fix the design problems"
+    return "Fix what holds the outputs back"
+
+
 def outputs_stage(project, model):
     """Blocked exactly when store.manufacturing_block says so: one gate for the button, the dot, the banner and the agent. That is the
     design (store.manufacturing_warning: footprints, open pins, a draft) and the board (store.route_block: unrouted nets, or a board
@@ -565,7 +592,11 @@ def outputs_stage(project, model):
         if has_pins:
             gate["gaps"] = gaps
             gate["nc_proposal"] = store.nc_proposal(project)
-        label = ("Check the board" if _pcb_content(project)[1] else "Route the board") if page == "pcb" else "Resolve the blocker"
+        n_gaps = len(gaps["open"]) + len(gaps["unlisted"]) + len(gaps["pads"]) + len(gaps["nopad"])
+        label = ("Check the board" if _pcb_content(project)[1] else "Route the board") if page == "pcb" else blocker_label(
+            design=design, page=page, pins=n_gaps, draft=len(store.draft_parts(project)), linked=_altium_linked(project))
+        if label == NO_PROJECT:        # the control that unblocks it is the Layout page's link / create button
+            page = gate["page"] = "pcb"
         st = _stage("outputs", "blocked", why, "bad", len(gaps["open"]) + len(gaps["unlisted"]) + len(gaps["pads"]) + len(gaps["nopad"]) or 1, gate=gate,
                     next_={"label": label, "act": "go:" + page})
         st["pins_warning"] = warn
@@ -726,6 +757,17 @@ def _item(id_, what, why, page, act=None, blocks=False, tone=""):
     return {"id": id_, "what": what, "why": why, "page": page, "act": act or "go:" + page, "blocks": bool(blocks), "tone": tone}
 
 
+def idea_open_count(idea):
+    """THE count of idea proposals waiting: exactly what the page's Accept all acts on (store.accept_all_proposed): requirements with status
+    "proposed", a proposed description, and every board constraint not yet confirmed. The header, the draft bar, the Next line and the Now item read this one."""
+    import constraints
+    idea = idea or {}
+    n = sum(1 for i in idea.get("agreed") or [] if i.get("status") == "proposed")
+    if idea.get("goal_status") == "proposed" and str(idea.get("goal") or "").strip():
+        n += 1
+    return n + sum(1 for c in constraints.of(idea) if c.get("status") != "confirmed")
+
+
 def derive_now(model, stages, pins=0, idea_change=None):
     """THE one list of what the student can do, ranked: 1 blockers (a stage that is blocked, or in a bad state), 2 proposals waiting on any
     page (idea proposals and drafts, proposed BOM parts), 3 parts whose pins wait for a check, 4 every other stage that has work left in
@@ -736,14 +778,16 @@ def derive_now(model, stages, pins=0, idea_change=None):
     by = {s["id"]: s for s in stages}
     idea = model.get("idea") or {}
     blockers, waiting, rest, last = [], [], [], []
-    n_prop = sum(1 for i in idea.get("agreed") or [] if i.get("status") == "proposed")
+    n_prop = idea_open_count(idea)
     draft = model.get("idea_draft") or {}
     changes = int(draft.get("changes") or 0) if draft.get("active") else 0
     idea_waiting = bool(n_prop or changes)
     if idea_waiting:
-        what = f"{_plural(n_prop, 'idea proposal')} waiting" if n_prop else f"{_plural(changes, 'idea change')} not saved yet"
-        then = "" if idea.get("confirmed") else ", then confirm the idea"
-        waiting.append(_item("idea:waiting", what, "Accept or edit them on the Idea page, then save" + then, "idea", tone="warn"))
+        what = f"{_plural(n_prop, 'idea proposal')} waiting" if n_prop else "Idea draft not saved yet"      # never the raw count of changed objects
+        then = "confirm the idea" if not idea.get("confirmed") else "confirm it again"
+        it = _item("idea:waiting", what, ("Accept or edit them on the Idea page, then " if n_prop else "Check it on the Idea page, then ") + then + " (that saves the draft too)", "idea", tone="warn")
+        it["n"] = n_prop
+        waiting.append(it)
     n_bom = sum(1 for p in model.get("proposals") or [] if p.get("status") == "pending" and p.get("kind", "bom") == "bom")
     if n_bom:
         waiting.append(_item("bom:proposals", f"{_plural(n_bom, 'proposed part')} waiting for your approval", "Approve or dismiss them on the BOM page", "bom", tone="warn"))
@@ -762,7 +806,10 @@ def derive_now(model, stages, pins=0, idea_change=None):
         nxt = st.get("next") or {}
         act = nxt.get("act") or "go:" + sid
         page = act[3:] if act.startswith("go:") and act[3:] in LABELS else sid       # the page the step is on (a blocked Outputs says "Route the board": Layout)
-        item = _item("stage:" + sid, nxt.get("label") or LABELS[sid], st.get("reason") or "", page, act, blocks,
+        what = nxt.get("label") or LABELS[sid]
+        if sid == "bom" and what == "Review the BOM" and st.get("reason"):
+            what = f"Review the BOM: {st['reason']}"           # E-#8: the item says why it stays, from the very state that keeps it
+        item = _item("stage:" + sid, what, st.get("reason") or "", page, act, blocks,
                      "bad" if blocks else (st.get("severity") or ""))
         if blocks:
             blockers.append(item)

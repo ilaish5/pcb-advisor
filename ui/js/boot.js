@@ -41,6 +41,8 @@ function bootFailed(err) {
     const p = await (await fetch('/api/projects')).json();
     PROJECTS = p.projects || [];
     PROJECTS_ARCHIVED = p.archive || [];
+    if (p.name_rule) NAME_RULE = p.name_rule;
+    if (p.name_pattern) NAME_PATTERN = p.name_pattern;
     // U06: no ?project= -> the project the student last worked in (if it still exists), then the server's default; the stage is restored by savedMain()
     if (!PROJECT) { const last = lsGet(LAST_PROJECT_KEY); if (last && PROJECTS.some(x => x.name === last)) PROJECT = last; }
     if (!PROJECT) PROJECT = p.default || (PROJECTS[0] && PROJECTS[0].name) || 'demo';
@@ -60,6 +62,7 @@ function bootFailed(err) {
       const dflt = defaultMain();
       if (mainItem && itemKey(mainItem) !== itemKey(dflt)) { initMain(dflt); render(true); } else throw e;
     }
+    altiumProbe().then(() => { if (altiumDown()) render(true); });       // after the page is drawn, never in its way: Altium-only controls wait for it only when it says no
     updLoad(false);                // the server checked GitHub at its start: offer Update when this install is behind
     try { const nn = sessionStorage.getItem('pcb-new-note'); if (nn) { sessionStorage.removeItem('pcb-new-note'); toast(nn); } } catch (e) { /* no note */ }
     chatResume();                  // a reply the server is still writing (page reloaded mid-turn): show it as working

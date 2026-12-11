@@ -243,6 +243,29 @@ def default_project():
     return get("server.default_project", "demo")
 
 
+_LAST_FILE = ".last-project"          # in the projects folder (list_all skips dot-names): the project the student last opened
+
+
+def set_last_project(name):
+    """Remember the project the page just opened, so a reload with no ?project= reopens it. Never raises: it is a convenience."""
+    try:
+        f = projects_dir() / _LAST_FILE
+        name = safe_name(name)
+        if (project_dir(name)).is_dir() and not (f.is_file() and f.read_text(encoding="utf-8").strip() == name):
+            f.write_text(name, encoding="utf-8")
+    except OSError:
+        pass
+
+
+def last_project():
+    """The last opened project while its folder still exists (not archived or deleted), else None."""
+    try:
+        name = (projects_dir() / _LAST_FILE).read_text(encoding="utf-8").strip()
+    except OSError:
+        return None
+    return name if name and project_dir(name).is_dir() else None
+
+
 # Everything a path must not contain: separators, the Windows-reserved set, and
 # control characters. A denylist, not an allowlist - an allowlist of ASCII turns
 # every Hebrew project name into "untitled".
@@ -250,7 +273,8 @@ _UNSAFE = re.compile(r'[/\\<>:"|?*\x00-\x1f]')
 
 
 NEW_NAME_RULE = "Use English letters, digits, spaces, - and _ only."
-_NEW_NAME_OK = re.compile(r"[A-Za-z0-9 _-]+")
+NEW_NAME_PATTERN = r"[A-Za-z0-9 _-]+"          # the page applies the same pattern while the student types
+_NEW_NAME_OK = re.compile(NEW_NAME_PATTERN)
 
 
 def new_name_problem(name):

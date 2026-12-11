@@ -147,8 +147,15 @@ function viewHeader(o) {
   // ONE filled button per header, and it is the last one on the right: when the stage's Next is the filled one, the page's own
   // action steps down to the outlined style (a done stage keeps "Download" or "Check" as a secondary action, not a second call to action)
   const primary = next && /class="btn pri\b/.test(next) && o.primary ? o.primary.replace(/class="btn pri\b/, 'class="btn line') : (o.primary || '');
-  return `<header class="vh"><div class="vh-main"><div class="vh-t"><div class="vh-tt"><h1>${kesc(o.title)}</h1>${typeof nowHeaderHTML === 'function' ? nowHeaderHTML(sid || '') : ''}</div>${o.meta ? `<div class="meta">${o.meta}</div>` : ''}</div>` +
+  const why = typeof kitWhyNote === 'function' ? kitWhyNote(next) || kitWhyNote(primary) : '';      // under the title, never inside the fixed Next slot
+  return `<header class="vh"><div class="vh-main"><div class="vh-t"><div class="vh-tt"><h1>${kesc(o.title)}</h1>${typeof nowHeaderHTML === 'function' ? nowHeaderHTML(sid || '') : ''}</div>${o.meta ? `<div class="meta">${o.meta}</div>` : ''}${why}</div>` +
     `<div class="acts">${side}${o.actions || ''}${primary}</div></div><div class="vh-next">${next}</div></header>`;
+}
+/* A disabled step button (Next, Confirm idea) says what is missing in plain sight, not only on hover: the reason from its data-why, short. */
+function kitWhyNote(html) {
+  const m = /<button[^>]*aria-disabled="true"[^>]*>/.exec(html || '');
+  const w = m && /data-why="([^"]*)"/.exec(m[0]);
+  return w && w[1] ? `<span class="vh-why" role="note">${w[1]}</span>` : '';       // already escaped by kattrs
 }
 function section(title, body, o) {
   o = o || {};

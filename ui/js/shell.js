@@ -121,8 +121,14 @@ function nextStepBtn(id) {
 /* THE next step: the chat chip, the page's line, the button and the agent's context all read this one answer: {to: stage id, label}.
    BOM first waits for parts, then for the library; then the server's step when it leads to another page; else the stage after this one. */
 function nextStepOf(id) {
+  const r = nextStepRaw(id), top = nowList()[0];
+  // the header says what to do now: when that is the page this step leads to, the button says the same (no "Next: BOM" beside "Now: Propose the parts")
+  if (r && !r.blocked && !r.act && top && !top.blocks && top.page === r.to && top.page !== id) return {...r, label: top.what};
+  return r;
+}
+function nextStepRaw(id) {
   const st = stageOf(id), n = st && st.next;
-  if (id === 'bom' && S && S.totals && S.totals.lines === 0) return {to: 'sch', label: 'Next: Schematic', blocked: true, why: 'Add parts to the BOM first.'};
+  if (id === 'bom' && S && S.totals && S.totals.lines === 0) return {to: 'sch', label: 'Next: Schematic', blocked: true, why: (S.proposals || []).some(p => p.status === 'pending' && (p.kind || 'bom') === 'bom') ? 'Approve the proposed parts first.' : 'Add parts to the BOM first.'};
   if (id === 'bom' && bomLibraryOpen()) return {to: 'bom', label: 'Next: Build library', act: 'libbuild'};
   if (id === 'sch' && S && Array.isArray(S.sheets) && !S.sheets.length) return {to: 'pcb', label: 'Next: Layout', blocked: true, why: 'Draw the schematic first: there is nothing to lay out yet.'};       // C106
   if (n && n.label && /^go:/.test(n.act || '') && n.act !== 'go:' + id) return {to: n.act.slice(3), label: n.label, primary: !!(st && st.primary)};
@@ -159,6 +165,16 @@ function nowChip(id, here, extra) {
   const x = extra || {};
   return {...c, ...x, acts: (x.acts || '') + goBtn};
 }
+/* The "+N more" list: what comes after the first item, each wording once, and never the step of the page the student is on (it is the page). */
+function nowRest(list, here) {
+  const seen = new Set([String(list[0].what).trim().toLowerCase()]);
+  return list.slice(1).filter(n => {
+    const k = String(n.what).trim().toLowerCase();
+    if (seen.has(k) || (n.page === here && /^stage:/.test(n.id))) return false;
+    seen.add(k);
+    return true;
+  });
+}
 function nowHeaderHTML(here) {
   const list = nowList();
   if (!list.length) return '';
@@ -167,8 +183,8 @@ function nowHeaderHTML(here) {
   const head = v.go
     ? `<button type="button" class="vh-now-t link" data-act="stage-next" data-to="${esc(v.go.to)}" title="${esc(v.title)}">${esc(v.text)}</button>`
     : `<span class="vh-now-t" title="${esc(v.title)}">${esc(v.text)}</span>`;
-  const rest = list.slice(1);
-  const more = rest.length ? menu({label: `+${rest.length} more`, kind: 'line', size: 'sm', title: 'Everything that is waiting for you, most important first'},
+  const rest = nowRest(list, here);
+  const more = rest.length ? menu({label: `+${rest.length} more`, kind: 'line', size: 'sm', title: 'All steps still to do, most important first'},
     rest.map(n => { const w = nowView(n, here); return {label: w.text, hint: w.why, title: w.title, act: 'stage-next', attrs: {to: w.page}}; }), {cls: 'vh-now-more'}) : '';
   return `<div class="vh-now ${v.tone}" data-now="${esc(list[0].id)}" role="status" aria-label="What is next">${dotc}${head}${more}</div>`;
 }
@@ -179,6 +195,14 @@ const initials = t => {
   return (w.length > 1 ? w[0][0] + w[1][0] : (w[0] || '?').slice(0, 2)).toUpperCase();
 };
 let lastNavHTML = '';
+let NAME_RULE = 'Use English letters, digits, spaces, - and _ only.', NAME_PATTERN = '[A-Za-z0-9 _-]+';     // overwritten from /api/projects (workspace.py): one source of the rule
+/* The rule for a NEW project's name, the same as workspace.new_name_problem: the problem text, or null when the name is fine. */
+function newNameProblem(name) {
+  const v = String(name || '').trim();
+  if (!v) return 'Give the project a name';
+  if (!new RegExp('^(?:' + NAME_PATTERN + ')$').test(v) || !/[A-Za-z0-9]/.test(v)) return NAME_RULE;
+  return null;
+}
 let PROJECTS_ARCHIVED = [];             // [{name, title}] from /api/projects (projects/.archive): listed under a collapsed group, restored with one click
 function projArchivedHTML() {
   // a few archived projects are listed open (their Restore is one click away, never behind a fold); many stay collapsed under the summary
@@ -346,6 +370,7 @@ function renderItem(item, container, force) {
   }
   if (typeof ledgerAppendCard === 'function') ledgerAppendCard(container, item.kind === 'stage' ? item.stage : item.page);   // every page shows its Findings and what the tool does not do here
   if (typeof firstStepEnsure === 'function' && item.kind === 'stage') firstStepEnsure(container, item.stage);
+  if (typeof altiumGateApply === 'function') altiumGateApply(container);        // after the page is drawn: Altium-only controls follow the one reach state
   if (changed) container.scrollTop = 0;
 }
 /* T-H: a page that has no work yet shows exactly ONE filled (primary) button: the step that is next for the project. The server marks the
@@ -698,6 +723,50 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && chatDrawer && !convsOpen && !e.defaultPrevented && !uiBusy()) hideChat();
 });
 
+/* ---------- THE one "Altium not reachable" state (E-#5+#2) ----------
+   The server (bridge.reach, GET /api/altium/reach, looks only) says closed / starting / a modal window / not Windows: the student reads ONE reason and ONE
+   action for all of them. Altium-only controls are disabled with that sentence, the header gets ONE "Check again" button, and a chat tool failure
+   that comes from it (or from a missing Altium project, a different cause) is a plain sentence without its Retry while the cause holds. The raw text
+   stays in the row's title and fold, for developers. */
+/* ALTIUM-REACH BEGIN */
+const ALTIUM_REACH_REASON = 'Altium is not reachable.', ALTIUM_REACH_ACTION = 'Open Altium, then click Check again.';
+const ALTIUM_ACTS = ['libbuild', 'altium-step', 'altium-create', 'altium-save-board', 'altium-reload-board', 'erc'];
+let altiumReach = {reachable: null, state: 'unknown', detail: ''};       // null: not probed yet, nothing is disabled on a guess
+const altiumDown = () => altiumReach.reachable === false;
+/* the server's own words (a named window, still starting, ...), else the shared sentence */
+const altiumReachText = () => [altiumReach.reason || ALTIUM_REACH_REASON, altiumReach.reason ? altiumReach.action : ALTIUM_REACH_ACTION].filter(Boolean).join(' ');
+const ALTIUM_FAIL_QUOTE = /student_said|verbatim quote/i, ALTIUM_FAIL_PROJECT = /no altium project is linked|link(ed)? an altium project/i;
+const ALTIUM_FAIL_DOWN = /not windows|works on windows|only on windows|altium (is not|isn't) (running|reachable|open)|window open that blocks|sign in\b|could not start altium/i;
+/* a failed tool row: {kind: 'quote' | 'project' | 'altium' | '', plain, raw, retry}. ctx = {linked, reachable}: Retry only when nothing known would fail it again */
+function altiumFailPlain(text, ctx) {
+  const raw = String(text || ''), c = ctx || {};
+  if (ALTIUM_FAIL_PROJECT.test(raw)) return {kind: 'project', plain: 'No Altium project is linked yet. Link or create one on the Layout page.', raw, retry: !!c.linked};
+  if (ALTIUM_FAIL_QUOTE.test(raw)) return {kind: 'quote', plain: 'This step did not run: I could not match it to what you wrote. Say it again in the chat.', raw, retry: false};
+  if (c.reachable === false && ALTIUM_FAIL_DOWN.test(raw)) return {kind: 'altium', plain: altiumReachText(), raw, retry: false};       // only when the probe says it holds: never tell a student Altium is down when it is up
+  return {kind: '', plain: raw, raw, retry: true};
+}
+function altiumGateApply(root) {
+  if (!root || !altiumDown()) return 0;
+  const els = [...root.querySelectorAll(ALTIUM_ACTS.map(a => `[data-act="${a}"]`).join(','))];
+  if (!els.length) return 0;
+  const why = altiumReachText();
+  els.forEach(el => { el.disabled = true; el.setAttribute('aria-disabled', 'true'); el.title = why; el.dataset.altiumGated = '1'; });
+  if (!root.querySelector('[data-altium-down]')) {
+    const host = root.querySelector('.vh .acts') || root.querySelector('.vh');
+    if (host) host.insertAdjacentHTML('afterbegin', `<span class="altium-down" data-altium-down="1" role="status" title="${esc(altiumReach.detail || '')}"><span class="muted">${esc(why)}</span> ${btn('Check again', {size: 'sm', kind: 'line', act: 'altium-recheck'})}</span>`);
+  }
+  return els.length;
+}
+/* ALTIUM-REACH END */
+async function altiumProbe() {
+  try {
+    const r = await api('/api/altium/reach', undefined, {soft: true});
+    if (r && typeof r.reachable === 'boolean') altiumReach = r;
+  } catch (e) { /* not known stays not known: nothing is disabled on a guess */ }
+  return altiumReach;
+}
+onAct('altium-recheck', async () => { await altiumProbe(); if (!altiumDown()) toast('Altium is reachable', null, {bad: false}); render(true); if (typeof renderThread === 'function') renderThread(true); });
+
 /* ---------- action handlers (dispatched by the delegates in core.js) ---------- */
 onAct('toggle-chat', async () => { toggleChat(); });
 onAct('toggle-nav', async () => { toggleNav(); });
@@ -754,16 +823,24 @@ onAct('unarchive-project', async (el, d) => {
   await projGoto(r.restored);
 });
 onAct('newproj', async () => {
-  const n = await askText({title: 'New project', label: 'Project name', placeholder: 'Temperature controller', confirm: 'Create', layers: true});
+  let r = null;
+  // the dialog stays open on any refusal and shows it under the field; it closes only when the project exists (or the name is taken: asked next)
+  const n = await askText({title: 'New project', label: 'Project name', placeholder: 'Temperature controller', confirm: 'Create', layers: true, hint: NAME_RULE,
+    validate: newNameProblem,
+    submit: async (name, layers) => {
+      r = await api('/api/projects/new', {name, layers}, {soft: true});
+      if (r && (r.created || r.exists)) return null;
+      return (r && r.error) || 'Could not create the project';
+    }});
   const layers = askText.layers;
-  if (!n) return;
-  let r = await api('/api/projects/new', {name: n, layers}, {soft: true});
-  if (r && r.exists) {       // the name is taken: open that one, or make a numbered copy, never silently
+  if (!n || !r) return;
+  if (r.exists) {       // the name is taken: open that one, or make a numbered copy, never silently
     const open = await askChoice({title: 'Project exists', text: `A project named "${r.exists}" already exists.`, yes: 'Open it', no: 'Create a copy'});
     if (open === null) return;
     if (open) r = {created: r.exists};
     else r = await api('/api/projects/new', {name: n, layers, allow_copy: true});
-  } else if (!r || !r.created) { toast((r && r.error) || 'Could not create the project', null, {bad: true}); return; }
+    if (!r || !r.created) { toast((r && r.error) || 'Could not create the project', null, {bad: true}); return; }
+  }
   if (window.usage) window.usage('click', {text: 'New project: Create', act: 'newproj', id: 'newproj', tag: 'button', project: r.created});      // the click belongs to the new project's log
   if (r.note) { try { sessionStorage.setItem('pcb-new-note', r.note); } catch (e) { /* the note is lost, the folder is still named in the project list */ } }
   const u = new URL(location.href);

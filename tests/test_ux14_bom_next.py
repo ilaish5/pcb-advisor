@@ -25,7 +25,8 @@ def test_bom_next_states(tmp_path):
     i = SHELL.index("function bomLibraryOpen")
     src = SHELL[i:SHELL.index("// Library and Sources are not stages", i)]
     script = ("const btn = (label, o) => JSON.stringify({label, ...o});\nlet S;\nconst stageOf = () => ({next: {label: 'Next: Schematic', act: 'go:sch'}});\n"
-              "const STAGES = [['bom','BOM'],['sch','Schematic']];\n" + src + """
+              "const STAGES = [['bom','BOM'],['sch','Schematic']];\n"
+              + SHELL[SHELL.index("const nowList = "):SHELL.index("\n", SHELL.index("const nowList = "))] + "\n" + src + """
 const out = [];
 S = {totals: {lines: 0}, bom: []}; out.push(stageNextBtn('bom'));
 S = {totals: {lines: 2}, bom: [{library: 'ok'}, {library: 'missing'}]}; out.push(stageNextBtn('bom'));
