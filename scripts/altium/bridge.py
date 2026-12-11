@@ -1084,6 +1084,41 @@ def project_open_state(project_file):
     return {"running": bool(pids), "window": bool(titles), "open": bool(name) and any(name in t.lower() for t in titles)}
 
 
+REACH_REASON = "Altium is not reachable."
+REACH_ACTION = "Open Altium, then click Check again."
+
+
+def classify_reach(is_windows, pids, titles, modal):
+    """THE one "Altium not reachable" state, pure: {"state": ok | closed | starting | modal | unsupported, "reachable", "reason", "action", "detail"}.
+    closed = no Altium process; starting = a process without a window yet; modal = a window of Altium's own blocks it. unsupported (this computer
+    is not Windows) says the same sentence to the student and keeps the platform words in `detail`, for developers only."""
+    if not is_windows:
+        state, detail = "unsupported", "this computer is not Windows"
+    elif not pids:
+        state, detail = "closed", "no Altium process"
+    elif modal:
+        state, detail = "modal", modal
+    elif not titles:
+        state, detail = "starting", "Altium has no window yet"
+    else:
+        return {"state": "ok", "reachable": True, "reason": "", "action": "", "detail": ""}
+    return {"state": state, "reachable": False, "reason": REACH_REASON, "action": REACH_ACTION, "detail": detail}
+
+
+def reach():
+    """Looks only (no script is started, nothing is pressed or closed): is Altium up, showing a window and not held by a modal one?"""
+    win = _windows()
+    pids = _x2_pids() if win else None
+    titles = (_x2_titles(pids) or []) if pids else []
+    modal = ""
+    if pids and titles:
+        try:
+            modal = modal_blocker(_x2_windows())
+        except Exception:      # noqa: BLE001 - not known is not a modal
+            modal = ""
+    return classify_reach(win, pids, titles, modal)
+
+
 _TITLE_SEP = re.compile(r"\s+[-\u2013\u2014]\s+|[\[\]()|]")
 _DOC_END = re.compile(r"\.(?:PrjPcb|PcbDoc|SchDoc|PcbLib|SchLib|IntLib|OutJob|DsnWrk)$", re.I)
 

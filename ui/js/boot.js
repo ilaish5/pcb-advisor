@@ -51,6 +51,7 @@ function bootFailed(err) {
     if (URLQ.get('sheet')) sheetId = URLQ.get('sheet');
     if (URLQ.get('convs')) convsOpen = true;
     render(true);
+    altiumProbe().then(() => { if (altiumDown()) render(true); });       // after the page is drawn, never in its way: Altium-only controls wait for it only when it says no
     updLoad(false);                // the server checked GitHub at its start: offer Update when this install is behind
     try { const nn = sessionStorage.getItem('pcb-new-note'); if (nn) { sessionStorage.removeItem('pcb-new-note'); toast(nn); } } catch (e) { /* no note */ }
     chatResume();                  // a reply the server is still writing (page reloaded mid-turn): show it as working
