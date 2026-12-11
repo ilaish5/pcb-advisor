@@ -32,8 +32,10 @@ def test_superseded_card_reads_replaced(tmp_path):
 
 def test_check_stock_chip_hidden_when_nothing_left_to_check():
     chat = _src("chat.js")
-    i = chat.index("function chatSuggestionItems"); assert "stocked" in chat[i:i + 2500]
-    assert "S.totals.checking === 0" in chat[i:i + 2500] and "'Check stock for the whole BOM'" in chat[i:i + 2500]
+    i = chat.index("function chatSuggestionItems")
+    fn = chat[i:chat.index("/* A chip shows in the language", i)]      # the whole function (S1 added lines before the stock filter, so a fixed 2500-character window no longer reached it)
+    assert "stocked" in fn
+    assert "S.totals.checking === 0" in fn and "'Check stock for the whole BOM'" in fn
 
 
 def test_approval_triggers_one_stock_check_for_unchecked_lines(tmp_path):
