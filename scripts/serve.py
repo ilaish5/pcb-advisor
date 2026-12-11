@@ -3542,6 +3542,27 @@ def chat_next_step(raw):
     return out
 
 
+def chat_now_ask(ask, nxt, m):
+    """The turn's text with the one next step in front: the first item of the model's `now` list (what the header shows), never another stage's
+    own next. A page's Next that is greyed out (`nxt.blocked`) is added as what holds that step back. Without a `now` list: the page's next step (U03)."""
+    import agent
+    head = agent.now_line(m or {}) if nxt else ""       # only a turn sent from a page that shows a Next (every stage page); the agent's context holds `now` anyway
+    if head:
+        out = (f"[the page header shows the student this as the one thing to do now: {head}. "
+               "When asked what to do next, name this one first and do not send them to another stage]\n")
+        if nxt and nxt.get("blocked"):
+            out += (f"[the page's own Next button ({nxt['label']}) is greyed out: not possible yet. "
+                    f"{nxt.get('why') or 'Finish this stage first'}]\n")
+        return out + ask
+    if nxt and nxt.get("blocked"):
+        return (f"[the page shows the student \"{nxt['label']}\" (stage {nxt['to']}) greyed out: not possible yet. "
+                f"When asked what to do next, say first: {nxt.get('why') or 'finish this stage'}. Do not send them to {nxt['to']} yet]\n" + ask)
+    if nxt:
+        return (f"[the page shows the student this next step: \"{nxt['label']}\" (stage {nxt['to']}). "
+                "When asked what to do next, name this one, not another]\n" + ask)
+    return ask
+
+
 def about_context(project, about):
     """What the engine is told about the thing the student pointed at, in front of their question.
     A part gets the same context card a part conversation starts with."""
@@ -4626,13 +4647,7 @@ class Handler(BaseHTTPRequestHandler):
                         ask = ("[this conversation is about one part; its context]\n"
                                f"{json.dumps(ctx, ensure_ascii=False, indent=2)}\n\n{text}")
                 ask = turn_effects.parts_turn_ask(text, generated, ask)
-                _next = chat_next_step(data.get("next_step"))
-                if _next and _next.get("blocked"):
-                    ask = (f"[the page shows the student \"{_next['label']}\" (stage {_next['to']}) greyed out: not possible yet. "
-                           f"When asked what to do next, say first: {_next.get('why') or 'finish this stage'}. Do not send them to {_next['to']} yet]\n" + ask)
-                elif _next:
-                    ask = (f"[the page shows the student this next step: \"{_next['label']}\" (stage {_next['to']}). "
-                           "When asked what to do next, name this one, not another]\n" + ask)
+                ask = chat_now_ask(ask, chat_next_step(data.get("next_step")), m)
                 if review:
                     ask = ("[this message only asks: answer it. Do not start anything in Altium and do not change the project; the only actions "
                            "allowed are chat.ask, ledger.track and proposals]\n\n") + ask
