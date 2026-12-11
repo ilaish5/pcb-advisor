@@ -130,6 +130,20 @@ function outReadyChip() {       // every open count the server read back, in one
   const n = (h.match(/<li class="warn"/g) || []).length;
   return {k: 'out:ready', type: 'check', tone: n ? 'warn' : 'ok', label: n ? `Before you order: ${n} check${n === 1 ? '' : 's'} open` : 'Before you order: no checks open', title: 'The checks to settle before ordering', panel: h};
 }
+/* MADE-ANYWAY BEGIN */
+/* What Make anyway covers, in words, from the record the server read back (readiness.made_anyway): the issues accepted, nothing else. */
+function outAnywayWords(ma) {
+  if (!ma) return '';
+  const parts = [];
+  const rj = ma.reject;
+  if (rj) {
+    const rules = Object.keys(rj.open_by_rule || {}).map(k => `${k} ${rj.open_by_rule[k]}`).join(', ');
+    parts.push(`${rj.count} JLC-reject item${rj.count === 1 ? '' : 's'} accepted${rules ? ' (' + rules + ')' : ''}`);
+  }
+  if (ma.unchecked) parts.push(`routing completeness not checked${ma.unchecked.reason ? ' (' + ma.unchecked.reason + ')' : ''}`);
+  return parts.join('; ');
+}
+/* MADE-ANYWAY END */
 onAct('out-make-anyway', async (el, d) => {
   const r = await api('/api/outputs/make-anyway', {kind: (d && d.what) || 'reject'}, {soft: true});
   toast(r && !r.error ? 'Make anyway recorded for this check: press Generate outputs now.' + (r.unchecked ? ' Routing stays "not checked" in the order note and manifest.' : '') : ((r && r.error) || "Couldn't record it."), null, r && !r.error ? {} : {bad: true});
@@ -165,7 +179,10 @@ function outBlockNote(where) {
     return mine ? {k: 'sch:gate', type: 'problem', tone: 'warn', label: items.length ? `Outputs wait: ${plural(items.length, 'pin')} to decide` : 'Outputs wait for the schematic', title: outWhyWords(why), panel} : null;
   }
   const made = outGatedMade();
-  return {k: 'out:gate', type: 'problem', tone: 'warn', label: `${made ? 'Not made again yet' : 'Not made yet'}: ${g.reject ? `${plural(g.reject, 'DRC item')} JLC would reject` : `waiting for ${OUT_WAITS[g.page] || OUT_WAITS.checks}`}`, title: outWhyWords(why), panel};
+  const did = outAnywayWords((outReady() || {}).made_anyway);       // Make anyway was pressed: say what it covers, then what the files still wait for
+  const waits = g.reject ? `${plural(g.reject, 'DRC item')} JLC would reject` : `waiting for ${OUT_WAITS[g.page] || OUT_WAITS.checks}`;
+  const head = did ? `Made anyway: ${did}. Not made yet: ${waits}` : `${made ? 'Not made again yet' : 'Not made yet'}: ${waits}`;
+  return {k: 'out:gate', type: 'problem', tone: 'warn', label: head, title: outWhyWords(why), panel: did ? `<p>Make anyway covers: ${esc(did)}.</p>` + panel : panel};
 }
 function outNcChip() {       // the agent's NC proposal waits for the student's approval: a chip, its card (tick, Approve, Dismiss) in the panel
   const g = outGate();

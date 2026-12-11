@@ -59,3 +59,16 @@ def test_w15_a_part_that_cannot_be_measured_keeps_its_finding(empty, monkeypatch
     ledger.sync_placement(empty, ["C11 is 6.7 mm from U1 pin 9 (VDD): the practice asks 3 mm"])
     _board_checked(monkeypatch, ledger, "s2", [], measured=("U1",))
     assert ledger.view(empty)["items"][0]["state"] == "open"
+
+
+# ---- confusion 2: the readiness the page reads carries the Make anyway record; the words are made from it
+def test_c2_summary_carries_the_make_anyway_record(empty, monkeypatch):
+    rec = {"ts": "t", "check_id": "A", "reject": 3, "open_by_rule": {"Minimum Solder Mask Sliver": 3}}
+    monkeypatch.setattr(readiness, "override_current", lambda p: rec)
+    monkeypatch.setattr(readiness, "unchecked_override_current", lambda p: {"ts": "t2", "code": "x", "reason": "no Un-Routed Net rule"})
+    ma = readiness.summary(empty)["made_anyway"]
+    assert ma["reject"] == {"count": 3, "open_by_rule": {"Minimum Solder Mask Sliver": 3}, "ts": "t"}
+    assert ma["unchecked"]["reason"] == "no Un-Routed Net rule"
+    monkeypatch.setattr(readiness, "override_current", lambda p: None)
+    monkeypatch.setattr(readiness, "unchecked_override_current", lambda p: None)
+    assert readiness.summary(empty)["made_anyway"] is None

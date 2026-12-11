@@ -1,0 +1,19 @@
+"""Batch C UI logic, run in node with no DOM (blocks between markers of the UI files). Skipped when node is absent."""
+import pathlib
+import shutil
+import subprocess
+
+import pytest
+
+JS = pathlib.Path(__file__).resolve().parent / "e2e_js"
+
+
+def _node(name):
+    if not shutil.which("node"):
+        pytest.skip("node is not available")
+    r = subprocess.run(["node", str(JS / name)], capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0, (r.stdout + r.stderr)[-3000:]
+
+
+def test_c2_make_anyway_words():
+    _node("made_anyway_words.js")
