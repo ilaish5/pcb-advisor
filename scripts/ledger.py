@@ -878,7 +878,15 @@ def refresh_placement(project):
             return
     try:
         warns, measured = _placement_now(project)
-    except Exception:       # noqa: BLE001 - not measurable: the findings stay as they are
+    except Exception:       # noqa: BLE001 - not measurable: the findings stay as they are, and this file is not read again on every poll
+        warns, measured = None, set()
+    if _pcb_sha(project) != cur:       # Altium saved while the file was being read: the result belongs to no checked file, so it is dropped
+        return
+    if warns is None:
+        with _LOCK:
+            doc = load(project)
+            doc["placement_synced"] = cur
+            _save(project, doc)
         return
     now = {}
     for w in warns or []:

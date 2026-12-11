@@ -61,6 +61,36 @@ def test_w15_a_part_that_cannot_be_measured_keeps_its_finding(empty, monkeypatch
     assert ledger.view(empty)["items"][0]["state"] == "open"
 
 
+def test_w15_the_measurement_runs_once_per_board_file_even_when_it_fails(empty, monkeypatch):
+    import ledger
+    n = []
+
+    def boom(p):
+        n.append(1)
+        raise OSError("unreadable")
+    _board_checked(monkeypatch, ledger, "s1", [])
+    monkeypatch.setattr(ledger, "_placement_now", boom)
+    ledger.view(empty)
+    ledger.view(empty)
+    assert len(n) == 1                                    # not again on every poll
+    _board_checked(monkeypatch, ledger, "s2", [])
+    monkeypatch.setattr(ledger, "_placement_now", boom)
+    ledger.view(empty)
+    assert len(n) == 2                                    # a new board file is measured again
+
+
+def test_w15_a_file_saved_during_the_measurement_is_not_labelled_with_the_old_sha(empty, monkeypatch):
+    import ledger
+    ledger.sync_placement(empty, ["C11 is 6.7 mm from U1 pin 9 (VDD): the practice asks 3 mm"])
+    shas = iter(["s1", "s2", "s2", "s2", "s2", "s2", "s2"])        # Altium saved between the two reads
+    monkeypatch.setattr(ledger, "_pcb_sha", lambda p: next(shas))
+    monkeypatch.setattr(ledger, "_drc_record", lambda p: {"pcb_sha256": "s1", "drc": {"complete": True, "total": 0, "rules": {}}})
+    monkeypatch.setattr(ledger, "_placement_now", lambda p: ([], {"C11", "U1"}))
+    ledger.refresh_placement(empty)
+    it = ledger.load(empty)["items"][0]
+    assert it["state"] == "open" and ledger.load(empty).get("placement_synced") != "s1"
+
+
 # ---- confusion 2: the readiness the page reads carries the Make anyway record; the words are made from it
 def test_c2_summary_carries_the_make_anyway_record(empty, monkeypatch):
     rec = {"ts": "t", "check_id": "A", "reject": 3, "open_by_rule": {"Minimum Solder Mask Sliver": 3}}
