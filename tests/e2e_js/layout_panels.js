@@ -94,6 +94,22 @@ const KINDS = ['requirement', 'decap_distance', 'regression', 'other', 'holes'];
       if (full.stage !== 'none' || full.body < 0.4 * full.pv) problems.push(`${tag}: full-height Findings broke: stage ${full.stage}, body ${full.body} of ${full.pv}`);
       await pg.click('.pv-fd-full');
     }
+    // the REAL pvFinish decides whether the chip opens by itself: only a requirement-kind item opens it (refresh stubbed, no server round trip)
+    if (w === 1600) {
+      const finish = (items, openBefore) => pg.evaluate(async ([items, openBefore]) => {
+        window.refresh = async () => {}; window.loadAltium = () => {};
+        pvChipOpen.pcb = openBefore ? 'pcb:step' : '';
+        await pvFinish('place', { summary: '12 parts placed', warnings: items.map(i => i.text), warning_items: items }, false);
+        const chip = document.querySelector('.pv[data-pv="pcb"] [data-act="pv-chip"][data-k="pcb:step"]');
+        const groups = [...document.querySelectorAll('.pv[data-pv="pcb"] .pv-status-panel details.pv-wg')];
+        return { expanded: chip && chip.getAttribute('aria-expanded'), state: pvChipOpen.pcb, open: groups.filter(g => g.open).map(g => g.dataset.pvk) };
+      }, [items, openBefore]);
+      const none = await finish([{ kind: 'decap_distance', text: 'C1 far' }, { kind: 'other', text: 'note' }, { kind: 'holes', text: 'holes' }], true);
+      if (none.state === 'pcb:step' || none.expanded !== 'false') problems.push(tag + ': no requirement item, yet the chip stayed open: ' + JSON.stringify(none));
+      const need = await finish([{ kind: 'other', text: 'note' }, { kind: 'requirement', text: 'placement error: C1 far' }, { kind: 'decap_distance', text: 'C2 far' }], false);
+      if (need.expanded !== 'true' || need.state !== 'pcb:step') problems.push(tag + ': a requirement item did not open the chip: ' + JSON.stringify(need));
+      if (need.open.length !== 1 || !need.open[0].endsWith(':wg:requirement')) problems.push(tag + ': after pvFinish the open groups are ' + JSON.stringify(need.open));
+    }
     if (errs.length) problems.push(tag + ': page errors: ' + errs.join(' | '));
     await pg.close();
   }

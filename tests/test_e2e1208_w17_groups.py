@@ -35,7 +35,4 @@ def test_the_step_note_no_longer_sorts_warnings_by_their_words():
     assert "function groupWarnings" in js and "warning_items" in js
 
 
-def test_a_requirement_opens_the_chip_and_nothing_else_does():
-    js = (ROOT / "ui/js/views/previews.js").read_text(encoding="utf-8")
-    fin = js.split("async function pvFinish")[1].split("async function pvResume")[0]
-    assert "requirement" in fin and "pvChipOpen" in fin
+# the auto-open rule is tested by running the real pvFinish in the browser: tests/e2e_js/layout_panels.js (test_e2e1208_w17_layout_panels.py)
