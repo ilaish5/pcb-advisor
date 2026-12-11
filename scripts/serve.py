@@ -5712,7 +5712,19 @@ class Handler(BaseHTTPRequestHandler):
 
         if path == "/api/outjob/generate":
             import outjob
+            from altium import bridge
             res = outjob.generate_outjob(proj, filename=data.get("filename"))
+            res["in_project"] = False
+            try:        # a linked Altium project gets the file in its own folder (nothing to copy); without one the download stays
+                put = bridge.put_outjob_in_project(proj, res["path"])
+                res.update(in_project=True, project_folder=put["folder"], project_file=put["file"], backup=put["backup"],
+                           message=f"OutJob saved in your Altium project folder ({put['file']})."
+                                   + (" The file that was there is kept in the project's .advisor-backup folder." if put["backup"] else "")
+                                   + " Generate outputs adds it to the project.")
+            except bridge.Fixable:
+                res["message"] = "OutJob made. No Altium project is linked yet, so download it."
+            except OSError as exc:
+                res["message"] = f"OutJob made, but it could not be saved in the Altium project folder ({exc.__class__.__name__}). Download it instead."
             return self._send(200, res)
 
         if path == "/api/cpl/export":

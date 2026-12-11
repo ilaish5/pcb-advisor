@@ -354,7 +354,7 @@ function outAltiumBtn(primary) {
   const why = outBlockWhy();
   return pvStepBtn('outputs', {kind: primary ? 'pri' : 'line', disabled: !!why, title: why || undefined});
 }
-const outOutjobBtn = primary => btn('Generate OutJob', {kind: primary ? 'pri' : 'line', act: 'gen-outjob', title: OUT_OUTJOB + ' Copy it into your Altium project folder.'});
+const outOutjobBtn = primary => btn('Generate OutJob', {kind: primary ? 'pri' : 'line', act: 'gen-outjob', title: OUT_OUTJOB + ' With a linked Altium project it is saved into that folder; without one you download it.'});
 function outHeader(files, hasAlt) {
   if (!files.length && !hasAlt) return viewHeader({title: 'Outputs', next: vhNext('outputs')});
   const linked = outLinked();
@@ -467,7 +467,7 @@ async function outWrote(message, file) {
 }
 onAct('gen-outjob', async (el, d, e) => {
   const r = await api('/api/outjob/generate', {});
-  await outWrote('OutJob generated. Copy it into your Altium project folder.', r.file || String(r.path || '').split(/[\\/]/).pop());
+  await outWrote(r.message || 'OutJob generated.', r.file || String(r.path || '').split(/[\\/]/).pop());
   return;
 });
 onAct('gen-cpl', async (el, d, e) => {

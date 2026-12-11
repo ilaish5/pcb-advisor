@@ -83,3 +83,46 @@ def test_row9_ui_has_a_button_not_a_shell_command():
     pages = _t("ui/js/views/pages.js")
     assert "python scripts/sources.py" not in pages and "src-copy" not in pages
     assert "src-restore" in pages and "/api/sources/restore" in pages
+
+
+# ---- row 10: Generate OutJob writes into the linked Altium project folder ----
+def _link(name, tmp_path):
+    import project as project_mod
+    folder = tmp_path / "altium"
+    folder.mkdir()
+    prj = folder / "Board.PrjPcb"
+    prj.write_text("[Design]\nVersion=1.0\n", encoding="utf-8")
+    project_mod.set_altium_link(name, project_file=str(prj), pcb_file="", outputs_dir="")
+    return folder
+
+
+def test_row10_outjob_goes_into_the_linked_project_folder(server, empty, tmp_path):
+    folder = _link(empty, tmp_path)
+    code, body = _post(server, "/api/outjob/generate", {}, empty)
+    assert code == 200 and body["in_project"] is True
+    written = folder / "Board.OutJob"
+    assert written.is_file() and body["project_folder"] == str(folder)
+    assert "Altium project folder" in body["message"] and "copy" not in body["message"].lower()
+    assert not (folder / ".advisor-backup").exists()                         # nothing was there: nothing to back up
+
+
+def test_row10_a_changed_file_is_backed_up_before_it_is_replaced(server, empty, tmp_path):
+    folder = _link(empty, tmp_path)
+    (folder / "Board.OutJob").write_text("the student's own OutJob", encoding="utf-8")
+    code, body = _post(server, "/api/outjob/generate", {}, empty)
+    assert code == 200 and body["in_project"] is True and body["backup"]
+    saved = list((folder / ".advisor-backup").rglob("Board.OutJob"))
+    assert len(saved) == 1 and saved[0].read_text(encoding="utf-8") == "the student's own OutJob"
+    assert "the student's own" not in (folder / "Board.OutJob").read_text(encoding="utf-8")
+    code, again = _post(server, "/api/outjob/generate", {}, empty)           # unchanged since we wrote it: no second backup
+    assert again["backup"] == ""
+
+
+def test_row10_without_a_link_the_download_stays_with_a_way_forward(server, empty):
+    code, body = _post(server, "/api/outjob/generate", {}, empty)
+    assert code == 200 and body["in_project"] is False and body["file"].endswith(".OutJob")
+
+
+def test_row10_ui_does_not_tell_the_student_to_copy():
+    out = _t("ui/js/views/outputs.js")
+    assert "Copy it into your Altium project folder" not in out
