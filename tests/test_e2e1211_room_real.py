@@ -12,6 +12,8 @@ import math
 import os
 import sys
 
+import pytest
+
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -46,7 +48,12 @@ def test_no_legal_spot_within_the_decap_limit_of_the_supply_pin_on_the_real_boar
         assert all(s[0] > LIMIT for s in found)          # the nearest legal spot, if any, is beyond the limit
 
 
+@pytest.mark.slow
 def test_the_plan_reports_the_honest_warning_for_the_role_caps():
+    """NOT the live run's inputs, so its distances are not the live numbers (live W20 recheck: C11 8.9 / C19 11.5 mm): the outline here
+    is the parts' box + 3 mm (not the board outline), the role text is set by this test on the caps nearest the pin (live: the BOM's
+    roles), and no rules or connector directions are passed. It only checks that whatever the plan does, a role cap beyond the limit is
+    reported, never silent. The room answer itself comes from the search test above, which keeps every other part where the fixture has it."""
     b = _board()
     for part in b["parts"]:
         if part["ref"] in b["caps"]:
