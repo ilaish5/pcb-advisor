@@ -138,6 +138,41 @@ function pageNextBtn() {
 }
 onAct('stage-next', (el, d) => { if (d.to && STAGE_TITLES[d.to]) go('workspace', d.to); });
 
+/* ---------- THE one Now (S1) ----------
+   S.now is the server's ranked list (scripts/stages.py derive_now): [{id, what, why, page, act, blocks, tone}]. The header shows the first item in ONE fixed
+   place (.vh-now, in the header's Next slot, the same on every page) with "+N more" for the rest; on the item's own page the page's notice area shows the
+   same fact. Both are built from nowView() over the same record, so the words, the state and the action cannot differ. */
+const nowList = () => (S && Array.isArray(S.now) ? S.now.filter(n => n && n.what) : []);
+const nowRecord = id => nowList().find(n => n.id === id) || null;
+function nowView(n, here) {
+  const own = n.page === here, to = STAGE_TITLES[n.page] ? n.page : '';
+  return {id: n.id, text: n.what, why: n.why || '', tone: n.blocks ? 'bad' : (n.tone || ''), blocks: !!n.blocks, page: n.page, own,
+    go: to && !own ? {label: 'Go to ' + STAGE_TITLES[to], to} : null, title: n.why ? `${n.what}: ${n.why}` : n.what};
+}
+/* the same fact as a chip of the page's notice area; `extra` keeps what the page adds to it (its own panel and buttons) */
+function nowChip(id, here, extra) {
+  const n = nowRecord(id);
+  if (!n) return null;
+  const v = nowView(n, here);
+  const goBtn = v.go ? btn(v.go.label, {size: 'sm', act: 'stage-next', stage: here, to: v.go.to, title: v.why || undefined}) : '';
+  const c = {k: 'now:' + id, fact: 'now:' + id, type: v.tone ? 'problem' : 'info', tone: v.tone === 'bad' ? 'bad' : v.tone, label: v.text, title: v.title};
+  const x = extra || {};
+  return {...c, ...x, acts: (x.acts || '') + goBtn};
+}
+function nowHeaderHTML(here) {
+  const list = nowList();
+  if (!list.length) return '';
+  const v = nowView(list[0], here);
+  const dotc = `<span class="pv-dot ${v.tone}" aria-hidden="true"></span>`;
+  const head = v.go
+    ? `<button type="button" class="vh-now-t link" data-act="stage-next" data-to="${esc(v.go.to)}" title="${esc(v.title)}">${esc(v.text)}</button>`
+    : `<span class="vh-now-t" title="${esc(v.title)}">${esc(v.text)}</span>`;
+  const rest = list.slice(1);
+  const more = rest.length ? menu({label: `+${rest.length} more`, kind: 'line', size: 'sm', title: 'Everything that is waiting for you, most important first'},
+    rest.map(n => { const w = nowView(n, here); return {label: w.text, hint: w.why, title: w.title, act: 'stage-next', attrs: {to: w.page}}; }), {cls: 'vh-now-more'}) : '';
+  return `<div class="vh-now ${v.tone}" data-now="${esc(list[0].id)}" role="status" aria-label="What is next">${dotc}${head}${more}</div>`;
+}
+
 /* ---------- nav ---------- */
 const initials = t => {
   const w = String(t || '').trim().split(/[\s_/\\-]+/).filter(Boolean);       // a title like "PCB/Blinker" is two words, not an avatar of "/B"

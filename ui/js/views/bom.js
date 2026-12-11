@@ -287,8 +287,9 @@ function bomPendingBox(pend, cls) {
   return list + dels.map(diffHTML).join('');
 }
 function bomPendingNote(pend) {
-  return pend.length ? {k: 'bom:pend', type: 'problem', tone: 'warn', label: `${bomPl(pend.length, 'proposed change')} waiting for your approval`, title: 'Approve or dismiss what the agent proposed',
+  const own = pend.length ? {k: 'bom:pend', type: 'problem', tone: 'warn', label: `${bomPl(pend.length, 'proposed change')} waiting for your approval`, title: 'Approve or dismiss what the agent proposed',
     panel: `<div class="bom-pend-note">${esc(bomPl(pend.length, 'proposed change'))} waiting for your approval.${bomPendingBox(pend)}</div>`} : null;
+  return own && typeof nowChip === 'function' ? (nowChip('bom:proposals', 'bom', {k: 'bom:pend', panel: own.panel}) || own) : own;       // the words of the header's Now, the page's own approval box
 }
 function bomCountNote() {
   const c = S.bom_count_check;
