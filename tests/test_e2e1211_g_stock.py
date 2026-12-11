@@ -3,6 +3,8 @@ a row with no part number gets a one-click 'propose a part number' that goes to 
 import pathlib
 import sys
 
+sys.path.insert(0, str(pathlib.Path(__file__).parent))
+
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(ROOT / "scripts" / "skills"))
@@ -21,26 +23,27 @@ def _lines():
 
 
 def test_count_is_one_number_set():
-    res = [{"line": "a", "supplier": "LCSC", "stock": 5}, {"line": "a", "supplier": "Mouser", "error": "down"},
-           {"line": "e", "supplier": "LCSC", "stock": 0}]
-    c = ca.stock_count(_lines(), res)
+    supply = {"a": {"LCSC": {"stock": 5}}, "e": {"LCSC": {"stock": 0}}, "f": {"LCSC": {"stock": 9}}}
+    c = ca.stock_count(_lines(), supply)
     assert c == {"lines": 5, "looked_up": 2, "no_part_number": 2, "no_answer": 1}
 
 
-def test_count_scoped_to_keys():
-    c = ca.stock_count(_lines(), [{"line": "a", "supplier": "LCSC", "stock": 5}], {"a", "b"})
-    assert c == {"lines": 2, "looked_up": 1, "no_part_number": 1, "no_answer": 0}
+def test_a_keyed_run_and_a_full_run_say_the_same_count():
+    # the keyed run (after an approval) only looks up some lines; the count is over the whole BOM either way
+    supply = {"a": {"LCSC": {"stock": 5}}}
+    assert ca.stock_count(_lines(), supply) == ca.stock_count(_lines(), dict(supply))
+    assert ca.stock_count(_lines(), supply)["lines"] == 5
 
 
-def test_a_line_whose_every_supplier_failed_is_not_looked_up():
-    c = ca.stock_count(_lines(), [{"line": "a", "supplier": "LCSC", "error": "down"}], {"a"})
-    assert c["looked_up"] == 0 and c["no_answer"] == 1
+def test_a_line_with_no_stock_value_is_not_looked_up():
+    c = ca.stock_count(_lines(), {"a": {"LCSC": {"stock": None}}})
+    assert c["looked_up"] == 0 and c["no_answer"] == 3
 
 
 def test_run_skill_check_returns_the_count():
     s = (ROOT / "scripts" / "serve.py").read_text(encoding="utf-8")
     seg = s[s.index('if name == "check":'):s.index('if name == "verify":')]
-    assert "stock_count" in seg
+    assert "stock_count" in seg and "supply_for" in seg
 
 
 def test_ui_text_comes_from_the_server_count():
@@ -54,3 +57,13 @@ def test_rows_show_the_stock_number_and_part_less_rows_have_one_click():
     row = BOM[BOM.index("function bomRow"):BOM.index("function bomRow") + 3500]
     assert "bom-stock-n" in row and "bom-find-mpn" in row
     assert "onAct('bom-find-mpn'" in BOM
+
+
+def test_the_row_stock_number_skips_another_parts_stock(tmp_path):
+    from test_wave4_verify_fixes import _run
+    fn = BOM[BOM.index("function bomStockNum"):BOM.index("function bomRow")]
+    js = ("const SUPS = ['LCSC','Mouser','DigiKey'];\n" + fn + "\n"
+          "const both = {supply: {LCSC: {stock: 100, exact: true}, Mouser: {stock: 9000, exact: false}}};\n"
+          "const mism = {supply: {LCSC: {stock: 7, code_mismatch: 'other part'}}};\n"
+          "console.log(JSON.stringify([bomStockNum(both), bomStockNum(mism), bomStockNum({supply: null})]));")
+    assert _run(js, tmp_path) == [100, None, None]

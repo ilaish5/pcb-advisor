@@ -114,8 +114,8 @@ function bomOrphan(l) {
   const refs = l.refs || [], off = l.off_sheet || [];
   return refs.length > 0 && off.length === refs.length;
 }
-function bomStockNum(l) {       // the stock a check really got: the largest answer of any supplier; null (nothing shown) when nothing was looked up
-  const v = l.supply ? SUPS.map(s => l.supply[s]).filter(x => x && x.stock != null).map(x => x.stock) : [];
+function bomStockNum(l) {       // the stock a check really got for THIS part: the largest answer of any supplier that matched it; null (nothing shown) otherwise
+  const v = l.supply ? SUPS.map(s => l.supply[s]).filter(x => x && x.stock != null && x.exact !== false && !x.code_mismatch).map(x => x.stock) : [];
   return v.length ? Math.max(...v) : null;
 }
 function bomRow(l) {
