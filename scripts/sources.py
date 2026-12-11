@@ -620,7 +620,7 @@ def restore(log=print, report=None):
         folders += [d / "sources" for d in sorted(root.iterdir()) if (d / "sources").is_dir()]
     failed = 0
     report = report if report is not None else {}
-    report.update(got=0, failures=[])
+    report.update(got=0, failures=[], skipped=[])
     for folder in folders:
         for side in sorted(folder.glob("*.json")):
             base = side.name[:-5]
@@ -635,6 +635,7 @@ def restore(log=print, report=None):
                 log(f"  have  {base}")
                 continue
             if not url:
+                report["skipped"].append(base)
                 log(f"  skip  {base}: no url recorded (it was uploaded by hand)")
                 continue
             try:
@@ -658,7 +659,7 @@ def restore_summary():
     """What the Sources page's Restore button runs: the same restore(), no output, and a small result for the page."""
     rep = {}
     failed = restore(log=lambda *_: None, report=rep)
-    return {"got": rep["got"], "failed": failed, "failures": rep["failures"]}
+    return {"got": rep["got"], "failed": failed, "failures": rep["failures"], "skipped": rep["skipped"]}
 
 
 if __name__ == "__main__":

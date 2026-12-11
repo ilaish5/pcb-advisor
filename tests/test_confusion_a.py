@@ -65,7 +65,7 @@ def test_row9_restore_endpoint_refetches_a_missing_shared_document(server, empty
     code, body = _post(server, "/api/sources/restore", {"path": "../../etc"}, empty)       # a path in the body is ignored, never used
     assert code == 200 and "error" not in body
     assert got == [("https://v.example/gone.pdf", "gone.pdf")]
-    assert body["restore"] == {"got": 1, "failed": 0, "failures": []}
+    assert body["restore"] == {"got": 1, "failed": 0, "failures": [], "skipped": []}
 
 
 def test_row9_restore_endpoint_reports_a_failed_fetch(server, empty, monkeypatch):
@@ -77,6 +77,18 @@ def test_row9_restore_endpoint_reports_a_failed_fetch(server, empty, monkeypatch
     monkeypatch.setattr(sources, "fetch", boom)
     code, body = _post(server, "/api/sources/restore", {}, empty)
     assert code == 200 and body["restore"]["failed"] == 1 and "bad.pdf" in body["restore"]["failures"][0]
+
+
+def test_row9_restore_reports_files_uploaded_by_hand(server, empty, monkeypatch):
+    import sources
+    side = sources.cache() / "mine.pdf.json"
+    side.parent.mkdir(parents=True, exist_ok=True)
+    side.write_text(json.dumps({"sha256": "x"}), encoding="utf-8")          # no url: it was uploaded by hand
+    monkeypatch.setattr(sources, "fetch", lambda *a, **k: pytest.fail("nothing to fetch"))
+    code, body = _post(server, "/api/sources/restore", {}, empty)
+    assert code == 200 and body["restore"]["got"] == 0 and body["restore"]["skipped"] == ["mine.pdf"]
+    pages = _t("ui/js/views/pages.js")
+    assert "uploaded by hand" in pages and "x.skipped" in pages
 
 
 def test_row9_ui_has_a_button_not_a_shell_command():

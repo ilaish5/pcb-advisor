@@ -583,7 +583,11 @@ onAct('src-restore', async () => {
     const r = await api('/api/sources/restore', {});
     setState(r);
     const x = r.restore || {};
-    toast(x.failed ? `${pgPl(x.got, 'document')} restored, ${x.failed} could not be downloaded (${(x.failures[0] || '').slice(0, 90)})` : `${pgPl(x.got, 'document')} restored`, null, {bad: !!x.failed});
+    const hand = (x.skipped || []).length;       // uploaded by hand: no address to download from, only the student can add them again
+    const parts = [`${pgPl(x.got, 'document')} restored`];
+    if (x.failed) parts.push(`${x.failed} could not be downloaded (${(x.failures[0] || '').slice(0, 90)})`);
+    if (hand) parts.push(`${hand} ${hand === 1 ? 'was' : 'were'} uploaded by hand: upload ${hand === 1 ? 'it' : 'them'} again`);
+    toast(parts.join('; '), hand ? {label: 'Upload', onClick: () => $('#filepick').click()} : null, {bad: !!x.failed || (!x.got && !!hand)});
   } finally { srcRestoring = false; render(true); }
 });
 onAct('upload', async (el, d, e) => {
