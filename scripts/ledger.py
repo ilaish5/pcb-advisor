@@ -895,7 +895,11 @@ def _placement_replaced(project):
                 it.pop("check_result", None)
                 it["last_check"] = None
                 changed = True
-            elif it["state"] in OPEN_STATES and not it.get("stale_measure") and _quotes_measurement(project, it):
+                continue
+            if (it.get("check") or {}).get("type") in ("drc_clean", "drc_rule") and it["state"] in OPEN_STATES and it.get("check_result"):
+                it.pop("check_result", None)          # W15-b: it measured the replaced board; last_check's sha makes the next re-check run on the new one
+                changed = True
+            if it["state"] in OPEN_STATES and not it.get("stale_measure") and _quotes_measurement(project, it):
                 it["stale_measure"] = True
                 changed = True
         if changed:

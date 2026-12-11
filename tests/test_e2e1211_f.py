@@ -106,10 +106,38 @@ def test_review2_a_drc_check_does_not_clear_the_stale_mark(empty):
     assert it.get("stale_measure") is True
 
 
-def test_review3_the_stale_note_has_no_check_again_for_manual_steps():
+def test_review5_place_drops_drc_check_results_of_the_previous_board(empty):
+    import ledger
+    doc = ledger.load(empty)
+    for i, t in ((920, "drc_clean"), (921, "drc_rule")):
+        it = _agent_item(i, "Clearance near U1", "A DRC violation near U1.", check={"type": t})
+        it["check_result"] = {"status": "fail", "detail": "still 1 violation on the saved board"}
+        it["last_check"] = {"sha256": "old", "status": "fail"}
+        doc["items"].append(it)
+    doc["seq"] = 921
+    ledger._save(empty, doc)
+    ledger.sync_placement(empty, [])                         # Place (replace)
+    for it in ledger.load(empty)["items"]:
+        assert not it.get("check_result"), it                # it measured the board the new placement replaced
+        assert it.get("last_check")                          # its sha makes the next "Done, check again" run on the new board
+
+
+@needs_node
+@pytest.mark.parametrize("ctype,want,never", [("manual", "measure it again in Altium", "check again"),
+                                               ("drc_clean", "measure it again in Altium", "check again"),
+                                               ("placement", "check again", "measure it again")])
+def test_review5_the_stale_note_says_check_again_only_where_a_check_measures_it(tmp_path, ctype, want, never):
     js = (JS / "views" / "ledger.js").read_text(encoding="utf-8")
-    assert "check again" not in js[js.index("const stale ="):js.index("const conflict =")] or "manual" in js[js.index("const stale ="):js.index("const conflict =")]
-    assert "measure it again in Altium" in js
+    i = js.index("function ledgerItemHTML")
+    fn = js[i:js.index("\n}\n", i) + 3]
+    stubs = ("const esc=s=>String(s);const LEDGER_STATE={open:['Open','']};let ledgerBusy='';const btn=()=>'';const ledgerIsOpen=()=>true;"
+             "const LEDGER_DID={},LEDGER_WHY={};const tag=()=>'';const plural=(n,w)=>n+' '+w;")
+    it = {"id": "F-1", "state": "open", "stale_measure": True, "check": {"type": ctype}, "title": "t", "detail": "d", "history": []}
+    r = subprocess.run([shutil.which("node"), "-e", stubs + fn + f"try{{process.stdout.write(ledgerItemHTML({json.dumps(it)}))}}catch(e){{process.stdout.write('ERR '+e)}}"],
+                       capture_output=True, text=True, encoding="utf-8")
+    note = r.stdout[r.stdout.index("lg-stale"):] if "lg-stale" in r.stdout else r.stdout
+    note = note[:note.index("</p>")] if "</p>" in note else note
+    assert want in note and never not in note, r.stdout[:500]
 
 
 @needs_node
