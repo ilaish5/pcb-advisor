@@ -2714,11 +2714,19 @@ def _apply_actions(project, actions, sess=None, last_user="", meta=None, turn_st
             if (cancel is not None and cancel.is_set()) or stopped_since(project, sess, turn_start):
                 raise _AgentStopped()
 
+        shown = []          # the wait text on the step line: once (not once per poll: the step history keeps the real steps)
+
         def say(text):
-            if on_step:
+            if on_step and (not shown or shown[-1] != text):
+                shown.append(text)
                 on_step(text)
+
+        def clear():        # the window closed: the step line says the step again, never a stale "I'll continue when it closes"
+            if shown and on_step and key in STEP_LABELS:
+                on_step(STEP_LABELS[key])
+            shown.clear()
         from altium import bridge as _bridge
-        return _gated(project, _bridge, key, fn, _RunGate(project, stop, say, lambda: None))
+        return _gated(project, _bridge, key, fn, _RunGate(project, stop, say, clear))
 
     def note_fix(kind, why, a):
         """The server-assigned code of a Fixable refusal (never read from the text); route-only codes only for route."""

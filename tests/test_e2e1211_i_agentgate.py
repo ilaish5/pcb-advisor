@@ -34,12 +34,14 @@ def test_modal_mid_apply_waits_with_plain_text_then_continues(empty, modal, monk
     modal["now"] = bridge.SIGN_IN_OPEN
 
     def on_poll(m):
-        if len([s for s in said if s.startswith("Altium opened")]) >= 3:
+        if m["polls"] >= 4:                                  # several polls with the window still open, then it closes
             m["now"] = ""
     modal["on_poll"] = on_poll
     applied, _, refused = _apply(empty, said.append)
     assert calls == [1] and any(a.startswith("altium.import_rules") for a in applied), (applied, refused)
-    assert "Altium opened its Sign In window: sign in (or choose to work offline). I'll continue by myself when it closes." in said
+    wait = "Altium opened its Sign In window: sign in (or choose to work offline). I'll continue by myself when it closes."
+    assert said.count(wait) == 1, said                       # one line, not one per poll: the step history keeps the real steps
+    assert said[-1] == serve.STEP_LABELS["altium.import_rules"], said      # once the window closes the step line says the step again
 
 
 def test_step_refused_for_the_window_is_run_again_when_idempotent(empty, modal, monkeypatch):
