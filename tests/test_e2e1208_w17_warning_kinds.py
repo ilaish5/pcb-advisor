@@ -23,7 +23,7 @@ def _kinds(ws):
 
 
 def test_the_kinds_are_one_fixed_set_and_the_page_mirrors_it_once():
-    assert set(layout.WARNING_KINDS) == {"requirement", "decap_distance", "regression", "holes", "other"}
+    assert set(layout.WARNING_KINDS) == {"requirement", "decap_distance", "regression", "holes", "unchecked", "chance", "other"}
     js = (ROOT / "ui/js/views/previews.js").read_text(encoding="utf-8")
     m = re.search(r"const PV_WARN_KINDS = \[([^\]]*)\]", js)
     assert m, "previews.js must mirror the kinds once as PV_WARN_KINDS"
@@ -75,8 +75,8 @@ def test_the_read_back_checks_tag_decap_distance_regression_and_other():
 def test_the_edge_requirement_notes_are_requirement_only_when_not_met():
     facts = {"on_board": ["J1"], "edge_parts": [{"ref": "J1", "side": "top"}]}
     assert bridge._edge_note({"refs": ["J1"], "side": "left"}, facts).kind == "requirement"
-    assert bridge._edge_note({"refs": ["J1"], "side": "top"}, facts).kind == "other"       # met by chance: information, not "not met"
-    assert bridge._edge_note({"refs": ["J1"], "side": "top"}, {}).kind == "other"           # not checked
+    assert bridge._edge_note({"refs": ["J1"], "side": "top"}, facts).kind == "chance"      # met by chance: information, not "not met"
+    assert bridge._edge_note({"refs": ["J1"], "side": "top"}, {}).kind == "unchecked"       # not checked
 
 
 def test_place_answer_has_warning_items_parallel_to_the_strings(tmp_path, monkeypatch):
@@ -102,3 +102,20 @@ def test_every_place_warning_append_in_the_placer_and_the_bridge_names_its_kind(
         return bad
     assert appends("scripts/altium/layout.py", {"plan_placement"}) == []
     assert appends("scripts/altium/bridge.py", {"place_on", "_mechanical_parts"}) == []
+
+
+def test_the_chat_summary_ranks_by_kind_not_by_words():
+    """serve._warn_tail (the chat and the step buttons) orders by the kind a warning was made with: rewording a warning's text does not
+    move it, and a JSON round trip (warning_items) keeps the order."""
+    import json
+    import serve
+    plain = [layout.Warn("other", f"note {i}") for i in range(5)]
+    for words in ("requirement not met: J1 on the left edge", "J1 must sit on the left edge (reworded)"):
+        need = layout.Warn("requirement", words)
+        chance = layout.Warn("chance", "met by chance, informs only")
+        res = {"warnings": [chance] + plain + [need]}
+        tail = serve._warn_tail(res)
+        assert tail.startswith(f" (7 warnings: {words}; note 0; note 1; note 2")
+        again = json.loads(json.dumps({"warnings": res["warnings"], "warning_items": layout.warning_items(res["warnings"])}))
+        assert serve._warn_tail(again) == tail
+    assert serve._warn_tail({"warnings": ["requirement not met: a", "b"]}) == " (2 warnings: requirement not met: a; b)"   # plain text: no word ranking

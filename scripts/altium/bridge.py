@@ -3573,19 +3573,19 @@ def _edge_note(f, facts):
     who, side, refs = ", ".join(f.get("refs") or []) or f.get("subject", ""), f["side"], f.get("refs") or []
     base = f"{who} on the {side} edge, no constraint holds it"
     if not refs:
-        return layout.Warn("other", UNCHECKED + f"{base} - \"{who}\" is not a part of the BOM, so where it is is not known: pick its part on the Layout page")
+        return layout.Warn("unchecked", UNCHECKED + f"{base} - \"{who}\" is not a part of the BOM, so where it is is not known: pick its part on the Layout page")
     if not facts or "on_board" not in facts:
-        return layout.Warn("other", UNCHECKED + f"{base} - the board could not be measured")
+        return layout.Warn("unchecked", UNCHECKED + f"{base} - the board could not be measured")
     where = {p["ref"]: p["side"] for p in facts.get("edge_parts") or []}
     near = {p["ref"]: p.get("sides") or [p["side"]] for p in facts.get("edge_parts") or []}     # every side within the edge gap, as the constraint check judges
     on_board = set(facts.get("on_board") or [])
     missing = [r for r in refs if r not in on_board]
     if missing:
-        return layout.Warn("other", UNCHECKED + f"{base} - {', '.join(missing)} {'is' if len(missing) == 1 else 'are'} not on the board")
+        return layout.Warn("unchecked", UNCHECKED + f"{base} - {', '.join(missing)} {'is' if len(missing) == 1 else 'are'} not on the board")
     wrong = [r for r in refs if side not in near.get(r, [])]
     if wrong:
         return layout.Warn("requirement", UNMET + base + " - " + ", ".join(f"{r} is " + (f"on the {where[r]} edge" if r in where else "not at an edge") for r in wrong) + " - add the edge constraint on the Layout page and place again")
-    return layout.Warn("other", CHANCE + f"{who} {'is' if len(refs) == 1 else 'are'} on the {side} edge, but no constraint holds {'it' if len(refs) == 1 else 'them'}, so a new placement may move {'it' if len(refs) == 1 else 'them'}")
+    return layout.Warn("chance", CHANCE + f"{who} {'is' if len(refs) == 1 else 'are'} on the {side} edge, but no constraint holds {'it' if len(refs) == 1 else 'them'}, so a new placement may move {'it' if len(refs) == 1 else 'them'}")
 
 
 def _unmet_requirements(project, facts):
