@@ -6,7 +6,7 @@ import subprocess
 
 import pytest
 
-from tests.test_e2e1211_f_outputs import OUT, ROWS, STUBS, _src
+from tests.test_e2e1211_f_outputs import OUT, _src
 
 KIT = (pathlib.Path(__file__).resolve().parent.parent / "ui" / "js" / "kit.js").read_text(encoding="utf-8")
 needs_node = pytest.mark.skipif(not shutil.which("node"), reason="node is not installed")
