@@ -168,7 +168,10 @@ def test_the_pages_have_the_buttons_and_hit_the_endpoints():
     assert "refresh(true)" in run and "loadAltium(true)" in run and "Lost contact with the server" in run
     assert "pvRunStep(d.step, d.replace === '1', d.partial === '1')" in js
     header = js[js.index("function pvStepBtn"):js.index("function pvNoteActs")]
-    assert "replace" not in header
+    # confusion 5 (11/12): while a replace is on offer the header shows ONE button, labelled as the replace (hand moves are lost),
+    # instead of the step's own button; it never replaces under the step's own label
+    sends = [ln for ln in header.splitlines() if "replace: '1'" in ln]
+    assert sends and all("rep.label" in ln and ln.strip().startswith("if (rep)") for ln in sends), sends
     note = js[js.index("function pvNoteActs"):js.index("async function pvRunStep")]
     assert "pvNoteActs(n, page)" in js[js.index("function pvStepNote"):js.index("async function pvRunStep")]          # the banner and the chip build their buttons from the same function
     assert "pvNoteActs(n, page)" in js[js.index("function pvResultChip"):js.index("function pcbStatusHTML")]

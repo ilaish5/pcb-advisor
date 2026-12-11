@@ -452,7 +452,7 @@ def test_missing_pcb_advice_is_true_for_a_renamed_file_and_no_check_chip_is_show
         pytest.skip("node is not installed")
     code = ("var S = {board_check: {total: 424, stale: true, ts: 1}}; var pvSeedGone = {}; var pcbSvgCache = {key: '', text: ''};\n"
             "var esc = x => String(x); var plural = (n, w) => n + ' ' + w + 's'; var outReady = null; var pvStepBtn = () => '';\n"
-            "var when = '';\n" + _fn(js, "drcSummary") + _fn(js, "pvSeedNote") + _fn(js, "drcChip")
+            "var when = '';\n" + _fn(js, "drcSummary") + _fn(js, "pvPlaceSeed") + _fn(js, "pvSeedNote") + _fn(js, "drcChip")
             + "const pcbFileGone = () => !!(pcbSvgCache && pcbSvgCache.text && pcbSvgCache.text.includes('data-missing-pcb='));\n"
             + r"""
 const out = {};
