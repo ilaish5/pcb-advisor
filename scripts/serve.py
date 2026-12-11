@@ -4325,7 +4325,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, jlc_upload.outputs_files(self.project(), folder))
             try:
                 f = jlc_upload.outputs_file(self.project(), folder, self.query("name") or "")
-                return self._send(200, f.read_bytes(), "application/octet-stream", {"Content-Disposition": f'attachment; filename="{f.name}"'})
+                return self._send(200, f.read_bytes(), "application/octet-stream", {
+                    "Content-Disposition": f"attachment; filename=\"{re.sub(r'[^A-Za-z0-9._-]+', '_', f.name) or 'file'}\"; filename*=UTF-8''{quote(f.name)}"})
             except (jlc_upload.UploadError, OSError) as exc:
                 return self._send(404, {"error": str(exc)})
         if path == "/api/jlc/gerber-zip":            # the zip made last time (files, when written, what is missing); nothing is built

@@ -1,5 +1,6 @@
 """WIN-RUN 11/12 W4 and W5: a diff pair extra rule is judged by the board's own rule; a rule the script never writes is covered, not 'differs'."""
 import rules as rules_mod
+from test_server import server  # noqa: F401  (the real handler on an ephemeral port)
 
 
 def _dp(name, gap, width="6mil"):
@@ -113,3 +114,14 @@ def test_w4_the_route_gate_passes_when_the_diff_pair_extra_sits_on_the_boards_ow
     except bridge.BridgeError as exc:
         raise AssertionError(f"the route gate refused: {exc}")
     raise AssertionError("route_pcb did not get past the gate")
+
+
+def test_w11_the_file_route_serves_a_non_ascii_file_name(empty, tmp_path, server):
+    import urllib.parse
+    import urllib.request
+    alt = _linked_outputs(empty, tmp_path)
+    (alt / "Project Outputs for X" / "Gerber" / "לוח.GTL").write_bytes(b"%FSLAX24Y24*%\nM02*\n")
+    url = f"{server}/api/altium/outputs/file?project={empty}&folder=Gerber&name={urllib.parse.quote('לוח.GTL')}"
+    with urllib.request.urlopen(url, timeout=10) as r:
+        assert r.status == 200 and r.read() == b"%FSLAX24Y24*%\nM02*\n"
+        assert "UTF-8''" + urllib.parse.quote("לוח.GTL") in r.headers["Content-Disposition"]
