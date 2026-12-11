@@ -129,7 +129,8 @@ function dfmTotals() {
 }
 function dfmRemakeAll() {       // more than one output to make again: one button for all of them
   const again = outOld(S.exports || []).filter(f => outRemakePlan(f).kind !== 'none');
-  return again.length > 1 ? btn('Make all again', {kind: 'line', act: 'remake-all', title: 'Runs the exporter again for every output that is out of date or edited'}) : '';
+  const block = typeof outBlockWhy === 'function' ? outBlockWhy() : '';       // the same gate as every row and the Outputs header
+  return again.length > 1 ? btn('Make all again', {kind: 'line', act: 'remake-all', title: block || 'Runs the exporter again for every output that is out of date or edited', disabled: block ? true : undefined}) : '';
 }
 function dfmHeader(reports) {
   if (!reports) return viewHeader({title: 'DFM', next: vhNext('checks')});

@@ -615,7 +615,9 @@ function pvResultChip(page) {
     label = pvWarnLabel(groups);
   }
   const grouped = n.seeded && !n.step && page === 'pcb' && S && S.board_check && S.board_check.total ? `<p class="muted">${esc(plural(S.board_check.total, 'violation'))} in all, counted by who rejects them at JLC. The Findings under the drawing are the open findings (one per cause): a different count.</p>` : '';
-  return {k: page + ':step', fact: n.step === 'erc' ? 'erc' : undefined, type: 'check', tone, label, title: c.head, panel: `<p>${esc(c.head)}</p>${rest}${warns}${grouped}<div class="acts">${acts}</div>`};
+  const so = pvSaveOffer(n, pvBusy);       // the refusal "the board was not saved" carries its one click beside the chip, not only inside it
+  const soBtn = so ? btn(so.label, {size: 'sm', kind: 'pri', act: 'altium-save-board', step: so.step, replace: so.replace, partial: so.partial, title: so.title}) : '';
+  return {k: page + ':step', fact: n.step === 'erc' ? 'erc' : undefined, type: 'check', tone, label, title: c.head, acts: soBtn || undefined, panel: `<p>${esc(c.head)}</p>${rest}${warns}${grouped}<div class="acts">${acts}</div>`};
 }
 /* Layout's notes, all as chips of one status row (never banners above the drawing): constraints to settle, the Update PCB hint, the routing audit,
    the board-size offer and the last step's answer. */
@@ -635,6 +637,7 @@ function pcbStatusHTML() {
       panel: `<p>${esc(text)}</p>` + (adds ? `<div class="acts">${pvStepBtn('place')}</div>` : '')};
   })() : null;
   return pvStatusRow('pcb', [
+    typeof nowTopChip === 'function' ? nowTopChip('pcb') : null,
     fix ? {k: 'pcb:fix', tone: 'warn', label: 'Constraints to settle', title: 'Placement needs a decision', panel: fix} : null,
     hint ? {k: 'pcb:hint', type: 'info', tone: '', label: 'Update PCB in Altium: keep the holes', title: 'Holes and keep-outs are placed as parts. When the Altium Update PCB offers to remove them, answer No.', panel: '<p>Holes and keep-outs are placed as parts. When the Altium Update PCB offers to remove them, answer No.</p>'} : null,
     notices.length ? {k: 'pcb:audit', type: 'info', tone: '', label: notices.length === 1 ? 'Routing note' : `${notices.length} routing notes`, title: notices[0], panel: notices.map(x => `<p>${esc(x)}</p>`).join('')} : null,

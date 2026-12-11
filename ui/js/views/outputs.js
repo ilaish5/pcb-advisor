@@ -294,7 +294,7 @@ function outRemakePlan(f) {
 function outRemakeBtn(f) {
   const p = outRemakePlan(f);
   if (p.kind === 'none') return p.why ? `<span class="out-remake-why muted" title="${esc(p.why)}">No Make again</span>` : '';
-  const altium = p.kind === 'altium', block = altium || p.kind === 'api' && /gerber_zip/.test((f.lineage && f.lineage.tool) || '') ? outBlockWhy() : '';
+  const altium = p.kind === 'altium', block = outBlockWhy();       // ONE gate, the header's: while the board blocks the outputs no row makes anything again
   const title = altium && !outAltiumLinked() ? 'Link an Altium project in Settings first: Altium has to write the Gerbers.' : block || p.why;
   return btn(p.label, {kind: 'line', size: 'sm', act: 'remake', name: f.name, title, disabled: (altium && !outAltiumLinked()) || !!block || !!pvBusy, cls: 'out-remake'});
 }
@@ -379,12 +379,8 @@ function outHeader(files, hasAlt) {
   const actions = (linked ? outOutjobBtn(false) : '') + menu({label: 'Export', iconAfter: 'chev'}, outExportItems());
   const primary = linked ? outAltiumBtn(true) : outOutjobBtn(true);
   const old = outOld(files).length;
-  let meta = metaLine([...(files.length ? [{n: files.length, label: files.length === 1 ? 'file' : 'files'}, {label: 'in ' + (S.exports_dir || 'exports/'), always: true, title: S.exports_dir ? 'The folder the exported files are written to: ' + S.exports_dir : undefined}] : []),
+  let meta = metaLine([...(files.length ? [{n: files.length, label: files.length === 1 ? 'file' : 'files'}, {label: 'in exports/', always: true, title: 'The exports folder of this project'}] : []),
     {n: old, label: 'out of date', tone: 'warn', title: 'Made from a design that has changed since, or edited by hand: export again before ordering'}]);
-  if (S.exports_dir) {       // O5: the full path stays whole; it may break only after a separator
-    const shown = kesc(S.exports_dir);
-    meta = meta.replace('>in ' + shown + '<', '>in ' + shown.replace(/([\\/])/g, '$1<wbr>') + '<');
-  }
   return viewHeader({title: 'Outputs', meta, actions, primary, next: vhNext('outputs')});
 }
 const outExportItems = () => [

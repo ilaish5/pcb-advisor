@@ -661,6 +661,8 @@ def mark_done(project, item_id, runner=None):
         doc = load(project)
         it = _find(doc, item_id)
         it["check_result"] = {"status": res["status"], "detail": res["detail"]}
+        if res["status"] in ("pass", "fail") and (it.get("check") or {}).get("type") == "placement":
+            it.pop("stale_measure", None)           # only a placement measurement makes the quoted distance current (a DRC check does not measure it)
         if res.get("evidence"):
             it["last_check"] = {**res["evidence"], "status": res["status"]}
         if res["status"] == "pass":
@@ -862,6 +864,48 @@ def _refresh_accepted_placement(project, key, text):
             return
 
 
+_MEASURE_MM = r"\d+(?:\.\d+)?\s*mm\b"
+_DISTANCE_WORD = re.compile(r"\b(?:from|at|away|apart|distance|closer|farther|further|far|nearer|near)\b", re.I)
+
+
+def _quotes_measurement(project, it):
+    """An agent-made step whose text quotes a DISTANCE in mm of one of the parts it names ("C12 at 6.61 mm", "C11 is 8.9 mm from U1"): its evidence is
+    a placement measurement. A distance word must stand between the part and the number or right after it, so a track width or a pad size is not one.
+    The parts are the item's own, else the ones its text names (a step the agent filed with ledger.track has no refs). Never decided by which part."""
+    if it.get("kind") != "hand_step" or not str(it.get("source", "")).startswith("agent"):
+        return False
+    text = f"{it.get('title', '')}\n{it.get('detail', '')}"
+    refs = it.get("refs") or _known_refs(project, sorted(set(_REFS.findall(text))))[0]
+    for r in refs:
+        for m in re.finditer(r"\b" + re.escape(r) + r"\b[^.;\n]{0,40}?" + _MEASURE_MM, text):
+            if _DISTANCE_WORD.search(m.group(0) + text[m.end():m.end() + 12]):
+                return True
+    return False
+
+
+def _placement_replaced(project):
+    """A new placement replaces the board the earlier checks measured: the result of a placement check ("Checked: within the practice") and the
+    measurement an agent step quoted belong to the previous placement. The first is dropped; the second is marked, and the item's own re-check
+    ("Done, check again") measures again."""
+    with _LOCK:
+        doc = load(project)
+        changed = False
+        for it in doc["items"]:
+            if (it.get("check") or {}).get("type") == "placement" and (it.get("check_result") or it.get("last_check")):
+                it.pop("check_result", None)
+                it["last_check"] = None
+                changed = True
+                continue
+            if (it.get("check") or {}).get("type") in ("drc_clean", "drc_rule") and it["state"] in OPEN_STATES and it.get("check_result"):
+                it.pop("check_result", None)          # W15-b: it measured the replaced board; last_check's sha makes the next re-check run on the new one
+                changed = True
+            if it["state"] in OPEN_STATES and not it.get("stale_measure") and _quotes_measurement(project, it):
+                it["stale_measure"] = True
+                changed = True
+        if changed:
+            _save(project, doc)
+
+
 def sync_placement(project, warnings):
     """The placement warnings of ONE successful placement (decoupling / crystal / ESD / connector distances) become Findings items on the Layout page:
     one per kind+parts, an item already there is updated not duplicated, and an item the placement no longer reports is closed (an accepted one too:
@@ -871,6 +915,7 @@ def sync_placement(project, warnings):
         pk = placement_key(w)
         if pk and pk[0] not in seen:
             seen[pk[0]] = (pk, str(w).removeprefix("placement error: "))
+    _placement_replaced(project)
     for key, (pk, text) in seen.items():
         _refresh_accepted_placement(project, key, text)
         add(project, key, "placement", text, "The placer could not meet this placement practice. It is your decision: accept it as designed, or move the part in Altium, "
@@ -1098,7 +1143,7 @@ def accepted_for_manifest(project):
 
 def public(it):
     keep = ("id", "kind", "title", "detail", "page", "state", "severity", "source", "check", "reason", "history", "count", "jlc_item", "jlc_reject",
-            "objects", "conflict", "check_result", "last_check", "accepted_anyway", "limit", "created", "reason_cut")
+            "objects", "conflict", "check_result", "last_check", "accepted_anyway", "limit", "created", "reason_cut", "stale_measure")
     out = {k: it[k] for k in keep if k in it}
     out["presets"] = reason_presets(it)
     return out
