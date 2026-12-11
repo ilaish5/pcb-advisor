@@ -864,6 +864,41 @@ def sync_placement(project, warnings):
     return load(project)
 
 
+def refresh_placement(project):
+    """W15: Check board re-measures the placement practices on the board file as it is now (the same read-back Place uses: layout.decap_distance_warnings),
+    so a part moved by hand closes or updates its finding without a 'Check again' per finding. Runs once per board file that has a complete check
+    on it. A practice newly found is a finding; a finding whose part is measured and no longer reported is closed; one whose part cannot be measured
+    (no pad on the saved board) or that only a comparison with the previous placement can tell ('worse') is left as it is."""
+    cur = _pcb_sha(project)
+    rec = _drc_record(project)
+    if not cur or not rec or rec.get("pcb_sha256") != cur or not (rec.get("drc") or {}).get("complete"):
+        return
+    with _LOCK:
+        if load(project).get("placement_synced") == cur:
+            return
+    try:
+        warns, measured = _placement_now(project)
+    except Exception:       # noqa: BLE001 - not measurable: the findings stay as they are
+        return
+    now = {}
+    for w in warns or []:
+        pk = placement_key(w)
+        if pk and pk[0] not in now:
+            now[pk[0]] = (pk, str(w).removeprefix("placement error: "))
+    for key, (pk, text) in now.items():
+        _refresh_accepted_placement(project, key, text)
+        add(project, key, "placement", text, "The placer could not meet this placement practice. It is your decision: accept it as designed, or move the part in Altium, "
+            "save, and press Check board (the tool re-measures the saved board).", page="pcb", check={"type": "placement"}, source="place", severity="warn", extra={"refs": pk[2]})
+    with _LOCK:
+        doc = load(project)
+        for it in doc["items"]:
+            if it.get("kind") == "placement" and it["state"] != "closed" and it["key"] not in now and "place:worse:" not in it["key"]:
+                if (it.get("refs") or [""])[0] in measured:
+                    _hist(it, "closed", f"measured on the board file as it is now ({cur[:12]}): within the practice")
+        doc["placement_synced"] = cur
+        _save(project, doc)
+
+
 def sync_erc(project):
     """One item per ERC run that found violations (page sch, check type erc, keyed to the run's seq); the item of an older run is closed.
     Accepting it is one click (ERC_DEFAULT_REASON) and is what lets the Schematic stage reach "done". A clean, stale or unreadable run adds nothing."""
@@ -975,6 +1010,10 @@ def view(project):
             sync_drc(project)
         except Exception as exc:       # noqa: BLE001
             print(f"(ledger: sync failed: {type(exc).__name__}: {exc})", file=sys.stderr)
+        try:
+            refresh_placement(project)
+        except Exception as exc:       # noqa: BLE001
+            print(f"(ledger: placement refresh failed: {type(exc).__name__}: {exc})", file=sys.stderr)
         try:
             sync_erc(project)
         except Exception as exc:       # noqa: BLE001

@@ -23,3 +23,39 @@ def test_w19_made_anyway_belongs_to_the_board_it_was_made_on(empty, monkeypatch)
     monkeypatch.setattr(readiness, "check_id", lambda p: "board-B")       # the board changed (clean now)
     pin_decisions.write_manifest(empty)
     assert not _manifest(empty).get("made_anyway")
+
+
+# ---- W15 / confusion 8: Check board re-measures the placement findings on the board as it is now
+def _board_checked(monkeypatch, ledger, sha, warns, measured=("C11", "U1")):
+    monkeypatch.setattr(ledger, "_pcb_sha", lambda p: sha)
+    monkeypatch.setattr(ledger, "_drc_record", lambda p: {"pcb_sha256": sha, "drc": {"complete": True, "total": 0, "rules": {}}})
+    monkeypatch.setattr(ledger, "_placement_now", lambda p: (list(warns), set(measured)))
+
+
+def test_w15_check_board_closes_and_updates_placement_findings(empty, monkeypatch):
+    import ledger
+    far = "C11 is 6.7 mm from U1 pin 9 (VDD): the practice asks 3 mm"
+    ledger.sync_placement(empty, [far])
+    assert [i["state"] for i in ledger.load(empty)["items"]] == ["open"]
+    # moved farther: the finding shows the new distance
+    _board_checked(monkeypatch, ledger, "s1", ["C11 is 9.1 mm from U1 pin 9 (VDD): the practice asks 3 mm"])
+    items = ledger.view(empty)["items"]
+    assert len(items) == 1 and items[0]["state"] == "open" and "9.1 mm" in items[0]["title"]
+    # moved within the limit: the board check closes it, no "Check again" per finding
+    _board_checked(monkeypatch, ledger, "s2", [])
+    items = ledger.view(empty)["items"]
+    assert items[0]["state"] == "closed"
+
+
+def test_w15_a_practice_found_only_on_the_board_now_becomes_a_finding(empty, monkeypatch):
+    import ledger
+    _board_checked(monkeypatch, ledger, "s1", ["C18 is 6.0 mm from U1 pin 22 (VCAP1): the practice asks 3 mm"])
+    items = ledger.view(empty)["items"]
+    assert len(items) == 1 and "C18" in items[0]["title"] and items[0]["kind"] == "placement"
+
+
+def test_w15_a_part_that_cannot_be_measured_keeps_its_finding(empty, monkeypatch):
+    import ledger
+    ledger.sync_placement(empty, ["C11 is 6.7 mm from U1 pin 9 (VDD): the practice asks 3 mm"])
+    _board_checked(monkeypatch, ledger, "s2", [], measured=("U1",))
+    assert ledger.view(empty)["items"][0]["state"] == "open"
