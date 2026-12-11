@@ -74,6 +74,24 @@ def test_c2_summary_carries_the_make_anyway_record(empty, monkeypatch):
     assert readiness.summary(empty)["made_anyway"] is None
 
 
+# ---- confusion 6: the last Place answer survives a reload (one source: the board log record of the step)
+def test_c6_last_place_answer_is_in_the_model_after_the_step(empty):
+    import board_results
+    body = {"placed": ["C1", "C2"], "summary": "Placed 2 parts.", "warnings": ["C1 is far", "J1 not on the left edge"],
+            "warning_items": [{"kind": "decap_distance", "text": "C1 is far"}, {"kind": "requirement", "text": "J1 not on the left edge"}]}
+    board_results.record(empty, "place", body)
+    lp = board_results._model(empty, {})["last_place"]
+    assert lp["summary"] == "Placed 2 parts." and lp["warning_items"][1]["kind"] == "requirement" and lp["warnings"][0] == "C1 is far"
+    assert lp["ts"]
+    board_results.record(empty, "place", {}, ok=False, error="Altium refused")       # a failed attempt never replaces the last good answer
+    assert board_results._model(empty, {})["last_place"]["summary"] == "Placed 2 parts."
+
+
+def test_c6_no_place_no_key(empty):
+    import board_results
+    assert board_results._model(empty, {}) == {}
+
+
 # ---- confusion 3: after Generate wrote the Gerbers again, the zip row no longer says "saved after these Gerbers"
 def test_c3_zip_row_follows_the_gerbers_on_disk_after_generate(empty, tmp_path):
     import os

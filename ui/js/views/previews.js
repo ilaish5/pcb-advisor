@@ -374,7 +374,21 @@ function drcSummary(c) {
   return {tone, text};
 }
 const pvSeedGone = {};       // page -> the board_check ts whose seeded note was dismissed
-function pvSeedNote(page) {       // after a reload there is no note in memory: the last board check is the one on the Layout page
+/* PLACE-SEED BEGIN */
+/* After a reload the Layout page has no note in memory. The newest answer of the two (Place, board check) is the one it shows, as the same chip with the
+   same grouped warnings. lp = S.last_place (server: board_results, the record of the last successful Place), chk = S.board_check, gone = the ts of a
+   Place answer the student dismissed. Returns the note, or null when the board check is the newer one (its own seed note is shown) or the answer was dismissed. */
+function pvPlaceSeed(lp, chk, gone) {
+  if (!lp || !lp.ts || lp.ts === gone) return null;
+  if (chk && chk.ts && String(chk.ts) > String(lp.ts)) return null;
+  const warnings = (lp.warnings || []).map(String);
+  const text = (lp.summary ? 'Altium: ' + lp.summary : 'Altium placed the parts.') + (lp.stale ? ' The board changed after this placement.' : '');
+  return {kind: warnings.length ? 'warn' : 'ok', text, warnings, items: Array.isArray(lp.warning_items) && lp.warning_items.length ? lp.warning_items : undefined, step: 'place', seeded: true, seedTs: lp.ts};
+}
+/* PLACE-SEED END */
+function pvSeedNote(page) {       // after a reload there is no note in memory: the last Place answer or board check is the one on the Layout page
+  const pl = page === 'pcb' && S && pvPlaceSeed(S.last_place, S.board_check, pvSeedGone['pcb:place']);
+  if (pl) return pl;
   const c = page === 'pcb' && S && S.board_check;
   if (!c || pcbFileGone() || pvSeedGone[page] === c.ts) return null;
   const s = drcSummary(c);
@@ -589,7 +603,7 @@ function pvResultChip(page) {
     warns = pvWarnGroupsHTML(groups, page, pvMoreOpen);
     label = pvWarnLabel(groups);
   }
-  const grouped = n.seeded && page === 'pcb' && S && S.board_check && S.board_check.total ? `<p class="muted">${esc(plural(S.board_check.total, 'violation'))} in all, counted by who rejects them at JLC. The Findings under the drawing are the open findings (one per cause): a different count.</p>` : '';
+  const grouped = n.seeded && !n.step && page === 'pcb' && S && S.board_check && S.board_check.total ? `<p class="muted">${esc(plural(S.board_check.total, 'violation'))} in all, counted by who rejects them at JLC. The Findings under the drawing are the open findings (one per cause): a different count.</p>` : '';
   return {k: page + ':step', fact: n.step === 'erc' ? 'erc' : undefined, type: 'check', tone, label, title: c.head, panel: `<p>${esc(c.head)}</p>${rest}${warns}${grouped}<div class="acts">${acts}</div>`};
 }
 /* Layout's notes, all as chips of one status row (never banners above the drawing): constraints to settle, the Update PCB hint, the routing audit,
@@ -822,6 +836,7 @@ onAct('altium-step-stop', async (el, d, e) => {       // the run ends before its
 onAct('altium-step-dismiss', async (el, d, e) => {
   delete pvNote[d.page];
   if (S && S.board_check && d.page === 'pcb') pvSeedGone.pcb = S.board_check.ts;
+  if (S && S.last_place && d.page === 'pcb') pvSeedGone['pcb:place'] = S.last_place.ts;
   renderCenter(true);
 });
 
