@@ -121,6 +121,12 @@ function nextStepBtn(id) {
 /* THE next step: the chat chip, the page's line, the button and the agent's context all read this one answer: {to: stage id, label}.
    BOM first waits for parts, then for the library; then the server's step when it leads to another page; else the stage after this one. */
 function nextStepOf(id) {
+  const r = nextStepRaw(id), top = nowList()[0];
+  // the header says what to do now: when that is the page this step leads to, the button says the same (no "Next: BOM" beside "Now: Propose the parts")
+  if (r && !r.blocked && !r.act && top && !top.blocks && top.page === r.to && top.page !== id) return {...r, label: top.what};
+  return r;
+}
+function nextStepRaw(id) {
   const st = stageOf(id), n = st && st.next;
   if (id === 'bom' && S && S.totals && S.totals.lines === 0) return {to: 'sch', label: 'Next: Schematic', blocked: true, why: (S.proposals || []).some(p => p.status === 'pending' && (p.kind || 'bom') === 'bom') ? 'Approve the proposed parts first.' : 'Add parts to the BOM first.'};
   if (id === 'bom' && bomLibraryOpen()) return {to: 'bom', label: 'Next: Build library', act: 'libbuild'};

@@ -47,8 +47,34 @@ def test_guess_notice_says_it_does_not_block():
     assert "do not stop you" in js
 
 
-def test_chat_sends_the_header_now_as_next_step():
+def test_blocked_line_names_the_pages_own_next_not_the_now_item():
+    import serve
+    m = {"now": [{"what": "4 idea proposals waiting", "page": "idea", "why": "Accept them"}]}
+    nxt = {"to": "sch", "label": "Next: Schematic", "blocked": True, "why": "Add parts to the BOM first."}
+    out = serve.chat_now_ask("hi", nxt, m)
+    assert "4 idea proposals waiting" in out.split("]")[0]          # the one thing to do now
+    blocked = [l for l in out.splitlines() if "greyed out" in l][0]
+    assert "Next: Schematic" in blocked and "4 idea proposals" not in blocked and "Add parts to the BOM first." in blocked
+
+
+def test_chat_payload_keeps_the_pages_own_next():
     js = (UI / "chat.js").read_text(encoding="utf-8")
-    i = js.index("const ns = typeof nextStepOf")
-    seg = js[i:i + 700]
-    assert "nowList()[0]" in seg
+    assert "payload.next_step = {to: ns.to, label: ns.label, blocked: !!ns.blocked, why: ns.why || ''}" in js
+
+
+def test_page_next_button_says_what_the_header_says():
+    import json
+    import shutil
+    import subprocess
+    import pytest
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node is not installed")
+    src = (UI / "shell.js").read_text(encoding="utf-8")
+    fn = re.search(r"function nextStepOf\(id\) \{.*?\n\}\nfunction nextStepRaw\(id\) \{.*?\n\}\n", src, re.S).group(0)
+    prog = ("let S = {now: [{what: 'Propose the parts', page: 'bom', blocks: false}], totals: {lines: 3}};"
+            "const nowList = () => S.now; const stageOf = () => ({next: {label: 'Next: BOM', act: 'go:bom'}});"
+            "const bomLibraryOpen = () => false; const STAGES = [['idea','Idea'],['bom','BOM']];" + fn
+            + "console.log(JSON.stringify([nextStepOf('idea'), (S.now[0].page = 'rules', nextStepOf('idea'))]));")
+    out = json.loads(subprocess.run([node, "-e", prog], capture_output=True, text=True, timeout=60).stdout)
+    assert out[0]["label"] == "Propose the parts" and out[1]["label"] == "Next: BOM"

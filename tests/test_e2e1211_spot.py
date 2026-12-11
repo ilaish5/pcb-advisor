@@ -1,5 +1,6 @@
 """E2E 11/12 spot fixes (lane E2): last active project (E-#4)."""
 import json
+import os
 import threading
 import urllib.error
 import urllib.request
@@ -102,13 +103,52 @@ def test_js_validator_matches_server_rule():
             assert got == workspace.NEW_NAME_RULE
 
 
-def test_dialog_stays_open_and_shows_rule_inline():
+def _playwright():
+    if not (shutil.which("node") and subprocess.run(["node", "-e", "require('playwright')"], capture_output=True).returncode == 0):
+        pytest.skip("node or its playwright module is not available")
+
+
+DIALOG_JS = r"""
+const { chromium } = require('playwright');
+(async () => {
+  const b = await chromium.launch(); const pg = await b.newPage();
+  await pg.setContent('<body></body>');
+  await pg.addScriptTag({content: process.env.SRC});
+  const out = await pg.evaluate(async () => {
+    const res = {};
+    let release, calls = 0;
+    const p = askText({title: 'New project', label: 'Name', confirm: 'Create', hint: 'rule',
+      validate: v => /^[a-z ]+$/.test(v.trim()) ? null : (v.trim() ? 'Use letters only.' : 'Give a name'),
+      submit: v => { calls++; return new Promise(r => { release = () => r(calls === 1 ? 'Server says no.' : null); }); }});
+    const dlg = document.querySelector('dialog'), inp = dlg.querySelector('input'), ok = dlg.querySelector('button[value=ok]'), err = dlg.querySelector('.in-err');
+    res.emptyDisabled = ok.disabled;
+    inp.value = 'שלום'; inp.dispatchEvent(new Event('input'));
+    res.badDisabled = ok.disabled; res.badMsg = err.textContent;
+    inp.value = 'temp logger'; inp.dispatchEvent(new Event('input'));
+    res.goodDisabled = ok.disabled;
+    ok.click(); await new Promise(r => setTimeout(r, 50));
+    dlg.dispatchEvent(new Event('cancel', {cancelable: true}));          // Escape while submitting
+    res.openWhileBusy = dlg.open;
+    release(); await new Promise(r => setTimeout(r, 50));
+    res.openAfterReject = dlg.open; res.kept = inp.value; res.rejectMsg = err.textContent;
+    ok.click(); await new Promise(r => setTimeout(r, 50)); release(); 
+    const v = await p;
+    res.resolved = v; res.closed = !document.querySelector('dialog');
+    return res;
+  });
+  console.log(JSON.stringify(out)); await b.close();
+})();
+"""
+
+
+def test_dialog_behaviour_in_a_browser():
+    _playwright()
     core = (UI_DIR / "core.js").read_text(encoding="utf-8")
-    ask = re.search(r"function askText\(.*?\n\}", core, re.S).group(0)
-    assert "o.validate" in ask and "o.submit" in ask
-    assert "preventDefault" in ask, "an error keeps the dialog open"
-    assert 'role="alert"' in ask
-    shell = (UI_DIR / "shell.js").read_text(encoding="utf-8")
-    nw = re.search(r"onAct\('newproj'.*?\n\}\);", shell, re.S).group(0)
-    assert "validate: newNameProblem" in nw and "submit:" in nw
-    assert nw.index("submit:") < nw.index("api('/api/projects/new'"), "the create call runs inside the dialog, so its error is shown there"
+    src = re.search(r"const esc = .*?\n", core).group(0) + re.search(r"function askText\(.*?\n\}\n", core, re.S).group(0)
+    r = subprocess.run(["node", "-e", DIALOG_JS], capture_output=True, text=True, timeout=90, env={**os.environ, "SRC": src})
+    assert r.returncode == 0, r.stderr[-2000:]
+    o = json.loads(r.stdout)
+    assert o["emptyDisabled"] and o["badDisabled"] and o["badMsg"] == "Use letters only." and not o["goodDisabled"]
+    assert o["openWhileBusy"], "Escape must not close the dialog while the project is being made"
+    assert o["openAfterReject"] and o["kept"] == "temp logger" and o["rejectMsg"] == "Server says no."
+    assert o["resolved"] == "temp logger" and o["closed"]

@@ -469,8 +469,9 @@ function askText(o) {
       inp.addEventListener('input', check);
       check();
     }
+    let busy = false;
+    dlg.addEventListener('cancel', e => { if (busy) e.preventDefault(); });      // Escape while the project is being made must not drop it unseen
     if (o.submit) {
-      let busy = false;
       dlg.querySelector('form').addEventListener('submit', async e => {
         if (dlg.dataset.done) return;
         e.preventDefault();

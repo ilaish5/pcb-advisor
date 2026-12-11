@@ -711,7 +711,7 @@ async function dfmFindReports(manual, pick) {
   if (manual && !dfmPending.length) {
     const skipped = (r.skipped || []).find(s => !/already added/.test(s.reason));
     const older = r.older_files || [];
-    if (!r.folder_exists) toast(`The folder ${r.folder} does not exist. Add the report from a file instead.`, null, {bad: true});
+    if (!r.folder_exists) toast('Your Downloads folder was not found. Add the report from a file instead.', null, {bad: true});
     else if (skipped) toast(`${skipped.name}: ${skipped.reason}`);
     else if ((r.skipped || []).length) toast('That report is already added.');
     else if (older.length) toast(`No new JLCDFM report in Downloads. ${older.length === 1 ? 'An older one is' : 'Older ones are'} there.`,

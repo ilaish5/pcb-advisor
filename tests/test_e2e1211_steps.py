@@ -46,22 +46,27 @@ def test_now_menu_has_no_duplicates_and_not_the_current_page():
     assert out == ["stage:rules", "bom:proposals"]      # the 2nd "Place parts" and the BOM stage (we are on it) are gone; the first item is the header's
 
 
-def test_dfm_page_never_shows_a_machine_path():
+def test_dfm_module_never_shows_a_machine_path():
     checks = (JS / "views" / "checks.js").read_text(encoding="utf-8")
+    assert not re.search(r"(toast|esc)\([^)\n]*\$\{[^}]*(folder|dfmFolder)", checks), "no folder path in a toast or in markup"
+    assert "Your Downloads folder was not found." in checks
     guide = checks[checks.index("function dfmGuideHTML("):]
-    guide = guide[:guide.index("\n}\n")]
-    assert "dfmFolder" not in guide and "your Downloads folder" in guide
+    assert "dfmFolder" not in guide[:guide.index("\n}\n")]
 
 
-def test_dfm_steps_2_to_4_locked_until_the_zip_exists():
+def test_dfm_steps_2_to_4_lock_follows_the_zip():
     checks = (JS / "views" / "checks.js").read_text(encoding="utf-8")
-    guide = checks[checks.index("function dfmGuideHTML("):]
-    guide = guide[:guide.index("\n}\n")]
-    assert "const lock = !(dfmZip && dfmZip.exists)" in guide
-    for step in ("Open jlcdfm.com and sign in", "Find my report"):
-        seg = guide[guide.index(step):]
-        assert "lock" in seg[:420], step
-    assert "disabled: dfmLooking || lock" in guide
+    fn = re.search(r"function dfmGuideHTML\(.*?\n\}\n", checks, re.S).group(0)
+    prog = ("const esc = s => String(s), icon = () => '', btn = (l, o) => `<button data-l=\"${l}\"${o && o.disabled ? ' aria-disabled=\"true\"' : ''}></button>`;"
+            "const section = (t, b) => b, dfmZipSync = () => {}, outBlockWhy = () => '', dfmZipBody = () => '', dfmStep = (t, a, b) => `<li>${t}|${a}|${b}</li>`;"
+            "const DFM_JLC = 'https://jlcdfm.com'; let dfmZipBusy = false, dfmLooking = false, dfmZip = null;" + fn
+            + "const a = dfmGuideHTML(true); dfmZip = {exists: true}; const b = dfmGuideHTML(true); console.log(JSON.stringify([a, b]));")
+    a, b = _node(prog)
+
+    def locked(html, label):
+        return f'data-l="{label}" aria-disabled="true"' in html
+    assert locked(a, "Open jlcdfm.com") and locked(a, "Find my report")
+    assert not locked(b, "Open jlcdfm.com") and not locked(b, "Find my report") and 'href="https://jlcdfm.com"' in b
 
 
 def test_next_schematic_reason_names_the_pending_proposals():

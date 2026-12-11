@@ -4582,7 +4582,7 @@ class Handler(BaseHTTPRequestHandler):
             if self.query("project") is None:      # never fall back to the default: the message goes to the project the page shows
                 return self._send(400, {"error": "Which project is this message for? Reload the page and send it again."})
             if data.get("project") and workspace.safe_name(data["project"]) != proj:
-                return self._send(409, {"error": "This message was meant for another project than the one the server has open. It was not sent: reload the page."})
+                return self._send(409, {"error": "This message was meant for another project than the one this page shows. It was not sent: reload the page."})
             source_file = data.get("file") or data.get("source")
             about = None if source_file else chat_about(data.get("about"))
             tkey = (proj, sess)

@@ -1284,8 +1284,7 @@ async function send(text, opts) {
     else if (ctx) payload.about = entry.about;
     if (entry.generated) payload.generated = true;
     const ns = typeof nextStepOf === 'function' && S ? nextStepOf(chatStage()) : null;      // U03: the agent hears the step the page shows
-    const nh = typeof nowList === 'function' ? nowList()[0] : null;      // the agent hears the header's Now (server now[0]); the page's own greyed Next only adds what holds it back
-    if (ns && ns.to && ns.label) payload.next_step = {to: nh && nh.page ? nh.page : ns.to, label: nh ? nh.what : ns.label, blocked: !!ns.blocked, why: ns.why || ''};
+    if (ns && ns.to && ns.label) payload.next_step = {to: ns.to, label: ns.label, blocked: !!ns.blocked, why: ns.why || ''};      // the server puts now[0] in front itself (chat_now_ask)
     if (opts && opts.queued) payload.queued = true;
     if (opts && opts.chip) payload.chip = true;
     if (opts && opts.answer) payload.answer = true;      // a button answered the agent's question: the student's decision, not a question
