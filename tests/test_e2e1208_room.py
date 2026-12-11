@@ -4,8 +4,6 @@ and by the functions that write the warnings; today's placer misses it."""
 import os
 import sys
 
-import pytest
-
 sys.path.insert(0, os.path.dirname(__file__))
 import e2e1208_room_fixture as rf
 import e2e1208_room_helpers as h
@@ -28,8 +26,16 @@ def test_gate_the_hand_arrangement_is_legal_and_meets_every_distance():
     assert h.load_findings(places, fx.PARTS, fx.FPS) == []
 
 
-@pytest.mark.xfail(strict=True, reason="today's placer leaves C22/C1 beyond DECAP_NEAR_MM although the room exists (gate, W16)")
-def test_gate_the_placer_finds_the_room_the_hand_arrangement_proves():
+def test_the_placer_finds_the_room_the_hand_arrangement_proves():
+    """Before the fix C22 / C1 stood 3.3 / 3.5 mm from their pin: a cap that found no place within the limit beside the pin never tried
+    the smaller gap to the IC's courtyard that the crystal's second try already uses (ic_gap)."""
     plan = _plan()
     assert not plan["errors"], plan["errors"]
     assert h.decap_texts(plan["places"], fx.PARTS, fx.FPS) == []
+
+
+def test_a_cap_with_room_only_at_ic_gap_stands_within_the_limit_and_clear_of_every_part():
+    plan = _plan()
+    assert h.problems(plan["places"], fx.PARTS, fx.FPS, rf.HAND_OUTLINE, near="U1", near_gap=NEAR_GAP) == []
+    assert not [w for w in plan["warnings"] if w.startswith(("C22 ", "C1 "))]
+    assert all(c["max_mm"] <= layout.XTAL_NEAR_MM for c in plan["crystals"])
