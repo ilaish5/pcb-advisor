@@ -1,7 +1,6 @@
 """F-outputs-one-state / F-outputs-path: Outputs reads ONE gate; no absolute path in its header."""
 import json
 import pathlib
-import re
 import shutil
 import subprocess
 
