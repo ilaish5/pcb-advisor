@@ -271,7 +271,8 @@ def test_a_placement_says_which_requirement_the_board_does_not_meet(proj):
                    "requirement not met: J2 on the right edge, no constraint holds it - J2 is on the top edge - add the edge constraint on the Layout page and place again"]
     tail = serve._warn_tail({"warnings": ["a", "b", "c", "d", "e"] + got})
     assert "J1 on the left edge" in tail and "J2 on the right edge" in tail      # never cut off by the first four
-    chance = [f"requirement met by chance: J{i} is on the left edge, but no constraint holds it, so a new placement may move it" for i in range(3)]
+    from altium import layout
+    chance = [layout.Warn("chance", f"requirement met by chance: J{i} is on the left edge, but no constraint holds it, so a new placement may move it") for i in range(3)]
     kept = serve._warn_tail({"warnings": chance + ["the size estimate says it is tight", "mounting holes: do not accept those removals"] + got[:1]})
     assert "size estimate" in kept and "do not accept those removals" in kept and "J1 on the left edge" in kept      # chance lines do not push these out
     constraints.hold_edge(p, "J1", "left")

@@ -646,9 +646,9 @@ document.addEventListener('toggle', e => { const k = e.target && e.target.datase
 /* WARN-GROUPS BEGIN */
 /* The Place warnings, grouped by the KIND the server made them with (warning_items: [{kind, text}]; scripts/altium/layout.py WARNING_KINDS).
    Only item.kind is read, never the words: a missing or unknown kind is "Other". The requirement group starts open, the others closed. */
-const PV_WARN_KINDS = ['requirement', 'decap_distance', 'regression', 'holes', 'other'];       // mirrors layout.WARNING_KINDS (tests compare the two)
+const PV_WARN_KINDS = ['requirement', 'decap_distance', 'regression', 'holes', 'unchecked', 'chance', 'other'];       // mirrors layout.WARNING_KINDS (tests compare the two)
 const PV_WARN_GROUPS = [['requirement', 'Requirements not met'], ['decap_distance', 'Decoupling distance'],
-  ['regression', 'Worse than the previous placement'], ['other', 'Other']];       // holes has no group of its own: it is listed under Other
+  ['regression', 'Worse than the previous placement'], ['other', 'Other']];       // holes, unchecked and chance have no group of their own: listed under Other
 const PV_WARN_ROWS = 5;
 function groupWarnings(items) {
   const by = {};

@@ -50,8 +50,9 @@ LABEL_H = 1.0          # designator text height, mm
 # The kinds of a placement warning, defined ONCE here (the page mirrors the list in ui/js/views/previews.js, PV_WARN_KINDS): a warning gets its
 # kind where it is made, so nothing downstream sorts by its words. requirement = a placement error / a requirement the board does not meet;
 # decap_distance = a decoupling cap or supply pin farther than the limit; regression = worse than the previous placement; holes = mounting
-# holes / keep-outs that are not in the schematic; other = everything else.
-WARNING_KINDS = ("requirement", "decap_distance", "regression", "holes", "other")
+# holes / keep-outs that are not in the schematic; unchecked = a requirement that could not be checked; chance = a requirement met by chance
+# (informs only); other = everything else.
+WARNING_KINDS = ("requirement", "decap_distance", "regression", "holes", "unchecked", "chance", "other")
 
 
 class Warn(str):

@@ -255,7 +255,8 @@ def test_route_on_refuses_without_drawing_when_the_router_cannot_do_it(tmp_path,
 
 
 def test_place_warnings_with_a_placement_error_are_not_cut_off_in_the_step_note():
-    ws = [f"w{i}" for i in range(6)] + ["placement error: C1 is 5 mm from U1 pin 3"]
+    from altium import layout
+    ws = [f"w{i}" for i in range(6)] + [layout.Warn("requirement", "placement error: C1 is 5 mm from U1 pin 3")]
     tail = serve.place_summary({"placed": ["U1"], "outline_created": False, "warnings": ws})
     assert "placement error: C1" in tail and "7 warnings" in tail
 

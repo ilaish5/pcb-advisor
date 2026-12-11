@@ -1744,9 +1744,12 @@ STEP_LABELS = {"altium.create_project": "Creating the Altium project", "altium.s
 
 def _warn_tail(res):
     """" (N warnings: first four)" when the bridge result has warnings, else "": the same words in the chat and on the step buttons."""
-    w = res.get("warnings") or []
-    rank = lambda x: 0 if str(x).startswith(("placement error", "requirement not met: ")) else 1 if str(x).startswith("requirement not checked: ") else 3 if str(x).startswith("requirement met by chance: ") else 2
-    w = sorted(w, key=rank)   # a cap too far or a requirement not met is never cut off by the first four; "met by chance" goes last: it only informs
+    w = [str(x) for x in res.get("warnings") or []]
+    items = res.get("warning_items") or []
+    kinds = ([str((it or {}).get("kind") or "other") for it in items] if len(items) == len(w)
+             else [getattr(x, "kind", "other") for x in res.get("warnings") or []])        # the kind made with the warning, never its words
+    rank = {"requirement": 0, "unchecked": 1, "chance": 3}
+    w = [t for _, t in sorted(zip(kinds, w), key=lambda kt: rank.get(kt[0], 2))]   # a cap too far or a requirement not met is never cut off by the first four; "met by chance" goes last: it only informs
     return f" ({len(w)} warnings: {'; '.join(w[:4])})" if w else ""
 
 
