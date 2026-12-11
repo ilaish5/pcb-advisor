@@ -2146,35 +2146,58 @@ def _modal_text(said):
     return said.split(":")[0].rstrip(". ") + ": close it. I'll continue by myself when it closes."
 
 
-def _modal_wait(project, bridge):
-    """Before a bridge step: while Altium shows a blocking window, the run says so (the live list's line) and checks again every few seconds.
-    Stop is read each time round. Returns at once when there is no such window."""
-    said = bridge.modal_now()
-    if not said:
-        return
-    try:
-        while said:
-            _stop_check(project)
-            with RUNS_LOCK:
-                run = STEP_RUNS.get(project)
-                if run is not None:
-                    run["waiting"] = _modal_text(said)
-            _run_progress(project, {"text": _modal_text(said)})
-            time.sleep(MODAL_WAIT_S)
-            said = bridge.modal_now()
-    finally:
+class _AgentStopped(StepStopped):
+    """The student pressed the chat's Stop while the agent's step waited for an Altium window."""
+
+
+class _RunGate:
+    """Where the modal gate reads Stop and says what it waits for. The button run (default) reads its run's Stop and writes the run's live
+    line; the chat agent's apply path passes its own (the turn's Stop, the turn's step line). One gate function serves both."""
+
+    def __init__(self, project, stop, say, clear):
+        self.project, self.stop, self.say, self.clear = project, stop, say, clear
+
+
+def _run_gate(project):
+    def say(text):
+        with RUNS_LOCK:
+            run = STEP_RUNS.get(project)
+            if run is not None:
+                run["waiting"] = text
+        _run_progress(project, {"text": text})
+
+    def clear():
         with RUNS_LOCK:
             run = STEP_RUNS.get(project)
             if run is not None:
                 run.pop("waiting", None)
                 run.pop("progress", None)
+    return _RunGate(project, lambda: _stop_check(project), say, clear)
 
 
-def _gated(project, bridge, key, fn):
+def _modal_wait(project, bridge, gate=None):
+    """Before a bridge step: while Altium shows a blocking window, the run says so (the live list's line) and checks again every few seconds.
+    Stop is read each time round. Returns at once when there is no such window."""
+    gate = gate or _run_gate(project)
+    said = bridge.modal_now()
+    if not said:
+        return
+    try:
+        while said:
+            gate.stop()
+            gate.say(_modal_text(said))
+            time.sleep(MODAL_WAIT_S)
+            said = bridge.modal_now()
+    finally:
+        gate.clear()
+
+
+def _gated(project, bridge, key, fn, gate=None):
     """Run one bridge step behind the modal gate (see above). `key` names the step in RERUN_AFTER_WRITE."""
+    gate = gate or _run_gate(project)
     seen = 0
     while True:
-        _modal_wait(project, bridge)
+        _modal_wait(project, bridge, gate)
         try:
             return fn()
         except bridge.BridgeError as exc:
@@ -2185,7 +2208,7 @@ def _gated(project, bridge, key, fn):
             if seen > MODAL_RERUN_MAX and not bridge.modal_now():
                 raise
             if not bridge.modal_now():
-                _stop_check(project)
+                gate.stop()
                 time.sleep(MODAL_WAIT_S)
 
 
@@ -2684,6 +2707,19 @@ def _apply_actions(project, actions, sess=None, last_user="", meta=None, turn_st
     `fixables` (a list, filled in place): one record per refusal that carries a neutral code (bridge.NEUTRAL_CODES), see retry_kinds."""
     applied, proposals, refused = [], [], []
 
+    def gated(key, fn):
+        """One bridge step of the agent behind the same modal gate as a button run (_gated); the wait shows on the chat's step line and
+        Stop (the chat's own) ends it."""
+        def stop():
+            if (cancel is not None and cancel.is_set()) or stopped_since(project, sess, turn_start):
+                raise _AgentStopped()
+
+        def say(text):
+            if on_step:
+                on_step(text)
+        from altium import bridge as _bridge
+        return _gated(project, _bridge, key, fn, _RunGate(project, stop, say, lambda: None))
+
     def note_fix(kind, why, a):
         """The server-assigned code of a Fixable refusal (never read from the text); route-only codes only for route."""
         code = why if isinstance(why, str) else getattr(why, "code", None)
@@ -2856,7 +2892,7 @@ def _apply_actions(project, actions, sess=None, last_user="", meta=None, turn_st
                 # routine: the build backs up the library files and restores them when it fails
                 from altium import bridge
                 try:
-                    res = bridge.build_library(project)
+                    res = gated(kind, lambda: bridge.build_library(project))
                 except (bridge.BridgeError, bridge.AltiumReadError, OSError) as exc:
                     refused.append(f"{kind}: {exc}")
                     note_fix(kind, exc, a)
@@ -2884,7 +2920,7 @@ def _apply_actions(project, actions, sess=None, last_user="", meta=None, turn_st
                     replace_confirm("draw",a, last_user, meta, project, previous_agent_text(chat, last_user))
                     continue
                 try:
-                    res = _drawn(bridge, project, a.get("sheet") or None, _truthy(a.get("replace")))
+                    res = gated(kind, lambda: _drawn(bridge, project, a.get("sheet") or None, _truthy(a.get("replace"))))
                 except (bridge.BridgeError, bridge.AltiumReadError, OSError) as exc:
                     refused.append(f"{kind}: {exc}")
                     note_fix(kind, exc, a)
@@ -2905,10 +2941,10 @@ def _apply_actions(project, actions, sess=None, last_user="", meta=None, turn_st
                     continue
                 try:
                     if step == "place":
-                        res = bridge.place_pcb(project, replace=_truthy(a.get("replace")))
+                        res = gated(kind, lambda: bridge.place_pcb(project, replace=_truthy(a.get("replace"))))
                     else:
                         keep = _partial_consent(a, consent_words(chat, last_user))
-                        res = bridge.route_pcb(project, replace=_truthy(a.get("replace")), keep_partial=keep)
+                        res = gated(kind, lambda: bridge.route_pcb(project, replace=_truthy(a.get("replace")), keep_partial=keep))
                 except (bridge.BridgeError, bridge.AltiumReadError, OSError) as exc:
                     out = _rejected_route(project, exc) if step == "route" else None
                     refused.append(f"{kind}: " + (out["message"] if out else str(exc)))
@@ -2926,17 +2962,17 @@ def _apply_actions(project, actions, sess=None, last_user="", meta=None, turn_st
                 from altium import bridge
                 # routine: new files only, and whatever it modifies is copied to .advisor-backup first
                 if kind == "altium.create_project":
-                    res = bridge.create(project)
+                    res = gated(kind, lambda: bridge.create(project))
                     if res.get("skeleton_error"):
                         applied.append(kind)
                         refused.append(f"altium.skeleton: {res['skeleton_error']}")
                         continue
                 elif kind == "altium.add_sheet":
-                    bridge.add_sheet(project, str(a.get("name") or ""))
+                    gated(kind, lambda: bridge.add_sheet(project, str(a.get("name") or "")))
                 elif kind == "altium.skeleton":
-                    bridge.skeleton(project, a.get("sheet"))
+                    gated(kind, lambda: bridge.skeleton(project, a.get("sheet")))
                 elif kind == "altium.add_pcb":
-                    said = add_pcb_said(bridge.add_pcb(project))
+                    said = add_pcb_said(gated(kind, lambda: bridge.add_pcb(project)))
                     if said:
                         applied.append(f"{kind}: {said}")
                 elif kind == "altium.import_rules":
@@ -2947,7 +2983,7 @@ def _apply_actions(project, actions, sess=None, last_user="", meta=None, turn_st
                                        f"{len(done.get('updated', []))} updated)")
                         continue
                     try:
-                        res = bridge.import_rules(project)
+                        res = gated(kind, lambda: bridge.import_rules(project))
                     except (bridge.BridgeError, bridge.AltiumReadError) as exc:
                         refused.append(f"{kind}: {exc}")
                         note_fix(kind, exc, a)
@@ -2964,7 +3000,7 @@ def _apply_actions(project, actions, sess=None, last_user="", meta=None, turn_st
                         applied.append(f"{kind}: already done earlier in this turn ({done.get('files', 0)} files)")
                         continue
                     try:
-                        res = bridge.run_outjob(project)
+                        res = gated(kind, lambda: bridge.run_outjob(project))
                     except (bridge.BridgeError, bridge.AltiumReadError) as exc:
                         refused.append(f"{kind}: {exc}")
                         continue
@@ -2974,7 +3010,7 @@ def _apply_actions(project, actions, sess=None, last_user="", meta=None, turn_st
                                    + "".join(f". WARNING: {w}" for w in res.get("warnings", [])))
                     continue
                 else:
-                    bridge.open_project(project)
+                    gated(kind, lambda: bridge.open_project(project))
                 applied.append(kind + (f":{a['name']}" if kind == "altium.add_sheet" else ""))
             elif kind == "jlc.gerber_zip":
                 import jlc_upload
@@ -3024,6 +3060,9 @@ def _apply_actions(project, actions, sess=None, last_user="", meta=None, turn_st
                     refused.extend(res[1])
                 else:
                     applied.append(res)
+        except _AgentStopped:
+            refused.append(f"{kind}: stopped by the student before it finished; nothing after it ran")
+            break
         except StepStopped:
             raise
         except (ValueError, KeyError) as exc:
