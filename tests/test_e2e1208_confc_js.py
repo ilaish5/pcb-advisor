@@ -23,5 +23,9 @@ def test_c6_place_chip_comes_back_after_a_reload():
     _node("place_seed.js")
 
 
+def test_c10_save_in_altium_offer():
+    _node("save_offer.js")
+
+
 def test_c5_replace_is_a_visible_action_that_says_hand_moves_are_lost():
     _node("replace_action.js")

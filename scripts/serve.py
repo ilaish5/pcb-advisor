@@ -2248,6 +2248,8 @@ def _step_failed(project, sess, step, done, current, exc, unexpected):
     offer = None if unexpected else getattr(exc, "close_offer", None)
     if offer:
         body["close_offer"] = offer         # a stuck Altium the guard did not close: the page offers "Close Altium and retry" (the click is the consent)
+    if not unexpected and getattr(exc, "save_offer", False):
+        body["save_offer"] = True           # the board is open with unsaved changes: the page offers Save in Altium, then runs the step again (the click is the consent)
     if final and not unexpected and needs_replace(exc):
         body["needs_replace"] = True       # the caller drops it when replace was on
     _run_mark(project, current, "failed", reason)
@@ -5439,6 +5441,19 @@ class Handler(BaseHTTPRequestHandler):
             finally:
                 STEP_LOCK.release()
             return self._send(200, res)
+
+        if path == "/api/altium/save-board":      # "Save in Altium": the board is open there with unsaved changes (the click is the consent)
+            from altium import bridge
+            if not STEP_LOCK.acquire(blocking=False):
+                return self._send(409, {"error": "Altium is busy with another step; try again when it is done."})
+            try:
+                with project_busy(proj):
+                    saved = bridge.save_board(proj)
+            except bridge.BridgeError as exc:
+                return self._send(409, {"error": str(exc)})
+            finally:
+                STEP_LOCK.release()
+            return self._send(200, {"ok": True, "saved": saved})
 
         if path == "/api/altium/step-stop":        # the Stop button of the live list: the run ends before its next step
             if not step_stop(proj):

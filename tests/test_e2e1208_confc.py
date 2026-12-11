@@ -74,6 +74,56 @@ def test_c2_summary_carries_the_make_anyway_record(empty, monkeypatch):
     assert readiness.summary(empty)["made_anyway"] is None
 
 
+# ---- confusion 10: "unsaved changes" says how to clear it, and the bridge can save the open board in one click
+def test_c10_unsaved_refusal_says_how_to_clear_it_and_offers_the_save(monkeypatch):
+    from altium import bridge
+    exc = bridge.unsaved_error("Altium refused a step: the board is open in Altium with unsaved changes; save or close it first. Nothing was changed (last step: PCBCHECK)")
+    assert exc.save_offer is True
+    assert "Ctrl+S" in str(exc) and "Save in Altium" in str(exc)
+    assert str(exc).count("Ctrl+S") == 1
+
+
+def test_c10_a_failed_step_body_carries_the_save_offer(empty):
+    import serve
+    from altium import bridge
+    exc = bridge.unsaved_error("The board is open in Altium with unsaved changes. Nothing was changed.")
+    code, body = serve._step_failed(empty, "s", "place", [], "altium.place_pcb", exc, False)
+    assert code == 400 and body["save_offer"] is True and "Ctrl+S" in body["error"]
+    code, body = serve._step_failed(empty, "s", "place", [], "altium.place_pcb", bridge.BridgeError("other"), False)
+    assert "save_offer" not in body
+
+
+def test_c10_save_board_call_shape(monkeypatch, tmp_path):
+    from altium import bridge
+    pcb, prj = tmp_path / "b.PcbDoc", tmp_path / "p.PrjPcb"
+    pcb.write_bytes(b"x")
+    calls = []
+
+    def fake(cmds, *a, **k):
+        calls.append(list(cmds))
+        if any(c[0] == "SAVE" for c in cmds):
+            pcb.write_bytes(b"saved")          # the file changes, as a real save does
+        return [f"docstate open modified={0 if saved() else 1} {pcb}"] if any(c[0] == "DOCSTATE" for c in cmds) else []
+    saved = lambda: any(any(c[0] == "SAVE" for c in cs) for cs in calls)
+    monkeypatch.setattr(bridge, "run_commands", fake)
+    monkeypatch.setattr(bridge, "_linked", lambda project: prj)
+    monkeypatch.setattr(bridge, "_project_pcb", lambda project: pcb)
+    assert bridge.save_board("x") == [pcb.name]
+    assert calls[0] == [("PROJECT", str(prj)), ("DOCSTATE", str(pcb))]
+    assert calls[1] == [("PROJECT", str(prj)), ("SAVE", str(pcb))]
+    assert calls[2][1] == ("DOCSTATE", str(pcb))
+
+
+def test_c10_save_board_with_nothing_to_save_says_so(monkeypatch, tmp_path):
+    from altium import bridge
+    pcb = tmp_path / "b.PcbDoc"
+    pcb.write_bytes(b"x")
+    monkeypatch.setattr(bridge, "run_commands", lambda cmds, *a, **k: [f"docstate open modified=0 {pcb}"])
+    monkeypatch.setattr(bridge, "_linked", lambda project: tmp_path / "p.PrjPcb")
+    monkeypatch.setattr(bridge, "_project_pcb", lambda project: pcb)
+    assert bridge.save_board("x") == []
+
+
 # ---- confusion 6: the last Place answer survives a reload (one source: the board log record of the step)
 def test_c6_last_place_answer_is_in_the_model_after_the_step(empty):
     import board_results

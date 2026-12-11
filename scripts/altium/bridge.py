@@ -92,6 +92,25 @@ class BridgeError(ValueError):      # a ValueError, so apply_actions reports it 
     pass
 
 
+UNSAVED_HOW = " Press Save in Altium here, or click the PCB tab in Altium and press Ctrl+S, then run the step again."
+
+
+class BoardUnsaved(BridgeError):
+    """The board is open in Altium with unsaved changes: nothing was changed. `save_offer`: the page offers Save in Altium (one click)."""
+    save_offer = True
+
+
+def unsaved_error(text):
+    """The refusal for unsaved changes, with how to clear it (once): Save in Altium on the page, or Ctrl+S in Altium. One wording for every
+    place that refuses on them (the script's own ERR line, the stack and outline steps)."""
+    t = str(text).strip()
+    for junk in ("save or close it first (click the PCB tab in Altium and press Ctrl+S). ", "save or close it first. ", "save or close it first; "):
+        t = t.replace(junk, "")
+    if "Ctrl+S" not in t:
+        t = t.rstrip(".") + "." + UNSAVED_HOW
+    return BoardUnsaved(t)
+
+
 LOCK_WAIT = 1800        # the longest wait for another program's Altium step (its own limits end it long before)
 
 
@@ -1388,7 +1407,8 @@ def _run_commands(commands, start_timeout=45, stall_timeout=60, total_timeout=30
             resp, log = _read(EXCHANGE / "response.txt"), _read(EXCHANGE / "log.txt")
             errs = [r for r in resp if r.startswith("ERR")]
             if errs:
-                raise BridgeError("Altium refused a step: " + "; ".join(e[4:] for e in errs) + f" (last step: {log[-1] if log else '-'})")
+                msg = "Altium refused a step: " + "; ".join(e[4:] for e in errs) + f" (last step: {log[-1] if log else '-'})"
+                raise unsaved_error(msg) if "the board is open in Altium with unsaved changes" in msg else BridgeError(msg)       # a sheet's refusal has its own way out (draw_schematic saves it)
             if "DONE" not in resp:
                 raise BridgeError(f"Altium ended the script without finishing it, after: {log[-1] if log else 'nothing'}.")
             return log
@@ -1945,7 +1965,7 @@ SAVE_BY_HAND = ("In Altium click that sheet's tab, press Ctrl+S (or close the sh
                 "Nothing was changed.")
 
 
-def save_open_sheets(prj, docs):
+def save_open_sheets(prj, docs, by_hand=None):
     """Saves the sheets Altium holds open with unsaved changes (the student's own edits: nothing is lost, the backup that follows
     then covers them). Returns the file names saved. A sheet that is closed or clean is left alone. A save that did not happen (the
     file is unchanged, or Altium still reports unsaved changes) is an error, before anything else is done."""
@@ -1961,8 +1981,16 @@ def save_open_sheets(prj, docs):
     unchanged = [d for d in dirty if _file_sig(d) == before[d]]
     if still or unchanged:
         names = ", ".join(d.name for d in (still or unchanged))
-        raise BridgeError(f"I tried to save {names} in Altium but the save did not happen. " + SAVE_BY_HAND)
+        raise BridgeError(f"I tried to save {names} in Altium but the save did not happen. " + (by_hand or SAVE_BY_HAND))
     return [d.name for d in dirty]
+
+
+def save_board(project):
+    """Save in Altium (one click): the linked PcbDoc, when Altium holds it open with unsaved changes (the student's own edits: nothing is lost, the
+    save is what the step that refused was waiting for). Uses the bridge's own DOCSTATE and SAVE commands, read back like the sheets' save. Returns
+    the file names saved ([] when Altium holds no unsaved changes of the board)."""
+    return save_open_sheets(_linked(project), [_project_pcb(project)],
+                            by_hand="In Altium click the PCB tab, press Ctrl+S (or close the board and answer Yes to Save), then run the step again. Nothing was changed.")
 
 
 def refuse_footprint_errors(project, refs, what):
@@ -2558,7 +2586,7 @@ class StackNotVerified(BridgeError):
     added = False
 
 
-class StackBoardDirty(BridgeError):
+class StackBoardDirty(BoardUnsaved):
     """The board is open in Altium with unsaved changes: nothing is closed, written or put back."""
 
 
@@ -2610,8 +2638,7 @@ def _write_stack_values(prj, pcb, added):
                                f"{code} do not apply to this board; set the stack-up in Altium's Layer Stack Manager if you want {code}.")
     state = run_commands([("PROJECT", str(prj)), ("DOCSTATE", str(pcb))])
     if any(l.startswith("docstate open modified=1") for l in state):
-        raise StackBoardDirty("The board is open in Altium with unsaved changes; save or close it first (click the PCB tab in Altium and "
-                              "press Ctrl+S). Nothing was changed.")
+        raise StackBoardDirty(str(unsaved_error("The board is open in Altium with unsaved changes. Nothing was changed.")))
     run_commands([("PROJECT", str(prj)), ("REVERT", str(pcb))])          # closed: Altium's next save cannot overwrite what is written now
     try:
         pcbdoc.set_stack(pcb, profile)
@@ -2840,8 +2867,7 @@ def resize_outline(project, width_mm=None, height_mm=None):
         raise BridgeError("The board must be between 10 and 500 mm on each side. Nothing was changed.")
     state = run_commands([("PROJECT", str(prj)), ("DOCSTATE", str(pcb))])
     if any(l.startswith("docstate open modified=1") for l in state):
-        raise BridgeError("The board is open in Altium with unsaved changes; save or close it first (click the PCB tab in Altium and press "
-                          "Ctrl+S). Nothing was changed.")
+        raise unsaved_error("The board is open in Altium with unsaved changes. Nothing was changed.")
     info = _pcbcheck_info(run_commands([("PROJECT", str(prj)), ("PCBCHECK", str(pcb), "1")]))
     if info is None:
         raise BridgeError("Altium did not report the state of the board. Nothing was changed.")
@@ -3377,8 +3403,7 @@ def route_on(prj, pcb, replace=False, seconds=None, keep_partial=False, pitch=0.
         # and REVERT closes without asking), so closing it and drawing on the file's own state is safe.
         state = run_commands([("PROJECT", str(prj)), ("DOCSTATE", str(pcb))])
         if any(l.startswith("docstate open modified=1") for l in state):
-            raise BridgeError("The board is open in Altium with unsaved changes; save or close it first (click the PCB tab in Altium and press "
-                              "Ctrl+S). Nothing was changed.")
+            raise unsaved_error("The board is open in Altium with unsaved changes. Nothing was changed.")
         run_commands([("PROJECT", str(prj)), ("REVERT", str(pcb))])
         if shape:       # the board is closed and saved: set the shape it holds to the outline (backup taken above), then pour as usual
             why = _write_shape(pcb, box)
