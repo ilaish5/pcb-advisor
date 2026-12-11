@@ -5085,6 +5085,18 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as exc:
                 return self._send(400, {"error": str(exc)})
 
+        if path == "/api/bom/propose-missing":         # one click on the 'role names N parts' warning: a normal card for the missing refs
+            line_key = data.get("line")
+            try:
+                rec = store.propose_missing_refs(proj, line_key, session=sess)
+                import background
+                background.proposal_lcsc_async(proj)
+                say(proj, sess, {"ts": now(), "role": "agent", "text": f"Proposed the missing refs for {line_key}: {', '.join(rec['changes'].get('refs') or [])}",
+                                 "proposals": [rec["id"]]})
+                return self._send(200, {**state(), "proposed": {"id": rec["id"]}})
+            except Exception as exc:
+                return self._send(400, {"error": str(exc)})
+
         if path == "/api/pins/accept":
             if not data.get("line"):
                 return self._send(400, {"error": "line required"})

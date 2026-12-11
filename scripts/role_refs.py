@@ -89,22 +89,37 @@ def _key(role):
     return " ".join(str(role or "").split()).casefold()
 
 
-def finding(line, lines=()):
-    """The finding for BOM line `line` ({"key", "role", "refs"}), or "". `lines`: the other lines of the BOM, to count
-    those that carry the same role."""
+def _short(line, lines=()):
+    """(parts the role names, parts held) when the line holds fewer than its role names, else None. The ONE rule behind the
+    finding's words and the missing count."""
     role, refs = str(line.get("role") or "").strip(), list(line.get("refs") or [])
     if not refs or not all(PASSIVE.fullmatch(str(r)) for r in refs):
-        return ""
+        return None
     want = parts_named(role)
     # a role that names designators (R1/R2 on R1, "(top)" / "(bottom)"): one held by another line of the BOM is not missing
     elsewhere = {str(r).upper() for o in lines for r in (o.get("refs") or []) if o.get("key") != line.get("key")}
     want -= len(designators(role) & elsewhere - {str(r).upper() for r in refs})
     if len(refs) >= want:
-        return ""
+        return None
     held = len(refs) + sum(len(o.get("refs") or []) for o in lines
                            if o.get("key") != line.get("key") and _key(o.get("role")) == _key(role))
-    if held >= want:
+    return None if held >= want else (want, held)
+
+
+def missing_count(line, lines=()):
+    """How many parts the line lacks of what its role names; 0 when there is no finding (or the role gives no count)."""
+    s = _short(line, lines)
+    return s[0] - s[1] if s else 0
+
+
+def finding(line, lines=()):
+    """The finding for BOM line `line` ({"key", "role", "refs"}), or "". `lines`: the other lines of the BOM, to count
+    those that carry the same role."""
+    s = _short(line, lines)
+    if not s:
         return ""
+    want, held = s
+    role, refs = str(line.get("role") or "").strip(), list(line.get("refs") or [])
     return (f'{line.get("key")}: the role "{role}" names {want} parts but there {"is" if held == 1 else "are"} {held} '
             f'({", ".join(map(str, refs))}): add the missing refs or change the role')
 

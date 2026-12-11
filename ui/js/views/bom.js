@@ -577,7 +577,14 @@ onAct('bom-propose-parts', async () => {
   setView('chat');
   send('Propose the parts for the confirmed idea.', {ctx: null, generated: true});
 });
-onAct('bom-find-mpn', async (el, d) => {       // a line with no part number: one click asks the agent for a proposal card (approved as usual)
+onAct('bom-propose-missing', async (el, d) => {       // the role warning's one click: the server makes the card (next free refs), the student approves it as usual
+  if (!d.line) return;
+  const res = await api('/api/bom/propose-missing', {line: d.line});
+  setState(res);
+  render(true);
+  toast(`Proposed the missing refs for ${d.line}. Approve them in the chat.`);
+});
+onAct('bom-find-mpn',async (el, d) => {       // a line with no part number: one click asks the agent for a proposal card (approved as usual)
   const l = lineByKey(d.line || d.key);
   if (!l) return;
   if (typeof showChat === 'function') showChat();

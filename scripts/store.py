@@ -455,6 +455,9 @@ def _bom(project, write):
     short = role_findings(lines)
     for l in lines:
         l["role_finding"] = short.get(l["key"], "")
+    rows = [{"key": l["key"], "role": l.get("role"), "refs": l.get("refs")} for l in lines]
+    for l, row in zip(lines, rows):
+        l["role_missing"] = role_refs.missing_count(row, rows) if l["role_finding"] else 0      # how many parts the one-click card adds
     if write:
         # only a real change is written: the page reads the state (and so this) on every view, which must not touch the file
         p = pdir(project) / "bom.json"
@@ -494,6 +497,19 @@ def role_findings(lines, waiting=(), extra=()):
     rows = list(state.values())
     judged = [(p["id"], state[p["line"]]) for p in waiting] if waiting else [(r["key"], r) for r in rows]
     return {k: f for k, row in judged for f in [role_refs.finding(row, rows)] if f}
+
+
+def propose_missing_refs(project, line, session=None):
+    """The one-click answer to 'the role names N parts but there are M': a normal pending BOM card that gives the line the next free
+    refs of its prefix (propose_bom's qty path), so value, package and MPN stay the line's own. ValueError when nothing is missing."""
+    lines = bom_lines(project)
+    rows = [{"key": l["key"], "role": l.get("role"), "refs": l.get("refs")} for l in lines]
+    row = next((r for r in rows if r["key"] == line), None)
+    n = role_refs.missing_count(row, rows) if row else 0
+    if n < 1:
+        raise ValueError(f"Nothing is missing on {line}: its role does not name more parts than it holds")
+    return propose_bom(project, line, {"qty": len(row["refs"]) + n}, session=session,
+                       reason=f"Adds the {n} missing part{'s' if n != 1 else ''} the role \"{row['role']}\" names")
 
 
 def bom_shortfalls(project):
