@@ -19,8 +19,21 @@ def test_sign_in_window_is_named():
     assert bridge.modal_blocker([MAIN_OFF, win(2, "Sign In", owner=1)]) == SIGN_IN
 
 
-def test_sign_in_found_even_when_main_looks_enabled():
-    assert bridge.modal_blocker([win(1, "Altium Designer", cls="TMainForm"), win(2, "Sign In")]) == SIGN_IN
+def test_sign_in_not_owned_by_a_disabled_main_is_not_a_modal():
+    assert bridge.modal_blocker([win(1, "Altium Designer", cls="TMainForm"), win(2, "Sign In")]) == ""
+    assert bridge.modal_blocker([MAIN_OFF, win(2, "Sign In", owner=77)]) == ""
+
+
+def test_panel_next_to_disabled_main_with_a_message_box_is_not_named():
+    assert bridge.modal_blocker([MAIN_OFF, win(2, "Error", cls="TMessageForm", owner=1), win(3, "Projects", owner=1)]) == ""
+
+
+def test_window_owned_by_some_other_window_is_not_named():
+    assert bridge.modal_blocker([MAIN_OFF, win(3, "Projects", owner=55)]) == ""
+
+
+def test_tool_windows_are_not_named():
+    assert bridge.modal_blocker([MAIN_OFF, dict(win(3, "Projects", owner=1), tool=True)]) == ""
 
 
 def test_unknown_modal_names_its_title():
@@ -88,6 +101,7 @@ def test_half_changed_board_offers_reload_not_manual_close(monkeypatch):
     err = bridge._half_changed(bridge.BridgeError("placing stopped."), "p.PrjPcb", "b.PcbDoc", "placed")
     assert isinstance(err, bridge.BoardHalfChanged) and err.reload_offer
     assert "WITHOUT" not in str(err) and "Reload the board from disk" in str(err)
+    assert err.reload_offer == "board"
 
 
 def test_half_changed_board_that_was_closed_says_so(monkeypatch):
@@ -107,7 +121,45 @@ def test_reload_board_uses_the_existing_revert(monkeypatch):
 
 def test_no_hand_close_text_left_in_the_bridge():
     import pathlib
-    assert "WITHOUT saving" not in pathlib.Path(bridge.__file__).read_text(encoding="utf-8")
+    src = pathlib.Path(bridge.__file__)
+    for f in (src, src.parent / "bridge" / "AdvisorBridge.pas"):
+        low = f.read_text(encoding="utf-8").lower()
+        assert "without saving)" not in low and "close it without saving" not in low and "no to save" not in low, f.name
+
+
+def test_previews_js_parses_and_has_the_reload_button():
+    import pathlib
+    import shutil
+    import subprocess
+    js = pathlib.Path(__file__).resolve().parents[1] / "ui" / "js" / "views" / "previews.js"
+    text = js.read_text(encoding="utf-8")
+    assert "return A" not in text and text.count("+\n  return (so ?") == 0
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node is not installed")
+    got = subprocess.run([node, "--check", str(js)], capture_output=True, text=True)
+    assert got.returncode == 0, got.stderr
+
+
+def test_reload_words_say_what_is_discarded(monkeypatch):
+    def refuse(cmds, **kw):
+        raise bridge.BridgeError("closed")
+    monkeypatch.setattr(bridge, "run_commands", refuse)
+    err = bridge._half_changed(bridge.BridgeError("stopped."), "p", "b", "placed")
+    assert "discards every unsaved change" in str(err) and "file on disk is kept" in str(err)
+
+
+def test_half_drawn_sheet_gets_the_same_offer(monkeypatch):
+    def refuse(cmds, **kw):
+        raise bridge.BridgeError("closed")
+    monkeypatch.setattr(bridge, "run_commands", refuse)
+    err = bridge._half_sheets(bridge.BridgeError("draw stopped."), "proj", "p.PrjPcb", ["a.SchDoc"])
+    assert isinstance(err, bridge.BoardHalfChanged) and err.reload_offer == "sheet" and "No to Save" not in str(err)
+    calls = []
+    monkeypatch.setattr(bridge, "run_commands", lambda cmds, **kw: calls.append(cmds) or [])
+    monkeypatch.setattr(bridge, "_linked", lambda p: "PRJ")
+    bridge.reload_board("proj", "sheet")
+    assert calls == [[("PROJECT", "PRJ"), ("REVERT", "a.SchDoc")]]
 
 
 def test_serve_and_page_carry_the_reload_offer():
