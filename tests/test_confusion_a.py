@@ -123,6 +123,18 @@ def test_row10_without_a_link_the_download_stays_with_a_way_forward(server, empt
     assert code == 200 and body["in_project"] is False and body["file"].endswith(".OutJob")
 
 
+def test_row11_build_library_says_create_the_project_first_before_any_click():
+    bom = _t("ui/js/views/bom.js")
+    i = bom.index("function bomLibNote()")
+    fn = bom[i:bom.index("\nfunction bomLive", i)]
+    pre_click = fn[:fn.index("if (!libNote)")]                              # before the "a build result exists" branch
+    assert "Create the Altium project first" in pre_click and "impInfo && !impInfo.linked" in pre_click
+    assert "altium-create" in fn
+    hdr = bom[bom.index("function bomHeader("):bom.index("function bomLibNote()")]
+    assert "Create the Altium project first" in hdr                         # the button's own tooltip says it too
+    assert "No Altium project is linked" in _t("scripts/altium/bridge.py")  # the server refusal stays
+
+
 def test_row10_ui_does_not_tell_the_student_to_copy():
     out = _t("ui/js/views/outputs.js")
     assert "Copy it into your Altium project folder" not in out
