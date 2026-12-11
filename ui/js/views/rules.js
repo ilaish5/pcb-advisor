@@ -50,6 +50,7 @@ function rulesResult(d) {
   const [vc, vl] = VERDICT[d.verdict] || VERDICT.unknown;
   const st = d.status || d.Status;
   if (vc === 'bad') return {key: 'below', tone: 'bad', text: vl, rank: 0, attention: true};
+  if (d.tool_covered) return {key: 'covered', tone: '', text: 'Covered by the tool', rank: 4, attention: false};   // a tenting rule the script never writes: the tool tents the vias it draws
   if (st === 'missing_on_board') return {key: 'missing', tone: 'warn', text: 'Missing', rank: 1, attention: true};
   if (st === 'extra_on_board') return {key: 'extra', tone: '', text: 'Extra', rank: 5, attention: false};
   if (st === 'match' || d.verdict === 'same') return {key: 'match', tone: '', text: 'Matches', rank: 4, attention: false};

@@ -583,6 +583,13 @@ def diff_pcbdoc(pcbdoc, preset_rules: list[dict] = None) -> list[dict]:
     return diff_rules(doc.get("rules", []), preset_rules, board_geom=doc)
 
 
+def _tool_covered(pr: dict) -> bool:
+    """W5: a preset rule that asks for tenting (a tent key TRUE). The script never writes it (the RULE command writes lengths only); the
+    tool tents the vias it draws itself, and the rule reaches hand-drawn vias by the .RUL. It is not a difference the student can clear."""
+    a = pr.get("attributes") or {}
+    return any(str(a.get(k, "FALSE")).strip().upper() == "TRUE" for k in ("ISTENTINGTOP", "ISTENTINGBOTTOM"))
+
+
 def diff_rules(board_rules: list[dict[str, str]], preset_rules: list[dict] = None,
                board_geom: dict | None = None) -> list[dict]:
     """Compare a PcbDoc's rules against the preset rules.
@@ -682,6 +689,10 @@ def diff_rules(board_rules: list[dict[str, str]], preset_rules: list[dict] = Non
             else:
                 row.update({"verdict": "unknown", "detail": "no rule of this kind on the board",
                             "decided_by": [], "bounds": []})
+        if row["status"] in ("differs", "missing_on_board") and _tool_covered(pr):
+            row["tool_covered"] = True
+            row["detail"] = ("the tool tents the vias it draws, so this rule is covered there; it reaches vias you draw by hand only "
+                             "through the downloaded .RUL")
         table.append(row)
 
     # 2. Add extra board rules that were not matched to any preset rule
