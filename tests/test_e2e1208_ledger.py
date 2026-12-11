@@ -265,3 +265,30 @@ def test_w10_a_part_the_library_model_verifies_is_not_also_unverified(empty, mon
     man = json.loads(next((store.pdir(empty) / "exports").glob("*_order_manifest.json")).read_text(encoding="utf-8"))
     assert [r["line"] for r in man["unverified"]] == ["U9"] and [r["line"] for r in man["verified_by_library_model"]] == ["D1"]
     assert seen == [["U9"]]
+
+
+# ---- W9 (WIN-RUN 11/12): the made-anyway record names the rules; the note counts them once, as accepted risk
+SLIVER = "Minimum Solder Mask Sliver (Gap=6mil) (All),(All)"
+
+
+def _sliver_record(project, n_reject=3, n_ok=2):
+    lines = [f"{SLIVER}: Between Pad A and Pad B [2mil]"] * n_reject + [f"{SLIVER}: Between Pad A and Pad B [9mil]"] * n_ok
+    drc = {"rules": {SLIVER: n_reject + n_ok}, "total": n_reject + n_ok, "unrouted": 0, "clean": False, "complete": True, "violations": lines}
+    rec = {"ts": 1, "op": "drc", "ok": True, "pcb": "x.PcbDoc", "pcb_sha256": "", "drc": drc}
+    (store.pdir(project) / "board-log.jsonl").write_text(json.dumps(rec) + "\n", encoding="utf-8")
+
+
+def test_w9_made_anyway_names_the_rule_counts_and_the_note_counts_them_once(empty, monkeypatch):
+    monkeypatch.setattr(board_results, "_stale", lambda project, rec: False)
+    monkeypatch.setattr(readiness, "usual_board", lambda p: True)
+    monkeypatch.setattr(readiness, "board_routed", lambda p: True)
+    _sliver_record(empty)
+    assert readiness.drc_open(empty)["by_class"]["JLC-reject"] == 3
+    rec = readiness.make_anyway(empty)
+    assert rec["open_by_rule"] == {"Minimum Solder Mask Sliver": 3}
+    note = order_note.build(empty, facts={"layers": 2, "tenting": None, "vias": None, "notes": [], "stack": "x"})
+    open_sec = note.split("## Open DRC items")[1]
+    assert "made anyway on the student's decision: Minimum Solder Mask Sliver 3" in open_sec
+    assert "2 open" in open_sec and "Minimum Solder Mask Sliver 2" in open_sec and "Minimum Solder Mask Sliver 5" not in open_sec
+    risks = note.split("## Accepted risks")[1].split("##")[0]
+    assert "Minimum Solder Mask Sliver" in risks and "3" in risks and "made anyway" in risks

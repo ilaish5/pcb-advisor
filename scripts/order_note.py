@@ -155,7 +155,15 @@ def build(project, facts=None):
         acc = ledger.accepted_for_manifest(project)
     except Exception:        # noqa: BLE001 - the Findings section above already says the ledger could not be read
         acc = []
-    L += [f"- {a['id']} {a['title']}: {a['reason'] or 'no reason recorded'}" + (" (made anyway: the fab may reject this)" if a.get("accepted_anyway") else "") for a in acc]
+    try:
+        import readiness
+        mk = readiness.override_current(project)
+    except Exception:        # noqa: BLE001 - the Open DRC items section says when the check cannot be read
+        mk = None
+    if mk and mk.get("open_by_rule"):
+        acc = list(acc) + [{"_made_anyway": ", ".join(f"{k} {v}" for k, v in mk["open_by_rule"].items())}]
+    L += [f"- JLC-reject DRC items made anyway on the student's decision: {a['_made_anyway']} (the fab may reject these)" if "_made_anyway" in a
+          else f"- {a['id']} {a['title']}: {a['reason'] or 'no reason recorded'}" + (" (made anyway: the fab may reject this)" if a.get("accepted_anyway") else "") for a in acc]
     risks = pin_decisions.risks(project, real=True)        # a part checked against a datasheet page is no risk (E2E A38)
     L += [f"- {r['line']} {r['mpn']} ({', '.join(r['refs'])}): {r['reason'] or r.get('note') or 'no reason recorded'}" for r in risks] or ([] if acc else ["- none"])
     L += ["", "## Open DRC items"]
@@ -165,7 +173,16 @@ def build(project, facts=None):
         if d["state"] == "not_checked":
             L.append("- DRC not checked on this board file")
         else:
-            L.append(f"- {d['total']} open ({d['scope']}); by rule: " + (", ".join(f"{k} {v}" for k, v in (d["drc_open_by_rule"] or {}).items()) or "none"))
+            by_rule = dict(d["drc_open_by_rule"] or {})
+            total = d["total"]
+            import readiness
+            mk0 = readiness.override_current(project)
+            for k, v in ((mk0 or {}).get("open_by_rule") or {}).items():       # W9: made anyway is counted once, as an accepted risk below, not again as open
+                if k in by_rule:
+                    by_rule[k] -= min(v, by_rule[k])
+                    total = total - min(v, d["drc_open_by_rule"][k]) if isinstance(total, int) else total
+            by_rule = {k: v for k, v in by_rule.items() if v}
+            L.append(f"- {total} open ({d['scope']}); by rule: " + (", ".join(f"{k} {v}" for k, v in by_rule.items()) or "none"))
         if d.get("drc_not_routed"):
             L.append(f"- {d['drc_not_routed']} net(s) not routed yet: the board has no copper, so this is not a JLC-reject count")
         mk = readiness.override_current(project)
