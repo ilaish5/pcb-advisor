@@ -382,7 +382,21 @@ def summary(project, bom=None):
     elif conds:
         items.append({"id": "open_conditions", "label": f"{len(conds)} requirement condition(s) not met or not measured",
                       "count": len(conds), "state": "open", "page": "pcb", "why": _conditions_words(project, conds)})
-    return {"ready": not items, "open": sum(i["count"] for i in items), "items": items, "drc": drc, "requirement_total": requirement_total(project)}
+    return {"ready": not items, "open": sum(i["count"] for i in items), "items": items, "drc": drc, "requirement_total": requirement_total(project),
+            "made_anyway": made_anyway_state(project)}
+
+
+def made_anyway_state(project):
+    """What the student's Make anyway covers on the board as it is now, straight from the stored records (None when there is none):
+    {"reject": {count, open_by_rule, ts} | None, "unchecked": {reason, ts} | None}. The pages word it; nothing is recomputed here."""
+    try:
+        rej, unc = override_current(project), unchecked_override_current(project)
+    except Exception:       # noqa: BLE001 - no record shown is better than a wrong one
+        return None
+    if not rej and not unc:
+        return None
+    return {"reject": {"count": rej.get("reject"), "open_by_rule": dict(rej.get("open_by_rule") or {}), "ts": rej.get("ts")} if rej else None,
+            "unchecked": {"reason": unc.get("reason") or "", "ts": unc.get("ts")} if unc else None}
 
 
 def manifest_block(project):

@@ -83,6 +83,9 @@ def record(project, step, res, ok=True, error=""):
         rec = {"ts": store.now_ms(), "op": op, "ok": bool(ok), "pcb": pcb, "pcb_sha256": sha,
                "drc": _drc_of(op, res) if ok and not rejected else None, "summary": _summary_of(op, res) if ok else {},
                "warnings": [str(w) for w in (res.get("warnings") or [])][:40]}
+        if op == "place" and ok:         # what the Layout page shows for this step (its note and grouped warnings): kept so a reload brings the chip back
+            rec["answer"] = {"summary": str(res.get("summary") or ""), "warning_items": [{"kind": str(i.get("kind") or "other"), "text": str(i.get("text") or "")}
+                                                                                       for i in (res.get("warning_items") or []) if isinstance(i, dict)][:80]}
         if rejected:
             rec["rejected"] = True
         if error:
@@ -217,6 +220,21 @@ def _same_run(router_ts, board_ts, before_ts):
     except ValueError:
         return False
     return (prev is None or t > prev) and 0 <= (b - t).total_seconds() <= SAME_RUN_SECONDS
+
+
+@ext.register("model")
+def _model(project, out):
+    """last_place: the newest successful Place answer {ts, summary, warnings, warning_items} (a failed attempt never replaces it), so the Layout page can
+    show its chip and grouped warnings again after a reload. Absent when no Place answer was recorded."""
+    try:
+        rec = next((r for r in reversed(records(project)) if r.get("op") == "place" and r.get("ok")), None)
+    except Exception:       # noqa: BLE001
+        return {}
+    if not rec:
+        return {}
+    ans = rec.get("answer") or {}
+    return {"last_place": {"ts": rec.get("ts"), "summary": ans.get("summary") or "", "warnings": list(rec.get("warnings") or []),
+                           "warning_items": list(ans.get("warning_items") or []), "stale": _stale(project, rec)}}
 
 
 @ext.register("summary")
