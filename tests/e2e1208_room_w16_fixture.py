@@ -1,7 +1,11 @@
 """A generic board shaped like the W16 live board (no part or net of any project): a QFP-48 MCU on a small board, two crystals on the same
 side of it (pins 3/4 and 5/6) with a load cap on each oscillator net, a crowded decoupling fan-out (three supply pins plus VBAT, bulk caps),
 an analog-supply pin (VDDA, its own rail, pin 9) with a cap whose BOM role names it ("U1 VDDA"), and a USB-C connector with an ESD part
-on its data lines. Built on tests/stm32_board_fixture.py's footprints; ESD footprint added."""
+on its data lines. Built on tests/stm32_board_fixture.py's footprints; ESD footprint added.
+
+Limits of what this board shows: the hand search over it (tests/test_e2e1208_room.py) keeps the IC pose and the crystals fixed, so it does
+not test reserve-before-choosing. NEW live evidence (11/12): the W16 hand-move spot about 2 mm from the pin was NOT legal live (the Route
+board refused it: pad too close to other copper), so "free room existed" is unverified; the real-board fixture will settle it."""
 import os
 import sys
 
