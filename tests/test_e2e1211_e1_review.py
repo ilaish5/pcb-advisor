@@ -29,7 +29,7 @@ def test_modal_names_the_window_and_unsupported_is_dev_detail():
 
 
 def test_live_sign_in_window_is_a_blocker_even_when_not_owned_by_main():
-    wins = [win(1, "Altium Designer", cls="TMainForm"), win(2, "Sign In")]
+    wins = [win(1, "Altium Designer", cls="TMainForm", enabled=False), win(2, "Sign In")]
     assert bridge.modal_blocker(wins) == bridge.SIGN_IN_OPEN
     assert "offline" in bridge.SIGN_IN_OPEN
     assert bridge.classify_reach(True, {1}, ["Altium Designer"], bridge.modal_blocker(wins))["state"] == "modal"
@@ -38,7 +38,7 @@ def test_live_sign_in_window_is_a_blocker_even_when_not_owned_by_main():
 def test_sign_in_is_refused_before_any_wait_or_launch(monkeypatch, tmp_path):
     def boom(*a, **k):
         raise AssertionError("waited or launched")
-    monkeypatch.setattr(bridge, "_x2_windows", lambda: [win(1, "Altium Designer", cls="TMainForm"), win(2, "Sign In")])
+    monkeypatch.setattr(bridge, "_x2_windows", lambda: [win(1, "Altium Designer", cls="TMainForm", enabled=False), win(2, "Sign In")])
     monkeypatch.setattr(bridge, "_exe", lambda: "x")
     monkeypatch.setattr(bridge, "stage_script", lambda: tmp_path / "s")
     monkeypatch.setattr(bridge, "_running", lambda: True)
@@ -82,3 +82,7 @@ def test_e8_item_leaves_when_the_bom_stage_is_done():
     assert any(n["id"] == "stage:bom" for n in stages.derive_now(model, sts, 0))
     sts = _all(bom=_s("bom", "done", "all good"))
     assert not any(n["id"] == "stage:bom" for n in stages.derive_now(model, sts, 0))
+
+
+def test_harmless_sign_in_next_to_an_enabled_main_window_blocks_nothing():
+    assert bridge.modal_blocker([win(1, "Altium Designer", cls="TMainForm"), win(2, "Sign In")]) == ""

@@ -364,8 +364,11 @@ def modal_blocker(windows):
     it says nothing): a modal is a visible, enabled, titled window OWNED BY a visible top-level Altium window that is disabled. A window
     titled "Sign In" is named as such; any other is named by its title, but only when no message box (#32770 / TMessageForm) is open (the
     box path owns that case) and the window is not a tool window. Pure: `windows` is _x2_windows(). Nothing is ever closed or pressed."""
-    if any(w.get("visible") and w["title"].strip().lower() == "sign in" for w in windows if w.get("title")):
-        return SIGN_IN_OPEN          # the live Sign In window (HwndWrapper) is not owned by the disabled main window: its exact title is the evidence
+    # the live Sign In window (HwndWrapper) is a top-level window the main one does not own: it counts only with evidence that Altium is held (a
+    # visible top-level Altium window is disabled); a visible, harmless Sign In next to an enabled main window blocks nothing
+    if (any(w.get("visible") and not w.get("owner") and (w.get("title") or "").strip().lower() == "sign in" for w in windows)
+            and any(w.get("visible") and not w.get("enabled", True) and not w.get("owner") and w.get("title") for w in windows)):
+        return SIGN_IN_OPEN
     if any(w.get("visible") and w.get("cls") in _DIALOG_CLASSES for w in windows):
         return ""
     off = {w["hwnd"] for w in windows if w.get("visible") and not w.get("enabled", True) and not w.get("owner") and w.get("title")}

@@ -33,6 +33,7 @@ assert.strictEqual(api.altiumFailPlain('something else broke', {}).kind, '');   
 assert.notStrictEqual(proj.plain, down.plain);
 
 // gating: nothing happens until the server says "not reachable"; then every Altium-only control is disabled with the one sentence, with ONE Check again
+assert(!api.ACTS.includes('gen-gerber-zip') && !api.ACTS.includes('gen-outjob'));       // they need no running Altium
 const mk = () => {
   const els = ['libbuild', 'altium-step', 'check-all'].map(a => ({dataset: {}, attrs: {}, act: a, setAttribute(k, v) { this.attrs[k] = v; }}));
   let inserted = '';
@@ -49,6 +50,8 @@ assert.strictEqual(api.altiumGateApply(g.root), 0);
 api.setReach({reachable: false, state: 'modal', reason: 'Altium is showing its Sign In window: sign in, then click again.', action: '', detail: 'x'});
 assert.strictEqual(api.altiumGateApply(g.root), 2);
 assert(g.els[0].disabled && g.els[1].disabled && !g.els[2].disabled);
+const z = {dataset: {}, act: 'gen-gerber-zip', setAttribute() {}};
+assert.strictEqual(api.altiumGateApply({querySelectorAll: sel => sel.includes('"gen-gerber-zip"') ? [z] : [], querySelector: () => ({})}), 0); assert(!z.disabled);
 assert.strictEqual(g.els[0].title, 'Altium is showing its Sign In window: sign in, then click again.');
 assert.strictEqual((g.inserted.match(/altium-recheck/g) || []).length, 1);
 api.altiumGateApply(g.root);
@@ -58,5 +61,6 @@ assert.strictEqual((g.inserted.match(/altium-recheck/g) || []).length, 1);      
 const out = fs.readFileSync(path.join(ui, 'views', 'outputs.js'), 'utf8');
 assert(/outBlockWhy\(\) \? 'Pins not checked' : 'Pins not checked \(the outputs are still made\)'/.test(out));
 assert(/outBlockWhy\(\) \? 'Warning:'/.test(out));
-assert(/act: 'gen-outjob'[^\n]*disabled: !!outBlockWhy\(\)/.test(out));
+const oj = out.match(/const outOutjobBtn = [^\n]*/)[0];
+assert(/kind: primary && !outBlockWhy\(\) \? 'pri' : 'line'/.test(oj) && !/disabled/.test(oj));       // demoted while the gate holds, never disabled: it never failed
 console.log('ok');

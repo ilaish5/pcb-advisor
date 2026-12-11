@@ -706,7 +706,7 @@ document.addEventListener('keydown', e => {
    stays in the row's title and fold, for developers. */
 /* ALTIUM-REACH BEGIN */
 const ALTIUM_REACH_REASON = 'Altium is not reachable.', ALTIUM_REACH_ACTION = 'Open Altium, then click Check again.';
-const ALTIUM_ACTS = ['libbuild', 'gen-gerber-zip', 'altium-step', 'altium-create', 'altium-save-board', 'altium-reload-board', 'erc'];
+const ALTIUM_ACTS = ['libbuild', 'altium-step', 'altium-create', 'altium-save-board', 'altium-reload-board', 'erc'];
 let altiumReach = {reachable: null, state: 'unknown', detail: ''};       // null: not probed yet, nothing is disabled on a guess
 const altiumDown = () => altiumReach.reachable === false;
 /* the server's own words (a named window, still starting, ...), else the shared sentence */

@@ -372,7 +372,7 @@ function outAltiumBtn(primary) {
   const why = outBlockWhy();
   return pvStepBtn('outputs', {kind: primary ? 'pri' : 'line', disabled: !!why, title: why || undefined});
 }
-const outOutjobBtn = primary => btn('Generate OutJob', {kind: primary ? 'pri' : 'line', act: 'gen-outjob', disabled: !!outBlockWhy() || undefined, title: outBlockWhy() || OUT_OUTJOB + ' With a linked Altium project it is saved into that folder; without one you download it.'});
+const outOutjobBtn = primary => btn('Generate OutJob', {kind: primary && !outBlockWhy() ? 'pri' : 'line', act: 'gen-outjob', title: OUT_OUTJOB + ' With a linked Altium project it is saved into that folder; without one you download it.'});
 function outHeader(files, hasAlt) {
   if (!files.length && !hasAlt) return viewHeader({title: 'Outputs', next: vhNext('outputs')});
   const linked = outLinked();

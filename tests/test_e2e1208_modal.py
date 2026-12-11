@@ -20,8 +20,8 @@ def test_sign_in_window_is_named():
 
 
 def test_sign_in_not_owned_by_a_disabled_main_is_not_a_modal():
-    assert bridge.modal_blocker([win(1, "Altium Designer", cls="TMainForm"), win(2, "Sign In", visible=False)]) == ""
-    assert bridge.modal_blocker([MAIN_OFF, win(2, "Sign In", owner=77, visible=False)]) == ""
+    assert bridge.modal_blocker([win(1, "Altium Designer", cls="TMainForm"), win(2, "Sign In")]) == ""
+    assert bridge.modal_blocker([MAIN_OFF, win(2, "Sign In", owner=77)]) == ""
 
 
 def test_panel_next_to_disabled_main_with_a_message_box_is_not_named():
