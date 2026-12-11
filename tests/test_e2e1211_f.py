@@ -61,3 +61,9 @@ def test_fstale_agent_finding_quoting_a_measurement_goes_stale_after_place(empty
     assert by["F-901"].get("stale_measure")
     assert not by["F-902"].get("stale_measure") and not by["F-903"].get("stale_measure")
     assert ledger.public(by["F-901"])["stale_measure"]
+
+
+def test_c10_the_refusal_chip_carries_the_save_button_beside_it():
+    js = (JS / "views" / "previews.js").read_text(encoding="utf-8")
+    chip = js[js.index("function pvResultChip"):js.index("function pcbStatusHTML")]
+    assert "pvSaveOffer(n, pvBusy)" in chip and "altium-save-board" in chip and "acts: soBtn" in chip
