@@ -4030,7 +4030,7 @@ class Handler(BaseHTTPRequestHandler):
             after = ("Part of this change may have been saved: reload the page to see what was." if self.command != "GET"
                      else "Nothing was changed: this request only reads.")
             return self._send(500, {"error": f"The server could not finish this request ({type(exc).__name__}: {str(exc)[:300]}). {after} "
-                                             "Reload the page; if it comes back, send the report (Help > Report a problem).", "internal": True})
+                                             "Reload the page; if it comes back, save the report (Settings > Save diagnostic report) and send it.", "internal": True})
 
     def _get(self):
         path = self.path.split("?")[0]

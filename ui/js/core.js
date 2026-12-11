@@ -85,7 +85,7 @@ async function apiInner(path, body, opts = {}) {
   }
   if (!r.ok && data.project_missing) { PROJECT_GONE = true; if (typeof bootFailed === 'function') bootFailed(new Error(data.error)); throw new Error(data.error); }       // a stale tab or a typo: say so once, do not ask again every 4 s
   if (!r.ok && /altium/i.test(String(data.error || '')) && typeof readyTried !== 'undefined') { readyTried = true; if (typeof readyShow === 'function') readyShow(); }       // an Altium action was tried: the not-linked banner may show
-  if (!r.ok && !opts.soft) { toast(data.error || ('Error ' + r.status), null, {bad: true, title: apiFailTitle(path, r.status)}); throw new Error(data.error || r.status); }
+  if (!r.ok && !opts.soft) { toast(data.error || ('Error ' + r.status), data.internal && typeof go === 'function' ? {label: 'Open Settings', onClick: () => go('settings')} : null, {bad: true, title: apiFailTitle(path, r.status)}); throw new Error(data.error || r.status); }
   return data;
 }
 function setState(st) {
