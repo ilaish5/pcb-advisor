@@ -114,3 +114,25 @@ Server restarted on ae4a160 (port 8931, PCB_ADVISOR_HOME set). Chrome 1366x768. 
 | 9 | #10 DFM steps 2-4 locked until the zip exists | not exercised | The zip exists (written 5 h ago), so steps 2-4 are open; the zip was not deleted. | |
 
 State left behind: server on 8931, Altium running (pid started by the app, Sign In may reopen), WinChk-1211 re-placed (46 parts, 155 nets unrouted, Check board run). A test message "ping from batch E" may have been sent to c10-scratch without a visible reply (the second message answered).
+
+
+## Live run 12/12 (batch F) - main f61b263
+
+Server restarted on f61b263. Chrome 1366x768. Shots: `shots-1211/f-*.jpg`.
+
+| Item | Check | Result | What was seen |
+|---|---|---|---|
+| F-probe | Gate appears by itself while Altium starts | FAIL | X2 killed, page loaded on Layout (state "closed"), "Place parts" clicked: Altium started (Sign In window, server `/api/altium/reach` = modal, reachable=false) but in 35 s of sampling every second the Altium buttons stayed enabled (0 of 4 disabled, no "Check again"). Also with the page idle for 12 s after the server said "modal". |
+| F-probe | Cause | | `altiumPollSync` starts the timer only after a probe has seen starting/modal ("never at page load", `ui/js/shell.js:774-796`). From state "closed" nothing probes, and the Place click does not probe, so the timer never starts. Git: the poll block is new in f61b263. |
+| F-probe | Gate with the timer running, and lifting by itself | PASS | After a window `focus` event (one probe) the gate showed (`f-probe-gate-after-focus.jpg`, 3 of 4 disabled + "Check again"); after I dismissed the Sign In window the buttons were enabled again within about 4 s with no click. |
+| F-outputs | No "Make again" offered on any row while nets are unrouted | PASS | Both "Make again" buttons are aria-disabled with the header's reason ("Not made yet: the board has unrouted nets ..."); no "Make all again". |
+| F-outputs | Same reason on every row | FAIL (minor) | The Gerber row shows a different reason ("Generate the outputs in Altium first"), and the Export menu item "Gerber zip for JLC" is "blocked" with no title. |
+| F-outputs | Path | PASS | "in exports/" (`f-outputs-exports-path-gated.jpg`). |
+| F-outputs | Export menu | recorded | BOM (JLC), BOM (generic), Pick and place (CPL) enabled (ungated, as known); Gerber zip for JLC blocked. |
+| F-S1b | Layout notice area = header Now | PASS | Header Now "Route the board" / later "Fix the board"; the notice area's "Needs you" chip shows the same item both times. |
+| W15-b | Old placement finding no longer says "Checked: within the practice" | PASS | After Place (replace), F-037's body shows only the new 8.9 mm text; "within the practice" remains only in its dated history rows (timestamps 09:55 and 20:19). |
+| F-stale | Agent finding with "<ref> at N mm" | PASS | F-013 shows "Measured on the previous placement: measure it again in Altium." (`f-stale-measured-previous.jpg`). 7 such lines on the page. |
+| F-C10 | Dirty board, click Place | PASS | WinChk PcbDoc modified=true (C1 moved 10 mil). Place: the refusal row itself reads "Altium refused a step: the board is open in Altium with unsaved changes" with a primary button "Save in Altium and run again" in the Checks area (`f-c10-refusal-save-button.jpg`). One click: Place started ("Altium is placing the ..."). Then the Sign In window reopened and the run ended with "Altium could not close the half-placed ..." (the Sign In problem, not the F-C10 path). |
+| F-dialog-dup | Hebrew project name | PASS | The sentence "Use English letters, digits, spaces, - and _ only." appears once, in red; the dialog stays open, name kept (`f-dialog-hebrew-once.jpg`). |
+
+Side effect I must report: after Altium restarted, the active document was Final-E2E-4L-R3.PcbDoc (not WinChk), and my first two dirty-the-board moves of C1 went to that board (+10 and +20 mil). I moved C1 back to its original coordinates (2253.937, 2362.205 mil) but that document is still flagged modified in Altium, unsaved; the file on disk was not touched. Then I activated WinChk-1211.PcbDoc with a script and dirtied C1 there. WinChk-1211 may now be half-placed (the last Place was cut by the Sign In window): run Place again before relying on it.
