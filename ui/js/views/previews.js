@@ -378,8 +378,8 @@ const pvSeedGone = {};       // page -> the board_check ts whose seeded note was
 /* After a reload the Layout page has no note in memory. The newest answer of the two (Place, board check) is the one it shows, as the same chip with the
    same grouped warnings. lp = S.last_place (server: board_results, the record of the last successful Place), chk = S.board_check, gone = the ts of a
    Place answer the student dismissed. Returns the note, or null when the board check is the newer one (its own seed note is shown) or the answer was dismissed. */
-function pvPlaceSeed(lp, chk, gone) {
-  if (!lp || !lp.ts || lp.ts === gone) return null;
+function pvPlaceSeed(lp, chk, gone, fileGone) {
+  if (fileGone || !lp || !lp.ts || lp.ts === gone) return null;       // no board file linked: an old answer says nothing about it
   if (chk && chk.ts && String(chk.ts) > String(lp.ts)) return null;
   const warnings = (lp.warnings || []).map(String);
   const text = (lp.summary ? 'Altium: ' + lp.summary : 'Altium placed the parts.') + (lp.stale ? ' The board changed after this placement.' : '');
@@ -387,7 +387,7 @@ function pvPlaceSeed(lp, chk, gone) {
 }
 /* PLACE-SEED END */
 function pvSeedNote(page) {       // after a reload there is no note in memory: the last Place answer or board check is the one on the Layout page
-  const pl = page === 'pcb' && S && pvPlaceSeed(S.last_place, S.board_check, pvSeedGone['pcb:place']);
+  const pl = page === 'pcb' && S && pvPlaceSeed(S.last_place, S.board_check, pvSeedGone['pcb:place'], pcbFileGone());
   if (pl) return pl;
   const c = page === 'pcb' && S && S.board_check;
   if (!c || pcbFileGone() || pvSeedGone[page] === c.ts) return null;
