@@ -59,7 +59,7 @@ def _node(script, tmp_path):
     node = shutil.which("node")
     if not node:
         pytest.skip("node is not installed")
-    start = LEDGER_JS.index("const LEDGER_FALLBACK")
+    start = LEDGER_JS.index("const LEDGER_PLC")
     end = LEDGER_JS.index("onAct('ledger-reopen'")
     (tmp_path / "t.js").write_text(NODE_PRE + LEDGER_JS[start:end] + script, encoding="utf-8")
     r = subprocess.run([node, str(tmp_path / "t.js")], capture_output=True, text=True, timeout=60)
@@ -79,6 +79,29 @@ S.ledger.items = [{id: 'F-1', presets: ['First reason here', 'Second reason here
     assert out["a"][0] == ["First reason here", "Second reason here"]
     assert out["a"][1][0][1]["reason"] == "Second reason here"
     assert out["b"][0] is None and out["b"][1][0][1]["reason"] == "Only one reason"      # one preset: one click, no dialog
+
+
+def test_node_missing_presets_never_store_a_claim_on_the_students_behalf(tmp_path):
+    out = _node("""
+(async () => {
+  const res = {};
+  await acts['ledger-accept'](null, {lid: 'F-9', plc: '1'}); res.plc = api_calls.splice(0);
+  await acts['ledger-accept'](null, {lid: 'F-9', erc: '1'}); res.erc = api_calls.splice(0);
+  await acts['ledger-accept'](null, {lid: 'F-9', did: '1'}); res.other = api_calls.splice(0);
+  S.ledger.items = [];
+  globalThis.refresh = async () => { S.ledger.items = [{id: 'F-9', presets: ['Fresh one', 'Fresh two']}]; };
+  await acts['ledger-accept'](null, {lid: 'F-9'}); res.fresh = [picks, api_calls.splice(0)];
+  console.log(JSON.stringify(res));
+})();""", tmp_path)
+    assert out["plc"][0][1]["reason"].startswith("Accepted as designed")
+    assert out["erc"][0][1]["reason"] == "Accepted ERC result"
+    assert out["other"] == []                                              # unknown finding, still no presets after a refresh: nothing stored
+    assert out["fresh"][0] == ["Fresh one", "Fresh two"]                   # refreshed, then the dialog opens with the right list
+
+
+def test_accept_buttons_do_not_ask_for_a_typed_reason():
+    assert "Say in a sentence" not in LEDGER_JS and "You say in a sentence" not in LEDGER_JS and "You need a reason" not in LEDGER_JS
+    assert "Accept with a reason" not in LEDGER_JS
 
 
 # ---- row 12: one list "check these by hand" -------------------------------------------------------------------------------------------
