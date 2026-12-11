@@ -60,3 +60,55 @@ def test_chat_for_other_project_than_header_is_refused(server):
     call(server, "POST", "/api/projects/new", {"name": "alpha"})
     s, r = call(server, "POST", "/api/chat?project=alpha", {"text": "hello", "project": "demo"})
     assert s == 409 and "project" in r["error"].lower()
+
+
+# ---------------------------------------------------------------- E-#3: the New project dialog
+
+import pathlib
+import re
+import shutil
+import subprocess
+
+UI_DIR = pathlib.Path(__file__).resolve().parent.parent / "ui" / "js"
+
+
+def test_projects_api_carries_the_one_name_rule(server):
+    import workspace
+    s, p = call(server, "GET", "/api/projects")
+    assert p["name_rule"] == workspace.NEW_NAME_RULE
+    assert re.fullmatch(p["name_pattern"], "temp logger") and not re.fullmatch(p["name_pattern"], "שלום")
+
+
+def _js_problem(name, rule, pattern):
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node is not installed")
+    src = (UI_DIR / "shell.js").read_text(encoding="utf-8")
+    fn = re.search(r"function newNameProblem\(.*?\n\}\n", src, re.S).group(0)
+    prog = ("let NAME_RULE = %s, NAME_PATTERN = %s;\n" % (json.dumps(rule), json.dumps(pattern)) + fn
+            + "\nconsole.log(JSON.stringify(newNameProblem(%s)));" % json.dumps(name))
+    r = subprocess.run([node, "-e", prog], capture_output=True, text=True, encoding="utf-8", timeout=60)
+    assert r.returncode == 0, r.stderr
+    return json.loads(r.stdout)
+
+
+def test_js_validator_matches_server_rule():
+    import workspace
+    for name in ("temp logger", "A-1_b", "שלום", "bad/name", "---", "   ", "", "Ünï"):
+        want = workspace.new_name_problem(name)
+        got = _js_problem(name, workspace.NEW_NAME_RULE, workspace.NEW_NAME_PATTERN)
+        assert (got is None) == (want is None), name
+        if want and want != "Give the project a name":
+            assert got == workspace.NEW_NAME_RULE
+
+
+def test_dialog_stays_open_and_shows_rule_inline():
+    core = (UI_DIR / "core.js").read_text(encoding="utf-8")
+    ask = re.search(r"function askText\(.*?\n\}", core, re.S).group(0)
+    assert "o.validate" in ask and "o.submit" in ask
+    assert "preventDefault" in ask, "an error keeps the dialog open"
+    assert 'role="alert"' in ask
+    shell = (UI_DIR / "shell.js").read_text(encoding="utf-8")
+    nw = re.search(r"onAct\('newproj'.*?\n\}\);", shell, re.S).group(0)
+    assert "validate: newNameProblem" in nw and "submit:" in nw
+    assert nw.index("submit:") < nw.index("api('/api/projects/new'"), "the create call runs inside the dialog, so its error is shown there"

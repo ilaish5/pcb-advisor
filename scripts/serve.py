@@ -4077,7 +4077,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send_ui_static(path[len("/ui/"):])
         if path == "/api/projects":
             return self._send(200, {"projects": model.list_projects(), "archive": project_mod.list_archived(),
-                                    "default": workspace.last_project() or DEFAULT_PROJECT or workspace.default_project()})
+                                    "default": workspace.last_project() or DEFAULT_PROJECT or workspace.default_project(),
+                                    "name_rule": workspace.NEW_NAME_RULE, "name_pattern": workspace.NEW_NAME_PATTERN})
         if path == "/api/state":
             proj = self.project()
             if self.query("project") is not None:

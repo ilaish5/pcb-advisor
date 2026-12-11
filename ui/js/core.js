@@ -454,11 +454,36 @@ function askText(o) {
     dlg.className = 'dlg';
     dlg.setAttribute('aria-labelledby', 'dlg-title');
     dlg.innerHTML = `<form method="dialog"><h2 id="dlg-title">${esc(o.title || '')}</h2>
-      <label class="field"><span>${esc(o.label || '')}</span><input class="in" name="v" value="${esc(o.value || '')}" placeholder="${esc(o.placeholder || '')}" autocomplete="off" required>${o.hint ? `<small>${esc(o.hint)}</small>` : ''}</label>
+      <label class="field"><span>${esc(o.label || '')}</span><input class="in" name="v" value="${esc(o.value || '')}" placeholder="${esc(o.placeholder || '')}" autocomplete="off" required>${o.hint ? `<small>${esc(o.hint)}</small>` : ''}${o.validate || o.submit ? '<small class="in-err" role="alert" style="color:var(--bad,#b3261e)"></small>' : ''}</label>
       ${o.layers ? `<fieldset class="field layers-pick"><legend>Copper layers</legend><label><input type="radio" name="layers" value="2" checked> 2 layers</label> <label><input type="radio" name="layers" value="4"> 4 layers</label><small>Board size is set in mm on the Idea page.</small></fieldset>` : ''}
       <div class="acts"><button type="button" class="btn" data-cancel>Cancel</button><button type="submit" class="btn pri" value="ok">${esc(o.confirm || 'OK')}</button></div></form>`;
     // Cancel is not a submit button: Enter in the field submits the form through its first submit button, which must be the OK one
     dlg.querySelector('[data-cancel]').addEventListener('click', () => dlg.close('cancel'));
+    const inp = dlg.querySelector('input'), okBtn = dlg.querySelector('button[value=ok]'), err = dlg.querySelector('.in-err');
+    const showProblem = (msg, quiet) => {      // the reason sits under the field; Create is disabled (with the reason as its title) while the name is invalid
+      if (err) err.textContent = quiet ? '' : (msg || '');
+      okBtn.disabled = !!msg; okBtn.title = msg || '';
+    };
+    if (o.validate) {
+      const check = () => showProblem(o.validate(inp.value), !inp.value.trim());      // an empty box is not scolded: Create is simply off
+      inp.addEventListener('input', check);
+      check();
+    }
+    if (o.submit) {
+      let busy = false;
+      dlg.querySelector('form').addEventListener('submit', async e => {
+        if (dlg.dataset.done) return;
+        e.preventDefault();
+        if (busy) return;
+        busy = true; okBtn.disabled = true;
+        const ls = dlg.querySelector('input[name=layers]:checked');
+        const msg = await o.submit(inp.value.trim(), ls ? Number(ls.value) : null);
+        busy = false;
+        if (msg) { showProblem(msg); okBtn.disabled = false; okBtn.title = ''; return; }      // stays open, the name is kept
+        dlg.dataset.done = '1';
+        dlg.close('ok');
+      });
+    }
     dlg.addEventListener('close', () => {
       const v = dlg.querySelector('input').value.trim();
       const ok = dlg.returnValue === 'ok' && v;

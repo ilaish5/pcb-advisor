@@ -273,7 +273,8 @@ _UNSAFE = re.compile(r'[/\\<>:"|?*\x00-\x1f]')
 
 
 NEW_NAME_RULE = "Use English letters, digits, spaces, - and _ only."
-_NEW_NAME_OK = re.compile(r"[A-Za-z0-9 _-]+")
+NEW_NAME_PATTERN = r"[A-Za-z0-9 _-]+"          # the page applies the same pattern while the student types
+_NEW_NAME_OK = re.compile(NEW_NAME_PATTERN)
 
 
 def new_name_problem(name):

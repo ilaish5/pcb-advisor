@@ -179,6 +179,14 @@ const initials = t => {
   return (w.length > 1 ? w[0][0] + w[1][0] : (w[0] || '?').slice(0, 2)).toUpperCase();
 };
 let lastNavHTML = '';
+let NAME_RULE = 'Use English letters, digits, spaces, - and _ only.', NAME_PATTERN = '[A-Za-z0-9 _-]+';     // overwritten from /api/projects (workspace.py): one source of the rule
+/* The rule for a NEW project's name, the same as workspace.new_name_problem: the problem text, or null when the name is fine. */
+function newNameProblem(name) {
+  const v = String(name || '').trim();
+  if (!v) return 'Give the project a name';
+  if (!new RegExp('^(?:' + NAME_PATTERN + ')$').test(v) || !/[A-Za-z0-9]/.test(v)) return NAME_RULE;
+  return null;
+}
 let PROJECTS_ARCHIVED = [];             // [{name, title}] from /api/projects (projects/.archive): listed under a collapsed group, restored with one click
 function projArchivedHTML() {
   // a few archived projects are listed open (their Restore is one click away, never behind a fold); many stay collapsed under the summary
@@ -754,16 +762,24 @@ onAct('unarchive-project', async (el, d) => {
   await projGoto(r.restored);
 });
 onAct('newproj', async () => {
-  const n = await askText({title: 'New project', label: 'Project name', placeholder: 'Temperature controller', confirm: 'Create', layers: true});
+  let r = null;
+  // the dialog stays open on any refusal and shows it under the field; it closes only when the project exists (or the name is taken: asked next)
+  const n = await askText({title: 'New project', label: 'Project name', placeholder: 'Temperature controller', confirm: 'Create', layers: true, hint: NAME_RULE,
+    validate: newNameProblem,
+    submit: async (name, layers) => {
+      r = await api('/api/projects/new', {name, layers}, {soft: true});
+      if (r && (r.created || r.exists)) return null;
+      return (r && r.error) || 'Could not create the project';
+    }});
   const layers = askText.layers;
-  if (!n) return;
-  let r = await api('/api/projects/new', {name: n, layers}, {soft: true});
-  if (r && r.exists) {       // the name is taken: open that one, or make a numbered copy, never silently
+  if (!n || !r) return;
+  if (r.exists) {       // the name is taken: open that one, or make a numbered copy, never silently
     const open = await askChoice({title: 'Project exists', text: `A project named "${r.exists}" already exists.`, yes: 'Open it', no: 'Create a copy'});
     if (open === null) return;
     if (open) r = {created: r.exists};
     else r = await api('/api/projects/new', {name: n, layers, allow_copy: true});
-  } else if (!r || !r.created) { toast((r && r.error) || 'Could not create the project', null, {bad: true}); return; }
+    if (!r || !r.created) { toast((r && r.error) || 'Could not create the project', null, {bad: true}); return; }
+  }
   if (window.usage) window.usage('click', {text: 'New project: Create', act: 'newproj', id: 'newproj', tag: 'button', project: r.created});      // the click belongs to the new project's log
   if (r.note) { try { sessionStorage.setItem('pcb-new-note', r.note); } catch (e) { /* the note is lost, the folder is still named in the project list */ } }
   const u = new URL(location.href);
