@@ -294,7 +294,7 @@ function outRemakePlan(f) {
 function outRemakeBtn(f) {
   const p = outRemakePlan(f);
   if (p.kind === 'none') return p.why ? `<span class="out-remake-why muted" title="${esc(p.why)}">No Make again</span>` : '';
-  const altium = p.kind === 'altium', block = altium || p.kind === 'api' && /gerber_zip/.test((f.lineage && f.lineage.tool) || '') ? outBlockWhy() : '';
+  const altium = p.kind === 'altium', block = outBlockWhy();       // ONE gate, the header's: while the board blocks the outputs no row makes anything again
   const title = altium && !outAltiumLinked() ? 'Link an Altium project in Settings first: Altium has to write the Gerbers.' : block || p.why;
   return btn(p.label, {kind: 'line', size: 'sm', act: 'remake', name: f.name, title, disabled: (altium && !outAltiumLinked()) || !!block || !!pvBusy, cls: 'out-remake'});
 }
