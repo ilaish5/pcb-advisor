@@ -84,3 +84,33 @@ Screenshots: `shots-1211/s1-*`, `c5-*`, `c3-*`. Test edits to the idea (descript
 | W20 | Place repeatability (4th run, new server) | PASS | Poses identical to the afternoon run (50 parts); the 9 findings are unchanged text. | |
 
 Student confusion (new): the Sign In window of Altium re-opened itself before nearly every step (five times in this run) and the app then waits minutes before saying only "a window blocks it"; F-013/F-014 (agent text "C12 at 6.61 mm", "about 4 mm") are stale after Place; hash links (#layout) do not leave a broken page.
+
+
+## Live run 12/12 (batch E) - main ae4a160
+
+Server restarted on ae4a160 (port 8931, PCB_ADVISOR_HOME set). Chrome 1366x768. Shots: `shots-1211/e*.jpg`. Items follow the orchestrator's numbering.
+
+| # | Check | Result | What was seen | Notes |
+|---|---|---|---|---|
+| 1 | NEW-1: Sources, Settings, reload | PASS | Sources opened, reload: Sources again, no "could not be opened" (localStorage `page:sources`). Same for Settings. | The NEW-1 crash is gone. |
+| 1 | Skills page | not exercised | There is no Skills item in the rail or in Settings in this build (rail: Idea..DFM, Sources, Search, Chat, Settings). `page:skills` in localStorage opens Settings. | |
+| 1 | `?page=nosuchpage`, `page:nosuchpage` | PASS | Opens the BOM page (a fallback), no error. | |
+| 2 | D-a Sign In refusal (API) | PASS | Sign In window open (modal=true, owner 0). POST /api/altium/place: 0.5 s, 400, "Altium is showing its Sign In window: sign in to Altium (or choose to work offline) so it stops asking, then click again." PcbDoc mtime 20:24:45 unchanged, no new backup folder. | |
+| 2 | D-a in the UI | PASS | Layout "Place parts": the Checks notice shows the same sentence after about 4 s (`e-da-signin-place-refusal.jpg`). BOM page shows it as a notice with "Check again". | The wait of minutes from the 12/12 night run is gone. |
+| 2 | Main window disabled while Sign In is open? | YES | X2 top-level windows: Sign In (enabled, owner 0), TApplication (enabled=False), the TDocumentForm "WinChk-1211.PrjPcb - Altium Designer" (enabled=False). | `get_altium_windows` lists only the Sign In dialog (modal=true); the disabled main form is seen with EnumWindows. |
+| 3 | Altium closed, click Place | PASS | X2 killed. Reload, Layout, "Place parts": a new X2 started (pid 12244), the project opened, and the app showed the "Replace the placement" confirmation (no false "not reachable"). After "Replace", Place ran: "46 parts placed, outline kept, saved and checked". Sign In reopened twice during the run (dismissed). | W20 unchanged: C7 4.7 mm, C11 8.9 mm, C19 11.5 mm from U1. |
+| 4 | Altium starting: buttons disabled, one reason | PASS (see note) | While X2 was starting, `/api/altium/reach` = starting; after the UI probe, Place/Route/Check board were disabled with one shared title and one "Check again" (`e4-altium-starting-gated.jpg`). | The text was "Altium is still starting. Wait until it is open, then click Check again." (specific for starting), not the "Open Altium, then click Check again" sentence, which is for the other states. |
+| 4 | Gate appears by itself | FAIL (minor) | In a 24 s window of polling after X2 started, the buttons stayed enabled; the gate showed only after I called `altiumProbe()` and `render(true)` by hand. The probe runs on events, not on a timer, and "starting" lasted about 2 s. | `ui/js/shell.js:761` altiumProbe. A student who clicks within the first seconds is covered by the server refusal instead. |
+| 4 | Chat tool failure: plain, no Retry | PASS (function level) | `altiumFailPlain('Altium has a window open that blocks it...', {reachable:false})` gives the plain reach sentence, retry=false; with reachable=true retry=true. | A live chat tool failure was not caused (needs the agent to call a tool at that moment). |
+| 4 | Outputs never says "made" and "refused" together | FAIL (minor) | Outputs: header "Not made: the board has unrouted nets ...", row BOM_jlc.csv "Current" with "Board unfinished", cpl.csv "Out of date" with "Make again" enabled, while the Needs-you chip says "Not made again yet: waiting for the board" (`e10-outputs-page.jpg`). | Mixed signals: "Make again" is enabled on a row while the chip says it waits for the board. |
+| 5 | #1 "Resolve the blocker" nowhere | PASS | The phrase is absent on all 9 pages (Idea, BOM, Schematic, Layout, Rules, Outputs, DFM, Sources, Settings). The Now item reads "Route the board" (the blocker: 155 unrouted) and the page's primary button is "Route the board". | |
+| 6 | #3 Hebrew project name | PASS | New project, name "בקר טמפרטורה", Create: the dialog stays open, the red inline error "Use English letters, digits, spaces, - and _ only." shows, the name is kept, Create is disabled (`e6-hebrew-name-dialog.jpg`). | The same sentence appears twice (hint + error); cosmetic. |
+| 7 | #4 project A survives reload | PASS | Switched to c10-scratch, reload (with and without `?project=`): c10-scratch opens, not demo. Chat "Say only: ok" went to c10-scratch's thread and got "ok" (`e7-project-a-chat.jpg`). | |
+| 7 | #7 Idea counts agree | PASS | WinChk-1211: "17 requirements", "Show all 17". | |
+| 8 | #8 "Review the BOM" shows its reason | not exercised | The BOM Now item on this board is "15 parts' pins to check", not "Review the BOM"; the reason string exists in code (`stages.py:810`). | Needs a project with the BOM in review. |
+| 9 | #10 machine paths | FAIL (minor) | Outputs header shows "in C:\Users\ilaish\pcb-home-1206\projects\WinChk-1211\exports". | `e10-outputs-page.jpg`. |
+| 9 | #10 no duplicate "+N" rows | PASS | One "+3 more" in the Outputs header; one "+2 more" in DFM. | |
+| 9 | #10 disabled buttons say why | PASS | DFM "Make it again" and Outputs "Generate the outputs in Altium first" carry their reason. | |
+| 9 | #10 DFM steps 2-4 locked until the zip exists | not exercised | The zip exists (written 5 h ago), so steps 2-4 are open; the zip was not deleted. | |
+
+State left behind: server on 8931, Altium running (pid started by the app, Sign In may reopen), WinChk-1211 re-placed (46 parts, 155 nets unrouted, Check board run). A test message "ping from batch E" may have been sent to c10-scratch without a visible reply (the second message answered).
