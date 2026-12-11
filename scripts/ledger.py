@@ -34,6 +34,29 @@ FILE = "ledger.json"
 REASON_CAP = 4000              # the student reason is kept whole up to this; a longer one is flagged (reason_cut), never cut silently
 ERC_DEFAULT_REASON = "Accepted ERC result"       # the one-click accept of an ERC finding needs no typed reason
 PLACEMENT_DEFAULT_REASON = "Accepted as designed (placement practice not met)"     # the one-click accept of a placement warning: no typed reason
+# One-click reasons, defined once per finding kind (the UI shows exactly these; typing is never needed). Every text is a readable sentence for the
+# outputs/order note and passes MIN_REASON. Key = reason_kind(item).
+REASON_PRESETS = {
+    "placement": [PLACEMENT_DEFAULT_REASON],       # one entry: the button accepts at once, no dialog
+    "erc": [ERC_DEFAULT_REASON],
+    "drc": ["Checked on the board: it is fine", "The fab accepts this", "Will be handled on the assembled board", "Accept the risk: not critical"],
+    "hand_step": ["I did it by hand in Altium", "I checked it against the datasheet or a standard", "I checked it on the board and it is fine",
+                  "It is not needed for this board", "Accepted on the agent's word, still to verify by hand"],
+    "limit": ["I did it by hand in Altium", "It is not needed for this board"],
+}
+
+
+def reason_kind(it):
+    """Which preset list a finding takes: placement, erc (a drc-kind item whose check is the ERC run), drc, hand_step or limit."""
+    if it.get("kind") == "drc" and (it.get("check") or {}).get("type") == "erc":
+        return "erc"
+    return it.get("kind") if it.get("kind") in REASON_PRESETS else "hand_step"
+
+
+def reason_presets(it):
+    return list(REASON_PRESETS[reason_kind(it)])
+
+
 MIN_REASON = 8                 # a reason is words, not a letter: "ok" is not a reason
 
 # Rules the system keeps for itself. Advice that breaks one is refused as advice (the item says so), whatever wrote it.
@@ -1029,7 +1052,9 @@ def accepted_for_manifest(project):
 def public(it):
     keep = ("id", "kind", "title", "detail", "page", "state", "severity", "source", "check", "reason", "history", "count", "jlc_item", "jlc_reject",
             "objects", "conflict", "check_result", "last_check", "accepted_anyway", "limit", "created", "reason_cut")
-    return {k: it[k] for k in keep if k in it}
+    out = {k: it[k] for k in keep if k in it}
+    out["presets"] = reason_presets(it)
+    return out
 
 
 # ---------------------------------------------------------------- routes

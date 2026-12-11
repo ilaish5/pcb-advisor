@@ -142,15 +142,14 @@ onAct('ledger-done', async (el, d) => {
   ledgerBusy = '';
   await refresh(true);
 });
-const LEDGER_DID = ['I did it by hand in Altium', 'I checked it on the board and it is fine', 'It is not needed for this board'];
-const LEDGER_WHY = ['The fab accepts this', 'Checked on the board: it is fine', 'Will be handled on the assembled board', 'Accept the risk: not critical'];
+const LEDGER_FALLBACK = ['I did it by hand in Altium'];       // only when an older server sent no presets
 onAct('ledger-accept', async (el, d) => {
-  // One click picks the reason (nothing to type; "Other" is optional); the pick is kept as worded, with the outputs.
-  const reason = d.plc ? 'Accepted as designed (placement practice not met)'     // one click (ledger.PLACEMENT_DEFAULT_REASON)
-    : d.erc ? 'Accepted ERC result'       // one click, no typed reason (ledger.ERC_DEFAULT_REASON)
-    : d.did
-    ? await askPick({title: 'Mark it as done', text: 'The tool cannot check this step. Pick what you did; it is kept with the outputs.', choices: LEDGER_DID})
-    : await askPick({title: 'Accept this finding', text: 'Pick why it is fine. If you change the board file afterwards, the finding opens again.', choices: LEDGER_WHY});
+  // The reasons come with the finding (ledger.REASON_PRESETS, by kind; ERC and placement are one-click, ledger.ERC_DEFAULT_REASON). One preset = one click accepts at once; several = one pick, "Other" is optional.
+  const it = (((S && S.ledger) || {}).items || []).find(i => i.id === d.lid) || {};
+  const presets = it.presets && it.presets.length ? it.presets : LEDGER_FALLBACK;
+  const reason = presets.length === 1 ? presets[0]
+    : await askPick({title: d.did ? 'Mark it as done' : 'Accept this finding',
+        text: d.did ? 'The tool cannot check this step. Pick what you did; it is kept with the outputs.' : 'Pick why it is fine. If you change the board file afterwards, the finding opens again.', choices: presets});
   if (!reason) return;
   let anyway = false;
   if (d.jlc) {
