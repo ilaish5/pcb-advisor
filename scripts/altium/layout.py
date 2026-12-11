@@ -1634,9 +1634,14 @@ def _plan_placement(parts, footprints, outline, clearance_mm, keep, connector_di
             return out[:2]
         return []
 
+    def pad_rect(ref, pad):
+        """[x0, y0, x1, y1] of a placed part's pad on the board (None: its footprint does not size it)."""
+        q = next((q for q in footprints[info[ref]["fp"]].get("pads", []) if q.get("name") == pad and "x" in q), None)
+        return _moved(rot_box(_pad_rect(q), placed[ref]["rot"]), placed[ref]["x"], placed[ref]["y"]) if q else None
+
     def role_reach(ref):
         """How far from its target pad a role-bound part may stand: the limit of its check, plus how deep that pad lies in its connector."""
-        deep = lambda c, k: _pin_depth(_shrunk(placed[c]["box"], COURT_MM), pad_xy(c, k)) if c in placed and k in info[c]["pads"] else 0.0
+        deep = lambda c, k: _pin_depth(_shrunk(placed[c]["box"], COURT_MM), pad_xy(c, k), pad_rect(c, k)) if c in placed and k in info[c]["pads"] else 0.0
         if ref in cap_of_conn:
             conn, cpins = cap_of_conn[ref]
             return CONN_CAP_NEAR_MM + min([deep(conn, c) for c in cpins] or [0.0])
@@ -1977,7 +1982,8 @@ def _plan_placement(parts, footprints, outline, clearance_mm, keep, connector_di
                                 f"{'footprint outline' if src == 'outline' else src}, {deg} deg): check the mating face in 3D")
     # every role-based "near X" constraint, all at once, from the final positions (P04): the same checks as the read-back of the saved board
     near = role_near_findings(parts, lambda r, n: placed_pad(r, str(n)) if r in placed and str(n) in info[r]["pads"] else None,
-                              lambda r: _shrunk(placed[r]["box"], COURT_MM) if r in placed else None)
+                              lambda r: _shrunk(placed[r]["box"], COURT_MM) if r in placed else None,
+                              lambda r, n: pad_rect(r, str(n)) if r in placed and str(n) in info[r]["pads"] else None)
     for f in near:
         findings.append(dict(f, role_near=True))
         warnings.append(f["text"])
@@ -2608,6 +2614,11 @@ def _abs_pad_rect(p):
     return [p["x_mm"] - sx / 2, p["y_mm"] - sy / 2, p["x_mm"] + sx / 2, p["y_mm"] + sy / 2]
 
 
+def _pad_rects(doc):
+    """{(ref, pad name): [x0, y0, x1, y1]} the copper of every pad of a saved board."""
+    return {(p.get("ref"), str(p.get("name"))): _abs_pad_rect(p) for p in doc.get("pads", []) if p.get("ref") and "x_mm" in p}
+
+
 def real_boxes(doc, footprints=None):
     """{ref: [x0, y0, x1, y1]} the real extent of every part of a saved board (read_pcbdoc with geometry=True gives the body and the
     silkscreen box): pads (turned as they are), 3D body, silkscreen / mechanical outline, and, when `footprints` ({name: read_pcblib
@@ -2649,6 +2660,7 @@ def decap_distance_warnings(doc, plan_parts, limit=DECAP_NEAR_MM):
     instead (any value), and a regulator's caps (nearer to another IC, or none) are told: decap_role_findings."""
     register_rails(plan_parts)
     at = {(p.get("ref"), str(p.get("name"))): (p["x_mm"], p["y_mm"]) for p in doc.get("pads", []) if isinstance(p, dict) and "x_mm" in p and p.get("ref")}
+    pad_rects = _pad_rects(doc)
     pins = {}                                        # rail -> [(ic, num, name, (x, y), LDO in/out pin, switcher)]
     for part in plan_parts:
         if not is_ic_ref(part["ref"]):
@@ -2677,7 +2689,7 @@ def decap_distance_warnings(doc, plan_parts, limit=DECAP_NEAR_MM):
             covered.add((ic, rail))
     xy = lambda r, n: at.get((r, str(n)))
     return (out + [f["text"] for f in decap_role_findings(plan_parts, hints, xy, covered, limit)]
-            + [f["text"] for f in crystal_findings(plan_parts, xy) + role_near_findings(plan_parts, xy, real_boxes(doc).get)])
+            + [f["text"] for f in crystal_findings(plan_parts, xy) + role_near_findings(plan_parts, xy, real_boxes(doc).get, lambda r, n: pad_rects.get((r, str(n))))])
 
 
 def constraint_records(doc, plan_parts):
@@ -2699,6 +2711,7 @@ def constraint_records(doc, plan_parts):
             if is_rail(net) and (part["ref"], num) in at and (is_supply_pin_name(name) or (reg and _REG_PIN.match(name))):
                 pins.setdefault(net, []).append((part["ref"], num, at[part["ref"], num]))
     hints, chints, boxes = decap_hints(plan_parts), connector_cap_hints(plan_parts), real_boxes(doc)
+    pad_rects = _pad_rects(doc)
     for part in plan_parts:
         ref = part["ref"]
         rail, cap_num = _cap_pad(part)
@@ -2715,7 +2728,7 @@ def constraint_records(doc, plan_parts):
         elif ref in chints:
             conn, cpins = chints[ref]
             cands = [(conn, pin, at.get((conn, pin))) for pin in cpins]
-            limit = CONN_CAP_NEAR_MM + min([_pin_depth(boxes.get(conn), c[2]) for c in cands if c[2] is not None] or [0.0])
+            limit = CONN_CAP_NEAR_MM + min([_pin_depth(boxes.get(conn), c[2], pad_rects.get((conn, c[1]))) for c in cands if c[2] is not None] or [0.0])
         else:
             cands, limit = list(pins[rail]), DECAP_NEAR_MM
             cands = [(c[0], c[1], c[2]) for c in cands]
@@ -2938,22 +2951,24 @@ def _shrunk(box, m):
     return [box[0] + m, box[1] + m, box[2] - m, box[3] - m]
 
 
-def _pin_depth(box, p):
-    """How deep pad `p` lies inside the box of its part (the real extent: pads, body, silkscreen): the distance to the nearest side of the
-    box, 0 outside it or without a box. A pin a connector hides in its body (a card socket's contacts, the row of a USB-C receptacle)
-    cannot be reached from outside: a part that must be "next to the connector" is measured from where the body ends, so the limit
-    of its check counts that depth in."""
+def _pin_depth(box, p, pad=None):
+    """How deep pad `p` lies inside the box of its part (the real extent: pads, body, silkscreen): the distance from the pad's own edge
+    (`pad` = its [x0, y0, x1, y1]; without it the pad is a point) to the nearest side of the box, 0 outside it or without a box. A pad on
+    the end of a row of pins (every plain header) is 0 deep: the box always reaches its own copper. Only a pin a connector hides in its
+    body (a card socket's contacts, the row of a USB-C receptacle) cannot be reached from outside: a part that must be "next to the
+    connector" is measured from where the body ends, so the limit of its check counts that depth in."""
     if not box or p is None:
         return 0.0
-    return max(0.0, min(p[0] - box[0], box[2] - p[0], p[1] - box[1], box[3] - p[1]))
+    x0, y0, x1, y1 = pad or (p[0], p[1], p[0], p[1])
+    return max(0.0, min(x0 - box[0], box[2] - x1, y0 - box[1], box[3] - y1))
 
 
-def role_near_findings(parts, xy, box=None):
+def role_near_findings(parts, xy, box=None, pad=None):
     """[{level, ref, text}] for every role-based "near X" constraint that xy(ref, pin) -> (x, y) | None can measure, all at once: an
     ESD/TVS part on the connector-to-IC data path next to the connector (a data net that passes through the part, one pin on each
     side, counts with its nearer pin), a crystal's load caps next to the crystal and not farther from the
     IC's oscillator pin than the crystal, a capacitor whose role names a connector next to that connector. `box(ref)` -> [x0, y0, x1, y1]
-    is the extent of a part (a pin deep inside its connector is allowed that depth more: _pin_depth). What cannot be measured is not
+    is the extent of a part and `pad(ref, pin)` -> [x0, y0, x1, y1] the pad's own (a pin deep inside its connector is allowed that depth more: _pin_depth). What cannot be measured is not
     reported (never guessed)."""
     out = []
 
@@ -2961,7 +2976,7 @@ def role_near_findings(parts, xy, box=None):
         return None if a is None or b is None else math.hypot(a[0] - b[0], a[1] - b[1])
 
     def depth(ref, pin):
-        return _pin_depth(box(ref), xy(ref, pin)) if box else 0.0
+        return _pin_depth(box(ref), xy(ref, pin), pad(ref, pin) if pad else None) if box else 0.0
 
     for esd, paths in sorted(esd_paths(parts).items()):
         seen = {}
