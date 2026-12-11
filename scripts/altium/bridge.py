@@ -71,7 +71,7 @@ import runlog  # noqa: E402
 import store  # noqa: E402
 import violation_pairs as vp  # noqa: E402
 import workspace  # noqa: E402
-from altium import AltiumReadError, foreground, registry, winproc  # noqa: E402
+from altium import AltiumReadError, foreground, layout, registry, winproc  # noqa: E402
 from altium.lib import read_pcblib, read_schlib  # noqa: E402
 from altium.prjpcb import read_prjpcb as _read_prjpcb  # noqa: E402
 from altium.schdoc import read_schdoc  # noqa: E402
@@ -2921,13 +2921,13 @@ def _mechanical_parts(items, outline, fps, parts, refs_lines=None, size=None):
     import constraints
     refs, lines = refs_lines if refs_lines else (None, None)
     pl = constraints.plan_for_board(items, outline, refs, lines, size=size)
-    warnings = list(pl["findings"])
+    warnings = layout.tag_warnings("other", pl["findings"])
     out = {"hole": [], "keepout": []}
     for kind, lst in (("hole", pl["holes"]), ("keepout", pl["keepouts"])):
         for m in lst:
             if m["footprint"] not in fps:
-                warnings.append(f"constraint {m['item']}: the project library has no footprint {m['footprint']} yet, so the {kind} "
-                                "was not placed: run library.build, then place again")
+                warnings.append(layout.Warn("holes", f"constraint {m['item']}: the project library has no footprint {m['footprint']} yet, so the {kind} "
+                                "was not placed: run library.build, then place again"))
                 continue
             out[kind].append({"ref": m["ref"], "footprint": m["footprint"], "symbol": "", "lib_ref": "", "pins": [], "mech": kind,
                               "x": m["x"], "y": m["y"], "rect": m.get("rect"), **({"hole_mm": m["dia"]} if m.get("dia") else {})})
@@ -2936,12 +2936,12 @@ def _mechanical_parts(items, outline, fps, parts, refs_lines=None, size=None):
              "edge": {r: s for r, s in pl["edge"].items() if r in have}, "apart": [], "antenna": {}}
     for r in pl["edge"]:
         if r not in have:
-            warnings.append(f"constraint: {r} is not in the netlist, so it was not put at an edge")
+            warnings.append(layout.Warn("other", f"constraint: {r} is not in the netlist, so it was not put at an edge"))
     for a, b, mm in pl["apart"]:
         if a in have and b in have:
             rules["apart"].append((a, b, mm))
         else:
-            warnings.append(f"constraint: {a if a not in have else b} is not in the netlist, so the {mm:g} mm distance to it is not enforced")
+            warnings.append(layout.Warn("other", f"constraint: {a if a not in have else b} is not in the netlist, so the {mm:g} mm distance to it is not enforced"))
     for p in parts:                      # a radio module (library manifest rf) goes to an edge with its antenna outwards
         if p.get("rf_antenna_deg") is not None:
             rules["antenna"][p["ref"]] = p["rf_antenna_deg"]
@@ -3058,7 +3058,7 @@ def place_on(prj, pcb, pcblib, parts, size=None, clearance_mm=0.0, replace=False
                           "outline in Altium (or delete the outline so I create one from the board size) and try again.")
     warnings = []
     if replace and routed:
-        warnings.append(f"Placing again deleted the routing of the board ({routed}); the earlier file is in the backup folder.")
+        warnings.append(layout.Warn("other", f"Placing again deleted the routing of the board ({routed}); the earlier file is in the backup folder."))
     if placeholder:
         outline = layout.plan_outline(size)
         if outline is None:
@@ -3078,7 +3078,7 @@ def place_on(prj, pcb, pcblib, parts, size=None, clearance_mm=0.0, replace=False
         rules["antenna"].setdefault(r, d)
     rules["edge"].update({r: s for r, s in rf["edge"].items() if r not in rules["antenna"] and r not in rules["edge"]})
     rules["apart"] += rf["apart"]
-    mech_warnings = mech_warnings + rf["notes"]
+    mech_warnings = mech_warnings + layout.tag_warnings("other", rf["notes"])
     previous, poses = _previous_board(pcb, parts, replace)
     plan = layout.plan_placement(parts + holes, fps, outline, clearance_mm=clearance_mm, connector_dirs=connector_dirs,
                                  edge_copper_mm=edge_copper_mm, rules=rules, previous=previous, poses=poses)
@@ -3093,7 +3093,7 @@ def place_on(prj, pcb, pcblib, parts, size=None, clearance_mm=0.0, replace=False
         try:
             ensure_stack(prj, pcb, 4)
         except StackNotVerified as exc:      # nothing of the stack values was written: said in words, the placement goes on
-            warnings.append(str(exc))
+            warnings.append(layout.Warn("other", str(exc)))
         except StackBoardDirty:              # unsaved edits of the student: never closed, never put back over
             raise
         except BridgeError as exc:           # a stack-up that failed halfway must not leave the file changed
@@ -3130,10 +3130,10 @@ def place_on(prj, pcb, pcblib, parts, size=None, clearance_mm=0.0, replace=False
         if not problems:
             rec_file.write_text(json.dumps(now_rec, indent=1), encoding="utf-8")
     except (OSError, ValueError, KeyError, TypeError) as exc:
-        warnings.append(f"decoupling and crystal distances were not compared with the previous placement (the record could not be read or written: {type(exc).__name__}); the placement stands")
+        warnings.append(layout.Warn("other", f"decoupling and crystal distances were not compared with the previous placement (the record could not be read or written: {type(exc).__name__}); the placement stands"))
     drawing = layout.outline_drawing_problems(saved, outline)      # a closed drawing of the board shape on the outline layer
     if had_drawing:                                      # the student's own drawing stays; a mismatch is theirs to look at
-        warnings += drawing
+        warnings += layout.tag_warnings("other", drawing)
     else:
         problems += drawing
     try:                                                 # the outline Altium really holds, after the save
@@ -3147,8 +3147,8 @@ def place_on(prj, pcb, pcblib, parts, size=None, clearance_mm=0.0, replace=False
     if not problems:                                     # the shape a pour is clipped to must be the outline too (T24)
         why = _fit_shape(prj, pcb, [v * MM_PER_MIL for v in after["box_mil"]] if after is not None else outline)
         if why:
-            warnings.append(f"The board shape Altium holds is not the board outline and could not be set ({why}). A ground pour would stay "
-                            "empty: redefine the board shape in Altium (Design > Board Shape > Redefine Board Shape) before routing")
+            warnings.append(layout.Warn("other", f"The board shape Altium holds is not the board outline and could not be set ({why}). A ground pour would stay "
+                            "empty: redefine the board shape in Altium (Design > Board Shape > Redefine Board Shape) before routing"))
     try:
         from checks import board as board_checks
         drills = [f["message"] for f in board_checks.check_drills(saved)]
@@ -3160,7 +3160,7 @@ def place_on(prj, pcb, pcblib, parts, size=None, clearance_mm=0.0, replace=False
     warnings = list(dict.fromkeys(warnings))             # the planner and the check of the saved board can say the same thing: once, order kept
     mech = {p["ref"] for p in holes + keepouts}
     return {"placed": [p["ref"] for p in plan["places"] if p["ref"] not in mech], "outline": outline, "outline_created": create,
-            "warnings": warnings, "backup": backup, "problems": problems, "pads": len(saved.get("pads", [])), "restored": restored,
+            "warnings": warnings, "warning_items": layout.warning_items(warnings), "backup": backup, "problems": problems, "pads": len(saved.get("pads", [])), "restored": restored,
             "places": plan["places"], "drill_findings": drills,
             "mechanical": {"holes": [h["ref"] for h in holes], "keepouts": [k["ref"] for k in keepouts]}}
 
@@ -3200,28 +3200,29 @@ def place_pcb(project, replace=False):
         facts = _record_board_facts(project, pcb, outline=res["outline"])
         res["warnings"] = _unmet_requirements(project, facts) + list(res["warnings"])
     if res.get("mechanical", {}).get("holes") or res.get("mechanical", {}).get("keepouts"):
-        res["warnings"] = list(res["warnings"]) + [
+        res["warnings"] = list(res["warnings"]) + [layout.Warn("holes",
             "Mounting holes / keep-outs (" + ", ".join(res["mechanical"]["holes"] + res["mechanical"]["keepouts"]) + ") are not in the "
-            "schematic: Altium's Update PCB will offer to remove them. Do not accept those removals."]
+            "schematic: Altium's Update PCB will offer to remove them. Do not accept those removals.")]
     if fit and fit["text"]:
-        res["warnings"] = [fit["text"]] + list(res["warnings"])
+        res["warnings"] = [layout.Warn("other", fit["text"])] + list(res["warnings"])
     bad_layers = board_layers.stored_problem(projects_mod.board(project))
     if bad_layers:                                       # an invalid stored count is built as 2 layers: never silently
-        res["warnings"] = [bad_layers] + list(res["warnings"])
+        res["warnings"] = [layout.Warn("other", bad_layers)] + list(res["warnings"])
     _log(project, "place-pcb", pcb=str(pcb), parts=len(res["placed"]), outline=res["outline"], replace=bool(replace),
          backup=res["backup"], problems=res["problems"], warnings=res["warnings"])
-    res["warnings"] = list(dict.fromkeys(res["warnings"] + [f"drill check: {m}" for m in res["drill_findings"][:6]]
-                                         + [f"design vs board: {m}" for m in design_problems(project)[:6]]))
+    res["warnings"] = list(dict.fromkeys(res["warnings"] + layout.tag_warnings("other", [f"drill check: {m}" for m in res["drill_findings"][:6]]
+                                         + [f"design vs board: {m}" for m in design_problems(project)[:6]])))
     if not res["problems"] and not res.get("restored"):
         try:        # G11: a practice the placer could not meet is the student's decision: a Findings item (one-click accept), never a block
             import ledger
             ledger.sync_placement(project, res["warnings"])
         except Exception as exc:       # noqa: BLE001 - the warnings stay in the answer
-            res["warnings"] = list(res["warnings"]) + [f"the placement warnings could not be written to the findings list ({type(exc).__name__}): they stay in this answer"]
+            res["warnings"] = list(res["warnings"]) + [layout.Warn("other", f"the placement warnings could not be written to the findings list ({type(exc).__name__}): they stay in this answer")]
     if res["problems"]:
         raise BridgeError(f"Placed {len(res['placed'])} parts but the saved board does not check out: "
                           + "; ".join(res["problems"][:6]) + (f" (+{len(res['problems']) - 6} more)" if len(res["problems"]) > 6 else "")
                           + (" The board file was put back as it was before (backup kept)." if res["restored"] else " The backup is in " + str(res["backup"]) + "."))
+    res["warning_items"] = layout.warning_items(res["warnings"])      # the kind of each warning, as it was made (the page groups by it)
     return res
 
 
@@ -3572,19 +3573,19 @@ def _edge_note(f, facts):
     who, side, refs = ", ".join(f.get("refs") or []) or f.get("subject", ""), f["side"], f.get("refs") or []
     base = f"{who} on the {side} edge, no constraint holds it"
     if not refs:
-        return UNCHECKED + f"{base} - \"{who}\" is not a part of the BOM, so where it is is not known: pick its part on the Layout page"
+        return layout.Warn("other", UNCHECKED + f"{base} - \"{who}\" is not a part of the BOM, so where it is is not known: pick its part on the Layout page")
     if not facts or "on_board" not in facts:
-        return UNCHECKED + f"{base} - the board could not be measured"
+        return layout.Warn("other", UNCHECKED + f"{base} - the board could not be measured")
     where = {p["ref"]: p["side"] for p in facts.get("edge_parts") or []}
     near = {p["ref"]: p.get("sides") or [p["side"]] for p in facts.get("edge_parts") or []}     # every side within the edge gap, as the constraint check judges
     on_board = set(facts.get("on_board") or [])
     missing = [r for r in refs if r not in on_board]
     if missing:
-        return UNCHECKED + f"{base} - {', '.join(missing)} {'is' if len(missing) == 1 else 'are'} not on the board"
+        return layout.Warn("other", UNCHECKED + f"{base} - {', '.join(missing)} {'is' if len(missing) == 1 else 'are'} not on the board")
     wrong = [r for r in refs if side not in near.get(r, [])]
     if wrong:
-        return UNMET + base + " - " + ", ".join(f"{r} is " + (f"on the {where[r]} edge" if r in where else "not at an edge") for r in wrong) + " - add the edge constraint on the Layout page and place again"
-    return CHANCE + f"{who} {'is' if len(refs) == 1 else 'are'} on the {side} edge, but no constraint holds {'it' if len(refs) == 1 else 'them'}, so a new placement may move {'it' if len(refs) == 1 else 'them'}"
+        return layout.Warn("requirement", UNMET + base + " - " + ", ".join(f"{r} is " + (f"on the {where[r]} edge" if r in where else "not at an edge") for r in wrong) + " - add the edge constraint on the Layout page and place again")
+    return layout.Warn("other", CHANCE + f"{who} {'is' if len(refs) == 1 else 'are'} on the {side} edge, but no constraint holds {'it' if len(refs) == 1 else 'them'}, so a new placement may move {'it' if len(refs) == 1 else 'them'}")
 
 
 def _unmet_requirements(project, facts):
@@ -3595,7 +3596,7 @@ def _unmet_requirements(project, facts):
     try:
         for r in (facts or {}).get("requirements") or []:
             if r.get("status") == "violated":
-                out.append(f"{UNMET}{r.get('need')} ({r.get('measured')})")
+                out.append(layout.Warn("requirement", f"{UNMET}{r.get('need')} ({r.get('measured')})"))
         from checks import coverage
         for f in coverage.all_findings(project):
             if f["id"] == "edge_uncovered" and not f.get("intended"):

@@ -527,8 +527,7 @@ function pvStepNote(page, busyOnly, slim) {       // under the header: Altium is
   const op = k => pvMoreOpen[page + ':' + k] ? ' open' : '';
   const more = c.warnings.length ? `<details class="pv-more" data-pvk="${page}:w"${op('w')}><summary>Show ${c.warnings.length} ${c.warnings.length === 1 ? 'warning' : 'warnings'}</summary><ul>${c.warnings.map(w => `<li>${esc(w)}</li>`).join('')}</ul></details>` : '';
   const rest = c.rest ? `<details class="pv-more" data-pvk="${page}:r"${op('r')}><summary>Show details</summary><p>${esc(c.rest)}</p></details>` : '';
-  const alerts = c.alerts.map(w => `<br>Warning: ${esc(w)}`).join('');
-  return `<div class="pv-note">${banner({tone: n.kind, html: `${esc(c.head)}${alerts}${rest}${more}`, actions: acts})}</div>`;
+  return `<div class="pv-note">${banner({tone: n.kind, html: `${esc(c.head)}${rest}${more}`, actions: acts})}</div>`;
 }
 let pvRunOpen = false;       // the full list of the run on screen is open under its status line (kept across redraws)
 const pvFirstSentence = t => String(t).split(/(?<=\.)\s/)[0];
@@ -568,11 +567,15 @@ function pvResultChip(page) {
       panel: `<p>${esc(o.restored_text)}${pairs || o.cause_text ? `<br>${esc('Cause: ' + (pairs || o.cause_text))}` : ''}</p>${full.length ? `<ul>${full.map(w => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}<div class="acts">${next}${btn('Dismiss', {size: 'sm', kind: 'link', act: 'altium-step-dismiss', page})}</div>`};
   }
   const c = pvCompact(n.text, n.from === 999 ? [] : n.warnings || []);
-  const alerts = c.alerts.map(w => `<p>Warning: ${esc(w)}</p>`).join('');
   const rest = c.rest ? `<p>${esc(c.rest)}</p>` : '';
-  const warns = c.warnings.length ? `<ul>${c.warnings.map(w => `<li>${esc(w)}</li>`).join('')}</ul>` : '';
+  let warns = c.warnings.length ? `<ul>${c.warnings.map(w => `<li>${esc(w)}</li>`).join('')}</ul>` : '', label = String(c.head).replace(/\.$/, '');
+  if (n.step === 'place' && c.warnings.length) {       // Place: ONE grouped list (by the kind the server gave each warning), the label counts them
+    const groups = groupWarnings(n.items && n.items.length ? n.items : c.warnings.map(text => ({kind: 'other', text})));
+    warns = pvWarnGroupsHTML(groups, page, pvMoreOpen);
+    label = pvWarnLabel(groups);
+  }
   const grouped = n.seeded && page === 'pcb' && S && S.board_check && S.board_check.total ? `<p class="muted">${esc(plural(S.board_check.total, 'violation'))} in all, counted by who rejects them at JLC. The Findings under the drawing are the open findings (one per cause): a different count.</p>` : '';
-  return {k: page + ':step', fact: n.step === 'erc' ? 'erc' : undefined, type: 'check', tone, label: String(c.head).replace(/\.$/, ''), title: c.head, panel: `<p>${esc(c.head)}</p>${alerts}${rest}${warns}${grouped}<div class="acts">${acts}</div>`};
+  return {k: page + ':step', fact: n.step === 'erc' ? 'erc' : undefined, type: 'check', tone, label, title: c.head, panel: `<p>${esc(c.head)}</p>${rest}${warns}${grouped}<div class="acts">${acts}</div>`};
 }
 /* Layout's notes, all as chips of one status row (never banners above the drawing): constraints to settle, the Update PCB hint, the routing audit,
    the board-size offer and the last step's answer. */
@@ -597,10 +600,27 @@ function pcbStatusHTML() {
     notices.length ? {k: 'pcb:audit', type: 'info', tone: '', label: notices.length === 1 ? 'Routing note' : `${notices.length} routing notes`, title: notices[0], panel: notices.map(x => `<p>${esc(x)}</p>`).join('')} : null,
     outline, layersChip, pvResultChip('pcb')]);
 }
+/* The open panel floats over the drawing (previews.css), so its height is a share of the stage's: the stage height goes to --pv-stage-h (the stage
+   never changes size for a panel, so this does not feed back). */
+const pvStageSeen = new WeakSet();
+function pvStageSync() {
+  document.querySelectorAll('.pv').forEach(pv => {
+    const st = pv.querySelector(':scope > .pv-stage');
+    if (!st) return;
+    if (st.offsetHeight) { pv.style.setProperty('--pv-stage-h', st.offsetHeight + 'px'); pv.style.setProperty('--pv-stage-top', st.offsetTop + 'px'); }
+    if (!pvStageSeen.has(st) && typeof ResizeObserver === 'function') { pvStageSeen.add(st); new ResizeObserver(() => pvStageSync()).observe(st); }
+  });
+}
+window.addEventListener('resize', pvStageSync);
+onAct('pv-panel-close', el => { const p = el.closest('.pv-status-panel'), chip = p && document.querySelector(`[data-act="pv-chip"][aria-controls="${p.id}"]`); if (chip) { chip.click(); chip.focus(); } });
 document.addEventListener('keydown', function pvChipEscape(e) {       // Escape closes the open chip panel (like the findings dock) and returns to its chip
   if (e.key !== 'Escape' || e.defaultPrevented || !e.target || !e.target.closest) return;
   const panel = e.target.closest('.pv-status-panel:not([hidden])');
-  const chip = panel ? document.querySelector(`[data-act="pv-chip"][aria-controls="${panel.id}"]`) : e.target.closest('[data-act="pv-chip"][aria-expanded="true"]');
+  let chip = panel ? document.querySelector(`[data-act="pv-chip"][aria-controls="${panel.id}"]`) : e.target.closest('[data-act="pv-chip"][aria-expanded="true"]');
+  if (!chip && !e.target.closest('input, textarea, select, [contenteditable], dialog, .modal, #chat, .chat-drawer')) {       // a floating panel is open and the focus is on the page (the drawing): Escape closes it
+    const open = document.querySelector('.pv > .pv-status-panel:not([hidden])');
+    chip = open && document.querySelector(`[data-act="pv-chip"][aria-controls="${open.id}"]`);
+  }
   if (!chip) return;
   e.preventDefault();
   chip.click();
@@ -623,6 +643,40 @@ document.addEventListener('toggle', e => { const k = e.target && e.target.datase
    with violations (and the total), and a partial route's open nets. The "(N warnings: ...)" tail moves into the warnings list (placement
    errors stay in the head), the other segments go behind "Show details". Nothing is dropped, so the board preview keeps its size.
    The two regexes are read by tests/test_ui_findings.py, which runs the same logic on the real strings. */
+/* WARN-GROUPS BEGIN */
+/* The Place warnings, grouped by the KIND the server made them with (warning_items: [{kind, text}]; scripts/altium/layout.py WARNING_KINDS).
+   Only item.kind is read, never the words: a missing or unknown kind is "Other". The requirement group starts open, the others closed. */
+const PV_WARN_KINDS = ['requirement', 'decap_distance', 'regression', 'holes', 'other'];       // mirrors layout.WARNING_KINDS (tests compare the two)
+const PV_WARN_GROUPS = [['requirement', 'Requirements not met'], ['decap_distance', 'Decoupling distance'],
+  ['regression', 'Worse than the previous placement'], ['other', 'Other']];       // holes has no group of its own: it is listed under Other
+const PV_WARN_ROWS = 5;
+function groupWarnings(items) {
+  const by = {};
+  for (const it of items || []) {
+    const text = it == null ? '' : typeof it === 'string' ? it : it.text == null ? '' : String(it.text);
+    if (!text) continue;
+    const kind = it && typeof it === 'object' && PV_WARN_GROUPS.some(g => g[0] === it.kind) ? it.kind : 'other';
+    const g = by[kind] || (by[kind] = {kind, count: 0, rows: []});
+    g.count++;
+    const row = g.rows.find(r => r.text === text);
+    if (row) row.n++; else g.rows.push({text, n: 1});
+  }
+  return PV_WARN_GROUPS.filter(g => by[g[0]]).map(g => Object.assign({title: g[1]}, by[g[0]]));
+}
+function pvWarnLabel(groups) {
+  const total = groups.reduce((a, g) => a + g.count, 0), need = groups.filter(g => g.kind === 'requirement').reduce((a, g) => a + g.count, 0);
+  return `Place: ${total} ${total === 1 ? 'warning' : 'warnings'}${need ? ` (${need} need you)` : ''}`;
+}
+function pvWarnGroupsHTML(groups, page, state) {       // state: data-pvk -> open (what the student toggled); nothing toggled = only the requirement group open
+  const li = r => `<li>${esc(r.text)}${r.n > 1 ? ` <span class="pv-x">×${r.n}</span>` : ''}</li>`;
+  const isOpen = (k, dflt) => (state && state[k] !== undefined ? state[k] : dflt) ? ' open' : '';
+  return groups.map(g => {
+    const k = `${page}:wg:${g.kind}`, ka = `${page}:wa:${g.kind}`, head = g.rows.slice(0, PV_WARN_ROWS), rest = g.rows.slice(PV_WARN_ROWS);
+    const all = rest.length ? `<details class="pv-wg-all" data-pvk="${ka}"${isOpen(ka, false)}><summary>Show all ${g.rows.length}</summary><ul>${rest.map(li).join('')}</ul></details>` : '';
+    return `<details class="pv-wg" data-pvk="${k}"${isOpen(k, g.kind === 'requirement')}><summary>${esc(g.title)} <span class="pv-wg-n">${g.count}</span></summary><ul>${head.map(li).join('')}</ul>${all}</details>`;
+  }).join('');
+}
+/* WARN-GROUPS END */
 const PV_TAIL_RE = /\s*\((\d+) warnings?: ([^]*)\)\.?\s*$/;
 const PV_DRC_RE = /(Altium DRC(?:, every rule)?: )((?:[A-Za-z][^,()]*(?:\([^,()]*\))? \d+, )+total \d+)( \(clean\))?/g;
 function pvSegments(t) {       // split at "; " outside brackets: a parenthesis may hold a "; " of its own
@@ -641,9 +695,6 @@ function pvCompact(text, warnings) {
   let warns = (warnings || []).map(String);
   const tail = t.match(PV_TAIL_RE);
   if (tail) { t = t.slice(0, tail.index); if (!warns.length) warns = tail[2].split('; ').filter(Boolean); }
-  const isAlert = w => w.startsWith('placement error') || w.startsWith('requirement not met: ');      // seen in the note itself, not behind "Show n warnings"
-  const alerts = warns.filter(isAlert);
-  warns = warns.filter(w => !isAlert(w));
   t = t.replace(PV_DRC_RE, (m, lead, list, clean) => {
     const items = list.split(', '), total = items.pop();
     const bad = items.filter(i => !/ 0$/.test(i));
@@ -652,12 +703,12 @@ function pvCompact(text, warnings) {
   const segs = pvSegments(t);
   if (segs.length > 1) {
     const keep = (x, i) => i === 0 || /^own check|Altium DRC|^JLC classes|^PARTIAL ROUTE/.test(x);
-    return {head: segs.filter(keep).join('; '), rest: segs.filter((x, i) => !keep(x, i)).join('; '), warnings: warns, alerts};
+    return {head: segs.filter(keep).join('; '), rest: segs.filter((x, i) => !keep(x, i)).join('; '), warnings: warns};
   }
   const max = 220;
-  if (t.length <= max) return {head: t, rest: '', warnings: warns, alerts};
+  if (t.length <= max) return {head: t, rest: '', warnings: warns};
   const sp = t.lastIndexOf(' ', max);
-  return {head: t.slice(0, sp) + ' ...', rest: t.slice(sp).trim(), warnings: warns, alerts};
+  return {head: t.slice(0, sp) + ' ...', rest: t.slice(sp).trim(), warnings: warns};
 }
 async function pvRunStep(step, replace, partial, closeAltium) {
   const c = PV_STEPS[step];
@@ -700,11 +751,16 @@ async function pvFinish(step, r, lost) {       // the answer of a step (from its
     else if (r && r.stopped) pvNote[c.page] = {kind: 'warn', stopped: true, text: (pvPrepNames(r) ? 'Altium ' + pvPrepNames(r) + '. ' : '') + r.message};       // Stop: "Stopped after <step>; nothing after it ran."
     else if (r && r.outcome && r.outcome.rejected) pvNote[c.page] = {kind: 'warn', text: first + (r.error || r.summary || r.outcome.message || ''), outcome: r.outcome, raw: r.summary_raw || r.error || '', warnings: r.warnings || [], from: 0};       // a rejected route always raises: its outcome is shown, with the error text inside it (U4)
     else if (!r || r.error) pvNote[c.page] = {kind: 'bad', text: first + ((r && r.error) || 'no answer from the server'), partial: r && Array.isArray(r.partial_offer) && r.partial_offer.length ? r.partial_offer : undefined, closeOffer: r && r.close_offer ? r.close_offer : undefined};
-    else pvNote[c.page] = {kind: pvResultTone(step, r), text: 'Altium: ' + (pvPrepNames(r) ? pvPrepNames(r) + ', then: ' : '') + (r.summary || 'done.'), warnings: r.warnings || [], from: c.page === 'outputs' ? 0 : c.page === 'rules' ? 999 : undefined, step};       // outputs: all warnings are listed; rules: the summary already says each one, so the list adds none
+    else pvNote[c.page] = {kind: pvResultTone(step, r), text: 'Altium: ' + (pvPrepNames(r) ? pvPrepNames(r) + ', then: ' : '') + (r.summary || 'done.'), warnings: r.warnings || [], items: Array.isArray(r.warning_items) ? r.warning_items : undefined, from: c.page === 'outputs' ? 0 : c.page === 'rules' ? 999 : undefined, step};       // outputs: all warnings are listed; rules: the summary already says each one, so the list adds none
     if (pvNote[c.page] && step === 'route' && !(r && r.error) && (r.warnings || []).some(w => String(w).startsWith('crystal rule, open finding'))) {
       Object.assign(pvNote[c.page], {kind: 'warn', replace: 'route', againLabel: 'Route again'});       // R3 / W31: drawn, with the crystal finding open: one click to route again, one to keep it
     }
     if (pvNote[c.page]) { pvNote[c.page].step = step; pvNote[c.page].at = at0; }       // lets a later success (by button or chat) retire a failure note
+    if (step === 'place' && pvNote[c.page]) {       // the chip opens by itself only when a requirement is not met (kind, not words); every other answer stays closed
+      Object.keys(pvMoreOpen).filter(k => k.startsWith(c.page + ':w')).forEach(k => delete pvMoreOpen[k]);       // a new answer starts from the default groups
+      const need = (pvNote[c.page].items || []).some(i => i && i.kind === 'requirement');
+      if (need) pvChipOpen[c.page] = c.page + ':step'; else if (pvChipOpen[c.page] === c.page + ':step') pvChipOpen[c.page] = '';
+    }
     // a step that failed may still have changed a file (a drawing that does not match the netlist stays on disk): always read again
     try { await refresh(true); } catch (err) { /* the note still says what happened */ }
     if (pvNote[c.page]) pvNoteCause(pvNote[c.page]);       // the cause as the fresh state shows it: the note leaves when that changes (E16)
@@ -777,6 +833,7 @@ const pvChipId = naChipId;
 const pvChipOpen = NA_OPEN;       // page -> the key of the chip whose details are open (kept across redraws)
 const pvStatusRow = noticeArea;       // kit.js: ONE notice area for every page; the previews' status row is the same function
 onAct('pv-chip', el => {
+  pvStageSync();
   const row = el.closest('.pv-status'), page = row.dataset.pageOf, was = el.getAttribute('aria-expanded') === 'true';
   row.querySelectorAll('[data-act="pv-chip"]').forEach(b => b.setAttribute('aria-expanded', 'false'));
   row.parentElement.querySelectorAll('.pv-status-panel').forEach(p => { p.hidden = true; });
@@ -898,6 +955,7 @@ function afterSheet() {
   const wrap = $('#schwrap');
   if (!wrap) return;
   initZoomPan(wrap, schZoom);
+  pvStageSync();
   pvBind(wrap, 'sch');
   const svg = wrap.querySelector('svg');
   if (!svg) return;
@@ -1096,6 +1154,7 @@ function afterPcb() {
   const svg = wrap && wrap.querySelector('svg');
   if (!svg) return;
   initZoomPan(wrap, pcbZoom);
+  pvStageSync();
   pvBind(wrap, 'pcb');
   svg.classList.add('pcb-preview');
   applyPcbLayers();

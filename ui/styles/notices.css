@@ -40,3 +40,8 @@ button.pv-chip[aria-expanded="true"]{background:var(--sunk);color:var(--ink)}
 .pv-status-panel .acts{flex-wrap:wrap}
 .pv-status-panel .dfm-unv,.pv-status-panel .out-ready,.pv-status-panel .lib-how-b{border:0;padding:0;margin:0;background:none}
 .pv-status-panel .dfm-unv+.dfm-unv{margin-top:8px}
+/* the Place warnings of the pcb:step chip: one <details> per kind (previews.js groupWarnings) */
+.pv-status-panel .pv-wg{margin:4px 0 0}
+.pv-status-panel .pv-wg>summary,.pv-status-panel .pv-wg-all>summary{cursor:pointer;font-weight:600}
+.pv-status-panel .pv-wg-all>summary{font-weight:400;color:var(--muted);margin-top:2px}
+.pv-status-panel .pv-wg-n,.pv-status-panel .pv-x{color:var(--muted);font-weight:400}

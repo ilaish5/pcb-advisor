@@ -53,6 +53,17 @@
 .pv-fd.full .pv-fd-body{flex:1;max-height:none}
 .pv-fd-body{max-height:min(34vh,360px);overflow:auto;padding:12px}
 .pv-fd-body[hidden]{display:none}
+/* W17: an open panel never takes height from the drawing. The chip's panel and the Findings body FLOAT over the top / bottom edge of .pv-stage
+   (shadow, own scroll, at most half of the stage: --pv-stage-h is set by pvStageSync); the stage is the same size open or closed. The chip row and
+   the Findings bar stay in the flow, so they are always reachable. The panel closes with its chip, Escape or its x, never with a click on the drawing. */
+.pv{position:relative}
+.pv>.pv-status-panel{position:absolute;top:var(--pv-stage-top, auto);left:0;right:0;z-index:6;margin-bottom:0;background:var(--sheet);box-shadow:var(--float);padding-right:36px;max-height:calc(var(--pv-stage-h, 300px) * .5)}
+.pv-panel-x{display:none}
+.pv>.pv-status-panel>.pv-panel-x{display:inline-flex;align-items:center;justify-content:center;position:absolute;top:6px;right:8px;width:24px;height:24px;border-radius:12px;color:var(--ink-3);font-size:13px;line-height:1}
+.pv>.pv-status-panel>.pv-panel-x:hover{background:var(--hover);color:var(--ink)}
+.pv-fd{position:relative}
+.pv-fd.open:not(.full)>.pv-fd-head{border-bottom:0}
+.pv-fd.open:not(.full)>.pv-fd-body{position:absolute;left:-1px;right:-1px;bottom:calc(100% + 6px);z-index:6;background:var(--sheet);border:1px solid var(--line);border-radius:var(--r-md);box-shadow:var(--float);max-height:min(34vh,360px,calc(var(--pv-stage-h, 100vh) * .5))}
 .pv-fd .lg-card{padding:0;border:0;background:none;border-radius:0}
 .pv-fd .lg-card>h3{display:none}
 .work:has(>#detail:not([hidden])) .pv>.pv-status,.work:has(>#detail:not([hidden])) .pv>.pv-status-extra{padding-right:calc(min(var(--insp-w,380px), 55%) + 24px)}
