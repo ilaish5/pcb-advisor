@@ -132,7 +132,7 @@ function mountDiagramEditor(container) {
 
 /* ---------- pieces of the sheet ---------- */
 // Everything the agent proposed that Accept all acts on (R5: ONE count for the header, the bulk button, the draft bar and the next line; see ideaBulkCounts).
-function ideaOpenCount() { return ideaBulkCounts().accept; }
+function ideaOpenCount() { const r = typeof nowRecord === 'function' && S && Array.isArray(S.now) ? nowRecord('idea:waiting') : null; return r ? (r.n || 0) : (S && Array.isArray(S.now) ? 0 : ideaBulkCounts().accept); }       // the server's count (stages.idea_open_count): same rule as Accept all
 const ideaUnverifiedCount = () => ideaItems().filter(i => i.status === 'unverified').length;     // a part changed under them: each needs its own "Still true"
 // R5: what the two bulk buttons act on, counted from the same rules the server applies (store.accept_all_proposed).
 // Accept all: requirements with status "proposed", a proposed description, every board constraint not yet confirmed.
@@ -265,7 +265,7 @@ function ideaNotices() {
   const conflicts = cs.length ? {k: 'idea:conflicts', type: 'problem', tone: 'warn', label: cs.length === 1 ? '1 conflict between requirements' : `${cs.length} conflicts between requirements`, title: 'Requirements that cannot both hold (Confirm stays available)', panel: ideaConflictsHTML()} : null;
   const nAssumed = ideaItems().filter(i => i.status === 'confirmed' && reqAssumed(i)).length;
   const assumed = nAssumed ? {k: 'idea:assumed', type: 'info', label: nAssumed === 1 ? "1 value is the agent's guess" : `${nAssumed} values are the agent's guesses`, title: ASSUMED_TIP,
-    panel: `<p>${esc(nAssumed === 1 ? "One requirement was accepted in bulk but is still the agent's guess" : nAssumed + " requirements were accepted in bulk but are still the agent's guesses")}. ${esc(ASSUMED_TIP)}: use Confirm on its row.</p>`} : null;
+    panel: `<p>${esc(nAssumed === 1 ? "One requirement was accepted in bulk but is still the agent's guess" : nAssumed + " requirements were accepted in bulk but are still the agent's guesses")}. They do not stop you: you can confirm the idea and go on. ${esc(ASSUMED_TIP)} (Confirm on its row, or Confirm all guesses).</p>`} : null;
   return noticeArea('idea', [nowChip('idea:changed', 'idea'), nowChip('idea:waiting', 'idea'), saved, stale, conflicts, assumed]);
 }
 const ideaTopHTML = () => ideaNotices() + ideaNextHTML() + ideaQuestionsHTML() + draftBarHTML();       // the notice area is first, under the header, like on every other page
