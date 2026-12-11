@@ -641,8 +641,8 @@ def derive(project, model):
 
 
 IDEA_CHANGED_WHAT = "Idea changed after you confirmed it: re-confirm it"
-IDEA_CHANGED_WHY = ("Re-confirming re-reads the board size and the layer count from the requirements. The parts, the schematic and the layout "
-                    "are not redone and not re-checked by it: look at them against what changed.")
+IDEA_CHANGED_WHY = ("Board size and layer count from the requirements were already applied when you saved. Re-confirming only marks the idea confirmed. "
+                    "Parts, schematic and layout are not changed or re-checked: look at them against what changed.")
 
 
 def _item(id_, what, why, page, act=None, blocks=False, tone=""):

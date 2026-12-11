@@ -59,8 +59,9 @@ def test_an_idea_edit_after_confirming_is_a_now_item_that_does_not_send_next_bac
     assert now[0]["page"] == "pcb"
     item = now[ids.index("idea:changed")]
     text = item["what"] + " " + item["why"]
-    assert "re-confirm" in text.lower() and "board size" in text and "layer" in text
-    assert "not redone" in text and "not re-checked" in text            # what re-confirm does NOT do is said, not hidden
+    assert "re-confirm" in text.lower() and "board size" in text.lower() and "layer" in text
+    assert "already applied when you saved" in text and "only marks the idea confirmed" in text      # Save applies size and layers (store.save_idea_from_draft)
+    assert "not changed or re-checked" in text                          # what re-confirm does NOT do is said, not hidden
     assert "nothing is redone" not in text.lower()
     assert item["blocks"] is False and item["page"] == "idea"
     only = stages.derive_now({"idea": idea}, _all(idea=stages.idea_stage({"idea": idea})), 0)
