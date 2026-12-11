@@ -600,10 +600,27 @@ function pcbStatusHTML() {
     notices.length ? {k: 'pcb:audit', type: 'info', tone: '', label: notices.length === 1 ? 'Routing note' : `${notices.length} routing notes`, title: notices[0], panel: notices.map(x => `<p>${esc(x)}</p>`).join('')} : null,
     outline, layersChip, pvResultChip('pcb')]);
 }
+/* The open panel floats over the drawing (previews.css), so its height is a share of the stage's: the stage height goes to --pv-stage-h (the stage
+   never changes size for a panel, so this does not feed back). */
+const pvStageSeen = new WeakSet();
+function pvStageSync() {
+  document.querySelectorAll('.pv').forEach(pv => {
+    const st = pv.querySelector(':scope > .pv-stage');
+    if (!st) return;
+    if (st.offsetHeight) { pv.style.setProperty('--pv-stage-h', st.offsetHeight + 'px'); pv.style.setProperty('--pv-stage-top', st.offsetTop + 'px'); }
+    if (!pvStageSeen.has(st) && typeof ResizeObserver === 'function') { pvStageSeen.add(st); new ResizeObserver(() => pvStageSync()).observe(st); }
+  });
+}
+window.addEventListener('resize', pvStageSync);
+onAct('pv-panel-close', el => { const p = el.closest('.pv-status-panel'), chip = p && document.querySelector(`[data-act="pv-chip"][aria-controls="${p.id}"]`); if (chip) { chip.click(); chip.focus(); } });
 document.addEventListener('keydown', function pvChipEscape(e) {       // Escape closes the open chip panel (like the findings dock) and returns to its chip
   if (e.key !== 'Escape' || e.defaultPrevented || !e.target || !e.target.closest) return;
   const panel = e.target.closest('.pv-status-panel:not([hidden])');
-  const chip = panel ? document.querySelector(`[data-act="pv-chip"][aria-controls="${panel.id}"]`) : e.target.closest('[data-act="pv-chip"][aria-expanded="true"]');
+  let chip = panel ? document.querySelector(`[data-act="pv-chip"][aria-controls="${panel.id}"]`) : e.target.closest('[data-act="pv-chip"][aria-expanded="true"]');
+  if (!chip && !e.target.closest('input, textarea, select, [contenteditable], dialog, .modal, #chat, .chat-drawer')) {       // a floating panel is open and the focus is on the page (the drawing): Escape closes it
+    const open = document.querySelector('.pv > .pv-status-panel:not([hidden])');
+    chip = open && document.querySelector(`[data-act="pv-chip"][aria-controls="${open.id}"]`);
+  }
   if (!chip) return;
   e.preventDefault();
   chip.click();
@@ -816,6 +833,7 @@ const pvChipId = naChipId;
 const pvChipOpen = NA_OPEN;       // page -> the key of the chip whose details are open (kept across redraws)
 const pvStatusRow = noticeArea;       // kit.js: ONE notice area for every page; the previews' status row is the same function
 onAct('pv-chip', el => {
+  pvStageSync();
   const row = el.closest('.pv-status'), page = row.dataset.pageOf, was = el.getAttribute('aria-expanded') === 'true';
   row.querySelectorAll('[data-act="pv-chip"]').forEach(b => b.setAttribute('aria-expanded', 'false'));
   row.parentElement.querySelectorAll('.pv-status-panel').forEach(p => { p.hidden = true; });
@@ -937,6 +955,7 @@ function afterSheet() {
   const wrap = $('#schwrap');
   if (!wrap) return;
   initZoomPan(wrap, schZoom);
+  pvStageSync();
   pvBind(wrap, 'sch');
   const svg = wrap.querySelector('svg');
   if (!svg) return;
@@ -1135,6 +1154,7 @@ function afterPcb() {
   const svg = wrap && wrap.querySelector('svg');
   if (!svg) return;
   initZoomPan(wrap, pcbZoom);
+  pvStageSync();
   pvBind(wrap, 'pcb');
   svg.classList.add('pcb-preview');
   applyPcbLayers();

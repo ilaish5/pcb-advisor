@@ -72,6 +72,7 @@ function ledgerLimitHTML(l) {
    a link from the chat opens the dock without making it the default. Escape closes it (from the bar or from inside the panel). */
 let ledgerDockOn = false, ledgerDockFull = false, ledgerDockPage = '';
 function ledgerDockSet(on, full) {
+  if (typeof pvStageSync === 'function') pvStageSync();       // the open body floats over the drawing: its height is a share of the stage's
   ledgerDockOn = on;
   ledgerDockFull = on && full !== undefined ? !!full : on && ledgerDockFull;
   document.querySelectorAll('.pv-fd').forEach(d => {

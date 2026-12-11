@@ -218,7 +218,7 @@ function noticeArea(page, items, aside) {
   const row = groups.map(([t, list]) => `<span class="na-group" role="group" aria-label="${kesc(NA_TYPES[t])}" data-type="${t}"><span class="na-lead">` +
     (groups.length > 1 ? `<span class="na-type" aria-hidden="true">${kesc(NA_TYPES[t])}</span>` : '') + one(list[0]) + '</span>' + list.slice(1).map(one).join('') + '</span>').join('') +
     (aside ? `<span class="pv-aside">${kesc(aside)}</span>` : '');
-  const panels = withPanel.map(c => `<div class="pv-status-panel" id="${naChipId(page, c.k)}" role="region" aria-label="${kesc(c.label)}"${open === c.k ? '' : ' hidden'}>${c.panel}</div>`).join('');
+  const panels = withPanel.map(c => `<div class="pv-status-panel" id="${naChipId(page, c.k)}" role="region" aria-label="${kesc(c.label)}"${open === c.k ? '' : ' hidden'}><button type="button" class="pv-panel-x" data-act="pv-panel-close" aria-label="Close" title="Close (Esc)">✕</button>${c.panel}</div>`).join('');
   return `<div class="pv-status" data-page-of="${kesc(page)}" role="group" aria-label="Notices on this page">${row}</div>${panels}${extra ? `<div class="pv-status-extra">${extra}</div>` : ''}`;
 }
 function kv(pairs) {

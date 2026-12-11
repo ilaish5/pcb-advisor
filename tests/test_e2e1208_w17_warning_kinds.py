@@ -5,11 +5,12 @@ import copy
 import json
 import pathlib
 import pickle
+import re
 
 import pytest
 
 from altium import bridge, layout
-from test_altium_layout_decap_xtal import FPS, OUT, _caps, _walled, mcu, part
+from test_altium_layout_decap_xtal import FPS, OUT, _caps, _walled, part
 from test_altium_place import _place_fakes
 from test_r3_w24_records_regression import _doc, _parts
 
@@ -24,7 +25,6 @@ def _kinds(ws):
 def test_the_kinds_are_one_fixed_set_and_the_page_mirrors_it_once():
     assert set(layout.WARNING_KINDS) == {"requirement", "decap_distance", "regression", "holes", "other"}
     js = (ROOT / "ui/js/views/previews.js").read_text(encoding="utf-8")
-    import re
     m = re.search(r"const PV_WARN_KINDS = \[([^\]]*)\]", js)
     assert m, "previews.js must mirror the kinds once as PV_WARN_KINDS"
     assert set(re.findall(r"'([a-z_]+)'", m.group(1))) == KINDS
