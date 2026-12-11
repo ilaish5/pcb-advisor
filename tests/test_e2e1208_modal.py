@@ -108,3 +108,11 @@ def test_reload_board_uses_the_existing_revert(monkeypatch):
 def test_no_hand_close_text_left_in_the_bridge():
     import pathlib
     assert "WITHOUT saving" not in pathlib.Path(bridge.__file__).read_text(encoding="utf-8")
+
+
+def test_serve_and_page_carry_the_reload_offer():
+    import pathlib
+    root = pathlib.Path(__file__).resolve().parents[1]
+    serve = (root / "scripts" / "serve.py").read_text(encoding="utf-8")
+    assert 'body["reload_offer"] = True' in serve and "/api/altium/reload-board" in serve
+    assert "altium-reload-board" in (root / "ui" / "js" / "views" / "previews.js").read_text(encoding="utf-8")

@@ -325,6 +325,80 @@ def _dialog_boxes():
         return []
 
 
+SIGN_IN_OPEN = "Altium is showing its Sign In window: sign in or close it, then click again."
+_BUSY_BOX = re.compile(r"another instance of\b.{0,40}\bbut it is busy", re.I)
+_DIALOG_CLASSES = ("#32770", "TMessageForm")     # message boxes: the foreign-box path owns them, never the modal check
+
+
+def _x2_windows():
+    """Every top-level window of X2.EXE as {hwnd, title, cls, visible, enabled, owner}. Looks only. [] when Altium is not running or this is
+    not Windows."""
+    try:
+        import ctypes
+        from ctypes import wintypes
+        pids = _x2_pids() or set()
+        user32 = ctypes.windll.user32
+        user32.GetWindow.restype = wintypes.HWND
+        found = []
+
+        @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+        def each(hwnd, _):
+            pid = wintypes.DWORD()
+            user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+            if pid.value in pids:
+                cls, title = ctypes.create_unicode_buffer(128), ctypes.create_unicode_buffer(512)
+                user32.GetClassNameW(hwnd, cls, 128)
+                user32.GetWindowTextW(hwnd, title, 512)
+                found.append({"hwnd": hwnd, "title": title.value.strip(), "cls": cls.value, "visible": bool(user32.IsWindowVisible(hwnd)),
+                              "enabled": bool(user32.IsWindowEnabled(hwnd)), "owner": int(user32.GetWindow(hwnd, 4) or 0)})   # 4 = GW_OWNER
+            return True
+        user32.EnumWindows(each, 0)
+        return found
+    except Exception:       # noqa: BLE001 - unreadable windows answer nothing
+        return []
+
+
+def modal_blocker(windows):
+    """The plain sentence for a window of Altium that blocks it, or "". A visible window titled "Sign In", or (generically) a visible, enabled
+    window while a visible top-level Altium window with a title is disabled (what a modal window does to its owner). Message boxes
+    (#32770 / TMessageForm) are not judged here. Pure: `windows` is _x2_windows(). Nothing is ever closed or pressed."""
+    shown = [w for w in windows if w.get("visible") and w.get("cls") not in _DIALOG_CLASSES]
+    for w in shown:
+        if w.get("title", "").strip().lower() == "sign in":
+            return SIGN_IN_OPEN
+    if any(not w.get("enabled", True) and w.get("title") and not w.get("owner") for w in shown):
+        for w in shown:
+            if w.get("enabled", True) and w.get("owner") and w.get("title"):
+                return f"Altium has a window open that blocks it ({w['title'][:60]}): close it, then click again."
+    return ""
+
+
+def busy_instance_box(text):
+    """True for Altium's "There is another instance of ... but it is busy" box: the symptom of a modal window (seen live: Sign In)."""
+    return bool(_BUSY_BOX.search(" ".join(str(text).split())))
+
+
+def plain_blocker(windows, boxes):
+    """What the student reads when Altium did not start a script: the modal window if one is open, else (when a "busy" box was shown) the same
+    kind of sentence without a title. "" when neither. The raw box text stays in the log, never in this sentence."""
+    named = modal_blocker(windows)
+    if named:
+        return named
+    if any(busy_instance_box(b) for b in boxes):
+        return "Altium has a window open that blocks it: close it, then click again."
+    return ""
+
+
+def check_no_modal():
+    """Before any bridge step: refuse (BridgeError, plain sentence) while a modal window of Altium's own is open. Nothing is closed."""
+    wins = _x2_windows()
+    said = modal_blocker(wins)
+    if said:
+        runlog.event("altium-modal-window", project=getattr(runlog.ctx, "project", "") or "", text=said,
+                     windows=[f"{w.get('cls')}: {w.get('title')}" for w in wins if w.get("visible")][:12])
+        raise BridgeError(said)
+
+
 # Altium's own offers to install updates are Yes / No boxes that come up by themselves some seconds after it starts and hold every
 # later step (seen live 29/11, one after the other: "There is an update 26.12.2.9 available for Altium Designer. Would like to review
 # and install it?" and "There are new versions of extensions available. Would like to review and install them?"). They are the only
@@ -528,6 +602,10 @@ def preflight(strict=False, pause_context=True):
         if strict:
             runlog.event("altium-preflight", project=project, blocked_by=state["foreign"])
             said = [_with_text(b) for b in _dialog_boxes() if b["line"] in state["foreign"]] or state["foreign"]
+            plain = plain_blocker(_x2_windows(), said)
+            if plain:
+                runlog.event("altium-preflight-plain", project=project, text=plain, boxes=said)     # the raw box text stays in the log
+                raise BridgeError(plain)
             raise BridgeError("**A message box is open in Altium** - answer it in Altium, then try again. Nothing was pressed or sent. "
                               "Details: " + " | ".join(said)[:600])
         return None
@@ -1301,6 +1379,7 @@ def _run_commands(commands, start_timeout=45, stall_timeout=60, total_timeout=30
                     _wait_until_answering(commands, running, max(stall_timeout, 60))
                     _warn_near_limits(running)
                     released = preflight(strict=True)     # a run left paused by an earlier error would swallow this one
+                    check_no_modal()                      # Sign In or any window that blocks Altium: before anything is written or launched
                 before = _x2_pids()         # None when the process list cannot be read: the checks that need it are skipped, never failed ...
                 if before is None:
                     _note_unreadable(commands)      # ... but said, in the run log and to the student
@@ -1345,6 +1424,10 @@ def _run_commands(commands, start_timeout=45, stall_timeout=60, total_timeout=30
                             raise BridgeError(BLOCKED + " Altium did not start the script (a script error or a dialog box was blocking it"
                                               + (f": {' | '.join(shown)}" if shown else "") + "). "
                                               "I released the script executor and closed dialogs once and tried again.")
+                        plain = plain_blocker(_x2_windows(), shown)
+                        if plain:
+                            runlog.event("altium-not-started", project=getattr(runlog.ctx, "project", "") or "", text=plain, boxes=shown)
+                            raise BridgeError(plain)
                         raise BridgeError(NOT_STARTED + (" Dialog: " + " | ".join(shown) if shown else "") +
                                           " (Altium's own message boxes cannot be read from here.)")
             except BaseException:
@@ -2301,7 +2384,7 @@ def draw_schematic(project, sheet=None, replace=False, _split=True):
             run_commands([("PROJECT", str(prj))] + [("REVERT", str(d)) for _, d, _, _ in plans])
             closed = " The unfinished sheet was closed in Altium without saving; the file on disk is as it was."
         except BridgeError:
-            closed = " Close the sheet in Altium WITHOUT saving: it is half drawn."
+            closed = " Altium could not close the half-drawn sheet from here: close it there and answer No to Save."
         raise BridgeError(str(exc) + closed) from exc
     finally:
         if draft_items:
@@ -2611,9 +2694,9 @@ def ensure_stack(prj, pcb, layers):
             run_commands([("PROJECT", str(prj)), ("REVERT", str(pcb))])
             got = pcbdoc.copper_layer_count(pcb)
         except (BridgeError, AltiumReadError, OSError) as exc:
-            raise BridgeError(f"the {layers} layer stack-up could not be set in Altium ({exc})" + _revert(prj, pcb, "set up")) from exc
+            raise _half_changed(BridgeError(f"the {layers} layer stack-up could not be set in Altium ({exc})"), prj, pcb, "set up") from exc
         if got != layers:
-            raise BridgeError(f"the {layers} layer stack-up was not saved (the file has {got} copper layers)" + _revert(prj, pcb, "set up"))
+            raise _half_changed(BridgeError(f"the {layers} layer stack-up was not saved (the file has {got} copper layers)"), prj, pcb, "set up")
     try:
         _write_stack_values(prj, pcb, added)
     except StackNotVerified as exc:
@@ -2689,12 +2772,37 @@ def stack_altium_check(prj, pcb):
     return out
 
 
+class BoardHalfChanged(BridgeError):
+    """A writing step stopped part-way and the board could not be closed from here: `reload_offer`: the page offers "Reload the board from
+    disk" (one click, the bridge's own REVERT)."""
+    reload_offer = True
+
+
+RELOAD_WORDS = "Reload the board from disk"
+
+
 def _revert(prj, pcb, what):
+    """The words that follow a refusal after writes started: the board was closed without saving (the file on disk is as it was), or it
+    could not be closed from here and the page offers one click, Reload the board from disk."""
     try:
         run_commands([("PROJECT", str(prj)), ("REVERT", str(pcb))])
-        return f" The unfinished board was closed in Altium without saving; the file on disk is as it was."
+        return " The unfinished board was closed in Altium without saving; the file on disk is as it was."
     except BridgeError:
-        return f" Close the board in Altium WITHOUT saving: it is half {what}."
+        return f" Altium could not close the half-{what} board from here: click {RELOAD_WORDS}."
+
+
+def _half_changed(exc, prj, pcb, what, tail=""):
+    """The error to raise after a step's writes started: exc's text plus _revert's words (and `tail`); the reload offer is set only when
+    the board is still open in Altium."""
+    words = _revert(prj, pcb, what)
+    return (BoardHalfChanged if RELOAD_WORDS in words else BridgeError)(str(exc) + words + tail)
+
+
+def reload_board(project):
+    """Reload the board from disk (one click): Altium closes the linked PcbDoc without saving (the bridge's own REVERT); what the file holds is
+    what the next step opens. Raises BridgeError when Altium refuses (its own plain sentence says why)."""
+    run_commands([("PROJECT", str(_linked(project))), ("REVERT", str(_project_pcb(project)))])
+    return True
 
 
 def _restore(prj, pcb, backup):
@@ -2908,7 +3016,7 @@ def resize_outline(project, width_mm=None, height_mm=None):
         log = run_commands(cmds)
         run_commands([("PROJECT", str(prj)), ("REVERT", str(pcb))])      # closed: the board shape below is written in the file
     except BridgeError as exc:
-        raise BridgeError(str(exc) + _revert(prj, pcb, "resized") + (f" The earlier file is in {backup}." if backup else "")) from exc
+        raise _half_changed(exc, prj, pcb, "resized", f" The earlier file is in {backup}." if backup else "") from exc
     if any("outlineresize drawn=0 kept=" in l and not l.endswith("kept=0") for l in log):
         warnings.append("the outline on Mechanical 1 is a drawing of your own (not our four lines), so it was left as it was: redraw it "
                         "in Altium (Design > Board Shape > Create Primitives From Board Shape)")
@@ -3138,7 +3246,7 @@ def place_on(prj, pcb, pcblib, parts, size=None, clearance_mm=0.0, replace=False
     try:
         run_commands([("PROJECT", str(prj))] + cmds, total_timeout=900)
     except BridgeError as exc:
-        raise BridgeError(str(exc) + _revert(prj, pcb, "placed")) from exc
+        raise _half_changed(exc, prj, pcb, "placed") from exc
     problems = []
     try:
         saved = read_pcbdoc(pcb, geometry=True)
@@ -3438,8 +3546,9 @@ def route_on(prj, pcb, replace=False, seconds=None, keep_partial=False, pitch=0.
             raise
         # the board shape and the stack-up are written to the file before the route is drawn: the backup goes back, not just a close
         back = _restore(prj, pcb, res["backup"]) if res.get("backup") else False
-        raise BridgeError(str(exc) + (" The board file was put back as it was before (backup kept)." if back
-                                      else _revert(prj, pcb, "routed") + f" The backup is in {res['backup']}.")) from exc
+        if back:
+            raise BridgeError(str(exc) + " The board file was put back as it was before (backup kept).") from exc
+        raise _half_changed(exc, prj, pcb, "routed", f" The backup is in {res['backup']}.") from exc
     res["written"] = True
     probs = []
     open_nets = []
