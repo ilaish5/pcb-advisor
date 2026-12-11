@@ -118,6 +118,19 @@ def test_row10_a_changed_file_is_backed_up_before_it_is_replaced(server, empty, 
     assert again["backup"] == ""
 
 
+def test_row10_a_project_that_lists_an_outjob_is_left_alone(server, empty, tmp_path):
+    folder = _link(empty, tmp_path)
+    for listed in ("Other.OutJob", "Board.OutJob"):                          # another name, and the one this tool would write
+        (folder / "Board.PrjPcb").write_text(f"[Design]\nVersion=1.0\n[Document1]\nDocumentPath={listed}\n", encoding="utf-8")
+        (folder / "Board.OutJob").write_text("the student's own OutJob", encoding="utf-8")
+        code, body = _post(server, "/api/outjob/generate", {}, empty)
+        assert code == 200 and body["in_project"] is False and body["file"].endswith(".OutJob")   # the download stays
+        assert listed in body["message"] and "already has an OutJob" in body["message"] and "adds it" not in body["message"]
+        assert (folder / "Board.OutJob").read_text(encoding="utf-8") == "the student's own OutJob"
+        assert not (folder / ".advisor-backup").exists()
+        assert not (folder / "Other.OutJob").exists()
+
+
 def test_row10_without_a_link_the_download_stays_with_a_way_forward(server, empty):
     code, body = _post(server, "/api/outjob/generate", {}, empty)
     assert code == 200 and body["in_project"] is False and body["file"].endswith(".OutJob")

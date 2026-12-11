@@ -5717,6 +5717,9 @@ class Handler(BaseHTTPRequestHandler):
             res["in_project"] = False
             try:        # a linked Altium project gets the file in its own folder (nothing to copy); without one the download stays
                 put = bridge.put_outjob_in_project(proj, res["path"])
+                if put.get("listed"):
+                    res["message"] = f"Your Altium project already has an OutJob ({put['listed']}); Generate outputs uses it. This one is only for download."
+                    return self._send(200, res)
                 res.update(in_project=True, project_folder=put["folder"], project_file=put["file"], backup=put["backup"],
                            message=f"OutJob saved in your Altium project folder ({put['file']})."
                                    + (" The file that was there is kept in the project's .advisor-backup folder." if put["backup"] else "")
