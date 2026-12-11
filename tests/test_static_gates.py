@@ -120,3 +120,25 @@ def test_advisor_bridge_pas_structure():
     pas = next(ROOT.rglob("AdvisorBridge.pas"), None)
     assert pas is not None
     assert not _pas_problems(pas.read_text(encoding="utf-8", errors="replace"))
+
+
+def test_every_ui_script_parses():
+    """A syntax error in any page script breaks the whole app for the student, and string tests cannot see it (D review 11/12: a
+    stray `return` in previews.js). Every file under ui/js is parsed by node (as a module when it uses import/export)."""
+    import shutil
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node is not installed")
+    root = Path(__file__).resolve().parent.parent / "ui" / "js"
+    files = sorted(root.rglob("*.js")) + sorted(root.rglob("*.mjs"))
+    assert files, root
+    bad = []
+    for f in files:
+        text = f.read_text(encoding="utf-8")
+        module = f.suffix == ".mjs" or re.search(r"^\s*(import\s.+\sfrom\s|export\s)", text, re.M)
+        args = [node, "--input-type=module", "--check"] if module else [node, "--check", str(f)]
+        r = subprocess.run(args, input=text if module else None, capture_output=True, text=True, timeout=60)
+        if r.returncode:
+            out = (r.stderr or r.stdout).strip().splitlines()
+            bad.append(f"{f.relative_to(root)}: " + " | ".join([ln for ln in out if "Error" in ln][:1] + out[:2]))
+    assert not bad, bad
