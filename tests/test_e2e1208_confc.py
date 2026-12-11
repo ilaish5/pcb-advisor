@@ -72,3 +72,31 @@ def test_c2_summary_carries_the_make_anyway_record(empty, monkeypatch):
     monkeypatch.setattr(readiness, "override_current", lambda p: None)
     monkeypatch.setattr(readiness, "unchecked_override_current", lambda p: None)
     assert readiness.summary(empty)["made_anyway"] is None
+
+
+# ---- confusion 3: after Generate wrote the Gerbers again, the zip row no longer says "saved after these Gerbers"
+def test_c3_zip_row_follows_the_gerbers_on_disk_after_generate(empty, tmp_path):
+    import os
+
+    import jlc_upload
+    import lineage
+    import project as project_mod
+    from test_jlc_upload import _altium
+    out = _altium(tmp_path, empty)
+    pcb = out.parent / "board.PcbDoc"
+    pcb.write_bytes(b"pcb")
+    meta = project_mod.load_meta(empty)
+    meta["altium"]["pcb_file"] = str(pcb)
+    project_mod.save_meta(empty, meta)
+    newest = max(f.stat().st_mtime for f in out.rglob("*") if f.is_file())
+    os.utime(pcb, (newest + 600, newest + 600))
+    jlc_upload.gerber_zip(empty)
+    name = f"{empty}_gerbers.zip"
+    assert "saved after" in lineage.by_name(empty)[name]["reasons"][0]
+    for g in out.rglob("*"):                        # Generate in Altium: every Gerber written again, after the save
+        if g.is_file():
+            g.write_bytes(g.read_bytes() + b"\n")
+            os.utime(g, (newest + 1200, newest + 1200))
+    row = lineage.by_name(empty)[name]
+    assert row["status"] == "stale"                 # the zip itself is still the old one: Make again
+    assert not any("saved after" in r for r in row["reasons"])
