@@ -317,10 +317,12 @@ def _linked_pcb(project):
 
 
 def rules_result_key(d):
-    """Python twin of rules.js rulesResult(): 'below' | 'missing' | 'extra' | 'match' | 'stricter' | 'tighter' | 'differs'."""
+    """Python twin of rules.js rulesResult(): 'below' | 'covered' | 'missing' | 'extra' | 'match' | 'stricter' | 'tighter' | 'differs'."""
     verdict, st = d.get("verdict"), d.get("status") or d.get("Status")
     if verdict == "below_fab_min":
         return "below"
+    if d.get("tool_covered"):
+        return "covered"        # a tenting rule the script never writes: the tool covers it, the page says "Covered by the tool", it is no difference
     if st == "missing_on_board":
         return "missing"
     if st == "extra_on_board":
@@ -332,6 +334,13 @@ def rules_result_key(d):
     if verdict == "tighter_ok":
         return "tighter"
     return "differs"
+
+
+def rules_counts(diff):
+    """{below, differ} of a rules diff: the Rules page's own count (rules.js rulesSummary), so the rail and the page cannot say two numbers.
+    differ = the rows that need a look: missing, tighter, differs. Covered, matching, stricter and extra rows are not."""
+    keys = [rules_result_key(d) for d in diff]
+    return {"below": keys.count("below"), "differ": sum(1 for k in keys if k in ("missing", "tighter", "differs"))}
 
 
 def rules_state(project):
@@ -358,9 +367,7 @@ def rules_state(project):
         preset = rules_mod.get_jlc_preset(project_mod.board(project))
         doc = read_pcbdoc(pcb)
         diff = rules_mod.diff_rules(doc.get("rules", []), [r for r in preset.get("rules", []) if r.get("name") not in off], board_geom=doc)
-        keys = [rules_result_key(d) for d in diff]
-        res = {"linked": True, "below": keys.count("below"), "differ": sum(1 for k in keys if k in ("missing", "tighter", "differs")),
-               "missing_in_pcb": list(bridge.rules_missing(project))}
+        res = {"linked": True, **rules_counts(diff), "missing_in_pcb": list(bridge.rules_missing(project))}
     except Exception:       # noqa: BLE001 - the dot stays neutral
         res = None
     _RULES_MEMO[project] = (key, res)
