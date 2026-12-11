@@ -783,6 +783,10 @@ function altiumPollSync() {
   if (want && !altiumPollTimer) altiumPollTimer = setInterval(() => altiumAskAgain(), ALTIUM_POLL_MS);
   else if (!want && altiumPollTimer) { clearInterval(altiumPollTimer); altiumPollTimer = null; }
 }
+/* An Altium action was clicked, or the server refused one for the reach reason: ask now (the first ask also starts the poll when Altium answers starting/modal),
+   so the gate appears by itself when Altium starts from closed. Not awaited by the caller; redraws only when the answer changed the gate. */
+const altiumActionTouched = () => (altiumReach.state === 'unsupported' ? undefined : altiumAskAgain());
+const altiumRefusalTouched = text => (ALTIUM_FAIL_DOWN.test(String(text || '')) ? altiumActionTouched() : undefined);
 async function altiumAskAgain() {
   if (altiumPollBusy || document.hidden) return;
   altiumPollBusy = true;

@@ -17,7 +17,8 @@ def _run(tmp_path, steps):
              "const document={get hidden(){return hidden}};const window={addEventListener:(e,f)=>{if(e==='focus')focusCb=f}};"
              "const api=async()=>{log.fetch++;return queue.length>1?queue.shift():queue[0]};"
              "const render=()=>{log.render++};const setInterval=f=>{log.timers++;tick=f;return 1};const clearInterval=()=>{log.cleared++;tick=null};")
-    script = stubs + reach + probe + ";(async()=>{const out=[];" + steps + ";process.stdout.write(JSON.stringify(out))})()"
+    down = [ln for ln in SHELL.splitlines() if ln.startswith("const ALTIUM_FAIL_DOWN")][0] + "\n"
+    script = stubs + reach + down + probe + ";(async()=>{const out=[];" + steps + ";process.stdout.write(JSON.stringify(out))})()"
     (tmp_path / "t.js").write_text(script, encoding="utf-8")
     r = subprocess.run([shutil.which("node"), str(tmp_path / "t.js")], capture_output=True, text=True, encoding="utf-8")
     assert r.returncode == 0, r.stderr
@@ -55,3 +56,30 @@ def test_not_known_starts_no_timer_and_hidden_tab_does_not_probe(tmp_path):
 def test_window_focus_asks_again_and_redraws_on_change(tmp_path):
     o = _run(tmp_path, f"queue=[{STARTING},{OK}];await altiumProbe();await focusCb();out.push([log.render,log.fetch,!!tick])")
     assert o == [[1, 2, False]]
+
+
+MODAL = "{state:'modal',reachable:false,reason:'Altium is showing its Sign In window.',action:'Sign in.'}"
+CLOSED = "{state:'closed',reachable:true,reason:'',action:''}"
+
+
+@needs_node
+def test_h_probe_action_click_from_closed_probes_and_starts_poll(tmp_path):
+    o = _run(tmp_path, f"queue=[{CLOSED},{MODAL},{MODAL},{OK}];await altiumProbe();out.push([log.timers,altiumDown()]);"
+                       "await altiumActionTouched();out.push([log.fetch,altiumDown(),log.timers,!!tick,log.render]);"
+                       "await tick();out.push([altiumDown(),!!tick]);await tick();out.push([altiumDown(),!!tick])")
+    assert o[0] == [0, False]
+    assert o[1] == [2, True, 1, True, 1]        # the click probed, the gate shows, the poll runs, the page was redrawn, no focus event
+    assert o[2] == [True, True]
+    assert o[3] == [False, False]               # ready: the poll stops as before
+
+
+@needs_node
+def test_h_probe_refusal_of_reach_kind_probes_others_do_not(tmp_path):
+    s = (f"queue=[{MODAL}];await altiumRefusalTouched('Altium is showing its Sign In window: sign in');out.push(log.fetch);"
+         "await altiumRefusalTouched('Net not found');out.push(log.fetch)")
+    assert _run(tmp_path, s) == [1, 1]
+
+
+def test_h_probe_wired_in_click_and_api():
+    core = (pathlib.Path(__file__).resolve().parent.parent / "ui" / "js" / "core.js").read_text(encoding="utf-8")
+    assert "altiumActionTouched();" in core and "altiumRefusalTouched(data.error)" in core
