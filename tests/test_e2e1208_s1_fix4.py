@@ -14,7 +14,6 @@ KIT = (REPO / "ui" / "js" / "kit.js").read_text(encoding="utf-8")
 def _header_meta(rd, tmp_path):
     import subprocess
     i, j = RULES.index("const VERDICT"), RULES.index("const rulesSegGet")
-    k = RULES.index("function rulesHeader"),
     k0 = RULES.index("function rulesHeader")
     k1 = RULES.index("\n}\n", k0) + 3
     m0 = KIT.index("function metaLine")

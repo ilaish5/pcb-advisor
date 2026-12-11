@@ -678,7 +678,7 @@ def idea_change_summary(project, placed=False):
     if not prev:
         return None
     old = prev[-1]["idea"]
-    board, items, ch_board, ch_items = [], [], False, False
+    board, items = [], []
     lo, ln = _layers_of(old), _layers_of(saved)
     if ln is not None and lo != ln:
         board.append(f"layers {lo if lo is not None else '?'}\u2192{ln}")
