@@ -404,14 +404,31 @@ function outAltState() {
   if (OUT_ALT === null && outAltFor !== PROJECT) outLoadAlt();
   return OUT_ALT && OUT_ALT.files ? OUT_ALT : null;
 }
+/* W11: a folder row lists its files on a click ("Show files"), each with View (Gerber layers) and Download. The listing is read from the server
+   when the row is opened: it names only folders the summary above lists. */
+const outAltOpen = new Set(), outAltFiles = {};
+const outAltUrl = (folder, name, dl) => `/api/altium/outputs/file?${q()}&folder=${encodeURIComponent(folder)}&name=${encodeURIComponent(name)}${dl ? '&download=1' : ''}`;
+function outAltFileRows(f, showTimes, showLin) {
+  const got = outAltFiles[f.folder];
+  const cols = 3 + (showTimes ? 1 : 0) + (showLin ? 1 : 0);
+  if (!got) return `<tr class="out-alt-file"><td class="out-n muted" colspan="${cols}">Reading the folder...</td></tr>`;
+  return got.map(x => `<tr class="out-alt-file" data-alt-file="${esc(x.name)}"><td class="out-n">${esc(x.name)}</td>`
+    + (showTimes ? `<td class="muted c-mod" title="${esc(outFull(x.modified))}">${esc(outAgo(x.modified))}</td>` : '')
+    + (showLin ? '<td class="c-lin"></td>' : '')
+    + `<td class="num">${esc(outSize(x.size))}</td><td><div class="row-acts">`
+    + (typeof GERBER_FILE !== 'undefined' && GERBER_FILE.test(x.name) ? btn('View', {kind: 'line', size: 'sm', act: 'gerber-view', name: x.name, folder: f.folder, title: 'Look at this Gerber layer in the app (basic viewer)'}) : '')
+    + `<a class="btn icon sm out-dl" href="${esc(outAltUrl(f.folder, x.name, true))}" download="${esc(x.name)}" title="Download ${esc(x.name)}" aria-label="Download ${esc(x.name)}">${icon('download')}</a></div></td></tr>`).join('');
+}
 function outAltRows(a, showTimes, showLin) {
   if (!a) return '';
   return a.folders.map(f => {
     const name = f.folder === '.' ? 'Altium outputs (top level)' : f.folder;
-    return `<tr class="out-alt" data-folder="${esc(f.folder)}"><td class="out-n">${esc(name)}</td>`
+    const open = outAltOpen.has(f.folder);
+    const toggle = btn(open ? 'Hide files' : 'Show files', {kind: 'link', size: 'sm', act: 'out-alt-files', folder: f.folder, cls: 'out-alt-toggle', title: 'List the files of this folder, to look at a Gerber layer or download one'});
+    return `<tr class="out-alt" data-folder="${esc(f.folder)}"><td class="out-n">${esc(name)}${toggle}</td>`
       + (showTimes ? `<td class="muted c-mod" title="${esc(outFull(f.newest))}"><time datetime="${esc(f.newest)}" data-ago>${esc(outAgo(f.newest))}</time></td>` : '')
       + (showLin ? `<td class="c-lin">${tag("In Altium's outputs folder", '', (a.roots && a.roots.length ? a.roots : [a.root]).join('\n'))}</td>` : '')
-      + `<td class="num">${f.files} ${f.files === 1 ? 'file' : 'files'}</td><td></td></tr>`;
+      + `<td class="num">${f.files} ${f.files === 1 ? 'file' : 'files'}</td><td></td></tr>` + (open ? outAltFileRows(f, showTimes, showLin) : '');
   }).join('');
 }
 function outTable(files, a, timed) {
@@ -484,6 +501,17 @@ onAct('remake', async (el, d, e) => {
 onAct('remake-all', async (el, d, e) => {
   await outRemake(outOld(S.exports || []));
   return;
+});
+onAct('out-alt-files', async (el, d) => {
+  const folder = d.folder;
+  if (outAltOpen.has(folder)) { outAltOpen.delete(folder); renderCenter(true); return; }
+  outAltOpen.add(folder);
+  delete outAltFiles[folder];
+  renderCenter(true);
+  let r = null;
+  try { r = await api(`/api/altium/outputs/files?folder=${encodeURIComponent(folder)}`, undefined, {soft: true}); } catch (err) { r = null; }
+  outAltFiles[folder] = r && !r.error ? r.files || [] : [];
+  renderCenter(true);
 });
 onAct('view-export', async (el, d, e) => {
   openFileAsTab({name: d.name, path: d.name, fileType: 'export'});

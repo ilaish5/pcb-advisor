@@ -107,10 +107,8 @@ def _roots(project: str) -> list[pathlib.Path]:
     return out
 
 
-def outputs_summary(project: str) -> dict[str, Any]:
-    """What the linked Altium project's outputs folder holds now: per sub folder (Gerber, NC Drill, BOM, ...) the file count and the
-    newest write time. Read only. {"root": "", "folders": [], "files": 0, "newest": ""} when there is no folder."""
-    out: dict[str, Any] = {"root": "", "roots": [], "folders": [], "files": 0, "newest": ""}
+def _scan_outputs(project: str) -> list[tuple[pathlib.Path, dict[str, dict[str, Any]]]]:
+    """[(root, {sub folder ("" = the top level): {files, mtime}})] of every outputs folder that holds files. Read only."""
     per_root: list[tuple[pathlib.Path, dict[str, dict[str, Any]]]] = []
     for root in _roots(project):        # every folder Altium may have written to (a linked one and "Project Outputs for ..."), not just the first
         found: dict[str, dict[str, Any]] = {}
@@ -130,19 +128,79 @@ def outputs_summary(project: str) -> dict[str, Any]:
                 f["mtime"] = max(f["mtime"], mt)
         if found:
             per_root.append((root, found))
+    return per_root
+
+
+def _folder_key(root: pathlib.Path, sub: str, several: bool) -> str:
+    return (f"{root.name}/{sub}" if sub else root.name) if several else sub
+
+
+def outputs_summary(project: str) -> dict[str, Any]:
+    """What the linked Altium project's outputs folder holds now: per sub folder (Gerber, NC Drill, BOM, ...) the file count and the
+    newest write time. Read only. {"root": "", "folders": [], "files": 0, "newest": ""} when there is no folder."""
+    out: dict[str, Any] = {"root": "", "roots": [], "folders": [], "files": 0, "newest": ""}
+    per_root = _scan_outputs(project)
     if not per_root:
         return out
     out["root"], out["roots"] = str(per_root[0][0]), [str(r) for r, _ in per_root]
     folders: dict[str, dict[str, Any]] = {}
     for root, found in per_root:         # with two folders the rows say which one they are in
         for k, v in found.items():
-            f = folders.setdefault((f"{root.name}/{k}" if k else root.name) if len(per_root) > 1 else k, {"files": 0, "mtime": 0.0})
+            f = folders.setdefault(_folder_key(root, k, len(per_root) > 1), {"files": 0, "mtime": 0.0})
             f["files"] += v["files"]           # two roots with the same name (D:/fab/Outputs and <project>/Outputs) add up, never overwrite
             f["mtime"] = max(f["mtime"], v["mtime"])
     out["folders"] = [{"folder": k or ".", "files": v["files"], "newest": _iso(v["mtime"])} for k, v in sorted(folders.items())]
     out["files"] = sum(v["files"] for v in folders.values())
     out["newest"] = _iso(max((v["mtime"] for v in folders.values()), default=0)) if folders else ""
     return out
+
+
+def _folder_dirs(project: str, folder: str) -> list[pathlib.Path]:
+    """The directories behind one folder row of outputs_summary, by the row's own name. Only folders the summary lists exist here: the
+    client never names a path, only one of those names."""
+    per_root = _scan_outputs(project)
+    dirs = []
+    for root, found in per_root:
+        for sub in found:
+            if (_folder_key(root, sub, len(per_root) > 1) or ".") == folder:
+                dirs.append(root / sub if sub else root)
+    return dirs
+
+
+def outputs_files(project: str, folder: str) -> dict[str, Any]:
+    """{folder, files: [{name, size, modified}]} of one folder row of outputs_summary (files only, newest first)."""
+    files = []
+    for d in _folder_dirs(project, folder):
+        try:
+            names = sorted(os.listdir(d))[:2000]
+        except OSError:
+            continue
+        for n in names:
+            p = d / n
+            if is_side_file(n) or not p.is_file():
+                continue
+            try:
+                st = p.stat()
+            except OSError:
+                continue
+            files.append({"name": n, "size": st.st_size, "modified": _iso(st.st_mtime)})
+    files.sort(key=lambda f: f["name"].lower())
+    return {"folder": folder, "files": files}
+
+
+def outputs_file(project: str, folder: str, name: str) -> pathlib.Path:
+    """The path of one file of an outputs folder row, for the viewer and the download. Raises UploadError unless `name` is a plain file name
+    of a file that really is inside that folder (no separators, no '..', no link that leaves it)."""
+    if not name or name != pathlib.PurePath(name).name or name in (".", "..") or "\\" in name or "/" in name or "\x00" in name:
+        raise UploadError("not a file of this folder")
+    for d in _folder_dirs(project, folder):
+        p = d / name
+        try:
+            if p.is_file() and not is_side_file(name) and p.resolve().parent == d.resolve():
+                return p
+        except OSError:
+            continue
+    raise UploadError("no such file in this folder")
 
 
 def _is_excellon(path: pathlib.Path) -> bool:

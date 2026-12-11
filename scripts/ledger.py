@@ -154,6 +154,29 @@ def stable_key(kind, title, detail=""):
 
 # ---------------------------------------------------------------- adding
 
+def _subject(it):
+    """What a finding is about, for deciding whether an earlier reason still describes it: a DRC finding by its count and the objects the
+    report names, any other by the parts its text names."""
+    if it.get("kind") == "drc":
+        return ["drc", it.get("count"), sorted([str(o.get("a")), str(o.get("b"))] for o in it.get("objects") or [] if isinstance(o, dict))]
+    return ["refs", sorted(set(_REFS.findall(f"{it.get('title', '')} {it.get('detail', '')}")))]
+
+
+def _expire_reason(it):
+    """W12: the reason of an earlier acceptance goes on describing what was accepted. When the finding is open again and its subject is not the
+    one that was accepted (other objects, other count, or no record of what it was), the reason is dropped from the finding; the history
+    keeps it (it was written there when it was accepted)."""
+    if it.get("state") not in OPEN_STATES or not it.get("reason"):
+        return
+    if it.get("accepted_subject") == _subject(it) and it.get("accepted_subject") is not None:
+        return
+    _hist(it, it["state"], "the earlier reason is no longer shown: it was written for other findings than these")
+    it["reason"] = ""
+    it.pop("reason_cut", None)
+    it.pop("accepted_anyway", None)
+    it.pop("accepted_subject", None)
+
+
 def add(project, key, kind, title, detail="", page="", check=None, source="", severity="warn", extra=None, reopen_closed=True):
     """The item for `key`; created open, or returned as it is when it is already open / waiting. A closed item whose finding is back is
     re-opened (its history says so). An accepted item stays accepted until the file changes (see view)."""
@@ -167,13 +190,15 @@ def add(project, key, kind, title, detail="", page="", check=None, source="", se
                 if it["state"] == "closed" and reopen_closed:
                     _hist(it, "open", "the finding is back")
                 if title and it["state"] in OPEN_STATES:
-                    if it["title"] != str(title)[:200]:
+                    same_class = (it.get("wording_class") or "") == ((extra or {}).get("wording_class") or "")
+                    if it["title"] != str(title)[:200] and same_class:       # W14: the earlier wording is kept only while it describes the same thing
                         _hist(it, it["state"], f"earlier wording: {it['title']}")       # a reworded repeat never erases the first wording
                     it["title"] = str(title)[:200]
                     if detail:
                         it["detail"] = str(detail)[:2000]
                     if extra:
                         it.update(extra)
+                _expire_reason(it)
                 _save(project, doc)
                 return it
         doc["seq"] += 1
@@ -651,6 +676,7 @@ def accept(project, item_id, reason, make_anyway=False):
         else:
             it.pop("reason_cut", None)
         it["accepted_sha256"] = _pcb_sha(project)
+        it["accepted_subject"] = _subject(it)
         it["accepted_anyway"] = bool(make_anyway)
         _hist(it, "accepted", f"accepted: {reason[:REASON_CAP]}")
         _save(project, doc)
@@ -881,6 +907,11 @@ def sync_drc(project):
     except Exception:       # noqa: BLE001
         all_vias = None
     usual, layers = _board_context(project)
+    try:
+        import readiness
+        no_copper_ok = readiness.board_routed(project)       # unknown counts as routed: nothing is relabelled on a guess
+    except Exception:       # noqa: BLE001
+        no_copper_ok = True
     seen = set()
     with _LOCK:
         for r in rows:
@@ -913,9 +944,13 @@ def sync_drc(project):
             words = _split_words(split, r["count"])
             sep = ", " if words.startswith("all ") else ": "
             title = f"DRC {r['rule']}: {r['count']} {'violation' if r['count'] == 1 else 'violations'}" + (sep + words if words else "")
+            wclass = ""
+            if r["rule"] == "Un-Routed Net" and not no_copper_ok:
+                wclass = "not_routed"          # W14: on a board with no copper yet these are "not routed yet", not a fab reject
+                title = f"DRC {r['rule']}: {r['count']} {'violation' if r['count'] == 1 else 'violations'}: not routed yet (the board has no copper: press Route board)"
             it = add(project, f"drc:{r['rule']}", "drc", title, detail, page="pcb", check={"type": "drc_rule", "rule": r["rule"]},
                      source="design rule check", severity="block" if strict else "warn",
-                     extra={"count": r["count"], "jlc_item": jlc, "jlc_reject": strict, "severity": "block" if strict else "warn", "objects": r["pairs"][:20]})
+                     extra={"wording_class": wclass, "count": r["count"], "jlc_item": jlc, "jlc_reject": strict, "severity": "block" if strict else "warn", "objects": r["pairs"][:20]})
             doc = load(project)
             cur_it = _find(doc, it["id"])
             cur_it["last_check"] = {**_evidence(project, cur, (rec["drc"] or {}).get("total"), (rec["drc"] or {}).get("total"), r["count"], "drc_rule"),
@@ -955,6 +990,7 @@ def view(project):
             if it["state"] == "accepted" and it.get("accepted_sha256") and cur and cur != it["accepted_sha256"] and (it.get("check") or {}).get("type") not in ("erc", "placement"):
                 _hist(it, "open", "the board file changed after it was accepted: accepted for the old file only")
                 it.pop("accepted_sha256", None)
+                _expire_reason(it)
                 changed = True
         if changed:
             _save(project, doc)

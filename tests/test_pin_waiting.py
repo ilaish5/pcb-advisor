@@ -124,7 +124,7 @@ def test_confirm_all_settles_every_question_that_is_not_a_mismatch(empty):
     assert set(_decisions(empty)) == {"D1", "D2"}
 
 
-def test_a_part_the_library_verified_waits_like_any_other_and_is_listed_in_the_order_manifest(empty):
+def test_a_part_the_library_verified_waits_like_any_other_and_is_listed_in_the_order_manifest_only_as_verified(empty):
     _library(empty, {"D1": "C84256"})
     _bom(empty, "D1", "C84256")
     _draw(empty, {"D1": [("2", "+", "N1"), ("1", "-", "GND")]})
@@ -133,7 +133,8 @@ def test_a_part_the_library_verified_waits_like_any_other_and_is_listed_in_the_o
     pin_decisions.write_manifest(empty)
     doc = json.loads((store.pdir(empty) / "exports" / f"{empty}_order_manifest.json").read_text(encoding="utf-8"))
     assert [v["line"] for v in doc["verified_by_library_model"]] == ["D1"]
-    assert doc["verified_by_library_model"][0]["basis"] == pin_model.BASIS and [u["line"] for u in doc["unverified"]] == ["D1"]
+    assert doc["verified_by_library_model"][0]["basis"] == pin_model.BASIS
+    assert doc["unverified"] == []          # WIN-RUN W10: one bucket per part in the manifest, the library model's verdict is the stronger one
 
 
 def test_library_rows_carry_no_pin_button_unless_the_row_needs_its_own_look(empty):

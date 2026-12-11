@@ -4318,6 +4318,16 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/altium/outputs":            # what Altium's outputs folder holds now (folders, file counts, newest time)
             import jlc_upload
             return self._send(200, jlc_upload.outputs_summary(self.project()))
+        if path in ("/api/altium/outputs/files", "/api/altium/outputs/file"):       # W11: one folder row of the list, and one file of it (read only)
+            import jlc_upload
+            folder = self.query("folder") or ""
+            if path.endswith("/files"):
+                return self._send(200, jlc_upload.outputs_files(self.project(), folder))
+            try:
+                f = jlc_upload.outputs_file(self.project(), folder, self.query("name") or "")
+                return self._send(200, f.read_bytes(), "application/octet-stream", {"Content-Disposition": f'attachment; filename="{f.name}"'})
+            except (jlc_upload.UploadError, OSError) as exc:
+                return self._send(404, {"error": str(exc)})
         if path == "/api/jlc/gerber-zip":            # the zip made last time (files, when written, what is missing); nothing is built
             import jlc_upload
             return self._send(200, jlc_upload.zip_info(self.project()))

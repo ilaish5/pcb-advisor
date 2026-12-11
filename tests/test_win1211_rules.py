@@ -49,3 +49,67 @@ def test_w8_gate_chip_names_the_reject_items_not_waiting_for_the_board():
     js = (pathlib.Path(__file__).resolve().parent.parent / "ui" / "js" / "views" / "outputs.js").read_text(encoding="utf-8")
     assert "g.reject ? `${plural(g.reject, 'DRC item')} JLC would reject`" in js
     assert js.index("g.reject ? `${plural") < js.index("waiting for ${OUT_WAITS")
+
+
+# ---- W11: the folder rows of the Outputs list list their files; files are served only from those folders
+def _linked_outputs(empty, tmp_path):
+    import project as project_mod
+    alt = tmp_path / "alt"
+    gdir = alt / "Project Outputs for X" / "Gerber"
+    gdir.mkdir(parents=True)
+    (gdir / "board.GTL").write_text("%FSLAX24Y24*%\n%MOMM*%\nD10*\nX0Y0D02*\nX10000Y0D01*\nM02*\n", encoding="utf-8")
+    (gdir / "board.GKO").write_text("M02*\n", encoding="utf-8")
+    (alt / "secret.txt").write_text("not in an outputs folder", encoding="utf-8")
+    meta = project_mod.load_meta(empty)
+    meta["altium"] = {"project_file": str(alt / "x.PrjPcb"), "pcb_file": "", "outputs_dir": ""}
+    project_mod.save_meta(empty, meta)
+    return alt
+
+
+def test_w11_a_folder_row_lists_its_files_and_serves_them(empty, tmp_path):
+    import jlc_upload
+    _linked_outputs(empty, tmp_path)
+    folders = [f["folder"] for f in jlc_upload.outputs_summary(empty)["folders"]]
+    assert folders == ["Gerber"]
+    names = [f["name"] for f in jlc_upload.outputs_files(empty, "Gerber")["files"]]
+    assert names == ["board.GKO", "board.GTL"]
+    assert jlc_upload.outputs_file(empty, "Gerber", "board.GTL").read_text(encoding="utf-8").startswith("%FS")
+    assert jlc_upload.outputs_files(empty, "Nope")["files"] == []
+
+
+def test_w11_nothing_outside_the_listed_folders_is_served(empty, tmp_path):
+    import jlc_upload
+    _linked_outputs(empty, tmp_path)
+    for folder, name in [("Gerber", "../../secret.txt"), ("Gerber", r"..\..\secret.txt"), ("..", "secret.txt"), ("../..", "secret.txt"),
+                         ("Gerber", "/etc/passwd"), ("Gerber", ""), ("Gerber", "nothere.gtl"), ("Gerber", "..")]:
+        try:
+            jlc_upload.outputs_file(empty, folder, name)
+        except jlc_upload.UploadError:
+            continue
+        raise AssertionError(f"served {folder!r} {name!r}")
+
+
+def test_w11_the_outputs_view_has_a_files_toggle_with_view_for_gerber_layers():
+    import pathlib
+    js = (pathlib.Path(__file__).resolve().parent.parent / "ui" / "js" / "views" / "outputs.js").read_text(encoding="utf-8")
+    gv = (pathlib.Path(__file__).resolve().parent.parent / "ui" / "js" / "views" / "gerbview.js").read_text(encoding="utf-8")
+    assert "out-alt-files" in js and "/api/altium/outputs/files" in js and "act: 'gerber-view'" in js and "folder:" in js
+    assert "/api/altium/outputs/file?" in gv and "d.folder" in gv
+
+
+def test_w4_the_route_gate_passes_when_the_diff_pair_extra_sits_on_the_boards_own_rule(monkeypatch, tmp_path):
+    import altium.bridge as bridge
+    bridge_ = _setup(monkeypatch, tmp_path, _dp("DiffPair_6_8", "8mil"), [_dp("DiffPairsRouting", "8mil")])
+    reached = type("Reached", (Exception,), {})
+
+    def stop(*a, **k):
+        raise reached()
+    monkeypatch.setattr(bridge, "_linked", lambda p: tmp_path / "x.PrjPcb")
+    monkeypatch.setattr(bridge, "capabilities_cached", stop)          # the first call after the rules gate
+    try:
+        bridge_.route_pcb("x")
+    except reached:
+        return
+    except bridge.BridgeError as exc:
+        raise AssertionError(f"the route gate refused: {exc}")
+    raise AssertionError("route_pcb did not get past the gate")

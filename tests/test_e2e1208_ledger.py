@@ -292,3 +292,52 @@ def test_w9_made_anyway_names_the_rule_counts_and_the_note_counts_them_once(empt
     assert "2 open" in open_sec and "Minimum Solder Mask Sliver 2" in open_sec and "Minimum Solder Mask Sliver 5" not in open_sec
     risks = note.split("## Accepted risks")[1].split("##")[0]
     assert "Minimum Solder Mask Sliver" in risks and "3" in risks and "made anyway" in risks
+
+
+# ---- W12 (WIN-RUN 11/12): a reason written for other violations is not kept on the finding
+def _obj(a, b):
+    return {"rule": "Minimum Solder Mask Sliver", "a": a, "b": b, "count": 1}
+
+
+def test_w12_the_old_reason_is_dropped_when_the_violations_change(empty):
+    it = ledger.add(empty, "drc:Sliver", "drc", "DRC Sliver: 11 violations", "J1 pads", page="pcb", check={"type": "drc_rule", "rule": "Sliver"},
+                    extra={"count": 11, "jlc_reject": True, "objects": [_obj("pad J1-1", "pad J1-2")]})
+    ledger.accept(empty, it["id"], "J1 USB-C library footprint: 0.098 mm dams, verify at JLC", make_anyway=True)
+    ledger.reopen(empty, it["id"], "the board file changed")
+    # the same violations again: the reason still describes them
+    again = ledger.add(empty, "drc:Sliver", "drc", "DRC Sliver: 11 violations", "J1 pads", page="pcb",
+                       extra={"count": 11, "objects": [_obj("pad J1-1", "pad J1-2")]})
+    assert again["reason"].startswith("J1 USB-C")
+    # other parts, other count: the note describes other objects
+    other = ledger.add(empty, "drc:Sliver", "drc", "DRC Sliver: 96 violations", "U1 pads", page="pcb",
+                       extra={"count": 96, "objects": [_obj("pad U1-1", "pad U1-2")]})
+    assert other["reason"] == "" and not other.get("accepted_anyway")
+    assert any("J1 USB-C" in h["note"] for h in other["history"])        # the history still holds it
+    assert "J1 USB-C" not in json.dumps({k: v for k, v in other.items() if k != "history"})
+
+
+def test_w12_an_old_acceptance_with_no_record_of_its_subject_does_not_keep_its_reason(empty):
+    it = ledger.add(empty, "drc:S2", "drc", "DRC S2: 5 violations", "x", page="pcb", extra={"count": 5, "objects": []})
+    doc = ledger.load(empty)
+    doc["items"][0].update(reason="an older reason about J1", state="open")
+    ledger._save(empty, doc)
+    got = ledger.add(empty, "drc:S2", "drc", "DRC S2: 5 violations", "x", page="pcb", extra={"count": 5, "objects": []})
+    assert got["reason"] == ""
+
+
+# ---- W14 (WIN-RUN 11/12): the title follows the class: unrouted nets on a board with no copper are "not routed yet", not a reject
+def test_w14_an_unrouted_finding_follows_the_board_state_and_drops_the_false_history(empty, monkeypatch):
+    UNR = "Un-Routed Net Constraint"
+    monkeypatch.setattr(board_results, "_stale", lambda project, rec: False)
+    monkeypatch.setattr(ledger, "_pcb_sha", lambda p: "h1")
+    monkeypatch.setattr(readiness, "usual_board", lambda p: True)
+    drc = {"rules": {UNR: 155}, "total": 155, "unrouted": 155, "clean": False, "complete": True, "violations": [f"{UNR}: Between Net A and Net B"] * 155}
+    rec = {"ts": 1, "op": "drc", "ok": True, "pcb": "x.PcbDoc", "pcb_sha256": "h1", "drc": drc}
+    (store.pdir(empty) / "board-log.jsonl").write_text(json.dumps(rec) + "\n", encoding="utf-8")
+    monkeypatch.setattr(readiness, "board_routed", lambda p: True)
+    it = next(i for i in ledger.sync_drc(empty)["items"] if i["key"] == "drc:Un-Routed Net")
+    assert "not routed yet" not in it["title"]
+    monkeypatch.setattr(readiness, "board_routed", lambda p: False)
+    it = next(i for i in ledger.sync_drc(empty)["items"] if i["key"] == "drc:Un-Routed Net")
+    assert "not routed yet" in it["title"] and "rejects" not in it["title"]
+    assert not any("rejects" in h["note"] for h in it["history"])        # the earlier wording was about another class
