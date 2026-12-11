@@ -145,7 +145,9 @@ def test_the_page_is_remembered_across_a_reload():
     shell, boot = _src("js/shell.js"), _src("js/boot.js")
     assert "saveMain()" in _fn(shell, "setMain") and "MAIN_KEY" in shell
     init = _fn(boot, "initialMain")
-    assert init.index("URLQ.get('page')") < init.index("savedMain()") < init.index("stageItem(!S.idea.confirmed")      # ?page= wins, then the saved page
+    assert init.index("URLQ.get('page')") < init.index("savedMain()") < init.index("defaultMain()")      # ?page= wins, then the saved page, then the default
+    assert "stageItem(!S.idea.confirmed" in _fn(boot, "defaultMain")
+    # the behaviour (a remembered page, stage or not, reopens after a reload) is checked in a real browser: tests/e2e_js/nonstage_reload.js
 
 
 def test_the_first_paint_has_the_frame_colour_before_any_script():
