@@ -475,8 +475,8 @@ function pvStepBtn(step, o) {       // o.disabled / o.title: the page can hold t
   o = o || {};
   if (step === 'place' && typeof constraintTargetsOpen === 'function' && constraintTargetsOpen().length) o = {...o, disabled: true, title: 'Pick the part of each constraint listed on the Layout page first'};
   const rep = pvAltiumLinked() ? pvReplaceAction(step, pvNote[c.page], pvBusy) : null;       // the replace is offered where the step is offered
-  return (pvAltiumLinked() ? btn(pvBusy === step ? c.doing : c.label, {kind: o.kind || 'line', act: 'altium-step', step, title: o.title || c.title, disabled: pvBusy || o.disabled ? true : undefined}) : '') +
-    (rep ? btn(rep.label, {kind: 'pri', act: 'altium-step', step, replace: '1', title: c.ask, disabled: o.disabled ? true : undefined}) : '');
+  if (rep) return btn(rep.label, {kind: 'pri', act: 'altium-step', step, replace: '1', title: c.ask, disabled: o.disabled ? true : undefined});       // INSTEAD of the step's own button: pressing that again would only repeat the refusal
+  return pvAltiumLinked() ? btn(pvBusy === step ? c.doing : c.label, {kind: o.kind || 'line', act: 'altium-step', step, title: o.title || c.title, disabled: pvBusy || o.disabled ? true : undefined}) : '';
 }
 function pvStepText(st, i, all) {       // the words of one step of the live list
   return st.state === 'running' && i === all.length - 1 ? PV_STEPS[pvBusy].busy : st.label + (st.state === 'done' && st.note ? ': ' + st.note : '');

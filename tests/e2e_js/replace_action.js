@@ -12,4 +12,6 @@ assert(a && /hand moves are lost/.test(a.label), 'the label says hand moves are 
 assert(Object.keys(PV_REPLACE_WORDS).every(k => /lost/.test(PV_REPLACE_WORDS[k])), 'every replace says what is lost');
 // the step text itself says it too
 assert(/including any part you moved by hand/.test(js), 'the Place ask names hand moves');
+// one way forward, one button: the replace button stands in for the step's own button
+assert(/if \(rep\) return btn\(rep\.label/.test(js) && !/\(rep \? btn\(rep\.label/.test(js));
 console.log('ok');
