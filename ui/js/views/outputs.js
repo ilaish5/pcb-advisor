@@ -379,12 +379,8 @@ function outHeader(files, hasAlt) {
   const actions = (linked ? outOutjobBtn(false) : '') + menu({label: 'Export', iconAfter: 'chev'}, outExportItems());
   const primary = linked ? outAltiumBtn(true) : outOutjobBtn(true);
   const old = outOld(files).length;
-  let meta = metaLine([...(files.length ? [{n: files.length, label: files.length === 1 ? 'file' : 'files'}, {label: 'in ' + (S.exports_dir || 'exports/'), always: true, title: S.exports_dir ? 'The folder the exported files are written to: ' + S.exports_dir : undefined}] : []),
+  let meta = metaLine([...(files.length ? [{n: files.length, label: files.length === 1 ? 'file' : 'files'}, {label: 'in exports/', always: true, title: 'The exports folder of this project'}] : []),
     {n: old, label: 'out of date', tone: 'warn', title: 'Made from a design that has changed since, or edited by hand: export again before ordering'}]);
-  if (S.exports_dir) {       // O5: the full path stays whole; it may break only after a separator
-    const shown = kesc(S.exports_dir);
-    meta = meta.replace('>in ' + shown + '<', '>in ' + shown.replace(/([\\/])/g, '$1<wbr>') + '<');
-  }
   return viewHeader({title: 'Outputs', meta, actions, primary, next: vhNext('outputs')});
 }
 const outExportItems = () => [

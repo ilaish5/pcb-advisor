@@ -69,6 +69,15 @@ def test_dfm_steps_2_to_4_lock_follows_the_zip():
     assert not locked(b, "Open jlcdfm.com") and not locked(b, "Find my report") and 'href="https://jlcdfm.com"' in b
 
 
+def test_outputs_header_never_shows_a_machine_path():
+    fn = _fn(JS / "views" / "outputs.js", "outHeader")
+    prog = ("const S = {exports_dir: 'C:\\\\Users\\\\x\\\\projects\\\\p\\\\exports'}; const outLinked = () => false, outOld = () => [], outOutjobBtn = () => '', outAltiumBtn = () => '', outExportItems = () => [], menu = () => '',"
+            " vhNext = () => '', metaLine = a => a.map(i => i.label + '|' + (i.title || '')).join(';'), viewHeader = o => o.meta || '';"
+            + fn + "\nconsole.log(JSON.stringify(outHeader([{name: 'a.csv'}], false)));")
+    out = _node(prog)
+    assert "in exports/" in out and "C:" not in out and "Users" not in out
+
+
 def test_next_schematic_reason_names_the_pending_proposals():
     shell = (JS / "shell.js").read_text(encoding="utf-8")
     assert "Approve the proposed parts first." in shell
