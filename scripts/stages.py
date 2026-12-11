@@ -5,7 +5,9 @@ the data it happens to hold. Registered with ext.MODEL (model keys: rev, stages,
       state     not_started | in_progress | issues | clean | blocked
       severity  "" | "warn" | "bad": the dot's colour when the state is not clean (clean is green, blocked is red, not_started is neutral)
       open      the number the dot's hint shows (what is left to do), 0 when none
-      primary   true for the first stage that is not clean: where the work goes on
+      primary   true for the stage of now[0] (derive_now): where the work goes on; the header, the rail and Next all agree
+    now: [{id, what, why, page, act, blocks, tone}]: THE one ranked list of what the student can do (blockers, waiting proposals,
+      pins to check, the rest). Derived only from the facts the model already holds; no new store.
     rev: a digest of name / size / mtime of the files the stages are made from. Stat only: it is computed on every poll.
 
 Nothing here is a new fact: each rule reads a number the model already holds (or the board log, or the gate store.manufacturing_warning).
@@ -56,7 +58,7 @@ def idea_stage(model):
     return _stage("idea", "in_progress" if has else "not_started", "Not confirmed yet", next_={"label": "Confirm the idea", "act": "go:idea"})
 
 
-def bom_stage(model):
+def bom_stage(model, pins=0):
     """The BOM's counts, server side (what shell.js stageStatus('bom') used to count in the browser)."""
     total = out = wrong = review = unchecked = 0
     for l in model.get("bom") or []:
@@ -95,6 +97,8 @@ def bom_stage(model):
         return _stage("bom", "issues", ", ".join(parts), "bad", out + wrong, next_={"label": "Fix the BOM", "act": "go:bom"})
     if review + unchecked:
         return _stage("bom", "in_progress" if unchecked and not review else "issues", ", ".join(parts), "warn", review + unchecked, next_={"label": "Review the BOM", "act": "go:bom"})
+    if pins:       # stock and library are fine; the parts whose pins nobody checked yet wait (store.pins_to_resolve, the gate's own count): amber, never blocking
+        return _stage("bom", "issues", f"Library built, {_pins_words(pins)} to check", "warn", pins, next_=nxt)
     return _stage("bom", "clean", f"{_plural(total, 'part line')}, all in stock", next_=nxt)
 
 
@@ -313,10 +317,12 @@ def _linked_pcb(project):
 
 
 def rules_result_key(d):
-    """Python twin of rules.js rulesResult(): 'below' | 'missing' | 'extra' | 'match' | 'stricter' | 'tighter' | 'differs'."""
+    """Python twin of rules.js rulesResult(): 'below' | 'covered' | 'missing' | 'extra' | 'match' | 'stricter' | 'tighter' | 'differs'."""
     verdict, st = d.get("verdict"), d.get("status") or d.get("Status")
     if verdict == "below_fab_min":
         return "below"
+    if d.get("tool_covered"):
+        return "covered"        # a tenting rule the script never writes: the tool covers it, the page says "Covered by the tool", it is no difference
     if st == "missing_on_board":
         return "missing"
     if st == "extra_on_board":
@@ -328,6 +334,13 @@ def rules_result_key(d):
     if verdict == "tighter_ok":
         return "tighter"
     return "differs"
+
+
+def rules_counts(diff):
+    """{below, differ} of a rules diff: the Rules page's own count (rules.js rulesSummary), so the rail and the page cannot say two numbers.
+    differ = the rows that need a look: missing, tighter, differs. Covered, matching, stricter and extra rows are not."""
+    keys = [rules_result_key(d) for d in diff]
+    return {"below": keys.count("below"), "differ": sum(1 for k in keys if k in ("missing", "tighter", "differs"))}
 
 
 def rules_state(project):
@@ -354,9 +367,7 @@ def rules_state(project):
         preset = rules_mod.get_jlc_preset(project_mod.board(project))
         doc = read_pcbdoc(pcb)
         diff = rules_mod.diff_rules(doc.get("rules", []), [r for r in preset.get("rules", []) if r.get("name") not in off], board_geom=doc)
-        keys = [rules_result_key(d) for d in diff]
-        res = {"linked": True, "below": keys.count("below"), "differ": sum(1 for k in keys if k in ("missing", "tighter", "differs")),
-               "missing_in_pcb": list(bridge.rules_missing(project))}
+        res = {"linked": True, **rules_counts(diff), "missing_in_pcb": list(bridge.rules_missing(project))}
     except Exception:       # noqa: BLE001 - the dot stays neutral
         res = None
     _RULES_MEMO[project] = (key, res)
@@ -599,28 +610,179 @@ def checks_stage(model):
 
 # ---------------------------------------------------------------- the model
 
+def _pins_words(n):
+    return f"{n} part's pins" if n == 1 else f"{n} parts' pins"
+
+
+def _pins_waiting_count(project):
+    """THE count of parts whose pins wait for a check: store.pins_to_resolve rows that can be decided now (what the BOM chip, the gate's
+    warning and the agent count). None when it cannot be told: then nothing is said about it."""
+    try:
+        return sum(1 for r in store.pins_to_resolve(project) if r.get("decidable", True))
+    except Exception:       # noqa: BLE001 - not known is not "zero parts wait", but nothing is invented either
+        return None
+
+
 def derive(project, model):
-    """The stages of the project from the model dict built so far (+ the board log and the gate)."""
+    """The stages of the project from the model dict built so far (+ the board log and the gate), and the one `now` list.
+    Returns (stages, board_check, now)."""
     import board_results
     lt = board_results.latest(project)
     pcb_st = pcb_stage(project, model, lt)
     ra = routing_audit(project, routed=_pcb_routed(model, lt))
     if ra and ra.get("notices"):
         pcb_st["notices"] = list(ra["notices"])
-    stages = [idea_stage(model), bom_stage(model), sch_stage(project, model), pcb_st, rules_stage(project),
+    pins = _pins_waiting_count(project) or 0
+    stages = [idea_stage(model), bom_stage(model, pins), sch_stage(project, model), pcb_st, rules_stage(project),
               outputs_stage(project, model), checks_stage(model)]
-    _mark_primary(stages)
-    return stages, board_check_of(lt)
+    idea = model.get("idea") or {}
+    change = idea_change_summary(project, placed=_board_started(project, model)) if idea.get("confirmed") and idea.get("changed_since_confirm") else None
+    now = derive_now(model, stages, pins, change)
+    _mark_primary(stages, now)
+    return stages, board_check_of(lt), now
 
 
-def _mark_primary(stages):
-    """The first stage with work left is the primary one. A Schematic in "issues" (ERC findings the student may accept) is orange but never
-    primary: the big first-step button must not keep sending the student back to review it."""
-    for s in stages:
-        if s["state"] in ("clean", "done") or (s["id"] == "sch" and s["state"] == "issues"):
+IDEA_CHANGED_WHAT = "Idea changed after you confirmed it: re-confirm it"
+IDEA_CHANGED_WHY = ("Board size and layer count from the requirements were already applied when you saved. Re-confirming only marks the idea confirmed. "
+                    "Parts, schematic and layout are not changed or re-checked: look at them against what changed.")
+
+
+def _layers_of(idea):
+    """The layer count the newest requirement states (the rule store.sync_layers_from_idea applies at Save), or None."""
+    import board_layers
+    best, best_ts = None, ""
+    for it in (idea or {}).get("agreed") or []:
+        n = board_layers.from_text(it.get("topic"), it.get("text"))
+        if n in board_layers.LAYER_CHOICES and str(it.get("ts") or "") >= best_ts:
+            best, best_ts = n, str(it.get("ts") or "")
+    return best
+
+
+def _size_of(idea):
+    b = (idea or {}).get("board") or {}
+    return (b["width_mm"], b["height_mm"]) if b.get("width_mm") and b.get("height_mm") else None
+
+
+def idea_change_summary(project, placed=False):
+    """What changed in the idea since it was confirmed: {changes: [short phrases], touches: str} from store.idea_versions (the last version at or
+    before idea.confirmed_at) against the saved idea; None when no such version exists or nothing differs (the caller then says it in general
+    words). Layers and board size touch Layout and Rules; requirement items and the description touch BOM and Schematic (and Layout once the
+    board was placed)."""
+    import board_layers
+    try:
+        saved = store.load_idea(project)
+        at = str(saved.get("confirmed_at") or "")
+        prev = [v for v in store.idea_versions(project) if at and str(v.get("ts") or "") <= at and isinstance(v.get("idea"), dict)]
+    except Exception:       # noqa: BLE001 - not known is the general text, never a guess
+        return None
+    if not prev:
+        return None
+    old = prev[-1]["idea"]
+    board, items = [], []
+    lo, ln = _layers_of(old), _layers_of(saved)
+    if ln is not None and lo != ln:
+        board.append(f"layers {lo if lo is not None else '?'}\u2192{ln}")
+    so, sn = _size_of(old), _size_of(saved)
+    if sn and so and so != sn:
+        board.append(f"size {so[0]:g}\u00d7{so[1]:g}\u2192{sn[0]:g}\u00d7{sn[1]:g} mm")
+    oa = {i.get("topic"): i for i in old.get("agreed") or []}
+    na = {i.get("topic"): i for i in saved.get("agreed") or []}
+    about_layers = lambda i: board_layers.from_text(i.get("topic"), i.get("text")) is not None       # noqa: E731 - said as "layers a\u2192b"
+    for t in sorted(set(oa) | set(na), key=str):
+        a, b = oa.get(t), na.get(t)
+        if any(x and about_layers(x) for x in (a, b)) and board:
             continue
-        s["primary"] = True
-        break
+        if a is None:
+            items.append(f"{t} added")
+        elif b is None:
+            items.append(f"{t} removed")
+        elif (a.get("text"), a.get("status")) != (b.get("text"), b.get("status")):
+            items.append(f"{t} edited")
+    if (old.get("goal") or "") != (saved.get("goal") or ""):
+        items.append("description edited")
+    changes = board + items
+    if not changes:
+        return None
+    touches = []
+    if board:
+        touches.append("Layout and Rules (" + ("layers" if any(c.startswith("layers") for c in board) else "") + (", " if len(board) > 1 else "")
+                       + ("board size" if any(c.startswith("size") for c in board) else "") + ")")
+    if items:
+        touches.append(("BOM, Schematic and Layout" if placed else "BOM and Schematic") + " (requirements)")
+    return {"changes": changes, "touches": "; ".join(touches)}
+
+
+def _idea_changed_item(summary):
+    if not summary:
+        return _item("idea:changed", IDEA_CHANGED_WHAT, IDEA_CHANGED_WHY, "idea", tone="warn")
+    ch = summary["changes"]
+    shown = ", ".join(ch[:3]) + (f", and {len(ch) - 3} more" if len(ch) > 3 else "")
+    why = (f"This touches: {summary['touches']}. Board size and layer count from the requirements were already applied when you saved. "
+           "Re-confirming only marks the idea confirmed. Parts, schematic and layout are not changed or re-checked: look at them against what changed.")
+    return _item("idea:changed", f"Changed since you confirmed: {shown}; re-confirm it", why, "idea", tone="warn")
+
+
+def _item(id_, what, why, page, act=None, blocks=False, tone=""):
+    return {"id": id_, "what": what, "why": why, "page": page, "act": act or "go:" + page, "blocks": bool(blocks), "tone": tone}
+
+
+def derive_now(model, stages, pins=0, idea_change=None):
+    """THE one list of what the student can do, ranked: 1 blockers (a stage that is blocked, or in a bad state), 2 proposals waiting on any
+    page (idea proposals and drafts, proposed BOM parts), 3 parts whose pins wait for a check, 4 every other stage that has work left in
+    stage order. An idea edited after it was confirmed is an item too (`idea:changed`): it stays in the list until re-confirmed and sits
+    next to the top, but never first while another non-blocking item exists, so Next does not jump back to the Idea. The Schematic's
+    ERC findings (which the student may accept) come last. Nothing here is a new fact: the stage rows, the idea, the proposals and the
+    pins count the model holds."""
+    by = {s["id"]: s for s in stages}
+    idea = model.get("idea") or {}
+    blockers, waiting, rest, last = [], [], [], []
+    n_prop = sum(1 for i in idea.get("agreed") or [] if i.get("status") == "proposed")
+    draft = model.get("idea_draft") or {}
+    changes = int(draft.get("changes") or 0) if draft.get("active") else 0
+    idea_waiting = bool(n_prop or changes)
+    if idea_waiting:
+        what = f"{_plural(n_prop, 'idea proposal')} waiting" if n_prop else f"{_plural(changes, 'idea change')} not saved yet"
+        then = "" if idea.get("confirmed") else ", then confirm the idea"
+        waiting.append(_item("idea:waiting", what, "Accept or edit them on the Idea page, then save" + then, "idea", tone="warn"))
+    n_bom = sum(1 for p in model.get("proposals") or [] if p.get("status") == "pending" and p.get("kind", "bom") == "bom")
+    if n_bom:
+        waiting.append(_item("bom:proposals", f"{_plural(n_bom, 'proposed part')} waiting for your approval", "Approve or dismiss them on the BOM page", "bom", tone="warn"))
+    changed = bool(idea.get("confirmed") and idea.get("changed_since_confirm"))
+    pins_item = _item("bom:pins", f"{_pins_words(pins)} to check", "Confirm them against the datasheet on the BOM page; this holds nothing back", "bom", tone="warn") if pins else None
+    for sid in ORDER:
+        st = by.get(sid)
+        if not st or st["state"] in ("clean", "done"):
+            continue
+        if sid == "idea" and (idea_waiting or changed):
+            continue                    # said by idea:waiting / idea:changed
+        if sid == "bom" and ((pins_item and str(st.get("reason")).startswith("Library built,")) or (n_bom and st["state"] == "not_started")):
+            continue                    # said by bom:pins / bom:proposals
+        gate = st.get("gate") or {}
+        blocks = (st["state"] == "blocked" and not gate.get("quiet")) or (st["state"] == "issues" and st.get("severity") == "bad")
+        nxt = st.get("next") or {}
+        act = nxt.get("act") or "go:" + sid
+        page = act[3:] if act.startswith("go:") and act[3:] in LABELS else sid       # the page the step is on (a blocked Outputs says "Route the board": Layout)
+        item = _item("stage:" + sid, nxt.get("label") or LABELS[sid], st.get("reason") or "", page, act, blocks,
+                     "bad" if blocks else (st.get("severity") or ""))
+        if blocks:
+            blockers.append(item)
+        elif sid == "sch" and st["state"] == "issues":
+            last.append(item)
+        else:
+            rest.append(item)
+    non = waiting + ([pins_item] if pins_item else []) + rest + last
+    if changed:
+        non.insert(min(1, len(non)), _idea_changed_item(idea_change))
+    return blockers + non
+
+
+def _mark_primary(stages, now=None):
+    """primary = the stage of now[0], so the header, the rail and every Next agree. (Before: the first stage that was not clean.)"""
+    if now is None:
+        now = derive_now({}, stages, 0)
+    page = now[0]["page"] if now else None
+    for s in stages:
+        s["primary"] = s["id"] == page
 
 
 _CONVERSATION_LOG = re.compile(r"usage-log|chat|conversation|thread|session", re.I)    # written on every chat line / click: no stage is made from them
@@ -676,9 +838,9 @@ def _net_facts(project):
 @ext.register("model")
 def _model(project, model):
     import board_results
-    stages, chk = derive(project, model)
+    stages, chk, now = derive(project, model)
     ra = routing_audit(project, routed=_pcb_routed(model, board_results.latest(project)))
-    return {"rev": rev(project), "stages": stages, "stage_sheets": sheets_counts(model), **_net_facts(project), "board_check": chk,
+    return {"rev": rev(project), "stages": stages, "now": now, "stage_sheets": sheets_counts(model), **_net_facts(project), "board_check": chk,
             "routing_audit": ra, "nc_proposal": store.nc_proposal(project), "draft": draft_summary(project), "erc": _erc(project),
             "mcp_checks": _mcp_checks(project)}
 

@@ -266,7 +266,7 @@ function ideaNotices() {
   const nAssumed = ideaItems().filter(i => i.status === 'confirmed' && reqAssumed(i)).length;
   const assumed = nAssumed ? {k: 'idea:assumed', type: 'info', label: nAssumed === 1 ? "1 value is the agent's guess" : `${nAssumed} values are the agent's guesses`, title: ASSUMED_TIP,
     panel: `<p>${esc(nAssumed === 1 ? "One requirement was accepted in bulk but is still the agent's guess" : nAssumed + " requirements were accepted in bulk but are still the agent's guesses")}. ${esc(ASSUMED_TIP)}: use Confirm on its row.</p>`} : null;
-  return noticeArea('idea', [saved, stale, conflicts, assumed]);
+  return noticeArea('idea', [nowChip('idea:changed', 'idea'), nowChip('idea:waiting', 'idea'), saved, stale, conflicts, assumed]);
 }
 const ideaTopHTML = () => ideaNotices() + ideaNextHTML() + ideaQuestionsHTML() + draftBarHTML();       // the notice area is first, under the header, like on every other page
 

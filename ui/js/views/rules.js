@@ -84,7 +84,7 @@ function rulesHeader(rd) {
     linked && {n: sm.differ, label: 'differ on your board', tone: 'warn', title: 'Missing from the board, or different from the preset with no JLC minimum to judge them by'},
     linked && {n: (rd.missing_in_pcb || []).length, label: 'missing from the PcbDoc', tone: 'bad', title: (rd.missing_in_pcb || []).join(', ') + ": DRC and outputs use Altium's defaults for these. Apply the rules in Altium again."},
     linked && {n: sm.below, label: 'below JLC minimum', tone: 'bad', title: 'The fab may reject or alter these'},
-    linked && !sm.differ && !sm.below && {always: true, label: 'Your board matches the preset'},
+    linked && !sm.differ && !sm.below && !(rd.missing_in_pcb || []).length && {always: true, label: 'Your board matches the preset'},
   ]);
   const actions = linked ? pvStepBtn('rules')       // a step button like Draw / Place / Route: live list, Stop, the answer after a reload
     + menu({icon: 'more', title: 'More'}, [{label: 'Preset only (.RUL)', act: 'rules-preset'}]) : '';

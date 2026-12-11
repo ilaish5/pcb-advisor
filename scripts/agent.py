@@ -139,6 +139,7 @@ def _summary(model):
         "idea": idea_summary,
         "diagram": diag_summary,          # once: the idea's diagram is this one
         "stages": _stages(model),
+        "now": context_now(model),       # the ranked list the header shows (stages.derive_now): name its first item when asked what to do next
         "autonomy": model.get("autonomy"),       # ask | important | auto: which proposals apply without a click (H18)
         "totals": model.get("totals"),
         "bom": bom,
@@ -247,6 +248,22 @@ def _pins_accepted(model):
             row["page_says"] = _clip(str(d["note"]), STAGE_REASON_CUT)     # the page's note ("no reason recorded"): never present it as their reason
         out.append(row)
     return out
+
+
+def context_now(model):
+    """The model's `now` list (stages.derive_now) as the agent reads it: what, why, page, blocks. The header shows the first item."""
+    return [{"what": _clip(n.get("what"), STAGE_REASON_CUT), "why": _clip(n.get("why"), STAGE_REASON_CUT), "page": n.get("page"), "blocks": bool(n.get("blocks"))}
+            for n in (model.get("now") or [])[:8] if isinstance(n, dict)]
+
+
+def now_line(model):
+    """One line for a chat turn: the first `now` item, as the header shows it. '' when the model has none."""
+    now = [n for n in model.get("now") or [] if isinstance(n, dict)]
+    if not now:
+        return ""
+    n = now[0]
+    more = f" ({len(now) - 1} more in the list)" if len(now) > 1 else ""
+    return f"{n.get('what')} (page: {n.get('page')}){': ' + str(n['why']) if n.get('why') else ''}{more}"
 
 
 def _stages(model):

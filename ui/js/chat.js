@@ -516,10 +516,18 @@ function chatActsGrouped(list, warned) {
 /* A chip that names a part ("BOM proposal: R1") is a button: it opens the part, or the card that waits for it. Other chips stay text. */
 const CHAT_ACT_REF = /^bom\.propose\s*:\s*([A-Za-z]+\d+[A-Za-z0-9_]*)/i;
 const CHAT_ACT_NOTES = /^notes\.write\b/;      // the agent wrote notes.md: the chip opens it in the side sheet
+/* "(Save on the Idea page ...)": a real link from the same `now` record when the idea has changes waiting, else plain text */
+const CHAT_ACT_IDEA = /^idea\.(?:propose|constrain)\b/;
+function chatIdeaLink(kind, cls, label, tip) {
+  const n = CHAT_ACT_IDEA.test(String(kind)) && typeof nowRecord === 'function' ? nowRecord('idea:waiting') : null;
+  return n ? `<button type="button" class="chat-act ${cls}" data-act="stage-next" data-to="${esc(n.page)}" title="${esc(n.why || 'Open the Idea page')}">${esc(label)}</button>` : '';
+}
 function chatActChip(a, cls, tip, he) {
   if (CHAT_ACT_NOTES.test(String(a))) return `<button type="button" class="chat-act ${cls}" data-act="chat-act-notes" title="${esc(tip && tip !== a ? tip : 'Open notes.md')}">${esc(chatActLabel(a, he))}</button>`;
   const m = CHAT_ACT_REF.exec(String(a));
   const label = esc(chatActLabel(a, he));
+  const idea = !m && chatIdeaLink(a, cls, chatActLabel(a, he), tip);
+  if (idea) return idea;
   return m ? `<button type="button" class="chat-act ${cls}" data-act="chat-act-open" data-ref="${esc(m[1])}" title="${esc(tip || 'Show it')}">${label}</button>`
     : `<span class="chat-act ${cls}" title="${esc(tip || a)}">${label}</span>`;
 }
@@ -527,6 +535,8 @@ function chatActGroupChip(g, he) {
   if (!g.n || g.n < 2) return chatActChip(g.a, 'ok', g.a, he);
   const kind = String(g.a).split(/[:( ]/)[0], many = he ? (CHAT_ACT_VERB_MANY_HE[g.key] || CHAT_ACT_MANY_HE[kind]) : (CHAT_ACT_VERB_MANY[g.key] || CHAT_ACT_MANY[kind]);
   const label = many ? many(g.n) : `${chatActLabel(kind, he)} ×${g.n}`;
+  const lk = chatIdeaLink(kind, 'ok', label);
+  if (lk) return lk;
   return `<span class="chat-act ok" title="${esc(g.all.map(x => chatActLabel(x, he)).join('\n'))}">${esc(label)}</span>`;
 }
 onAct('chat-act-notes', () => openFileAsTab({name: 'notes.md', path: 'notes.md', fileType: 'notes'}));
@@ -893,7 +903,9 @@ function chatSuggestionItems() {
   const name = here && (CHAT_STAGE_NAMES[here.id] || here.id);
   if (here && here.state === 'issues') items.push({text: `What is wrong in ${name}, and how do I fix it?`});
   const ns = here && typeof nextStepOf === 'function' ? nextStepOf(here.id) : null;       // U03: the same answer as the page's line and button
-  const nxt = ns ? chatNextText(ns) + (STAGE_TITLES[ns.to] && ns.to !== here.id ? ' (' + STAGE_TITLES[ns.to] + ')' : '') : chatNextText(here && here.next);
+  const nh = typeof nowList === 'function' ? nowList()[0] : null;       // S1: the chip says the header's Now, never another stage's own next
+  const nxt = nh ? nh.what + (STAGE_TITLES[nh.page] && nh.page !== here.id ? ' (' + STAGE_TITLES[nh.page] + ')' : '')
+    : ns ? chatNextText(ns) + (STAGE_TITLES[ns.to] && ns.to !== here.id ? ' (' + STAGE_TITLES[ns.to] + ')' : '') : chatNextText(here && here.next);
   // one next step per screen: a page that has its own Next button (every stage page but the last) is not given a second one here (X8)
   const pageNext = here && typeof stageNextBtn === 'function' ? stageNextBtn(here.id) : '';
   if (nxt && !pageNext) items.push({text: `Help me with the next step: ${nxt}`});

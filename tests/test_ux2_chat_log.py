@@ -41,6 +41,7 @@ def test_turn_log_has_no_raw_action_names():
 
 def test_chips_collapse_and_use_plain_words(tmp_path):
     src = "\n".join([_cut("const CHAT_ACT_LABELS", "/* A chip that names a part"), _cut("function chatActLabel", "/* A refused action"),
+                     _cut("const CHAT_ACT_IDEA", "function chatActChip"),       # chatIdeaLink: S1 made the idea chips a link when the idea has changes waiting
                      _cut("function chatActGroupChip", "onAct('chat-act-notes'")])
     script = ("const esc = s => String(s); const chatActChip = (a, c) => 'CHIP:' + chatActLabel(a); const CHAT_ACT_REF = /^bom[.]propose/;\n" + src +
               "\nconst many = chatActsGrouped(Array(13).fill('idea.propose:add r'), {}).map(chatActGroupChip);\n"
