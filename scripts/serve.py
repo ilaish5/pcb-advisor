@@ -2497,6 +2497,9 @@ def _run_step(project, sess, step, data, bridge):
     # "applied" makes it an applied action like the chat's: consent given in words before it is used up (earlier_student_messages)
     _step_note(project, sess, step, done, summary=summary)
     body = {**res, "summary": summary, "warnings": list(res.get("warnings") or []) + (rules_warnings(res) if step == "rules" else [])}
+    if step == "place":          # the kind of each warning as the placer made it (a warning added since is "other"); the strings stay as they were
+        from altium import layout
+        body["warning_items"] = layout.warning_items(body["warnings"])
     if done:
         body["prepared"] = [f"{k}: {t}" if t else k for k, t in done]
     _run_end(project, summary=summary, warnings=body["warnings"], **({"prepared": body["prepared"]} if done else {}))

@@ -47,6 +47,37 @@ MIL = 0.0254
 HOLE_RULE_MAX_MM = 6.3    # JLC drills up to this (jlc_preset Hole Size maximum): the board's rule is never set lower
 _CELL = 2.0             # mm: the cell of the obstacle index of the placement search
 LABEL_H = 1.0          # designator text height, mm
+# The kinds of a placement warning, defined ONCE here (the page mirrors the list in ui/js/views/previews.js, PV_WARN_KINDS): a warning gets its
+# kind where it is made, so nothing downstream sorts by its words. requirement = a placement error / a requirement the board does not meet;
+# decap_distance = a decoupling cap or supply pin farther than the limit; regression = worse than the previous placement; holes = mounting
+# holes / keep-outs that are not in the schematic; other = everything else.
+WARNING_KINDS = ("requirement", "decap_distance", "regression", "holes", "other")
+
+
+class Warn(str):
+    """A placement warning: the same text as before (a str, so every old caller and JSON see a plain string) that also carries its `kind`."""
+    kind = "other"
+
+    def __new__(cls, kind, text):
+        if kind not in WARNING_KINDS:
+            raise ValueError(f"unknown warning kind {kind!r}")
+        self = super().__new__(cls, text)
+        self.kind = kind
+        return self
+
+    def __getnewargs__(self):
+        return (self.kind, str(self))
+
+
+def tag_warnings(kind, texts):
+    return [Warn(kind, t) for t in texts]
+
+
+def warning_items(warnings):
+    """[{kind, text}] parallel to a warnings list: the kind a warning was made with, "other" for a plain string."""
+    return [{"kind": w.kind if isinstance(w, Warn) else "other", "text": str(w)} for w in warnings or []]
+
+
 LABEL_LINE = 0.16       # stroke, mm: JLC's minimum is 0.15, but JLCDFM warns below 6 mil (0.1524), so 0.15 gave 45 warnings (16/11)
 LABEL_W = 0.65         # width of one designator character at LABEL_H
 LABEL_GAP = 0.25       # between a part and its designator
@@ -1257,7 +1288,7 @@ def _plan_placement(parts, footprints, outline, clearance_mm, keep, connector_di
             text += (f"; {len(crowd)} other part(s) already sit within {XTAL_NEAR_MM:g} mm of that pin ({', '.join(crowd[:5])}{', ...' if len(crowd) > 5 else ''})"
                      if crowd else "; no free place was found beside the pins")
             findings.append({"level": "warning", "ref": yref, "text": text})
-            warnings.append(text)
+            warnings.append(Warn("other", text))
         todo_loads.append((yref, links))
 
     def place_crystals(force=False):
@@ -1894,7 +1925,7 @@ def _plan_placement(parts, footprints, outline, clearance_mm, keep, connector_di
         elif d > DECAP_NEAR_MM + DECAP_TOL_MM and (f is None or f <= BULK_F):
             level, text = decap_text(ref, d, ic, pad, name, info[ic]["reg"] and not info[ic]["ldo"])
             findings.append({"level": level, "ref": ref, "text": text})
-            warnings.append(("placement error: " if level == "error" else "") + text)
+            warnings.append(Warn("requirement" if level == "error" else "decap_distance", ("placement error: " if level == "error" else "") + text))
             covered.add((ic, rail))
 
     def placed_pad(ref, num):
@@ -1902,7 +1933,7 @@ def _plan_placement(parts, footprints, outline, clearance_mm, keep, connector_di
 
     for f in decap_role_findings(parts, hints, placed_pad, covered):
         findings.append(f)
-        warnings.append(("placement error: " if f["level"] == "error" else "") + f["text"])
+        warnings.append(Warn("requirement" if f["level"] == "error" else "decap_distance", ("placement error: " if f["level"] == "error" else "") + f["text"]))
     for ref, pins in hints.items():                  # a role-named regulator cap beyond DECAP_NEAR_MM: no finding either
         a = placed_pad(ref, _cap_pad(info[ref]["part"])[1])          # None: the cap is not placed (yet): nothing to count
         ds = [math.hypot(a[0] - b[0], a[1] - b[1]) for i, n in pins
@@ -1931,7 +1962,7 @@ def _plan_placement(parts, footprints, outline, clearance_mm, keep, connector_di
                     text += (f"; the {len(supply)} capacitors on {rail} are enough, but none could be placed within {DECAP_NEAR_MM:g} mm of "
                              f"{'that pin' if len(bare) == 1 else 'those pins'}")
                 findings.append({"level": "warning", "ref": ic, "text": text})
-                warnings.append(text)
+                warnings.append(Warn("decap_distance", text))
     # the plan is judged by the crystal and the caps, which nothing placed after them can change: a variant that cannot beat `bound`
     # (the key of the best so far, see plan_placement) is dropped here, before the other parts take their time
     swaps = sum(1 for c in caps if c in cap_pin and c in owners and cap_pin[c][0] not in owners[c]) + reg_far   # a cap on a part it did not prefer
@@ -1973,20 +2004,20 @@ def _plan_placement(parts, footprints, outline, clearance_mm, keep, connector_di
         if ref in placed and ref not in (connector_dirs or {}):
             deg, src = info[ref]["open"], info[ref].get("open_src") or "outline"
             if src == "guess":
-                warnings.append(f"{ref}: cannot tell from its footprint which way the connector opens; it was turned so its longer side "
+                warnings.append(Warn("other", f"{ref}: cannot tell from its footprint which way the connector opens; it was turned so its longer side "
                                 f"runs along the board edge and the side its body reaches farther out from the pads ({_DEG_WORD[deg]} of the "
                                 f"footprint, {deg} deg) faces out of the board. Please confirm once in 3D: if the opening faces into the "
-                                f"board, ask to turn {ref} 180°")
+                                f"board, ask to turn {ref} 180°"))
             else:
-                warnings.append(f"{ref}: connector turned to open out of the board edge (opening read from the "
-                                f"{'footprint outline' if src == 'outline' else src}, {deg} deg): check the mating face in 3D")
+                warnings.append(Warn("other", f"{ref}: connector turned to open out of the board edge (opening read from the "
+                                f"{'footprint outline' if src == 'outline' else src}, {deg} deg): check the mating face in 3D"))
     # every role-based "near X" constraint, all at once, from the final positions (P04): the same checks as the read-back of the saved board
     near = role_near_findings(parts, lambda r, n: placed_pad(r, str(n)) if r in placed and str(n) in info[r]["pads"] else None,
                               lambda r: _shrunk(placed[r]["box"], COURT_MM) if r in placed else None,
                               lambda r, n: pad_rect(r, str(n)) if r in placed and str(n) in info[r]["pads"] else None)
     for f in near:
         findings.append(dict(f, role_near=True))
-        warnings.append(f["text"])
+        warnings.append(Warn("other", f["text"]))
     return {"places": places, "warnings": warnings, "errors": errors, "findings": findings, "crystals": crystals, "decap_swaps": swaps, "bare_pins": bare_pins}
 
 
@@ -2685,11 +2716,12 @@ def decap_distance_warnings(doc, plan_parts, limit=DECAP_NEAR_MM):
             continue
         d, ic, num, name, _, ldo, reg = min(((math.hypot(xy[0] - q[3][0], xy[1] - q[3][1]), *q) for q in pins[rail]), key=lambda t: t[0])
         if d > limit + DECAP_TOL_MM and not ldo:             # the 3 mm limit is for IC supply pins; an LDO's in/out cap follows its datasheet
-            out.append(decap_text(part["ref"], d, ic, num, name, reg)[1])
+            level, text = decap_text(part["ref"], d, ic, num, name, reg)
+            out.append(Warn("requirement" if level == "error" else "decap_distance", text))
             covered.add((ic, rail))
     xy = lambda r, n: at.get((r, str(n)))
-    return (out + [f["text"] for f in decap_role_findings(plan_parts, hints, xy, covered, limit)]
-            + [f["text"] for f in crystal_findings(plan_parts, xy) + role_near_findings(plan_parts, xy, real_boxes(doc).get, lambda r, n: pad_rects.get((r, str(n))))])
+    return (out + [Warn("requirement" if f["level"] == "error" else "decap_distance", f["text"]) for f in decap_role_findings(plan_parts, hints, xy, covered, limit)]
+            + [Warn("other", f["text"]) for f in crystal_findings(plan_parts, xy) + role_near_findings(plan_parts, xy, real_boxes(doc).get, lambda r, n: pad_rects.get((r, str(n))))])
 
 
 def constraint_records(doc, plan_parts):
@@ -2777,7 +2809,7 @@ def regression_warnings(previous, current, tol_mm=0.5):
         if (a.get("ic"), str(a.get("pin"))) != (b.get("ic"), str(b.get("pin"))):
             continue                                 # another target than before: the old number measured something else
         if b["mm"] > a["mm"] + tol_mm:
-            out.append(f"{ref} is {b['mm']:.1f} mm from {b['ic']} pin {b['pin']} (was {a['mm']:.1f} mm in the previous placement): this placement is worse for it")
+            out.append(Warn("regression", f"{ref} is {b['mm']:.1f} mm from {b['ic']} pin {b['pin']} (was {a['mm']:.1f} mm in the previous placement): this placement is worse for it"))
     return out
 
 
@@ -2785,7 +2817,7 @@ def verify_notices(doc) -> list[str]:
     """What verify_layout could not check, as notices (never problems: a problem makes the caller restore the backup,
     and a placement whose designators merely were not read is not a failed placement)."""
     if doc.get("texts") is None:
-        return ["designators not read, not checked (the Texts6 stream could not be read, so designator visibility, overlaps and height were skipped)"]
+        return [Warn("other", "designators not read, not checked (the Texts6 stream could not be read, so designator visibility, overlaps and height were skipped)")]
     return []
 
 
