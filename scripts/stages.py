@@ -635,7 +635,9 @@ def derive(project, model):
     pins = _pins_waiting_count(project) or 0
     stages = [idea_stage(model), bom_stage(model, pins), sch_stage(project, model), pcb_st, rules_stage(project),
               outputs_stage(project, model), checks_stage(model)]
-    now = derive_now(model, stages, pins)
+    idea = model.get("idea") or {}
+    change = idea_change_summary(project, placed=_board_started(project, model)) if idea.get("confirmed") and idea.get("changed_since_confirm") else None
+    now = derive_now(model, stages, pins, change)
     _mark_primary(stages, now)
     return stages, board_check_of(lt), now
 
@@ -645,11 +647,86 @@ IDEA_CHANGED_WHY = ("Board size and layer count from the requirements were alrea
                     "Parts, schematic and layout are not changed or re-checked: look at them against what changed.")
 
 
+def _layers_of(idea):
+    """The layer count the newest requirement states (the rule store.sync_layers_from_idea applies at Save), or None."""
+    import board_layers
+    best, best_ts = None, ""
+    for it in (idea or {}).get("agreed") or []:
+        n = board_layers.from_text(it.get("topic"), it.get("text"))
+        if n in board_layers.LAYER_CHOICES and str(it.get("ts") or "") >= best_ts:
+            best, best_ts = n, str(it.get("ts") or "")
+    return best
+
+
+def _size_of(idea):
+    b = (idea or {}).get("board") or {}
+    return (b["width_mm"], b["height_mm"]) if b.get("width_mm") and b.get("height_mm") else None
+
+
+def idea_change_summary(project, placed=False):
+    """What changed in the idea since it was confirmed: {changes: [short phrases], touches: str} from store.idea_versions (the last version at or
+    before idea.confirmed_at) against the saved idea; None when no such version exists or nothing differs (the caller then says it in general
+    words). Layers and board size touch Layout and Rules; requirement items and the description touch BOM and Schematic (and Layout once the
+    board was placed)."""
+    import board_layers
+    try:
+        saved = store.load_idea(project)
+        at = str(saved.get("confirmed_at") or "")
+        prev = [v for v in store.idea_versions(project) if at and str(v.get("ts") or "") <= at and isinstance(v.get("idea"), dict)]
+    except Exception:       # noqa: BLE001 - not known is the general text, never a guess
+        return None
+    if not prev:
+        return None
+    old = prev[-1]["idea"]
+    board, items, ch_board, ch_items = [], [], False, False
+    lo, ln = _layers_of(old), _layers_of(saved)
+    if ln is not None and lo != ln:
+        board.append(f"layers {lo if lo is not None else '?'}\u2192{ln}")
+    so, sn = _size_of(old), _size_of(saved)
+    if sn and so and so != sn:
+        board.append(f"size {so[0]:g}\u00d7{so[1]:g}\u2192{sn[0]:g}\u00d7{sn[1]:g} mm")
+    oa = {i.get("topic"): i for i in old.get("agreed") or []}
+    na = {i.get("topic"): i for i in saved.get("agreed") or []}
+    about_layers = lambda i: board_layers.from_text(i.get("topic"), i.get("text")) is not None       # noqa: E731 - said as "layers a\u2192b"
+    for t in sorted(set(oa) | set(na), key=str):
+        a, b = oa.get(t), na.get(t)
+        if any(x and about_layers(x) for x in (a, b)) and board:
+            continue
+        if a is None:
+            items.append(f"{t} added")
+        elif b is None:
+            items.append(f"{t} removed")
+        elif (a.get("text"), a.get("status")) != (b.get("text"), b.get("status")):
+            items.append(f"{t} edited")
+    if (old.get("goal") or "") != (saved.get("goal") or ""):
+        items.append("description edited")
+    changes = board + items
+    if not changes:
+        return None
+    touches = []
+    if board:
+        touches.append("Layout and Rules (" + ("layers" if any(c.startswith("layers") for c in board) else "") + (", " if len(board) > 1 else "")
+                       + ("board size" if any(c.startswith("size") for c in board) else "") + ")")
+    if items:
+        touches.append(("BOM, Schematic and Layout" if placed else "BOM and Schematic") + " (requirements)")
+    return {"changes": changes, "touches": "; ".join(touches)}
+
+
+def _idea_changed_item(summary):
+    if not summary:
+        return _item("idea:changed", IDEA_CHANGED_WHAT, IDEA_CHANGED_WHY, "idea", tone="warn")
+    ch = summary["changes"]
+    shown = ", ".join(ch[:3]) + (f", and {len(ch) - 3} more" if len(ch) > 3 else "")
+    why = (f"This touches: {summary['touches']}. Board size and layer count from the requirements were already applied when you saved. "
+           "Re-confirming only marks the idea confirmed. Parts, schematic and layout are not changed or re-checked: look at them against what changed.")
+    return _item("idea:changed", f"Changed since you confirmed: {shown}; re-confirm it", why, "idea", tone="warn")
+
+
 def _item(id_, what, why, page, act=None, blocks=False, tone=""):
     return {"id": id_, "what": what, "why": why, "page": page, "act": act or "go:" + page, "blocks": bool(blocks), "tone": tone}
 
 
-def derive_now(model, stages, pins=0):
+def derive_now(model, stages, pins=0, idea_change=None):
     """THE one list of what the student can do, ranked: 1 blockers (a stage that is blocked, or in a bad state), 2 proposals waiting on any
     page (idea proposals and drafts, proposed BOM parts), 3 parts whose pins wait for a check, 4 every other stage that has work left in
     stage order. An idea edited after it was confirmed is an item too (`idea:changed`): it stays in the list until re-confirmed and sits
@@ -695,7 +772,7 @@ def derive_now(model, stages, pins=0):
             rest.append(item)
     non = waiting + ([pins_item] if pins_item else []) + rest + last
     if changed:
-        non.insert(min(1, len(non)), _item("idea:changed", IDEA_CHANGED_WHAT, IDEA_CHANGED_WHY, "idea", tone="warn"))
+        non.insert(min(1, len(non)), _idea_changed_item(idea_change))
     return blockers + non
 
 
