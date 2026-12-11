@@ -34,6 +34,7 @@ function ledgerItemHTML(it) {
   const [stateText, tone] = LEDGER_STATE[it.state] || [it.state, ''];
   const busy = ledgerBusy === it.id;
   const check = it.check_result && it.check_result.detail ? `<p class="muted lg-check">${esc(it.check_result.status === 'pass' ? 'Checked: ' : it.check_result.status === 'fail' ? 'Checked, still there: ' : 'Not checked: ')}${esc(it.check_result.detail)}</p>` : '';
+  const stale = it.stale_measure && (it.state === 'open' || it.state === 'student_fixed') ? `<p class="warn-t lg-stale">${esc(it.stale_measure[0].toUpperCase() + it.stale_measure.slice(1))}.</p>` : '';
   const conflict = it.conflict ? `<p class="warn-t lg-conflict">Do not do this: it breaks a rule of this tool (${esc(it.conflict.rule)}). ${esc(it.conflict.why)}</p>` : '';
   const reason = it.state === 'accepted' ? `<p class="muted lg-reason">Accepted because: ${esc(it.reason)}${it.accepted_anyway ? ' (made anyway: the fab may reject this)' : ''}${it.reason_cut ? ` [${esc(it.reason_cut)}]` : ''}</p>` : '';
   const open = it.state === 'open' || it.state === 'student_fixed';
@@ -54,7 +55,7 @@ function ledgerItemHTML(it) {
     : it.state === 'accepted' ? btn('Open it again', {kind: 'link', size: 'sm', act: 'ledger-reopen', lid: it.id}) : '';
   const hist = (it.history || []).slice(-6).map(h => `<li><span class="m">${esc(String(h.ts || '').replace('T', ' ').slice(0, 16))}</span> ${esc(h.note || h.state)}</li>`).join('');
   return `<li class="lg-item" data-lg="${esc(it.id)}" data-state="${esc(it.state)}"><div class="lg-head"><span class="chip m">${esc(it.id)}</span> <strong>${esc(it.title)}</strong>
-    <span class="tag ${tone}">${esc(stateText)}</span></div>${conflict}${check}${reason}
+    <span class="tag ${tone}">${esc(stateText)}</span></div>${stale}${conflict}${check}${reason}
     <details class="lg-more"><summary>Details</summary><p>${esc(it.detail || 'No more detail.')}</p><ul class="lg-hist">${hist}</ul></details>
     <div class="acts">${acts}</div></li>`;
 }

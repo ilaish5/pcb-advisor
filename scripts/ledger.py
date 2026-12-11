@@ -661,6 +661,8 @@ def mark_done(project, item_id, runner=None):
         doc = load(project)
         it = _find(doc, item_id)
         it["check_result"] = {"status": res["status"], "detail": res["detail"]}
+        if res["status"] in ("pass", "fail"):
+            it.pop("stale_measure", None)           # measured again: the quoted measurement is current
         if res.get("evidence"):
             it["last_check"] = {**res["evidence"], "status": res["status"]}
         if res["status"] == "pass":
@@ -862,6 +864,37 @@ def _refresh_accepted_placement(project, key, text):
             return
 
 
+_MEASURE_MM = r"\d+(?:\.\d+)?\s*mm\b"
+
+
+def _quotes_measurement(it):
+    """An agent-made step whose text quotes a distance in mm right after one of the parts it names ("C12 at 6.61 mm"): its evidence is a placement
+    measurement. Decided by what the text quotes about the parts the item holds, never by which part."""
+    if it.get("kind") != "hand_step" or not str(it.get("source", "")).startswith("agent"):
+        return False
+    text = f"{it.get('title', '')}\n{it.get('detail', '')}"
+    return any(re.search(r"\b" + re.escape(r) + r"\b[^.;\n]{0,40}?" + _MEASURE_MM, text) for r in it.get("refs") or [])
+
+
+def _placement_replaced(project):
+    """A new placement replaces the board the earlier checks measured: the result of a placement check ("Checked: within the practice") and the
+    measurement an agent step quoted belong to the previous placement. The first is dropped; the second is marked, and the item's own re-check
+    ("Done, check again") measures again."""
+    with _LOCK:
+        doc = load(project)
+        changed = False
+        for it in doc["items"]:
+            if (it.get("check") or {}).get("type") == "placement" and (it.get("check_result") or it.get("last_check")):
+                it.pop("check_result", None)
+                it["last_check"] = None
+                changed = True
+            elif it["state"] in OPEN_STATES and not it.get("stale_measure") and _quotes_measurement(it):
+                it["stale_measure"] = "measured on the previous placement - check again"
+                changed = True
+        if changed:
+            _save(project, doc)
+
+
 def sync_placement(project, warnings):
     """The placement warnings of ONE successful placement (decoupling / crystal / ESD / connector distances) become Findings items on the Layout page:
     one per kind+parts, an item already there is updated not duplicated, and an item the placement no longer reports is closed (an accepted one too:
@@ -871,6 +904,7 @@ def sync_placement(project, warnings):
         pk = placement_key(w)
         if pk and pk[0] not in seen:
             seen[pk[0]] = (pk, str(w).removeprefix("placement error: "))
+    _placement_replaced(project)
     for key, (pk, text) in seen.items():
         _refresh_accepted_placement(project, key, text)
         add(project, key, "placement", text, "The placer could not meet this placement practice. It is your decision: accept it as designed, or move the part in Altium, "
@@ -1098,7 +1132,7 @@ def accepted_for_manifest(project):
 
 def public(it):
     keep = ("id", "kind", "title", "detail", "page", "state", "severity", "source", "check", "reason", "history", "count", "jlc_item", "jlc_reject",
-            "objects", "conflict", "check_result", "last_check", "accepted_anyway", "limit", "created", "reason_cut")
+            "objects", "conflict", "check_result", "last_check", "accepted_anyway", "limit", "created", "reason_cut", "stale_measure")
     out = {k: it[k] for k in keep if k in it}
     out["presets"] = reason_presets(it)
     return out

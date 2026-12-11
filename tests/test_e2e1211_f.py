@@ -29,3 +29,35 @@ def test_s1b_layout_notice_area_shows_the_header_now(tmp_path):
     o = _run(stubs + shell[i:j] + ";process.stdout.write(JSON.stringify({a:nowTopChip('pcb'),b:nowTopChip('bom')}));", tmp_path)
     assert o["a"]["label"] == "Fix the board" and o["a"]["tone"] == "bad" and o["b"] is None
     assert "nowTopChip('pcb')" in (JS / "views" / "previews.js").read_text(encoding="utf-8")
+
+
+# ---- W15-b / F-stale: a Place measures a new placement; every result that measured the previous one goes
+def test_w15b_place_clears_the_old_placement_check_result(empty):
+    import ledger
+    far = "C11 is 8.9 mm from U1 pin 9 (VDD): the practice asks 3 mm"
+    ledger.sync_placement(empty, [far])
+    doc = ledger.load(empty)
+    doc["items"][0]["check_result"] = {"status": "pass", "detail": "C11 is within the practice on the saved board"}
+    doc["items"][0]["last_check"] = {"sha256": "old", "status": "pass"}
+    ledger._save(empty, doc)
+    ledger.sync_placement(empty, [far])                      # Place (replace) again
+    it = ledger.load(empty)["items"][0]
+    assert not it.get("check_result") and not it.get("last_check")
+
+
+def test_fstale_agent_finding_quoting_a_measurement_goes_stale_after_place(empty):
+    import ledger
+    doc = ledger.load(empty)
+    base = {"kind": "hand_step", "state": "open", "severity": "warn", "source": "agent", "check": {"type": "manual"}, "history": [], "reason": "",
+            "opened_sha256": "", "last_check": None, "created": "t", "page": ""}
+    doc["items"] += [
+        {**base, "id": "F-901", "key": "k1", "title": "Move C12 closer to the chip", "detail": "C12 at 6.61 mm from the pin is too far.", "refs": ["C12"]},
+        {**base, "id": "F-902", "key": "k2", "title": "Set the track width", "detail": "Use 0.3 mm for C12 power.", "refs": ["C12"]},
+        {**base, "id": "F-903", "key": "k3", "title": "Check the crystal", "detail": "no numbers", "refs": ["Y1"]}]
+    doc["seq"] = 903
+    ledger._save(empty, doc)
+    ledger.sync_placement(empty, [])
+    by = {i["id"]: i for i in ledger.load(empty)["items"]}
+    assert by["F-901"].get("stale_measure")
+    assert not by["F-902"].get("stale_measure") and not by["F-903"].get("stale_measure")
+    assert ledger.public(by["F-901"])["stale_measure"]
