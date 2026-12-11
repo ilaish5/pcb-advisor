@@ -904,8 +904,9 @@ function chatSuggestionItems() {
   if (here && here.state === 'issues') items.push({text: `What is wrong in ${name}, and how do I fix it?`});
   const ns = here && typeof nextStepOf === 'function' ? nextStepOf(here.id) : null;       // U03: the same answer as the page's line and button
   const nh = typeof nowList === 'function' ? nowList()[0] : null;       // S1: the chip says the header's Now, never another stage's own next
-  const nxt = nh ? nh.what + (STAGE_TITLES[nh.page] && nh.page !== here.id ? ' (' + STAGE_TITLES[nh.page] + ')' : '')
-    : ns ? chatNextText(ns) + (STAGE_TITLES[ns.to] && ns.to !== here.id ? ' (' + STAGE_TITLES[ns.to] + ')' : '') : chatNextText(here && here.next);
+  const hereId = here && here.id;       // NEW-1: on Sources, Skills or Settings there is no stage here
+  const nxt = nh ? nh.what + (STAGE_TITLES[nh.page] && nh.page !== hereId ? ' (' + STAGE_TITLES[nh.page] + ')' : '')
+    : ns ? chatNextText(ns) + (STAGE_TITLES[ns.to] && ns.to !== hereId ? ' (' + STAGE_TITLES[ns.to] + ')' : '') : chatNextText(here && here.next);
   // one next step per screen: a page that has its own Next button (every stage page but the last) is not given a second one here (X8)
   const pageNext = here && typeof stageNextBtn === 'function' ? stageNextBtn(here.id) : '';
   if (nxt && !pageNext) items.push({text: `Help me with the next step: ${nxt}`});
