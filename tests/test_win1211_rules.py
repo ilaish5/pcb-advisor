@@ -130,7 +130,7 @@ def test_w11_the_file_route_serves_a_non_ascii_file_name(empty, tmp_path, server
 def test_w11_disposition_helper_ascii_unchanged_and_non_ascii_gets_fallback_and_star():
     import urllib.parse
     import serve
-    assert serve._disposition("attachment", "board.GTL") == 'attachment; filename="board.GTL"'
+    assert serve._disposition("attachment", "board.GTL") == "attachment; filename=\"board.GTL\"; filename*=UTF-8''board.GTL"
     v = serve._disposition("inline", "לוח.GTL")
     v.encode("latin-1")
     assert v.startswith('inline; filename="') and "filename*=UTF-8''" + urllib.parse.quote("לוח.GTL") in v

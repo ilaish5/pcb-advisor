@@ -3775,11 +3775,9 @@ def _target_of(exc):
 
 def _disposition(kind, name, ascii_name=None):
     """A Content-Disposition value http.server can send (headers are latin-1): an ASCII fallback `filename`, plus `filename*=UTF-8''`
-    carrying the real name when it is not plain ASCII. One place for every download and inline file."""
+    carrying the real name, always (as the report download did before: test_project_report). One place for every download and inline file."""
     name = str(name)
     fallback = ascii_name or re.sub(r"[^A-Za-z0-9._-]+", "_", name).strip("_") or "file"
-    if name == fallback:
-        return f'{kind}; filename="{name}"'
     return f"{kind}; filename=\"{fallback}\"; filename*=UTF-8''{quote(name)}"
 
 

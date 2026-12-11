@@ -5,7 +5,6 @@ import pathlib
 import sys
 
 import pin_decisions
-import pin_model
 import sources
 import store
 from test_pin_model import _bom, _draw, _library
