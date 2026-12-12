@@ -2206,7 +2206,15 @@ def _gated(project, bridge, key, fn, gate=None):
     """Run one bridge step behind the modal gate (see above). `key` names the step in RERUN_AFTER_WRITE."""
     gate = gate or _run_gate(project)
     seen, lost = 0, 0
-    mid = bridge.mid_run_gate(gate.stop, lambda said: gate.say(_modal_text(said, True)), gate.clear)     # also a window that opens DURING the script
+    def hold():
+        """The same wait before every script of a multi-script step (Place: check, place, save, check again; and its revert), so a window that
+        opens BETWEEN two scripts is waited for as well. Stop there cannot end the step cleanly (an earlier script of it has written): the
+        refusal is raised and the step's own half-done handling gives its one-step words."""
+        try:
+            _modal_wait(project, bridge, gate)
+        except StepStopped:
+            raise bridge.BridgeError(bridge.modal_now() or bridge.SIGN_IN_OPEN) from None
+    mid = bridge.mid_run_gate(gate.stop, lambda said: gate.say(_modal_text(said, True)), gate.clear, hold)     # also a window that opens DURING the script
     while True:
         _modal_wait(project, bridge, gate)
         try:
@@ -5644,7 +5652,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(409, {"error": str(exc)})
             finally:
                 STEP_LOCK.release()
-            return self._send(200, {"ok": True})
+            return self._send(200, {"ok": True, "reopened": True, "message": "Reloaded from disk: the " + ("sheets are" if data.get("kind") == "sheet" else "board is") + " open in Altium again, as the file on disk has it."})
 
         if path == "/api/altium/step-stop":        # the Stop button of the live list: the run ends before its next step
             if not step_stop(proj):

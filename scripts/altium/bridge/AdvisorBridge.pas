@@ -31,7 +31,7 @@
              SYMPARAMS schlib paramsfile | HIDEPINS schlib hidefile | ATTACH3D spec | SAVELIB path kind
              COMPILE libpkg intlib | CHECKINST intlib
 
-  Drawing a sheet (scripts/altium/draw.py makes the lines): DRAWCHECK path replace | REVERT path (close without saving) | DRAWBEGIN path replace [style: 0 = A4, 1 = A3] | PLACE path ref libref schlib x y pins [desx desy comx comy]
+  Drawing a sheet (scripts/altium/draw.py makes the lines): DRAWCHECK path replace | REVERT path (close without saving) | REOPEN path PCB|SCH (close without saving, then open the same file again) | DRAWBEGIN path replace [style: 0 = A4, 1 = A3] | PLACE path ref libref schlib x y pins [desx desy comx comy]
              WIRE path x1 y1 x2 y2 | NETLABEL path x y rot text | POWER path x y rot style text | NOERC path x y
 
   The create-footprints-batch and create-symbols-batch code below (LibFootprintsBatch, LibMakeSymbol,
@@ -831,6 +831,28 @@ begin
         D := OpenDocOf(Path);
     end;
     if (n > 0) then Log('closed ' + Path);
+end;
+
+{ REOPEN path kind: Reload from disk. Closes the document without saving (what Altium holds unsaved is dropped), then opens the SAME file again
+  and brings it to the front: the document stays open in Altium, as the file on disk has it. kind is PCB or SCH. }
+procedure ReopenDoc(Path: String; Kind: String);
+var
+    D : IDispatch;
+begin
+    CloseDocByPath(Path);
+    if (not FileExists(Path)) then
+    begin
+        Say('ERR cannot reopen ' + Path + ': the file is not on disk');
+        Exit;
+    end;
+    D := Client.OpenDocument(Kind, Path);
+    if (D = nil) then
+    begin
+        Say('ERR cannot reopen ' + Path);
+        Exit;
+    end;
+    D.Focus;
+    Log('reopened ' + Path);
 end;
 
 { Saves a schematic and reloads its open tab in Altium so a changed SheetStyle (A4 -> A3) and removed frames redraw cleanly. }
@@ -3116,6 +3138,7 @@ begin
     else if (Cmd = 'FPINFO') then LibFootprintInfo(Field(Line, 1), Field(Line, 2))
     else if (Cmd = 'DRAWCHECK') then DrawCheck(Field(Line, 1), Field(Line, 2))
     else if (Cmd = 'REVERT') then CloseDocByPath(Field(Line, 1))
+    else if (Cmd = 'REOPEN') then ReopenDoc(Field(Line, 1), Field(Line, 2))
     else if (Cmd = 'DRAWBEGIN') then DrawBegin(Field(Line, 1), Field(Line, 2), Field(Line, 3))
     else if (Cmd = 'PLACE') then
         PlacePart(Field(Line, 1), Field(Line, 2), Field(Line, 3), Field(Line, 4), StrToInt(Field(Line, 5)),

@@ -462,6 +462,16 @@ def modal_refusal(exc):
     return "mixed" if MODAL_WORDS.search(text) else ""
 
 
+def hold_for_modal():
+    """Before a script is launched: when this thread's run has a gate that can wait (a button / agent run), wait here while a window of Altium's
+    own is open and go on when it closes. That is the SAME wait as before the step (serve._modal_wait): a step of several scripts (Place: check,
+    place, save, check again) meets the window between two of them as well, and must not give up its half-done board for it. Nothing is
+    written or launched while waiting, so going on is always safe. Without a gate (a caller that cannot wait) nothing happens here."""
+    wait = getattr(getattr(_PROGRESS, "gate", None), "wait", None)
+    if wait:
+        wait()
+
+
 def check_no_modal():
     """Before any bridge step: refuse (BridgeError, plain sentence) while a modal window of Altium's own is open. Nothing is closed."""
     wins = _x2_windows()
@@ -824,8 +834,8 @@ class mid_run_gate:
     own that blocks it (Sign In). stop() is the student's Stop (it raises; inside a running script that only records the request: the run stops after it); say(sentence) shows what the wait is for; clear() takes that
     line away once the window is gone. `seen` says that a window was there during the wait (a result lost after it may be asked for again)."""
 
-    def __init__(self, stop, say, clear):
-        self.stop, self.say, self.clear, self.seen = stop, say, clear, False
+    def __init__(self, stop, say, clear, wait=None):
+        self.stop, self.say, self.clear, self.seen, self.wait = stop, say, clear, False, wait      # wait(): hold a launch while a window is open
 
     def __enter__(self):
         self.prev = getattr(_PROGRESS, "gate", None)
@@ -1066,7 +1076,7 @@ def _cmd_args(commands):
     return out
 
 
-MODAL_PROBE_EVERY = 3.0       # seconds between two looks for a blocking window while a script runs (and has gone quiet, or the window is there)
+MODAL_PROBE_EVERY = 2.0       # seconds between two looks for a blocking window while a script runs (and has gone quiet, or the window is there): one tick of the progress line (PROGRESS_EVERY), so the line never says "no news" for a tick without a look
 MODAL_PROBE_QUIET = 5.0       # a script that logged within this many seconds is not looked at: a window that holds it makes it go quiet
 PROGRESS_EVERY = 2.0          # seconds between two progress reports of a running script (the step's line shows them)
 LONG_RUN_FACTOR = 4          # see _run_commands: a script that keeps logging may take this many times total_timeout
@@ -1506,11 +1516,13 @@ def _run_commands(commands, start_timeout=45, stall_timeout=60, total_timeout=30
             released = None
             try:
                 if not cold:
-                    check_no_modal()                      # a blocking window (Sign In) is refused at once: never waited for, never launched into
+                    hold_for_modal()                      # a run that can wait (it has a gate) waits for the window here; never launched into
+                    check_no_modal()                      # ... any other caller: refused at once
                     running = _x2_pids()
                     _wait_until_answering(commands, running, max(stall_timeout, 60))
                     _warn_near_limits(running)
                     released = preflight(strict=True)     # a run left paused by an earlier error would swallow this one
+                    hold_for_modal()
                     check_no_modal()                      # Sign In or any window that blocks Altium: before anything is written or launched
                 before = _x2_pids()         # None when the process list cannot be read: the checks that need it are skipped, never failed ...
                 if before is None:
@@ -2943,7 +2955,7 @@ _RELOAD_SHEETS = {}     # project -> the SchDocs a half-drawn sheet left open, f
 def _discard_words(what):
     """ONE next step: the one click. (The cause's own advice, such as "sign in, then click again", is dropped by _cause_words.)"""
     return (f"Altium could not close the half-{what} board from here. Click {RELOAD_WORDS} (it discards every unsaved change to the board "
-            f"in Altium; the file on disk is kept).")
+            f"in Altium and opens the same file again; the file on disk is kept).")
 
 
 def _cause_words(exc):
@@ -2986,13 +2998,13 @@ def _half_sheets(exc, project, prj, docs):
 
 
 def reload_board(project, kind="board"):
-    """Reload from disk (one click): Altium closes the linked PcbDoc (or, kind "sheet", the sheets a draw left half-drawn) without saving, with
-    the bridge's own REVERT; what the file holds is what the next step opens. Raises BridgeError when Altium refuses (its own plain sentence)."""
+    """Reload from disk (one click): Altium closes the linked PcbDoc (or, kind "sheet", the sheets a draw left half-drawn) without saving and
+    opens the same file again (the bridge's REOPEN): the document stays open, as the file on disk has it. Raises BridgeError when Altium refuses (its own plain sentence)."""
     prj = _linked(project)
     docs = _RELOAD_SHEETS.get(project) if kind == "sheet" else [str(_project_pcb(project))]
     if not docs:
         raise BridgeError("Nothing is waiting to be reloaded.")
-    run_commands([("PROJECT", str(prj))] + [("REVERT", d) for d in docs])
+    run_commands([("PROJECT", str(prj))] + [("REOPEN", d, "SCH" if kind == "sheet" else "PCB") for d in docs])      # closed without saving, then the SAME file opened again
     if kind == "sheet":
         _RELOAD_SHEETS.pop(project, None)
     return True
