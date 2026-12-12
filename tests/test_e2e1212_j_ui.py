@@ -19,7 +19,10 @@ def test_both_pages_build_the_bom_export_items_with_the_one_function():
     out = (UI / "js" / "views" / "outputs.js").read_text(encoding="utf-8")
     assert "function exportBomItems()" in bom and "...exportBomItems()" in bom and "...exportBomItems()" in out
     assert "BOM_EXPORTS.jlc" not in out and "BOM_EXPORTS.generic" not in out       # no second copy of the two items
-    assert "outBlockWhy" in bom.split("function exportBomItems()")[1].split("}")[0]
+    body = bom.split("function exportBomItems()")[1].split("\n}")[0]
+    assert "outBlockWhy" not in body and "exportBomWhy()" in body       # a BOM never waits for the board
+    assert "outBlockWhy" not in bom.split("const exportCplWhy")[1].split("\n")[0]
+    assert "exportBomWhy()" in (UI / "js" / "palette.js").read_text(encoding="utf-8")
 
 
 def test_a_gated_menu_item_is_greyed():

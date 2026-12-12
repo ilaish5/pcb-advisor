@@ -81,7 +81,7 @@ function palActions() {
   return [
     palAct('Check stock', 'check-all', null, 'bom prices availability'),
     palAct('Generate OutJob', 'gen-outjob', null, 'altium outputs'),
-    palAct('Export BOM (JLC)', 'export', {fmt: 'jlc'}, 'bom csv jlcpcb assembly'),
+    exportBomWhy() ? mk('Export BOM (JLC)', () => toast(exportBomWhy(), null, {bad: true}), 'bom csv jlcpcb assembly', exportBomWhy()) : palAct('Export BOM (JLC)', 'export', {fmt: 'jlc'}, 'bom csv jlcpcb assembly'),
     mk(chatShown() ? 'Hide chat' : 'Show chat', () => toggleChat(), 'agent ask', 'Ctrl J'),
     mk(sideItem ? 'Close side sheet' : 'Open side sheet', () => toggleSide(), 'side by side split'),
     mk('Theme: System', () => setThemePref('system'), 'dark light appearance', theme === 'system' ? 'Current' : ''),

@@ -325,6 +325,7 @@ def _dialog_boxes():
         return []
 
 
+STOP_REQUESTED = "Stop requested: I will stop as soon as Altium finishes this step."
 SIGN_IN_OPEN = "Altium is showing its Sign In window: sign in to Altium (or choose to work offline) so it stops asking, then click again."
 _BUSY_BOX = re.compile(r"another instance of\b.{0,40}\bbut it is busy", re.I)
 _DIALOG_CLASSES = ("#32770", "TMessageForm")     # message boxes: the foreign-box path owns them, never the modal check
@@ -820,7 +821,7 @@ class progress_to:
 
 class mid_run_gate:
     """`with mid_run_gate(stop, say, clear):` while a script of this thread runs, the wait for its result also looks for a window of Altium's
-    own that blocks it (Sign In). stop() is the student's Stop (it raises); say(sentence) shows what the wait is for; clear() takes that
+    own that blocks it (Sign In). stop() is the student's Stop (it raises; inside a running script that only records the request: the run stops after it); say(sentence) shows what the wait is for; clear() takes that
     line away once the window is gone. `seen` says that a window was there during the wait (a result lost after it may be asked for again)."""
 
     def __init__(self, stop, say, clear):
@@ -1571,32 +1572,37 @@ def _run_commands(commands, start_timeout=45, stall_timeout=60, total_timeout=30
                                  and launcher.poll() is None) else None
             t_log, last, t0 = time.time(), _stat(EXCHANGE / "log.txt"), time.time()
             t_look, t_rep = t_log, 0.0
-            t_probe, t_tick, in_modal = 0.0, time.time(), False
+            t_probe, t_tick, in_modal, shown_modal, stop_asked = 0.0, time.time(), False, False, False
             gate = getattr(_PROGRESS, "gate", None)
             hard = total_timeout * LONG_RUN_FACTOR      # the cap of a script that is still logging: only a runaway reaches it (see below)
             while not flag_path("end").exists():
                 now = _stat(EXCHANGE / "log.txt")
                 if now != last:
                     last, t_log = now, time.time()
-                # a window of Altium's own (Sign In) holds the script: that time is nobody's stall. The wait says so and Stop ends it
-                if time.time() - t_probe >= MODAL_PROBE_EVERY and (in_modal or time.time() - t_log >= MODAL_PROBE_QUIET):
+                # a window of Altium's own holds the script. Only a run with a gate (a button / agent run: it has Stop and a line to say it on) looks;
+                # only the Sign In window freezes the clocks (that time is nobody's stall). Any other window is said, never waited out for free:
+                # an Altium progress dialog must not make a run endless. Stop here is a request: the script is running inside Altium and ends
+                # by itself, so nothing is raised; the run stops right after it (before the next step)
+                if gate and time.time() - t_probe >= MODAL_PROBE_EVERY and (shown_modal or time.time() - t_log >= MODAL_PROBE_QUIET):
                     t_probe = time.time()
                     said = modal_now()
                     try:
                         if said:
-                            in_modal = True
-                            if gate:
-                                gate.seen = True
-                                gate.stop()
-                                gate.say(said)
-                        elif in_modal:
-                            in_modal = False
+                            gate.seen = True
+                            in_modal = said == SIGN_IN_OPEN
+                            shown_modal = True
+                            if not stop_asked:
+                                try:
+                                    gate.stop()
+                                except Exception:  # noqa: BLE001 - StepStopped of the caller: the script cannot be stopped from here
+                                    stop_asked = True
+                            gate.say(STOP_REQUESTED if stop_asked else said)
+                        elif shown_modal:
+                            in_modal = shown_modal = False
                             t_log = time.time()          # it closed: the script gets its whole stall time again
-                            if gate:
-                                gate.clear()
-                    except BaseException:
-                        if gate:
                             gate.clear()
+                    except BaseException:
+                        gate.clear()
                         raise
                 tick, t_tick = time.time() - t_tick, time.time()
                 if in_modal:

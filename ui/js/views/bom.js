@@ -5,14 +5,20 @@
 
 const CODE_RISK = 'LCSC code is another part';    // store.CODE_RISK
 const BOM_EXPORTS = {jlc: 'BOM (JLC)', generic: 'BOM (generic)', pcbway: 'BOM (PCBWay)'};   // the names Outputs uses too
-/* The BOM items of the Export menu on EVERY page (BOM, Outputs): one renderer, one gate (outBlockWhy: an unfinished board holds the exports). */
+/* The BOM and CPL items of the Export menu on EVERY page (BOM, Outputs, the palette): one renderer, one gate. A BOM never depends on the board (a quote
+   before routing is normal): it waits only for BOM lines. The CPL needs placed parts. The Gerber zip keeps the Outputs header's gate (outputs.js). */
+const EXPORT_NO_BOM = 'No BOM lines yet: add parts first.';
+const EXPORT_NO_PLACE = 'No parts placed yet: place the board first.';
+const exportBomWhy = () => ((typeof S !== 'undefined' && S && S.bom) || []).length ? '' : EXPORT_NO_BOM;
+const exportCplWhy = () => (typeof S !== 'undefined' && S && S.last_place) ? '' : EXPORT_NO_PLACE;
 function exportBomItems() {
-  const why = typeof outBlockWhy === 'function' ? outBlockWhy() : '';
+  const why = exportBomWhy();
   return [
     {label: BOM_EXPORTS.jlc, act: 'export', attrs: {fmt: 'jlc'}, disabled: !!why, why},
     {label: BOM_EXPORTS.generic, act: 'export', attrs: {fmt: 'generic'}, disabled: !!why, why},
   ];
 }
+const exportCplItem = () => ({label: 'Pick and place (CPL)', act: 'gen-cpl', disabled: !!exportCplWhy(), why: exportCplWhy()});
 const BOM_STALE_MS = 24 * 3600 * 1000;
 const BOM_SWAP = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4 3 8l4 4M3 8h13M17 20l4-4-4-4M21 16H8"/></svg>';
 let bomDrawer = null;       // the open drawer: {kind: 'alts' | 'compare' | 'import', ...}

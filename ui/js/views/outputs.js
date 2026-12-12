@@ -383,9 +383,9 @@ function outHeader(files, hasAlt) {
     {n: old, label: 'out of date', tone: 'warn', title: 'Made from a design that has changed since, or edited by hand: export again before ordering'}]);
   return viewHeader({title: 'Outputs', meta, actions, primary, next: vhNext('outputs')});
 }
-const outExportItems = () => [       // every item reads the ONE gate (outBlockWhy), the same as the Make again rows
+const outExportItems = () => [       // BOM and CPL items: bom.js's one renderer and rule; the Gerber zip reads the header's gate (outBlockWhy)
   ...exportBomItems(),
-  {label: 'Pick and place (CPL)', act: 'gen-cpl', disabled: !!outBlockWhy(), why: outBlockWhy()},
+  exportCplItem(),
   {label: 'Gerber zip for JLC', hint: outBlockWhy() ? 'blocked' : 'from Altium', act: 'gen-gerber-zip', disabled: !!outBlockWhy(), why: outBlockWhy()},
 ];
 function outRow(f, showTimes, showLin) {

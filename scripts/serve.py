@@ -2141,6 +2141,8 @@ MODAL_RERUN_MAX = 3         # refusals in a row with no window to see: not a win
 
 def _modal_text(said):
     from altium import bridge
+    if said == bridge.STOP_REQUESTED:
+        return said
     if said == bridge.SIGN_IN_OPEN:
         return "Altium opened its Sign In window: sign in (or choose to work offline). I'll continue by myself when it closes."
     return said.split(":")[0].rstrip(". ") + ": close it. I'll continue by myself when it closes."
@@ -2205,6 +2207,7 @@ def _gated(project, bridge, key, fn, gate=None):
         except bridge.BridgeError as exc:
             if mid.seen and "stopped in the middle" in str(exc) and key in RERUN_AFTER_WRITE and not lost:
                 lost, mid.seen = 1, False       # the window held the script and its result is gone: a read-only / idempotent step is asked once more
+                gate.stop()                     # a Stop pressed meanwhile ends the run here: no whole step is run again after it
                 continue
             kind = bridge.modal_refusal(exc)
             if not (kind == "pure" or (kind == "mixed" and key in RERUN_AFTER_WRITE)):

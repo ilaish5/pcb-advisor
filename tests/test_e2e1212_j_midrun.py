@@ -68,15 +68,52 @@ def test_a_window_in_the_middle_of_a_script_is_waited_for_and_the_result_is_read
     assert bridge.sign_in_episodes() == 1                   # J2: one episode for a window that stays open, not one per look
 
 
-def test_stop_ends_the_wait_for_the_window(world, modal):
-    world(hang=True)
+def test_stop_during_a_running_script_is_a_request_not_a_raise(world, modal):
+    a = world(hang=True)
     gate = Gate()
-    gate.stop_after = 3
-    ts = [at(0.2, lambda: modal.update(open=True))]
+    gate.stop_after = 1                 # Stop was pressed before the window opened
+    ts = [at(0.3, lambda: modal.update(open=True)), at(1.6, lambda: modal.update(open=False)), at(1.9, lambda: finish(a))]
+    log = go("altium.run_drc", gate)    # the script goes on inside Altium: nothing is raised and nothing released
+    [t.join() for t in ts]
+    assert log and len(a.runs) == 1 and not a.stopped
+    assert set(gate.said) == {bridge.STOP_REQUESTED}
+    with pytest.raises(serve.StepStopped):      # the run stops right after the script, before the next step
+        gate.stop()     # what the run reads between two steps: the request is still there
+
+
+def test_a_pending_stop_is_honoured_before_a_lost_step_is_run_again(world, modal):
+    a = world(hang=1)
+    gate = Gate()
+    gate.stop_after = 1
+    ts = [at(0.2, lambda: modal.update(open=True)), at(0.8, lambda: modal.update(open=False))]
     with pytest.raises(serve.StepStopped):
         go("altium.run_drc", gate)
     [t.join() for t in ts]
-    assert gate.said and gate.cleared >= 1
+    assert len(a.runs) == 1
+
+
+def test_a_window_that_is_not_sign_in_is_said_but_freezes_nothing(world, modal, monkeypatch):
+    world(hang=True)
+    gate = Gate()
+    shown = {"on": False}
+    monkeypatch.setattr(bridge, "_x2_windows", lambda: [
+        {"hwnd": 1, "title": "Altium", "cls": "X", "visible": True, "enabled": False, "owner": 0},
+        {"hwnd": 2, "title": "Compiling", "cls": "H", "visible": True, "enabled": True, "owner": 1}] if shown["on"] else [])
+    ts = [at(0.3, lambda: shown.update(on=True))]       # it opens while the script runs (before a step it would be waited for)
+    with pytest.raises(bridge.BridgeError, match="stopped in the middle of the script"):
+        go("altium.place_pcb", gate)    # a progress dialog that never goes away does not make the run endless
+    [t.join() for t in ts]
+    assert gate.said and "Sign In" not in gate.said[0]
+
+
+def test_a_caller_without_a_gate_never_looks_for_a_window(world, modal, monkeypatch):
+    world(hang=True)
+    modal["open"] = True
+    looked = []
+    monkeypatch.setattr(bridge, "modal_now", lambda: looked.append(1) or "x")
+    with pytest.raises(bridge.BridgeError):
+        bridge.run_commands([("PING",)], start_timeout=0.5, stall_timeout=1, total_timeout=60)
+    assert not looked
 
 
 def test_a_lost_result_of_a_read_only_step_is_asked_for_once_more(world, modal):

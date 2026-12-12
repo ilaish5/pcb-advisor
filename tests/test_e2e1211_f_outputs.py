@@ -8,6 +8,7 @@ import pytest
 
 JS = pathlib.Path(__file__).resolve().parent.parent / "ui" / "js" / "views"
 OUT = (JS / "outputs.js").read_text(encoding="utf-8")
+BOM = (JS / "bom.js").read_text(encoding="utf-8")
 CHK = (JS / "checks.js").read_text(encoding="utf-8")
 needs_node = pytest.mark.skipif(not shutil.which("node"), reason="node is not installed")
 
@@ -64,11 +65,19 @@ def test_the_outputs_header_never_shows_the_exports_path():
 
 @needs_node
 def test_g_export_menu_bom_and_cpl_items_use_the_same_gate(tmp_path):
+    """BOM items wait only for BOM lines, CPL only for a placed board; the Gerber zip keeps the header's gate. A blocked board never greys a BOM."""
     why = "Not made yet: the board has unrouted nets."
-    pre = "const BOM_EXPORTS={jlc:'J',generic:'G'};"
+    bom = BOM[BOM.index("const BOM_EXPORTS"):BOM.index("const BOM_STALE_MS")]
     seg = OUT[OUT.index("const outExportItems"):OUT.index("function outRow")]
     tail = ";process.stdout.write(JSON.stringify(outExportItems()))"
-    items = _run(tmp_path, _src(tmp_path, {"blocked": True, "why": why, "page": "pcb"}) + pre + seg + tail)
-    assert len(items) == 4 and all(i["disabled"] and i["why"] == why for i in items)
-    items = _run(tmp_path, _src(tmp_path, None) + pre + seg + tail)
-    assert not any(i["disabled"] for i in items)
+    blocked = {"blocked": True, "why": why, "page": "pcb"}
+
+    def items(gate, state):
+        return {i["label"]: i for i in _run(tmp_path, _src(tmp_path, gate) + f"S.bom={state[0]};S.last_place={state[1]};" + bom + seg + tail)}
+    it = items(blocked, ("[{}]", "{ts:1}"))             # lines and a placed board, but the board is unfinished: only the Gerber zip is held
+    assert not it["BOM (JLC)"]["disabled"] and not it["BOM (generic)"]["disabled"] and not it["Pick and place (CPL)"]["disabled"]
+    assert it["Gerber zip for JLC"]["disabled"] and it["Gerber zip for JLC"]["why"] == why
+    it = items(None, ("[]", "null"))                    # a new project: no lines, nothing placed
+    assert it["BOM (JLC)"]["disabled"] and "No BOM lines" in it["BOM (JLC)"]["why"]
+    assert it["Pick and place (CPL)"]["disabled"] and "No parts placed" in it["Pick and place (CPL)"]["why"]
+    assert not it["Gerber zip for JLC"]["disabled"]
