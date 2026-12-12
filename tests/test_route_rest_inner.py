@@ -54,13 +54,33 @@ def test_the_at_best_count_never_goes_down_across_attempts():
 
 def test_the_outputs_step_makes_an_existing_zip_again(monkeypatch):
     import jlc_upload
+    from pathlib import Path
     made = []
+    ok = {"ok": True, "missing": [], "empty": []}
+    st = type("S", (), {"st_mtime": 100.0})()
     monkeypatch.setattr(jlc_upload, "zip_info", lambda p: {"exists": True})
-    monkeypatch.setattr(jlc_upload, "gerber_zip", lambda p: made.append(p) or {})
+    monkeypatch.setattr(jlc_upload, "find_set", lambda p: {"gerbers": [(Path("a.GTL"), st)], "drills": []})
+    monkeypatch.setattr(jlc_upload, "gerber_zip", lambda p: made.append(p) or {"warnings": ["X2 look"]})
     monkeypatch.setattr(bridge.store, "manufacturing_block", lambda p: "")
-    assert bridge._zip_again("p") == "" and made == ["p"]
+    assert bridge._zip_again("p", ok, 50.0) == ["X2 look"] and made == ["p"]          # gerber_zip's warnings are passed on
+    for bad in ({"ok": False, "missing": [], "empty": []}, {"ok": True, "missing": ["GTO"], "empty": []}, {"ok": True, "missing": [], "empty": ["a"]}, None):
+        assert "not made again" in bridge._zip_again("p", bad, 50.0)[0]
+    assert "not from this run" in bridge._zip_again("p", ok, 200.0)[0]          # an old Gerber set is never packed as built now
+    assert made == ["p"]
     monkeypatch.setattr(jlc_upload, "zip_info", lambda p: {"exists": False})
-    assert bridge._zip_again("p") == "" and made == ["p"]          # no zip before: none is made
+    assert bridge._zip_again("p", ok, 50.0) == [] and made == ["p"]          # no zip before: none is made
     monkeypatch.setattr(jlc_upload, "zip_info", lambda p: {"exists": True})
     monkeypatch.setattr(jlc_upload, "gerber_zip", lambda p: (_ for _ in ()).throw(OSError("disk")))
-    assert "Make again" in bridge._zip_again("p")
+    assert "Make again" in bridge._zip_again("p", ok, 50.0)[0]
+
+
+def test_a_rest_retry_counts_in_the_boards_unit_and_never_claims_all_routed_with_open_nets():
+    c = route.Clock(120, 600, progress=None, total=0, t0=1.0)
+    c.attempt_begin("rest, retry 1", unit=(30, 32))          # 30 routed outside the ripped set, 32 nets in all
+    c.note(0, total=3)                                       # the engine's own total is the ripped set (3)
+    assert c.total == 32 and c.best_done == 30
+    c.note(1, total=3)
+    assert c.best_done == 31 and c.total == 32 and c.snapshot()["open"] == 1
+    c.attempt_begin("rest, retry 2", unit=(28, 32))
+    c.note(2, total=5)
+    assert c.best_done == 31 and "31 of 32" in c.what_now()

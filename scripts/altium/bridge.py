@@ -5391,28 +5391,32 @@ def run_outjob(project):
     check["unsaved"] = unsaved
     outputs_check.save(project, check)
     warnings = list(check["warnings"]) + warnings          # what is missing comes first: it decides whether the step did its job
-    zipped = _zip_again(project)          # a manufacturing zip made before packs the old Gerbers: it is made again from these, in the same step
-    if zipped:
-        warnings.append(zipped)
+    warnings += _zip_again(project, check, t0)          # a manufacturing zip made before packs the old Gerbers: it is made again from these, in the same step
     _log(project, "run-outjob", outjob=str(target), added=added, files=len(files), backup=backup, rules_missing=missing,
          missing=check["missing"], empty=check["empty"], unsaved=unsaved)
     return {"outjob": str(target), "added": added, "containers": [m for m, _, _ in boxes], "files": sorted(files), "backup": backup,
             "warnings": warnings, "outline_drawn": outline_drawn, "outputs_check": check}
 
 
-def _zip_again(project):
-    """The Gerber zip that exists is made again from the files just written (it would be "Out of date" and need a click otherwise).
-    Returns a warning text when it could not be made, "" otherwise; no zip made before: nothing is made. Never raises."""
+def _zip_again(project, check, t0):
+    """The Gerber zip that exists is made again from the files just written (it would be "Out of date" and need a click otherwise),
+    but only when this run's outputs are complete and fresh: the check is ok, nothing missing or empty, and the newest Gerber set
+    is one this run wrote (a failed Gerber container would otherwise pack an old set as "built now"). Otherwise the zip stays
+    "Out of date" with its own Make again. Returns a list of warnings (gerber_zip's own included); never raises."""
     try:
         import jlc_upload
         if not jlc_upload.zip_info(project).get("exists"):
-            return ""
+            return []
         if store.manufacturing_block(project):          # an unrouted board or an unfinished design: the zip stays as it was, its own button says why
-            return ""
-        jlc_upload.gerber_zip(project)
-        return ""
+            return []
+        if not check or not check.get("ok") or check.get("missing") or check.get("empty"):
+            return ["The Gerber zip was not made again: this run's outputs are not complete. It stays out of date; generate the outputs again."]
+        found = jlc_upload.find_set(project)
+        if any(st.st_mtime < t0 for _, st in found["gerbers"]):
+            return ["The Gerber zip was not made again: the newest Gerber set is not from this run. It stays out of date; generate the outputs again."]
+        return list(jlc_upload.gerber_zip(project).get("warnings") or [])
     except Exception as exc:        # noqa: BLE001 - the outputs are written; the zip has its own button
-        return f"The Gerber zip was not made again ({exc}): press Make again on the Outputs page."
+        return [f"The Gerber zip was not made again ({exc}): press Make again on the Outputs page."]
 
 
 def _is_bom(path):

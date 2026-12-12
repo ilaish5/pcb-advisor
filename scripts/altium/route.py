@@ -1330,6 +1330,7 @@ class Clock:
         self._ev_sent = time.time()           # when the history last got a line: a long attempt adds a moving one every EVENT_S
         self.open_names = []             # the nets still open at the last count (when the engine knows them): named in the run's history
         self._seg_done = 0               # nets closed when the last segment ended
+        self.unit = None                 # (nets routed outside the retry, nets in all): a rest retry counts in the BOARD's unit, not the ripped set's
         self._emit(True)
 
     def track(self, router):
@@ -1339,10 +1340,13 @@ class Clock:
         self.stall_work = max(STALL_WORK, int(getattr(router, "cap", 0) or 0))     # a search with a budget of its own ends by it, not earlier
         self.work_known = True
 
-    def attempt_begin(self, phase):
+    def attempt_begin(self, phase, unit=None):
         """A new plan starts from nothing: what it closes is progress of its own, measured from here. A stall ended the plan before,
         not the ones that follow (only the ceiling ends them all)."""
         self.phase = phase
+        self.unit = unit
+        if unit:
+            self.total = unit[1]
         self.best, self.work_prog, self.attempt_done = None, self.work, 0
         self.open_names = []          # the shown count stays (it never goes down); the last engine's open nets are not the new attempt's own
         if self.stop == "stall":
@@ -1362,6 +1366,8 @@ class Clock:
     def note(self, done, total=None, phase=None, fine=0, work=None, names=None):
         """The engine's count of nets routed now (and, when it knows, of nets in all and what it is doing). `fine`: a finer measure
         of progress when no net closed (minus the number of overlaps left, for the negotiated engine: rip-ups that drop them count)."""
+        if self.unit:                    # the retry's own numbers mapped onto the board: routed before the attempt + closed by it
+            done, total = min(self.unit[0] + done, self.unit[1]), self.unit[1]
         self.done = done
         self.attempt_done = max(self.attempt_done, done)
         self.best_done = max(self.best_done, done)
@@ -2110,7 +2116,7 @@ def plan_rest(doc, box, rules, kept, pitch=0.1, seconds=SEGMENT_S, max_seconds=N
             text = f"{names}: retry {step} with rip-up of {len(ring)} neighbour{'s' if len(ring) != 1 else ''}" + (" (every routed net)" if radius is None else "")
             if progress:
                 progress({"event": {"text": text, "ok": None}})
-            clock.attempt_begin(f"rest, retry {step}")
+            clock.attempt_begin(f"rest, retry {step}", unit=(len(set(cur["routed"]) - rip), len(set(cur["routed"]) | {n for n, _ in cur["failed"]})))
             fixed = [i for i in cur["items"] if i["net"] not in rip]
             res = negotiate.plan(doc, box, rules, pitch=pitch, seconds=seconds, only=rip, pour_net=pour_net, planes=planes, layers=layers,
                                  expansions=(max_expansions or negotiate.EXPANSIONS) * REST_BUDGET, clock=clock, fixed=fixed)
