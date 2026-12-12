@@ -185,6 +185,7 @@ def run_drc(project, bridge):
             pass
     from checks import edge, routing
     res["warnings"] += edge.findings(pcb)
+    res["warning_fix"] = edge.fixes(pcb)          # warning text -> library footprints to fix: the popup offers the agent
     res["warnings"] += routing.notices(pcb)
     return res
 

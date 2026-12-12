@@ -2780,6 +2780,24 @@ def _netlist_parts(project):
     return draw.alias_parts(parts, drawn_names(project))          # the pads carry the names the schematic was drawn with
 
 
+def _fit_inputs(project):
+    """([parts], {footprint name: footprint}) of the BOM for layout.board_fit: the real footprints when the library is built, else the
+    package of each BOM line."""
+    manifest = store.library_manifest(project)
+    parts = []
+    for line in store.bom_lines(project):
+        for ref in line.get("refs") or []:
+            parts.append({"ref": ref, "footprint": (manifest.get(line["key"]) or {}).get("footprint") or "",
+                          "package": line.get("package") or "", "description": line.get("description") or ""})
+    fps = {}
+    try:
+        pcblib = library_paths(project)["pcblib"]          # needs a linked Altium project; without one there is no library yet
+        fps = {f["name"]: f for f in read_pcblib(pcblib)["footprints"]} if pcblib.is_file() else {}
+    except (BridgeError, AltiumReadError, OSError, KeyError, ValueError):
+        fps = {}
+    return parts, fps
+
+
 def board_fit_check(project):
     """Early check of the board size against the BOM's parts (when the BOM is approved, before Place): the layout.board_fit result for
     one side of the board, or None when the project has no board size or no parts yet. The real footprints are used when the library
@@ -2787,21 +2805,34 @@ def board_fit_check(project):
     from altium import layout
     try:
         size = _board_size(project)
-        manifest = store.library_manifest(project)
-        parts = []
-        for line in store.bom_lines(project):
-            for ref in line.get("refs") or []:
-                parts.append({"ref": ref, "footprint": (manifest.get(line["key"]) or {}).get("footprint") or "",
-                              "package": line.get("package") or "", "description": line.get("description") or ""})
-        fps = {}
-        try:
-            pcblib = library_paths(project)["pcblib"]          # needs a linked Altium project; without one there is no library yet
-            fps = {f["name"]: f for f in read_pcblib(pcblib)["footprints"]} if pcblib.is_file() else {}
-        except (BridgeError, AltiumReadError, OSError, KeyError, ValueError):
-            fps = {}
+        parts, fps = _fit_inputs(project)
         fit = layout.board_fit(parts, size, fps)
         return dict(fit, size=size, text=layout.fit_text(fit, size)) if fit else None
     except Exception:                                    # an estimate must never stop a step
+        return None
+
+
+def board_size_advice(project):
+    """The system's number for the board size, for the agent (CURRENT STATE `board_size_advice`): {recommended_mm: [w, h] or None (the
+    board has room), board_mm, area_mm2, fill_pct, basis}. The same layout.recommend_size and TARGET_FILL as the Place warning and refusal.
+    With no size on the idea it is the square that holds the parts. None while the BOM has no parts. Never raises."""
+    from altium import layout
+    try:
+        parts, fps = _fit_inputs(project)
+        size = _board_size(project)
+        fit = layout.board_fit(parts, size or (100.0, 100.0), fps)
+        if not fit:
+            return None
+        out = {"area_mm2": round(fit["area"]), "basis": "estimated from package sizes" if not fit["from_library"] else
+               "library footprints" if not fit["estimated"] else "library footprints and package estimates",
+               "rule": f"parts cover at most {round(100 * layout.TARGET_FILL)}% of the board; say recommended_mm, never a size of your own"}
+        if size:
+            out.update(board_mm=[size[0], size[1]], fill_pct=round(100 * fit["area"] / (size[0] * size[1])),
+                       recommended_mm=list(layout.recommend_size(fit["area"], size) or []) or None)
+        else:
+            out["recommended_mm"] = list(layout.recommend_size(fit["area"], (1.0, 1.0)))
+        return out
+    except Exception:                                    # an estimate must never stop a turn
         return None
 
 
@@ -4229,6 +4260,7 @@ def route_pcb(project, replace=False, keep_partial=False):
     if res["written"] and not res["restored"]:
         from checks import edge
         res["warnings"] += edge.findings(pcb)
+        res["warning_fix"] = edge.fixes(pcb)          # warning text -> library footprints to fix: the popup offers the agent
     res["warnings"] += [f"not in the route's pass criteria, got worse: {m}" for m in res.get("new_unwatched", [])]
     if res.get("via_note") and res["written"] and not res["restored"]:
         res["warnings"].append(res["via_note"])
