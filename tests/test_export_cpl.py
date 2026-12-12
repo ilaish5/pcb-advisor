@@ -191,3 +191,9 @@ def test_clearing_nothing_makes_no_card_and_the_card_says_what_is_cleared(empty)
         store.propose_bom(empty, "U1", {"cpl_rotation": ""})
     chat = (REPO / "ui" / "js" / "chat.js").read_text(encoding="utf-8")
     assert "will be cleared (the part changes)" in chat and "p.clears_offset" in chat
+
+
+def test_a_linked_board_with_no_parts_says_so_in_plain_words(monkeypatch, empty):
+    res = _export_with(monkeypatch, empty, [], [])
+    assert res["count"] == 0 and any("no parts placed yet" in w and "CPL file is empty" in w for w in res["warnings"])
+    assert not any("stub" in w for w in res["warnings"])

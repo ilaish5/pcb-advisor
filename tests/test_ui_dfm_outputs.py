@@ -112,11 +112,11 @@ def test_outputs_exports_through_the_bom_acts_and_says_what_it_wrote():
     items = OUTPUTS[OUTPUTS.index("const outExportItems ="):OUTPUTS.index("function outRow(")]
     # the BOM exports are bom.js's `export` act (one handler, one toast); Outputs only offers them, with their names
     assert "onAct('export'" not in OUTPUTS and "onAct('export'" in BOM
-    assert "{label: BOM_EXPORTS.jlc, act: 'export', attrs: {fmt: 'jlc'}," in items       # plus the gate's disabled/why
-    assert "{label: BOM_EXPORTS.generic, act: 'export', attrs: {fmt: 'generic'}," in items
+    assert "...exportBomItems()" in items and "exportCplItem()" in items       # the BOM and CPL items are bom.js's one renderer
+    assert "{label: BOM_EXPORTS.jlc, act: 'export', attrs: {fmt: 'jlc'}," in BOM and "{label: BOM_EXPORTS.generic, act: 'export', attrs: {fmt: 'generic'}," in BOM
     assert "pcbway" not in OUTPUTS.lower()
     assert "jlc: 'BOM (JLC)'" in BOM and "generic: 'BOM (generic)'" in BOM
-    assert "{label: 'Pick and place (CPL)', act: 'gen-cpl'," in items
+    assert "{label: 'Pick and place (CPL)', act: 'gen-cpl'," in BOM
     # the OutJob and the pick and place file refresh the list, then toast with a Download action
     wrote = _block(OUTPUTS, "outWrote")
     assert "await refresh(true)" in wrote and "label: 'Download'" in wrote and "bomDownload(file)" in wrote

@@ -325,7 +325,7 @@ def _dialog_boxes():
         return []
 
 
-STOP_REQUESTED = "Stop requested: I will stop as soon as Altium finishes this step."
+STOP_REQUESTED = "Stop requested: I will stop right after it."      # said after the window's own line (the script is still running inside Altium)
 SIGN_IN_OPEN = "Altium is showing its Sign In window: sign in to Altium (or choose to work offline) so it stops asking, then click again."
 _BUSY_BOX = re.compile(r"another instance of\b.{0,40}\bbut it is busy", re.I)
 _DIALOG_CLASSES = ("#32770", "TMessageForm")     # message boxes: the foreign-box path owns them, never the modal check
@@ -1596,7 +1596,7 @@ def _run_commands(commands, start_timeout=45, stall_timeout=60, total_timeout=30
                                     gate.stop()
                                 except Exception:  # noqa: BLE001 - StepStopped of the caller: the script cannot be stopped from here
                                     stop_asked = True
-                            gate.say(STOP_REQUESTED if stop_asked else said)
+                            gate.say(said + "\n" + STOP_REQUESTED if stop_asked else said)       # the window's line stays: it is what the student has to act on
                         elif shown_modal:
                             in_modal = shown_modal = False
                             t_log = time.time()          # it closed: the script gets its whole stall time again

@@ -63,7 +63,7 @@ def test_a_window_in_the_middle_of_a_script_is_waited_for_and_the_result_is_read
     log = go("altium.run_drc", gate)        # the window stays 1.7 s: longer than the 1 s stall limit, which must not count it
     [t.join() for t in ts]
     assert log and len(a.runs) == 1 and not a.stopped
-    assert gate.said and set(gate.said) == {"Altium opened its Sign In window: sign in (or choose to work offline). I'll continue by myself when it closes."}
+    assert gate.said and set(gate.said) == {"Altium's Sign In window is open: sign in (or work offline) so Altium can finish this step."}
     assert gate.stops >= 2 and gate.cleared >= 1            # Stop is read while it waits; the line is taken away when the window closes
     assert bridge.sign_in_episodes() == 1                   # J2: one episode for a window that stays open, not one per look
 
@@ -76,7 +76,8 @@ def test_stop_during_a_running_script_is_a_request_not_a_raise(world, modal):
     log = go("altium.run_drc", gate)    # the script goes on inside Altium: nothing is raised and nothing released
     [t.join() for t in ts]
     assert log and len(a.runs) == 1 and not a.stopped
-    assert set(gate.said) == {bridge.STOP_REQUESTED}
+    said = set(gate.said)           # the Sign In instruction stays, the stop note rides after it
+    assert said == {"Altium's Sign In window is open: sign in (or work offline) so Altium can finish this step. Stop requested: I will stop right after it."}
     with pytest.raises(serve.StepStopped):      # the run stops right after the script, before the next step
         gate.stop()     # what the run reads between two steps: the request is still there
 
@@ -104,6 +105,20 @@ def test_a_window_that_is_not_sign_in_is_said_but_freezes_nothing(world, modal, 
         go("altium.place_pcb", gate)    # a progress dialog that never goes away does not make the run endless
     [t.join() for t in ts]
     assert gate.said and "Sign In" not in gate.said[0]
+    assert gate.said[0] == "Altium has a window open (Compiling). If it is waiting for you, close it."      # no promise to continue by itself
+
+
+def test_a_stop_pending_on_a_lost_write_step_names_the_half_done_step_not_nothing_ran(world, modal):
+    a = world(hang=1)
+    gate = Gate()
+    gate.stop_after = 1
+    ts = [at(0.2, lambda: modal.update(open=True)), at(0.8, lambda: modal.update(open=False))]
+    with pytest.raises(bridge.BridgeError, match="stopped in the middle of the script"):     # not StepStopped ("nothing after it ran"): the step was cut
+        go("outjob.generate", gate)
+    [t.join() for t in ts]
+    assert len(a.runs) == 1
+    with pytest.raises(serve.StepStopped):      # the request is still there for the next step
+        gate.stop()
 
 
 def test_a_caller_without_a_gate_never_looks_for_a_window(world, modal, monkeypatch):

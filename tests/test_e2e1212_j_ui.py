@@ -46,3 +46,14 @@ def test_export_menu_gate_find_a_part_and_missing_refs_in_the_page():
         assert r.returncode == 0, (r.stdout + r.stderr)[-3000:]
     finally:
         srv.kill()
+
+
+def test_one_rule_for_the_cpl_menu_item_its_handler_and_the_make_again_rows():
+    out = (UI / "js" / "views" / "outputs.js").read_text(encoding="utf-8")
+    bom = (UI / "js" / "views" / "bom.js").read_text(encoding="utf-8")
+    handler = out.split("onAct('gen-cpl'")[1].split("onAct('gen-gerber-zip'")[0]
+    assert "exportCplWhy()" in handler and "outBlockWhy" not in handler        # the board's routing never blocks a CPL
+    blk = out.split("function outRemakeBlock")[1].split("function outRemakeBtn")[0]
+    assert "exportBomWhy()" in blk and "exportCplWhy()" in blk and blk.count("outBlockWhy()") == 1      # only the Gerber row keeps the header's gate
+    assert "last_place" not in bom.split("const exportCplWhy")[1].split("\n")[0]       # a board placed by hand counts: the file is what is read
+    assert "linked.pcb_file" in bom.split("const exportCplWhy")[1].split("\n")[0]
