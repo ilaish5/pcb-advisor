@@ -794,7 +794,7 @@ function pvResultTone(step, r) {
   if ((step === 'drc' || step === 'route') && (r.complete === false || r.drc_complete === false)) return 'warn';
   if (total > 0) return 'warn';
   if (step === 'drc' && (total === undefined || total === null)) return 'warn';       // no total in the answer: nothing says the board is clean
-  if (step === 'place' && (r.warnings || []).length) return Array.isArray(r.warning_items) && r.warning_items.length && !pvWarnNeedsYou(r.warning_items) ? 'ok' : 'warn';       // warnings that only inform are not orange
+  if (step === 'place' && (r.warnings || []).length) { const inform = Array.isArray(r.warning_items) && r.warning_items.length && !pvWarnNeedsYou(r.warning_items); return inform ? 'ok' : 'warn'; }       // warnings that only inform are not orange
   return (r.warnings || []).length ? 'warn' : 'ok';
 }
 async function pvFinish(step, r, lost, flags) {      // the answer of a step (from its own POST, or read after a reload): the note, then the pages read again

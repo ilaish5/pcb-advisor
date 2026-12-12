@@ -3,7 +3,9 @@ const fs = require('fs'), path = require('path'), assert = require('assert');
 const js = fs.readFileSync(path.join(__dirname, '..', '..', 'ui', 'js', 'views', 'previews.js'), 'utf8');
 const m = js.match(/\/\* PLACE-SEED BEGIN \*\/([^]*?)\/\* PLACE-SEED END \*\//);
 assert(m, 'PLACE-SEED block not found');
-const {pvPlaceSeed} = new Function(m[1] + '; return {pvPlaceSeed};')();
+const w = js.match(/\/\* WARN-GROUPS BEGIN \*\/([^]*?)\/\* WARN-GROUPS END \*\//);
+assert(w, 'WARN-GROUPS block not found');       // pvPlaceSeed uses pvWarnNeedsYou from that block
+const {pvPlaceSeed} = new Function(w[1] + ';' + m[1] + '; return {pvPlaceSeed};')();
 const lp = {ts: '2026-12-11T10:00:00.000', summary: 'Placed 3 parts.', warnings: ['C1 is far', 'J1 off edge'],
   warning_items: [{kind: 'decap_distance', text: 'C1 is far'}, {kind: 'requirement', text: 'J1 off edge'}]};
 assert.strictEqual(pvPlaceSeed(null, null, ''), null);

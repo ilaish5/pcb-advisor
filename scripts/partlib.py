@@ -47,7 +47,7 @@ DOWNLOADS_DAYS = 30                             # a zip in Downloads counts for 
 
 
 # every module whose code shapes the built spec files; the ordering code (partlib_order, partlib_match) is not one
-CONVERTER_MODULES = ("partlib.py", "partlib_convert.py", "partlib_generate.py", "partlib_kicad.py", "partlib_land.py", "jlc_preset.py")
+CONVERTER_MODULES = ("partlib.py", "partlib_convert.py", "partlib_generate.py", "partlib_kicad.py", "partlib_land.py")
 
 
 def converter_fingerprint():
