@@ -197,10 +197,24 @@ const NA_TYPES = {problem: 'Needs you', check: 'Checks', info: 'Good to know'};
 /* a chip label is short: the first sentence, cut at a word; the whole text is the chip's title and its panel */
 const naShort = (t, n) => { t = String(t || '').trim(); const one = t.split(/(?<=[.!?])\s/)[0].replace(/[.:]$/, ''); n = n || 64; return one.length <= n ? one : one.slice(0, n - 1).replace(/\s+\S*$/, '') + '…'; };
 const naChipId = (page, k) => `pvsp-${page}-${String(k).replace(/[^\w]/g, '-')}`;
+/* R-#3: the result of an action (a toast that succeeded) is ONE chip of the page's notice area, replaced by the next result and kept across redraws for a minute.
+   naResult(msg) puts it in the area on screen and says so (true); without an area on the page the toast shows as before. */
+let NA_RESULT = null;
+const naResultChip = r => ({k: 'result', fact: 'result', type: 'check', tone: 'ok', cls: 'pv-result', label: naShort(r.text, 64), title: r.text});
+function naResult(msg) {
+  const v = typeof $ === 'function' ? $('#view') : null, st = v && v.querySelector('.pv-status'), page = st && st.getAttribute('data-page-of');
+  if (!page) return false;
+  NA_RESULT = {page, text: String(msg), at: Date.now()};
+  st.querySelectorAll('.pv-result').forEach(e => e.remove());
+  const c = naResultChip(NA_RESULT);
+  st.insertAdjacentHTML('beforeend', `<span class="pv-chip pv-result" title="${kesc(c.title)}"><span class="pv-dot ok" aria-hidden="true"></span><span>${kesc(c.label)}</span></span>`);
+  return true;
+}
 function noticeArea(page, items, aside) {
   // U10: one notice per key or per fact (c.fact, e.g. 'erc'): the same fact offered by two producers shows once; two notices that only share wording both show
   const seenN = new Set();
-  const chips = (items || []).filter(c => {
+  const lastResult = NA_RESULT && NA_RESULT.page === page && Date.now() - NA_RESULT.at < 60000 ? [naResultChip(NA_RESULT)] : [];
+  const chips = [...(items || []), ...lastResult].filter(c => {
     if (!c || !c.label) return false;
     const ids = [c.k ? 'k:' + c.k : '', c.fact ? 'f:' + c.fact : ''].filter(Boolean);       // a key, or the fact the chip is about: never the wording
     if (ids.some(i => seenN.has(i))) return false;
