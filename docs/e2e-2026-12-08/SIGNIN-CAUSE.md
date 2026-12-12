@@ -42,3 +42,12 @@ file instead of one `X2.EXE` launch per step) is a design change with its own ri
    ours is involved; the app's wait (J1, K1) and the one-time "work offline" advice are then the whole answer.
 3. Altium's own setting (Preferences > Data Management > Servers / Altium account, "Work offline") stops the prompt for good; the app
    already tells the student that after two Sign In episodes.
+
+
+## Conclusion from the live check (batch K, 12 Dec 2026)
+
+Both live checks were run; the answer is: **Sign In is Altium's own, nothing of ours triggers it.**
+1. Altium started alone (server stopped, plain `X2.EXE`, no script, no app action): the main window came at +25 s (08:28:22) and Sign In opened by itself at +30 s (08:28:27). So a launch of ours is not the trigger.
+2. After each close, Sign In reopened about 2 minutes later (1:59 to 2:03, five times: closed 08:33:55 -> 08:35:55, 08:38:40 -> 08:40:39, 08:41:29 -> 08:43:32, 08:44:13 -> 08:46:16, 08:46:26 -> 08:48:27), also with the app idle and during a run. It is a retry timer of Altium's own sign-in prompt.
+
+The guess in this file ("a new X2.EXE per step is the likeliest trigger") is wrong: the single-launch design is not needed for this. What stays: the app's wait on Sign In (K1) and the one-time "work offline" advice (Altium: Preferences > Data Management > Servers / Altium account). Because the cycle is 2 minutes, a run longer than about 2 minutes always meets Sign In once; a short run often misses it.
