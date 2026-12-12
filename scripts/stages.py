@@ -267,6 +267,13 @@ def pcb_stage(project, model, lt):
         if store.draft_parts(project):           # place_pcb refuses a draft schematic: the first step is on the Schematic page
             return _stage("pcb", "not_started", "Parts not placed yet; the schematic is still a draft", next_={"label": "Build the library, draw again", "act": "go:sch"})
         return _stage("pcb", "not_started", "Parts not placed yet", next_={"label": "Place parts", "act": "go:pcb"})
+    try:
+        from altium import bridge
+        off = bridge.off_board_line(bridge.parts_off_board(project))
+    except Exception:       # noqa: BLE001 - no board to read: the other steps decide
+        off = ""
+    if off:                 # a resize keeps the parts where they were: the student must place them again before anything else
+        return _stage("pcb", "issues", off, "bad", 1, next_={"label": "Place the parts again", "act": "go:pcb"})
     chk = board_check_of(lt)
     if route and route.get("rejected") and not route.get("ok") and not (place and place.get("seq", -1) > route.get("seq", -1)):
         why = " ".join(str(route.get("error") or "").split())

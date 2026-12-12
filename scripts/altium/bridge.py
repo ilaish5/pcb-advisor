@@ -3214,6 +3214,38 @@ def _parts_outside(pcb, box):
                            and y0 - 0.01 <= boxes[c["ref"]][1] and boxes[c["ref"]][3] <= y1 + 0.01))
 
 
+_OFF_BOARD = {}
+
+
+def parts_off_board(project):
+    """The one answer to "do parts lie outside the board?": (refs, w, h) of the saved PcbDoc's parts that are not wholly inside its
+    current outline (w x h mm, read with board_shape_box, the test is _parts_outside); None when there is no board, no outline or it
+    cannot be read; refs is [] when all parts are inside. Cached on the file's mtime and size."""
+    from altium.pcbdoc import board_shape_box
+    try:
+        pcb = _project_pcb(project)
+        if not pcb or not pathlib.Path(pcb).is_file():
+            return None
+        st = pathlib.Path(pcb).stat()
+        key = (str(pcb), st.st_mtime_ns, st.st_size)
+        if _OFF_BOARD.get("key") != (project, key):
+            box = board_shape_box(pcb)
+            _OFF_BOARD.clear()
+            _OFF_BOARD.update(key=(project, key), val=None if not box else
+                              (_parts_outside(pcb, box), round(box[2] - box[0], 3), round(box[3] - box[1], 3)))
+        return _OFF_BOARD["val"]
+    except Exception:                                    # a status line must never stop a page
+        return None
+
+
+def off_board_line(found):
+    """The plain line for parts_off_board's answer ('' when nothing lies outside)."""
+    if not found or not found[0]:
+        return ""
+    n = len(found[0])
+    return f"{n} part{'s' if n != 1 else ''} lie{'' if n != 1 else 's'} outside the {found[1]:g} x {found[2]:g} mm board: place the parts again"
+
+
 def _copper_of(pcb):
     """(tracks, vias, polygons) on the copper layers of the saved PcbDoc, the tracks and polygons as lists of points (mm): what a new
     outline does not move."""
@@ -3286,9 +3318,9 @@ def resize_outline(project, width_mm=None, height_mm=None):
         outside = []
         warnings.append("the parts could not be read to check that they fit inside the new outline: look at the board")
     if outside:
-        warnings.append(f"{len(outside)} part{'s' if len(outside) != 1 else ''} fall{'s' if len(outside) == 1 else ''} outside the new "
-                        f"{w:g} x {h:g} mm outline: {', '.join(outside[:12])}{' ...' if len(outside) > 12 else ''}. Parts are not moved; "
-                        "place again (Replace) or move them in Altium")
+        warnings.insert(0, f"The parts were not moved: place the parts again. {len(outside)} part{'s' if len(outside) != 1 else ''} "
+                        f"fall{'s' if len(outside) == 1 else ''} outside the new {w:g} x {h:g} mm outline: "
+                        f"{', '.join(outside[:12])}{' ...' if len(outside) > 12 else ''}")
     try:
         tracks, vias, polys = _copper_of(pcb)
     except (AltiumReadError, OSError, KeyError):
@@ -4243,6 +4275,9 @@ def route_pcb(project, replace=False, keep_partial=False):
     not end up with a fully routed, rule-clean board; the file is then as it was (backup kept)."""
     prj = _linked(project)
     pcb = _project_pcb(project)
+    off = off_board_line(parts_off_board(project))      # no Altium run is spent on a board whose parts lie off the outline
+    if off:
+        raise BridgeError(off + ". Nothing was changed.")
     missing = rules_missing(project)      # widths, clearances and vias come from the board rules: Altium's defaults are not JLC's
     if missing:
         raise Fixable("prereq.rules_not_imported", "Import the JLC rules first (altium.import_rules), then route: the board does not have "
