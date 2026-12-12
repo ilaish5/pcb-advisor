@@ -1978,7 +1978,7 @@ def _with_pins_warning(project, res):
             not_checked = f"Not checked: routing completeness (Un-Routed Net rule): {nc['why']}"
         drc = readiness.drc_open(project)
         bc = drc["by_class"]
-        brk = min(readiness.broken_count(drc.get("by_rule")), bc["JLC-reject"])
+        brk = min(max(0, readiness.broken_count(drc.get("by_rule")) - drc.get("not_routed", 0)), bc["JLC-reject"])
         drc_words = (f"Open design rule check items: {drc['total']} on the PcbDoc as checked (the fab would stop on {bc['JLC-reject'] - brk}, "
                      f"open connections or shorts {brk}, unclassified {bc['unclassified']}, cosmetic {bc['cosmetic']})" if drc["state"] == "checked" and drc["total"]
                      else f"The board check is {drc['state'].replace('_', ' ')}: {drc['why']}" if drc["state"] != "checked" else None)
@@ -2370,6 +2370,7 @@ def _step_failed(project, sess, step, done, current, exc, unexpected):
             body["error"] = out["message"]
             reason = out["message"].rstrip(". ")
     if final and not unexpected and step == "route" and getattr(exc, "open_nets", None):
+        body["failed_why"] = dict(getattr(exc, "failed_why", None) or {})       # why each net failed, in a few words (the summary line names one)
         body["partial_offer"] = list(exc.open_nets)       # nets the router could not do: the page offers a partial route (the click is the consent)
     if final and not unexpected and step in ("place", "route") and getattr(exc, "size_offer", None):
         body["size_offer"] = list(exc.size_offer)       # no room: the page offers the recommended board size on the resize button (the click is the consent)

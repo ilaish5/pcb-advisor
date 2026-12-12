@@ -408,6 +408,7 @@ def convert_footprint(text):
 # the library does not know the board's layer count. Neighbouring copper keeps JLC's pad-to-pad minimum (readiness._PAD_SPACE_MM).
 RING_MIN_MM = max(v[0] for v in jlc_preset.PTH_RING.values())
 PAD_GAP_MM = 0.15
+RING_RULE_MM = jlc_preset.PTH_RING[("2L", 1)][1] * 0.0254      # the preset's own DRC ring rule (10 mil), what a grown pad aims for
 
 
 def _hole_axes(f):
@@ -442,31 +443,55 @@ def ring_mm(f):
     return round(min(float(f[11]) - hx, float(f[12]) - hy) / 2 / MM, 4)
 
 
+def _grown_strips(before, after):
+    """The slabs of copper a pad gains going from box `before` to box `after` (mil boxes): one per side that moved."""
+    out = []
+    if after[0] < before[0] - 1e-6:
+        out.append((after[0], after[1], before[0], after[3]))
+    if after[2] > before[2] + 1e-6:
+        out.append((before[2], after[1], after[2], after[3]))
+    if after[1] < before[1] - 1e-6:
+        out.append((after[0], after[1], after[2], before[1]))
+    if after[3] > before[3] + 1e-6:
+        out.append((after[0], before[3], after[2], after[3]))
+    return out
+
+
+def _with_hole(g):
+    """(sx, sy) mil of another pad's box: its copper, or its hole where that is bigger (an NPTH), as _pad_boxes counts it."""
+    hx, hy = _hole_axes(g)
+    return max(float(g[11]), hx), max(float(g[12]), hy)
+
+
 def grow_rings(lines):
-    """(lines, notes): every plated hole of the PAD spec lines (round or slot) gets copper at least RING_MIN_MM all around it. The hole
-    never shrinks; the pad grows along the axis that is short, unless that would bring its copper closer than PAD_GAP_MM to another pad
-    (that is, closer than before): then it stays as drawn and ONE plain line names the footprint's pads."""
+    """(lines, notes): every plated hole of the PAD spec lines (round or slot) gets copper all around it: the preset's DRC ring
+    (RING_RULE_MM) when the neighbours allow, else JLC's fab minimum (RING_MIN_MM), so a grown pad does not still show as a DRC warning.
+    The hole never shrinks; the pad grows along the axis that is short, unless the copper it gains would come closer than PAD_GAP_MM to
+    another pad's copper or hole (a pad already touching a neighbour never grows toward it; a pad of the same number does not count):
+    then it stays as drawn and ONE plain line names the footprint's pads."""
     out, stuck = list(lines), []
-    need = RING_MIN_MM * MM * 2
     for i, ln in enumerate(out):
         f = ln.split("|")
         if f[0] != "PAD" or len(f) < 14 or f[6] != "1" or not float(f[7] or 0):
             continue
         hx, hy = _hole_axes(f)
-        size = [float(f[11]), float(f[12])]
-        want = [max(size[0], round(hx + need, 3)), max(size[1], round(hy + need, 3))]
-        if want == size:
-            continue
-        others = [_rect(g, float(g[11]), float(g[12])) for j, l2 in enumerate(out) if j != i and l2.startswith("PAD|")
-                  for g in [l2.split("|")] if len(g) >= 14]
-        for ax in (0, 1):
-            if want[ax] == size[ax]:
-                continue
-            trial = list(size)
-            trial[ax] = want[ax]
-            before, after = _rect(f, *size), _rect(f, *trial)
-            if all(_rect_gap(after, o) >= min(PAD_GAP_MM * MM, _rect_gap(before, o)) - 1e-6 for o in others):
-                size = trial
+        start = [float(f[11]), float(f[12])]
+        others = [_rect(g, *_with_hole(g)) for j, l2 in enumerate(out) if j != i and l2.startswith("PAD|")
+                  for g in [l2.split("|")] if len(g) >= 14 and g[1] != f[1]]
+        size = list(start)
+        for ring in (RING_RULE_MM, RING_MIN_MM):
+            size = list(start)
+            want = [max(size[0], round(hx + ring * MM * 2, 3)), max(size[1], round(hy + ring * MM * 2, 3))]
+            for ax in (0, 1):
+                if want[ax] == size[ax]:
+                    continue
+                trial = list(size)
+                trial[ax] = want[ax]
+                strips = _grown_strips(_rect(f, *size), _rect(f, *trial))
+                if all(_rect_gap(s, o) >= PAD_GAP_MM * MM - 1e-6 for s in strips for o in others):
+                    size = trial
+            if ring_mm(f[:11] + [f"{size[0]:g}", f"{size[1]:g}"] + f[13:]) >= ring - 1e-3:
+                break
         f[11], f[12] = f"{size[0]:g}", f"{size[1]:g}"
         out[i] = "|".join(f)
         if ring_mm(f) < RING_MIN_MM - 1e-3:

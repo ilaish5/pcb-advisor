@@ -167,8 +167,8 @@ def test_the_resize_click_sets_the_idea_size_and_is_gated_like_the_resize(server
     import store
     monkeypatch.setattr(bridge, "resize_outline", lambda p, w, h: {"box": [0, 0, w, h], "problems": [], "warnings": []})
     code, body = call(server, "POST", "/api/altium/outline-resize", empty, {"width": 60, "height": 60, "set_idea": True})
-    if code == 200:
-        assert store.load_idea(empty)["board"]["width_mm"] == 60
+    assert code == 200, body
+    assert store.load_idea(empty)["board"]["width_mm"] == 60
     src = (ROOT / "scripts/serve.py").read_text(encoding="utf-8")
     i = src.index('path == "/api/altium/outline-resize"')
     assert "hold=False" in src[i:i + 1400] and "set_idea" in src[i:i + 1600]
@@ -213,3 +213,39 @@ def test_a_missing_part_warning_carries_the_request_and_the_page_sends_it():
     js = (ROOT / "ui/js/views/previews.js").read_text(encoding="utf-8")
     assert "onAct('ask-agent'" in js and "send(d.ask, {ctx: null, generated: true})" in js and "Ask the agent to add them" in js
     assert "PV_WARN_INFORM" in js and "pvWarnNeedsYou(" in js
+
+
+# ---------------------------------------------------------------- review fixes
+
+def test_not_routed_wrapper_is_opened_and_stuck_nets_are_not_a_space_problem():
+    assert bridge._short_why("not routed (ran out of time)") == "ran out of time"
+    assert bridge._short_why("not routed (ran out of time: 3 s)") == "ran out of time: 3 s"
+    assert bridge.route_failed_for_space([("X", "no way (pad boxed in)")]) and bridge.route_failed_for_space([("X", "not routed")])
+    assert not bridge.route_failed_for_space([("X", "pad U1-1: too close to other copper for a 0.3 mm track, the minimum of its width rule")])
+    assert not bridge.route_failed_for_space([("X", "not routed (ran out of search budget)")])
+
+
+def test_a_new_plan_with_nothing_open_removes_the_kept_one(tmp_path):
+    from altium import route_cache
+    assert route_cache.save(tmp_path, "k", {"failed": ["A"]}) and route_cache.load(tmp_path, "k")
+    route_cache.clear(tmp_path)
+    assert route_cache.load(tmp_path, "k") is None
+    assert route_cache.key(b"abc", {}, a=1) == route_cache.key(b"abc", {}, a=1) != route_cache.key(b"abd", {}, a=1)
+
+
+def _pad(num, x, size, hole, rot=0):
+    return f"PAD|{num}|{x}|0|{rot}|1|1|{hole}|0|0|0|{size}|{size}|1"
+
+
+def test_grow_rings_aims_for_the_rule_ring_then_the_fab_minimum_and_never_toward_a_touching_pad():
+    from partlib_convert import grow_rings, ring_mm, RING_RULE_MM, RING_MIN_MM
+    lines, notes = grow_rings([_pad("1", 0, 50, 40), _pad("2", 1000, 50, 40)])        # room: the rule ring
+    assert ring_mm(lines[0].split("|")) >= RING_RULE_MM - 1e-3 and not notes
+    near = [_pad("1", 0, 50, 40), _pad("2", 60, 50, 40)]      # 10 mil apart: the rule ring would leave < 0.15 mm, the fab minimum fits
+    lines, _ = grow_rings(near)
+    assert RING_MIN_MM - 1e-3 <= ring_mm(lines[0].split("|")) < RING_RULE_MM
+    touching = [_pad("1", 0, 50, 40), _pad("2", 50, 50, 40)]    # gap 0: it never grows toward the neighbour
+    lines, notes = grow_rings(touching)
+    assert lines == touching and notes
+    npth = [_pad("1", 0, 50, 40), "PAD|2|88|0|0|0|0|120|0|0|0|40|40|1"]     # the neighbour's hole counts, not just its copper
+    assert grow_rings(npth)[0][0] == npth[0]

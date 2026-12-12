@@ -28,9 +28,11 @@ def _norm(x):
 
 
 def key(pcb, rules, **inputs):
-    """sha256 of the board file's bytes, the rules (without allow_narrow) and the other inputs of the plan, or '' when the board cannot be read."""
+    """sha256 of the board file's bytes (`pcb` is the bytes the planning read, or the path), the rules (without allow_narrow) and the other inputs of the plan, or '' when the board cannot be read."""
     try:
-        board = hashlib.sha256(pathlib.Path(pcb).read_bytes()).hexdigest()
+        if pcb is None:
+            return ""
+        board = hashlib.sha256(pcb if isinstance(pcb, bytes) else pathlib.Path(pcb).read_bytes()).hexdigest()
     except OSError:
         return ""
     r = {k: v for k, v in (rules or {}).items() if k != "allow_narrow"}
@@ -61,3 +63,12 @@ def load(folder, k):
         return data["plan"] if data.get("key") == k else None
     except Exception:       # noqa: BLE001
         return None
+
+
+def clear(folder):
+    """Remove the kept plan: a newer plan with no net open means an older "leave these open" offer no longer matches the board. Never raises."""
+    try:
+        if folder:
+            (pathlib.Path(folder) / NAME).unlink()
+    except Exception:       # noqa: BLE001
+        pass

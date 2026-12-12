@@ -3623,6 +3623,8 @@ def _partial_ok(problem, failed=()):
 def _short_why(why):
     """A router's reason for one net in a few words: what comes before its details in brackets, at most 90 characters."""
     t = " ".join(str(why).split())
+    m = re.match(r"not routed \((.+)\)$", t)
+    t = m.group(1) if m else t        # the router's own wrapper "not routed (ran out of time)" says the reason inside the brackets
     t = re.split(r"\s*\(", t, maxsplit=1)[0].strip() or t
     return t if len(t) <= 90 else t[:89].rstrip() + "…"
 
@@ -3641,7 +3643,7 @@ def route_failure_words(routed, failed, names=None):
 
 def route_failed_for_space(failed):
     """True when some net failed for want of room (the router found no way), not for time or budget: a bigger board can help then."""
-    return any("ran out of" not in str(w) for _, w in failed)
+    return any(str(w).startswith("no way") or str(w).strip() == "not routed" for _, w in failed)
 
 
 def route_on(prj, pcb, replace=False, seconds=None, keep_partial=False, pitch=0.1, pour=True, currents=None, estimates=None, copper=None, names=None, stale_library=None,
@@ -3665,6 +3667,11 @@ def route_on(prj, pcb, replace=False, seconds=None, keep_partial=False, pitch=0.
         raise BridgeError("The board outline is not a rectangle drawn for this board (or is still the placeholder of a new board): "
                           "place the parts first so that it gets its outline.")
     box = [v * MM_PER_MIL for v in info["box_mil"]]
+    try:
+        board_bytes = pathlib.Path(pcb).read_bytes()
+    except OSError:
+        board_bytes = None
+    # the plan key is made from the bytes read here with the document, not from the file as the checks leave it
     doc = read_pcbdoc(pcb)
     if replace:      # the copper that is about to be removed is no obstacle: only what belongs to a footprint stays
         doc = dict(doc, tracks=[t for t in doc.get("tracks", []) if t.get("in_component")],
@@ -3707,7 +3714,7 @@ def route_on(prj, pcb, replace=False, seconds=None, keep_partial=False, pitch=0.
         return {"routed": [], "failed": stuck, "tracks": 0, "vias": 0, "stats": {}, "rules": {}, "widths": {}, "backup": "",
                 "problems": ["not routed, nothing was drawn: " + said], "restored": False, "drc_before": {}, "drc_after": {},
                 "drc_line": "unchecked (not run)", "drc_clean": False, "drills": [], "written": False, "pour": None, "pour_warning": "",
-                "pour_warnings": [], "summary": "no tracks drawn: could not route " + said}
+                "pour_warnings": [], "summary": route_failure_words([], stuck, names)}
     tmp = pathlib.Path(tempfile.mkdtemp(prefix="advisor-drc-"))
     report_progress({"text": "Checking the board in Altium before routing"})
     drc_before_full = run_drc(prj, pcb, tmp / "before.txt")
@@ -3733,7 +3740,7 @@ def route_on(prj, pcb, replace=False, seconds=None, keep_partial=False, pitch=0.
     # click asks for that same plan, with the failed nets left open: it takes the kept plan instead of planning for minutes again. Any
     # change of the board file or of the rules is another key.
     from altium import route_cache
-    ckey = route_cache.key(pcb, rules, replace=bool(replace), layers=layers, pitch=pitch, only=sorted(only) if only else None, planes=planes,
+    ckey = route_cache.key(board_bytes, rules, replace=bool(replace), layers=layers, pitch=pitch, only=sorted(only) if only else None, planes=planes,
                            pour_net=None if shape else pour_net, shaped=bool(shape)) if plan_cache else ""
     plan = route_cache.load(plan_cache, ckey) if keep_partial and ckey else None
     if plan is not None:
@@ -3741,8 +3748,11 @@ def route_on(prj, pcb, replace=False, seconds=None, keep_partial=False, pitch=0.
     else:
         plan = route.plan_routes(doc, box, rules, only=only, pitch=pitch, seconds=seconds or route.SEGMENT_S, max_seconds=None if seconds else route.SECONDS_MAX,
                                  progress=progress_fn(), pour_net=None if shape else pour_net, planes=planes, layers=layers)
-        if plan["failed"] and ckey:
-            route_cache.save(plan_cache, ckey, plan)
+        if ckey:        # a plan that left nets open is kept; a new plan with none open removes an older kept one
+            if plan["failed"]:
+                route_cache.save(plan_cache, ckey, plan)
+            else:
+                route_cache.clear(plan_cache)
     if stuck:
         plan["failed"] = list(plan["failed"]) + [f for f in stuck if f[0] not in {n for n, _ in plan["failed"]}]
     pour_dep = bool(plan.get("pour") and plan["pour"].get("mode") == "drops")       # some ground pad is joined by the pour alone
@@ -4204,6 +4214,7 @@ def route_pcb(project, replace=False, keep_partial=False):
             err.route_result = res          # the step's whole answer rides on the error: the server says what was rejected and what was restored (U4)
         if res["failed"] and not res["written"] and not keep_partial:
             err.open_nets = open_nets          # the page offers "route the rest and leave these open": the student's click is the consent
+            err.failed_why = {n: _short_why(w) for n, w in res["failed"]}      # the reason of each net, for the details
             offer = _size_offer(project, res) if route_failed_for_space(res["failed"]) else None
             if offer:
                 err.size_offer = offer          # no room: the page also offers the recommended board size (the existing resize button)
