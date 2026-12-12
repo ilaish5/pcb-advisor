@@ -37,3 +37,34 @@ console.log(JSON.stringify(out));""")
     assert not idle.get("disabled")
     assert run["disabled"] is True and run["title"] == 'Wait for "Draw in Altium" to finish.'
     assert build["disabled"] is True and "library" in build["title"]
+
+
+import test_s4b1_bom_page as _h  # noqa: E402  (the whole-UI harness: the ui files loaded in one page)
+
+_h.FILES = _h.FILES + ("js/views/pins.js",)
+ui_node = _h.node
+
+
+def _row(extra_line, lib_row, waiting=None):
+    return ui_node("""
+      const l = Object.assign({key: 'X1', refs: ['R1'], library: 'ok', mpn: 'ABC123'}, %s);
+      S = {library: [Object.assign({line: 'X1', status: 'ok', build_status: 'ok', built: true}, %s)], bom: [l], pin_decisions: {waiting: %s}};
+      console.log(bomRow(l).split('<td class="c-st">')[1].split('</td>')[0]);
+    """ % (extra_line, lib_row, waiting or "null"))
+
+
+def test_n3_unchecked_pins_after_a_build_have_one_click():
+    cell = _row("{pins_status: 'not_checked'}", "{}")
+    assert 'Pins not checked' in cell and 'data-act="confirm-pins"' in cell
+
+
+def test_n3_pins_that_wait_for_the_schematic_say_so_and_are_not_a_warning():
+    cell = _row("{pins_status: 'not_checked'}", "{}", "{later: [{line: 'X1'}], questions: 0}")
+    assert 'Asked once a pin is wired' in cell and 'warn' not in cell
+
+
+def test_n3_a_build_note_has_a_button_and_a_warning_without_any_action_is_not_warn_coloured():
+    cell = _row("{}", "{build_status: 'warn', issue_what: ['3D model offset'], issue_list: ['x']}")
+    assert 'Check: 3D model offset' in cell and 'data-act="bom-show-row"' in cell
+    cell = _row("{pin_decision: {basis: 'user_knowledge'}, pins_status: 'verified'}", "{}")
+    assert 'Checked by you, no datasheet' in cell and 'warn' not in cell
