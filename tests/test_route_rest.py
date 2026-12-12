@@ -62,3 +62,41 @@ def test_a_net_taken_off_when_the_plans_time_ended_keeps_a_search_of_its_own():
     clock = route.Clock(0.0001, ceiling=0.0002)           # the clock has ended before the nets are even laid
     res = negotiate.plan(doc, BOX, r, seconds=60, clock=clock)
     assert not any("ran out of time" in why for _n, why in res["failed"]), res["failed"]
+
+
+def test_a_saved_track_on_mid2_does_not_crash_the_first_round_of_a_plane_board():
+    doc, r = two_nets_one_gap(), rules()
+    mid2 = {"kind": "track", "net": "Z", "layer": route.PLANE_CODES["mid2"], "x1": 1.0, "y1": 1.0, "x2": 3.0, "y2": 1.0, "width": 0.2}
+    res = negotiate.plan(doc, BOX, r, seconds=60, only={"A"}, layers=4, planes={"GND": "mid2"}, fixed=[mid2])
+    assert "A" in res["routed"] or res["failed"]
+
+
+def test_the_extra_search_for_nets_taken_off_is_one_segment_in_all():
+    assert negotiate.LEGALISE_S <= route.SEGMENT_S
+
+
+def test_a_retry_that_closes_a_net_but_breaks_a_routed_one_is_not_taken(monkeypatch):
+    doc, r = boxed_in(), rules()
+    kept = kept_plan(doc, r)
+    real = negotiate.plan
+
+    def worse(*a, **kw):
+        res = real(*a, **kw)
+        return dict(res, routed=[n for n in res["routed"] if n != "A"], failed=[("A", "dropped")])
+    monkeypatch.setattr(negotiate, "plan", worse)
+    res = route.plan_rest(doc, BOX, r, kept, seconds=60)
+    assert res["routed"] == kept["routed"] and [n for n, _ in res["failed"]] == ["B"]
+
+
+def test_the_merged_report_comes_from_the_accepted_result_only():
+    cur = {"items": [], "routed": ["A"], "failed": [("B", "x")], "widths": {}, "planes": {}, "pour": {"net": "G", "mode": "old"},
+           "pairs": [{"nets": ["A", "C"]}], "plane_signals": {"layer": "Mid-Layer 2", "nets": 9, "segments": 9}, "stats": {}}
+    res = {"items": [], "routed": ["B"], "failed": [], "widths": {}, "planes": {}, "pour": None, "pairs": [], "stats": {}}
+    out = route._merge(cur, res, {"B"}, [])
+    assert out["plane_signals"] is None and out["pour"] is None
+    assert out["pairs"] == [{"nets": ["A", "C"]}]
+
+
+def test_no_improvement_says_the_rest_run_could_not_close_the_net_and_does_not_invite_a_second_click():
+    why = route.next_step({"pads": []}, "B", "ran out of cells")
+    assert "could not close B" in why and "goes on from here" not in why and "again" in why and "same result" in why

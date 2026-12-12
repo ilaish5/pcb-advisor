@@ -32,7 +32,7 @@ HIST_STEP = 0.8
 ROUNDS_MAX = 90           # negotiation rounds at most
 EXPANSIONS = 120_000_000  # cells all searches together may expand: the deterministic limit (the clock is a safety cap)
 STALL = 25                # rounds without fewer overlapping nets before giving up on negotiation
-LEGALISE_S = 60.0         # seconds each net taken off at the end (_legalise) may search for its way, whatever the plan's clock says
+LEGALISE_S = 120.0        # seconds ALL nets taken off at the end (_legalise) may search for their way together, whatever the plan's clock says: one segment, once
 LEGALISE_SHARE = 0.1      # ... and the share of the plan's cell budget (cap) it may add for them
 NECK_MIN = 0.127          # JLC's narrowest track, mm; a neck is never narrower than this nor than the board's width rule allows
 WINDOW_MM = 7.0           # a search is first held to this far round its ends
@@ -751,9 +751,10 @@ class Negotiator:
         clock, cap0 = self.deadline, self.cap
         if off and (self.spent > self.cap or R.late(clock)):          # the plan's time or cells ended the rounds: the nets that are off now were not given up on,
             self.cap = max(self.cap, self.spent + int(LEGALISE_SHARE * cap0))      # so each keeps a search of its own (time and cells), not a dropped "ran out of time"
+        extra = time.time() + LEGALISE_S if off and R.late(clock) else None       # one extra segment for all of them, not one each
         for net in sorted(off, key=lambda n: (len(self.pads[n.name]), R._hpwl(self.pads[n.name]), n.name)):
-            if R.late(clock):
-                self.deadline = time.time() + LEGALISE_S
+            if extra is not None:
+                self.deadline = extra
             why = self.route(net, 0.0, hard=True)
             if why is None:
                 self.occupy(net, wides[net.name])
@@ -1015,6 +1016,8 @@ def _plan(doc, box, rules, pitch, seconds, only, pour_net, planes, layers, log, 
     pair_state = _pair.pre_route(rt, rules, nets, deadline if clock is not None else t0 + min(30.0, seconds), doc)
     _pair.fallback_ties(rt, rules, pair_state)
     fixed_items = [it for n in sorted(rt.routed) for it in rt.routed[n]["items"]] + [it for n in sorted(rt.tie) for it in rt.tie[n]["items"]] + list(fixed)
+    if nl == 2:             # no Mid-Layer 2 in this round: copper already on it blocks nothing here (the plane's own pour keeps clear of it)
+        fixed_items = [it for it in fixed_items if not (it["kind"] == "track" and it["layer"] == R.PLANE_CODES["mid2"])]
     done = set(pair_state["done"])
 
     plan_w = netcurrent.net_widths(nets, rules, rules.get("net_current"), rules.get("net_estimate"), rules.get("copper_oz") or 1.0,

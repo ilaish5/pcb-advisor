@@ -2009,7 +2009,7 @@ def blocked_by(doc, net, count=3):
 def next_step(doc, net, why):
     """What the router knows about why `net` stays open, and the one next step."""
     if "ran out of" in why or "search limit" in why:
-        return f"{why}. Next step: run Route the rest again, it goes on from here"
+        return f"{why}. The rest run could not close {net}; running it again gives the same result. Next step: give {net} room (move parts apart or make the board bigger), or route it by hand in Altium"
     parts = ", ".join(blocked_by(doc, net)) or "its neighbours"
     if "fixed copper" in why or "too close to other copper" in why:
         return f"{why}. Hemmed in by the pads of {parts}. Next step: move those parts apart, make the board bigger, or route {net} by hand in Altium"
@@ -2046,11 +2046,13 @@ def plan_rest(doc, box, rules, kept, pitch=0.1, seconds=SEGMENT_S, max_seconds=N
             res = negotiate.plan(doc, box, rules, pitch=pitch, seconds=seconds, only=rip, pour_net=pour_net, planes=planes, layers=layers,
                                  expansions=(max_expansions or negotiate.EXPANSIONS) * REST_BUDGET, clock=clock, fixed=fixed)
             left = [n for n, _ in res["failed"] if only is None or n in only]
-            better = len(left) < len(failed)
+            lost = (set(cur["routed"]) & rip) - set(res["routed"])             # a net that was routed before and is not now
+            worse = {n for n, _ in res["failed"]} - {n for n, _ in cur["failed"]}          # a net (or the plane / pour) newly open
+            better = len(left) < len(failed) and not lost and not worse
             tries.append({"retry": step, "ripped": len(ring), "open_before": len(failed), "open_after": len(left)})
             if progress:
                 progress({"event": {"text": f"{names}: retry {step} " + (f"closed {len(failed) - len(left)} net{'s' if len(failed) - len(left) != 1 else ''}"
-                                                                         f" ({len(left)} still open)" if better else "closed none, the routing before it is kept"),
+                                                                         f" ({len(left)} still open)" if better else ("closed none, the routing before it is kept" if len(left) >= len(failed) else "closed some but broke " + ", ".join(sorted(lost | worse)[:3]) + ", the routing before it is kept")),
                                     "ok": True if better and not left else (None if better else False)}})
             if better:
                 cur = _merge(cur, res, rip, fixed)
@@ -2069,9 +2071,13 @@ def _merge(cur, res, rip, fixed):
     widths = {**cur["widths"], **res["widths"]}
     stats = dict(cur["stats"], tracks=sum(1 for i in items if i["kind"] == "track"), vias=sum(1 for i in items if i["kind"] == "via"),
                  ripped=cur["stats"].get("ripped", 0) + res["stats"].get("ripped", 0))
-    return dict(cur, items=items, routed=sorted((set(cur["routed"]) - rip) | set(res["routed"])), failed=list(res["failed"]), widths=widths,
-                width_problems=netcurrent.width_problems(widths), planes=res["planes"], pour=res.get("pour") or cur.get("pour"),
-                pairs=res.get("pairs") or cur.get("pairs"), plane_signals=res.get("plane_signals") or cur.get("plane_signals"), stats=stats)
+    mid2 = PLANE_CODES["mid2"]
+    plane_nets = set(res["planes"])
+    segs = [i for i in items if i["kind"] == "track" and i["layer"] == mid2 and i["net"] not in plane_nets and not cur["planes"].get(i["net"])]
+    pairs = list(res.get("pairs") or []) + [p for p in (cur.get("pairs") or []) if not set(p["nets"]) & rip]
+    return dict(cur, items=items, routed=sorted((set(cur["routed"]) - rip) | set(res["routed"])), failed=list(res["failed"]) + [f for f in cur["failed"] if f[0] not in rip], widths=widths,
+                width_problems=netcurrent.width_problems(widths), planes=res["planes"], pour=res.get("pour"), pairs=pairs,
+                plane_signals=({"layer": "Mid-Layer 2", "nets": len({i["net"] for i in segs}), "segments": len(segs)} if segs else None), stats=stats)
 
 
 POUR_KEEPOUT_MARGIN_MM = 0.2      # the pour stays this far from a keep-out (the polygon clearance rule adds its own)
