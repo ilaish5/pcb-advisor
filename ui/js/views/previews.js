@@ -619,9 +619,16 @@ const pvUsualShort = t => String(t || '').replace(/\s*\(last[^)]*\)/, '').replac
 const pvStartOf = (kind, seen) => (kind === 'library' ? libStartedAt : pvStartedAt) || seen || Date.now();
 const pvTimeHTML = (t0, kind) => `<span class="pv-run-time muted"><span class="pv-elapsed" data-kind="${esc(kind || '')}" data-seen="${Date.now()}" aria-hidden="true">${pvClock(Date.now() - pvStartOf(kind, 0))}</span>` +
   `${opsSay(kind) ? ' · ' + esc(pvUsualShort(opsSay(kind))) : ''}</span>`;
+/* The run's history (the server's list of finished parts: {text, ok: true|false|null, secs}): the latest as one muted line under the bar,
+   all of them as a list with marks (✓ went well, ✗ failed, ↻ retrying) in Details and, after the run, in the result notice's Details. */
+const PV_MARK = {true: ['✓', 'ok'], false: ['✗', 'bad'], null: ['↻', 'retry']};
+const pvHistSecs = n => n >= 60 ? Math.floor(n / 60) + ' min ' + (n % 60 ? n % 60 + ' s' : '').trim() : n + ' s';
+const pvHistLine = h => { const m = PV_MARK[h.ok === true || h.ok === false ? h.ok : null]; return `<span class="pv-hist-mark ${m[1]}" aria-hidden="true">${m[0]}</span> ${esc(h.text)}${h.secs ? ` <span class="muted">${esc(pvHistSecs(h.secs))}</span>` : ''}`; };
+const pvHistLatestHTML = hist => Array.isArray(hist) && hist.length ? `<div class="pv-run-hist muted" title="${esc(hist[hist.length - 1].text)}">${pvHistLine(hist[hist.length - 1])}</div>` : '';
+const pvHistListHTML = hist => Array.isArray(hist) && hist.length ? `<ol class="pv-hist" aria-label="What happened in this run">${hist.map(h => `<li>${pvHistLine(h)}</li>`).join('')}</ol>` : '';
 /* the one row, built from plain values: the step runs (pvRunLine) and the library build (bom.js) both end here */
 const runRowHTML = o => `<div class="pv-run-line" role="status"><span class="spin" aria-hidden="true"></span><span class="pv-run-label">${esc(o.label)}</span>` +
-  `${pvBarHTML2(o.frac)}<span class="pv-run-txt" title="${esc(o.words)}">${esc(o.words)}</span>${pvTimeHTML(o.t0, o.kind)}${o.toggle || ''}${o.stop || ''}</div>`;
+  `${pvBarHTML2(o.frac)}<span class="pv-run-txt" title="${esc(o.words)}">${esc(o.words)}</span>${pvTimeHTML(o.t0, o.kind)}${o.toggle || ''}${o.stop || ''}</div>${pvHistLatestHTML(o.hist)}`;
 /* The run as ONE row, whatever the step: [spinner] [label] [bar] [what is done] [clock, usual time] [Details] [Stop, or a muted "cannot be cut short" icon].
    Every text cell has min-width:0 and an ellipsis: nothing wraps into a narrow column. The long hint of the step is said once, in Details. */
 function pvRunLine() {
@@ -635,8 +642,9 @@ function pvRunLine() {
   const toggle = btn(waiting ? waiting + ' more' : 'Details', {size: 'sm', kind: 'link', iconAfter: pvRunOpen ? 'chevu' : 'chev', act: 'pv-run-toggle', 'aria-expanded': String(pvRunOpen),
     title: multi ? `${plural(waiting, 'step')} waiting${done ? ', ' + done + ' done' : ''}. Show every step of this run.` : 'Show the whole text of this step.'});
   const list = multi ? st.map(pvStepLine).join('') : `<div class="loading">${esc(PV_STEPS[pvBusy].busy)}</div>`;
-  const body = pvRunOpen ? `<div class="pv-steps">${list}</div>` : '';
-  return `<div class="pv-note pv-run">${runRowHTML({label, frac: f, words, t0: pvStartedAt || Date.now(), kind: pvBusy, toggle, stop: pvStopBtn()})}${body}</div>`;
+  const hist = pvRun && pvRun.running ? pvRun.history : null;
+  const body = pvRunOpen ? `<div class="pv-steps">${pvHistListHTML(hist)}${list}</div>` : '';
+  return `<div class="pv-note pv-run">${runRowHTML({label, frac: f, words, t0: pvStartedAt || Date.now(), kind: pvBusy, toggle, stop: pvStopBtn(), hist})}${body}</div>`;
 }
 
 /* The floating bar at the top of a canvas: the status of the step and its answer on the left, the layer switches on the right. It sits
@@ -656,7 +664,7 @@ function pvResultChip(page) {
       : btn('Route again', {size: 'sm', kind: 'line', act: 'altium-step', step: 'route', disabled: pvBusy ? true : undefined, title: x.label})).join('');
     const pairs = (o.causes || []).slice(0, 3).map(r => r.words).join('; ') + ((o.causes || []).length > 3 ? ` and ${(o.causes || []).length - 3} more` : '');
     return {k: page + ':step', type: 'check', tone: o.restored ? 'warn' : 'bad', label: String(o.title).replace(/\.$/, ''), title: o.title,
-      panel: `<p>${esc(o.restored_text)}${pairs || o.cause_text ? `<br>${esc('Cause: ' + (pairs || o.cause_text))}` : ''}</p>${full.length ? `<ul>${full.map(w => pvWarnLi(w, n.fix)).join('')}</ul>` : ''}<div class="acts">${next}${btn('Dismiss', {size: 'sm', kind: 'link', act: 'altium-step-dismiss', page})}</div>`};
+      panel: `<p>${esc(o.restored_text)}${pairs || o.cause_text ? `<br>${esc('Cause: ' + (pairs || o.cause_text))}` : ''}</p>${full.length ? `<ul>${full.map(w => pvWarnLi(w, n.fix)).join('')}</ul>` : ''}${pvHistListHTML(n.history)}<div class="acts">${next}${btn('Dismiss', {size: 'sm', kind: 'link', act: 'altium-step-dismiss', page})}</div>`};
   }
   const c = pvCompact(n.text, n.from === 999 ? [] : n.warnings || []);
   const rest = c.rest ? `<p>${esc(c.rest)}</p>` : '';
@@ -669,7 +677,7 @@ function pvResultChip(page) {
   const grouped = n.seeded && !n.step && page === 'pcb' && S && S.board_check && S.board_check.total ? `<p class="muted">${esc(plural(S.board_check.total, 'violation'))} in all, counted by who rejects them at JLC. The Findings under the drawing are the open findings (one per cause): a different count.</p>` : '';
   const so = pvSaveOffer(n, pvBusy);       // the refusal "the board was not saved" carries its one click beside the chip, not only inside it
   const soBtn = so ? btn(so.label, {size: 'sm', kind: 'pri', act: 'altium-save-board', step: so.step, replace: so.replace, partial: so.partial, title: so.title}) : '';
-  return {k: page + ':step', fact: n.step === 'erc' ? 'erc' : undefined, type: 'check', tone, label, title: c.head, acts: soBtn || undefined, panel: `<p>${esc(c.head)}</p>${rest}${warns}${grouped}<div class="acts">${acts}</div>`};
+  return {k: page + ':step', fact: n.step === 'erc' ? 'erc' : undefined, type: 'check', tone, label, title: c.head, acts: soBtn || undefined, panel: `<p>${esc(c.head)}</p>${rest}${warns}${grouped}${pvHistListHTML(n.history)}<div class="acts">${acts}</div>`};
 }
 /* Layout's notes, all as chips of one status row (never banners above the drawing): constraints to settle, the Update PCB hint, the routing audit,
    the board-size offer and the last step's answer. */
@@ -864,7 +872,7 @@ async function pvFinish(step, r, lost, flags) {      // the answer of a step (fr
     if (pvNote[c.page] && step === 'route' && !(r && r.error) && (r.warnings || []).some(w => String(w).startsWith('crystal rule, open finding'))) {
       Object.assign(pvNote[c.page], {kind: 'warn', replace: 'route', againLabel: 'Route again'});       // R3 / W31: drawn, with the crystal finding open: one click to route again, one to keep it
     }
-    if (pvNote[c.page]) { pvNote[c.page].step = step; pvNote[c.page].at = at0; }       // lets a later success (by button or chat) retire a failure note
+    if (pvNote[c.page]) { pvNote[c.page].step = step; pvNote[c.page].at = at0; if (r && Array.isArray(r.history) && r.history.length) pvNote[c.page].history = r.history; }       // lets a later success (by button or chat) retire a failure note
     if (step === 'place' && pvNote[c.page]) {       // the chip opens by itself only when a requirement is not met (kind, not words); every other answer stays closed
       Object.keys(pvMoreOpen).filter(k => k.startsWith(c.page + ':w')).forEach(k => delete pvMoreOpen[k]);       // a new answer starts from the default groups
       const need = (pvNote[c.page].items || []).some(i => i && i.kind === 'requirement');

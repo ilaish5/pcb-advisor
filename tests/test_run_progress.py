@@ -105,7 +105,7 @@ def test_check_board_and_check_schematic_tell_their_stages(run, monkeypatch):
     seen = []
     with bridge.progress_to(lambda info: (seen.append(info), serve._run_progress("p", info))):
         erc_results.run_erc("p", Fake)
-    assert [i["phases"] for i in seen] == [{"index": 1, "count": 2}, {"index": 2, "count": 2}]
+    assert [i["phases"] for i in seen if "phases" in i] == [{"index": 1, "count": 2}, {"index": 2, "count": 2}]
     assert "electrical rules check" in seen[0]["what_now"]
 
 

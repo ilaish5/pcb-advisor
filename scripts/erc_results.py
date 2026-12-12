@@ -127,6 +127,7 @@ def run_erc(project, bridge):
     res = dict(bridge.run_erc(project))
     ph.go("Sorting the findings")
     res.setdefault("line", bridge.erc_line(res))
+    ph.end("Checked the schematic: " + str(res["line"])[:120])
     return res
 
 

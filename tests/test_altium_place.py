@@ -589,7 +589,7 @@ def _chunk_env(monkeypatch, fail_at=None, stop_at=None):
         return []
 
     class Ph:
-        def count_in_stage(self, text, done, total, unit):
+        def count_in_stage(self, text, done, total, unit, event_text=None):
             reports.append((text, done, total))
 
     class Gate:

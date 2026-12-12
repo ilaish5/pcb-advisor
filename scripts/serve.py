@@ -38,6 +38,7 @@ import ext               # noqa: E402
 import gateway           # noqa: E402
 import model             # noqa: E402
 import ledger           # noqa: E402
+import progress          # noqa: E402
 import project as project_mod  # noqa: E402
 import route_outcome     # noqa: E402
 import runlog            # noqa: E402
@@ -2060,6 +2061,12 @@ def _run_progress(project, info):
     last log line), kept on the run for step-status, so the page's line for the step can show it. Only while the run is running."""
     with RUNS_LOCK:
         run = STEP_RUNS.get(project)
+        if run and run.get("running") and isinstance(info.get("event"), dict):      # a finished (or retried) part of the run: kept in its history
+            now_t = time.time()
+            progress.add_history(run.setdefault("history", []), info["event"], now_t - run.get("hist_at", run.get("started", now_t)))
+            run["hist_at"] = now_t
+        if "text" not in info and "event" in info:
+            return
         if run and run.get("running"):
             run["progress"] = {"text": str(info.get("text", ""))[:200], "at": time.time(),
                                 **{k: info[k] for k in ("elapsed", "done", "total", "unit", "what_now", "phases", "open", "segment", "phase", "stopped", "quiet_s") if k in info}}
@@ -2072,7 +2079,7 @@ def _lib_progress(project, info):
     """The library build's own phases ("Step 2 of 3: ...") and Altium's liveness ("Altium is working ..."), kept for the BOM page's live
     line: the phase stays while Altium's line is added after it. Only while the build runs."""
     cur = LIB_PROGRESS.get(project)
-    if cur is None:
+    if cur is None or ("event" in info and "text" not in info):
         return
     text = str(info.get("text", ""))[:200]
     if text.startswith("Step "):
@@ -2454,6 +2461,10 @@ def run_step_button(project, sess, step, data):
             code, body = 500, {"error": f"Altium ran the step but its result could not be read ({type(exc).__name__}: {exc}). Look at the file in Altium before trying again."}
             _run_end(project, **body)
             runlog.exception("exception", exc, where=f"step.{step}", project=project)
+        with RUNS_LOCK:
+            hist = list((STEP_RUNS.get(project) or {}).get("history") or [])
+        if hist and isinstance(body, dict):        # what happened during the run stays with its answer (the result notice's Details)
+            body["history"] = hist
         _log_step_end(project, step, code, body, t0)
         _ops_end(project, step, t0, code == 200 and not body.get("stopped") and not body.get("error"))
         _record_board(project, step, body if code == 200 and not body.get("stopped") else None, code, body)
