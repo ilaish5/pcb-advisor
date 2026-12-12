@@ -39,7 +39,26 @@ console.log(JSON.stringify(out));""")
     assert build["disabled"] is True and "library" in build["title"]
 
 
-import test_s4b1_bom_page as _h  # noqa: E402  (the whole-UI harness: the ui files loaded in one page)
+def test_n4_the_gate_line_is_hidden_while_the_run_line_says_the_sign_in_wait(tmp_path):
+    a = SHELL.index("/* ALTIUM-REACH BEGIN */")
+    block = SHELL[a:SHELL.index("/* ALTIUM-REACH END */", a)]
+    script = ("const esc = s => String(s), btn = (l, o) => `<button data-act=\"${o.act}\">${l}</button>`;\nlet pvRun = null;\n" + block + """
+let inserted = '';
+const el = {dataset: {}, setAttribute() {}, insertAdjacentHTML: (_, h) => { inserted += h; }};
+const root = {querySelectorAll: () => [el], querySelector: () => (inserted ? {} : null)};
+altiumReach = {reachable: false, state: 'modal', reason: 'Altium is showing its Sign In window.', action: ''};
+const out = [];
+pvRun = {running: true, waiting: 'Altium opened its Sign In window'};
+out.push(altiumGateApply(root), inserted);
+pvRun = null;
+out.push(altiumGateApply(root), inserted.length > 0);
+console.log(JSON.stringify(out));""")
+    during, ins, after, shown = node_json(script, tmp_path)
+    assert during == 0 and ins == ""        # one Sign In message: the run line's
+    assert after == 1 and shown is True     # the run ended: the gate line says it
+
+
+import test_s4b1_bom_page as _h # noqa: E402  (the whole-UI harness: the ui files loaded in one page)
 
 _h.FILES = _h.FILES + ("js/views/pins.js",)
 ui_node = _h.node
