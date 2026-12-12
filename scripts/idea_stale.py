@@ -35,6 +35,9 @@ def texts(idea):
     goal = str((idea or {}).get("goal") or "").strip()
     if goal:
         out.append(("goal", goal))
+    for i, it in enumerate((idea or {}).get("agreed") or []):
+        if isinstance(it, dict) and str(it.get("text") or "").strip():
+            out.append((f"requirement {it.get('topic') or i + 1}", str(it["text"])))
     dia = (idea or {}).get("diagram") or {}
     for kind in ("shapes", "connectors", "frames"):
         for i, x in enumerate(dia.get(kind) or []):
@@ -44,6 +47,24 @@ def texts(idea):
                 if isinstance(x.get(k), str) and x[k].strip():
                     out.append((f"diagram {kind[:-1]} {x.get('id') or i + 1}", x[k]))
     return out
+
+
+def want_size(idea):
+    """The idea's board size as a sorted [a, b] in mm, or None."""
+    board = (idea or {}).get("board")
+    if isinstance(board, dict) and board.get("width_mm") and board.get("height_mm"):
+        return sorted([round(float(board["width_mm"]), 1), round(float(board["height_mm"]), 1)])
+    return None
+
+
+def rewrite_size(text, idea):
+    """The text with every size that differs from the idea's board size replaced by the board's size, in the same unit words (mm). Only the size words change."""
+    want = want_size(idea)
+    if not want:
+        return text
+    b = idea["board"]
+    new = f"{b['width_mm']:g} x {b['height_mm']:g} mm"
+    return SIZE.sub(lambda m: m.group(0) if _size_mm(m) == want else new, text)
 
 
 def _mpn_history(project):
@@ -122,7 +143,7 @@ def marks(project, idea=None):
     idea = idea if idea is not None else store.load_idea_working(project)
     out = []
     board = idea.get("board") if isinstance(idea.get("board"), dict) else {}
-    want_size = sorted([round(float(board["width_mm"]), 1), round(float(board["height_mm"]), 1)]) if board.get("width_mm") and board.get("height_mm") else None
+    want = want_size(idea)
     want_layers = stored_layers(project)
     ever, now = _mpn_history(project)
     gone = sorted(ever - now, key=len, reverse=True)
@@ -131,10 +152,11 @@ def marks(project, idea=None):
         if field == "goal":
             for said, chosen in _chosen_alternatives(text, idea):
                 out.append({"field": field, "kind": "choice made", "said": said, "now": f"the requirements say {chosen}"})
-        if want_size:
+        if want:
             for m in SIZE.finditer(text):
-                if _size_mm(m) != want_size:
-                    out.append({"field": field, "kind": "board size", "said": m.group(0), "now": f"{board['width_mm']:g} x {board['height_mm']:g} mm"})
+                if _size_mm(m) != want:
+                    out.append({"field": field, "kind": "board size", "said": m.group(0), "now": f"{board['width_mm']:g} x {board['height_mm']:g} mm",
+                                "fix": "size", "text_field": field})
         if want_layers:
             for m in LAYERS.finditer(text):
                 if int(m.group(1)) in (2, 4) and int(m.group(1)) != want_layers:

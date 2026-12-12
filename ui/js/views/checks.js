@@ -331,20 +331,21 @@ function dfmProjectGuard() {       // the zip and the pending reports belong to 
   if (dfmFor === PROJECT) return;
   dfmFor = PROJECT; dfmZip = null; dfmZipAsked = false; dfmZipTried = null; dfmPending = []; dfmFolder = ''; dfmFolderAsked = null; dfmOrder = null; dfmOrderFor = null;
 }
+const dfmZipMark = () => { const ex = (S.exports || []).find(f => /_gerbers\.zip$/i.test(f.name)); return ex ? ex.modified || ex.name : ''; };
 async function dfmZipLoad() {
-  const p = PROJECT;
+  const p = PROJECT, mark = dfmZipMark();
   dfmZipLoading = true;
   try {
     const r = await api('/api/jlc/gerber-zip', undefined, {soft: true});
     if (p === PROJECT) dfmZip = r && !r.error ? r : {exists: false};
   } catch (err) { if (p === PROJECT) dfmZip = {exists: false}; }
   dfmZipLoading = false;
+  if (p === PROJECT && dfmZipMark() !== mark) { dfmZipTried = dfmZipMark(); return dfmZipLoad(); }       // the zip was made again while this was read: those problems are the old zip's
   dfmRepaint();
 }
 // the zip step shows the zip as it is on disk: asked once, and again when its file changes (the agent can make it too)
 function dfmZipSync() {
-  const ex = (S.exports || []).find(f => /_gerbers\.zip$/i.test(f.name));
-  const mark = ex ? ex.modified || ex.name : '';
+  const mark = dfmZipMark();
   if (dfmZipLoading || (dfmZipAsked && mark === dfmZipTried)) return;
   dfmZipTried = mark; dfmZipAsked = true;
   dfmZipLoad();

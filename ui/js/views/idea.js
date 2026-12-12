@@ -231,19 +231,26 @@ function ideaQuestionTyped(el) {       // typing counts at once, without a redra
    texts and the description, ONE chip with a fix for each), requirement pairs that conflict, and the values the agent only assumed. The Next line, the
    agent's questions and the draft bar stay as they are: they are what to do next, not a notice. */
 function descStaleHTML() {       // the description's words that name a part the BOM no longer has, each with its one-click fix
-  const stale = (((S.idea_stale || {}).marks) || []).filter(m => m.field === 'goal');
+  const stale = (((S.idea_stale || {}).marks) || []).filter(m => m.field === 'goal' && m.fix !== 'size');
   return stale.length
     ? `<p class="desc-stale" data-stale="1">${tag('Out of date', 'warn')} ` + stale.map(m => esc(`${m.said} (${m.kind}) — now: ${m.now}`)).join('; ') +
       stale.filter(m => m.replaced_by).map(m => ' ' + btn(`Use ${m.replaced_by}`, {size: 'sm', kind: 'line', act: 'stale-fix', said: m.said, to: m.replaced_by,
         title: `Replace ${m.said} with ${m.replaced_by} in the description (the BOM's own record says ${m.replaced_by} replaced it)`})).join('') + '</p>'
     : '';
 }
+function sizeStaleHTML() {       // the size words of the description or a requirement that the board's size no longer matches: ONE click puts the board's size in
+  const ms = (((S && S.idea_stale) || {}).marks || []).filter(m => m.fix === 'size');
+  if (!ms.length) return '';
+  const name = f => f === 'goal' ? 'The idea text' : 'The text of ' + f.replace(/^requirement /, '');
+  return '<p class="desc-stale" data-stale="size">' + tag('Out of date', 'warn') + ' ' + ms.map(m => esc(`${name(m.field)} says ${m.said}; the board is now ${m.now}`)).join('; ') + ' ' +
+    btn('Update the text', {size: 'sm', kind: 'line', act: 'stale-size', title: 'Replaces only the size words in these texts with the board size'}) + '</p>';
+}
 function ideaNotices() {
   const D = (S && S.idea_draft) || {}, v = D.versions || [];
   const saved = !(D.active && (D.changes || 0) > 0) && v.length >= 2
     ? {k: 'idea:saved', type: 'info', label: `Saved · version ${v[0].n}`, title: 'The idea is saved; the previous version can come back as a draft',
       panel: `<p>Saved · version ${esc(String(v[0].n))}. The previous saved version can be brought back as a draft.</p><div class="acts">${btn('Previous version', {size: 'sm', act: 'idea-restore', n: v[1].n, title: 'Bring the previous saved version back as a draft'})}</div>`} : null;
-  const diag = diagStaleHTML(), goal = descStaleHTML();
+  const diag = diagStaleHTML(), goal = descStaleHTML() + sizeStaleHTML();
   const nStale = ((((S && S.idea_stale) || {}).marks) || []).length;
   const stale = diag || goal ? {k: 'idea:stale', type: 'problem', tone: 'warn', label: nStale === 1 ? '1 text is out of date' : `${nStale} texts are out of date`, title: 'Words in the idea or the diagram name a part the BOM no longer has', panel: goal + diag} : null;
   const cs = (((S && S.idea_conflicts) || {}).items || []);
@@ -887,6 +894,7 @@ function staleFixText(goal, said, to) {
   const esc_ = String(said).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   return String(goal).replace(new RegExp('(^|[^A-Za-z0-9])' + esc_ + '(?![A-Za-z0-9])', 'gi'), (m, pre) => pre + to);
 }
+onAct('stale-size', async () => { if (await ideaPost('/api/idea/size-text', {})) ideaRedraw(); });
 onAct('stale-fix', async (el) => {
   const said = el.dataset.said, to = el.dataset.to, goal = ((S && S.idea) || {}).goal || '';
   const text = staleFixText(goal, said, to);
