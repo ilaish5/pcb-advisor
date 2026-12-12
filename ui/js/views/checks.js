@@ -419,7 +419,7 @@ function dfmGuideHTML(empty) {
   const unfinished = !!held || (!!open && (typeof outBoardKind !== 'function' || outBoardKind() === 'unfinished'));      // the board is not finished: JLC would reject what is uploaded
   const next = unfinished && typeof nowList === 'function' ? nowList()[0] : null;
   const steps = [
-    dfmStep('Get the Gerber zip', zipBtn, (held ? `<p class="muted dfm-zip-why">The zip is held back: the reason is on Outputs.</p>` : '') + dfmZipBody(), {done: !lock}),
+    dfmStep('Get the Gerber zip', zipBtn, (held ? `<p class="muted dfm-zip-why">The zip is held back: the reason is on Outputs.</p>` : '') + dfmZipBody(), {done: !lock && !(dfmZip.missing || []).some(m => m.level === 'problem')}),
     dfmStep('Open jlcdfm.com and sign in', lock ? btn('Open jlcdfm.com', {kind: 'line', size: 'sm', disabled: true, title: lockWhy}) : `<a class="btn line sm" href="${DFM_JLC}" target="_blank" rel="noopener"><span>Open jlcdfm.com</span>${icon('ext', 's')}</a>`,
       lockNote + '<p>Use your own JLCPCB account. The advisor never asks for your password.</p>', {outside: true}),
     dfmStep('Upload and run the checks', '', lockNote + '<p>Upload the zip and run PCB DFM. For assembly, also run SMT DFM with the BOM and CPL. Then export the PDF report.</p>', {outside: true}),
@@ -428,7 +428,8 @@ function dfmGuideHTML(empty) {
   ];
   const ask = btn('Ask', {kind: 'line', size: 'sm', icon: 'chat', act: 'ask-jlc-upload', title: 'Ask the agent to walk you through the upload'});
   const hide = empty ? '' : btn('Hide', {kind: 'line', size: 'sm', act: 'dfm-guide'});
-  const lead = unfinished ? `<p class="dfm-lead">Nothing more here until the board is finished${next ? ': ' + esc(next.what) : ''}</p>`
+  const lead = held ? `<p class="dfm-lead">Nothing more here until the board is finished${next ? ': ' + esc(next.what) : ''}</p>`
+    : unfinished ? `<p class="dfm-lead">The board is not finished${next ? ': ' + esc(next.what) : ''}. A zip made now will be rejected by JLC.</p>`
     : empty ? '<p class="dfm-lead">No report yet. The advisor prepares the files and picks up the report; you sign in and upload at JLC.</p>' : '';
   return section('How to check at JLC', `${lead}<ol class="dfm-steps">${steps.join('')}</ol>`, {id: 'dfm-guide', actions: ask + hide});
 }

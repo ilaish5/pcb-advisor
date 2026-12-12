@@ -561,12 +561,21 @@ function busyKey(el) {
   const box = el.closest('[data-pids]');          // the proposals a list-level button acts on are not in its own data-*
   return (d || 'text:' + el.textContent.trim()) + (box ? '|' + box.dataset.pids : '');
 }
-/* Every download (a Download link of a row, or a script's temporary link from bomDownload / fileDownload) says which file it started:
-   Chrome's own download bar can be hidden or blocked, and a click that shows nothing reads as broken. */
+/* Every download (a Download link of a row, or a script's temporary link from bomDownload / fileDownload) says what happened to the file.
+   The browser does the download itself; beside it the server is asked once (a GET whose body is never read), so the notice is only
+   "Downloaded <file>" when the file is there, and a plain failure naming the file when it is not (Chrome's own "Failed - no file" is easy to miss). */
 document.addEventListener('click', e => {
   const a = e.target.closest && e.target.closest('a[download]');
-  const name = a && (a.getAttribute('download') || decodeURIComponent(String(a.getAttribute('href') || '').split('?')[0].split('/').pop()));
-  if (name) toast('Downloaded ' + name);
+  const href = a && a.getAttribute('href');
+  const name = a && (a.getAttribute('download') || decodeURIComponent(String(href || '').split('?')[0].split('/').pop()));
+  if (!name) return;
+  const ctl = new AbortController();
+  fetch(href, {signal: ctl.signal}).then(async res => {
+    if (res.ok) { ctl.abort(); toast('Downloaded ' + name); return; }
+    let why = '';
+    try { why = (await res.json()).error || ''; } catch (err) { /* not JSON */ }
+    toast("Couldn't download " + name + (why ? ': ' + why : ' (the server answered ' + res.status + ')'), null, {bad: true});
+  }).catch(() => toast("Couldn't download " + name + ': the app did not answer', null, {bad: true}));
 });
 document.addEventListener('click', async e => {
   const el = e.target.closest('button, tr[data-key], g.part, g[data-tab], g[data-act], a');

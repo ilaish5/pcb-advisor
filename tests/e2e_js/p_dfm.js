@@ -7,18 +7,18 @@ const url = process.argv[2];
   const pg = await b.newPage({ viewport: { width: 1366, height: 768 } });
   const problems = [], errs = [];
   pg.on('pageerror', e => errs.push(String(e.stack || e).slice(0, 300)));
-  let unfinished = true, zip = true;
+  let unfinished = true, zip = true, held = true, zipMissing = [];
   await pg.route('**/api/state*', async r => {
     const res = await r.fetch();
     let j; try { j = await res.json(); } catch (e) { return r.fulfill({ response: res }); }
     j.now = [{ id: 'pcb:route', what: 'Route the 3 open nets', why: 'x', page: 'pcb', act: 'go:pcb', blocks: true, tone: 'warn' }];
-    j.stages = (j.stages || []).filter(s => s.id !== 'outputs').concat([{ id: 'outputs', gate: unfinished ? { blocked: true, why: 'Not made yet: 3 nets are not routed', page: 'pcb' } : { blocked: false },
+    j.stages = (j.stages || []).filter(s => s.id !== 'outputs').concat([{ id: 'outputs', gate: unfinished && held ? { blocked: true, why: 'Not made yet: 3 nets are not routed', page: 'pcb' } : { blocked: false },
       board_open: unfinished ? '3 net(s) not routed yet' : '', board_open_kind: unfinished ? 'unfinished' : '' }]);
     return r.fulfill({ response: res, json: j });
   });
   await pg.route('**/api/jlc/gerber-zip*', async r => {
     if (r.request().method() !== 'GET') return r.continue();
-    return r.fulfill({ json: zip ? { exists: true, zip: 'p_gerbers.zip', files: [{ name: 'a.gtl' }], generated: '2026-12-11T10:00:00' } : { exists: false } });
+    return r.fulfill({ json: zip ? { exists: true, zip: 'p_gerbers.zip', files: [{ name: 'a.gtl' }], generated: '2026-12-11T10:00:00', missing: zipMissing } : { exists: false } });
   });
   await pg.goto(url);
   await pg.waitForFunction(() => typeof S !== 'undefined' && !!S && Array.isArray(S.now) && S.now.length === 1, null, { timeout: 15000 });
@@ -39,6 +39,18 @@ const url = process.argv[2];
   if (a.steps[1].done || a.steps[2].done) problems.push('a JLC step shown as done');
   if (!a.steps[1].outside || !a.steps[2].outside) problems.push('steps 2-3 are not marked as outside the app');
   if (a.steps[0].outside || (a.steps[3] && a.steps[3].outside)) problems.push('an in-app step is marked outside');
+  // a zip that lacks a required layer is not "done"
+  zipMissing = [{ layer: 'Top copper', ext: 'GTL', level: 'problem', why: 'missing' }];
+  const m = await look();
+  if (m.steps[0].done) problems.push('step 1 is done although a required layer is missing');
+  zipMissing = [];
+  // unfinished but not held (Make anyway, or a zip from before): the page must not say there is nothing to do
+  held = false;
+  await pg.evaluate(() => go('workspace', 'idea'));
+  await pg.evaluate(() => refresh(true));
+  const h = await look();
+  if (/Nothing more here/.test(h.lead)) problems.push('not held, yet the top line says nothing more here: ' + h.lead);
+  if (!/not finished.*Route the 3 open nets.*rejected by JLC/i.test(h.lead)) problems.push('not held: top line is "' + h.lead + '"');
   unfinished = false; zip = false;
   await pg.evaluate(() => go('workspace', 'idea'));
   await pg.evaluate(() => refresh(true));

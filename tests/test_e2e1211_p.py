@@ -74,7 +74,7 @@ def test_p1_download_buttons_trigger_a_browser_download_and_a_notice():
     if not shutil.which("node") or subprocess.run(["node", "-e", "require('playwright')"], capture_output=True).returncode:
         pytest.skip("node or its playwright module is not available")
     srv = subprocess.Popen([sys.executable, str(JS / "chat_stream_server.py")], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-                           env={**os.environ, "U02_LIFETIME": "90"})
+                           env={**os.environ, "U02_LIFETIME": "90", "P_EXPORTS": "demo_BOM_jlc.csv,demo_CPL.csv,demo_gerbers.zip"})
     try:
         url = srv.stdout.readline().strip()
         assert url.startswith("http://127.0.0.1:"), srv.stderr.read() if srv.poll() is not None else url
