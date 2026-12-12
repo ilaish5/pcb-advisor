@@ -262,6 +262,15 @@ def _open_from_check(project):
     return (names, routed) if names and routed > 0 else None
 
 
+def rest_refusal(names, inner, size=None):
+    """The whole sentence of why "Route the rest" cannot run on this board, naming the open nets, with the next step."""
+    open_ = ", ".join(map(str, names[:5])) + (f" and {len(names) - 5} more" if len(names) > 5 else "")
+    return (f"{open_} {'stays' if len(names) == 1 else 'stay'} open: the board has copper on inner layers (layer codes {', '.join(map(str, inner))}) "
+            "and the rest run draws on two copper layers only. "
+            + (f"Set the board to {size[0]:g} × {size[1]:g} mm, then Place and Route again." if size
+               else "Route the board again from Place, or finish these nets by hand in Altium."))
+
+
 @ext.register("model")
 def _route_rest(project, out):
     """route_rest: {open: [nets], routed: n, size: [w, h] | absent} while the board is partly routed, read from the board and not from a file
@@ -269,11 +278,11 @@ def _route_rest(project, out):
     route plan (route_cache) is only a second source, when its fingerprint is the board's and no check says otherwise. The page then offers
     "Route the rest" and the board size, after a restart too. Absent otherwise."""
     try:
+        import stages
         got = _open_from_check(project)
         if not got:
             from altium import route_cache
             import readiness
-            import stages
             plan = route_cache.offer(store.pdir(project), stages._linked_pcb(project))      # only while the PcbDoc is the board the plan was kept for
             chk = (latest(project) or {}).get("board_check")
             if (not plan or not plan.get("failed") or not plan.get("routed") or not readiness.board_has_copper(project)
@@ -288,6 +297,9 @@ def _route_rest(project, out):
             size = None
         if size:
             res["size"] = size
+        inner = stages.inner_copper(project)
+        if inner:       # the rest run refuses this board: the page offers the board size, not "Route the rest"
+            res["no_rest"] = rest_refusal(got[0], inner, size)
         return {"route_rest": res}
     except Exception:       # noqa: BLE001 - an offer is a convenience
         return {}
