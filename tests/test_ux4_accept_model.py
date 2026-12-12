@@ -53,16 +53,15 @@ def test_ui_has_one_primary_action_plain_draft_words_and_constraint_accept(tmp_p
     script = ("const esc = s => String(s), btn = (l, o) => `[${l}|${o.kind || ''}|${o.act}]`, tag = (t) => `<${t}>`, dot = () => '';\n"
               "let S = {}; const nowRecord = id => (S.now || []).find(n => n.id === id) || null; const ideaItems = () => S.idea.agreed || []; const descProposed = () => false;\n"
               "const constraintItems = () => (S.idea.constraints || {}).items || []; const ideaOpenAsks = () => null;\n"
-              + _cut(IDEA, "function ideaOpenCount", "function ideaHeaderHTML") + _cut(IDEA, "function ideaNextHTML", "const ideaTopHTML")
+              + _cut(IDEA, "function ideaOpenCount", "function ideaHeaderHTML")
               + _cut(IDEA, "function draftBarHTML", "function reqRowHTML") + """
 S = {now: [{id: 'idea:waiting', n: 2}], idea: {agreed: [{status: 'proposed'}, {status: 'confirmed'}], constraints: {items: [{id: 'h', status: 'proposed'}]}}, idea_draft: {active: true, first: true, changes: 37}};
-const a = draftBarHTML(), n = ideaNextHTML(), open = ideaOpenCount();
+const a = draftBarHTML(), open = ideaOpenCount();
 S.idea.agreed[0].status = 'confirmed'; S.idea.constraints.items[0].status = 'confirmed'; S.now = [];
 const b = draftBarHTML(), m = reqTextShown({status: 'confirmed', text: 'Li-ion cell (assumed)'}), k = draftMark('new', true), j = draftMark('new', false);
-console.log(JSON.stringify({a, n, open, b, m, k, j}));
+console.log(JSON.stringify({a, open, b, m, k, j}));
 """)
     o = _run(script, tmp_path)
     assert o["open"] == 2 and "37" not in o["a"] and "2 proposals to accept" in o["a"] and "Not saved yet" in o["a"]
-    assert "Accept the 2 proposed items, then Confirm idea" in o["n"]
     assert "Save keeps it" in o["b"] and "to accept" not in o["b"]
     assert o["m"] == "Li-ion cell (assumed)" and "Accepted" in o["k"] and "Added" in o["j"] and "New" not in o["k"]

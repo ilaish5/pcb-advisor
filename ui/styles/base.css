@@ -188,7 +188,6 @@ select.in{padding-right:28px;appearance:none;background-image:url("data:image/sv
 .vh-main>.acts{margin-left:auto;justify-content:flex-end;row-gap:4px}
 .vh-next{grid-column:2;grid-row:1;display:flex;align-self:start;min-height:30px}
 .vh-next .btn{flex:none;padding:0 12px}
-.vh-next .btn[data-first-step]{flex:0 1 auto;min-width:0;max-width:min(26vw,280px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .vh-tt{display:flex;align-items:center;gap:12px;min-width:0}
 .vh-tt h1{flex:none}
 .vh-now{display:flex;align-items:center;gap:6px;min-width:0;flex:0 1 auto;max-width:min(40vw,420px);height:30px;font-size:13px;color:var(--ink-2)}

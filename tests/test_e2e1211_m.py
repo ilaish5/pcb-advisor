@@ -197,14 +197,10 @@ def test_m10_the_requirements_list_is_not_a_three_line_box():
     assert "ideaExpandBtn" in (UI / "views" / "idea.js").read_text(encoding="utf-8")      # a very long list keeps its 'Show all'
 
 
-def test_m4_findings_on_a_non_drawing_page_open_inline_in_the_page():
+def test_m4_findings_on_a_non_drawing_page_are_a_chip_not_a_dock():
     led = (UI / "views" / "ledger.js").read_text(encoding="utf-8")
-    fn = led[led.index("function ledgerAppendCard"):]
-    fn = fn[:fn.index("\n}\n")]
-    assert ".bom-view" in fn                      # the dock sits inside the BOM page's flex column, under the table
-    css = (ROOT / "ui" / "styles" / "previews.css").read_text(encoding="utf-8")
-    rule = [r for r in css.split("}") if ".fd-wrap" in r and "pv-fd-body" in r]
-    assert rule and "position:static" in rule[0].replace(" ", "")      # opened, the list takes its own room: it never floats over the table
+    assert "function ledgerChip(page)" in led and "panel: card" in led       # R-#8: the list opens in the chip's panel in the page, under the notice row
+    assert "ledgerAppendCard" not in led
 
 
 def test_m3_find_a_part_starts_or_says_why():
