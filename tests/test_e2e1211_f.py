@@ -26,9 +26,9 @@ def test_s1b_layout_notice_area_shows_the_header_now(tmp_path):
     now = [{"id": "stage:pcb", "what": "Fix the board", "why": "2 unrouted", "page": "pcb", "act": "go:pcb", "blocks": True, "tone": "bad"}]
     stubs = ("const STAGE_TITLES={pcb:'Layout'};const esc=s=>String(s);const btn=()=>'';const menu=()=>'';"
              f"let S={{now:{json.dumps(now)}}};")
-    o = _run(stubs + shell[i:j] + ";process.stdout.write(JSON.stringify({a:nowTopChip('pcb'),b:nowTopChip('bom')}));", tmp_path)
-    assert o["a"]["label"] == "Fix the board" and o["a"]["tone"] == "bad" and o["b"] is None
-    assert "nowTopChip('pcb')" in (JS / "views" / "previews.js").read_text(encoding="utf-8")
+    o = _run(stubs + shell[i:j] + ";process.stdout.write(JSON.stringify({a:nowChip('stage:pcb','pcb'),b:nowChip('stage:pcb','bom')}));", tmp_path)
+    assert o["a"] is None and o["b"]["label"] == "Fix the board"       # Q-#5: on its own page the header says it, no chip repeats it
+    assert "nowTopChip" not in (JS / "views" / "previews.js").read_text(encoding="utf-8")
 
 
 # ---- W15-b / F-stale: a Place measures a new placement; every result that measured the previous one goes
@@ -169,5 +169,5 @@ def test_s1b_the_layout_notice_area_draws_the_now_chip(tmp_path):
     now = [{"id": "stage:pcb", "what": "Fix the board", "why": "2 unrouted", "page": "pcb", "act": "go:pcb", "blocks": True, "tone": "bad"}]
     stubs = ("const kesc=s=>String(s).replace(/&/g,'&amp;').replace(/\"/g,'&quot;');const esc=kesc;const STAGE_TITLES={pcb:'Layout'};const btn=()=>'';const menu=()=>'';"
              f"let S={{now:{json.dumps(now)}}};")
-    out = _run(stubs + na + nowc + ";process.stdout.write(JSON.stringify(noticeArea('pcb',[nowTopChip('pcb')])));", tmp_path)
+    out = _run(stubs + na + nowc + ";process.stdout.write(JSON.stringify(noticeArea('pcb',[nowChip('stage:pcb','bom')])));", tmp_path)
     assert "Fix the board" in out and 'data-page-of="pcb"' in out

@@ -26,11 +26,8 @@ let dfmSaving = {};          // stem -> saves in flight
 let dfmQueue = {};           // stem -> the last save, so two saves of one table go out in order
 
 // the JLC check done together: the guide, the Gerber zip, and finding the report the student exported
-let dfmGuide = false;        // the guide shows above the findings (header menu); with no report at all it is the whole view
 let dfmFor = null;           // the project the state below belongs to
 let dfmZip = null;           // the Gerber zip as it is on disk ({exists, files, missing, ...}); null until asked
-let dfmZipBusy = false;      // the zip is being made
-let dfmZipErr = '';          // why it could not be made
 let dfmZipAsked = false, dfmZipTried = null, dfmZipLoading = false;
 let dfmLooking = false;      // "Find my report" is running; the look when the window regains focus stays silent
 let dfmFindBusy = false, dfmFindAt = 0;
@@ -94,12 +91,18 @@ function dfmSync() {
 }
 
 /* ---------- saving: silent; the table is saved whole, in order, and a failed save loads the table again ---------- */
+function dfmApplyServer(stem, r) {       // a saved or accepted table: its fingerprint and the server's new counts (the header reads these)
+  if (!r) return;
+  if (r.sig) dfmSig[stem] = r.sig;
+  const c = r.summary && (S.checks || []).find(x => x.stem === stem);
+  if (c) Object.assign(c, r.summary, {triage_sig: r.sig});
+}
 function dfmSave(stem) {
   dfmSaving[stem] = (dfmSaving[stem] || 0) + 1;
   const run = () => api('/api/checks/triage', {stem, rows: triageMap[stem]});
   const p = (dfmQueue[stem] || Promise.resolve()).then(run, run);
   dfmQueue[stem] = p.catch(() => {});
-  return p.then(r => { if (r && r.sig) dfmSig[stem] = r.sig; return r; }).finally(() => { dfmSaving[stem]--; });
+  return p.then(r => { dfmApplyServer(stem, r); return r; }).finally(() => { dfmSaving[stem]--; });
 }
 async function dfmSaveOrReload(stem) {
   try { await dfmSave(stem); return true; }
@@ -114,15 +117,11 @@ function dfmSaved(field) {        // a small "Saved" beside the field for two se
 }
 
 /* ---------- the numbers ---------- */
-// across every report once (a 'both' report is one report): a table that is loaded counts from its rows, else from the state
+// across every report once (a 'both' report is one report): the server's per-report counts (dfm.triage_summary); a saved edit brings the new ones back
 function dfmTotals() {
   let n = 0, open = 0, real = 0, known = true;
   for (const c of S.checks || []) {
-    const rows = triageMap[c.stem];
-    if (rows) {
-      n += rows.length;
-      for (const r of rows) { const v = dfmVerdict(r); if (v === 'unknown') open++; else if (v === 'real') real++; }
-    } else if (c.triage_open != null) { n += c.triage_count || 0; open += c.triage_open; real += c.triage_real || 0; }
+    if (c.triage_open != null) { n += c.triage_count || 0; open += c.triage_open; real += c.triage_real || 0; }
     else known = false;
   }
   return {n, open, real, known};
@@ -150,8 +149,7 @@ function dfmHeader(reports) {
     ready && {always: true, label: 'Ready to order', tone: 'ok', title: 'Every finding is judged and none is a real issue'},
     t.known && !t.n && {always: true, label: 'No findings listed yet', title: 'Add the findings of the report, or ask the agent to list them'},
   ]);
-  const more = menu({icon: 'more', title: 'More'}, [{label: dfmGuide ? 'Hide how to check at JLC' : 'How to check at JLC', act: 'dfm-guide'},
-    {label: 'Make the design report', act: 'dfm-report', attrs: {archive: '0'}}, {label: 'Make an archive of the project', act: 'dfm-report', attrs: {archive: '1'}}]);
+  const more = menu({icon: 'more', title: 'More'}, [{label: 'Make the design report', act: 'dfm-report', attrs: {archive: '0'}}, {label: 'Make an archive of the project', act: 'dfm-report', attrs: {archive: '1'}}]);
   return viewHeader({title: 'DFM', meta, actions: dfmRemakeAll() + more, primary: dfmUpload({kind: 'pri'}), next: vhNext('checks')});
 }
 // Parts placed with pins from the agent: the one place the missing datasheet blocks. Resolved by a verified datasheet or an explicit accept.
@@ -160,7 +158,7 @@ function dfmUnverified() {
 }
 // THE number of parts waiting on their pins (E11): the server's store.pin_counts, the same on every page; the BOM lines above are the list
 function dfmUnverifiedCount() {
-  return typeof pinsWaiting === 'function' && pinsWaiting() ? pinsCount('parts') : dfmUnverified().length;
+  return typeof pinsWaiting === 'function' && pinsWaiting() ? pinsCount('parts') : 0;
 }
 function dfmUnverifiedHTML() {
   const rows = dfmUnverified();
@@ -331,9 +329,8 @@ function dfmUpload(trigger) {
 /* ---------- the guide: four steps, the zip, the report ---------- */
 function dfmProjectGuard() {       // the zip and the pending reports belong to one project
   if (dfmFor === PROJECT) return;
-  dfmFor = PROJECT; dfmZip = null; dfmZipErr = ''; dfmZipAsked = false; dfmZipTried = null; dfmPending = []; dfmFolder = ''; dfmFolderAsked = null; dfmOrder = null; dfmOrderFor = null; dfmGuide = false;
+  dfmFor = PROJECT; dfmZip = null; dfmZipAsked = false; dfmZipTried = null; dfmPending = []; dfmFolder = ''; dfmFolderAsked = null; dfmOrder = null; dfmOrderFor = null;
 }
-function dfmZipSet(r) { dfmZip = r; dfmZipErr = ''; dfmZipAsked = true; }
 async function dfmZipLoad() {
   const p = PROJECT;
   dfmZipLoading = true;
@@ -352,21 +349,6 @@ function dfmZipSync() {
   dfmZipTried = mark; dfmZipAsked = true;
   dfmZipLoad();
 }
-// builds the zip from the Altium outputs; the one place that does it (the guide and Outputs > Export). Returns the result or null.
-async function dfmMakeZip() {
-  if (dfmZipBusy) return null;
-  const p = PROJECT;
-  dfmZipBusy = true; dfmZipErr = '';
-  if (dfmVisible()) renderCenter(true);
-  let r = null;
-  try { r = await api('/api/jlc/gerber-zip', {}, {soft: true}); } catch (err) { dfmFail(err); }
-  dfmZipBusy = false;
-  if (p !== PROJECT) return null;
-  if (r && !r.error) { dfmZipSet(r); await refresh(true); }
-  else dfmZipErr = (r && r.error) || 'no answer';
-  if (dfmVisible()) renderCenter(true);
-  return r && !r.error ? r : null;
-}
 const dfmNames = names => `<p class="dfm-files">${names.map(n => `<span class="m">${esc(n)}</span>`).join(' ')}</p>`;
 function dfmZipNoteHTML() {       // the zip's problems (a missing layer, a geometry finding, the checker's warnings), for the notice area
   const z = dfmZip;
@@ -377,15 +359,12 @@ function dfmZipNoteHTML() {       // the zip's problems (a missing layer, a geom
   return rows.length ? {n: rows.length, html: `<ul>${rows.join('')}</ul>`} : null;
 }
 function dfmZipBody() {
-  if (dfmZipBusy) return loadingLine('Reading your Altium outputs');
-  const err = dfmZipErr ? errorLine('make the zip', dfmZipErr) : '';
   const z = dfmZip;
-  if (!z) return err || loadingLine('Looking for the zip');
-  if (!z.exists) return err || '<p>Writes one zip with the newest Gerber and NC drill files of your Altium project. Altium\'s own folder is only read.</p>';
+  if (!z) return loadingLine('Looking for the zip');
+  if (!z.exists) return '<p>Not made yet. Outputs writes one zip with the newest Gerber and NC drill files of your Altium project.</p>';
   const gaps = z.missing || [], problems = gaps.filter(m => m.level === 'problem'), geo = gaps.filter(m => m.level === 'geometry'), notes = gaps.filter(m => m.level !== 'problem' && m.level !== 'geometry');
   const url = `/api/export/${encodeURIComponent(z.zip)}?${q()}`;
-  let out = err;
-  out += `<p class="dfm-zip"><span class="m">${esc(z.zip)}</span><span>${(z.files || []).length} files, written <time datetime="${esc(z.generated)}" title="${esc(outFull(z.generated))}">${esc(outAgo(z.generated))}</time></span>` +
+  let out = `<p class="dfm-zip"><span class="m">${esc(z.zip)}</span><span>${(z.files || []).length} files, written <time datetime="${esc(z.generated)}" title="${esc(outFull(z.generated))}">${esc(outAgo(z.generated))}</time></span>` +
     `<a class="btn icon sm" href="${esc(url)}" download="${esc(z.zip)}" title="Download ${esc(z.zip)}" aria-label="Download ${esc(z.zip)}">${icon('download')}</a></p>`;
   out += dfmNames((z.files || []).map(f => f.name));
   const geoSkip = (z.content_check && z.content_check.geometry_not_checked) || [];
@@ -412,8 +391,8 @@ function dfmGuideHTML(empty) {
   dfmZipSync();
   const folder = 'your Downloads folder';      // never a machine path: the student knows their Downloads folder, not the path to it
   const held = typeof outBlockWhy === 'function' ? outBlockWhy() : '';      // the server's gate (unrouted board, unfinished design): the zip is refused, so the button says why before the click
-  const zipBtn = btn(dfmZip && dfmZip.exists ? 'Make it again' : 'Get the zip', {kind: 'line', size: 'sm', act: 'dfm-zip', disabled: dfmZipBusy || !!held, title: held || undefined});
-  const lock = !(dfmZip && dfmZip.exists), lockWhy = 'Get the Gerber zip first (step 1).';      // steps 2-4 need the zip: they stay locked until it exists
+  const zipBtn = btn(dfmZip && dfmZip.exists ? 'Make it again on Outputs' : 'Make it on Outputs', {kind: 'line', size: 'sm', page: 'outputs', title: 'The Gerber zip is made on Outputs'});      // the zip is made in one place; this page shows whether it exists
+  const lock = !(dfmZip && dfmZip.exists), lockWhy = 'Make the Gerber zip first (step 1).';      // steps 2-4 need the zip: they stay locked until it exists
   const lockNote = lock ? `<p class="muted dfm-lock">${lockWhy}</p>` : '';
   const open = typeof outBoardOpen === 'function' ? outBoardOpen() : '';
   const unfinished = !!held || (!!open && (typeof outBoardKind !== 'function' || outBoardKind() === 'unfinished'));      // the board is not finished: JLC would reject what is uploaded
@@ -427,11 +406,10 @@ function dfmGuideHTML(empty) {
       lockNote + `<p>Save the PDF in ${folder}. The advisor looks there when you come back to this window.</p>`),
   ];
   const ask = btn('Ask', {kind: 'line', size: 'sm', icon: 'chat', act: 'ask-jlc-upload', title: 'Ask the agent to walk you through the upload'});
-  const hide = empty ? '' : btn('Hide', {kind: 'line', size: 'sm', act: 'dfm-guide'});
   const lead = held ? `<p class="dfm-lead">Nothing more here until the board is finished${next ? ': ' + esc(next.what) : ''}</p>`
     : unfinished ? `<p class="dfm-lead">The board is not finished${next ? ': ' + esc(next.what) : ''}. A zip made now will be rejected by JLC.</p>`
     : empty ? '<p class="dfm-lead">No report yet. The advisor prepares the files and picks up the report; you sign in and upload at JLC.</p>' : '';
-  return section('How to check at JLC', `${lead}<ol class="dfm-steps">${steps.join('')}</ol>`, {id: 'dfm-guide', actions: ask + hide});
+  return section('How to check at JLC', `${lead}<ol class="dfm-steps">${steps.join('')}</ol>`, {id: 'dfm-guide', actions: ask});
 }
 function dfmPendingHTML() {        // a report whose header does not say what it covers: ask, never guess
   return dfmPending.map(p => banner({tone: 'info', html: `<span class="m">${esc(p.name)}</span> is in Downloads. What does it cover?`, actions:
@@ -556,7 +534,7 @@ function checksHTML(container) {
   } else {
     body = dfmFindings(stem, kind) + dfmSlices(stem);
   }
-  return `${dfmHeader(checks.length)}${dfmNotices()}<div class="vb dfm-vb">${dfmOrderHTML()}${dfmGuide ? dfmGuideHTML(false) : ''}<div class="dfm-bar">${seg(DFM_SEGS, kind, {act: 'dfm-seg', label: 'Report type'})}${picker}</div>${body}</div>`;
+  return `${dfmHeader(checks.length)}${dfmNotices()}<div class="vb dfm-vb">${dfmOrderHTML()}${dfmGuideHTML(false)}<div class="dfm-bar">${seg(DFM_SEGS, kind, {act: 'dfm-seg', label: 'Report type'})}${picker}</div>${body}</div>`;
 }
 
 /* ---------- action + change handlers (dispatched by the delegates in core.js) ---------- */
@@ -584,7 +562,7 @@ onAct('dfm-accept', async (el, d) => {
   const stem = d.stem, idx = parseInt(d.idx, 10);
   let r = null;
   try { r = await api('/api/checks/accept-suggestion', {stem, idx}, {soft: true}); } catch (err) { dfmFail(err); }
-  if (r && r.triage) { triageMap[stem] = r.triage; dfmSig[stem] = r.sig; renderCenter(true); renderNav(); }
+  if (r && r.triage) { triageMap[stem] = r.triage; dfmApplyServer(stem, r); renderCenter(true); renderNav(); }
   else if (r && r.error) toast(r.error, null, {bad: true});
 });
 onAct('ask-dfm', async (el, d, e) => {
@@ -597,15 +575,6 @@ onAct('ask-dfm-report', async (el, d, e) => {
 });
 onAct('ask-jlc-upload', async (el, d, e) => {
   askAbout({kind: 'dfm', id: 'jlc-upload', label: 'JLC upload', text: 'Walk me through the JLC DFM upload'});
-  return;
-});
-onAct('dfm-guide', async (el, d, e) => {
-  dfmGuide = !dfmGuide;
-  renderCenter(true);
-  return;
-});
-onAct('dfm-zip', async (el, d, e) => {
-  await dfmMakeZip();
   return;
 });
 onAct('dfm-find', async (el, d, e) => {
@@ -750,13 +719,11 @@ onChange(t => t.closest && t.closest('[data-triage-field]'), async e => {
   const row = stem && triageMap[stem] && triageMap[stem][idx];
   if (!row || isNaN(idx) || row[name] === field.value) return;
   row[name] = field.value;
-  if (name === 'verdict') {      // the counts in the header and the row's look follow the verdict at once; the select keeps the focus
+  if (name === 'verdict') {      // the row's look follows at once; the header counts are the server's, back with the save; the select keeps the focus
     const again = `select[data-triage-field="verdict"][data-stem="${CSS.escape(stem)}"][data-idx="${idx}"]`;
-    renderCenter(true);
-    const n = $(again);
-    if (n) n.focus({preventScroll: true});
-    renderNav();
-    await dfmSaveOrReload(stem);
+    const show = () => { renderCenter(true); const n = $(again); if (n) n.focus({preventScroll: true}); renderNav(); };
+    show();
+    if (await dfmSaveOrReload(stem)) show();
     return;
   }
   if (await dfmSaveOrReload(stem)) dfmSaved(field);

@@ -49,10 +49,9 @@ def test_dfm_is_ready_only_when_every_finding_is_judged_and_none_is_real():
     assert "const ready = t.known && t.n > 0 && !t.open && !t.real && !unv && !gaps.open_pins.length && !gaps.parts.length && !old;" in header      # and no part with unverified pins, no output out of date
     assert "label: 'Ready to order'" in header and "ready &&" in header
     assert "Ready" not in _block(CHECKS, "checksHTML")           # a report existing says nothing about the board
-    # the counts come from the loaded findings, else from the state the server summarises (triage_open, triage_real)
+    # the counts are the state the server summarises (triage_open, triage_real; a saved edit brings them back), never the browser's own count of rows
     totals = _block(CHECKS, "dfmTotals")
-    assert "const v = dfmVerdict(r); if (v === 'unknown') open++; else if (v === 'real') real++;" in totals
-    assert "c.triage_open != null" in totals and "else known = false" in totals
+    assert "c.triage_open != null" in totals and "else known = false" in totals and "dfmVerdict" not in totals
     # an unknown verdict counts as still to review, like the server's verdict_of
     assert "DFM_VERDICTS.some(x => x[0] === v) ? v : 'unknown'" in CHECKS
 
@@ -68,7 +67,7 @@ def test_dfm_saves_every_change_silently_and_in_order():
     assert "api('/api/checks/triage', {stem, rows: triageMap[stem]})" in save and "dfmQueue[stem]" in save
     assert "dfmFetchTriage(stem)" in _block(CHECKS, "dfmSaveOrReload")
     # the sig the server returns is kept, so the state's triage_sig is not read as someone else's change
-    assert "dfmSig[stem] = r.sig" in save and "c.triage_sig !== dfmSig[st]" in _block(CHECKS, "dfmSync")
+    assert "dfmApplyServer(stem, r)" in save and "dfmSig[stem] = r.sig" in _block(CHECKS, "dfmApplyServer") and "c.triage_sig !== dfmSig[st]" in _block(CHECKS, "dfmSync")
 
 
 def test_a_dfm_finding_opens_in_place_and_is_a_keyboard_stop():
@@ -137,7 +136,7 @@ def test_outputs_has_one_primary_a_files_table_and_no_banner():
     # when: the state's own export items carry it (model.build), so the view makes no call of its own
     # (the "Make again" exporters, outRunExporter and outRunAltium, are the one other place that calls the server)
     plain = OUTPUTS[:OUTPUTS.index("async function outRunExporter")] + OUTPUTS[OUTPUTS.index("let outRemaking"):]
-    assert "fetch" not in OUTPUTS and "api(" not in plain.replace("await api('/api/outjob/generate', {})", "").replace("await api('/api/outputs/make-anyway', {kind: (d && d.what) || 'reject'}, {soft: true})", "").replace("await api('/api/cpl/export', {})", "").replace("await api('/api/altium/run-outjob', {})", "").replace("await api('/api/altium/outputs', undefined, {soft: true})", "").replace("await api(`/api/altium/outputs/files?folder=${encodeURIComponent(folder)}`, undefined, {soft: true})", "").replace("await api(path, items ? {items} : {}, {soft: true})", "").replace("await api('/api/nc/mark', {items: [{sheet: d.sh, ref: d.ref, num: d.num}], net: d.net}, {soft: true})", "")
+    assert "fetch" not in OUTPUTS and "api(" not in plain.replace("await api('/api/outjob/generate', {})", "").replace("await api('/api/outputs/make-anyway', {kind: (d && d.what) || 'reject'}, {soft: true})", "").replace("await api('/api/cpl/export', {})", "").replace("await api('/api/jlc/gerber-zip', {}, {soft: true})", "").replace("await api('/api/altium/run-outjob', {})", "").replace("await api('/api/altium/outputs', undefined, {soft: true})", "").replace("await api(`/api/altium/outputs/files?folder=${encodeURIComponent(folder)}`, undefined, {soft: true})", "").replace("await api(path, items ? {items} : {}, {soft: true})", "").replace("await api('/api/nc/mark', {items: [{sheet: d.sh, ref: d.ref, num: d.num}], net: d.net}, {soft: true})", "")
     row = _block(OUTPUTS, "outRow")
     assert "f.modified" in row and "f.modified" in OUTPUTS[OUTPUTS.index("function outputsHTML"):]
     assert "/api/exports" not in OUTPUTS and "outTimes" not in OUTPUTS and "loadExportTimes" not in OUTPUTS

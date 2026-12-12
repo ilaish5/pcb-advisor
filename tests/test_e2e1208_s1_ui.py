@@ -53,6 +53,9 @@ def test_the_header_and_the_notice_row_are_built_from_one_function_over_one_reco
     o = _run(script, tmp_path)
     for here in ("idea", "bom", "sch"):
         v, h, c = o[here]["v"], o[here]["h"], o[here]["c"]
+        if here == "idea":
+            assert c is None and v["text"] in h and v["go"] is None and 'class="vh-now-t link"' not in h     # Q-#5: the header's Now on its own page has no chip repeating it
+            continue
         assert c["label"] == v["text"] and c["title"] == v["title"] and c["tone"] == v["tone"]       # same words, same state
         assert v["text"] in h and v["title"].replace('"', "&quot;") in h
         if here == "idea":

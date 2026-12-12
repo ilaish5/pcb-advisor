@@ -132,7 +132,7 @@ function mountDiagramEditor(container) {
 
 /* ---------- pieces of the sheet ---------- */
 // Everything the agent proposed that Accept all acts on (R5: ONE count for the header, the bulk button, the draft bar and the next line; see ideaBulkCounts).
-function ideaOpenCount() { const r = typeof nowRecord === 'function' && S && Array.isArray(S.now) ? nowRecord('idea:waiting') : null; return r ? (r.n || 0) : (S && Array.isArray(S.now) ? 0 : ideaBulkCounts().accept); }       // the server's count (stages.idea_open_count): same rule as Accept all
+function ideaOpenCount() { const r = typeof nowRecord === 'function' && S && Array.isArray(S.now) ? nowRecord('idea:waiting') : null; return r ? (r.n || 0) : 0; }       // the server's count (stages.idea_open_count): same rule as Accept all
 const ideaUnverifiedCount = () => ideaItems().filter(i => i.status === 'unverified').length;     // a part changed under them: each needs its own "Still true"
 // R5: what the two bulk buttons act on, counted from the same rules the server applies (store.accept_all_proposed).
 // Accept all: requirements with status "proposed", a proposed description, every board constraint not yet confirmed.

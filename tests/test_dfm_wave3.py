@@ -133,6 +133,7 @@ def test_accepting_a_suggestion_over_http(base, empty, tmp_path):
     dfm.merge_triage(empty, stem, [{"section": "PCB DFM>A", "check": "c", "verdict": "model"}])
     code, out = _post(base, "/api/checks/accept-suggestion", empty, {"stem": stem, "idx": 0})
     assert code == 200 and out["triage"][0]["verdict"] == "model"
+    assert out["summary"]["triage_count"] == 1    # Q-#4: the accept returns the server's counts
     assert _post(base, "/api/checks/accept-suggestion", empty, {"stem": stem, "idx": 9})[0] == 400
 
 

@@ -51,13 +51,13 @@ def test_accept_all_also_accepts_proposed_constraints(empty):
 def test_ui_has_one_primary_action_plain_draft_words_and_constraint_accept(tmp_path):
     assert "include_assumed: true" in IDEA and "act: 'cons-accept'" in CONS and "Accept all (${accept})" in IDEA
     script = ("const esc = s => String(s), btn = (l, o) => `[${l}|${o.kind || ''}|${o.act}]`, tag = (t) => `<${t}>`, dot = () => '';\n"
-              "let S = {}; const ideaItems = () => S.idea.agreed || []; const descProposed = () => false;\n"
+              "let S = {}; const nowRecord = id => (S.now || []).find(n => n.id === id) || null; const ideaItems = () => S.idea.agreed || []; const descProposed = () => false;\n"
               "const constraintItems = () => (S.idea.constraints || {}).items || []; const ideaOpenAsks = () => null;\n"
               + _cut(IDEA, "function ideaOpenCount", "function ideaHeaderHTML") + _cut(IDEA, "function ideaNextHTML", "const ideaTopHTML")
               + _cut(IDEA, "function draftBarHTML", "function reqRowHTML") + """
-S = {idea: {agreed: [{status: 'proposed'}, {status: 'confirmed'}], constraints: {items: [{id: 'h', status: 'proposed'}]}}, idea_draft: {active: true, first: true, changes: 37}};
+S = {now: [{id: 'idea:waiting', n: 2}], idea: {agreed: [{status: 'proposed'}, {status: 'confirmed'}], constraints: {items: [{id: 'h', status: 'proposed'}]}}, idea_draft: {active: true, first: true, changes: 37}};
 const a = draftBarHTML(), n = ideaNextHTML(), open = ideaOpenCount();
-S.idea.agreed[0].status = 'confirmed'; S.idea.constraints.items[0].status = 'confirmed';
+S.idea.agreed[0].status = 'confirmed'; S.idea.constraints.items[0].status = 'confirmed'; S.now = [];
 const b = draftBarHTML(), m = reqTextShown({status: 'confirmed', text: 'Li-ion cell (assumed)'}), k = draftMark('new', true), j = draftMark('new', false);
 console.log(JSON.stringify({a, n, open, b, m, k, j}));
 """)

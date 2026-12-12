@@ -240,5 +240,5 @@ def test_the_generate_buttons_are_disabled_with_the_reason_while_the_gate_is_clo
     items = outputs[outputs.index("const outExportItems"):]
     items = items[:items.index("];")]
     assert "act: 'gen-gerber-zip', disabled: !!outBlockWhy()" in items
-    assert "disabled: dfmZipBusy || !!held" in checks and "title: held" in checks     # DFM > "Get the zip"
+    assert "dfmZipBusy" not in checks and "outMakeZip" in outputs      # Q-#6: DFM has no zip button; it links to Outputs, where the gate is
     assert "outBlockNote()" in outputs[outputs.index("function outNotices"):]       # the gate is the first chip of Outputs' notice area

@@ -645,7 +645,6 @@ function pcbStatusHTML() {
       panel: `<p>${esc(text)}</p>` + (adds ? `<div class="acts">${pvStepBtn('place')}</div>` : '')};
   })() : null;
   return pvStatusRow('pcb', [
-    typeof nowTopChip === 'function' ? nowTopChip('pcb') : null,
     fix ? {k: 'pcb:fix', tone: 'warn', label: 'Constraints to settle', title: 'Placement needs a decision', panel: fix} : null,
     hint ? {k: 'pcb:hint', type: 'info', tone: '', label: 'Update PCB in Altium: keep the holes', title: 'Holes and keep-outs are placed as parts. When the Altium Update PCB offers to remove them, answer No.', panel: '<p>Holes and keep-outs are placed as parts. When the Altium Update PCB offers to remove them, answer No.</p>'} : null,
     notices.length ? {k: 'pcb:audit', type: 'info', tone: '', label: notices.length === 1 ? 'Routing note' : `${notices.length} routing notes`, title: notices[0], panel: notices.map(x => `<p>${esc(x)}</p>`).join('')} : null,
@@ -964,7 +963,7 @@ onAct('sch-ask-draw', () => {
 });
 const SCH_LIMITS = 'Not drawn automatically yet: a part whose library symbol is split into several separate blocks (for example a chip drawn as a power block and a signal block), and a circuit too big for one A4 sheet (it is refused with a plan to split it). Wires that run between two sheets are not drawn either. For these, draw that part by hand in Altium.';
 const PCB_LIMITS = 'Not yet: the router is for small 2- and 4-layer boards (inner planes for ground and power), routes only the USB D+/D- pair coupled, and controls no impedance or other pairs.';
-const pvRealSheets = sheets => sheetCounts(sheets).total;       // the server's count (stage_sheets): the plan's sheets, else Altium's; one number on every page
+const pvRealSheets = () => sheetCounts().total;       // the server's count (stage_sheets): the plan's sheets, else Altium's; one number on every page
 /* The tabs read the same way for every sheet ("Main · Power, USB and MCU", "02 · Sensors and storage"), the main sheet (no number) first, then the numbered ones in order. */
 const pvSheetOrder = sheets => sheets.map((s, i) => [s, i]).sort((a, b) => {
   const na = pvSheetNum(a[0]), nb = pvSheetNum(b[0]);

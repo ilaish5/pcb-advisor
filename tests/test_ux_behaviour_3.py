@@ -16,7 +16,7 @@ SCRIPT = r"""
 (async () => {
   const chat = %s;
   PROJECT = 'p'; PROJECTS = [{name: 'p', title: 'P'}];
-  S = {chat, idea: {agreed: [{status: 'proposed'}, {status: 'confirmed'}]}, idea_draft: {}, proposals: [], bom: [], totals: {}};
+  S = {chat, now: [{id: 'idea:waiting', what: '1 idea proposal waiting', page: 'idea', n: 1}], idea: {agreed: [{status: 'proposed'}, {status: 'confirmed'}]}, idea_draft: {}, proposals: [], bom: [], totals: {}};
   ideaRedraw = () => {};
   const sent = [];
   send = async (text) => { sent.push(text); };

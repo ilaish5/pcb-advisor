@@ -275,7 +275,7 @@ function outAgo(iso) {                        // "just now", "5 min ago", "2 h a
 const outFull = iso => (iso || '').replace('T', ' ').slice(0, 16);
 const outUrl = name => `/api/export/${encodeURIComponent(name)}?${q()}`;
 // Lineage (scripts/lineage.py): whether each file still matches what it was made from.
-const OUT_LIN = {fresh: ['Current', 'ok'], stale: ['Out of date', 'warn'], edited: ['Edited by hand', 'bad'], unknown: ['Origin unknown: can\'t tell if current', '']};
+const OUT_LIN = {fresh: ['Current', 'ok'], stale: ['Out of date', 'warn'], edited: ['Edited by hand', 'bad']};
 const outOld = files => files.filter(f => f.lineage && (f.lineage.status === 'stale' || f.lineage.status === 'edited'));
 function outLineage(f) {
   const l = f.lineage;
@@ -353,8 +353,8 @@ async function outRunExporter(f) {         // one api exporter; returns true whe
   else if (tool === 'outjob') await api('/api/outjob/generate', {filename: f.name});
   else if (tool === 'export_library') await api('/api/library/export', {});
   else if (tool === 'gerber_zip') {
-    const r = await api('/api/jlc/gerber-zip', {}, {soft: true});
-    if (!r || r.error) { toast((r && r.error) || "Couldn't make the Gerber zip.", null, {bad: true}); return false; }
+    const r = await outMakeZip();
+    if (!r) { toast(outZipErr || "Couldn't make the Gerber zip.", null, {bad: true}); return false; }
     outAltNote = {text: `Gerber zip written, ${r.files.length} files.`, bad: false};
   } else return false;
   return true;
@@ -519,12 +519,26 @@ onAct('gen-cpl', async (el, d, e) => {
   await outWrote('Pick and place (CPL) exported', r.name);
   return;
 });
+let outZipBusy = false;
+async function outMakeZip() {       // the one place the Gerber zip is made (Export menu and the remake); DFM only reads what is on disk. Returns the result or null.
+  if (outZipBusy) return null;
+  const p = PROJECT;
+  outZipBusy = true;
+  let r = null, err = '';
+  try { r = await api('/api/jlc/gerber-zip', {}, {soft: true}); } catch (e) { err = (e && e.message) || ''; }
+  outZipBusy = false;
+  if (p !== PROJECT) return null;
+  if (r && !r.error) { await refresh(true); return r; }
+  outZipErr = (r && r.error) || err || 'no answer';
+  return null;
+}
+let outZipErr = '';
 onAct('gen-gerber-zip', async (el, d, e) => {     // the newest Gerber and NC drill set of the linked Altium project, in one zip for JLC
   const held = outBlockWhy();
   if (held) { toast(held, null, {bad: true}); return; }       // the server refuses it too; the menu item is disabled, this is for the palette
-  const r = await dfmMakeZip();                  // the DFM view's step 1 is the same call; it shows the error when there is one
+  const r = await outMakeZip();
   if (!r) {
-    toast(dfmZipErr || "Couldn't make the Gerber zip.", null, {bad: true});
+    toast(outZipErr || "Couldn't make the Gerber zip.", null, {bad: true});
     return;
   }
   const gaps = (r.missing || []).filter(m => m.level === 'problem').map(m => m.layer.toLowerCase());
