@@ -164,8 +164,11 @@ def run_drc(project, bridge):
     Returns parse_drc's dict plus warnings and the line the page shows."""
     prj = bridge._linked(project)
     pcb = bridge._project_pcb(project)
+    ph = bridge.phases(3)
+    ph.go("Altium is checking the board against every design rule")
     with tempfile.TemporaryDirectory(prefix="advisor-drc-") as tmp:
         res = bridge.run_drc(prj, pcb, pathlib.Path(tmp) / "drc.txt")
+    ph.go("Sorting the findings")
     res = dict(res)
     res["drc_line"] = bridge.drc_line(res)
     try:

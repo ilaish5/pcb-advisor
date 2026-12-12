@@ -2056,7 +2056,7 @@ def _run_progress(project, info):
         run = STEP_RUNS.get(project)
         if run and run.get("running"):
             run["progress"] = {"text": str(info.get("text", ""))[:200], "at": time.time(),
-                                **{k: info[k] for k in ("elapsed", "done", "total", "open", "segment", "phase", "stopped", "quiet_s") if k in info}}
+                                **{k: info[k] for k in ("elapsed", "done", "total", "unit", "what_now", "phases", "open", "segment", "phase", "stopped", "quiet_s") if k in info}}
 
 
 LIB_PROGRESS = {}        # project -> what the running library build says it is doing (read by /api/library/progress)
@@ -2075,7 +2075,7 @@ def _lib_progress(project, info):
         sec = int(info.get("elapsed") or 0)
         cur["live"] = f"{text}, {sec // 60}:{sec % 60:02d}" if sec else text        # a clock that moves: a frozen page looks the same
     cur.update({"text": ". ".join(x for x in (cur.get("phase"), cur.get("live")) if x), "at": time.time(),
-                **{k: info[k] for k in ("elapsed", "total", "quiet_s") if k in info}})
+                **{k: info[k] for k in ("elapsed", "total", "unit", "what_now", "phases", "quiet_s") if k in info}})
 
 
 def _run_end(project, **final):

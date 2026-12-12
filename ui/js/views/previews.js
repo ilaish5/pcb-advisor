@@ -427,9 +427,11 @@ const pvClock = ms => { const s = Math.max(0, Math.floor(ms / 1000)); return Mat
 const opsSay = kind => { const o = ((S && S.ops) || {})[kind]; return o && o.say ? o.say : ''; };
 const pvElapsedHTML = () => `<span class="pv-elapsed muted" aria-hidden="true">${pvClock(Date.now() - (pvStartedAt || Date.now()))}</span>` + (opsSay(pvBusy) ? ` <span class="pv-usual muted">${esc(opsSay(pvBusy))}</span>` : '');
 setInterval(() => {       // only the clock text is touched: the page is not redrawn once a second
-  if (!pvBusy) return;
-  const t = pvClock(Date.now() - (pvStartedAt || Date.now()));
-  document.querySelectorAll('.pv-elapsed').forEach(el => { if (el.textContent !== t) el.textContent = t; });
+  if (!pvBusy && !(typeof libBusy === 'string' && libBusy)) return;
+  document.querySelectorAll('.pv-elapsed').forEach(el => {
+    const t = pvClock(Date.now() - (Number(el.dataset.t0) || pvStartedAt || Date.now()));
+    if (el.textContent !== t) el.textContent = t;
+  });
 }, 1000);
 let pvStopping = false;      // Stop was pressed for the run on screen; the run ends before its next step
 const pvPrepNames = r => (r.prepared || []).map(x => PV_PREP[String(x).split(':')[0]]).filter(Boolean).join(' and ');
@@ -488,18 +490,24 @@ function pvStepText(st, i, all) {       // the words of one step of the live lis
    Altium: its last log line). Kept in .pv-detail spans that the poll rewrites in place: the page is not redrawn for it. */
 const pvDetail = () => (pvRun && pvRun.running && pvRun.progress && pvRun.progress.text) || '';
 const pvDetailHTML = () => `<span class="pv-detail muted">${esc(pvDetail())}</span>`;
-function pvShowDetail() { const t = pvDetail(); document.querySelectorAll('.pv-detail').forEach(el => { if (el.textContent !== t) el.textContent = t; }); }
+function pvShowDetail() {
+  const t = pvDetail(); document.querySelectorAll('.pv-detail').forEach(el => { if (el.textContent !== t) el.textContent = t; });
+  const w = pvRunWords(), f = pvBarFrac(pvRun && pvRun.progress);       // the one run line: its words and its bar move in place, nothing is redrawn
+  document.querySelectorAll('.pv-run-txt').forEach(el => { if (el.textContent !== w) el.textContent = w; el.title = w; });
+  document.querySelectorAll('.run-bar').forEach(el => pvBarSet(el, f));
+}
 function pvStepLine(st, i, all) {       // one line of the live list: done, running (spinner) or waiting; the step itself keeps its long hint
   const text = esc(pvStepText(st, i, all));
   if (st.state === 'running') return `<div class="loading" role="status"><span class="spin" aria-hidden="true"></span>${text} ${pvElapsedHTML()} ${pvDetailHTML()}</div>`;
   return `<div class="loading"><span aria-hidden="true">${st.state === 'done' ? '✓' : '&middot;'}</span>${text}${st.state === 'waiting' ? ' (waiting)' : st.state === 'stopped' ? ' (stopped)' : ''}</div>`;
 }
+const PV_NOSTOP = 'This step cannot be cut short. It ends by itself.';
 function pvStopBtn() {       // the run stops before its next step; the last step is one Altium operation that cannot be cut
   const st = (pvRun && pvRun.steps) || [];
   const last = st.length && st[st.length - 1].state === 'running';
   // nothing left to stop (the one operation Altium is on is the last): no dead button for the whole step, a line that says why instead.
   // Except while the run waits for a window of Altium's own (Sign In): the wait ends by Stop, so Stop is there (also on a one-step run)
-  if (last && !pvStopping && !(pvRun && pvRun.waiting)) return '<span class="muted pv-nostop">This step cannot be cut short. It ends by itself.</span>';
+  if (last && !pvStopping && !(pvRun && pvRun.waiting)) return `<span class="muted pv-nostop" tabindex="0" role="img" aria-label="${PV_NOSTOP}" title="${PV_NOSTOP}">${icon('info')}</span>`;
   return btn(pvStopping ? 'Stopping…' : 'Stop', {size: 'sm', kind: 'line', act: 'altium-step-stop', disabled: pvStopping ? true : undefined,
     title: 'Ends the run before its next step. The step Altium is working on finishes first.'});
 }
@@ -537,7 +545,7 @@ function pvLaterOk(n) {        // the same step succeeded after this note was ma
   const drawn = (ok.draw_sheets || []).filter(d => new Date(d.ts).getTime() > n.at).flatMap(d => d.sheets);
   return named.every(id => drawn.some(st => st === id || st.startsWith(id + ' ')));      // a draw of other sheets leaves it standing
 }
-/* slim: the schematic and layout pages show this on the canvas (pvBarHTML): the run is ONE status line (pvRunSlim) that opens to the full
+/* slim: the schematic and layout pages show this on the canvas (pvBarHTML): the run is ONE status line (pvRunLine) that opens to the full
    list, and the answer is a compact banner. Rules and Outputs call it without slim: the full list under their header. */
 /* SAVE-OFFER BEGIN */
 /* The step refused because the board is open in Altium with unsaved changes: one click saves it there and runs the step again. */
@@ -567,8 +575,7 @@ function pvNoteActs(n, page) {       // the buttons of a step's answer
 }
 function pvStepNote(page, busyOnly, slim) {       // under the header: Altium is working, or what the last step answered
   pvResume();
-  const list = pvRun && pvRun.running && (pvRun.steps || []).length > 1 ? `<div class="pv-steps">${pvRun.steps.map(pvStepLine).join('')}</div>` : '';
-  const busy = pvBusy && PV_STEPS[pvBusy].page === page && slim ? pvRunSlim() : pvBusy && PV_STEPS[pvBusy].page === page ? `<div class="pv-note">${list || `<div class="loading" role="status"><span class="spin" aria-hidden="true"></span>${esc(PV_STEPS[pvBusy].busy)} ${pvElapsedHTML()} ${pvDetailHTML()}</div>`}<div class="acts">${pvStopBtn()}</div></div>` : '';
+  const busy = pvBusy && PV_STEPS[pvBusy].page === page ? pvRunLine() : '';       // one row everywhere (slim or not)
   if (pvNote[page] && pvNote[page].kind !== 'ok' && (pvLaterOk(pvNote[page]) || pvCauseGone(pvNote[page]))) delete pvNote[page];
   const n = pvNote[page] || pvSeedNote(page);
   if (busy || !n || busyOnly) return busy;
@@ -582,22 +589,52 @@ function pvStepNote(page, busyOnly, slim) {       // under the header: Altium is
 }
 let pvRunOpen = false;       // the full list of the run on screen is open under its status line (kept across redraws)
 const pvFirstSentence = t => String(t).split(/(?<=\.)\s/)[0];
-/* The run as ONE status line: what Altium is on now, its clock, "N more" for the steps still waiting, and Stop. Finished steps are not
-   in the line; the toggle opens the whole list (done, running, waiting) under it. The long hint of the step is the tooltip and the list. */
-function pvRunSlim() {
+/* ONE progress model for every heavy Altium run (scripts/progress.py): the server's record is {what_now, done, total, unit, phases:{index,count}},
+   made only from events that happened. The bar is the counted work (done of total) first, else the stage the run is in (stage 3 of 5 = 2/5, the
+   running stage is not yet done), else none: a thin moving bar. Same rule as progress.fraction(). */
+function pvBarFrac(r) {
+  if (!r) return null;
+  if (typeof r.total === 'number' && r.total > 0 && typeof r.done === 'number') return Math.max(0, Math.min(1, r.done / r.total));
+  const p = r.phases;
+  if (p && p.count > 0) return Math.max(0, Math.min(1, ((p.index || 1) - 1) / p.count));
+  return null;
+}
+function pvBarSet(el, f) {
+  el.classList.toggle('run-bar-indet', f === null);
+  const fill = el.firstElementChild;
+  if (f === null) { if (fill) fill.style.width = ''; el.removeAttribute('aria-valuenow'); return; }
+  const pct = Math.round(f * 100);
+  if (fill) fill.style.width = (f * 100).toFixed(1) + '%';
+  el.setAttribute('aria-valuenow', String(pct));
+}
+const pvBarHTML2 = f => `<span class="run-bar${f === null ? ' run-bar-indet' : ''}" role="progressbar" aria-label="Progress" aria-valuemin="0" aria-valuemax="100"` +
+  `${f === null ? '' : ` aria-valuenow="${Math.round(f * 100)}"`}><i${f === null ? '' : ` style="width:${(f * 100).toFixed(1)}%"`}></i></span>`;
+/* what was done and what is left, in the server's words ("Placed 10 of 14 parts"); before the first report only that Altium is starting */
+const pvRunWords = () => { const p = pvRun && pvRun.running && pvRun.progress; return (p && (p.what_now || p.text)) || 'Starting'; };
+/* "usually 12 min to 17 min (last 4 runs)" as one short muted string: "usually 12-17 min" */
+const pvUsualShort = t => String(t || '').replace(/\s*\(last[^)]*\)/, '').replace(/(\d+) (min|s) to (\d+) (min|s)/, (m, a, u1, b, u2) => u1 === u2 ? `${a}-${b} ${u1}` : m);
+const pvTimeHTML = (t0, kind) => `<span class="pv-run-time muted"><span class="pv-elapsed" data-t0="${t0 || 0}" aria-hidden="true">${pvClock(Date.now() - (t0 || Date.now()))}</span>` +
+  `${opsSay(kind) ? ' · ' + esc(pvUsualShort(opsSay(kind))) : ''}</span>`;
+/* the one row, built from plain values: the step runs (pvRunLine) and the library build (bom.js) both end here */
+const runRowHTML = o => `<div class="pv-run-line" role="status"><span class="spin" aria-hidden="true"></span><span class="pv-run-label">${esc(o.label)}</span>` +
+  `${pvBarHTML2(o.frac)}<span class="pv-run-txt" title="${esc(o.words)}">${esc(o.words)}</span>${pvTimeHTML(o.t0, o.kind)}${o.toggle || ''}${o.stop || ''}</div>`;
+/* The run as ONE row, whatever the step: [spinner] [label] [bar] [what is done] [clock, usual time] [Details] [Stop, or a muted "cannot be cut short" icon].
+   Every text cell has min-width:0 and an ellipsis: nothing wraps into a narrow column. The long hint of the step is said once, in Details. */
+function pvRunLine() {
   const st = pvRun && pvRun.running ? pvRun.steps || [] : [], multi = st.length > 1;
   let i = multi ? st.findIndex(x => x.state === 'running') : -1;
   if (multi && i < 0) i = st.findIndex(x => x.state === 'waiting');
   if (multi && i < 0) i = st.length - 1;
-  const full = multi ? pvStepText(st[i], i, st) : PV_STEPS[pvBusy].busy, waiting = st.filter(x => x.state === 'waiting').length;
-  const done = st.filter(x => x.state === 'done').length;
-  const label = waiting ? waiting + ' more' : multi ? 'All steps' : 'Details';
-  const toggle = btn(label, {size: 'sm', kind: 'link', iconAfter: pvRunOpen ? 'chevu' : 'chev', act: 'pv-run-toggle', 'aria-expanded': String(pvRunOpen),
-    title: multi ? `${plural(waiting, 'step')} waiting${done ? ', ' + done + ' done' : ''}. Show every step of this run.` : 'Show the whole line.'});
-  const body = pvRunOpen ? `<div class="pv-steps">${multi ? st.map(pvStepLine).join('') : `<div class="loading">${esc(full)}</div>`}</div>` : '';
-  return `<div class="pv-note pv-run"><div class="pv-run-line"><div class="loading" role="status" title="${esc(full)}"><span class="spin" aria-hidden="true"></span>` +
-    `<span class="pv-run-txt">${esc(pvFirstSentence(full))}</span> ${pvElapsedHTML()} ${pvDetailHTML()}</div>${toggle}<div class="acts">${pvStopBtn()}</div></div>${body}</div>`;
+  const waiting = st.filter(x => x.state === 'waiting').length, done = st.filter(x => x.state === 'done').length;
+  const label = multi ? st[i].label : PV_STEPS[pvBusy].doing || PV_STEPS[pvBusy].label;
+  const words = pvRunWords(), f = pvBarFrac(pvRun && pvRun.progress);
+  const toggle = btn(waiting ? waiting + ' more' : 'Details', {size: 'sm', kind: 'link', iconAfter: pvRunOpen ? 'chevu' : 'chev', act: 'pv-run-toggle', 'aria-expanded': String(pvRunOpen),
+    title: multi ? `${plural(waiting, 'step')} waiting${done ? ', ' + done + ' done' : ''}. Show every step of this run.` : 'Show the whole text of this step.'});
+  const list = multi ? st.map(pvStepLine).join('') : `<div class="loading">${esc(PV_STEPS[pvBusy].busy)}</div>`;
+  const body = pvRunOpen ? `<div class="pv-steps">${list}</div>` : '';
+  return `<div class="pv-note pv-run">${runRowHTML({label, frac: f, words, t0: pvStartedAt || Date.now(), kind: pvBusy, toggle, stop: pvStopBtn()})}${body}</div>`;
 }
+
 /* The floating bar at the top of a canvas: the status of the step and its answer on the left, the layer switches on the right. It sits
    over the drawing, so the drawing keeps the whole height; its right edge keeps clear of the inspector drawer (previews.css). */
 /* The answer of the last step (a board check, a route, ...) as a status chip with its details and buttons in the panel: it never floats over the drawing. */

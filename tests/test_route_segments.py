@@ -279,7 +279,8 @@ def test_the_ui_shows_the_progress_text_in_place():
     import pathlib
     js = (pathlib.Path(serve.__file__).parent.parent / "ui" / "js" / "views" / "previews.js").read_text(encoding="utf-8")
     assert "pvRun.progress.text" in js and "pvShowDetail()" in js
-    assert js.count("pvDetailHTML()") >= 3, "the single line, the slim bar and the list of steps all carry it"
+    assert "p.what_now || p.text" in js and "'.pv-run-txt'" in js and "'.run-bar'" in js, "the one run row's words and bar move in place"
+    assert js.count("pvDetailHTML()") >= 1, "the list of steps (Details) carries it too"
 
 
 # ------------------------------------------------------------------ the plans and the pairs follow the same rule

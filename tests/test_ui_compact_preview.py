@@ -57,9 +57,9 @@ def test_the_canvas_overlay_floats_over_the_drawing_and_the_header_is_one_row():
 
 def test_the_page_steps_read_the_run_as_one_status_line_and_rules_and_outputs_keep_the_full_list():
     note = _fn(PREV, "pvStepNote")
-    assert "slim" in note and "pvRunSlim()" in note and "pvStopBtn()" in note and "pvElapsedHTML()" in note
-    run = _fn(PREV, "pvRunSlim")
-    assert "pv-run-line" in run and "' more'" in run and "pvStopBtn()" in run and "pvElapsedHTML()" in run
+    assert "pvRunLine()" in note
+    run = _fn(PREV, "pvRunLine")
+    assert "runRowHTML(" in run and "' more'" in run and "pvStopBtn()" in run and "pvBarFrac(" in run
     assert "pvRunOpen" in run and "aria-expanded" in run and "act: 'pv-run-toggle'" in run
     assert "onAct('pv-run-toggle'" in PREV
     for rel in ("rules.js", "outputs.js"):
@@ -77,8 +77,9 @@ def test_collapsed_the_run_is_one_line_with_the_count_and_stop_and_opens_to_the_
         "const PV_STEPS = {place: {busy: 'Altium is placing the parts. It may take a minute and flash while it works.'}};\n"
         "let S = {}; let pvBusy = 'place', pvStartedAt = 0, pvStopping = false, pvRun = null, pvRunOpen = false;\n"
         "const pvClock = () => '0:35', pvDetailHTML = () => '';\n"
-        + _const(PREV, "opsSay") + _const(PREV, "pvElapsedHTML") + _fn(PREV, "pvStepText") + _fn(PREV, "pvStepLine") + _fn(PREV, "pvStopBtn")
-        + _const(PREV, "pvFirstSentence") + _fn(PREV, "pvRunSlim") + "\n"
+        + _const(PREV, "opsSay") + _const(PREV, "pvElapsedHTML") + _fn(PREV, "pvStepText") + _fn(PREV, "pvStepLine") + _const(PREV, "PV_NOSTOP") + _fn(PREV, "pvStopBtn")
+        + _fn(PREV, "pvBarFrac") + _const(PREV, "pvBarHTML2") + _const(PREV, "pvRunWords") + _const(PREV, "pvUsualShort") + _const(PREV, "pvTimeHTML")
+        + _const(PREV, "runRowHTML") + _fn(PREV, "pvRunLine") + "\nconst pvRunSlim = pvRunLine;\n"
         "const out = {};\n"
         "pvRun = {running: true, steps: [{label: 'Building the library', state: 'done', note: 'ok'}, {label: 'Placing the parts', state: 'running'},"
         " {label: 'Checking', state: 'waiting'}, {label: 'Routing', state: 'waiting'}]};\n"
@@ -101,8 +102,8 @@ def test_collapsed_the_run_is_one_line_with_the_count_and_stop_and_opens_to_the_
     for label in ("Building the library", "Placing the parts", "Checking", "Routing"):            # open: every step, finished ones included
         assert label in out["open"]
     assert "(waiting)" in out["open"] and out["open"].count("pv-run-line") == 1
-    assert '<span class="pv-run-txt">Altium is placing the parts.</span>' in out["last"]               # the line is the first sentence; the hint is its tooltip
-    assert "may take a minute" in out["last"] and "This step cannot be cut short" in out["last"] and ">Stop<" not in out["last"]  # the last operation cannot be cut
+    assert '<span class="pv-run-txt" title="Starting">Starting</span>' in out["last"]                  # no report yet: only that it starts, never the long hint
+    assert "may take a minute" not in out["last"] and "This step cannot be cut short" in out["last"] and ">Stop<" not in out["last"]  # the last operation cannot be cut: a tooltip
     assert "Stopping…" in out["stopping"] and "aria-disabled" in out["stopping"]
 
 

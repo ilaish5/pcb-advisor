@@ -12,7 +12,7 @@ const PG_COURSE_LIB = 'course/ad20-essentials/m29-integrated-library.en.md';   /
 
 let srcUnmatched = [];                       // uploaded documents no part claimed yet: asked about in Sources
 let srcFilter = 'all', srcBusy = '', srcUrlRefusal = null;        // Sources: which scope is shown, and what is being added right now
-let libBusy = '', libNote = null, libProg = '';            // Library: what is running ('build' | 'prepare' | 'export'), and the last result {tone, text}
+let libBusy = '', libNote = null, libProg = null, libStartedAt = 0;            // Library: what is running ('build' | 'prepare' | 'export'), and the last result {tone, text}
 /* B1: the build is running when this page started it OR the server says so (a reload or a second window keeps the state) */
 const libBusyNow = () => libBusy || (((S && S.ops) || {}).library || {}).running ? (libBusy || 'build') : '';
 let ALTIUM_ERR = null, altiumLoading = false, pgSkillsScrolled = false;
@@ -534,12 +534,13 @@ async function libRun(kind, path, done) {         // build or prepare (the BOM p
   if (libBusy) return;
   libBusy = kind;
   libNote = null;
-  libProg = '';
+  libProg = null;
+  libStartedAt = Date.now();
   renderCenter(true);
   const poll = kind === 'build' ? setInterval(async () => {       // what the build is doing now: its step and Altium's liveness
     try {
       const p = await api('/api/library/progress', undefined, {soft: true});
-      if (libBusy === 'build' && p && p.running && p.text !== libProg) { libProg = p.text; renderCenter(true); }
+      if (libBusy === 'build' && p && p.running && [p.what_now || p.text, p.done, p.total, JSON.stringify(p.phases)].join('|') !== [libProg && (libProg.what_now || libProg.text), libProg && libProg.done, libProg && libProg.total, libProg && JSON.stringify(libProg.phases)].join('|')) { libProg = p; renderCenter(true); }
     } catch (err) { /* the next poll tries again */ }
   }, 3000) : null;
   try {
@@ -548,7 +549,7 @@ async function libRun(kind, path, done) {         // build or prepare (the BOM p
   } catch (err) { libNote = {tone: 'bad', text: String(err.message || err)}; }
   if (poll) clearInterval(poll);
   libBusy = '';
-  libProg = '';
+  libProg = null;
   await refresh(true);
 }
 /* "J1, J2: 3D model offset; U1: ..." : the lines of a build that carry a note, by name */

@@ -1,0 +1,174 @@
+"""ONE progress record for every heavy Altium run (scripts/progress.py) and ONE run row in the page: counted work shows done of total, a run told as
+stages shows its stage, and the bar and the words come only from reported events. The long hint of a step is said once, in Details."""
+import json
+import pathlib
+import re
+import shutil
+import subprocess
+
+import pytest
+
+import progress
+import serve
+from altium import bridge, route
+
+REPO = pathlib.Path(__file__).resolve().parent.parent
+PREV = (REPO / "ui" / "js" / "views" / "previews.js").read_text(encoding="utf-8")
+CSS = (REPO / "ui" / "styles" / "previews.css").read_text(encoding="utf-8")
+
+
+def _fn(text, name):
+    i = text.index(f"function {name}(")
+    return text[i:text.index("\n}\n", i) + 3]
+
+
+def _const(text, name):
+    i = text.index(f"const {name} =")
+    return text[i:text.index(";\n", i) + 2]
+
+
+@pytest.fixture
+def run():
+    with serve.RUNS_LOCK:
+        serve.STEP_RUNS["p"] = {"running": True, "steps": [], "started": 1}
+    yield
+    serve.STEP_RUNS.pop("p", None)
+
+
+def test_the_record_carries_counts_only_when_counted_and_the_bar_follows_it():
+    counted = progress.make("Placed 10 of 14 parts", done=10, total=14, unit="parts")
+    assert counted["what_now"] == counted["text"] == "Placed 10 of 14 parts" and (counted["done"], counted["total"], counted["unit"]) == (10, 14, "parts")
+    assert progress.fraction(counted) == pytest.approx(10 / 14)
+    staged = progress.make("Placing 14 parts in Altium", phase=3, phases=5)
+    assert "done" not in staged and staged["phases"] == {"index": 3, "count": 5}
+    assert progress.fraction(staged) == pytest.approx(2 / 5)             # the running stage is not yet done
+    assert progress.fraction(progress.make("Starting")) is None            # nothing known: a thin moving bar, never a guessed figure
+    assert progress.fraction(progress.make("x", done=99, total=14, unit="n")) == 1.0      # never past the end
+
+
+def test_route_reports_the_nets_left_per_segment_as_the_record():
+    got = []
+    clock = route.Clock(120, 600, progress=got.append, total=32)
+    clock.done, clock.segment = 15, 3
+    snap = clock.snapshot()
+    assert snap["what_now"] == "Routed 15 of 32 nets (segment 3)" and snap["unit"] == "nets" and (snap["done"], snap["total"]) == (15, 32)
+    assert progress.fraction(snap) == pytest.approx(15 / 32)
+    clock.segment = 1
+    assert clock.snapshot()["what_now"] == "Routed 15 of 32 nets"
+
+
+def test_a_step_told_as_stages_reaches_the_runs_status_with_its_stage(run):
+    with bridge.progress_to(lambda info: serve._run_progress("p", info)):
+        ph = bridge.phases(5)
+        ph.go("Checking the board and the library before placing")
+        ph.go("Planning where the 14 parts go")
+        ph.go("Placing 14 parts in Altium, then saving the board")
+    prog = serve.step_status("p")["progress"]
+    assert prog["what_now"] == "Placing 14 parts in Altium, then saving the board" and prog["phases"] == {"index": 3, "count": 5}
+    assert "done" not in prog and progress.fraction(prog) == pytest.approx(2 / 5)
+
+
+def test_a_draw_counts_the_sheets_it_read_back(run):
+    with bridge.progress_to(lambda info: serve._run_progress("p", info)):
+        ph = bridge.phases(3)
+        ph.go("Reading the saved sheets back", done=0, total=4, unit="sheets")
+        ph.count_in_stage("Checked 2 of 4 sheets against the netlist", 2, 4, "sheets")
+    prog = serve.step_status("p")["progress"]
+    assert prog["what_now"] == "Checked 2 of 4 sheets against the netlist" and (prog["done"], prog["total"], prog["unit"]) == (2, 4, "sheets")
+    assert prog["phases"] == {"index": 1, "count": 3} and progress.fraction(prog) == 0.5      # the count wins over the stage
+
+
+def test_the_heartbeat_keeps_the_stage_and_only_the_clock_moves():
+    rec = progress.make("Placing 14 parts in Altium", phase=3, phases=5)
+    quiet = bridge.heartbeat_info(rec, None, 3.0, 41.0)
+    assert quiet["what_now"] == "Placing 14 parts in Altium" and quiet["phases"] == rec["phases"] and quiet["elapsed"] == 41.0 and quiet["text"] == "Placing 14 parts in Altium"
+    assert "no news from Altium for 12 s" in bridge.heartbeat_info(rec, None, 12.4, 50.0)["text"]
+    assert bridge.heartbeat_info(None, (3, 9), 0, 5.0)["text"].startswith("Altium is working, router: 3 of 9 nets")      # no stage reported: the old line
+
+
+def test_the_heartbeat_remembers_the_last_stage_of_the_step():
+    seen = []
+    with bridge.progress_to(seen.append):
+        bridge.report_progress(progress.make("Planning", phase=2, phases=4))
+        assert bridge._PROGRESS.box["rec"]["what_now"] == "Planning"
+        bridge.report_progress({"text": "Altium is working", "quiet_s": 2.0, "elapsed": 9})      # a heartbeat is not a stage
+        assert bridge._PROGRESS.box["rec"]["what_now"] == "Planning"
+
+
+def test_check_board_and_check_schematic_tell_their_stages(run, monkeypatch):
+    import erc_results
+
+    class Fake:
+        phases = staticmethod(bridge.phases)
+        run_erc = staticmethod(lambda project: {"line": "ok"})
+        erc_line = staticmethod(lambda res: "ok")
+    seen = []
+    with bridge.progress_to(lambda info: (seen.append(info), serve._run_progress("p", info))):
+        erc_results.run_erc("p", Fake)
+    assert [i["phases"] for i in seen] == [{"index": 1, "count": 2}, {"index": 2, "count": 2}]
+    assert "electrical rules check" in seen[0]["what_now"]
+
+
+def test_the_library_build_tells_its_steps_in_the_same_record():
+    src = (REPO / "scripts" / "altium" / "bridge.py").read_text(encoding="utf-8")
+    build = src[src.index("def build_library("):]
+    assert build.count("progress.make(") == 4 and "report_progress({" not in build[:build.index("\ndef ", 10)]
+
+
+# ---- the page: one row, no duplicated sentence ----
+
+def test_the_run_row_is_one_flex_row_that_never_wraps_into_columns():
+    line = re.search(r"\.pv-run-line\s*\{([^}]*)\}", CSS).group(1).replace(" ", "")
+    assert "display:flex" in line and "white-space:nowrap" in line and "min-width:0" in line
+    txt = re.search(r"\.pv-run-txt\s*\{([^}]*)\}", CSS).group(1).replace(" ", "")
+    assert "min-width:0" in txt and "text-overflow:ellipsis" in txt and "overflow:hidden" in txt and "flex:11" in txt.replace("flex:1 1 0", "flex:11")
+    assert ".run-bar" in CSS and "run-bar-indet" in CSS
+    assert not re.search(r"#[0-9a-fA-F]{3,8}\b", CSS)
+
+
+def test_the_long_sentence_of_a_step_is_said_once_in_details_and_the_note_is_a_tooltip():
+    run_line = _fn(PREV, "pvRunLine")
+    assert run_line.count("PV_STEPS[pvBusy].busy") == 1 and "const list" in run_line.split("PV_STEPS[pvBusy].busy")[0].splitlines()[-1]      # only in the Details list
+    assert "pvRunOpen ? " in run_line                                                                                                          # shown only when opened
+    assert "title=\"${esc(full" not in PREV                                                                                                    # no second copy as a tooltip
+    stop = _fn(PREV, "pvStopBtn")
+    assert "pv-nostop" in stop and "title=\"${PV_NOSTOP}\"" in stop and "icon('info')" in stop and "<span class=\"muted pv-nostop\">This step" not in stop
+    assert "pvStepNote" in PREV and "pvRunLine()" in _fn(PREV, "pvStepNote")
+    bom = (REPO / "ui" / "js" / "views" / "bom.js").read_text(encoding="utf-8")
+    assert "runRowHTML(" in bom and "Altium may flash while it works.')}</div></div>` : ''" not in bom       # the library build uses the same row
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node is not installed")
+def test_the_row_shows_done_of_total_a_bar_width_and_the_sentence_only_in_details(tmp_path):
+    script = (
+        "const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/\"/g, '&quot;');\n"
+        "const plural = (n, one, many) => `${n} ${n === 1 ? one : (many || one + 's')}`;\n"
+        "globalThis.addEventListener = () => {}; globalThis.document = {addEventListener() {}};\n"
+        + (REPO / "ui" / "js" / "kit.js").read_text(encoding="utf-8") + "\n"
+        "const BUSY = 'Altium is routing the board. Altium will flash while it works.';\n"
+        "const PV_STEPS = {route: {busy: BUSY, doing: 'Routing', label: 'Route board'}};\n"
+        "let S = {ops: {route: {say: 'usually 12 min to 17 min (last 4 runs)'}}}; let pvBusy = 'route', pvStartedAt = 1, pvStopping = false, pvRun = null, pvRunOpen = false;\n"
+        "const pvClock = () => '4:10', pvDetailHTML = () => '';\n"
+        + _const(PREV, "opsSay") + _const(PREV, "pvElapsedHTML") + _fn(PREV, "pvStepText") + _fn(PREV, "pvStepLine") + _const(PREV, "PV_NOSTOP") + _fn(PREV, "pvStopBtn")
+        + _fn(PREV, "pvBarFrac") + _const(PREV, "pvBarHTML2") + _const(PREV, "pvRunWords") + _const(PREV, "pvUsualShort") + _const(PREV, "pvTimeHTML")
+        + _const(PREV, "runRowHTML") + _fn(PREV, "pvRunLine") + "\n"
+        "const out = {};\n"
+        "pvRun = {running: true, steps: [{label: 'Routing', state: 'running'}], progress: {what_now: 'Routed 15 of 32 nets (segment 3)', done: 15, total: 32, unit: 'nets'}};\n"
+        "out.counted = pvRunLine();\n"
+        "pvRunOpen = true; out.open = pvRunLine(); pvRunOpen = false;\n"
+        "pvRun = {running: true, steps: [{label: 'Routing', state: 'running'}], progress: {what_now: 'Placing 14 parts', phases: {index: 3, count: 5}}};\n"
+        "out.staged = pvRunLine();\n"
+        "pvRun = {running: true, steps: [{label: 'Routing', state: 'running'}], progress: {what_now: 'Starting'}};\n"
+        "out.none = pvRunLine();\n"
+        "console.log(JSON.stringify(out));")
+    (tmp_path / "t.js").write_text(script, encoding="utf-8")
+    r = subprocess.run([shutil.which("node"), str(tmp_path / "t.js")], capture_output=True, text=True, encoding="utf-8")
+    assert r.returncode == 0, r.stderr
+    out = json.loads(r.stdout)
+    c = out["counted"]
+    assert c.count("pv-run-line") == 1 and "Routed 15 of 32 nets (segment 3)" in c and 'aria-valuenow="47"' in c and "width:46.9%" in c
+    assert "4:10" in c and "usually 12-17 min" in c and "(last 4" not in c                                       # one short muted string
+    assert "Altium will flash" not in c and "This step cannot be cut short" in c                                 # the sentence is not on the row; the note is a tooltip
+    assert out["open"].count("Altium will flash") == 1                                                          # said once, in Details
+    assert "width:40.0%" in out["staged"] and 'aria-valuenow="40"' in out["staged"]                              # stage 3 of 5
+    assert "run-bar-indet" in out["none"] and "aria-valuenow" not in out["none"]                                 # nothing counted: a thin moving bar

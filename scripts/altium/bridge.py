@@ -64,6 +64,7 @@ import outjob  # noqa: E402
 import partlib  # noqa: E402
 import partlib_mech  # noqa: E402
 import partlib_order  # noqa: E402
+import progress  # noqa: E402
 import project as project_mod  # noqa: E402
 import rule_kinds  # noqa: E402
 import rules as rules_mod  # noqa: E402
@@ -820,6 +821,8 @@ class progress_to:
         def wrapped(info, fn=self.fn, box=self.box):
             if isinstance(info, dict) and "done" in info and "total" in info:
                 box["count"] = (info["done"], info["total"])
+            if isinstance(info, dict) and (info.get("phases") or info.get("what_now")) and "quiet_s" not in info:
+                box["rec"] = info              # the stage the step is in: the heartbeat repeats it while Altium works
             return fn(info)
         _PROGRESS.fn = wrapped if self.fn else self.fn
         _PROGRESS.box = self.box
@@ -850,6 +853,20 @@ class mid_run_gate:
 def progress_fn():
     """The function the current thread reports to (None outside a step), for work that reports from another thread."""
     return getattr(_PROGRESS, "fn", None)
+
+
+def phases(count):
+    """A step told as stages (progress.Phases bound to this thread's report): ph = phases(4); ph.go("Placing 14 parts in Altium")."""
+    return progress.Phases(report_progress, count)
+
+
+def heartbeat_info(rec, count, quiet, elapsed):
+    """What the step's line says every PROGRESS_EVERY seconds while one script runs in Altium. The stage or count the step reported last (rec) stays
+    as it was: only the clock and the quiet note are new. Nothing here counts anything: a script that is one blocking batch tells no more than that."""
+    if not rec:
+        return {"text": working_text(count, quiet), "elapsed": elapsed, "quiet_s": quiet}
+    words = rec.get("what_now", "")
+    return {**rec, "text": words + (f" (no news from Altium for {int(quiet)} s)" if quiet >= 10 else ""), "elapsed": elapsed, "quiet_s": quiet}
 
 
 def working_text(count, quiet):
@@ -1633,9 +1650,8 @@ def _run_commands(commands, start_timeout=45, stall_timeout=60, total_timeout=30
                     if progress_fn() and time.time() - t_rep >= PROGRESS_EVERY:       # the step's line says that Altium works, and for how long
                         t_rep = time.time()                                          # from the file's stat only: the log is never opened while it runs
                         quiet = round(t_rep - t_log, 1)
-                        cnt = (getattr(_PROGRESS, "box", None) or {}).get("count")
-                        report_progress({"text": working_text(cnt, quiet),
-                                        "elapsed": round(t_rep - t0, 1), "quiet_s": quiet})
+                        box = getattr(_PROGRESS, "box", None) or {}
+                        report_progress(heartbeat_info(box.get("rec"), box.get("count"), quiet, round(t_rep - t0, 1)))
                     boxed = False
                     if time.time() - t_log > MODAL_AFTER and time.time() - t_look > MODAL_AFTER / 3:
                         # a script that stops logging while an Altium error box is open will not go on: do not wait out the stall timeout
@@ -2447,6 +2463,10 @@ def _split_sheet(project, sid, sh, groups):
     return made, crossing
 
 
+def plural_sheets(n):
+    return f"{n} sheet" + ("" if n == 1 else "s")
+
+
 def draw_schematic(project, sheet=None, replace=False, _split=True):
     """Draw the netlist sheet(s) of the project in Altium: every part from the project SchLib, a wire stub on every connected pin
     ending in a power port or a net label, a No ERC cross on NC pins. Then the saved SchDoc is read back and compared with the netlist.
@@ -2467,6 +2487,8 @@ def draw_schematic(project, sheet=None, replace=False, _split=True):
     if not planned:
         raise Fixable("prereq.no_netlist", "There is no netlist sheet to draw" + (f" (no sheet {sheet})" if sheet is not None else "")
                       + ": write the netlist first (netlist.write).")
+    ph = phases(3)
+    ph.go(f"Planning {plural_sheets(len(planned))}")
     all_refs = {p.get("ref") for _s, _t, sh in planned for p in sh.get("parts", []) if isinstance(p, dict)}
     fp_bad = {r: i["footprint"] for i in store.footprint_error_parts(project, refs=all_refs) for r in i["refs"]}
     bom_refs = {r for l in store.bom_lines(project) for r in (l.get("refs") or [l["key"]])}
@@ -2563,6 +2585,7 @@ def draw_schematic(project, sheet=None, replace=False, _split=True):
         cmds += pc
     if new_docs:
         cmds.append(("SAVEPRJ", str(prj)))
+    ph.go(f"Drawing {plural_sheets(len(plans))} in Altium, then saving the project")
     try:
         run_commands(cmds, total_timeout=900)
     except BridgeError as exc:
@@ -2580,7 +2603,9 @@ def draw_schematic(project, sheet=None, replace=False, _split=True):
     warnings = [f"{m} The sheet was NOT drawn; the other sheets were." for _s, m in skipped]
     big = {sid: plan.get("sheet_size") for sid, _d, plan, _fp in plans if plan.get("sheet_size") not in (None, "A4")}
     warnings += [f"sheet {sid} is drawn on an {size} sheet (its parts do not fit on A4)" for sid, size in big.items()]
-    for sid, doc, plan, fps in plans:
+    ph.go("Reading the saved sheets back", done=0, total=len(plans), unit="sheets")
+    for n_read, (sid, doc, plan, fps) in enumerate(plans):
+        ph.count_in_stage(f"Checked {n_read} of {len(plans)} sheets against the netlist", n_read, len(plans), "sheets")
         warnings += plan["warnings"] + circular_pin_warnings(project, [p["ref"] for p in plan["parts"] if isinstance(p, dict) and p.get("ref")])
         parts += len(plan["parts"])
         nets |= set(plan["expected"])
@@ -3455,6 +3480,8 @@ def place_on(prj, pcb, pcblib, parts, size=None, clearance_mm=0.0, replace=False
     missing = sorted({p["ref"] for p in parts if p.get("footprint") not in fps})
     if missing:
         raise Fixable("prereq.library_not_built", f"No footprint in the project library for {', '.join(missing[:8])}: run library.build first.")
+    ph = phases(5)
+    ph.go("Checking the board and the library before placing")
     lost = _routing_lost(pcb) if pathlib.Path(pcb).is_file() else {}
     routed = _routing_words(lost)
     if pathlib.Path(pcb).is_file():
@@ -3507,6 +3534,7 @@ def place_on(prj, pcb, pcblib, parts, size=None, clearance_mm=0.0, replace=False
     # W20: the board on the table is only compared with (regression_warnings below), never started from. A plan that starts from
     # the last board's caps and IC poses drifts: the same BOM placed twice gave caps 2.5 -> 7.3 mm from their pin (live 11/12).
     previous, _poses = _previous_board(pcb, parts, replace)
+    ph.go(f"Planning where the {len(parts)} parts go")
     plan = layout.plan_placement(parts + holes, fps, outline, clearance_mm=clearance_mm, connector_dirs=connector_dirs,
                                  edge_copper_mm=edge_copper_mm, rules=rules)
     if plan["errors"]:
@@ -3539,10 +3567,12 @@ def place_on(prj, pcb, pcblib, parts, size=None, clearance_mm=0.0, replace=False
     except (AltiumReadError, OSError):
         had_drawing = False
     cmds = layout.plan_commands(pcb, outline, create, plan["places"], fps, parts, pcblib, replace=replace, draw_outline=True)
+    ph.go(f"Placing {len(plan['places'])} parts in Altium, then saving the board")
     try:
         run_commands([("PROJECT", str(prj))] + cmds, total_timeout=900)
     except BridgeError as exc:
         raise _half_changed(exc, prj, pcb, "placed") from exc
+    ph.go("Reading the saved board back")
     problems = []
     try:
         saved = read_pcbdoc(pcb, geometry=True)
@@ -3550,6 +3580,7 @@ def place_on(prj, pcb, pcblib, parts, size=None, clearance_mm=0.0, replace=False
         back = _restore(prj, pcb, backup) if backup else False
         raise BridgeError(f"Placed and saved, but the PcbDoc could not be read back: {exc}"
                           + (" The board file was put back as it was before (backup kept)." if back else f" The backup is in {backup}.")) from exc
+    ph.go("Checking the placement against the plan and the netlist")
     problems += layout.verify_layout(saved, parts, outline, clearance_mm, places=plan["places"], footprints=fps,
                                      edge_copper_mm=edge_copper_mm)
     warnings += layout.verify_notices(saved)                      # what could not be checked: a notice, never a reason to undo
@@ -3783,7 +3814,8 @@ def route_on(prj, pcb, replace=False, seconds=None, keep_partial=False, pitch=0.
                 "drc_line": "unchecked (not run)", "drc_clean": False, "drills": [], "written": False, "pour": None, "pour_warning": "",
                 "pour_warnings": [], "summary": route_failure_words([], stuck, names)}
     tmp = pathlib.Path(tempfile.mkdtemp(prefix="advisor-drc-"))
-    report_progress({"text": "Checking the board in Altium before routing"})
+    ph = phases(4)
+    ph.go("Checking the board in Altium before routing")
     drc_before_full = run_drc(prj, pcb, tmp / "before.txt")
     drc_before = _drc_counts(drc_before_full)
     plane_ignored = []
@@ -3796,7 +3828,7 @@ def route_on(prj, pcb, replace=False, seconds=None, keep_partial=False, pitch=0.
     # The ground is planned as poured (each pad dropped to the pour by a short stub and a via) only when the pour is certain to be drawn
     # as planned: a board shape that has to be rewritten first could fail, and then the ground would have no copper; that board is
     # planned with the ground routed by tracks (the pour is still drawn on top).
-    report_progress({"text": f"Routing the board. This can take up to about {route.bound_minutes(seconds or route.SECONDS_MAX)} min", "elapsed": 0})
+    ph.go(f"Planning the routes. This can take up to about {route.bound_minutes(seconds or route.SECONDS_MAX)} min", elapsed=0)
     # seconds is one SEGMENT of 120 s; the routing goes on in further segments while nets are still closing, up to route.SECONDS_MAX, and
     # stops sooner only when a whole segment brought nothing (the nets left open then say so). A caller that names `seconds` names the cap.
     only = None
@@ -3811,7 +3843,7 @@ def route_on(prj, pcb, replace=False, seconds=None, keep_partial=False, pitch=0.
                            pour_net=None if shape else pour_net, shaped=bool(shape)) if plan_cache else ""
     plan = route_cache.load(plan_cache, ckey) if keep_partial and ckey else None
     if plan is not None:
-        report_progress({"text": "Using the route planned a moment ago: nothing is planned again", "elapsed": 0})
+        report_progress(progress.make("Using the route planned a moment ago: nothing is planned again", phase=2, phases=4, elapsed=0))
     else:
         plan = route.plan_routes(doc, box, rules, only=only, pitch=pitch, seconds=seconds or route.SEGMENT_S, max_seconds=None if seconds else route.SECONDS_MAX,
                                  progress=progress_fn(), pour_net=None if shape else pour_net, planes=planes, layers=layers)
@@ -3879,8 +3911,8 @@ def route_on(prj, pcb, replace=False, seconds=None, keep_partial=False, pitch=0.
                 res["stack_added"] = exc.added
                 cap_warn.append(str(exc))
         n_done, n_all = len(plan["routed"]), len(plan["routed"]) + len(plan["failed"])      # the router's last heartbeat count is stale: this is its result
-        report_progress({"text": f"Drawing {plan['stats']['tracks']} tracks and {plan['stats']['vias']} vias in Altium ({n_done} of {n_all} nets routed)",
-                         "done": n_done, "total": n_all, "open": n_all - n_done})
+        ph.go(f"Drawing {plan['stats']['tracks']} tracks and {plan['stats']['vias']} vias in Altium ({n_done} of {n_all} nets routed)",
+              done=n_done, total=n_all, unit="nets", open=n_all - n_done)
         run_commands([("PROJECT", str(prj))] + route.route_commands(pcb, plan["items"], replace, pour_net=pour_net, box=box,
                                                                      edge=rules["edge"], keepouts=_footprint_keepouts(doc) + py_keepouts + npth,
                                                                      planes=planes), total_timeout=1500)
@@ -3893,6 +3925,7 @@ def route_on(prj, pcb, replace=False, seconds=None, keep_partial=False, pitch=0.
             raise BridgeError(str(exc) + " The board file was put back as it was before (backup kept).") from exc
         raise _half_changed(exc, prj, pcb, "routed", f" The backup is in {res['backup']}.") from exc
     res["written"] = True
+    ph.go("Reading the board back and checking the copper in Altium")
     probs = []
     open_nets = []
     after = {}
@@ -4921,10 +4954,14 @@ def import_rules(project):
     res = {"created": [], "updated": [], "skipped": skipped, "unconfirmed": [], "not_in_altium": [], "backup": "", "message": ""}
     if not todo:
         return res
+    ph = phases(4)
+    ph.go("Checking the board against the design rules before the change")
     before = {r.get("NAME") for r in rules_mod.read_pcbdoc(pcb).get("rules", [])}
     res["backup"] = _backup(prj, [pcb])
     drc_b = _try_drc(prj, pcb, "rules-before")          # R04: the check before, to compare with the check after
+    ph.go(f"Applying {len(todo)} rules in Altium")
     log = run_commands([("PROJECT", str(prj)), *rule_commands(pcb, todo)])
+    ph.go("Reading back the rules Altium kept")
     mem = rules_in_altium(log or [])         # what Altium holds in memory: a save from Altium writes this, not our file
     after = {r.get("NAME"): r for r in rules_mod.read_pcbdoc(pcb).get("rules", [])}
     for rec, vals in todo:
@@ -4937,6 +4974,7 @@ def import_rules(project):
             if rec["NAME"] not in res["unconfirmed"]:
                 res["unconfirmed"].append(rec["NAME"])
     import rule_effect
+    ph.go("Checking the board again with the new rules")
     drc_a = _try_drc(prj, pcb, "rules-after")
     if drc_b is None or drc_a is None:
         res["effect"] = {"checked": False, "rows": [], "lines": ["Effect of the rule change: not checked (the design rule check did not run)."]}
@@ -5117,6 +5155,8 @@ def run_outjob(project):
     its rectangular board shape drawn on Mechanical 1 (repair_outline). Returns {outjob, added, containers, files, backup, warnings,
     outline_drawn}."""
     prj = _linked(project)
+    ph = phases(3)
+    ph.go("Checking the board and the OutJob before generating")
     outline_note, outline_drawn = [], False
     try:
         try:
@@ -5162,7 +5202,9 @@ def run_outjob(project):
         cmds += [("UNMARK", str(d)) for d in _project_docs(prj) if d.name not in unsaved]
     cmds += _outjob_close_cmds(prj, target)
     t0 = time.time() - 2
+    ph.go("Altium is generating the outputs (Gerber, drill, BOM, pick and place)")
     run_commands(cmds, total_timeout=600)
+    ph.go("Reading the files Altium wrote")
     import outputs_check
     roots = jlc_upload._roots(project) or [prj.parent / "Outputs"]     # the linked folder, Altium's "Project Outputs for ..."
     files = []
@@ -5819,7 +5861,7 @@ def build_library(project, fetch=True):
     steps, done_steps = (4 if need_prep else 3), 0           # the "Step n of N" lines of the page: N is true for this build
     if need_prep:
         done_steps = 1
-        report_progress({"text": f"Step 1 of {steps}: preparing the parts (downloading models when they are needed)"})
+        report_progress(progress.make(f"Step 1 of {steps}: preparing the parts (downloading models when they are needed)", phase=1, phases=steps))
         partlib.prepare(project, fetch=fetch)
         prepared = True
     build = partlib.library_dir(project) / "build"
@@ -5838,7 +5880,7 @@ def build_library(project, fetch=True):
     try:
         for attempt in (1, 2):         # Altium sometimes stops in the middle of a batch; a rebuild from the templates is safe
             try:
-                report_progress({"text": f"Step {done_steps + 1} of {steps}: making {len(syms)} symbols and footprints in Altium", "total": len(syms)})
+                report_progress(progress.make(f"Step {done_steps + 1} of {steps}: making {len(syms)} symbols and footprints in Altium", phase=done_steps + 1, phases=steps))
                 expected, problems, per_symbol, per_fp, counts = _create_libraries(project, lp, release)
                 break
             except BridgeError as exc:
@@ -5854,7 +5896,7 @@ def build_library(project, fetch=True):
         # 3. compile and install; then the IntLib file and Altium's list of installed libraries are checked. The first compile
         #    of a new project's library once stopped on an Altium error box (Blinker 555, 15/11) and the same build passed when
         #    run again; compiling only reads the saved libraries, so it is run once more
-        report_progress({"text": f"Step {done_steps + 2} of {steps}: compiling the IntLib and installing it in Altium"})
+        report_progress(progress.make(f"Step {done_steps + 2} of {steps}: compiling the IntLib and installing it in Altium", phase=done_steps + 2, phases=steps))
         for attempt in (1, 2):
             try:
                 log = run_commands([("COMPILE", str(lp["libpkg"]), str(lp["intlib"])), ("CHECKINST", str(lp["intlib"]))],
@@ -5880,7 +5922,7 @@ def build_library(project, fetch=True):
                 note += f" {lp['intlib'].name} could NOT be added back to {prj.name}: add it in Altium (Projects panel, Add Existing to Project)."
         _log(project, "build-library", error=str(exc), backup=backup, restored=note)
         raise BridgeError(f"{exc} {note}") from exc
-    report_progress({"text": f"Step {done_steps + 3} of {steps}: checking the library and adding it to the Altium project"})
+    report_progress(progress.make(f"Step {done_steps + 3} of {steps}: checking the library and adding it to the Altium project", phase=done_steps + 3, phases=steps))
     installed = any(ln.startswith("INSTALLED yes") for ln in log)
     intlib = lp["intlib"]
     fresh = intlib.is_file() and intlib.stat().st_size > 0 and intlib.stat().st_mtime >= t0

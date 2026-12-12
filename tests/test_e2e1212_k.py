@@ -142,7 +142,7 @@ def _fn(text, name):
 
 def test_k2_stop_is_drawn_on_a_one_step_run_while_it_waits_for_a_window():
     stop = _fn(PREV, "pvStopBtn")
-    assert "pvRun.waiting" in stop and "This step cannot be cut short" in stop       # the dead-button rule keeps its line, except while waiting
+    assert "pvRun.waiting" in stop and "PV_NOSTOP" in stop and "This step cannot be cut short" in PREV       # the dead-button rule keeps its line, except while waiting
     poll = PREV[PREV.index("function pvPollStart("):PREV.index("function pvPollStop(") if "function pvPollStop(" in PREV else None]
     assert "r.waiting" in poll                                                        # the poll redraws when the wait starts or ends
 
