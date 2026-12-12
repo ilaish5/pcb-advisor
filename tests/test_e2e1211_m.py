@@ -156,6 +156,16 @@ def test_m9_the_idea_page_describes_the_board_in_the_chat_only():
     _node("m_idea_desc.js")
 
 
+def test_m10_the_requirements_list_is_not_a_three_line_box():
+    css = (ROOT / "ui" / "styles" / "idea.css").read_text(encoding="utf-8")
+    rule = next(r for r in css.split("}") if r.strip().startswith(".idea-reqs{"))
+    import re
+    mn = int(re.search(r"min-height:(\d+)px", rule).group(1))
+    mx = int(re.search(r"max-height:(\d+)%", rule).group(1))
+    assert mn >= 240 and mx >= 50                      # room for the description, the size row and several requirements at once
+    assert "ideaExpandBtn" in (UI / "views" / "idea.js").read_text(encoding="utf-8")      # a very long list keeps its 'Show all'
+
+
 def test_m4_findings_on_a_non_drawing_page_open_inline_in_the_page():
     led = (UI / "views" / "ledger.js").read_text(encoding="utf-8")
     fn = led[led.index("function ledgerAppendCard"):]

@@ -189,7 +189,7 @@ def test_nothing_cleared_says_nothing_and_an_empty_draft_has_no_bar():
     assert setter.index("!w && !h && !(cur.width_mm") < setter.index("'Board size cleared'")
     bar = _fn(idea, "draftBarHTML")
     assert "D.active && (D.changes || 0) > 0" in bar and "Not saved yet" in bar and "D.first" in bar
-    assert ".idea-reqs{flex:0 1 auto;display:flex;flex-direction:column;min-height:150px;max-height:36%}" in _src("styles/idea.css")
+    assert ".idea-reqs{flex:0 1 auto;display:flex;flex-direction:column;min-height:240px;max-height:50%}" in _src("styles/idea.css")
 
 
 def test_the_draft_info_says_when_nothing_was_ever_saved(tmp_path, monkeypatch):
