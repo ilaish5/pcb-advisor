@@ -3441,7 +3441,12 @@ def place_on(prj, pcb, pcblib, parts, size=None, clearance_mm=0.0, replace=False
     plan = layout.plan_placement(parts + holes, fps, outline, clearance_mm=clearance_mm, connector_dirs=connector_dirs,
                                  edge_copper_mm=edge_copper_mm, rules=rules)
     if plan["errors"]:
-        raise BridgeError("The parts cannot be placed: " + "; ".join(plan["errors"][:6]))
+        err = BridgeError("The parts cannot be placed: " + "; ".join(plan["errors"][:6]))
+        if plan.get("size_offer"):
+            err.size_offer = list(plan["size_offer"])          # the page offers the recommended size on the resize button
+            if size and not placeholder and abs(size[0] * size[1] - (outline[2] - outline[0]) * (outline[3] - outline[1])) > 1.0:
+                err.args = (str(err) + f" (the board file's outline is the one measured; the idea says {layout.size_words(size)})",)
+        raise err
     warnings += mech_warnings + plan["warnings"]
     plan["places"] = plan["places"] + [{"ref": k["ref"], "footprint": k["footprint"], "x": k["x"], "y": k["y"], "rot": 0,
                                         "label": [k["x"], k["y"]], "label_h": layout.LABEL_H, "label_rot": 0} for k in keepouts]
@@ -3562,7 +3567,7 @@ def place_pcb(project, replace=False):
             "Mounting holes / keep-outs (" + ", ".join(res["mechanical"]["holes"] + res["mechanical"]["keepouts"]) + ") are not in the "
             "schematic: Altium's Update PCB will offer to remove them. Do not accept those removals.")]
     if fit and fit["text"]:
-        res["warnings"] = [layout.Warn("other", fit["text"])] + list(res["warnings"])
+        res["warnings"] = [layout.Warn("other", fit["text"], size=fit["suggest"])] + list(res["warnings"])
     bad_layers = board_layers.stored_problem(projects_mod.board(project))
     if bad_layers:                                       # an invalid stored count is built as 2 layers: never silently
         res["warnings"] = [layout.Warn("other", bad_layers)] + list(res["warnings"])
@@ -3613,8 +3618,32 @@ def _partial_ok(problem, failed=()):
     return bool(m) and m.group(1) in nets
 
 
+def _short_why(why):
+    """A router's reason for one net in a few words: what comes before its details in brackets, at most 90 characters."""
+    t = " ".join(str(why).split())
+    t = re.split(r"\s*\(", t, maxsplit=1)[0].strip() or t
+    return t if len(t) <= 90 else t[:89].rstrip() + "…"
+
+
+def route_failure_words(routed, failed, names=None):
+    """The first line of a route that drew nothing because nets could not be routed: how many of all, which, why in a few words, and that
+    nothing was drawn yet. The nets are named the way the student's netlist names them."""
+    names = names or {}
+    nets = [names.get(n, n) for n, _ in failed]
+    total = len(routed) + len(failed)
+    said = ", ".join(nets[:5]) + (f" and {len(nets) - 5} more" if len(nets) > 5 else "")
+    why = list(dict.fromkeys(_short_why(w) for _, w in failed))
+    reason = why[0] if len(why) == 1 else f"{why[0]} (the others differ: see the details)" if why else "no way found"
+    return (f"{len(routed)} of {total} nets routed; {said} could not be routed: {reason}. Nothing was drawn yet.")
+
+
+def route_failed_for_space(failed):
+    """True when some net failed for want of room (the router found no way), not for time or budget: a bigger board can help then."""
+    return any("ran out of" not in str(w) for _, w in failed)
+
+
 def route_on(prj, pcb, replace=False, seconds=None, keep_partial=False, pitch=0.1, pour=True, currents=None, estimates=None, copper=None, names=None, stale_library=None,
-             keepout_fn=None, layers=2, crystal_refs=None, plane_assign=None):
+             keepout_fn=None, layers=2, crystal_refs=None, plane_assign=None, plan_cache=None):
     """Route the placed PcbDoc with the agent's own router (scripts/altium/route.py; Altium's autorouter cannot be run from a
     script), draw the tracks and vias, save, then check the saved file two ways: our own unrouted() on the read-back file and
     Altium's batch design rule check (no new clearance / short / width / un-routed violations over the check made before routing).
@@ -3691,15 +3720,27 @@ def route_on(prj, pcb, replace=False, seconds=None, keep_partial=False, pitch=0.
     # The ground is planned as poured (each pad dropped to the pour by a short stub and a via) only when the pour is certain to be drawn
     # as planned: a board shape that has to be rewritten first could fail, and then the ground would have no copper; that board is
     # planned with the ground routed by tracks (the pour is still drawn on top).
-    report_progress({"text": "Routing the board", "elapsed": 0})
+    report_progress({"text": f"Routing the board. This can take up to about {route.bound_minutes(seconds or route.SECONDS_MAX)} min", "elapsed": 0})
     # seconds is one SEGMENT of 120 s; the routing goes on in further segments while nets are still closing, up to route.SECONDS_MAX, and
     # stops sooner only when a whole segment brought nothing (the nets left open then say so). A caller that names `seconds` names the cap.
     only = None
     if stuck:          # the student agreed to leave nets open: these stay open, they are never drawn narrower than their rule
         held = {n for n, _ in stuck}
         only = {p.get("net") for p in doc.get("pads", []) if p.get("net") and p["net"] not in held}
-    plan = route.plan_routes(doc, box, rules, only=only, pitch=pitch, seconds=seconds or route.SEGMENT_S, max_seconds=None if seconds else route.SECONDS_MAX,
-                             progress=progress_fn(), pour_net=None if shape else pour_net, planes=planes, layers=layers)
+    # O1: a plan that left nets open is kept (route_cache) with a key of everything it was made from. The "Route the rest and leave X open"
+    # click asks for that same plan, with the failed nets left open: it takes the kept plan instead of planning for minutes again. Any
+    # change of the board file or of the rules is another key.
+    from altium import route_cache
+    ckey = route_cache.key(pcb, rules, replace=bool(replace), layers=layers, pitch=pitch, only=sorted(only) if only else None, planes=planes,
+                           pour_net=None if shape else pour_net, shaped=bool(shape)) if plan_cache else ""
+    plan = route_cache.load(plan_cache, ckey) if keep_partial and ckey else None
+    if plan is not None:
+        report_progress({"text": "Using the route planned a moment ago: nothing is planned again", "elapsed": 0})
+    else:
+        plan = route.plan_routes(doc, box, rules, only=only, pitch=pitch, seconds=seconds or route.SEGMENT_S, max_seconds=None if seconds else route.SECONDS_MAX,
+                                 progress=progress_fn(), pour_net=None if shape else pour_net, planes=planes, layers=layers)
+        if plan["failed"] and ckey:
+            route_cache.save(plan_cache, ckey, plan)
     if stuck:
         plan["failed"] = list(plan["failed"]) + [f for f in stuck if f[0] not in {n for n, _ in plan["failed"]}]
     pour_dep = bool(plan.get("pour") and plan["pour"].get("mode") == "drops")       # some ground pad is joined by the pour alone
@@ -3716,7 +3757,8 @@ def route_on(prj, pcb, replace=False, seconds=None, keep_partial=False, pitch=0.
         import route_outcome
         cap_warn.extend(route_outcome.plane_notices(plan))
     if plan["failed"] and not keep_partial:
-        res["summary"] = "no tracks drawn: could not route " + "; ".join(f"{n} ({why})" for n, why in plan["failed"])
+        res["summary"] = route_failure_words(plan["routed"], plan["failed"], names)
+        res["board_mm"] = [round(box[2] - box[0], 3), round(box[3] - box[1], 3)]
         return res
     from altium import netcurrent as netcurrent_mod
     narrow = netcurrent_mod.width_problems(plan["widths"], names)      # only with keep_partial a net is drawn narrower than its current needs
@@ -4104,6 +4146,19 @@ def net_current_rows(project):
             "all_nets": sorted(listed), "pairs": pairs}
 
 
+def _size_offer(project, res):
+    """[w, h] of the recommended board size (layout.recommend_size, the one rule) for a route that found no room, or None when the board is
+    already as big as the rule asks. Never raises."""
+    from altium import layout
+    try:
+        fit = board_fit_check(project)
+        size = tuple(res.get("board_mm") or ()) or (fit or {}).get("size")
+        rec = layout.recommend_size(fit["area"], size) if fit and size else None
+        return list(rec) if rec else None
+    except Exception:           # noqa: BLE001 - an offer is a convenience
+        return None
+
+
 def route_pcb(project, replace=False, keep_partial=False):
     """altium.route_pcb: the placed board routed by the agent's router (see route_on). Raises BridgeError with the reason when it did
     not end up with a fully routed, rule-clean board; the file is then as it was (backup kept)."""
@@ -4120,7 +4175,8 @@ def route_pcb(project, replace=False, keep_partial=False):
     caps = capabilities_cached()
     import project as projects_mod
     from altium import crystal as crystal_mod
-    res = route_on(prj, pcb, replace=replace, keep_partial=keep_partial, stale_library=stale, layers=projects_mod.layers(project), plane_assign=projects_mod.plane_nets(project), **net_current_inputs(project),
+    res = route_on(prj, pcb, replace=replace, keep_partial=keep_partial, stale_library=stale, layers=projects_mod.layers(project), plane_assign=projects_mod.plane_nets(project),
+                   plan_cache=store.pdir(project), **net_current_inputs(project),
                    keepout_fn=lambda box, doc: python_keepouts(project, doc, box), crystal_refs=crystal_mod.refs_from_bom(store.bom_lines(project)))
     if caps is not None and not caps.get("keepout_layer", True) and res.get("keepouts_held"):
         res.setdefault("capability_warnings", []).append(keepout_notice(caps))
@@ -4146,6 +4202,9 @@ def route_pcb(project, replace=False, keep_partial=False):
             err.route_result = res          # the step's whole answer rides on the error: the server says what was rejected and what was restored (U4)
         if res["failed"] and not res["written"] and not keep_partial:
             err.open_nets = open_nets          # the page offers "route the rest and leave these open": the student's click is the consent
+            offer = _size_offer(project, res) if route_failed_for_space(res["failed"]) else None
+            if offer:
+                err.size_offer = offer          # no room: the page also offers the recommended board size (the existing resize button)
         elif open_nets and res["restored"] and not keep_partial and res["problems"] and all(_partial_ok(p, res["failed"]) for p in res["problems"]):
             err.open_nets = open_nets     # only open connections were wrong: the page offers a new route that keeps its tracks (this one was put back)
         raise err

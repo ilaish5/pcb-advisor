@@ -23,7 +23,7 @@ def _kinds(ws):
 
 
 def test_the_kinds_are_one_fixed_set_and_the_page_mirrors_it_once():
-    assert set(layout.WARNING_KINDS) == {"requirement", "decap_distance", "regression", "holes", "unchecked", "chance", "other"}
+    assert set(layout.WARNING_KINDS) == {"requirement", "needs_parts", "decap_distance", "regression", "holes", "unchecked", "chance", "other"}
     js = (ROOT / "ui/js/views/previews.js").read_text(encoding="utf-8")
     m = re.search(r"const PV_WARN_KINDS = \[([^\]]*)\]", js)
     assert m, "previews.js must mirror the kinds once as PV_WARN_KINDS"
@@ -53,7 +53,7 @@ def test_the_planner_makes_a_far_cap_error_a_requirement_and_a_bare_pin_a_decap_
     got = {w.kind for w in plan["warnings"] if w.startswith("placement error: ")}
     assert got == {"requirement"}
     bare = layout.plan_placement(parts + _caps((1, 2)), FPS, OUT, keep=keep)
-    assert "decap_distance" in _kinds(bare["warnings"]) and _kinds(bare["warnings"]) <= KINDS
+    assert _kinds(bare["warnings"]) & {"decap_distance", "needs_parts"} and _kinds(bare["warnings"]) <= KINDS      # O6: "add N" (the BOM lacks them) is needs_parts
 
 
 def test_a_far_crystal_and_a_connector_note_are_other():

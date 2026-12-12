@@ -4,8 +4,8 @@ const js = fs.readFileSync(path.join(__dirname, '..', '..', 'ui', 'js', 'views',
 const m = js.match(/\/\* WARN-GROUPS BEGIN \*\/([^]*?)\/\* WARN-GROUPS END \*\//);
 assert(m, 'WARN-GROUPS block not found');
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-const api = new Function('esc', m[1] + '; return {PV_WARN_KINDS, groupWarnings, pvWarnGroupsHTML, pvWarnLabel};')(esc);
-const {groupWarnings, pvWarnGroupsHTML, pvWarnLabel, PV_WARN_KINDS} = api;
+const api = new Function('esc', m[1] + '; return {PV_WARN_KINDS, groupWarnings, pvWarnGroupsHTML, pvWarnLabel, pvWarnNeedsYou};')(esc);
+const {groupWarnings, pvWarnGroupsHTML, pvWarnLabel, pvWarnNeedsYou, PV_WARN_KINDS} = api;
 const it = (kind, text) => ({kind, text});
 
 // the kinds mirror the python constant (the python wrapper compares the lists)
@@ -52,4 +52,18 @@ assert(!html.slice(html.indexOf('pcb:wg:requirement'), html.indexOf('pcb:wg:deca
 const h2 = pvWarnGroupsHTML(groupWarnings(items), 'pcb', {'pcb:wg:requirement': false, 'pcb:wg:other': true});
 assert.strictEqual((h2.match(/<details class="pv-wg"[^>]*\sopen/g) || []).length, 1);
 assert(/pcb:wg:other"[^>]*\sopen/.test(h2));
+// O6: a warning that asks for parts the BOM lacks has its own group, counts as "need you" and carries the agent button; a size warning carries the resize button
+const need = groupWarnings([{kind: 'needs_parts', text: 'U1: add 2', ask: 'Propose 2 more decoupling capacitors on +3V3 for U1'}, it('other', 'o')]);
+assert.deepStrictEqual(need.map(x => x.title), ['Parts to add to the BOM', 'Other']);
+assert.strictEqual(pvWarnLabel(need), 'Place: 2 warnings (1 need you)');
+const nh = pvWarnGroupsHTML(need, 'pcb', {});
+assert(/data-act="ask-agent" data-ask="Propose 2 more decoupling capacitors on \+3V3 for U1"/.test(nh) && nh.includes('Ask the agent to add them'));
+assert(/pcb:wg:needs_parts"[^>]*\sopen/.test(nh), 'the group that needs you starts open');
+assert(!pvWarnGroupsHTML(groupWarnings([it('other', 'plain')]), 'pcb', {}).includes('ask-agent'), 'no ask, no button');
+const sz = pvWarnGroupsHTML(groupWarnings([{kind: 'other', text: 'too tight', size: [70, 70]}]), 'pcb', {});
+assert(sz.includes('data-act="pcb-size-set" data-w="70" data-h="70"') && sz.includes('Set board to 70 × 70 mm'));
+// warnings that only inform are not orange; any other kind needs you
+assert.strictEqual(pvWarnNeedsYou([it('decap_distance', 'a'), it('holes', 'b'), it('chance', 'c')]), false);
+assert.strictEqual(pvWarnNeedsYou([it('decap_distance', 'a'), it('needs_parts', 'b')]), true);
+assert.strictEqual(pvWarnNeedsYou([it('decap_distance', 'a'), 'bare string']), true);
 console.log('ok');

@@ -52,22 +52,26 @@ LABEL_H = 1.0          # designator text height, mm
 # decap_distance = a decoupling cap or supply pin farther than the limit; regression = worse than the previous placement; holes = mounting
 # holes / keep-outs that are not in the schematic; unchecked = a requirement that could not be checked; chance = a requirement met by chance
 # (informs only); other = everything else.
-WARNING_KINDS = ("requirement", "decap_distance", "regression", "holes", "unchecked", "chance", "other")
+WARNING_KINDS = ("requirement", "needs_parts", "decap_distance", "regression", "holes", "unchecked", "chance", "other")
 
 
 class Warn(str):
     """A placement warning: the same text as before (a str, so every old caller and JSON see a plain string) that also carries its `kind`."""
     kind = "other"
+    ask = ""         # a warning that asks for something the BOM lacks carries the request the page sends to the agent (one click)
+    size = None      # a board-size warning carries the recommended (w, h): the page offers it on the existing resize button
 
-    def __new__(cls, kind, text):
+    def __new__(cls, kind, text, ask="", size=None):
         if kind not in WARNING_KINDS:
             raise ValueError(f"unknown warning kind {kind!r}")
         self = super().__new__(cls, text)
         self.kind = kind
+        self.ask = ask
+        self.size = tuple(size) if size else None
         return self
 
     def __getnewargs__(self):
-        return (self.kind, str(self))
+        return (self.kind, str(self), self.ask, self.size)
 
 
 def tag_warnings(kind, texts):
@@ -76,7 +80,9 @@ def tag_warnings(kind, texts):
 
 def warning_items(warnings):
     """[{kind, text}] parallel to a warnings list: the kind a warning was made with, "other" for a plain string."""
-    return [{"kind": w.kind if isinstance(w, Warn) else "other", "text": str(w)} for w in warnings or []]
+    return [{"kind": w.kind if isinstance(w, Warn) else "other", "text": str(w), **({"ask": w.ask} if isinstance(w, Warn) and w.ask else {}),
+             **({"size": list(w.size)} if isinstance(w, Warn) and w.size else {})}
+            for w in warnings or []]
 
 
 LABEL_LINE = 0.16       # stroke, mm: JLC's minimum is 0.15, but JLCDFM warns below 6 mil (0.1524), so 0.15 gave 45 warnings (16/11)
@@ -298,9 +304,9 @@ def plan_outline(size, origin=(0.0, 0.0)):
 
 # ---- board size against the parts (an early estimate: the student is told before Place, the size is never changed here) ----
 TIGHT_FILL = 0.5          # part area / board area (one side) above which the board is called clearly too tight (Place refuses above MAX_FILL)
-SOFT_FILL = 0.4           # from here a board whose part sizes are only estimated is called "may be tight" (a soft warning)
 LOW_FILL = 0.3            # below this a failed placement is not about area
-TARGET_FILL = 0.4         # the board size suggested leaves this share covered by parts
+TARGET_FILL = 0.4         # THE threshold for a board size: recommend_size gives a size that covers at most this share, and a board covered more is called
+                          # too small (estimated parts: "may be tight"). A size the system recommended can therefore never be called too small.
 _PASSIVE_MM2 = (("0201", 1.6), ("0402", 3.0), ("0603", 5.0), ("0805", 7.5), ("1206", 12.0), ("1210", 17.0), ("2512", 40.0))
 _REF_MM2 = {"R": 5.0, "C": 5.0, "L": 8.0, "FB": 5.0, "F": 8.0, "D": 6.0, "LED": 5.0, "Q": 9.0, "U": 40.0, "IC": 40.0, "J": 26.0, "P": 30.0,
             "CN": 40.0, "USB": 40.0, "SW": 42.0, "S": 42.0, "Y": 20.0, "X": 20.0, "TP": 4.0, "BT": 80.0, "K": 60.0}
@@ -349,6 +355,21 @@ def package_area_mm2(text="", ref=""):
     return _REF_MM2.get(letters.group(0).upper(), 20.0) if letters else 20.0
 
 
+def size_words(size):
+    """'60 x 60 mm (3600 mm2)': a board size the way every message of the system says it (the numbers are the outline's own width x height)."""
+    return f"{size[0]:g} x {size[1]:g} mm ({size[0] * size[1]:.0f} mm2)"
+
+
+def recommend_size(area, size):
+    """The ONE board-size recommendation: (w, h) in whole 5 mm steps with the proportions of `size` that leaves at most TARGET_FILL of the
+    board covered by `area` mm2 of parts; None when `size` already does. fit_text (BOM approval, Place warning) and the Place refusal both use it."""
+    board = float(size[0]) * float(size[1])
+    if board <= 0 or area <= TARGET_FILL * board:
+        return None
+    k = math.sqrt(area / TARGET_FILL / board)
+    return (5 * math.ceil(size[0] * k / 5), 5 * math.ceil(size[1] * k / 5))
+
+
 def board_fit(parts, size, footprints=None, sides=1):
     """The courtyard area the parts need against the board, per side. parts: [{ref, footprint (name), package/description (optional)}];
     size: (w, h) mm; footprints: {name: footprint} of the built library (the real courtyard is used for the parts it has; the others
@@ -371,11 +392,8 @@ def board_fit(parts, size, footprints=None, sides=1):
     board = float(size[0]) * float(size[1])
     fill = area / board
     tight = fill > TIGHT_FILL
-    soft = not tight and est > 0 and fill > SOFT_FILL        # estimated sizes can be 20% off: a possible problem, said more gently
-    suggest = None
-    if tight or soft:
-        k = max(1.0, math.sqrt(area / TARGET_FILL / board))
-        suggest = (5 * math.ceil(size[0] * k / 5), 5 * math.ceil(size[1] * k / 5))
+    soft = not tight and est > 0 and fill > TARGET_FILL        # estimated sizes can be 20% off: a possible problem, said more gently
+    suggest = recommend_size(area, size) if tight or soft else None
     return {"area": area, "board": board, "fill": fill, "tight": tight, "soft": soft, "from_library": lib, "estimated": est, "parts": len(parts),
             "suggest": suggest}
 
@@ -853,17 +871,18 @@ def _plan_placement(parts, footprints, outline, clearance_mm, keep, connector_di
         return {"places": [], "warnings": warnings, "errors": errors}
     area = sum((i["box"][2] - i["box"][0]) * (i["box"][3] - i["box"][1]) for i in info.values())
     board = (outline[2] - outline[0]) * (outline[3] - outline[1])
-    k = max(1.0, math.sqrt(area / TARGET_FILL / board)) if board > 0 else 1.0
+    here = (outline[2] - outline[0], outline[3] - outline[1])
+    bigger = recommend_size(area, here) if board > 0 else None
     if board > 0 and area / board < LOW_FILL:          # plenty of area: a bigger board is not the answer, the shape or a keep-out is
         figures = (f" (the {len(info)} parts need only about {area:.0f} mm2 of the {board:.0f} mm2 board, {100 * area / board:.0f}%: "
                    "the area is enough, so the cause is the shape of the board or a keep-out, not its size)")
     else:
-        figures = (f" (the {len(info)} parts need about {area:.0f} mm2 of the {board:.0f} mm2 board, {100 * area / board:.0f}%; try about "
-                   f"{5 * math.ceil((outline[2] - outline[0]) * k / 5):g} x {5 * math.ceil((outline[3] - outline[1]) * k / 5):g} mm)")
+        figures = (f" (the {len(info)} parts need about {area:.0f} mm2 of the {board:.0f} mm2 board, {100 * area / board:.0f}%"
+                   + (f"; try about {bigger[0]:g} x {bigger[1]:g} mm)" if bigger else ")"))
     if area > MAX_FILL * board:
-        return {"places": [], "warnings": warnings, "errors": [
-            f"the parts need {area:.0f} mm2 (pads, silkscreen, 3D body) and the board is {board:.0f} mm2 ({100 * area / board:.0f}%): "
-            f"no room left for tracks; make the board bigger (more than {area / MAX_FILL:.0f} mm2) or use fewer parts"]}
+        return {"places": [], "warnings": warnings, "size_offer": bigger, "errors": [
+            f"the parts need {area:.0f} mm2 (pads, silkscreen, 3D body) and the board outline is {size_words(here)}, so {100 * area / board:.0f}% "
+            f"would be covered: no room left for tracks; make the board bigger (at least {size_words(bigger)}) or use fewer parts"]}
 
     placed = {}
     grid = {}                           # obstacle boxes by 2 mm cell: a candidate is only compared with the boxes near it
@@ -1959,13 +1978,15 @@ def _plan_placement(parts, footprints, outline, clearance_mm, keep, connector_di
                            if n == rail and is_supply_pin_name(info[o]["names"].get(p)))
                 supply = [c for c in mine if not (c in cap_pin and info[cap_pin[c][0]]["ldo"]      # a linear regulator's in/out cap is not
                                                   and _REG_PIN.match(info[cap_pin[c][0]]["names"].get(cap_pin[c][1], "").strip()))]   # one of the supply pins' caps
+                ask = ""
                 if len(supply) < want:
                     text += f"; the board has {len(supply)} decoupling capacitor(s) on {rail} for {want} supply pins: add {want - len(supply)}"
+                    ask = f"Propose {want - len(supply)} more decoupling capacitor(s) on {rail} for {ic}: the BOM has {len(supply)} for {want} supply pins."
                 else:
                     text += (f"; the {len(supply)} capacitors on {rail} are enough, but none could be placed within {DECAP_NEAR_MM:g} mm of "
                              f"{'that pin' if len(bare) == 1 else 'those pins'}")
                 findings.append({"level": "warning", "ref": ic, "text": text})
-                warnings.append(Warn("decap_distance", text))
+                warnings.append(Warn("needs_parts" if ask else "decap_distance", text, ask))
     # the plan is judged by the crystal and the caps, which nothing placed after them can change: a variant that cannot beat `bound`
     # (the key of the best so far, see plan_placement) is dropped here, before the other parts take their time
     swaps = sum(1 for c in caps if c in cap_pin and c in owners and cap_pin[c][0] not in owners[c]) + reg_far   # a cap on a part it did not prefer

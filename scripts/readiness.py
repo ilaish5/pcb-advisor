@@ -96,6 +96,8 @@ def line_class(line, layers=None):
             limit = {"pad-pad": _PAD_HOLES_MM, "via-via": _VIA_HOLES_MM}.get(pair)
         else:
             limit = _track_limit(layers, mm) if pair in ("track-track", "arc-track", "arc-arc") else _PAD_SPACE_MM.get(pair)
+            if limit is None and mm >= max(_PAD_SPACE_MM.values()) - 1e-6:
+                return "JLC-accept"       # a pair of objects this table has no number for: still above the largest spacing minimum of the fab, so it accepts it
     else:
         return "unclassified"
     if limit is None:

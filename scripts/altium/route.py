@@ -1393,8 +1393,13 @@ class Clock:
             return (f"Routing stopped after {self.segment} segment{'s' if self.segment > 1 else ''} ({'no progress in the last one' if self.stop == 'stall' else 'longest time reached'}): "
                     f"{self.done} of {self.total} nets routed, {left} left open")
         if self.segment > 1 and self.extendable():
-            return f"Still routing, segment {self.segment}: {left} net{'s' if left != 1 else ''} left of {self.total}" + (f" ({self.phase})" if self.phase else "")
-        return f"Routing: {self.done} of {self.total} nets routed" + (f", {self.phase}" if self.phase else "")
+            return (f"Still routing, segment {self.segment}: {left} net{'s' if left != 1 else ''} left of {self.total}" + (f" ({self.phase})" if self.phase else "")
+                    + self.bound_text())
+        return f"Routing: {self.done} of {self.total} nets routed" + (f", {self.phase}" if self.phase else "") + self.bound_text()
+
+    def bound_text(self):
+        """The longest this routing will take, in words: a student tells a normal long run from a stuck one by it (no hard cut is made here)."""
+        return f". This can take up to about {bound_minutes(self.ceiling_s)} min"
 
     def snapshot(self, now=None):
         now = now or time.time()
@@ -1847,6 +1852,11 @@ SECONDS_MAX = 1200.0      # ... up to this long in all
 
 
 HEARTBEAT_S = 2.0         # seconds between two reports of the routing's state (the UI wants one at least every 10)
+
+
+def bound_minutes(seconds):
+    """Whole minutes of the longest routing time (never less than 1)."""
+    return max(1, int(-(-float(seconds) // 60)))
 
 
 def _heartbeat(clock):

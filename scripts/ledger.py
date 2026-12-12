@@ -745,9 +745,10 @@ def _class_rows(rec):
             classes = [readiness.line_class(ln) for _, ln in ll]
             split = {"within": classes.count("JLC-accept"), "below": classes.count("JLC-reject"),
                      "unread": len(classes) - classes.count("JLC-accept") - classes.count("JLC-reject")}
+            fix = sorted({ref for (ref, _), c in zip(ll, classes) if c == "JLC-reject"})       # the footprints whose own copper is below the fab minimum
         except Exception:       # noqa: BLE001
-            lib, split = {}, {}
-        rows.append({"rule": rule, "count": n, "listed": len(ls), "pairs": pairs, "library": lib, "library_split": split, "lines": ls[:n],
+            lib, split, fix = {}, {}, []
+        rows.append({"rule": rule, "count": n, "listed": len(ls), "pairs": pairs, "library": lib, "library_split": split, "fix_footprints": fix, "lines": ls[:n],
                      "details": [vp.pair_words(p) for p in pairs[:8]] if vp else [str(x)[:160] for x in ls[:8]]})
     return rows
 
@@ -806,7 +807,7 @@ def _split_words(split, count):
     if split["reject"]:
         parts.append(f"{split['reject']} below JLC's minimum (the fab rejects these)")
     if split["accept"]:
-        parts.append(f"{split['accept']} JLC accepts (your rule is stricter than JLC's minimum)")
+        parts.append(f"{split['accept']} JLC accepts (below your own rule only: JLC's minimum is lower)")
     if split["cosmetic"]:
         parts.append(f"{split['cosmetic']} cosmetic (printed, not cut)")
     if split["unclassified"]:
@@ -1061,7 +1062,8 @@ def sync_drc(project):
                 title = f"DRC {r['rule']}: {r['count']} {'violation' if r['count'] == 1 else 'violations'}: not routed yet (the board has no copper: press Route board)"
             it = add(project, f"drc:{r['rule']}", "drc", title, detail, page="pcb", check={"type": "drc_rule", "rule": r["rule"]},
                      source="design rule check", severity="block" if strict else "warn",
-                     extra={"wording_class": wclass, "count": r["count"], "jlc_item": jlc, "jlc_reject": strict, "severity": "block" if strict else "warn", "objects": r["pairs"][:20]})
+                     extra={"wording_class": wclass, "count": r["count"], "jlc_item": jlc, "jlc_reject": strict, "severity": "block" if strict else "warn", "objects": r["pairs"][:20],
+                            "fix_footprints": r.get("fix_footprints") or []})
             doc = load(project)
             cur_it = _find(doc, it["id"])
             cur_it["last_check"] = {**_evidence(project, cur, (rec["drc"] or {}).get("total"), (rec["drc"] or {}).get("total"), r["count"], "drc_rule"),
@@ -1143,7 +1145,7 @@ def accepted_for_manifest(project):
 
 def public(it):
     keep = ("id", "kind", "title", "detail", "page", "state", "severity", "source", "check", "reason", "history", "count", "jlc_item", "jlc_reject",
-            "objects", "conflict", "check_result", "last_check", "accepted_anyway", "limit", "created", "reason_cut", "stale_measure")
+            "objects", "conflict", "check_result", "last_check", "accepted_anyway", "limit", "created", "reason_cut", "stale_measure", "fix_footprints")
     out = {k: it[k] for k in keep if k in it}
     out["presets"] = reason_presets(it)
     return out
