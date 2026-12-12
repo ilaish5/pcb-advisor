@@ -1281,6 +1281,7 @@ class Clock:
         self.segment = 1
         self.done, self.total = 0, total
         self.best = None                 # (nets routed, fewer clashes): the best seen in this attempt
+        self.best_done = 0               # the most nets routed at any moment of this attempt: the ONE steady number the screen shows (a rip-up round takes nets up, `done` drops)
         self.phase = ""
         self.stop = ""                  # "" while running; "stall" or "ceiling" once it has ended for that reason
         self.work = self.work_prog = self._w_last = 0       # expansions spent in all, and when the best last improved
@@ -1304,7 +1305,7 @@ class Clock:
         """A new plan starts from nothing: what it closes is progress of its own, measured from here. A stall ended the plan before,
         not the ones that follow (only the ceiling ends them all)."""
         self.phase = phase
-        self.best, self.work_prog = None, self.work
+        self.best, self.work_prog, self.best_done = None, self.work, 0
         self._seg_done, self.open_names = 0, []          # the new attempt counts from zero: its gain is measured from its own start, and the last engine's open nets are not its own
         if self.stop == "stall":
             self.stop = ""
@@ -1324,6 +1325,9 @@ class Clock:
         """The engine's count of nets routed now (and, when it knows, of nets in all and what it is doing). `fine`: a finer measure
         of progress when no net closed (minus the number of overlaps left, for the negotiated engine: rip-ups that drop them count)."""
         self.done = done
+        self.best_done = max(self.best_done, done)
+        if total:
+            self.best_done = min(self.best_done, total)      # the count said is never more than the nets in all
         if names is not None:
             self.open_names = list(names)
         key = (done, fine)
@@ -1394,14 +1398,13 @@ class Clock:
         return self.ceiling_s > self.seg_s + 1e-9
 
     def text(self):
-        left = max(0, self.total - self.done)
+        if not self.total:
+            return "Starting"
         if self.stop:
             return (f"Routing stopped after {self.segment} segment{'s' if self.segment > 1 else ''} ({'no progress in the last one' if self.stop == 'stall' else 'longest time reached'}): "
-                    f"{self.done} of {self.total} nets routed, {left} left open")
-        if self.segment > 1 and self.extendable():
-            return (f"Still routing, segment {self.segment}: {left} net{'s' if left != 1 else ''} left of {self.total}" + (f" ({self.phase})" if self.phase else "")
-                    + self.bound_text())
-        return f"Routing: {self.done} of {self.total} nets routed" + (f", {self.phase}" if self.phase else "") + self.bound_text()
+                    f"{self.best_done} of {self.total} nets routed at best")
+        head = f"Still routing, segment {self.segment}: " if self.segment > 1 and self.extendable() else "Routing: "
+        return head + f"{self.best_done} of {self.total} nets routed at best" + (f", {self.phase}" if self.phase else "") + self.bound_text()
 
     def bound_text(self):
         """The longest this routing will take, in words: a student tells a normal long run from a stuck one by it (no hard cut is made here)."""
@@ -1409,34 +1412,39 @@ class Clock:
 
     def snapshot(self, now=None):
         now = now or time.time()
-        return {"elapsed": round(now - self.t0, 1), "done": self.done, "total": self.total, "open": max(0, self.total - self.done),
+        return {"elapsed": round(now - self.t0, 1), "done": self.best_done, "now": self.done, "total": self.total, "open": max(0, self.total - self.best_done),
                 "phase": self.phase, "segment": self.segment, "segment_s": self.seg_s, "ceiling_s": self.ceiling_s,
                 "stopped": self.stop, "text": self.text(), "unit": "nets", "what_now": self.what_now()}
 
     def what_now(self):
-        """The progress record's words, from the router's own count: "Routed 15 of 32 nets (segment 3)" (nets closed so far, of all)."""
-        return f"Routed {self.done} of {self.total} nets" + (f" (segment {self.segment})" if self.segment > 1 else "") + (f", {self.phase}" if self.phase else "")
+        """The progress record's words, from the router's own count: "Routed 28 of 32 nets at best (segment 3)": ONE steady number, the most nets
+        routed at any moment. While a rip-up round has nets up it says so: "round 11: 7 nets taken up to make room, rerouting them"."""
+        if not self.total:
+            return "Starting"
+        words = f"Routed {self.best_done} of {self.total} nets at best" + (f" (segment {self.segment})" if self.segment > 1 else "")
+        taken = self.best_done - self.done
+        if taken > 0:
+            rnd = re.search(r"round (\d+)", self.phase or "")
+            return f"{words}, {'round ' + rnd.group(1) + ': ' if rnd else ''}{taken} net{'s' if taken != 1 else ''} taken up to make room, rerouting {'them' if taken != 1 else 'it'}"
+        return words + (f", {self.phase}" if self.phase else "")
 
     def _segment_ended(self):
         """The segment that ends now, told to the run's history: what it closed, and the nets still open when it goes on (named, with the round)."""
         if not self.cb:
             return
-        gained, left = self.done - self._seg_done, max(0, self.total - self.done)
-        self._seg_done = self.done
+        gained, left = self.best_done - self._seg_done, max(0, self.total - self.best_done)
+        self._seg_done = self.best_done
         rnd = re.search(r"round (\d+)", self.phase or "")
+        # ONE unit: nets routed at best, of all. ✓ only when no net is open; a segment that closed some but left others, or none, is a retry (↻)
         if not left:
             text, ok = f"Segment {self.segment}: all {self.total} nets routed", True
-        elif gained > 0 and self.segment > 1:
-            text, ok = f"Segment {self.segment}: {gained} more net{'s' if gained != 1 else ''} routed ({left} still open)", True
-        elif gained > 0:
-            text, ok = f"Segment {self.segment}: routed {self.done} of {self.total} nets", True
         else:
-            text, ok = f"Segment {self.segment}: no more nets closed", False
+            text = (f"Segment {self.segment}: {self.best_done} of {self.total} nets routed at best" +
+                    (f" (+{gained} closed)" if gained > 0 else ", no more closed") + (f", after round {rnd.group(1)}" if rnd else ""))
+            ok = None
         names = self.open_names[:4]
         if left and names:
-            text += f"; {left} net{'s' if left != 1 else ''} still open" + (f" after round {rnd.group(1)}" if rnd else "") + f" ({', '.join(names)}{', ...' if len(self.open_names) > 4 else ''}): ripping up and retrying"
-            if gained <= 0:
-                ok = None
+            text += f"; open: {', '.join(names)}{', ...' if len(self.open_names) > 4 else ''}; ripping up and retrying"
         try:
             self.cb({"event": {"text": text, "ok": ok}})
         except Exception:                                           # noqa: BLE001 - what shows the progress never stops the routing

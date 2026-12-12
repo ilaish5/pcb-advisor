@@ -611,7 +611,9 @@ function pvBarSet(el, f) {
 const pvBarHTML2 = f => `<span class="run-bar${f === null ? ' run-bar-indet' : ''}" role="progressbar" aria-label="Progress" aria-valuemin="0" aria-valuemax="100"` +
   `${f === null ? '' : ` aria-valuenow="${Math.round(f * 100)}"`}><i${f === null ? '' : ` style="width:${(f * 100).toFixed(1)}%"`}></i></span>`;
 /* what was done and what is left, in the server's words ("Placed 10 of 14 parts"); before the first report only that Altium is starting */
-const pvRunWords = () => { const p = pvRun && pvRun.running && pvRun.progress; return (p && (p.what_now || p.text)) || 'Starting'; };
+const pvRunWords = () => { const p = pvRun && pvRun.running && pvRun.progress; return pvStartingWords(p); };
+/* before the work is counted (no total yet, or 0) the row says only "Starting" with the moving bar: never "0 of 0 nets" */
+const pvStartingWords = p => (p && !(p.total === 0 || p.total === null) && (p.what_now || p.text)) || 'Starting';
 /* "usually 12 min to 17 min (last 4 runs)" as one short muted string: "usually 12-17 min" */
 const pvUsualShort = t => String(t || '').replace(/\s*\(last[^)]*\)/, '').replace(/(\d+) (min|s) to (\d+) (min|s)/, (m, a, u1, b, u2) => u1 === u2 ? `${a}-${b} ${u1}` : m);
 /* the clock of a running job reads the server's start whenever it is known (pvStartedAt, libStartedAt: they arrive after the first paint on a reload);
@@ -1294,6 +1296,12 @@ async function loadPcbOutline() {
   root.querySelectorAll(':scope > .pv-status, :scope > .pv-status-panel, :scope > .pv-status-extra').forEach(el => el.remove());
   head.insertAdjacentHTML('afterend', pcbStatusHTML());       // the status row again, now with (or without) the board-size chip
 }
+async function pcbAfterResize() {       // a resize changes what the stages and the chips say (parts outside the board): read the state again at once, not at the next run
+  delete pvNote.pcb;
+  pcbSvgCache.key = '';
+  try { await refresh(true); } catch (e) { /* the toast already said it */ }
+  await loadPcb();
+}
 onAct('pcb-size-set', async (el, d) => {       // the recommended size: the same resize path, and the idea takes the size too
   const w = Number(d.w), h = Number(d.h);
   if (!(w > 0 && h > 0)) return;
@@ -1301,9 +1309,7 @@ onAct('pcb-size-set', async (el, d) => {       // the recommended size: the same
   try {
     const r = await api('/api/altium/outline-resize', {width: w, height: h, set_idea: true});
     toast(r.warnings && r.warnings.length ? 'Board resized. ' + r.warnings[0] : 'Board resized to ' + w + ' × ' + h + ' mm');
-    delete pvNote.pcb;
-    pcbSvgCache.key = '';
-    await loadPcb();
+    await pcbAfterResize();
   } catch (err) { toast(err.message || 'The board could not be resized', null, {bad: true}); el.disabled = false; }       // a refusal is always a failure toast: it stays until dismissed, never a success-looking notice
   await loadPcbOutline();
 });
@@ -1314,8 +1320,7 @@ onAct('pcb-outline-resize', async (el) => {
   try {
     const r = await api('/api/altium/outline-resize', {width: o.idea[0], height: o.idea[1]});
     toast(r.warnings && r.warnings.length ? 'Board resized. ' + r.warnings[0] : 'Board resized to ' + o.idea[0] + ' × ' + o.idea[1] + ' mm');
-    pcbSvgCache.key = '';                       // the picture is read again
-    await loadPcb();
+    await pcbAfterResize();                     // the picture and the state are read again
   } catch (err) { toast(err.message || 'The board could not be resized', null, {bad: true}); el.disabled = false; }       // a refusal is always a failure toast: it stays until dismissed, never a success-looking notice
   await loadPcbOutline();
 });

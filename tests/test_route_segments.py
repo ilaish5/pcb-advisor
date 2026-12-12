@@ -40,7 +40,7 @@ def test_a_segment_end_with_progress_goes_on_and_says_so(clock):
     c.note(2, work=100)                                 # a net closed in this segment
     clock.t += 6                                        # past the end of segment 1
     assert c.expired() is False and c.segment == 2
-    assert c.snapshot()["text"].startswith("Still routing, segment 2: 3 nets left of 5")
+    assert c.snapshot()["text"].startswith("Still routing, segment 2: 2 of 5 nets routed at best")
     assert seen[-1]["segment"] == 2 and seen[-1]["done"] == 2
 
 

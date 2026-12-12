@@ -217,7 +217,7 @@ function bomBuildLine() {       // the library build: the same run row as every 
   const p = libProg && typeof libProg === 'object' ? libProg : null;
   const toggle = btn('Details', {size: 'sm', kind: 'link', iconAfter: pvRunOpen ? 'chevu' : 'chev', act: 'pv-run-toggle', 'aria-expanded': String(pvRunOpen), title: 'Show the whole text of this step.'});
   const stop = `<span class="muted pv-nostop" tabindex="0" role="img" aria-label="${PV_NOSTOP}" title="${PV_NOSTOP}">${icon('info')}</span>`;
-  const row = runRowHTML({label: 'Library', frac: pvBarFrac(p), words: (p && (p.what_now || p.text)) || 'Starting', t0: libStartedAt || Date.now(), kind: 'library', toggle, stop});
+  const row = runRowHTML({label: 'Library', frac: pvBarFrac(p), words: pvStartingWords(p), t0: libStartedAt || Date.now(), kind: 'library', toggle, stop});
   return `<div class="pv-note pv-run bom-live">${row}${pvRunOpen ? `<div class="pv-steps"><div class="loading">${esc(BOM_BUILD_HINT)}</div></div>` : ''}</div>`;
 }
 function bomLive() {       // the live lines: the library build in Altium, the stock check
