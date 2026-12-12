@@ -45,27 +45,32 @@ Merge commits on main:
 - O2 (439cf7c): footprint action on the hole-to-copper line (the two O8 FAILs from the live run), the agent is given the system's board size and told to use it.
 - P (0a7095f): P1-P3, S7-S8. Every Download says "Downloaded <file>", Make anyway says what it means, the DFM page of an unfinished board says what to do now.
 - Q (cf3e62c): simplicity. Counts come from the server only, no repeated Now chip, the Gerber zip is made only on Outputs, DFM step list always shown.
-- Not merged: R, the rest of SIMPLIFY-PLAN.md (one next-step renderer, one Altium state, success results in the notice area, one download path, one findings surface).
+- R (7091733): simplicity. One next step (header chip, "+N more" and Next button read the same item), an action's result lands in the page's one notice area, findings are one chip, the Check board chip colour follows the worst class.
+- S (8f22773): BOM quantity check. A card whose quantity disagrees with its own text (pair, x2, "one per pin of N") gets one warning and one "ask the agent" action; the agent rule says a line's quantity is the count the requirements and the card's note describe. Fixes C7.
+- O3 (e64de2a): resizing is refused at once when routing lies outside the new size, one board-coverage function on the file's outline, the Check board chip has the same tone after a reload.
+- T (one Altium / Sign In state) is in progress, not merged.
 
 ## Live-verified after the fixes
 - K (live 12/12): Place PASS (3 plain runs, 1 across Sign In), Route PASS (90 s), Stop text PASS, resize refusal PASS. FAIL: K3, the Sign In text can arrive up to 35 s late. Reload only PASS in part.
-- M, N and O (live 12/12 on a1115f7, project Final-E2E-1212): PASS for O7 (library, replace placement), O6, O1-O3 run text, O5 (annular-ring items gone, DRC 0 reject / 0 accept / 4 cosmetic), N4, M5. A full route on 70x70 reached 32 of 32 nets in about 11 min.
-- 2 FAILs from that run: O8 (no footprint button on the J1 "0.19 mm to unplated hole" rows) and O4 (the Place warning said "try 70x70" right after the recommended 60x60). Both were fixed in O2.
-- Not checked live (no natural occasion): M2, M4, M7, M9, N5, N8. N9 did not agree (chip said "Finish the routing", the list said "Next: DFM").
+- M, N and O (live 12/12 on a1115f7, project Final-E2E-1212): PASS for O7, O6, O1-O3 run text, O5 (DRC 0 reject / 0 accept / 4 cosmetic), N4, M5. A full route on 70x70 reached 32 of 32 nets in about 11 min. Two FAILs (O8 footprint button, O4 contradicting size text) went into O2.
+- O2, P, Q, R (live 12/12 on 7091733): PASS for the footprint button on both "0.19 mm to unplated hole" rows, the agent quoting the system's board size, P1 (one Download shows "Downloaded <file>" and the notice stays), Outputs after Generate (21 files, "Make again" made the zip), Q (the same count on Layout, BOM and DFM; DFM step 1 links to Outputs), R (one next step in chip, list and button; findings as one chip; DFM steps 2-3 tagged as outside the app). At 60x60 all 32 nets routed in about 16 min.
+- Found in that run and fixed in O3: resizing a routed board silently did nothing, and the Check board chip dot changed after a reload.
+- O3 (live 12/12 on e64de2a): F1 PASS (resize refused in about 2 s with a red notice that stays, board unchanged). F3 PASS (the chip is grey before and after a reload). F2 PARTIAL: the chat and the Place warning now agree (50%, try 70x70), but the basis named is "library footprints", the size chip shows no percent, and the agent first repeated an old 37% before correcting itself.
+- Not checked live (no natural occasion): M2, M4, M7, M9, N5, N8.
 
-## NOT yet live-verified
-- O2 (the fix for the 2 FAILs: footprint button, board-size advice).
-- P (Download notice, Make anyway wording, DFM text), Q and R (R is not merged at all).
-- The partial-route path "Route the rest and leave X open": its failure line, the first-line text and the time of the rerun. Every net routed in the live run, so it was never met.
-- A Stop in an early step (K2), and "Reload" as the active document.
+## NOT live-verified
+- The partial "Route the rest" path: every net routed at 60x60 and at 70x70, so the failure line, the first-line text and the instant re-run never appeared. Tests cover it.
+- P2: the unfinished-board texts on Outputs ("Make files for an unfinished board", the zip warning). The board was finished in every later run. The DFM top line for an unfinished board was not seen either.
+- The S quantity check in a real agent proposal. It was merged, and the app ran on it in the O3 run, but no BOM proposal with a wrong quantity was made.
+- A Stop in an early step (K2), "Reload" as the active document, and whether a downloaded file lands in the Downloads folder (P1 file not confirmed).
 
 ## Sign In cause
 Sign In is Altium's own retry timer, not something the app triggers. With the app stopped and Altium started alone (plain X2.EXE, no script), Sign In opened by itself about 30 s after launch, and after each close it came back 1:59 to 2:03 later (five times), also while the app was idle. A run of 1-2 min therefore often spans one cycle and a longer one always meets it. The earlier guess (a new X2.EXE per step) was wrong. The app now waits through Sign In and says so once. The lasting fix is Altium's own "Work offline" or a one-time sign-in (Preferences > Data Management > Servers).
 
 ## Open items
-- C1 and C4 left by decision. C7 (BOM quantities) has no system rule yet.
+- C1 and C4 left by decision.
 - A failed net still cannot be hand-routed from the app (C33). The J1/J2 "3D model offset" note has no button (C18).
-- Routing time: a clean run took about 11 min and runs can last 15-17 min. There is no Stop that keeps the routed part (C30).
-- N9 (chip vs "+4 more" list) and a red dot on Check board with only cosmetic items.
-- Sign In text can arrive late (K3).
-- R (the rest of SIMPLIFY-PLAN) and a fresh live run of O2, P, Q.
+- Routing time: a clean run took 11-16 min and runs can last 15-17 min. There is no Stop that keeps the routed part (C30).
+- N9 (chip vs "+4 more" list) was seen again in the live run; R made them read the same item and the 7091733 run showed them consistent.
+- Sign In text can arrive late (K3). Batch T (one Altium / Sign In state) is in progress.
+- The board-size text: the size chip popup shows no percent or recommendation, and the basis is "library footprints" (O3 F2 partial).
