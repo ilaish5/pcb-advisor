@@ -43,6 +43,24 @@ def test_route_segments_and_rounds_make_the_history(run):
     assert ev[2]["ok"] is None and "Segment 3: no more nets closed" in ev[2]["text"]
 
 
+def test_a_new_attempt_measures_its_gain_from_its_own_start(run):
+    got = []
+    clock = route.Clock(120, 600, progress=got.append, total=32, t0=1.0)
+    clock.note(22, names=["OLD_A"], phase="rip-up round 3")
+    clock._segment_ended()
+    clock.segment = 2
+    clock.attempt_begin("negotiated routing")                # the next engine starts from zero
+    assert clock.open_names == []
+    clock.note(5, phase="negotiated routing")
+    clock._segment_ended()
+    ev = [g["event"] for g in got if "event" in g][-1]
+    assert ev["ok"] is True and "no more nets" not in ev["text"] and "OLD_A" not in ev["text"]
+
+
+def test_the_poll_redraws_when_the_history_grows():
+    assert "(r.history || []).length" in PREV.split("const sig =", 1)[1].split("\n", 1)[0]
+
+
 def test_events_reach_the_run_history_without_replacing_the_stage_words(run):
     with bridge.progress_to(lambda info: serve._run_progress("p", info)):
         ph = bridge.phases(3)

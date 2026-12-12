@@ -444,7 +444,7 @@ function pvPollStart(resumed) {       // while a step runs: ask the server how f
     try { r = await api('/api/altium/step-status' + (resumed ? '?take=1' : ''), undefined, {soft: true}); } catch (err) { return; }
     if (!pvBusy || !pvTimer || !r) return;
     if (r.running) {
-      const sig = JSON.stringify((r.steps || []).map(x => x.state)) + (r.stopping ? 'stopping' : '') + (r.waiting ? 'waiting' : '');       // a wait for a window of Altium's redraws the line: Stop appears
+      const sig = JSON.stringify((r.steps || []).map(x => x.state)) + (r.stopping ? 'stopping' : '') + (r.waiting ? 'waiting' : '') + '|h' + (r.history || []).length;       // a wait for a window of Altium's redraws the line: Stop appears
       pvRun = r;
       pvShowDetail();
       if (r.started && !pvStartedAt) pvStartedAt = r.started * 1000;

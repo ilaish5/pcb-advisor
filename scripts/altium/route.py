@@ -1305,6 +1305,7 @@ class Clock:
         not the ones that follow (only the ceiling ends them all)."""
         self.phase = phase
         self.best, self.work_prog = None, self.work
+        self._seg_done, self.open_names = 0, []          # the new attempt counts from zero: its gain is measured from its own start, and the last engine's open nets are not its own
         if self.stop == "stall":
             self.stop = ""
 
