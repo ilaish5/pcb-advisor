@@ -221,3 +221,25 @@ Server restarted on a1115f7 (port 8931), project Final-E2E-1212, Chrome 1366x768
 **Not checked (no natural occasion this run):** M2 stock line, M4, M7, M9, N5, N8.
 
 End state: Final-E2E-1212 fully routed on 70x70, saved. Server on 8931, Altium running (Sign In may reopen). Lock deleted.
+
+## Live run 12/12 (batches O2 P Q R) - main 7091733
+
+Server restarted on 7091733 (port 8931), project Final-E2E-1212, Chrome 1366x768, lock used. Times local (14:40-15:25, 12 Dec). Sign In closed by hand 6 times, each only after the app said it was open.
+
+**FAIL**
+- **Resize 70 -> 60 silently did nothing (twice).** With the routed 70x70 board, "Set board to 60 x 60 mm" ran about 30 s (14:51 and 14:52) and ended with no message and no change (board still 70x70, chip still "Board size differs"). After a Place (routing deleted) the same button worked (Altium "Board resized", ~30 s). So on a routed board the size button fails without telling why.
+- **O4 still contradicts itself.** On 60x60 the chat agent said "Keep 60 x 60; board_size_advice recommended_mm: null, parts cover 37% of the board (limit 40%)", but the Place warning of the same board still says "50% would be covered and little is left for tracks. Try about 70 x 70". The chat did quote the system number (see O2 below), the Place text does not use it.
+- **Agent vs board:** the Idea page held 70x70 (set earlier by the "Set board to 70x70" button), while the idea text said 60x60; the agent noted the PcbDoc was 70x70 "and I can't tell why" (the only flag was "1 text is out of date").
+- **Partial route (O1/O2) still unverified.** At 60x60 all 32 nets routed (499 tracks, 97 vias, no open net) after about 16 min (14:57:20 -> 15:13), so the failed-net first line and "Route the rest and leave X open" never appeared. Also note: 16 min on a 60x60 board with attempts 1-4 and 6 segments; the text said "can take up to about 20 min", so it was inside the promise but long.
+- P2 unchecked: the board was finished, so "Make files for an unfinished board" and the zip warning could not be seen.
+- The DFM top line saying what can be done inside the app was not seen (the page opens with "No report yet. The advisor prepares the files and picks up the report; you sign in and upload at JLC").
+
+**PASS**
+- **O2 buttons:** "Ask the agent to fix this footprint" shows on both "Copper is 0.19 mm from the unplated hole (J1)" rows in the Check board popup (14:46) and in the route-result popup (15:14). No library rebuild was asked for, so the build line about copper near an unplated hole is unchecked.
+- **O2 chat:** "what board size do you recommend?" -> the agent quoted the tool: `board_size_advice` with `recommended_mm: null`, 37% cover (limit 40%), 1805 mm2.
+- **P1:** one Download click on the BOM gave the notice "Downloaded Final-E2E-1212_BOM_jlc.csv" (it stays in the notice area, did not vanish). No new file appeared in C:\Users\ilaish\Downloads (this Chrome profile may save elsewhere): file not confirmed.
+- **Outputs after Generate (15:19):** Altium wrote 21 files, the old zip row showed "Out of date" + "Make again"; "Make again" made the zip (14 files, 1 min old).
+- **Q:** the count "14 parts' pins to check / 14 open findings" is the same on Layout header, BOM and DFM. The DFM step 1 shows "Done" and says "Make it again on Outputs" (link, not a second maker).
+- **R:** DFM steps 2 and 3 are tagged "On the JLC website, outside this app". Layout header chip, "+N more" and Next button all named "14 parts' pins to check" (consistent). Findings are one chip ("14 open findings"). Check board chip is grey/neutral with "0 JLC-reject, 0 JLC-accept, 4 cosmetic" right after a check (14:45), but showed a green dot after a page reload (15:00) - not uniform. The "Downloaded ..." success notice stayed on screen.
+
+**End state:** Final-E2E-1212 on 60 x 60, fully routed (32 nets), saved; outputs and Gerber zip regenerated 15:19-15:21. Server on 8931, Altium running. Lock deleted.
