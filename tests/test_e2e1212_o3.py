@@ -92,9 +92,8 @@ def test_f3_cosmetic_only_check_is_neutral_after_a_reload(tmp_path):
     stubs = ("const plural=(n,w)=>n+' '+w;const outAgo=()=>'';const pcbFileGone=()=>false;const pvSeedGone={};"
              "const pvPlaceSeed=()=>null;"
              "const outReady=()=>({drc:{state:'checked',by_class:{'JLC-reject':0,'JLC-accept':0,cosmetic:4}}});"
-             "let S={board_check:{total:4,complete:true,ts:'2026-12-12T14:45:00'}};"
-             "const live=drcClassTone({'JLC-reject':0,'JLC-accept':0,cosmetic:4});")
-    (tmp_path / "t.js").write_text(stubs + code + ";process.stdout.write(JSON.stringify({live:live,seed:pvSeedNote('pcb').kind}));", encoding="utf-8")
+             "let S={board_check:{total:4,complete:true,ts:'2026-12-12T14:45:00'}};")
+    (tmp_path / "t.js").write_text(stubs + code + ";const live=drcClassTone({'JLC-reject':0,'JLC-accept':0,cosmetic:4});process.stdout.write(JSON.stringify({live:live,seed:pvSeedNote('pcb').kind}));", encoding="utf-8")
     r = subprocess.run([shutil.which("node"), str(tmp_path / "t.js")], capture_output=True, text=True, encoding="utf-8")
     assert r.returncode == 0, r.stderr
     out = json.loads(r.stdout)
