@@ -195,13 +195,18 @@ def _has_part_number(line):
 def stock_count(lines, supply):
     """THE count of a stock check, said the same wherever it is shown, over ALL fitted lines of the BOM (a check of some lines by key
     says the same M and K as a full one): looked_up = lines with a current supply answer (`supply`: store.supply_for), no_part_number =
-    lines with nothing to look up yet, no_answer = lines with a part number nobody answered for."""
+    lines with nothing to look up yet, no_answer = lines with a part number nobody answered for; in_stock / short = looked-up lines whose best stock covers / does not cover the parts
+    one board needs (unknown = lines - in_stock - short)."""
     scope = [l for l in lines if store.qty(l)]
     def answered(v):        # an answer about THIS part: a non-exact or mismatched record is another part's stock (the row shows none either)
         return v.get("stock") is not None and v.get("exact") is not False and not v.get("code_mismatch")
     looked = sum(1 for l in scope if any(answered(v) for v in (supply.get(l["key"]) or {}).values()))
+    def best(l):        # the largest stock any supplier gave for THIS part (the number the row shows)
+        return max((v["stock"] for v in (supply.get(l["key"]) or {}).values() if answered(v)), default=None)
+    in_stock = sum(1 for l in scope if best(l) is not None and best(l) >= store.qty(l))
+    short = sum(1 for l in scope if best(l) is not None and best(l) < store.qty(l))
     nopn = sum(1 for l in scope if not _has_part_number(l) and not (supply.get(l["key"]) or {}))
-    return {"lines": len(scope), "looked_up": looked, "no_part_number": nopn, "no_answer": len(scope) - looked - nopn}
+    return {"lines": len(scope), "in_stock": in_stock, "short": short, "looked_up": looked, "no_part_number": nopn, "no_answer": len(scope) - looked - nopn}
 
 
 def check(project, keys=None):

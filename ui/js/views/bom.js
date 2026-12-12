@@ -341,7 +341,7 @@ function bomStockEndText(count, res) {       // `count`: the server's ONE count 
   const say = c ? `Looked up ${c.looked_up} of ${bomPl(c.lines, 'line')}${c.no_part_number ? ` (${c.no_part_number} ${c.no_part_number === 1 ? 'has' : 'have'} no part number yet)` : ''}.` : '';
   if (!c) parts.push('Stock check finished.');
   else if (!c.looked_up) parts.push(`Stock was not checked: no supplier answered. ${say}`);
-  else parts.push(say);
+  else parts.push(`Stock checked: ${c.in_stock} in stock, ${c.short} short, ${c.lines - c.in_stock - c.short} unknown. ${say}`);       // unknown = every line without an answer
   if (failed.length) parts.push(`${failed.join(', ')} did not answer.`);
   if (c && c.looked_up && c.no_answer) parts.push(`${bomPl(c.no_answer, 'line')} with a part number ${c.no_answer === 1 ? 'has' : 'have'} no stock answer yet: press Check stock.`);       // an auto check asks only new lines
   return parts.join(' ');

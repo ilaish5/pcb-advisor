@@ -19,3 +19,26 @@ def _node(name):
 
 def test_m1_altium_notice_sits_by_the_gated_button():
     _node("m_gate.js")
+
+
+def _ca():
+    import sys
+    sys.path.insert(0, str(ROOT / "scripts"))
+    sys.path.insert(0, str(ROOT / "scripts" / "skills"))
+    import check_availability
+    return check_availability
+
+
+def test_m2_stock_count_splits_in_stock_short_unknown():
+    lines = [{"key": "a", "refs": ["U1"], "mpn": "X"}, {"key": "b", "refs": ["R1", "R2", "R3"], "mpn": "Y"},
+             {"key": "c", "refs": ["C1"], "mpn": "Z"}, {"key": "d", "refs": ["D1"], "mpn": "-"}]
+    supply = {"a": {"LCSC": {"stock": 5}}, "b": {"LCSC": {"stock": 2}, "Mouser": {"stock": 1}}}
+    c = _ca().stock_count(lines, supply)
+    assert (c["in_stock"], c["short"], c["lines"]) == (1, 1, 4)
+    assert c["lines"] - c["in_stock"] - c["short"] == 2                         # unknown = the rest, said from the one count
+
+
+def test_m2_end_text_says_the_three_numbers():
+    js = (UI / "views" / "bom.js").read_text(encoding="utf-8")
+    fn = js[js.index("function bomStockEndText"):js.index("function bomFoot")]
+    assert "Stock checked:" in fn and "in_stock" in fn and "short" in fn and "unknown" in fn
