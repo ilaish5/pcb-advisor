@@ -3933,11 +3933,16 @@ def route_on(prj, pcb, replace=False, seconds=None, keep_partial=False, pitch=0.
     # seconds is one SEGMENT of 120 s; the routing goes on in further segments while nets are still closing, up to route.SECONDS_MAX, and
     # stops sooner only when a whole segment brought nothing (the nets left open then say so). A caller that names `seconds` names the cap.
     only = {n for n in rest_nets if n in doc.get("nets", ())} or None if rest_nets else None
+    if rest_nets:      # nothing is poured again: the pour as it is stays, is an obstacle to every other net, joins no net, and is never deleted
+        rules = dict(rules, pour_fixed=True)
+        pour_net, shape = None, None
     if rest_nets and not only:
         raise BridgeError("The open nets (" + ", ".join(map(str, rest_nets[:5])) + ") are not nets of the board file: nothing was changed. Check the board again, then route the rest.")
-    if stuck:          # the student agreed to leave nets open: these stay open, they are never drawn narrower than their rule
+    if stuck and not rest_nets:          # the student agreed to leave nets open: these stay open, they are never drawn narrower than their rule
         held = {n for n, _ in stuck}
         only = {p.get("net") for p in doc.get("pads", []) if p.get("net") and p["net"] not in held}
+    elif stuck and only:      # a rest run: exactly the rest nets, minus the stuck ones (nets already connected are not planned or drawn again)
+        only = only - {n for n, _ in stuck}
     # O1: a plan that left nets open is kept (route_cache) with a key of everything it was made from. The "Route the rest and leave X open"
     # click asks for that same plan, with the failed nets left open: it takes the kept plan instead of planning for minutes again. Any
     # change of the board file or of the rules is another key.
@@ -3970,7 +3975,7 @@ def route_on(prj, pcb, replace=False, seconds=None, keep_partial=False, pitch=0.
     shown = {names.get(n, n): w for n, w in plan["widths"].items()}
     pour_skipped = ""
     res = {"routed": plan["routed"], "failed": plan["failed"], "tracks": plan["stats"]["tracks"], "vias": plan["stats"]["vias"],
-           "stats": plan["stats"], "rules": {k: v for k, v in rules.items() if k not in ("net_width", "net_current", "net_estimate")}, "widths": shown, "backup": "", "problems": [],
+           "stats": plan["stats"], "rules": {k: v for k, v in rules.items() if k not in ("net_width", "net_current", "net_estimate", "pour_fixed")}, "widths": shown, "backup": "", "problems": [],
            "restored": False, "drc_before": drc_before, "drc_after": {}, "drills": [], "written": False, "pour": pour_net, "pour_warning": pour_skipped,
            "pour_warnings": [], "capability_warnings": cap_warn, "drc_line": "unchecked (not run)", "drc_clean": False,
            "keepouts_held": len(py_keepouts), "planes": dict(planes), "layers": layers,
