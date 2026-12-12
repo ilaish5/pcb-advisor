@@ -91,12 +91,18 @@ function dfmSync() {
 }
 
 /* ---------- saving: silent; the table is saved whole, in order, and a failed save loads the table again ---------- */
+function dfmApplyServer(stem, r) {       // a saved or accepted table: its fingerprint and the server's new counts (the header reads these)
+  if (!r) return;
+  if (r.sig) dfmSig[stem] = r.sig;
+  const c = r.summary && (S.checks || []).find(x => x.stem === stem);
+  if (c) Object.assign(c, r.summary, {triage_sig: r.sig});
+}
 function dfmSave(stem) {
   dfmSaving[stem] = (dfmSaving[stem] || 0) + 1;
   const run = () => api('/api/checks/triage', {stem, rows: triageMap[stem]});
   const p = (dfmQueue[stem] || Promise.resolve()).then(run, run);
   dfmQueue[stem] = p.catch(() => {});
-  return p.then(r => { if (r && r.sig) dfmSig[stem] = r.sig; const c = r && r.summary && (S.checks || []).find(x => x.stem === stem); if (c) Object.assign(c, r.summary, {triage_sig: r.sig}); return r; }).finally(() => { dfmSaving[stem]--; });
+  return p.then(r => { dfmApplyServer(stem, r); return r; }).finally(() => { dfmSaving[stem]--; });
 }
 async function dfmSaveOrReload(stem) {
   try { await dfmSave(stem); return true; }
@@ -556,7 +562,7 @@ onAct('dfm-accept', async (el, d) => {
   const stem = d.stem, idx = parseInt(d.idx, 10);
   let r = null;
   try { r = await api('/api/checks/accept-suggestion', {stem, idx}, {soft: true}); } catch (err) { dfmFail(err); }
-  if (r && r.triage) { triageMap[stem] = r.triage; dfmSig[stem] = r.sig; renderCenter(true); renderNav(); }
+  if (r && r.triage) { triageMap[stem] = r.triage; dfmApplyServer(stem, r); renderCenter(true); renderNav(); }
   else if (r && r.error) toast(r.error, null, {bad: true});
 });
 onAct('ask-dfm', async (el, d, e) => {

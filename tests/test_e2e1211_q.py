@@ -135,3 +135,33 @@ console.log(JSON.stringify({none, withReport, hasMenu: false}));
 def test_q9_an_unknown_origin_file_carries_no_label():
     outputs = _js("js/views/outputs.js")
     assert "Origin unknown" not in outputs and "No record" not in outputs.split("const OUT_LIN")[1].split("\n")[0]
+
+
+# ---- Q-#4b: the save and the accept bring the server's counts back ----
+@needs_node
+def test_q4b_dfm_save_and_accept_apply_the_servers_counts():
+    out = _run(["js/kit.js", "js/core.js", "js/shell.js", "js/views/checks.js"], """
+S = {checks: [{stem: 'a', triage_count: 2, triage_open: 2, triage_real: 0}]};
+triageMap['a'] = [{verdict: 'unknown'}, {verdict: 'unknown'}];
+const calls = [];
+api = async (path, body) => { calls.push(path); return path === '/api/checks/triage'
+  ? {sig: 's1', summary: {triage_count: 2, triage_open: 0, triage_real: 1}}
+  : {triage: [{verdict: 'real'}, {verdict: 'real'}], sig: 's2', summary: {triage_count: 2, triage_open: 0, triage_real: 2}}; };
+renderCenter = () => {}; renderNav = () => {};
+(async () => {
+  await dfmSave('a');
+  const a = dfmTotals();
+  await ACTIONS['dfm-accept']({}, {stem: 'a', idx: '0'});
+  console.log(JSON.stringify({a, b: dfmTotals(), calls}));
+})();
+""")
+    assert out["a"] == {"n": 2, "open": 0, "real": 1, "known": True}
+    assert out["b"] == {"n": 2, "open": 0, "real": 2, "known": True}
+
+
+def test_q4b_the_save_and_accept_responses_carry_the_summary():
+    import re
+    serve_src = (Path(__file__).resolve().parent.parent / "scripts" / "serve.py").read_text(encoding="utf-8")
+    for route in ("/api/checks/triage", "/api/checks/accept-suggestion"):
+        block = serve_src.split('if path == "%s":' % route)[-1].split("\n        if path ==")[0]
+        assert '"summary": dfm.triage_summary(saved)' in block, route

@@ -67,7 +67,7 @@ def test_dfm_saves_every_change_silently_and_in_order():
     assert "api('/api/checks/triage', {stem, rows: triageMap[stem]})" in save and "dfmQueue[stem]" in save
     assert "dfmFetchTriage(stem)" in _block(CHECKS, "dfmSaveOrReload")
     # the sig the server returns is kept, so the state's triage_sig is not read as someone else's change
-    assert "dfmSig[stem] = r.sig" in save and "c.triage_sig !== dfmSig[st]" in _block(CHECKS, "dfmSync")
+    assert "dfmApplyServer(stem, r)" in save and "dfmSig[stem] = r.sig" in _block(CHECKS, "dfmApplyServer") and "c.triage_sig !== dfmSig[st]" in _block(CHECKS, "dfmSync")
 
 
 def test_a_dfm_finding_opens_in_place_and_is_a_keyboard_stop():

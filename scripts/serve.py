@@ -5194,7 +5194,7 @@ class Handler(BaseHTTPRequestHandler):
             import dfm
             try:
                 saved = dfm.accept_suggestion(proj, str(data.get("stem") or ""), int(data.get("idx")))
-                return self._send(200, {"ok": True, "triage": saved, "sig": dfm.triage_sig(saved)})
+                return self._send(200, {"ok": True, "triage": saved, "sig": dfm.triage_sig(saved), "summary": dfm.triage_summary(saved)})
             except (ValueError, TypeError, FileNotFoundError) as exc:
                 return self._send(400, {"error": str(exc)})
 
