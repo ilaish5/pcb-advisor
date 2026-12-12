@@ -6,14 +6,14 @@ const url = process.argv[2];
   const b = await chromium.launch();
   const pg = await b.newPage({ viewport: { width: 1366, height: 768 }, acceptDownloads: true });
   const names = ['demo_BOM_jlc.csv', 'demo_CPL.csv', 'demo_gerbers.zip'];
-  const toastText = () => pg.waitForFunction(() => { const t = document.querySelector('#toast'); return !t.hidden && t.textContent; }, null, { timeout: 4000 }).then(h => h.jsonValue()).catch(() => '');
+  const toastText = () => pg.waitForFunction(() => { const r = document.querySelector('.pv-status .pv-result'); return r && r.textContent; }, null, { timeout: 4000 }).then(h => h.jsonValue()).catch(() => '');
   await pg.goto(url);
   await pg.waitForFunction(() => typeof S !== 'undefined' && !!S, null, { timeout: 15000 });
   await pg.evaluate(() => { go('workspace', 'outputs'); });
   await pg.waitForSelector('.out-tbl tbody tr', { timeout: 15000 });
   const problems = [];
   for (const n of names) {
-    await pg.evaluate(() => { document.querySelector('#toast').hidden = true; });
+    await pg.evaluate(() => { document.querySelectorAll('.pv-result').forEach(e => e.remove()); });       // R-#3: a success is a chip of the notice area, not a toast
     const [dl] = await Promise.all([pg.waitForEvent('download', { timeout: 8000 }).catch(() => null),
       pg.click('tr[data-file="' + n + '"] a.out-dl')]);
     if (!dl) { problems.push(n + ': no browser download'); continue; }

@@ -113,31 +113,23 @@ def _header_harness():
 # ---------------------------------------------------------------- 1. Next on every stage page
 
 def test_every_stage_page_header_has_a_next_button(tmp_path):
+    """R-#1: the Next button is the server's now[0] on every stage page (and Sources); on the page that item is on, the header's Now says it and there is no button."""
     script = _header_harness() + r"""
 const out = {};
-const to = h => (h.match(/data-act="stage-next"[^>]*data-to="(\w+)"/) || h.match(/data-to="(\w+)"[^>]*data-act="stage-next"/) || [])[1] || '';
-const states = {self: sid => ({label: 'Do it here', act: 'go:' + sid}), empty: () => ({label: '', act: ''}), other: () => ({label: 'Elsewhere', act: 'go:bom'})};
-for (const [kind, mk] of Object.entries(states)) {
-  S = {stages: STAGES.map(([sid], i) => ({id: sid, state: 'in_progress', primary: i === 3, next: mk(sid)}))};
-  for (const [id, title] of STAGES) out[kind + ':' + id] = to(viewHeader({title}));
-}
-S = {stages: STAGES.map(([sid], i) => ({id: sid, state: 'in_progress', primary: i === 4, next: {label: 'x', act: 'go:' + sid}}))};
+const slot = h => h.slice(h.indexOf('<div class="vh-next">'));       // the Next slot only: the header's Now chip is a link too
+const to = h => (slot(h).match(/data-act="stage-next"[^>]*data-to="(\w+)"/) || slot(h).match(/data-to="(\w+)"[^>]*data-act="stage-next"/) || [])[1] || '';
+S = {stages: STAGES.map(([sid]) => ({id: sid, state: 'in_progress', next: {label: 'ignored', act: 'go:bom'}})), now: [{id: 'stage:pcb', what: 'Route the board', page: 'pcb'}]};
+for (const [id, title] of STAGES) out[id] = to(viewHeader({title}));
 out.sources = to(viewHeader({title: 'Sources'}));
 out.settings = to(viewHeader({title: 'Settings'}));
-S = {stages: []};
-out.nostages = to(viewHeader({title: 'Sources'}));
+S = {stages: STAGES.map(([sid]) => ({id: sid, state: 'clean'})), now: []};
+out.none = [...STAGES.map(([id, title]) => to(viewHeader({title}))), to(viewHeader({title: 'Sources'}))].join('');
 console.log(JSON.stringify(out));
 """
     out = _run(script, tmp_path)
-    order = ["idea", "bom", "sch", "pcb", "rules", "outputs", "checks"]
-    for kind in ("self", "empty"):
-        for i, sid in enumerate(order[:-1]):
-            if sid != "idea":                     # Idea draws its own (Confirm idea / Next: BOM)
-                assert out[f"{kind}:{sid}"] == order[i + 1], (kind, sid, out)
-        assert out[f"{kind}:checks"] == ""         # DFM is the last stage: nothing comes after it
-    assert out["other:sch"] == "bom"               # the server's own target still wins
-    assert out["sources"] == "rules"     # the stage where the work goes on (the Library is part of the BOM stage now, no page)
-    assert out["settings"] == "" and out["nostages"] == ""
+    for sid in ["bom", "sch", "rules", "outputs", "checks", "sources"]:
+        assert out[sid] == "pcb", (sid, out)       # the server's own target, whatever each stage's own next says
+    assert out["pcb"] == "" and out["settings"] == "" and out["none"] == ""     # on its own page: no second button; nothing left to do: none
 
 
 def test_all_view_headers_pass_titles_the_next_button_knows():
