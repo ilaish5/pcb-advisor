@@ -22,13 +22,13 @@ def node_json(script, tmp_path):
 
 
 def test_n2_next_is_disabled_with_the_reason_while_a_step_runs(tmp_path):
-    i = SHELL.index("function bomLibraryOpen")
-    src = SHELL[i:SHELL.index("// Library and Sources are not stages", i)]
+    i = SHELL.index("/* ONE rule for every stage's Next")
+    src = SHELL[i:SHELL.index("onAct('stage-next'", i)]
     script = ("const btn = (label, o) => JSON.stringify({label, ...o});\nlet S;\nconst stageOf = () => ({next: {label: 'Next: Layout', act: 'go:pcb'}});\n"
-              "const STAGES = [['sch','Schematic'],['pcb','Layout']];\nlet pvBusy = '';\nconst PV_STEPS = {draw: {label: 'Draw in Altium'}};\nlet lib = '';\nconst libBusyNow = () => lib;\n"
+              "const STAGE_TITLES = {sch: 'Schematic', pcb: 'Layout'};\nlet pvBusy = '';\nconst PV_STEPS = {draw: {label: 'Draw in Altium'}};\nlet lib = '';\nconst libBusyNow = () => lib;\n"
               + SHELL[SHELL.index("const nowList = "):SHELL.index("\n", SHELL.index("const nowList = "))] + "\n" + src + """
 const out = [];
-S = {totals: {lines: 2}, bom: [], sheets: [1]};
+S = {now: [{id: 'stage:pcb', what: 'Place parts', page: 'pcb'}]};
 out.push(stageNextBtn('sch'));
 pvBusy = 'draw'; out.push(stageNextBtn('sch'));
 pvBusy = ''; lib = 'build'; out.push(stageNextBtn('sch'));

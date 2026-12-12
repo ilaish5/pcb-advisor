@@ -381,6 +381,7 @@ function toast(msg, action, opts) {
   const bad = opts && opts.bad != null ? !!opts.bad : /^(error|failed|couldn.t|could not|can.t|cannot)\b/i.test(String(msg));
   if (window.usageShown) window.usageShown(msg, bad ? 'error' : 'ok', true);
   if (!bad && !action && !t.hidden && t.classList.contains('bad')) return;      // a failure stays until dismissed: a short success does not cover it
+  if (!bad && !action && typeof naResult === 'function' && naResult(msg)) return;      // R-#3: a result stays in the page's one notice area
   t.className = 'toast' + (bad ? ' bad' : '');
   t.setAttribute('role', bad ? 'alert' : 'status');
   t.textContent = '';

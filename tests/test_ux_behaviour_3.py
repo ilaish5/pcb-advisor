@@ -24,7 +24,6 @@ SCRIPT = r"""
   const last = chat[chat.length - 1];
   const ts = String(last.ts);
   out.q0 = ideaQuestionsHTML();
-  out.next0 = ideaNextHTML();
   ACTIONS['idea-q-send']({}, {ts});                                  // nothing picked: nothing is sent
   out.sent_empty = sent.slice();
   ACTIONS['idea-q-pick']({}, {ts, q: '0', a: last.asks[0].options[1]});
@@ -72,7 +71,6 @@ def test_open_questions_are_answered_in_place_and_sent_as_one_message(server, em
     o = run_ui(FILES, SCRIPT % json.dumps(chat), tmp_path)
     assert "Board size?" in o["q0"] and "Cables?" in o["q0"] and "2 questions" in o["q0"]
     assert "50 x 50" in o["q0"] and "USB-C" in o["q0"] and "disabled" in o["q0"]
-    assert "2 questions to answer" in o["next0"] and "1 proposed item" in o["next0"] and "Confirm idea" in o["next0"]
     assert o["sent_empty"] == []
     assert "is-picked" in o["q1"] and "Send answer" in o["q1"]
     assert o["sent"] == ["Board size? 60 x 40\nCables? USB-C"]

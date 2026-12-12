@@ -182,11 +182,6 @@ def test_ledger_buttons_carry_their_id_in_data_lid_not_the_html_id():
     assert "d.id" not in js and "act: 'ledger-done', id:" not in js
 
 
-def test_every_stage_page_gets_exactly_one_first_step():
-    shell = (_UI / "shell.js").read_text(encoding="utf-8")
-    assert "function firstStepEnsure" in shell and "firstStepEnsure(container, item.stage)" in shell
-    assert "firstStepEnsure(host, 'pcb')" in (_UI / "views" / "previews.js").read_text(encoding="utf-8")
-
 
 def test_new_project_asks_the_layer_count_and_the_server_stores_it():
     assert "layers: true" in (_UI / "shell.js").read_text(encoding="utf-8")

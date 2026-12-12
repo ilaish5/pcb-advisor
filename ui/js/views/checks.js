@@ -132,7 +132,7 @@ function dfmRemakeAll() {       // more than one output to make again: one butto
   return again.length > 1 ? btn('Make all again', {kind: 'line', act: 'remake-all', title: block || 'Runs the exporter again for every output that is out of date or edited', disabled: block ? true : undefined}) : '';
 }
 function dfmHeader(reports) {
-  if (!reports) return viewHeader({title: 'DFM', next: vhNext('checks')});
+  if (!reports) return viewHeader({title: 'DFM'});
   const t = dfmTotals();
   const unv = dfmUnverifiedCount();
   const gaps = dfmGaps();
@@ -150,7 +150,7 @@ function dfmHeader(reports) {
     t.known && !t.n && {always: true, label: 'No findings listed yet', title: 'Add the findings of the report, or ask the agent to list them'},
   ]);
   const more = menu({icon: 'more', title: 'More'}, [{label: 'Make the design report', act: 'dfm-report', attrs: {archive: '0'}}, {label: 'Make an archive of the project', act: 'dfm-report', attrs: {archive: '1'}}]);
-  return viewHeader({title: 'DFM', meta, actions: dfmRemakeAll() + more, primary: dfmUpload({kind: 'pri'}), next: vhNext('checks')});
+  return viewHeader({title: 'DFM', meta, actions: dfmRemakeAll() + more, primary: dfmUpload({kind: 'pri'})});
 }
 // Parts placed with pins from the agent: the one place the missing datasheet blocks. Resolved by a verified datasheet or an explicit accept.
 function dfmUnverified() {
@@ -515,7 +515,7 @@ function checksHTML(container) {
 
   dfmProjectGuard();
   if (!checks.length) {          // nothing to review yet: the view is the guide to getting a report
-    return `${viewHeader({title: 'DFM', actions: dfmRemakeAll(), primary: dfmUpload({kind: 'pri'}), next: vhNext('checks')})}${dfmNotices()}<div class="vb dfm-vb">${dfmGuideHTML(true)}</div>`;
+    return `${viewHeader({title: 'DFM', actions: dfmRemakeAll(), primary: dfmUpload({kind: 'pri'})})}${dfmNotices()}<div class="vb dfm-vb">${dfmGuideHTML(true)}</div>`;
   }
   dfmSync();
 

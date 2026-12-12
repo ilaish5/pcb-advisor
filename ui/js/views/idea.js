@@ -227,21 +227,6 @@ function ideaQuestionTyped(el) {       // typing counts at once, without a redra
   const n = Object.keys(p).length, b = document.querySelector('.idea-questions [data-act="idea-q-send"]');
   if (b) { b.textContent = n ? `Send ${n === 1 ? 'answer' : n + ' answers'}` : 'Send answers'; kitSetDisabled(b, !n, 'Answer a question first'); }
 }
-/* The next step in words: what is still open on this page, before Save and Confirm idea. */
-function ideaNextHTML() {
-  const I = (S && S.idea) || {};
-  if (I.confirmed && !I.changed_since_confirm && !ideaDraftOpen()) return '';
-  const items = ideaItems();
-  if (!items.length && !ideaOpenAsks()) return '';
-  const open = ideaOpenCount(), unv = ideaUnverifiedCount();
-  const o = ideaOpenAsks();
-  const parts = [];
-  if (o) parts.push(`${o.qs.length} ${o.qs.length === 1 ? 'question' : 'questions'} to answer`);
-  if (open) parts.push(`Accept the ${open} proposed ${open === 1 ? 'item' : 'items'}`);
-  if (unv) parts.push(`check the ${unv} unverified ${unv === 1 ? 'item' : 'items'} against the new part (Still true on each)`);
-  parts.push((o || open || unv ? 'then ' : '') + (I.confirmed ? 'Confirm again' : 'Confirm idea') + ' (it saves the draft too)');
-  return `<p class="idea-nextstep" role="status"><strong>Next:</strong> ${esc(parts.join(', '))}.</p>`;
-}
 /* The Idea page's notices are chips of the shared notice area (kit.js noticeArea), not strips: the saved version, what is out of date (the diagram's
    texts and the description, ONE chip with a fix for each), requirement pairs that conflict, and the values the agent only assumed. The Next line, the
    agent's questions and the draft bar stay as they are: they are what to do next, not a notice. */
@@ -268,7 +253,7 @@ function ideaNotices() {
     panel: `<p>${esc(nAssumed === 1 ? "One requirement was accepted in bulk but is still the agent's guess" : nAssumed + " requirements were accepted in bulk but are still the agent's guesses")}. They do not stop you: you can confirm the idea and go on. ${esc(ASSUMED_TIP)} (Confirm on its row, or Confirm all guesses).</p>`} : null;
   return noticeArea('idea', [nowChip('idea:changed', 'idea'), nowChip('idea:waiting', 'idea'), saved, stale, conflicts, assumed]);
 }
-const ideaTopHTML = () => ideaNotices() + ideaNextHTML() + ideaQuestionsHTML() + draftBarHTML();       // the notice area is first, under the header, like on every other page
+const ideaTopHTML = () => ideaNotices() + ideaQuestionsHTML() + draftBarHTML();       // the notice area is first, under the header, like on every other page
 
 function draftBarHTML() {
   const D = (S && S.idea_draft) || {};

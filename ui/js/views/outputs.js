@@ -402,14 +402,14 @@ function outAltiumBtn(primary) {
 }
 const outOutjobBtn = primary => btn('Generate OutJob', {kind: primary && !outBlockWhy() ? 'pri' : 'line', act: 'gen-outjob', title: OUT_OUTJOB + ' With a linked Altium project it is saved into that folder; without one you download it.'});
 function outHeader(files, hasAlt) {
-  if (!files.length && !hasAlt) return viewHeader({title: 'Outputs', next: vhNext('outputs')});
+  if (!files.length && !hasAlt) return viewHeader({title: 'Outputs'});
   const linked = outLinked();
   const actions = (linked ? outOutjobBtn(false) : '') + menu({label: 'Export', iconAfter: 'chev'}, outExportItems());
   const primary = linked ? outAltiumBtn(true) : outOutjobBtn(true);
   const old = outOld(files).length;
   let meta = metaLine([...(files.length ? [{n: files.length, label: files.length === 1 ? 'file' : 'files'}, {label: 'in exports/', always: true, title: 'The exports folder of this project'}] : []),
     {n: old, label: 'out of date', tone: 'warn', title: 'Made from a design that has changed since, or edited by hand: export again before ordering'}]);
-  return viewHeader({title: 'Outputs', meta, actions, primary, next: vhNext('outputs')});
+  return viewHeader({title: 'Outputs', meta, actions, primary});
 }
 const outExportItems = () => [       // BOM and CPL items: bom.js's one renderer and rule; the Gerber zip reads the header's gate (outBlockWhy)
   ...exportBomItems(),
@@ -491,7 +491,7 @@ function outputsHTML(container) {
   }
   if (!files.length) {
     const linked = outLinked();
-    return viewHeader({title: 'Outputs', next: vhNext('outputs')}) + outNotices(files) + emptyState('Nothing exported yet', linked ? 'Altium generates the outputs from the OutJob, or export the BOM and the pick and place file.' : 'Generate the OutJob for Altium, or export the BOM and the pick and place file.',
+    return viewHeader({title: 'Outputs'}) + outNotices(files) + emptyState('Nothing exported yet', linked ? 'Altium generates the outputs from the OutJob, or export the BOM and the pick and place file.' : 'Generate the OutJob for Altium, or export the BOM and the pick and place file.',
       (linked ? outAltiumBtn(true) + outOutjobBtn(false) : outOutjobBtn(true)) + menu({label: 'Export', iconAfter: 'chev'}, outExportItems()),
       outLimits(linked));
   }

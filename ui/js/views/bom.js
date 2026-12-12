@@ -169,7 +169,6 @@ function bomHeader(t) {
   const build = btn(libBusyNow() === 'build' ? 'Building…' : 'Build library', {kind: t.lines ? 'pri' : 'line', act: 'libbuild', disabled: !!libBusyNow() || !t.lines,
     title: !t.lines ? 'Nothing to build yet: the BOM has no parts' : impInfo && !impInfo.linked ? 'Create the Altium project first (see the notice under the title)' : 'Download, convert and generate the models, compile the IntLib in Altium and install it'});
   if (!t.lines) return viewHeader({title: 'BOM', actions: check, primary: build});
-  const nextDup = typeof bomLibraryOpen === 'function' && bomLibraryOpen() ? '' : undefined;       // the filled Build library IS the next step: not a second 'Next: Build library'
   const fee = t.extended_fee || 0, cost = t.cost_per_board ?? t.cost ?? 0;
   const meta = metaLine([
     {n: t.lines, label: t.lines === 1 ? 'line' : 'lines'},
@@ -192,7 +191,7 @@ function bomHeader(t) {
       bomLinked() && {label: 'Import from Altium', act: 'imp-open'},
       {label: 'Prepare library only', act: 'libprepare', disabled: !!libBusyNow(), title: 'Get and convert the models without touching Altium'}]) +
     check;
-  return viewHeader({title: 'BOM', meta, actions, primary: build, next: nextDup});
+  return viewHeader({title: 'BOM', meta, actions, primary: build});
 }
 /* What the BOM page has to say, in the shared notice area under its header (kit.js noticeArea): what waits for approval, the part count check, the
    stock check's end, the library build's note, the pins waiting for a decision, the export's install steps and the icon legend. Live lines (the stock

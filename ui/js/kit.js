@@ -143,7 +143,7 @@ function viewHeader(o) {
   // stays an action until the idea is agreed), a page that is already where the next step is (go:<itself>) has none
   const sid = o.stage || (typeof STAGES !== 'undefined' && (STAGES.find(s => s[1] === o.title) || [])[0]);
   const next = o.next != null ? o.next : sid ? (sid !== 'idea' && typeof stageNextBtn === 'function' ? stageNextBtn(sid) : '')
-    : o.title === 'Sources' && typeof pageNextBtn === 'function' ? pageNextBtn() : '';
+    : o.title === 'Sources' && typeof stageNextBtn === 'function' ? stageNextBtn('') : '';
   // ONE filled button per header, and it is the last one on the right: when the stage's Next is the filled one, the page's own
   // action steps down to the outlined style (a done stage keeps "Download" or "Check" as a secondary action, not a second call to action)
   const primary = next && /class="btn pri\b/.test(next) && o.primary ? o.primary.replace(/class="btn pri\b/, 'class="btn line') : (o.primary || '');
@@ -197,10 +197,25 @@ const NA_TYPES = {problem: 'Needs you', check: 'Checks', info: 'Good to know'};
 /* a chip label is short: the first sentence, cut at a word; the whole text is the chip's title and its panel */
 const naShort = (t, n) => { t = String(t || '').trim(); const one = t.split(/(?<=[.!?])\s/)[0].replace(/[.:]$/, ''); n = n || 64; return one.length <= n ? one : one.slice(0, n - 1).replace(/\s+\S*$/, '') + '…'; };
 const naChipId = (page, k) => `pvsp-${page}-${String(k).replace(/[^\w]/g, '-')}`;
+/* R-#3: the result of an action (a toast that succeeded) is ONE chip of the page's notice area, replaced by the next result and kept across redraws for a minute.
+   naResult(msg) puts it in the area on screen and says so (true); without an area on the page the toast shows as before. */
+let NA_RESULT = null;
+const naResultChip = r => ({k: 'result', fact: 'result', type: 'check', tone: '', cls: 'pv-result', label: naShort(r.text, 64), title: r.text});
+function naResult(msg) {
+  const v = typeof $ === 'function' ? $('#view') : null, st = v && v.querySelector('.pv-status'), page = st && st.getAttribute('data-page-of');
+  if (!page) return false;
+  NA_RESULT = {page, text: String(msg), at: Date.now()};
+  st.querySelectorAll('.pv-result').forEach(e => e.remove());
+  const c = naResultChip(NA_RESULT);
+  st.insertAdjacentHTML('beforeend', `<span class="pv-chip pv-result" title="${kesc(c.title)}"><span class="pv-dot" aria-hidden="true"></span><span>${kesc(c.label)}</span></span>`);       // neutral: a toast does not say whether it succeeded
+  return true;
+}
 function noticeArea(page, items, aside) {
   // U10: one notice per key or per fact (c.fact, e.g. 'erc'): the same fact offered by two producers shows once; two notices that only share wording both show
   const seenN = new Set();
-  const chips = (items || []).filter(c => {
+  const lastResult = NA_RESULT && NA_RESULT.page === page && Date.now() - NA_RESULT.at < 60000 ? [naResultChip(NA_RESULT)] : [];
+  const fd = typeof ledgerChip === 'function' ? ledgerChip(page) : null;       // R-#8: the page's Findings are one chip of this area
+  const chips = [...(items || []), ...lastResult, ...(fd ? [fd] : [])].filter(c => {
     if (!c || !c.label) return false;
     const ids = [c.k ? 'k:' + c.k : '', c.fact ? 'f:' + c.fact : ''].filter(Boolean);       // a key, or the fact the chip is about: never the wording
     if (ids.some(i => seenN.has(i))) return false;

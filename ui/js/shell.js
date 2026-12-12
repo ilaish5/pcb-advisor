@@ -107,48 +107,22 @@ function stageStatus(id) {
 }
 // The stage record of the server, and a page's Next button from stage.next ({label, act: 'go:<stage>'}); the primary stage's button is the filled one.
 const stageOf = id => (S && Array.isArray(S.stages) ? S.stages.find(x => x && x.id === id) : null) || null;
-// UX 14 (C22, C45): the BOM's Next waits for parts, then for the library; every other stage keeps the server's next step
-function bomLibraryOpen() {
-  return (S && Array.isArray(S.bom) ? S.bom : []).some(l => l && !l.dnp && !l.nobuy && l.library === 'missing');
-}
 /* ONE rule for every stage's Next: a run lives on the server and survives a page change, so Next stays enabled and its title says moving on is safe. */
 function runBusyWhy() {
   if (typeof pvBusy !== 'undefined' && pvBusy && typeof PV_STEPS !== 'undefined' && PV_STEPS[pvBusy]) return `Altium keeps working on "${PV_STEPS[pvBusy].label}"; you can move on.`;
   return typeof libBusyNow === 'function' && libBusyNow() ? 'Altium keeps working on the library build; you can move on.' : '';
 }
-function nextStepBtn(id) {
-  const n = nextStepOf(id);
-  if (!n) return '';
-  const wait = runBusyWhy();
-  if (wait && !n.act && !n.blocked) return btn(n.label, {kind: n.primary ? 'pri' : 'line', act: 'stage-next', stage: id, to: n.to, title: wait});
-  if (n.act) return btn(n.label, {kind: 'line', act: n.act, title: 'The parts have no symbols or footprints yet. Build the library, then draw the schematic.'});
-  if (n.blocked) return btn(n.label, {kind: 'line', act: 'stage-next', stage: id, to: n.to, disabled: true, title: n.why || ''});
-  return btn(n.label, {kind: n.primary ? 'pri' : 'line', act: 'stage-next', stage: id, to: n.to});
+/* THE next step: the server's now[0] (stages.derive_now), nothing else. The header chip, the "+N more" list, this button, the chat chip and the agent's
+   context all read it: {to: page, label: what}. On the page that item is on, the chip says it and there is no second button. */
+function nextStepOf() {
+  const top = nowList()[0];
+  return top && STAGE_TITLES[top.page] ? {to: top.page, label: top.what, why: top.why || ''} : null;
 }
-/* THE next step: the chat chip, the page's line, the button and the agent's context all read this one answer: {to: stage id, label}.
-   BOM first waits for parts, then for the library; then the server's step when it leads to another page; else the stage after this one. */
-function nextStepOf(id) {
-  const r = nextStepRaw(id), top = nowList()[0];
-  // the header says what to do now: when that is the page this step leads to, the button says the same (no "Next: BOM" beside "Now: Propose the parts")
-  if (r && !r.blocked && !r.act && top && !top.blocks && top.page === r.to && top.page !== id) return {...r, label: top.what};
-  return r;
-}
-function nextStepRaw(id) {
-  const st = stageOf(id), n = st && st.next;
-  if (id === 'bom' && S && S.totals && S.totals.lines === 0) return {to: 'sch', label: 'Next: Schematic', blocked: true, why: (S.proposals || []).some(p => p.status === 'pending' && (p.kind || 'bom') === 'bom') ? 'Approve the proposed parts first.' : 'Add parts to the BOM first.'};
-  if (id === 'bom' && bomLibraryOpen()) return {to: 'bom', label: 'Next: Build library', act: 'libbuild'};
-  if (id === 'sch' && S && Array.isArray(S.sheets) && !S.sheets.length) return {to: 'pcb', label: 'Next: Layout', blocked: true, why: 'Draw the schematic first: there is nothing to lay out yet.'};       // C106
-  if (n && n.label && /^go:/.test(n.act || '') && n.act !== 'go:' + id) return {to: n.act.slice(3), label: n.label, primary: !!(st && st.primary)};
-  const i = STAGES.findIndex(x => x[0] === id), f = i >= 0 ? STAGES[i + 1] : null;
-  return f ? {to: f[0], label: 'Next: ' + f[1]} : null;
-}
-const bomNextBtn = () => { const n = nextStepOf('bom'); return n && (n.blocked || n.act) ? nextStepBtn('bom') : null; };
-const stageNextBtn = id => nextStepBtn(id);
-// Library and Sources are not stages: their Next goes to the stage where the work goes on (the server's primary one), else none
-function pageNextBtn() {
-  const p = S && Array.isArray(S.stages) ? S.stages.find(x => x && x.primary) : null;
-  const wait = runBusyWhy();
-  return p && STAGE_TITLES[p.id] ? btn('Next: ' + STAGE_TITLES[p.id], {kind: 'line', act: 'stage-next', stage: p.id, to: p.id, title: wait || undefined}) : '';
+function stageNextBtn(id) {
+  const n = nextStepOf();
+  if (!n || n.to === id) return '';
+  const here = stageOf(id);
+  return btn(n.label, {kind: here && here.state === 'not_started' ? 'pri' : 'line', act: 'stage-next', stage: id, to: n.to, title: runBusyWhy() || n.why || n.label});
 }
 onAct('stage-next', (el, d) => { if (d.to && STAGE_TITLES[d.to]) go('workspace', d.to); });
 
@@ -379,33 +353,9 @@ function renderItem(item, container, force) {
       hitSrc = null;
     }
   }
-  if (typeof ledgerAppendCard === 'function') ledgerAppendCard(container, item.kind === 'stage' ? item.stage : item.page);   // every page shows its Findings and what the tool does not do here
-  if (typeof firstStepEnsure === 'function' && item.kind === 'stage') firstStepEnsure(container, item.stage);
+  if (typeof ledgerVisit === 'function') ledgerVisit(container, item.kind === 'stage' ? item.stage : item.page);       // each visit starts with the chip panels closed
   if (typeof altiumGateApply === 'function') altiumGateApply(container);        // after the page is drawn: Altium-only controls follow the one reach state
   if (changed) container.scrollTop = 0;
-}
-/* T-H: a page that has no work yet shows exactly ONE filled (primary) button: the step that is next for the project. The server marks the
-   first stage that is not clean as primary; on any other page that has not been started, that step is offered here and the page's own filled
-   buttons become outlined (they would be refused, or are not the next step). A page that is itself the next step keeps one filled button. */
-function firstStepEnsure(container, stage) {
-  if (!container || !S || !Array.isArray(S.stages)) return;
-  const here = stageOf(stage), prim = S.stages.find(x => x && x.primary);
-  const filled = () => [...container.querySelectorAll('button.pri')];
-  if (!here || !prim) return;
-  // W3: on an empty BOM with parts waiting, Approve (in the list below) is the one filled button, not a trip to another page
-  if (stage === 'bom' && here.state === 'not_started' && typeof bomPending === 'function' && bomPending().length) { filled().slice(1).forEach(b => b.classList.remove('pri')); return; }
-  if (here.state === 'not_started' && prim.id !== stage && STAGE_TITLES[prim.id]) {
-    filled().forEach(b => b.classList.remove('pri'));
-    if (container.querySelector('[data-first-step]')) return;
-    const n = prim.next || {}, nh = typeof nowList === 'function' ? nowList()[0] : null;       // S1: the words and the target of the header's Now, never another stage's own next
-    const to = nh && STAGE_TITLES[nh.page] ? nh.page : prim.id;
-    const label = nh && STAGE_TITLES[nh.page] ? nh.what : n.label && /^go:/.test(n.act || '') && n.act !== 'go:' + stage ? n.label : 'Start with ' + STAGE_TITLES[prim.id];
-    const html = btn(label, {kind: 'pri', act: 'stage-next', stage: stage, to, 'first-step': '1', title: label});
-    const host = container.querySelector('.vh-next') || container.querySelector('.vh .acts') || container.querySelector('.vh');
-    if (host) host.insertAdjacentHTML('afterbegin', html);
-    return;
-  }
-  filled().slice(1).forEach(b => b.classList.remove('pri'));
 }
 function renderMain(force) {
   const v = $('#view');

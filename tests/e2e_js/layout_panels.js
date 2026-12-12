@@ -69,31 +69,8 @@ const KINDS = ['requirement', 'decap_distance', 'regression', 'other', 'holes'];
     await pg.mouse.click(w / 2, h / 2 - 60);
     await pg.keyboard.press('Escape');
     if ((await m()).open !== 'false') problems.push(tag + ': Escape did not close the panel');
-    // the Findings body floats too
-    const dock = await pg.$('.pv-fd');
-    if (!dock) problems.push(tag + ': no Findings dock');
-    else {
-      await pg.click('.pv-fd-bar');
-      const f = await pg.evaluate(() => {
-        const pv = document.querySelector('.pv[data-pv="pcb"]'), st = pv.querySelector('.pv-stage'), svg = pv.querySelector('.pv-canvas svg'), body = pv.querySelector('.pv-fd-body');
-        const bar = pv.querySelector('.pv-fd-bar'), rb = bar.getBoundingClientRect(), rs = st.getBoundingClientRect();
-        return { stage: rs.height, svg: svg.getBoundingClientRect().height, body: body.getBoundingClientRect().height, pv: pv.getBoundingClientRect().height,
-          barVisible: rb.height > 0 && rb.bottom <= innerHeight, hidden: body.hidden, over: body.getBoundingClientRect().bottom <= rb.top + 2 && body.getBoundingClientRect().top >= rs.top - 1 };
-      });
-      if (f.hidden) problems.push(tag + ': the Findings body did not open');
-      else {
-        if (Math.abs(f.svg - closed.svg.h) > 1) problems.push(`${tag}: drawing height ${closed.svg.h} -> ${f.svg} with the Findings body open`);
-        if (f.body > f.stage * 0.5 + 1) problems.push(`${tag}: Findings body ${f.body} > 50% of the stage ${f.stage}`);
-        if (!f.barVisible) problems.push(tag + ': the Findings bar is not visible while open');
-        if (!f.over) problems.push(tag + ': the Findings body does not sit over the bottom edge of the drawing');
-      }
-      // full-height mode still works: the drawing steps aside and the list takes the pane
-      await pg.click('.pv-fd-full');
-      const full = await pg.evaluate(() => { const pv = document.querySelector('.pv[data-pv="pcb"]'); const st = pv.querySelector('.pv-stage'), body = pv.querySelector('.pv-fd-body');
-        return { stage: getComputedStyle(st).display, body: body.getBoundingClientRect().height, pv: pv.getBoundingClientRect().height }; });
-      if (full.stage !== 'none' || full.body < 0.4 * full.pv) problems.push(`${tag}: full-height Findings broke: stage ${full.stage}, body ${full.body} of ${full.pv}`);
-      await pg.click('.pv-fd-full');
-    }
+    // Findings are one chip of the notice row (R-#8): its panel floats like any chip panel
+    if (await pg.$('.pv-fd')) problems.push(tag + ': a Findings dock is back');
     // the REAL pvFinish decides whether the chip opens by itself: only a requirement-kind item opens it (refresh stubbed, no server round trip)
     if (w === 1600) {
       const finish = (items, openBefore) => pg.evaluate(async ([items, openBefore]) => {
