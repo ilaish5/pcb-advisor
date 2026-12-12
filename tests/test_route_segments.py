@@ -183,7 +183,7 @@ def test_a_router_still_making_progress_at_the_segment_edge_continues_and_finish
     res, events, _, (doc, box, r) = _run(clock, seg, 10 ** 9)
     assert res["failed"] == [] and res["stats"]["segments"] >= 2 and res["stats"]["stopped"] == ""
     assert route.violations(doc, res["items"], r, box) == []
-    assert any(e["segment"] >= 2 and e["text"].startswith("Still routing, segment") for e in events), "the UI is told it carries on"
+    assert any(e.get("segment", 0) >= 2 and e.get("text", "").startswith("Still routing, segment") for e in events), "the UI is told it carries on"
 
 
 def test_a_router_that_reaches_the_longest_time_keeps_what_it_routed_and_names_the_open_nets(clock):

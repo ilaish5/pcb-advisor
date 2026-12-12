@@ -1981,6 +1981,105 @@ def _with_clock_stats(res, clock):
     return res
 
 
+REST_RADII = (4.0, 10.0, None)      # mm round a still-open net's pads: the routed nets with copper that near are ripped up and laid again with it; None: every routed net
+REST_BUDGET = 4                     # the rest run's cell budget per retry, times the full route's (negotiate.EXPANSIONS)
+
+
+def _near(doc, items, radius):
+    """True when any of the route items lies within `radius` mm of a pad in `doc` (a list of pad dicts)."""
+    for it in items:
+        pts = [(it["x1"], it["y1"], it["x2"], it["y2"])] if it["kind"] == "track" else [(it["x"], it["y"], it["x"], it["y"])]
+        for ax, ay, bx, by in pts:
+            if any(_pt_seg(p["x_mm"], p["y_mm"], ax, ay, bx, by) <= radius for p in doc):
+                return True
+    return False
+
+
+def blocked_by(doc, net, count=3):
+    """Names of the parts whose pads lie nearest the pads of `net` (the parts it is hemmed in by)."""
+    mine = [p for p in doc.get("pads", []) if p.get("net") == net]
+    d = {}
+    for q in doc.get("pads", []):
+        if q.get("net") != net and q.get("ref") and mine:
+            k = min(math.hypot(q["x_mm"] - p["x_mm"], q["y_mm"] - p["y_mm"]) for p in mine)
+            d[q["ref"]] = min(k, d.get(q["ref"], k))
+    return sorted(d, key=lambda r: (d[r], r))[:count]
+
+
+def next_step(doc, net, why):
+    """What the router knows about why `net` stays open, and the one next step."""
+    if "ran out of" in why or "search limit" in why:
+        return f"{why}. The rest run could not close {net}; running it again gives the same result. Next step: give {net} room (move parts apart or make the board bigger), or route it by hand in Altium"
+    parts = ", ".join(blocked_by(doc, net)) or "its neighbours"
+    if "fixed copper" in why or "too close to other copper" in why:
+        return f"{why}. Hemmed in by the pads of {parts}. Next step: move those parts apart, make the board bigger, or route {net} by hand in Altium"
+    return f"{why}. Next step: move {parts} apart, make the board bigger, or route {net} by hand in Altium"
+
+
+def plan_rest(doc, box, rules, kept, pitch=0.1, seconds=SEGMENT_S, max_seconds=None, only=None, pour_net=None, planes=None, layers=2, progress=None,
+              max_expansions=None):
+    """The rest run: `kept` (a plan that left nets open) gets more effort on those nets only. Each retry rips up the routed nets near the open
+    ones (a wider ring every time, at last all of them), negotiates all of them together (rip-up and reroute, every layer the stack allows: layers=4 adds Mid-Layer 2) and a cell budget REST_BUDGET times the full route's; the retry is kept only when it leaves fewer nets open.
+    Every retry is told to `progress` as a history event. A net still open at the end says why, who hems it in and the one next step.
+    Returns the plan in the shape of plan_routes, with stats["rest"] = the retries made."""
+    from . import negotiate
+    clock = Clock(seconds, max_seconds, progress, t0=time.time())
+    end_beat = _heartbeat(clock)
+    cur, tries, seen = kept, [], set()
+    try:
+        for step, radius in enumerate(REST_RADII, 1):
+            failed = [n for n, _ in cur["failed"] if only is None or n in only]
+            if not failed or clock.stop:
+                break
+            ring = {i["net"] for i in cur["items"] if i["kind"] in ("track", "via") and i["net"] not in failed
+                    and (radius is None or _near([p for p in doc.get("pads", []) if p.get("net") in failed], [i], radius))}
+            rip = set(failed) | ring | {n for n in (planes or {}) if only is None or n in only} | ({pour_net} if pour_net else set())
+            if frozenset(rip) in seen:
+                continue
+            seen.add(frozenset(rip))
+            names = ", ".join(sorted(failed)[:3]) + (f" and {len(failed) - 3} more" if len(failed) > 3 else "")
+            text = f"{names}: retry {step} with rip-up of {len(ring)} neighbour{'s' if len(ring) != 1 else ''}" + (" (every routed net)" if radius is None else "")
+            if progress:
+                progress({"event": {"text": text, "ok": None}})
+            clock.attempt_begin(f"rest, retry {step}")
+            fixed = [i for i in cur["items"] if i["net"] not in rip]
+            res = negotiate.plan(doc, box, rules, pitch=pitch, seconds=seconds, only=rip, pour_net=pour_net, planes=planes, layers=layers,
+                                 expansions=(max_expansions or negotiate.EXPANSIONS) * REST_BUDGET, clock=clock, fixed=fixed)
+            left = [n for n, _ in res["failed"] if only is None or n in only]
+            lost = (set(cur["routed"]) & rip) - set(res["routed"])             # a net that was routed before and is not now
+            worse = {n for n, _ in res["failed"]} - {n for n, _ in cur["failed"]}          # a net (or the plane / pour) newly open
+            better = len(left) < len(failed) and not lost and not worse
+            tries.append({"retry": step, "ripped": len(ring), "open_before": len(failed), "open_after": len(left)})
+            if progress:
+                progress({"event": {"text": f"{names}: retry {step} " + (f"closed {len(failed) - len(left)} net{'s' if len(failed) - len(left) != 1 else ''}"
+                                                                         f" ({len(left)} still open)" if better else ("closed none, the routing before it is kept" if len(left) >= len(failed) else "closed some but broke " + ", ".join(sorted(lost | worse)[:3]) + ", the routing before it is kept")),
+                                    "ok": True if better and not left else (None if better else False)}})
+            if better:
+                cur = _merge(cur, res, rip, fixed)
+    finally:
+        end_beat()
+    cur = dict(cur, failed=[(n, next_step(doc, n, why) if "Next step" not in why else why) for n, why in cur["failed"]])
+    cur["stats"] = dict(cur["stats"], rest=tries, segments=clock.segment, stopped=clock.stop)
+    cur["failed"] = [(n, clock.explain(why)) for n, why in cur["failed"]]
+    return cur
+
+
+def _merge(cur, res, rip, fixed):
+    """The plan `cur` with the nets of `rip` taken from the retry `res` (everything else stays as drawn: `fixed`)."""
+    from altium import netcurrent
+    items = fixed + res["items"]
+    widths = {**cur["widths"], **res["widths"]}
+    stats = dict(cur["stats"], tracks=sum(1 for i in items if i["kind"] == "track"), vias=sum(1 for i in items if i["kind"] == "via"),
+                 ripped=cur["stats"].get("ripped", 0) + res["stats"].get("ripped", 0))
+    mid2 = PLANE_CODES["mid2"]
+    plane_nets = set(res["planes"])
+    segs = [i for i in items if i["kind"] == "track" and i["layer"] == mid2 and i["net"] not in plane_nets and not cur["planes"].get(i["net"])]
+    pairs = list(res.get("pairs") or []) + [p for p in (cur.get("pairs") or []) if not set(p["nets"]) & rip]
+    return dict(cur, items=items, routed=sorted((set(cur["routed"]) - rip) | set(res["routed"])), failed=list(res["failed"]) + [f for f in cur["failed"] if f[0] not in rip], widths=widths,
+                width_problems=netcurrent.width_problems(widths), planes=res["planes"], pour=res.get("pour"), pairs=pairs,
+                plane_signals=({"layer": "Mid-Layer 2", "nets": len({i["net"] for i in segs}), "segments": len(segs)} if segs else None), stats=stats)
+
+
 POUR_KEEPOUT_MARGIN_MM = 0.2      # the pour stays this far from a keep-out (the polygon clearance rule adds its own)
 POUR_MIN_PIECE_MM = 1.0           # a leftover piece of the pour smaller than this in either direction is not drawn
 
