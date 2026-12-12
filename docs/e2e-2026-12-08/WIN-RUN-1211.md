@@ -157,3 +157,22 @@ Server restarted on 0403c36. Chrome 1366x768. Shots: `shots-1211/gh-*.jpg`. Sign
 | G | Export menu BOM/CPL gated while the board is unfinished | FAIL on the BOM page, PASS on Outputs | BOM page: Export menu items "BOM (JLC)", "BOM (generic)" have no disabled attribute and no title. Outputs page: all items disabled with the header's reason. |
 
 End state: WinChk-1211 fully placed (46 parts), saved in Altium and the active document; Altium running (it was restarted, so Final-E2E-4L-R3 is no longer open). One more observation: "Check stock" after the run showed 1 part out of stock (U6, USBLC6-2SC6, stock 0), which the earlier 8 Dec data did not.
+
+
+## Live run 12/12 (batch J) - main 2f9f2c2
+
+Server restarted on 2f9f2c2. Chrome 1366x768. Shots: `shots-1211/j-*.jpg`. Sign In was never faked; it was closed (`dismiss_dialog`, a student closing its X) only after it had opened by itself.
+
+| Item | Check | Result | What was seen |
+|---|---|---|---|
+| J1 | Check board, Sign In mid-script | PASS (Stop not found) | X2 killed, Check board clicked. About 40 s in Sign In opened by itself. At first the line said "Altium is working (no news from it for 13 s)", about 20 s later it read "Altium's Sign In window is open: sign in (or work offline) so Altium can finish this step." (`j-j1-checkboard-signin-wait-text.jpg`); "no news" was gone. No Stop button anywhere on the page (also not under Details). After I closed Sign In the run finished by itself with a normal result ("Board DRC ... Un-Routed Net 155") within about 20 s. |
+| J1 | Check board: first seconds of the Sign In | FAIL (minor) | For about 20 s after Sign In opened the line still said "no news from it for 13 s" (the rule says never). |
+| J1 | Place (replace), Sign In mid-script | FAIL | Three Place runs: Sign In opened by itself about 60 s into each, and the UI line never showed the Sign In wait text and never a Stop; within about 15 s the run ended with "Altium is showing its Sign In window. Altium could not close the half-placed board from here. Click Reload the board from disk (it discards every unsaved change to the board in Altium; the file on disk is kept)" (`j-j1-place-signin-abort-message.jpg`). So Place does not wait for Sign In; it aborts and leaves the board half placed in Altium until the student reloads. The message has one step and no "WITHOUT saving". The "Reload the board from disk" button works (the page showed the Board DRC chip afterwards) but it closed WinChk's PcbDoc in Altium instead of reloading it, so the document was no longer open until the next step opened it. |
+| J2 | Stop while Sign In holds a script | not exercised | There was no Stop button to click (see J1). |
+| J2 | Episodes from a mid-run Sign In | PASS | Fresh server. Only mid-run Sign In windows (Check board once, Place twice) had been seen; Settings, "Run checks": "Altium keeps asking you to sign in: Sign in to Altium once, or choose to work offline in Altium's own settings. Then it stops asking." |
+| J3 | BOM page Export menu, board placed not routed | PASS | BOM (JLC), BOM (generic), Library package enabled (`j-j3-bom-export-menu.jpg`). "BOM (JLC)" wrote `WinChk-1211_BOM_jlc.csv` (971 B, 06:21:21) to the project's exports folder. |
+| J3 | Outputs Export menu | PASS | BOM (JLC), BOM (generic), Pick and place (CPL) enabled; "Gerber zip for JLC" greyed with "blocked" (`j-j3-outputs-export-menu.jpg`). The Gerber row's "Make again" is greyed too; the header says "Not made yet: the board has unrouted nets". "Pick and place (CPL)" wrote `WinChk-1211_cpl.csv` (1567 B, 06:21:36; the old one was 9 Dec) and refreshed placement.json and the manifest. |
+| J3 | CPL row "Make again" on the unrouted board | PASS (by the export) | After the CPL export the row became "Current / Board unfinished" with no "Make again" left; before it, the button was enabled on that row. I did not click it separately. |
+| Regression | Place/Route/Check board without a modal | not fully exercised | Sign In opened in every Place run (3 of 3) and in the one Check board run, so no clean timing: the earlier clean Place runs of this day took about 1 min 10 s. Route not run. |
+
+End state: WinChk-1211 saved, 50 objects (46 parts and 4 holes) on the board, active in Altium, no unsaved change. It is the full placement saved earlier (PcbDoc written 00:28); the app's own Place could not be finished today because Sign In cut it three times, so I kept the saved board ("Keep it"), not a fresh Place.
