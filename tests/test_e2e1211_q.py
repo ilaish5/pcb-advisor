@@ -1,0 +1,65 @@
+"""Lane Q (simplify): the counts come from the server; no browser-made fallback number."""
+import json
+import shutil
+import subprocess
+import tempfile
+from pathlib import Path
+
+import pytest
+
+from ui_whole import ui_source
+
+UI = Path(__file__).resolve().parent.parent / "ui"
+needs_node = pytest.mark.skipif(not shutil.which("node"), reason="node is not installed")
+
+
+def _js(path):
+    return (UI / path).read_text(encoding="utf-8")
+
+
+def _run(files, body):
+    with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False, encoding="utf-8") as fh:
+        fh.write(ui_source(*files) + body)
+    r = subprocess.run([shutil.which("node"), fh.name], capture_output=True, text=True, encoding="utf-8", timeout=60)
+    assert r.returncode == 0, r.stderr
+    return json.loads(r.stdout.strip().splitlines()[-1])
+
+
+# ---- Q-#4 ----
+@needs_node
+def test_q4_state_without_the_server_count_shows_no_browser_made_number():
+    out = _run(["js/kit.js", "js/core.js", "js/shell.js", "js/views/idea.js", "js/views/pins.js", "js/views/checks.js"], """
+S = {sheets: [{}, {}, {altium: true}], idea: {agreed: [{topic: 'A', text: 'a', status: 'proposed'}]},
+  bom: [{key: 'U9', refs: ['U9'], pins_status: 'not_checked'}],
+  checks: [{stem: 'r1', triage_count: 4}]};
+triageMap['r1'] = [{verdict: 'real'}, {verdict: 'unknown'}];
+const a = sheetCounts().total, b = ideaOpenCount(), c = dfmUnverifiedCount(), t = dfmTotals();
+S.stage_sheets = {plan: 3, altium: 1, total: 3};
+console.log(JSON.stringify({a, b, c, known: t.known, n: t.n, sheets: sheetCounts().total}));
+""")
+    assert out == {"a": 0, "b": 0, "c": 0, "known": False, "n": 0, "sheets": 3}
+
+
+@needs_node
+def test_q4_dfm_totals_are_the_servers_per_report_numbers():
+    out = _run(["js/kit.js", "js/core.js", "js/shell.js", "js/views/checks.js"], """
+S = {checks: [{stem: 'a', triage_count: 5, triage_open: 2, triage_real: 1}, {stem: 'b', triage_count: 1, triage_open: 0, triage_real: 0}]};
+triageMap['a'] = [{verdict: 'real'}];
+console.log(JSON.stringify(dfmTotals()));
+""")
+    assert out == {"n": 6, "open": 2, "real": 1, "known": True}
+
+
+def test_q4_the_browser_counters_are_gone():
+    shell, idea, checks = _js("js/shell.js"), _js("js/views/idea.js"), _js("js/views/checks.js")
+    assert "rows.filter(s => !s.altium)" not in shell
+    assert "ideaBulkCounts().accept" not in idea
+    assert "dfmUnverified().length" not in checks
+    assert "triageMap[c.stem]" not in checks.split("function dfmTotals")[1].split("function dfmRemakeAll")[0]
+
+
+def test_q4_a_triage_summary_carries_every_count():
+    import dfm
+    rows = [{"section": "s", "check": "c", "verdict": "real"}, {"section": "s", "check": "d", "verdict": "unknown"}]
+    s = dfm.triage_summary(rows)
+    assert s["triage_count"] == 2 and s["triage_open"] == 1 and s["triage_real"] == 1

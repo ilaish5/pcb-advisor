@@ -49,10 +49,9 @@ def test_dfm_is_ready_only_when_every_finding_is_judged_and_none_is_real():
     assert "const ready = t.known && t.n > 0 && !t.open && !t.real && !unv && !gaps.open_pins.length && !gaps.parts.length && !old;" in header      # and no part with unverified pins, no output out of date
     assert "label: 'Ready to order'" in header and "ready &&" in header
     assert "Ready" not in _block(CHECKS, "checksHTML")           # a report existing says nothing about the board
-    # the counts come from the loaded findings, else from the state the server summarises (triage_open, triage_real)
+    # the counts are the state the server summarises (triage_open, triage_real; a saved edit brings them back), never the browser's own count of rows
     totals = _block(CHECKS, "dfmTotals")
-    assert "const v = dfmVerdict(r); if (v === 'unknown') open++; else if (v === 'real') real++;" in totals
-    assert "c.triage_open != null" in totals and "else known = false" in totals
+    assert "c.triage_open != null" in totals and "else known = false" in totals and "dfmVerdict" not in totals
     # an unknown verdict counts as still to review, like the server's verdict_of
     assert "DFM_VERDICTS.some(x => x[0] === v) ? v : 'unknown'" in CHECKS
 

@@ -99,7 +99,7 @@ function dfmSave(stem) {
   const run = () => api('/api/checks/triage', {stem, rows: triageMap[stem]});
   const p = (dfmQueue[stem] || Promise.resolve()).then(run, run);
   dfmQueue[stem] = p.catch(() => {});
-  return p.then(r => { if (r && r.sig) dfmSig[stem] = r.sig; return r; }).finally(() => { dfmSaving[stem]--; });
+  return p.then(r => { if (r && r.sig) dfmSig[stem] = r.sig; const c = r && r.summary && (S.checks || []).find(x => x.stem === stem); if (c) Object.assign(c, r.summary, {triage_sig: r.sig}); return r; }).finally(() => { dfmSaving[stem]--; });
 }
 async function dfmSaveOrReload(stem) {
   try { await dfmSave(stem); return true; }
@@ -114,15 +114,11 @@ function dfmSaved(field) {        // a small "Saved" beside the field for two se
 }
 
 /* ---------- the numbers ---------- */
-// across every report once (a 'both' report is one report): a table that is loaded counts from its rows, else from the state
+// across every report once (a 'both' report is one report): the server's per-report counts (dfm.triage_summary); a saved edit brings the new ones back
 function dfmTotals() {
   let n = 0, open = 0, real = 0, known = true;
   for (const c of S.checks || []) {
-    const rows = triageMap[c.stem];
-    if (rows) {
-      n += rows.length;
-      for (const r of rows) { const v = dfmVerdict(r); if (v === 'unknown') open++; else if (v === 'real') real++; }
-    } else if (c.triage_open != null) { n += c.triage_count || 0; open += c.triage_open; real += c.triage_real || 0; }
+    if (c.triage_open != null) { n += c.triage_count || 0; open += c.triage_open; real += c.triage_real || 0; }
     else known = false;
   }
   return {n, open, real, known};
@@ -160,7 +156,7 @@ function dfmUnverified() {
 }
 // THE number of parts waiting on their pins (E11): the server's store.pin_counts, the same on every page; the BOM lines above are the list
 function dfmUnverifiedCount() {
-  return typeof pinsWaiting === 'function' && pinsWaiting() ? pinsCount('parts') : dfmUnverified().length;
+  return typeof pinsWaiting === 'function' && pinsWaiting() ? pinsCount('parts') : 0;
 }
 function dfmUnverifiedHTML() {
   const rows = dfmUnverified();
@@ -750,13 +746,11 @@ onChange(t => t.closest && t.closest('[data-triage-field]'), async e => {
   const row = stem && triageMap[stem] && triageMap[stem][idx];
   if (!row || isNaN(idx) || row[name] === field.value) return;
   row[name] = field.value;
-  if (name === 'verdict') {      // the counts in the header and the row's look follow the verdict at once; the select keeps the focus
+  if (name === 'verdict') {      // the row's look follows at once; the header counts are the server's, back with the save; the select keeps the focus
     const again = `select[data-triage-field="verdict"][data-stem="${CSS.escape(stem)}"][data-idx="${idx}"]`;
-    renderCenter(true);
-    const n = $(again);
-    if (n) n.focus({preventScroll: true});
-    renderNav();
-    await dfmSaveOrReload(stem);
+    const show = () => { renderCenter(true); const n = $(again); if (n) n.focus({preventScroll: true}); renderNav(); };
+    show();
+    if (await dfmSaveOrReload(stem)) show();
     return;
   }
   if (await dfmSaveOrReload(stem)) dfmSaved(field);

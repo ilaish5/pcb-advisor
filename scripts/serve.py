@@ -5914,7 +5914,7 @@ class Handler(BaseHTTPRequestHandler):
             import dfm
             try:
                 saved = dfm.save_triage(proj, stem, rows)
-                return self._send(200, {"ok": True, "stem": stem, "triage": saved, "sig": dfm.triage_sig(saved)})
+                return self._send(200, {"ok": True, "stem": stem, "triage": saved, "sig": dfm.triage_sig(saved), "summary": dfm.triage_summary(saved)})
             except Exception as exc:
                 return self._send(400, {"error": str(exc)})
 

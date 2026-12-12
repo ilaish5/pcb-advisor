@@ -313,15 +313,8 @@ function renderNav() {
   if (focused) { const b = nav.querySelector(`[data-nav="${focused}"]`); if (b) b.focus(); }
 }
 
-/* ONE sheet count for every page: the server's stage_sheets {plan, altium, total} (scripts/stages.py sheets_counts). Only when a state
-   without it is on screen (an older server) the same rule is applied to the rows: the plan's sheets, else the ones read from Altium. */
-function sheetCounts(rows) {
-  const c = S && S.stage_sheets;
-  if (c && typeof c.total === 'number') return c;
-  rows = rows || (S && S.sheets) || [];
-  const plan = rows.filter(s => !s.altium).length, altium = rows.filter(s => s.altium).length;
-  return {plan, altium, total: plan || altium};
-}
+/* ONE sheet count for every page: the server's stage_sheets {plan, altium, total} (scripts/stages.py sheets_counts). A state without it counts 0: the browser makes no number of its own. */
+function sheetCounts() { return (S && S.stage_sheets && typeof S.stage_sheets.total === 'number') ? S.stage_sheets : {plan: 0, altium: 0, total: 0}; }
 
 /* ---------- drawing the sheets ---------- */
 function renderStage(stageId, container) {

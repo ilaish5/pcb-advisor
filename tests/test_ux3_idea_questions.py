@@ -39,13 +39,13 @@ def test_server_lists_up_to_three_questions_with_their_choices():
 
 def _harness():
     return ("const esc = s => String(s), btn = (l, o) => `[${l}|${o.act}|${o.cls || ''}${o.disabled ? '|off' : ''}]`;\n"
-            "let S = {}; const constraintItems = () => (S.idea.constraints || {}).items || []; const ideaItems = () => S.idea.agreed || []; const descProposed = () => false;\n"
+            "let S = {}; const nowRecord = id => (S.now || []).find(n => n.id === id) || null; const constraintItems = () => (S.idea.constraints || {}).items || []; const ideaItems = () => S.idea.agreed || []; const descProposed = () => false;\n"
             + _cut(IDEA, "function ideaOpenCount", "function ideaHeaderHTML") + _cut(IDEA, "let ideaPicks", "function draftBarHTML") + "\n")
 
 
 def test_questions_show_choices_and_the_next_step_names_what_is_open(tmp_path):
     script = _harness() + """
-S = {chat: [{role: 'agent', ts: 5, asks: [{question: 'Board size?', options: ['50 x 50', '60 x 40']}, {question: 'Cables?', options: ['USB-C', 'None']}]}],
+S = {now: [{id: 'idea:waiting', n: 2}], chat: [{role: 'agent', ts: 5, asks: [{question: 'Board size?', options: ['50 x 50', '60 x 40']}, {question: 'Cables?', options: ['USB-C', 'None']}]}],
      idea: {agreed: [{status: 'proposed'}, {status: 'confirmed'}, {status: 'proposed'}]}, idea_draft: {active: true, changes: 4}};
 const a = ideaQuestionsHTML(), n = ideaNextHTML();
 ideaPicks['5'] = {0: '50 x 50'};

@@ -165,9 +165,9 @@ def test_one_sheet_count_from_the_server(tmp_path):
     script = ("let S={stage_sheets:{plan:3,altium:1,total:3},sheets:[{altium:true},{altium:true}]};" + _fn(shell, "sheetCounts") +
               ";const a=sheetCounts().total;S={sheets:[{},{},{altium:true}]};const b=sheetCounts().total;S={sheets:[{altium:true},{altium:true}]};"
               "process.stdout.write(JSON.stringify([a,b,sheetCounts().total]));")
-    assert _node(script, tmp_path) == [3, 2, 2]
+    assert _node(script, tmp_path) == [3, 0, 0]       # Q-#4: no browser-made number without the server's count
     prev = _src("js/views/previews.js")
-    assert "sheetCounts(sheets).total" in prev and "sheetCounts().total" in _src("js/viewer.js")
+    assert "sheetCounts().total" in prev and "sheetCounts().total" in _src("js/viewer.js")
     assert "pvSheetTitle(s)" in prev      # the sheet is named by its title, the file name is the fallback
 
 

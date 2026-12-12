@@ -288,7 +288,6 @@ def list_checks(project: str, kind: str | None = None) -> list[dict[str, Any]]:
                 "slice_count": idx.get("slice_count", len(list(d.glob("slice_*.jpg")))),
                 "created_at": idx.get("created_at"),
                 "header_info": idx.get("header_info", {}),
-                "triage_count": len(triage_rows),
                 **triage_summary(triage_rows),
             })
     return results
@@ -323,6 +322,7 @@ def triage_summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
     """What the DFM header needs from a table without loading it: findings still to review, real issues, the fingerprint."""
     verdicts = [verdict_of(r) for r in rows]
     return {
+        "triage_count": len(rows),
         "triage_open": verdicts.count("unknown"),
         "triage_real": verdicts.count("real"),
         "triage_sig": triage_sig(rows),
