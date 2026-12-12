@@ -52,7 +52,8 @@ Question list (pick, do not ask all):
   that names every IC, the regulator's input and output caps included, not only the MCU.
 - Memory: how much data and code, how often written. A smaller part is usually enough and much cheaper.
 - Modules and radio: a module has a fixed footprint and an antenna rule. Decide it before the board outline.
-- Size and layers: board size (a size you suggest is `board_size_advice.recommended_mm` of CURRENT STATE, never your own estimate), mounting holes, height limit from an enclosure, 2 or 4 layers.
+- Size and layers: board size, mounting holes, height limit from an enclosure, 2 or 4 layers.
+- A board size you suggest is `board_size_advice.recommended_mm` of CURRENT STATE, never your own estimate.
 - Assembly at JLC: assembled or bare PCB, one side only, Basic parts preferred, Standard or Economic assembly, quantity.
 - Environment: temperature, moisture, ESD at user-facing connectors.
 
