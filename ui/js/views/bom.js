@@ -614,6 +614,15 @@ onAct('bom-find-mpn',async (el, d) => {       // a line with no part number: one
   send(text, {ctx: null, generated: true});
   if (busy) toast('The agent is busy with another request. This one is queued and goes next.', null, {bad: false});
 });
+onAct('prop-fix-qty', async (el, d) => {       // a card's quantity disagrees with its own text: one click asks the agent to correct it (no typed reason)
+  const text = `The quantity on the proposal card for ${d.line || 'this line'} does not match the card's own text. Count the parts the requirements and the card's note describe, then send the card again with the right quantity (all refs).`;
+  const busy = typeof pending !== 'undefined' && pending;
+  if (busy && chatQueue.some(q => q.text === text)) { toast('Already asked: it waits for the agent to finish its current work.', null, {bad: false}); return; }
+  if (typeof showChat === 'function') showChat();
+  setView('chat');
+  send(text, {ctx: null, generated: true});
+  if (busy) toast('The agent is busy with another request. This one is queued and goes next.', null, {bad: false});
+});
 onAct('check-all',async () => { await bomCheckStock(); });
 /* UX 10 (C33): approving proposals makes new BOM lines that have no stock answer yet (the agent's own lookup is not a supply record).
    The student should not have to press Check stock: after an approval, one check runs for the lines that want one and have none

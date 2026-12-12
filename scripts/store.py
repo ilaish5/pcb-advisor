@@ -29,6 +29,7 @@ import board_layers  # noqa: E402
 import diagram_route  # noqa: E402
 import pinnames  # noqa: E402
 import project_guard  # noqa: E402
+import qty_text  # noqa: E402
 import role_refs  # noqa: E402
 import safeio  # noqa: E402
 import workspace  # noqa: E402
@@ -970,6 +971,8 @@ def propose_bom(project, line, changes, reason="", sources=(), library=None, ses
                 if r.get("key") != line:
                     rows.setdefault(r["key"], (r.get("role"), r.get("refs")))
             count_note = role_refs.count_warning(line, eff_role, reason, eff_refs, list(rows.values()))      # R3 round 2: a warning on the card, never a refusal
+            if not count_note:                  # E-#S2: the card's own words state a count (pair, x2, one per pin of 2) that the quantity does not match
+                count_note = qty_text.warning(eff_role, " ".join(str(x) for x in (reason, changes.get("note") or existing.get(line, {}).get("note")) if x), eff_refs)
     if line in existing and all(_cards_equal(existing[line].get(k), v) for k, v in changes.items()):
         # W8: a card that would change nothing (every field already holds that value, or the only field was a quantity the line already has) is no card
         shown = ", ".join(f"{k} = {_fmt_field(v)}" for k, v in (asked_changes or changes).items()) or "no field"
