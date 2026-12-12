@@ -197,7 +197,7 @@ function diffHTML(p) {
   const short = (p.role_finding ? `<p class="why" dir="auto">${tag('Check qty', 'warn')} ${esc(p.role_finding)}</p>` : '') +
     (p.role_finding && p.role_missing > 0 && p.line ? `<div class="acts">${btn('Propose the missing refs', {kind: 'line', size: 'sm', act: 'bom-propose-missing', line: p.line, title: 'Raises this card with the missing refs. You approve it as usual.'})}</div>` : '') +
     (p.linked_note ? `<p class="why" dir="auto">${tag('One move', 'warn')} ${esc(p.linked_note)}</p>` : '') +
-    (p.count_warning ? `<p class="why" dir="auto">${tag('Check qty', 'warn')} ${esc(p.count_warning)}</p>` : '');       // R3: the role suggests more parts than the card has: a warning, the card is not blocked
+    (p.count_warning ? `<p class="why" dir="auto">${tag('Check qty', 'warn')} ${esc(p.count_warning)}</p><div class="acts">${btn('Ask the agent to fix the quantity', {kind: 'line', size: 'sm', act: 'prop-fix-qty', pid: p.id, line: p.line, title: 'Asks the agent in the chat to correct this card. You approve it as usual.'})}</div>` : '');       // R3: the role suggests more parts than the card has: a warning, the card is not blocked
   const ck = p.checks || {};   // R3 / W13: the datasheet-mandated checks (crystal gm_crit, regulator Tj); they inform, Approve stays available
   const checks = (ck.flags || []).map(t => `<p class="why" dir="auto">${tag('Fails a datasheet check', 'warn')} ${esc(t)}</p>`).join('') +
     (ck.not_determined || []).map(t => `<p class="why" dir="auto">${tag('Not checked', '')} ${esc(t)}</p>`).join('');
