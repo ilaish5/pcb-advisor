@@ -3939,6 +3939,12 @@ def route_on(prj, pcb, replace=False, seconds=None, keep_partial=False, pitch=0.
     plan = route_cache.load(plan_cache, ckey) if keep_partial and ckey else None
     if plan is not None:
         report_progress(progress.make("Using the route planned a moment ago: nothing is planned again", phase=2, phases=4, elapsed=0))
+        if plan["failed"]:      # the rest run puts its effort on the open nets: rip-up of their neighbours, a bigger budget; a better plan is kept again
+            better = route.plan_rest(doc, box, rules, plan, only=only, pitch=pitch, seconds=seconds or route.SEGMENT_S, max_seconds=None if seconds else route.SECONDS_MAX,
+                                     progress=progress_fn(), pour_net=None if shape else pour_net, planes=planes, layers=layers)
+            if len(better["failed"]) < len(plan["failed"]):
+                route_cache.save(plan_cache, ckey, better) if better["failed"] else route_cache.clear(plan_cache)
+            plan = better
     else:
         plan = route.plan_routes(doc, box, rules, only=only, pitch=pitch, seconds=seconds or route.SEGMENT_S, max_seconds=None if seconds else route.SECONDS_MAX,
                                  progress=progress_fn(), pour_net=None if shape else pour_net, planes=planes, layers=layers)

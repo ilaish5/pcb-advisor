@@ -32,6 +32,8 @@ HIST_STEP = 0.8
 ROUNDS_MAX = 90           # negotiation rounds at most
 EXPANSIONS = 120_000_000  # cells all searches together may expand: the deterministic limit (the clock is a safety cap)
 STALL = 25                # rounds without fewer overlapping nets before giving up on negotiation
+LEGALISE_S = 60.0         # seconds each net taken off at the end (_legalise) may search for its way, whatever the plan's clock says
+LEGALISE_SHARE = 0.1      # ... and the share of the plan's cell budget (cap) it may add for them
 NECK_MIN = 0.127          # JLC's narrowest track, mm; a neck is never narrower than this nor than the board's width rule allows
 WINDOW_MM = 7.0           # a search is first held to this far round its ends
 NECK_COST = 1.3           # cost factor of a necked step: the full width wherever it fits
@@ -746,7 +748,12 @@ class Negotiator:
             net.paths, net.vias = [], []
             off.append(net)
             bad = bad_now()
+        clock, cap0 = self.deadline, self.cap
+        if off and (self.spent > self.cap or R.late(clock)):          # the plan's time or cells ended the rounds: the nets that are off now were not given up on,
+            self.cap = max(self.cap, self.spent + int(LEGALISE_SHARE * cap0))      # so each keeps a search of its own (time and cells), not a dropped "ran out of time"
         for net in sorted(off, key=lambda n: (len(self.pads[n.name]), R._hpwl(self.pads[n.name]), n.name)):
+            if R.late(clock):
+                self.deadline = time.time() + LEGALISE_S
             why = self.route(net, 0.0, hard=True)
             if why is None:
                 self.occupy(net, wides[net.name])
@@ -761,6 +768,7 @@ class Negotiator:
             net.why = (f"{why}" if status in ("time", "budget") else
                        f"no way from {joined} without crossing the tracks of {', '.join(names[:6]) or 'other nets'}"
                        f" ({rounds} rounds of rip-up and reroute did not make room)")
+        self.deadline, self.cap = clock, cap0
 
     def _crossed(self, net, wides, live):
         """Names of the nets whose copper the net's (relaxed) paths are too close to."""
@@ -968,18 +976,19 @@ class Negotiator:
         return left
 
 
-def plan(doc, box, rules=None, pitch=0.1, seconds=600.0, only=None, pour_net=None, planes=None, layers=2, log=None, expansions=None, clock=None):
+def plan(doc, box, rules=None, pitch=0.1, seconds=600.0, only=None, pour_net=None, planes=None, layers=2, log=None, expansions=None, clock=None, fixed=()):
     """Route a placed board; the arguments and the result are those of route.plan_routes. layers=4: Mid-Layer 2 is a third routing
     layer unless a plane lies on it (R02): then signals stay on top and bottom, and only when that leaves nets unrouted is the plane
     layer used for signals as well (the plane is poured around the tracks). The result's "plane_signals" says so:
-    {"layer", "nets", "segments"}, None when no signal lies on a plane layer. Mid-Layer 1 is never used."""
+    {"layer", "nets", "segments"}, None when no signal lies on a plane layer. Mid-Layer 1 is never used.
+    fixed: route items of nets that stay as they are (the rest run, route.plan_rest): other copper that the nets of `only` keep away from."""
     plane_on_mid2 = layers == 4 and any(v == "mid2" for v in (planes or {}).values())
     t0 = time.time()
     first = seconds * 0.6 if plane_on_mid2 and clock is None else seconds        # the retry keeps a share of the budget
-    res = _plan(doc, box, rules, pitch, first, only, pour_net, planes, layers, log, expansions, clock, mid_for_signals=not plane_on_mid2)
+    res = _plan(doc, box, rules, pitch, first, only, pour_net, planes, layers, log, expansions, clock, fixed, mid_for_signals=not plane_on_mid2)
     if plane_on_mid2 and res["failed"]:
         left = max(1.0, seconds - (time.time() - t0))
-        res2 = _plan(doc, box, rules, pitch, left, only, pour_net, planes, layers, log, expansions, clock, mid_for_signals=True)
+        res2 = _plan(doc, box, rules, pitch, left, only, pour_net, planes, layers, log, expansions, clock, fixed, mid_for_signals=True)
         if len(res2["failed"]) < len(res["failed"]):                 # the plane layer is used only when it routes more nets
             res = res2
     plane_nets = set((planes or {}).keys())
@@ -989,7 +998,7 @@ def plan(doc, box, rules=None, pitch=0.1, seconds=600.0, only=None, pour_net=Non
     return res
 
 
-def _plan(doc, box, rules, pitch, seconds, only, pour_net, planes, layers, log, expansions, clock, mid_for_signals=True):
+def _plan(doc, box, rules, pitch, seconds, only, pour_net, planes, layers, log, expansions, clock, fixed=(), mid_for_signals=True):
     from altium import netcurrent, pair as _pair
     t0 = time.time()
     rules = rules or R.rules_from_doc(doc)
@@ -1005,7 +1014,7 @@ def _plan(doc, box, rules, pitch, seconds, only, pour_net, planes, layers, log, 
         deadline.track(rt)                      # the pairs are searched under the routing clock: stall by work, never by their own 30 s
     pair_state = _pair.pre_route(rt, rules, nets, deadline if clock is not None else t0 + min(30.0, seconds), doc)
     _pair.fallback_ties(rt, rules, pair_state)
-    fixed_items = [it for n in sorted(rt.routed) for it in rt.routed[n]["items"]] + [it for n in sorted(rt.tie) for it in rt.tie[n]["items"]]
+    fixed_items = [it for n in sorted(rt.routed) for it in rt.routed[n]["items"]] + [it for n in sorted(rt.tie) for it in rt.tie[n]["items"]] + list(fixed)
     done = set(pair_state["done"])
 
     plan_w = netcurrent.net_widths(nets, rules, rules.get("net_current"), rules.get("net_estimate"), rules.get("copper_oz") or 1.0,
@@ -1114,7 +1123,7 @@ def _plan(doc, box, rules, pitch, seconds, only, pour_net, planes, layers, log, 
     repaired = 0
     shapes = ng.shapes
     while True:
-        vs = R._violations(shapes, items, rules, box)
+        vs = R._violations(shapes, items + list(fixed), rules, box)
         hit = sorted({n for _m, ns in vs for n in ns if n in routed})
         if not hit:
             break
