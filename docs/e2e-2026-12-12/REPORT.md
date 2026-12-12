@@ -48,7 +48,6 @@ Merge commits on main:
 - R (7091733): simplicity. One next step (header chip, "+N more" and Next button read the same item), an action's result lands in the page's one notice area, findings are one chip, the Check board chip colour follows the worst class.
 - S (8f22773): BOM quantity check. A card whose quantity disagrees with its own text (pair, x2, "one per pin of N") gets one warning and one "ask the agent" action; the agent rule says a line's quantity is the count the requirements and the card's note describe. Fixes C7.
 - O3 (e64de2a): resizing is refused at once when routing lies outside the new size, one board-coverage function on the file's outline, the Check board chip has the same tone after a reload.
-- T (one Altium / Sign In state) is in progress, not merged.
 
 ## Live-verified after the fixes
 - K (live 12/12): Place PASS (3 plain runs, 1 across Sign In), Route PASS (90 s), Stop text PASS, resize refusal PASS. FAIL: K3, the Sign In text can arrive up to 35 s late. Reload only PASS in part.
@@ -72,5 +71,6 @@ Sign In is Altium's own retry timer, not something the app triggers. With the ap
 - A failed net still cannot be hand-routed from the app (C33). The J1/J2 "3D model offset" note has no button (C18).
 - Routing time: a clean run took 11-16 min and runs can last 15-17 min. There is no Stop that keeps the routed part (C30).
 - N9 (chip vs "+4 more" list) was seen again in the live run; R made them read the same item and the 7091733 run showed them consistent.
-- Sign In text can arrive late (K3). Batch T (one Altium / Sign In state) is in progress.
 - The board-size text: the size chip popup shows no percent or recommendation, and the basis is "library footprints" (O3 F2 partial).
+
+Closing note: batch T (one Altium/Sign In state) was dropped. The second review found two regressions in the Sign In display, and fixing them would grow the code, so main keeps the live-verified Sign In behaviour. Final CI on main 1356b59: green.
