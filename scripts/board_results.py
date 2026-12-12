@@ -195,7 +195,8 @@ def class_note(rules, violations, total=None, layers=None, measured=True, routed
         return ""
     import readiness
     nr = 0 if routed else readiness.unrouted_count(rules)
-    return f"; JLC classes of the violations: {readiness.class_words(readiness.classify(rules, violations, total, layers, measured), nr)}"
+    return (f"; JLC classes of the violations: "
+            f"{readiness.class_words(readiness.classify(rules, violations, total, layers, measured), nr, readiness.broken_count(rules))}")
 
 
 def drc_summary(res):

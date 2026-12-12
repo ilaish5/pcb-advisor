@@ -96,6 +96,8 @@ def line_class(line, layers=None):
             limit = {"pad-pad": _PAD_HOLES_MM, "via-via": _VIA_HOLES_MM}.get(pair)
         else:
             limit = _track_limit(layers, mm) if pair in ("track-track", "arc-track", "arc-arc") else _PAD_SPACE_MM.get(pair)
+            if limit is None and mm >= max(_PAD_SPACE_MM.values()) - 1e-6:
+                return "JLC-accept"       # a pair of objects this table has no number for: still above the largest spacing minimum of the fab, so it accepts it
     else:
         return "unclassified"
     if limit is None:
@@ -125,14 +127,36 @@ def classify(rules, violations, total=None, layers=None, measured=True):
     return out
 
 
-def class_words(by_class, not_routed=0):
+_BROKEN_WORDS = (("un-routed net", "open connection"), ("short-circuit", "short"))       # rule kinds that block outputs but are no fab-minimum problem
+
+
+def broken_words(rule, n):
+    """"2 open connections: the board would not work as drawn" for a connectivity rule (open connection, short), else None. By rule kind."""
+    s = _short(rule).lower().replace(" constraint", "")
+    for key, noun in _BROKEN_WORDS:
+        if s.startswith(key) or (key == "un-routed net" and s.startswith("unrouted net")):
+            return f"{n} {noun}{'' if n == 1 else 's'}: the board would not work as drawn"
+    return None
+
+
+def broken_count(rules):
+    """How many violations of the connectivity rules (open connections, shorts) a {rule: count} table holds."""
+    return sum(n for k, n in (rules or {}).items() if n and broken_words(k, n))
+
+
+def class_words(by_class, not_routed=0, broken=0):
     """"1 JLC-reject, 2 JLC-accept, 0 cosmetic" (and the unclassified ones when there are any). not_routed: Un-Routed Net violations on a board
-    that has no copper yet: they are "not routed yet", said apart, never counted as JLC-reject."""
+    that has no copper yet: they are "not routed yet", said apart, never counted as JLC-reject. broken: open connections and shorts: they block
+    outputs, but they are not below any fab minimum, so they are said apart too."""
     by = dict(by_class)
     if not_routed:
         by["JLC-reject"] = max(0, by["JLC-reject"] - not_routed)
+    broken = max(0, broken - not_routed)
+    broken = min(broken, by["JLC-reject"])
+    by["JLC-reject"] -= broken
     out = ", ".join(f"{by[c]} {c}" for c in CLASSES if c != "unclassified" or by[c])
-    return out + (f", {not_routed} not routed yet" if not_routed else "")
+    return (out + (f", {not_routed} not routed yet" if not_routed else "")
+            + (f", {broken} open connection(s) or short(s): the board would not work as drawn" if broken else ""))
 
 
 def unrouted_count(rules):

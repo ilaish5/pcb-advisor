@@ -1978,8 +1978,9 @@ def _with_pins_warning(project, res):
             not_checked = f"Not checked: routing completeness (Un-Routed Net rule): {nc['why']}"
         drc = readiness.drc_open(project)
         bc = drc["by_class"]
-        drc_words = (f"Open design rule check items: {drc['total']} on the PcbDoc as checked (the fab would stop on {bc['JLC-reject']}, unclassified "
-                     f"{bc['unclassified']}, cosmetic {bc['cosmetic']})" if drc["state"] == "checked" and drc["total"]
+        brk = min(max(0, readiness.broken_count(drc.get("by_rule")) - drc.get("not_routed", 0)), bc["JLC-reject"])
+        drc_words = (f"Open design rule check items: {drc['total']} on the PcbDoc as checked (the fab would stop on {bc['JLC-reject'] - brk}, "
+                     f"open connections or shorts {brk}, unclassified {bc['unclassified']}, cosmetic {bc['cosmetic']})" if drc["state"] == "checked" and drc["total"]
                      else f"The board check is {drc['state'].replace('_', ' ')}: {drc['why']}" if drc["state"] != "checked" else None)
     except Exception:       # noqa: BLE001
         pass
@@ -2369,7 +2370,10 @@ def _step_failed(project, sess, step, done, current, exc, unexpected):
             body["error"] = out["message"]
             reason = out["message"].rstrip(". ")
     if final and not unexpected and step == "route" and getattr(exc, "open_nets", None):
+        body["failed_why"] = dict(getattr(exc, "failed_why", None) or {})       # why each net failed, in a few words (the summary line names one)
         body["partial_offer"] = list(exc.open_nets)       # nets the router could not do: the page offers a partial route (the click is the consent)
+    if final and not unexpected and step in ("place", "route") and getattr(exc, "size_offer", None):
+        body["size_offer"] = list(exc.size_offer)       # no room: the page offers the recommended board size on the resize button (the click is the consent)
     offer = None if unexpected else getattr(exc, "close_offer", None)
     if offer:
         body["close_offer"] = offer         # a stuck Altium the guard did not close: the page offers "Close Altium and retry" (the click is the consent)
@@ -5632,6 +5636,8 @@ class Handler(BaseHTTPRequestHandler):
                 with project_busy(proj):
                     res = _gated(proj, bridge, "altium.resize_outline", lambda: bridge.resize_outline(proj, data.get("width"), data.get("height")),
                                  hold=False)      # no run line and no Stop on this button: a window of Altium's is refused at once, never waited for
+                    if _truthy(data.get("set_idea")) and not res.get("problems"):
+                        store.set_board_size(proj, data.get("width"), data.get("height"))      # a recommended size the student took is the idea's size too
             except bridge.BridgeError as exc:
                 return self._send(409, {"error": str(exc)})
             finally:

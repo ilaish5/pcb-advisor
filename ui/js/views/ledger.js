@@ -54,11 +54,14 @@ function ledgerItemHTML(it) {
       btn(erc ? 'Accept ERC result' : 'Accept…', {kind: 'link', size: 'sm', act: 'ledger-accept', lid: it.id, erc: erc ? '1' : undefined, jlc: it.jlc_reject ? '1' : undefined,
         title: it.jlc_reject ? 'The fab may reject this. Pick why it is fine, then confirm making it anyway.' : 'Pick why it is fine (one click). It is kept with the outputs.'})
     : it.state === 'accepted' ? btn('Open it again', {kind: 'link', size: 'sm', act: 'ledger-reopen', lid: it.id}) : '';
+  const fixFp = open && Array.isArray(it.fix_footprints) && it.fix_footprints.length    // the copper of a library footprint is below the fab's own minimum: the agent fixes the footprint
+    ? btn('Ask the agent to fix this footprint', {kind: 'line', size: 'sm', act: 'ask-agent', ask: 'Fix the library footprint of ' + it.fix_footprints.join(', ') + ': it is below the fab minimum (' + it.title + '). Rebuild it with the datasheet land pattern and tell me what you changed.',
+        title: 'Sends this to the agent in the chat'}) : '';
   const hist = (it.history || []).slice(-6).map(h => `<li><span class="m">${esc(String(h.ts || '').replace('T', ' ').slice(0, 16))}</span> ${esc(h.note || h.state)}</li>`).join('');
   return `<li class="lg-item" data-lg="${esc(it.id)}" data-state="${esc(it.state)}"><div class="lg-head"><span class="chip m">${esc(it.id)}</span> <strong>${esc(it.title)}</strong>
     <span class="tag ${tone}">${esc(stateText)}</span></div>${stale}${conflict}${check}${reason}
     <details class="lg-more"><summary>Details</summary><p>${esc(it.detail || 'No more detail.')}</p><ul class="lg-hist">${hist}</ul></details>
-    <div class="acts">${acts}</div></li>`;
+    <div class="acts">${acts}${fixFp}</div></li>`;
 }
 
 function ledgerLimitHTML(l) {

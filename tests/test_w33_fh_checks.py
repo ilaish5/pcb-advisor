@@ -19,7 +19,7 @@ def test_lines_are_classed_by_their_measured_value():
     assert readiness.line_class("Board Clearance Constraint (Gap=0mm) (All): (11.811mil < 12mil) Between ...") == "JLC-accept"
     assert readiness.line_class("Board Clearance Constraint (Gap=0mm) (All): (Collision < 12mil) Between ...") == "JLC-reject"
     assert readiness.line_class("Net Antennae (Tolerance=0mm) (All): Net Antennae: Via (1mm,1mm)") == "unclassified"
-    assert "2 JLC-reject, 1 JLC-accept, 1 cosmetic" in board_results.drc_summary(
+    assert "1 JLC-reject, 1 JLC-accept, 1 cosmetic, 1 open connection(s) or short(s)" in board_results.drc_summary(
         {"drc_line": "x, total 4", "rules": RULES, "violations": LINES, "total": 4})
 
 

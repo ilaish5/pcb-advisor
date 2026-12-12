@@ -383,7 +383,7 @@ function pvPlaceSeed(lp, chk, gone, fileGone) {
   if (chk && chk.ts && String(chk.ts) > String(lp.ts)) return null;
   const warnings = (lp.warnings || []).map(String);
   const text = (lp.summary ? 'Altium: ' + lp.summary : 'Altium placed the parts.') + (lp.stale ? ' The board changed after this placement.' : '');
-  return {kind: warnings.length ? 'warn' : 'ok', text, warnings, items: Array.isArray(lp.warning_items) && lp.warning_items.length ? lp.warning_items : undefined, step: 'place', seeded: true, seedTs: lp.ts};
+  return {kind: warnings.length && (!Array.isArray(lp.warning_items) || !lp.warning_items.length || pvWarnNeedsYou(lp.warning_items)) ? 'warn' : 'ok', text, warnings, items: Array.isArray(lp.warning_items) && lp.warning_items.length ? lp.warning_items : undefined, step: 'place', seeded: true, seedTs: lp.ts};
 }
 /* PLACE-SEED END */
 function pvSeedNote(page) {       // after a reload there is no note in memory: the last Place answer or board check is the one on the Layout page
@@ -543,6 +543,12 @@ function pvSaveOffer(n, busy) {
   return {step: n.saveOffer.step, replace: n.saveOffer.replace ? '1' : '', partial: n.saveOffer.partial ? '1' : '', label: 'Save in Altium and run again', title: 'Saves the board in Altium (your edits are kept) and runs this step again'};
 }
 /* SAVE-OFFER END */
+/* The recommended board size (the server's one rule, layout.recommend_size) on the existing resize path; it is gated like the resize button. */
+function pvSizeBtn(size) {
+  const w = Number(size[0]), h = Number(size[1]);
+  return btn(`Set board to ${w} × ${h} mm`, {size: 'sm', kind: 'line', act: 'pcb-size-set', w: String(w), h: String(h), disabled: pvBusy ? true : undefined,
+    title: 'Changes the board outline in the PcbDoc to the size the system recommends and sets the idea to it; the file is backed up first and the parts stay where they are'});
+}
 function pvNoteActs(n, page) {       // the buttons of a step's answer
   const so = pvSaveOffer(n, pvBusy);
   return (n.reloadOffer ? btn(n.reloadOffer === 'sheet' ? 'Reload the sheets from disk' : 'Reload the board from disk', {size: 'sm', kind: 'pri', act: 'altium-reload-board', kind2: n.reloadOffer, disabled: pvBusy ? true : undefined,
@@ -550,6 +556,7 @@ function pvNoteActs(n, page) {       // the buttons of a step's answer
     (so ? btn(so.label, {size: 'sm', kind: 'pri', act: 'altium-save-board', step: so.step, replace: so.replace, partial: so.partial, title: so.title}) : '') +
     (n.partial ? btn('Route the rest and leave ' + n.partial.join(', ') + ' open', {size: 'sm', kind: 'line', act: 'altium-step', step: 'route', partial: '1', disabled: pvBusy ? true : undefined,
       title: 'Routes every net that can be routed, keeps those tracks, and leaves ' + n.partial.join(', ') + ' unrouted for you to finish in Altium'}) : '') +
+    (n.sizeOffer ? pvSizeBtn(n.sizeOffer) : '') +
     (n.replace ? btn(n.againLabel || PV_STEPS[n.replace].again, {size: 'sm', kind: 'line', act: 'altium-step', step: n.replace, replace: '1', disabled: pvBusy ? true : undefined}) : '') +
     (n.closeOffer && n.step ? btn('Close Altium and retry', {size: 'sm', kind: 'pri', act: 'altium-close-retry', step: n.step, docs: (n.closeOffer.docs || []).join('|'), pid: n.closeOffer.pid || '', known: n.closeOffer.docs_known ? '1' : '', disabled: pvBusy ? true : undefined,
       title: 'Closes the stuck Altium (anything unsaved in it is lost), opens it again and runs this step again'}) : '') +
@@ -690,10 +697,12 @@ document.addEventListener('toggle', e => { const k = e.target && e.target.datase
 /* WARN-GROUPS BEGIN */
 /* The Place warnings, grouped by the KIND the server made them with (warning_items: [{kind, text}]; scripts/altium/layout.py WARNING_KINDS).
    Only item.kind is read, never the words: a missing or unknown kind is "Other". The requirement group starts open, the others closed. */
-const PV_WARN_KINDS = ['requirement', 'decap_distance', 'regression', 'holes', 'unchecked', 'chance', 'other'];       // mirrors layout.WARNING_KINDS (tests compare the two)
-const PV_WARN_GROUPS = [['requirement', 'Requirements not met'], ['decap_distance', 'Decoupling distance'],
+const PV_WARN_KINDS = ['requirement', 'needs_parts', 'decap_distance', 'regression', 'holes', 'unchecked', 'chance', 'other'];       // mirrors layout.WARNING_KINDS (tests compare the two)
+const PV_WARN_GROUPS = [['requirement', 'Requirements not met'], ['needs_parts', 'Parts to add to the BOM'], ['decap_distance', 'Decoupling distance'],
   ['regression', 'Worse than the previous placement'], ['other', 'Other']];       // holes, unchecked and chance have no group of their own: listed under Other
 const PV_WARN_ROWS = 5;
+const PV_WARN_INFORM = ['decap_distance', 'holes', 'chance'];       // these only inform: a Place answer with nothing else is not orange
+function pvWarnNeedsYou(items) { return (items || []).some(it => !PV_WARN_INFORM.includes(it && typeof it === 'object' && it.kind ? it.kind : 'other')); }
 function groupWarnings(items) {
   const by = {};
   for (const it of items || []) {
@@ -703,21 +712,31 @@ function groupWarnings(items) {
     const g = by[kind] || (by[kind] = {kind, count: 0, rows: []});
     g.count++;
     const row = g.rows.find(r => r.text === text);
-    if (row) row.n++; else g.rows.push({text, n: 1});
+    if (row) row.n++;
+    else {
+      const nr = {text, n: 1};
+      if (it && typeof it === 'object' && it.ask) nr.ask = String(it.ask);       // the request the row's button sends to the agent
+      if (it && typeof it === 'object' && Array.isArray(it.size) && it.size.length === 2) nr.size = it.size;       // the recommended board size
+      g.rows.push(nr);
+    }
   }
   return PV_WARN_GROUPS.filter(g => by[g[0]]).map(g => Object.assign({title: g[1]}, by[g[0]]));
 }
 function pvWarnLabel(groups) {
-  const total = groups.reduce((a, g) => a + g.count, 0), need = groups.filter(g => g.kind === 'requirement').reduce((a, g) => a + g.count, 0);
+  const total = groups.reduce((a, g) => a + g.count, 0), need = groups.filter(g => g.kind === 'requirement' || g.kind === 'needs_parts').reduce((a, g) => a + g.count, 0);
   return `Place: ${total} ${total === 1 ? 'warning' : 'warnings'}${need ? ` (${need} need you)` : ''}`;
 }
 function pvWarnGroupsHTML(groups, page, state) {       // state: data-pvk -> open (what the student toggled); nothing toggled = only the requirement group open
-  const li = r => `<li>${esc(r.text)}${r.n > 1 ? ` <span class="pv-x">×${r.n}</span>` : ''}</li>`;
+  const size = r => !r.size ? '' : typeof btn === 'function' ? ' ' + btn(`Set board to ${r.size[0]} × ${r.size[1]} mm`, {kind: 'line', size: 'sm', act: 'pcb-size-set', w: String(r.size[0]), h: String(r.size[1]), title: 'Changes the board outline to the recommended size'})
+    : ` <button type="button" class="btn line sm" data-act="pcb-size-set" data-w="${esc(r.size[0])}" data-h="${esc(r.size[1])}"><span>Set board to ${esc(r.size[0])} × ${esc(r.size[1])} mm</span></button>`;
+  const ask = r => !r.ask ? '' : typeof btn === 'function' ? ' ' + btn('Ask the agent to add them', {kind: 'line', size: 'sm', act: 'ask-agent', ask: r.ask, title: 'Sends this to the agent in the chat'})
+    : ` <button type="button" class="btn line sm" data-act="ask-agent" data-ask="${esc(r.ask)}"><span>Ask the agent to add them</span></button>`;
+  const li = r => `<li>${esc(r.text)}${r.n > 1 ? ` <span class="pv-x">×${r.n}</span>` : ''}${ask(r)}${size(r)}</li>`;
   const isOpen = (k, dflt) => (state && state[k] !== undefined ? state[k] : dflt) ? ' open' : '';
   return groups.map(g => {
     const k = `${page}:wg:${g.kind}`, ka = `${page}:wa:${g.kind}`, head = g.rows.slice(0, PV_WARN_ROWS), rest = g.rows.slice(PV_WARN_ROWS);
     const all = rest.length ? `<details class="pv-wg-all" data-pvk="${ka}"${isOpen(ka, false)}><summary>Show all ${g.rows.length}</summary><ul>${rest.map(li).join('')}</ul></details>` : '';
-    return `<details class="pv-wg" data-pvk="${k}"${isOpen(k, g.kind === 'requirement')}><summary>${esc(g.title)} <span class="pv-wg-n">${g.count}</span></summary><ul>${head.map(li).join('')}</ul>${all}</details>`;
+    return `<details class="pv-wg" data-pvk="${k}"${isOpen(k, g.kind === 'requirement' || g.kind === 'needs_parts')}><summary>${esc(g.title)} <span class="pv-wg-n">${g.count}</span></summary><ul>${head.map(li).join('')}</ul>${all}</details>`;
   }).join('');
 }
 /* WARN-GROUPS END */
@@ -775,7 +794,7 @@ function pvResultTone(step, r) {
   if ((step === 'drc' || step === 'route') && (r.complete === false || r.drc_complete === false)) return 'warn';
   if (total > 0) return 'warn';
   if (step === 'drc' && (total === undefined || total === null)) return 'warn';       // no total in the answer: nothing says the board is clean
-  if (step === 'place' && (r.warnings || []).length) return 'warn';
+  if (step === 'place' && (r.warnings || []).length) { const inform = Array.isArray(r.warning_items) && r.warning_items.length && !pvWarnNeedsYou(r.warning_items); return inform ? 'ok' : 'warn'; }       // warnings that only inform are not orange
   return (r.warnings || []).length ? 'warn' : 'ok';
 }
 async function pvFinish(step, r, lost, flags) {      // the answer of a step (from its own POST, or read after a reload): the note, then the pages read again
@@ -794,7 +813,7 @@ async function pvFinish(step, r, lost, flags) {      // the answer of a step (fr
     else if (r && r.gone) pvNote[c.page] = {kind: 'warn', text: 'The step ended while this page was loading, and its answer went to the page that started it. Look at the board in Altium, and at the chat, before starting it again.'};       // ended, not "succeeded": this page never saw the answer
     else if (r && r.stopped) pvNote[c.page] = {kind: 'warn', stopped: true, text: (pvPrepNames(r) ? 'Altium ' + pvPrepNames(r) + '. ' : '') + r.message};       // Stop: "Stopped after <step>; nothing after it ran."
     else if (r && r.outcome && r.outcome.rejected) pvNote[c.page] = {kind: 'warn', text: first + (r.error || r.summary || r.outcome.message || ''), outcome: r.outcome, raw: r.summary_raw || r.error || '', warnings: r.warnings || [], from: 0};       // a rejected route always raises: its outcome is shown, with the error text inside it (U4)
-    else if (!r || r.error) pvNote[c.page] = {kind: 'bad', text: first + ((r && r.error) || 'no answer from the server'), partial: r && Array.isArray(r.partial_offer) && r.partial_offer.length ? r.partial_offer : undefined, closeOffer: r && r.close_offer ? r.close_offer : undefined, saveOffer: r && r.save_offer ? {step, replace: !!(flags && flags.replace), partial: !!(flags && flags.partial)} : undefined, reloadOffer: r && r.reload_offer ? r.reload_offer : undefined};
+    else if (!r || r.error) pvNote[c.page] = {kind: 'bad', text: first + ((r && r.error) || 'no answer from the server'), partial: r && Array.isArray(r.partial_offer) && r.partial_offer.length ? r.partial_offer : undefined, sizeOffer: r && Array.isArray(r.size_offer) && r.size_offer.length === 2 ? r.size_offer : undefined, closeOffer: r && r.close_offer ? r.close_offer : undefined, saveOffer: r && r.save_offer ? {step, replace: !!(flags && flags.replace), partial: !!(flags && flags.partial)} : undefined, reloadOffer: r && r.reload_offer ? r.reload_offer : undefined};
     else pvNote[c.page] = {kind: pvResultTone(step, r), text: 'Altium: ' + (pvPrepNames(r) ? pvPrepNames(r) + ', then: ' : '') + (r.summary || 'done.'), warnings: r.warnings || [], items: Array.isArray(r.warning_items) ? r.warning_items : undefined, from: c.page === 'outputs' ? 0 : c.page === 'rules' ? 999 : undefined, step};       // outputs: all warnings are listed; rules: the summary already says each one, so the list adds none
     if (pvNote[c.page] && step === 'route' && !(r && r.error) && (r.warnings || []).some(w => String(w).startsWith('crystal rule, open finding'))) {
       Object.assign(pvNote[c.page], {kind: 'warn', replace: 'route', againLabel: 'Route again'});       // R3 / W31: drawn, with the crystal finding open: one click to route again, one to keep it
@@ -932,6 +951,12 @@ function ercHTML() {       // the chip of Altium's own check
   const needs = !!(e.error || (e.warnings || []).length || (e.rows || []).length);
   return {k: 'sch:erc', fact: 'erc', type: 'check', tone, label, title, panel: `<p>${from}<b>${esc(title)}.</b>${esc(tail)}</p>${needs ? ercDetailsHTML(e) : ''}`};
 }
+onAct('ask-agent', (el, d) => {       // one click: the prefilled request goes to the agent through the chat's own send
+  if (!d.ask) return;
+  if (typeof showChat === 'function') showChat();
+  setView('chat');
+  send(d.ask, {ctx: null, generated: true});
+});
 onAct('sch-ask-draw', () => {
   if (typeof showChat === 'function') showChat();
   setView('chat');
@@ -1217,6 +1242,19 @@ async function loadPcbOutline() {
   root.querySelectorAll(':scope > .pv-status, :scope > .pv-status-panel, :scope > .pv-status-extra').forEach(el => el.remove());
   head.insertAdjacentHTML('afterend', pcbStatusHTML());       // the status row again, now with (or without) the board-size chip
 }
+onAct('pcb-size-set', async (el, d) => {       // the recommended size: the same resize path, and the idea takes the size too
+  const w = Number(d.w), h = Number(d.h);
+  if (!(w > 0 && h > 0)) return;
+  el.disabled = true;
+  try {
+    const r = await api('/api/altium/outline-resize', {width: w, height: h, set_idea: true});
+    toast(r.warnings && r.warnings.length ? 'Board resized. ' + r.warnings[0] : 'Board resized to ' + w + ' × ' + h + ' mm');
+    delete pvNote.pcb;
+    pcbSvgCache.key = '';
+    await loadPcb();
+  } catch (err) { toast(err.message || 'The board could not be resized'); el.disabled = false; }
+  await loadPcbOutline();
+});
 onAct('pcb-outline-resize', async (el) => {
   const o = pcbOutline;
   if (!o || !o.idea) return;
