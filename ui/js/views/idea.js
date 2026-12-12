@@ -329,14 +329,16 @@ function descHTML() {
     : (goal ? btn('', {size: 'sm', icon: 'edit', act: 'edit-desc', title: 'Edit description'}) : '');
   const content = goal
     ? `<p class="desc-text" dir="auto">${proposed ? tag('Proposed', 'warn') + ' ' : draftMark(((S.idea_draft || {}).marks || {}).goal, I.goal_by === 'agent')}<span dir="auto">${esc(goal)}</span></p>`
-    : `<button type="button" class="desc-empty" data-act="edit-desc">Describe the board in a few sentences</button>`;
+    : `<button type="button" class="desc-empty" data-act="describe-in-chat" title="The agent writes the description here from what you tell it">Describe the board in the chat</button>`;
+  // no description yet: the chat is the one place to describe the board (no second box to type it in); an existing description is edited in place
+  const form = !goal ? '' : `<div class="desc-edit-form" hidden>
+          <textarea class="in desc-edit-text" maxlength="3000" rows="3" placeholder="Describe the board in a few sentences" aria-label="Board description" title="Ctrl+Enter saves, Esc cancels" dir="auto">${esc(goal)}</textarea>
+          <div class="acts">${btn('Save', {size: 'sm', kind: 'line', act: 'save-desc'})}${btn('Cancel', {size: 'sm', act: 'cancel-desc'})}</div>
+        </div>`;
   return `<div class="desc-block${proposed ? ' is-proposed' : ''}"${titleAttr}>
       <div class="desc-main">
         <div class="desc-view">${content}</div>
-        <div class="desc-edit-form" hidden>
-          <textarea class="in desc-edit-text" maxlength="3000" rows="3" placeholder="Describe the board in a few sentences" aria-label="Board description" title="Ctrl+Enter saves, Esc cancels" dir="auto">${esc(goal)}</textarea>
-          <div class="acts">${btn('Save', {size: 'sm', kind: 'line', act: 'save-desc'})}${btn('Cancel', {size: 'sm', act: 'cancel-desc'})}</div>
-        </div>
+        ${form}
       </div>
       <div class="desc-acts">${acts}</div>
     </div>`;
@@ -879,6 +881,7 @@ onAct('undo-diagram', async () => {
   render(true);
   toast('Diagram change undone');
 });
+onAct('describe-in-chat', () => { if (typeof showChat === 'function') showChat(true); });
 onAct('edit-desc', (el) => {
   const block = descBlockOf(el);
   if (block) openDescEdit(block);

@@ -25,7 +25,7 @@ def _lines():
 def test_count_is_one_number_set():
     supply = {"a": {"LCSC": {"stock": 5}}, "e": {"LCSC": {"stock": 0}}, "f": {"LCSC": {"stock": 9}}}
     c = ca.stock_count(_lines(), supply)
-    assert c == {"lines": 5, "looked_up": 2, "no_part_number": 2, "no_answer": 1}
+    assert c == {"lines": 5, "in_stock": 1, "short": 1, "looked_up": 2, "no_part_number": 2, "no_answer": 1}
 
 
 def test_a_keyed_run_and_a_full_run_say_the_same_count():

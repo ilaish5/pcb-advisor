@@ -250,8 +250,8 @@ function propCitesIdea(p) {
 function propNoSource(p) {
   return !((p && p.sources) || []).length && SPEC_CLAIM.test(String((p && p.reason) || '')) && !propCitesIdea(p);
 }
-const NO_SOURCE_TIP = 'The card states figures but lists no datasheet page and cites no Idea requirement. Check them before you approve.';
-function noSourceTag(on) { return on ? tag('No source', 'warn', NO_SOURCE_TIP) : ''; }
+const NO_SOURCE_TIP = 'The card states a figure but names no datasheet page or Idea requirement: check it before you approve.';
+function noSourceTag(on) { return on ? tag('Value not backed by a datasheet', 'warn', NO_SOURCE_TIP) : ''; }       // says what is missing, in plain words
 function proposalRow(r, decided, stack) {
   const cells = PTBL_COLS.map(([k, , c]) => `<td class="${c}" dir="auto">${r[k] || r[k] === 0 ? `<span class="${k === 'mpn' || k === 'lcsc' ? 'm' : ''}">${kesc(r[k])}</span>` : '<span class="muted">·</span>'}</td>`).join('');
   const flag = r.unverified ? '<span class="tag warn ptr-flag" title="The agent could not confirm this part number. Check it before you approve.">Unverified</span>' : '';
@@ -272,12 +272,14 @@ function proposalRow(r, decided, stack) {
   return `<tr class="ptr${r.unverified ? ' unv' : ''}${r.struck ? ' struck' : ''}" data-pid="${kesc(r.id)}">${tick}` +
     `<th scope="row" class="c-ref">${r.isNew ? '<span class="t">New</span> ' : ''}<b>${kesc(r.ref)}</b>${r.nosrc ? '<br>' + noSourceTag(true) : ''}</th>${cells}<td class="c-why">${flag}${short}${why}</td>${tail}</tr>`;
 }
+/* THE words for a count of BOM rows: a line is one BOM row, parts are the sum of their quantities (stages.count_words says the same on the server) */
+function lineCountText(lines, parts) { return `${lines} ${lines === 1 ? 'line' : 'lines'}, ${parts} ${parts === 1 ? 'part' : 'parts'}`; }
 function proposalTable(rows, o) {
   o = o || {};
   const head = (o.decided ? '' : '<th class="c-tick"><span class="sr">Include</span></th>') + '<th class="c-ref">Ref</th>' +
     PTBL_COLS.map(([, label, c]) => `<th class="${c}">${label}</th>`).join('') + (o.stack ? '' : '<th class="c-why">Why</th>') + (o.decided ? '<th class="c-act"><span class="sr">Actions</span></th>' : '');
   const total = rows.reduce((n, r) => n + (r.qty || 0), 0);
-  const sum = total ? `<p class="ptbl-total muted">${total} ${total === 1 ? 'part' : 'parts'} in ${rows.length} ${rows.length === 1 ? 'line' : 'lines'}</p>` : '';
+  const sum = total ? `<p class="ptbl-total muted">${lineCountText(rows.length, total)}</p>` : '';
   return `${sum}<div class="ptbl-wrap${o.cls ? ' ' + kesc(o.cls) : ''}" tabindex="0" role="region" aria-label="Proposed parts"><table class="tbl ptbl"><thead><tr>${head}</tr></thead>` +
     `<tbody>${rows.map(r => proposalRow(r, o.decided, o.stack)).join('')}</tbody></table></div>`;
 }

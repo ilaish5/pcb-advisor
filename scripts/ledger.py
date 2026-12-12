@@ -569,6 +569,28 @@ def _evidence(project, sha, scope, examined, failed, check, detail=""):
     return {"ts": _now(), "check": check, "sha256": sha, "in_scope": scope, "examined": examined, "failed": failed, "detail": detail}
 
 
+# E-M6: a finding about the BOM's own data has a condition the tool can read. These checks need no board file and no click: they run again whenever
+# the ledger is read (so after every BOM change) and close the finding when the condition is met. A finding without one stays manual.
+def _data_part_numbers(project):
+    fitted = [l for l in store.bom_lines(project) if store.qty(l)]
+    bad = [l for l in fitted if not store.has_part_number(l)]
+    if not fitted:
+        return None, "there are no fitted BOM lines to check yet", 0, 0
+    return not bad, (f"{len(bad)} fitted line(s) still have no part number" if bad else "every fitted line has a supplier part number"), len(fitted), len(bad)
+
+
+def _data_pins_read(project):
+    # the DERIVED BOM and the gate's own count: the raw bom-log lines carry no pin data, so they would call every part "read"
+    fitted = [l for l in store.bom(project, write=False) if store.qty(l)]
+    if not fitted:
+        return None, "there are no fitted BOM lines to check yet", 0, 0
+    bad = store.pins_to_resolve(project)
+    return not bad, (f"{len(bad)} part(s) have pins nobody has read against a datasheet" if bad else "no part waits for its pins to be read"), len(fitted), len(bad)
+
+
+DATA_CHECKS = {"bom_part_numbers": _data_part_numbers, "pins_read": _data_pins_read}
+
+
 def check_item(project, item, runner=None):
     """Run the item's check on the file as it is now. Returns {"status": pass|fail|not_checked, "detail", "evidence"}."""
     cur = _pcb_sha(project)
@@ -598,6 +620,11 @@ def check_item(project, item, runner=None):
         return {"status": "pass" if n == 0 else "fail", "detail": f"the board check shows {n} violations", "evidence": ev, "count": n}
     if typ == "placement":
         return _check_placement(project, item, cur)
+    if typ in DATA_CHECKS:
+        ok, detail, n, bad = DATA_CHECKS[typ](project)
+        if ok is None:
+            return {"status": "not_checked", "detail": detail, "evidence": None}
+        return {"status": "pass" if ok else "fail", "detail": detail, "evidence": _evidence(project, "", n, n, bad, typ, detail), "count": bad}
     return {"status": "not_checked", "detail": "the tool has no automatic check for this step. Accept it with a note of what you did, or leave it open.",
             "evidence": None}
 
@@ -1088,6 +1115,21 @@ def sync_drc(project):
         return doc
 
 
+def sync_data(project):
+    """Close every open finding whose BOM-data condition (DATA_CHECKS) is met now. Nothing is reopened or added here."""
+    with _LOCK:
+        doc = load(project)
+        todo = [it for it in doc["items"] if it["state"] in OPEN_STATES and (it.get("check") or {}).get("type") in DATA_CHECKS]
+        if not todo:
+            return
+        for it in todo:
+            res = check_item(project, it)
+            if res["status"] == "pass":
+                it["last_check"] = {**res["evidence"], "status": "pass"}
+                _hist(it, "closed", f"checked automatically after a BOM change: {res['detail']}")
+        _save(project, doc)
+
+
 def view(project):
     """The ledger as the pages and the manifest read it. An accepted item whose board file has changed since is open again."""
     with _LOCK:
@@ -1103,6 +1145,10 @@ def view(project):
             sync_erc(project)
         except Exception as exc:       # noqa: BLE001
             print(f"(ledger: ERC sync failed: {type(exc).__name__}: {exc})", file=sys.stderr)
+        try:
+            sync_data(project)
+        except Exception as exc:       # noqa: BLE001
+            print(f"(ledger: data checks failed: {type(exc).__name__}: {exc})", file=sys.stderr)
         try:
             backfill(project)
         except Exception as exc:       # noqa: BLE001
@@ -1243,8 +1289,9 @@ def _action(project, a, ctx):
     if not title:
         raise ValueError("ledger.track needs a title")
     sk = stable_key("hand_step", title, str(a.get("detail") or ""))
+    chk = str(a.get("check") or "")
     it = add(project, sk or key_of(title), "hand_step", title, str(a.get("detail") or ""), page=str(a.get("page") or ""), source="agent",
-             extra={"skey": sk} if sk else None)
+             check={"type": chk} if chk in DATA_CHECKS else None, extra={"skey": sk} if sk else None)       # an unknown name is no check: the step stays manual
     return f"ledger.track:{it['id']}"
 
 

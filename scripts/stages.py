@@ -32,6 +32,25 @@ def _plural(n, one, many=None):
     return f"{n} {one if n == 1 else (many or one + 's')}"
 
 
+def count_words(lines, parts):
+    """THE words for a count of BOM rows: a line is one BOM row, parts are the sum of their quantities (the UI's lineCountText says the same)."""
+    return f"{_plural(lines, 'line')}, {_plural(parts, 'part')}"
+
+
+def proposed_counts(model):
+    """{lines, parts} of the BOM proposals waiting for approval (a delete is no proposed part; the UI's propCounts counts the same way)."""
+    known = {l.get("key"): l for l in model.get("bom") or []}
+    lines = parts = 0
+    for p in model.get("proposals") or []:
+        c = p.get("changes") or {}
+        if p.get("status") != "pending" or p.get("kind", "bom") != "bom" or c.get("deleted") or c.get("remove") or str(p.get("kind") or "").startswith("delete"):
+            continue
+        refs = (c.get("refs") if isinstance(c.get("refs"), list) and c.get("refs") else None) or (known.get(p.get("line")) or {}).get("refs") or [p.get("line")]
+        lines += 1
+        parts += len(refs)
+    return {"lines": lines, "parts": parts}
+
+
 def _stage(sid, state, reason="", severity="", open_=0, gate=None, next_=None):
     return {"id": sid, "state": state, "severity": severity, "reason": reason, "open": int(open_ or 0),
             "gate": gate or {"blocked": False, "why": "", "page": ""}, "next": next_ or {"label": "", "act": ""}, "primary": False}
@@ -60,11 +79,12 @@ def idea_stage(model):
 
 def bom_stage(model, pins=0):
     """The BOM's counts, server side (what shell.js stageStatus('bom') used to count in the browser)."""
-    total = out = wrong = review = unchecked = 0
+    total = out = wrong = review = unchecked = n_parts = 0
     for l in model.get("bom") or []:
         if l.get("dnp") or l.get("nobuy"):
             continue
         total += 1
+        n_parts += store.qty(l)
         supply = l.get("supply")
         if any(isinstance(v, dict) and v.get("code_mismatch") for v in (supply or {}).values()):
             wrong += 1
@@ -78,7 +98,8 @@ def bom_stage(model, pins=0):
         # W3: parts the agent proposed are waiting: approving them is the next step, whatever the idea says
         waiting = [p for p in model.get("proposals") or [] if p.get("status") == "pending" and p.get("kind", "bom") == "bom"]
         if waiting:
-            return _stage("bom", "not_started", f"{_plural(len(waiting), 'proposed part')} waiting for your approval", next_={"label": "Approve the proposed parts", "act": "go:bom"})
+            pc = proposed_counts(model)
+            return _stage("bom", "not_started", f"{count_words(pc['lines'], pc['parts'])} proposed, waiting for your approval", next_={"label": "Approve the proposed parts", "act": "go:bom"})
         # the next step is the idea only while it is not confirmed; after that the parts are the work (the chat chip said "Idea" for ever)
         if (model.get("idea") or {}).get("confirmed"):
             return _stage("bom", "not_started", "No parts yet", next_={"label": "Propose the parts", "act": "go:bom"})
@@ -88,18 +109,20 @@ def bom_stage(model, pins=0):
         parts.append(f"{out} out of stock")
     if wrong:
         parts.append(f"{wrong} with the wrong LCSC code")
-    if review:
-        parts.append(f"{review} to review in the library")
-    if unchecked:
-        parts.append(f"{unchecked} not checked yet")
+    # one end state of the approval: every line approved says so with the BOM's own counts; what the library and the stock check still need is said
+    # by their own stage and page, never in the BOM's header (E-M7)
+    held = proposed_counts(model)["lines"]
+    # while proposals wait, the item keeps E-#8's "why it stays": they are what is open; the approved counts replace it once nothing is held
+    pc = proposed_counts(model)
+    approved = f"{count_words(pc['lines'], pc['parts'])} proposed, waiting for your approval" if held else "BOM approved: " + count_words(total, n_parts)
     nxt = _go("sch", "Next: Schematic")
     if out + wrong:
         return _stage("bom", "issues", ", ".join(parts), "bad", out + wrong, next_={"label": "Fix the BOM", "act": "go:bom"})
     if review + unchecked:
-        return _stage("bom", "in_progress" if unchecked and not review else "issues", ", ".join(parts), "warn", review + unchecked, next_={"label": "Review the BOM", "act": "go:bom"})
+        return _stage("bom", "in_progress" if unchecked and not review else "issues", approved, "warn", review + unchecked, next_={"label": "Review the BOM", "act": "go:bom"})
     if pins:       # stock and library are fine; the parts whose pins nobody checked yet wait (store.pins_to_resolve, the gate's own count): amber, never blocking
         return _stage("bom", "issues", f"Library built, {_pins_words(pins)} to check", "warn", pins, next_=nxt)
-    return _stage("bom", "clean", f"{_plural(total, 'part line')}, all in stock", next_=nxt)
+    return _stage("bom", "clean", f"{approved}, all in stock", next_=nxt)
 
 
 def sheets_counts(model):
@@ -790,7 +813,9 @@ def derive_now(model, stages, pins=0, idea_change=None):
         waiting.append(it)
     n_bom = sum(1 for p in model.get("proposals") or [] if p.get("status") == "pending" and p.get("kind", "bom") == "bom")
     if n_bom:
-        waiting.append(_item("bom:proposals", f"{_plural(n_bom, 'proposed part')} waiting for your approval", "Approve or dismiss them on the BOM page", "bom", tone="warn"))
+        pc = proposed_counts(model)
+        what = f"{count_words(pc['lines'], pc['parts'])} proposed" if pc["lines"] else _plural(n_bom, "proposed change")       # only deletes waiting: no parts to count
+        waiting.append(_item("bom:proposals", f"{what}, waiting for your approval", "Approve or dismiss them on the BOM page", "bom", tone="warn"))
     changed = bool(idea.get("confirmed") and idea.get("changed_since_confirm"))
     pins_item = _item("bom:pins", f"{_pins_words(pins)} to check", "Confirm them against the datasheet on the BOM page; this holds nothing back", "bom", tone="warn") if pins else None
     for sid in ORDER:
@@ -807,7 +832,9 @@ def derive_now(model, stages, pins=0, idea_change=None):
         act = nxt.get("act") or "go:" + sid
         page = act[3:] if act.startswith("go:") and act[3:] in LABELS else sid       # the page the step is on (a blocked Outputs says "Route the board": Layout)
         what = nxt.get("label") or LABELS[sid]
-        if sid == "bom" and what == "Review the BOM" and st.get("reason"):
+        if sid == "bom" and str(st.get("reason") or "").startswith("BOM approved"):
+            what = st["reason"]           # E-M7: the one end state; its next step is added below, from the item that follows it
+        elif sid == "bom" and what == "Review the BOM" and st.get("reason"):
             what = f"Review the BOM: {st['reason']}"           # E-#8: the item says why it stays, from the very state that keeps it
         item = _item("stage:" + sid, what, st.get("reason") or "", page, act, blocks,
                      "bad" if blocks else (st.get("severity") or ""))
@@ -820,7 +847,11 @@ def derive_now(model, stages, pins=0, idea_change=None):
     non = waiting + ([pins_item] if pins_item else []) + rest + last
     if changed:
         non.insert(min(1, len(non)), _idea_changed_item(idea_change))
-    return blockers + non
+    out = blockers + non
+    if out and out[0]["id"] == "stage:bom" and out[0]["what"].startswith("BOM approved"):       # E-M7: ONE next step, the item that comes after
+        step = next((n["what"] for n in out[1:]), None) or ((by.get("bom") or {}).get("next") or {}).get("label") or "Schematic"
+        out[0]["what"] = f"{out[0]['what']}. Next: {str(step).removeprefix('Next: ')}"
+    return out
 
 
 def _mark_primary(stages, now=None):
