@@ -176,6 +176,16 @@ def board_routed(project):
         return True
 
 
+def board_has_copper(project):
+    """True only when the PcbDoc was read and has routed tracks. An unreadable board is not known to hold copper (no confirm before a first route)."""
+    try:
+        import stages
+        got = stages._pcb_read(project)
+        return bool(got and got[0] and got[1])
+    except Exception:       # noqa: BLE001
+        return False
+
+
 def usual_board(project):
     """True for a 1 oz board with a mask colour whose minimum dam is 0.10 mm: the only case the measured limits above are for."""
     try:

@@ -2064,7 +2064,10 @@ def _run_progress(project, info):
         if run and run.get("running") and isinstance(info.get("event"), dict):      # a finished (or retried) part of the run: kept in its history
             now_t = time.time()
             progress.add_history(run.setdefault("history", []), info["event"], now_t - run.get("hist_at", run.get("started", now_t)))
-            run["hist_at"] = now_t
+            if not info["event"].get("live"):
+                run["hist_at"] = now_t
+        if run and run.get("running") and run.get("stopping") and run.get("step") == "route" and "segment" in info and "ceiling_s" in info:
+            raise StepStopped()         # Stop while the router plans (its own report: nothing is drawn yet): the planning ends, the board stays as it was
         if "text" not in info and "event" in info:
             return
         if run and run.get("running"):
@@ -2118,9 +2121,9 @@ def _text_field(data, key, default=""):
     return value.strip()
 
 
-class StepStopped(Exception):
-    """The student pressed Stop. Raised only between steps, never inside one: a step in Altium runs to its end, so no file is left
-    half written (each bridge operation is one batch of commands that saves and checks its file before it reports)."""
+class StepStopped(progress.Cancelled):
+    """The student pressed Stop. Raised between steps, or while the router plans a route (before anything is drawn); never inside a step in
+    Altium: that runs to its end, so no file is left half written (each bridge operation is one batch of commands that saves and checks its file before it reports)."""
 
 
 def step_stop(project):
@@ -2266,8 +2269,12 @@ def _gated(project, bridge, key, fn, gate=None, hold=True):
 def _stopped_body(project, done):
     """The answer of a stopped run: what ran last, and that nothing after it did."""
     with RUNS_LOCK:
-        ran = [st["label"] for st in (STEP_RUNS.get(project) or {}).get("steps", []) if st["state"] == "done"]
+        run = STEP_RUNS.get(project) or {}
+        ran = [st["label"] for st in run.get("steps", []) if st["state"] == "done"]
+        ran_main = [st for st in run.get("steps", []) if st["state"] == "done" and st.get("key") != "library.build"]
     msg = f"Stopped after {ran[-1]}; nothing after it ran." if ran else "Stopped before the first step; nothing ran."
+    if run.get("step") == "route" and not ran_main:
+        msg = "Stopped while planning the route; nothing was drawn and the board is as it was."
     body = {"stopped": True, "message": msg, "warnings": []}
     if done:
         body["prepared"] = [f"{k}: {t}" if t else k for k, t in done]

@@ -888,6 +888,8 @@ def report_progress(info):
     if fn:
         try:
             fn(info)
+        except progress.Cancelled:
+            raise                # Stop pressed while the router plans: nothing is drawn yet
         except Exception:        # noqa: BLE001 - showing progress never stops the work
             pass
 
@@ -3728,6 +3730,8 @@ def place_pcb(project, replace=False):
     Update PCB does it), board outline from the idea's board size when the PcbDoc has none yet."""
     prj = _linked(project)
     pcb = _project_pcb(project)
+    from altium import route_cache
+    route_cache.clear(store.pdir(project))      # a placed board never keeps an old route plan
     lp = library_paths(project)
     parts = _netlist_parts(project)
     refuse_footprint_errors(project, {p["ref"] for p in parts}, "place")
@@ -3934,8 +3938,10 @@ def route_on(prj, pcb, replace=False, seconds=None, keep_partial=False, pitch=0.
     # click asks for that same plan, with the failed nets left open: it takes the kept plan instead of planning for minutes again. Any
     # change of the board file or of the rules is another key.
     from altium import route_cache
-    ckey = route_cache.key(board_bytes, rules, replace=bool(replace), layers=layers, pitch=pitch, only=sorted(only) if only else None, planes=planes,
-                           pour_net=None if shape else pour_net, shaped=bool(shape)) if plan_cache else ""
+    kin = dict(replace=bool(replace), layers=layers, pitch=pitch, only=sorted(only) if only else None, planes=planes,
+               pour_net=None if shape else pour_net, shaped=bool(shape))
+    ckey = route_cache.key(board_bytes, rules, **kin) if plan_cache else ""
+    bfp = route_cache.fingerprint(board_bytes)
     plan = route_cache.load(plan_cache, ckey) if keep_partial and ckey else None
     if plan is not None:
         report_progress(progress.make("Using the route planned a moment ago: nothing is planned again", phase=2, phases=4, elapsed=0))
@@ -3943,14 +3949,14 @@ def route_on(prj, pcb, replace=False, seconds=None, keep_partial=False, pitch=0.
             better = route.plan_rest(doc, box, rules, plan, only=only, pitch=pitch, seconds=seconds or route.SEGMENT_S, max_seconds=None if seconds else route.SECONDS_MAX,
                                      progress=progress_fn(), pour_net=None if shape else pour_net, planes=planes, layers=layers)
             if len(better["failed"]) < len(plan["failed"]):
-                route_cache.save(plan_cache, ckey, better) if better["failed"] else route_cache.clear(plan_cache)
+                route_cache.save(plan_cache, ckey, better, bfp) if better["failed"] else route_cache.clear(plan_cache)
             plan = better
     else:
         plan = route.plan_routes(doc, box, rules, only=only, pitch=pitch, seconds=seconds or route.SEGMENT_S, max_seconds=None if seconds else route.SECONDS_MAX,
                                  progress=progress_fn(), pour_net=None if shape else pour_net, planes=planes, layers=layers)
         if ckey:        # a plan that left nets open is kept; a new plan with none open removes an older kept one
             if plan["failed"]:
-                route_cache.save(plan_cache, ckey, plan)
+                route_cache.save(plan_cache, ckey, plan, bfp)
             else:
                 route_cache.clear(plan_cache)
     if stuck:
@@ -4154,6 +4160,8 @@ def route_on(prj, pcb, replace=False, seconds=None, keep_partial=False, pitch=0.
     res["saved_open"] = list(dict.fromkeys([n for n, _ in open_nets] + ([n for n, _ in vp.unrouted(drc.get("violations"))] if after.get("Un-Routed Net", 0) else [])))
     if probs and not (keep_partial and all(_partial_ok(p, plan["failed"]) for p in probs)):
         res["restored"] = _restore(prj, pcb, res["backup"])
+    if ckey and plan["failed"]:     # the board now has other bytes than the plan was made from: keep the plan under the key of the board as it stands, so the rest click finds it
+        route_cache.keep_after_draw(plan_cache, pcb, rules, plan, **kin)
     res["summary"] = (f"{len(plan['routed'])} nets routed with {res['tracks']} tracks and {res['vias']} vias"
                       + (f", {pour_net} poured on the bottom layer" if res["pour"] else "")
                       + (", planes: " + ", ".join(f"{n} on {pl}" for n, pl in sorted(planes.items(), key=lambda kv: kv[1])) if planes else "") + f", saved; own check: "
@@ -4446,6 +4454,10 @@ def route_pcb(project, replace=False, keep_partial=False):
         _crystal_findings(project, res)
     if partial_kept:
         res["open_nets"] = open_nets
+        if route_failed_for_space(res["failed"]) or any("board bigger" in str(w) for _, w in res["failed"]):
+            offer = _size_offer(project, res)
+            if offer:
+                res["size_offer"] = offer          # the next step "a bigger board" as the size button of the answer
         res["summary"] += "; PARTIAL ROUTE, left open: " + ", ".join(f"{n} ({why[n]})" if n in why else n for n in open_nets)
         res["warnings"] = [f"open nets, not routed: {', '.join(open_nets)}"] + [f"route check: {m}" for m in res["problems"] if not m.startswith("not routed")] + res["warnings"]
     return res

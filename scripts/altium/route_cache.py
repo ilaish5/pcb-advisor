@@ -40,14 +40,23 @@ def key(pcb, rules, **inputs):
     return hashlib.sha256(body.encode("utf-8")).hexdigest()
 
 
-def save(folder, k, plan):
-    """Keep `plan` for key k (one plan only: the newest). Never raises: a plan that cannot be kept is planned again next time."""
+def fingerprint(pcb):
+    """sha256 of the board file's bytes (`pcb` bytes or a path), or '' when it cannot be read."""
+    try:
+        return hashlib.sha256(pcb if isinstance(pcb, bytes) else pathlib.Path(pcb).read_bytes()).hexdigest() if pcb is not None else ""
+    except OSError:
+        return ""
+
+
+def save(folder, k, plan, board=""):
+    """Keep `plan` for key k (one plan only: the newest), with `board`: the fingerprint of the PcbDoc as it stands after the run (the offer
+    to route the rest is made only while the board still has it). Never raises: a plan that cannot be kept is planned again next time."""
     if not folder or not k:
         return False
     try:
         path = pathlib.Path(folder) / NAME
         tmp = path.with_suffix(".tmp")
-        tmp.write_bytes(pickle.dumps({"key": k, "plan": plan}, protocol=4))
+        tmp.write_bytes(pickle.dumps({"key": k, "plan": plan, "board": board}, protocol=4))
         os.replace(tmp, path)
         return True
     except Exception:       # noqa: BLE001
@@ -61,6 +70,38 @@ def load(folder, k):
     try:
         data = pickle.loads((pathlib.Path(folder) / NAME).read_bytes())
         return data["plan"] if data.get("key") == k else None
+    except Exception:       # noqa: BLE001
+        return None
+
+
+def peek(folder):
+    """The saved plan whatever its key (what the board looked like when it was made), or None: the page reads from it that nets are open."""
+    if not folder:
+        return None
+    try:
+        return pickle.loads((pathlib.Path(folder) / NAME).read_bytes()).get("plan")
+    except Exception:       # noqa: BLE001
+        return None
+
+
+def keep_after_draw(folder, pcb, rules, plan, **inputs):
+    """After the draw the board file has other bytes than the plan was made from: keep the plan again under the key of the board as it stands
+    now (same rules and inputs) with that board's fingerprint, so that the next "Route the rest" finds it through load() and the page offers it."""
+    try:
+        data = pathlib.Path(pcb).read_bytes()
+    except OSError:
+        return False
+    return save(folder, key(data, rules, **inputs), plan, fingerprint(data))
+
+
+def offer(folder, pcb):
+    """The kept plan only while the PcbDoc at `pcb` is the very board the plan was kept for (no Place, resize, ECO or edit since), else None."""
+    if not folder:
+        return None
+    try:
+        data = pickle.loads((pathlib.Path(folder) / NAME).read_bytes())
+        fp = fingerprint(pcb)
+        return data.get("plan") if fp and data.get("board") == fp else None
     except Exception:       # noqa: BLE001
         return None
 

@@ -36,16 +36,28 @@ def fraction(rec):
 HISTORY_MAX = 12
 
 
-def event(text, ok=None):
+class Cancelled(Exception):
+    """The student pressed Stop while the router was planning (nothing is drawn yet): raised from the progress report, ends the planning."""
+
+
+def event(text, ok=None, live=False):
     """One finished (or retried) part of the run, told as a report that carries no stage words: {"event": {"text", "ok"}}. ok: True went well,
     False failed, None is being retried / still open. The server keeps these as the run's history (add_history)."""
-    return {"event": {"text": " ".join(str(text).split())[:240], "ok": ok}}
+    ev = {"text": " ".join(str(text).split())[:240], "ok": ok}
+    if live:
+        ev["live"] = True       # a line that is still moving (round n, nets open now): the next one takes its place in the history
+    return {"event": ev}
 
 
 def add_history(history, ev, secs):
     """The run's history with `ev` ({text, ok}) added as {text, ok, secs} (secs: how long this part took). At most HISTORY_MAX entries: the first
     and the latest are kept, the oldest between them go. Returns the same list."""
-    history.append({"text": str(ev.get("text", "")), "ok": ev.get("ok") if ev.get("ok") in (True, False) else None, "secs": max(0, round(secs))})
+    row = {"text": str(ev.get("text", "")), "ok": ev.get("ok") if ev.get("ok") in (True, False) else None, "secs": max(0, round(secs))}
+    if history and history[-1].get("live"):
+        history.pop()           # the moving line was only the latest state: it is replaced, not piled up
+    if ev.get("live"):
+        row["live"] = True
+    history.append(row)
     while len(history) > HISTORY_MAX:
         del history[1]
     return history

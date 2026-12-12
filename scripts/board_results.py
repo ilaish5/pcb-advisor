@@ -245,6 +245,28 @@ def _model(project, out):
                            "warning_items": list(ans.get("warning_items") or []), "stale": _stale(project, rec)}}
 
 
+@ext.register("model")
+def _route_rest(project, out):
+    """route_rest: {open: [nets], routed: n} while the board is partly routed, read from the board's state and not from the last run's memory:
+    the saved route plan has nets open and routed ones, the board has copper, and no later check found nothing unrouted. The page then offers
+    "Route the rest" first, after a restart too. Absent otherwise."""
+    try:
+        from altium import route_cache
+        import stages
+        plan = route_cache.offer(store.pdir(project), stages._linked_pcb(project))      # only while the PcbDoc is the board the plan was kept for
+        if not plan or not plan.get("failed") or not plan.get("routed"):
+            return {}
+        import readiness
+        if not readiness.board_has_copper(project):
+            return {}
+        chk = (latest(project) or {}).get("board_check")
+        if chk and not chk.get("stale") and (chk.get("drc") or {}).get("unrouted") == 0:
+            return {}
+        return {"route_rest": {"open": [str(n) for n, _ in plan["failed"]], "routed": len(plan["routed"])}}
+    except Exception:       # noqa: BLE001 - an offer is a convenience
+        return {}
+
+
 @ext.register("summary")
 def _agent_summary(project, s):
     """What the agent may say about the last Place / Route / Check board: the record's own numbers and words (the same ones the Layout

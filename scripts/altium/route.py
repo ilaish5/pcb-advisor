@@ -1290,6 +1290,8 @@ class Clock:
         self.stall_work = STALL_WORK
         self.cb = progress
         self._sent = 0.0
+        self.cancelled = False            # Stop was pressed (seen by the report thread): the next expired() raises progress.Cancelled
+        self._ev_sent = time.time()           # when the history last got a line: a long attempt adds a moving one every EVENT_S
         self.open_names = []             # the nets still open at the last count (when the engine knows them): named in the run's history
         self._seg_done = 0               # nets closed when the last segment ended
         self._emit(True)
@@ -1345,6 +1347,9 @@ class Clock:
         self._emit()
 
     def expired(self):
+        if self.cancelled:
+            import progress as progress_mod
+            raise progress_mod.Cancelled()
         if self.stop:
             return True
         now = time.time()
@@ -1446,6 +1451,7 @@ class Clock:
         if left and names:
             text += f"; open: {', '.join(names)}{', ...' if len(self.open_names) > 4 else ''}; ripping up and retrying"
         try:
+            self._ev_sent = time.time()
             self.cb({"event": {"text": text, "ok": ok}})
         except Exception:                                           # noqa: BLE001 - what shows the progress never stops the routing
             pass
@@ -1458,8 +1464,21 @@ class Clock:
             self._sent = now
             try:
                 self.cb(self.snapshot(now))
-            except Exception:                                       # noqa: BLE001 - what shows the progress never stops the routing
-                pass
+                if self.total and now - self._ev_sent >= EVENT_S:       # a long attempt: the history line moves at least every EVENT_S
+                    self._ev_sent = now
+                    self.cb(self._moving_event())
+            except Exception as exc:                                # noqa: BLE001 - what shows the progress never stops the routing
+                import progress as progress_mod
+                if isinstance(exc, progress_mod.Cancelled):         # ...except Stop: the planning ends here, nothing is drawn yet
+                    raise
+
+    def _moving_event(self):
+        """The moving line of the run's history: the round of the attempt and the nets open now (it replaces the previous moving line)."""
+        rnd = re.search(r"round (\d+)", self.phase or "")
+        left = max(0, self.total - self.done)
+        text = (f"Still working{', ' + (self.phase if not rnd else 'round ' + rnd.group(1)) if self.phase else ''}: "
+                f"{left} net{'s' if left != 1 else ''} open now ({self.best_done} of {self.total} routed at best)")
+        return {"event": {"text": text, "ok": None, "live": True}}
 
 
 def late(deadline):
@@ -1894,6 +1913,7 @@ SEGMENT_S = 120.0         # one segment of routing time; a segment that ends whi
 SECONDS_MAX = 1200.0      # ... up to this long in all
 
 
+EVENT_S = 30.0            # a long attempt adds a line to the run's history at least this often (a moving line, see Clock._moving_event)
 HEARTBEAT_S = 2.0         # seconds between two reports of the routing's state (the UI wants one at least every 10)
 
 
@@ -1910,8 +1930,12 @@ def _heartbeat(clock):
     stop = threading.Event()
 
     def beat():
+        import progress as progress_mod
         while not stop.wait(HEARTBEAT_S):
-            clock._emit(True)
+            try:
+                clock._emit(True)
+            except progress_mod.Cancelled:       # Stop: the search thread meets it at its next expired() question
+                clock.cancelled = True
     threading.Thread(target=beat, name="route-progress", daemon=True).start()
     return stop.set
 
