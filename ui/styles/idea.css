@@ -214,7 +214,6 @@
 .board-size .in{width:84px}
 .board-layers-label{margin-left:12px}.board-size select.in{width:auto}
 
-.idea-nextstep{margin:0 0 8px;font-size:13px;color:var(--ink)}
 .idea-questions{margin:0 0 8px;padding:8px 12px;background:var(--sheet);border:1px solid var(--line);border-radius:var(--r-md)}
 .idea-q-head{margin:0 0 6px;font-weight:600}
 .idea-q{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:0 0 6px}

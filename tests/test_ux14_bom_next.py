@@ -21,21 +21,16 @@ def _run(script, tmp_path):
     return json.loads(r.stdout)
 
 
-def test_bom_next_states(tmp_path):
-    i = SHELL.index("function bomLibraryOpen")
-    src = SHELL[i:SHELL.index("// Library and Sources are not stages", i)]
-    script = ("const btn = (label, o) => JSON.stringify({label, ...o});\nlet S;\nconst stageOf = () => ({next: {label: 'Next: Schematic', act: 'go:sch'}});\n"
-              "const STAGES = [['bom','BOM'],['sch','Schematic']];\n"
-              + SHELL[SHELL.index("const nowList = "):SHELL.index("\n", SHELL.index("const nowList = "))] + "\n" + src + """
-const out = [];
-S = {totals: {lines: 0}, bom: []}; out.push(stageNextBtn('bom'));
-S = {totals: {lines: 2}, bom: [{library: 'ok'}, {library: 'missing'}]}; out.push(stageNextBtn('bom'));
-S = {totals: {lines: 2}, bom: [{library: 'ok'}, {library: 'missing', dnp: true}]}; out.push(stageNextBtn('bom'));
-console.log(JSON.stringify(out));""")
-    zero, unbuilt, built = [json.loads(x) for x in _run(script, tmp_path)]
-    assert zero["label"] == "Next: Schematic" and zero["disabled"] is True
-    assert unbuilt["label"] == "Next: Build library" and unbuilt["act"] == "libbuild"
-    assert built["label"] == "Next: Schematic" and not built.get("disabled")
+def test_bom_next_comes_from_the_servers_now_not_from_browser_special_cases():
+    """R-#1: the empty-BOM and library special cases of the old nextStepRaw are gone; the server's now[0] already names the step."""
+    import sys
+    sys.path.insert(0, str(REPO / "scripts"))
+    import stages
+    empty = {"idea": {"confirmed": True}}
+    sts = [stages.idea_stage(empty), stages._stage("bom", "not_started", "No parts yet", next_={"label": "Propose the parts", "act": "go:bom"})]
+    now = stages.derive_now(empty, sts, 0)
+    assert now and now[0]["page"] == "bom" and now[0]["what"]       # an empty BOM: the step is on the BOM page, said by the server
+    assert "nextStepRaw" not in SHELL and "bomLibraryOpen" not in SHELL
 
 
 def test_agent_wording_rule():

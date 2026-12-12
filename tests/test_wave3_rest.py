@@ -33,7 +33,7 @@ def run_node(js):
 def _chips(state):
     start = CHAT_JS.index("const CHAT_PROMPTS")
     end = CHAT_JS.index("function chatAnnounce(")
-    stub = ("const S = " + json.dumps(state) + "; const currentRow = () => ({}); const chatStage = () => " + json.dumps(state.get("stage", "bom")) + ";\n")
+    stub = ("const S = " + json.dumps(state) + "; const currentRow = () => ({}); const chatStage = () => " + json.dumps(state.get("stage", "bom")) + "; const nowList = () => S.now || []; const STAGE_TITLES = {bom: 'BOM', sch: 'Schematic', pcb: 'Layout'};\n")
     return run_node(stub + CHAT_JS[start:end] + "\nconsole.log(JSON.stringify(chatSuggestionItems()));")
 
 
@@ -44,7 +44,8 @@ def _stage(id_, state, nxt="", open_=0, primary=False):
 def test_chips_follow_the_stage_the_work_is_in():
     a = _chips({"chat": [], "stages": [_stage("idea", "clean"), _stage("bom", "issues", "Fix the BOM", 3, True)], "stage": "bom"})
     assert "What is wrong in the BOM, and how do I fix it?" in [c["text"] for c in a]   # 5a8b4ec: the chip carries no count; the screen shows the open count once
-    b = _chips({"chat": [], "stages": [_stage("idea", "clean"), _stage("bom", "clean"), _stage("sch", "not_started", "Draw in Altium", 0, True)], "stage": "sch"})
+    b = _chips({"chat": [], "stages": [_stage("idea", "clean"), _stage("bom", "clean"), _stage("sch", "not_started", "Draw in Altium", 0, True)], "stage": "sch",
+                "now": [{"id": "stage:sch", "what": "Draw in Altium", "page": "sch"}]})       # R-#1: the chip speaks the server's now[0]
     texts = [c["text"] for c in b]
     assert "Help me with the next step: Draw in Altium" in texts
     assert texts != [c["text"] for c in a]                       # the chips change as the project advances

@@ -450,13 +450,6 @@ function pvAltiumLinked() {       // only when an Altium project is linked; the 
   if (!ALTIUM_DATA && !ALTIUM_ERR && typeof loadAltium === 'function') loadAltium().then(() => { if (ALTIUM_DATA && ALTIUM_DATA.linked) renderCenter(true); });
   return !!(ALTIUM_DATA && ALTIUM_DATA.linked && ALTIUM_DATA.linked.project_file);
 }
-/* X8: ONE next step per page. When shell.js firstStepEnsure adds the project's own first step to a page that has not been started
-   (e.g. "Review the BOM" on Layout), the stage's forward button ("Next: Rules") is not drawn beside it. undefined = the default. */
-function vhNext(stage) {
-  const here = typeof stageOf === 'function' ? stageOf(stage) : null;
-  const prim = S && Array.isArray(S.stages) ? S.stages.find(x => x && x.primary) : null;
-  return here && prim && here.state === 'not_started' && prim.id !== stage && typeof STAGE_TITLES !== 'undefined' && STAGE_TITLES[prim.id] ? '' : undefined;
-}
 /* REPLACE-ACTION BEGIN */
 /* "Replace the existing ..." as a visible button next to the step's own button (not only inside the note's chip panel): the step answered that something
    is already there and a replace is the one way on. Its words say what is lost (W20: Place is deterministic, so a replace drops hand moves). */
@@ -1178,7 +1171,7 @@ function pcbHTML(container) {
   const text = pcbSvgCache.text;
   const fix = (typeof constraintFixHTML === 'function' ? constraintFixHTML() : '') + (typeof constraintAltiumNoteHTML === 'function' ? constraintAltiumNoteHTML() : '');
   const fixNote = fix ? `<div class="pv-note">${fix}</div>` : '';
-  if (pvNoPcb(text)) return `<div class="pv pv-empty" data-pv="pcb">${viewHeader({title: 'Layout', actions: pvStepBtn('place'), next: vhNext('pcb')})}${pvStepNote('pcb')}${fixNote}<div class="pv-stage" id="pcbwrap">${formatPcbPreview(text)}</div></div>`;
+  if (pvNoPcb(text)) return `<div class="pv pv-empty" data-pv="pcb">${viewHeader({title: 'Layout', actions: pvStepBtn('place')})}${pvStepNote('pcb')}${fixNote}<div class="pv-stage" id="pcbwrap">${formatPcbPreview(text)}</div></div>`;
   const plan = pvPlan(), b = S.board || {}, cnt = k => plan && Array.isArray(plan[k]) ? plan[k].length : 0;
   const size = Array.isArray(b.size_mm) && b.size_mm.length === 2 ? b.size_mm.map(v => Math.round(v * 10) / 10).join(' × ') + ' mm' : '';
   const cu = text && text.match(/data-copper-layers="(\d+)"/), copper = cu ? +cu[1] : b.layers;
@@ -1188,7 +1181,7 @@ function pcbHTML(container) {
   const inner = pvPcbErr ? `<div class="pv-note">${errorLine('draw the layout', pvPcbErr, btn('Try again', {size: 'sm', act: 'pcb-retry'}))}</div>` : formatPcbPreview(text);
   const zoom = text || pvPcbErr ? pvZoomHTML('pcb') : '';
   return `<div class="pv" data-pv="pcb">` +
-    viewHeader({title: 'Layout', meta, actions: pvStepBtn('place') + pvStepBtn('route') + pvStepBtn('drc'), next: vhNext('pcb')}) + pcbStatusHTML() + planesHTML() +
+    viewHeader({title: 'Layout', meta, actions: pvStepBtn('place') + pvStepBtn('route') + pvStepBtn('drc')}) + pcbStatusHTML() + planesHTML() +
     `<div class="pv-stage"><div class="pv-canvas pcb-canvas" id="pcbwrap" tabindex="0" aria-label="PCB layout. Ctrl+scroll or the + and - buttons zoom, drag to pan.">${inner}</div>${zoom}${pvBarHTML('pcb', pvLayersHTML(layers))}</div></div>`;
 }
 async function loadPcb(container) {
@@ -1201,8 +1194,6 @@ async function loadPcb(container) {
   root.outerHTML = pcbHTML();                               // the empty state and the picture have different frames
   if (typeof ledgerAppendCard === 'function') ledgerAppendCard(container || $('#view'), 'pcb');       // the new frame needs its folded Findings dock again
   afterPcb();
-  const host = $('#view');
-  if (host && typeof firstStepEnsure === 'function') firstStepEnsure(host, 'pcb');       // the empty state has just been drawn: one filled first step
 }
 /* The idea's board size differs from the outline the PcbDoc holds (the placer reads the size only when there is no outline): Layout offers
    to set the board to the idea's size. The change backs the PcbDoc up first and names parts that would fall outside. */

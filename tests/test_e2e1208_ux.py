@@ -37,7 +37,7 @@ def test_u02_render_error_keeps_content_and_offers_retry():
 
 def test_u03_one_next_source():
     assert "function nextStepOf" in SHELL
-    assert "nextStepOf(here.id)" in CHAT                            # the chat chip reads the same function
+    assert "nextStepOf()" in CHAT                                   # the agent hears the same function's answer
 
 
 def test_u04_clicked_button_is_not_swapped_by_background_render():
@@ -95,14 +95,11 @@ console.log(JSON.stringify({both: count(noticeArea('sch', [erc, step])), same_wo
 
 
 def test_u03_buttons_render_from_nextstepof_and_agent_hears_it():
-    assert "const stageNextBtn = id => nextStepBtn(id)" in SHELL
-    assert re.search(r"function nextStepBtn\(id\) \{\s*const n = nextStepOf\(id\)", SHELL)
-    assert "nextStepOf(" in re.search(r"const bomNextBtn.*", SHELL).group(0)
+    assert re.search(r"function stageNextBtn\(id\) \{\s*const n = nextStepOf\(\)", SHELL)
     assert "payload.next_step" in CHAT
     import serve
     assert serve.chat_next_step({"to": "bom", "label": " Next:   BOM "}) == {"to": "bom", "label": "Next: BOM"}
     assert serve.chat_next_step({"to": "../x", "label": "a"}) is None and serve.chat_next_step({"to": "bom", "label": ""}) is None
-    assert "Next: Layout" in SHELL and "blocked: true" in SHELL            # C106: no live Next: Layout on an empty schematic
 
 
 def test_u04_hold_lasts_while_the_action_runs():
@@ -191,7 +188,6 @@ def test_u03_blocked_next_step_is_told_to_the_agent_as_blocked():
     n = serve.chat_next_step({"to": "pcb", "label": "Next: Layout", "blocked": True, "why": "Draw the schematic first."})
     assert n == {"to": "pcb", "label": "Next: Layout", "blocked": True, "why": "Draw the schematic first."}
     assert "blocked" not in serve.chat_next_step({"to": "bom", "label": "Next: BOM"})
-    assert "blocked: !!ns.blocked" in CHAT
     src = (UI.parent / "scripts" / "serve.py").read_text(encoding="utf-8")
     assert "greyed out: not possible yet" in src
 

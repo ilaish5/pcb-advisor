@@ -83,8 +83,8 @@ def _chips(stub_next, tmp_path):
     import pathlib
     chat = (pathlib.Path(__file__).resolve().parent.parent / "ui" / "js" / "chat.js").read_text(encoding="utf-8")
     src = chat[chat.index("const CHAT_PROMPTS"):chat.index("function chatAnnounce(")]
-    state = {"chat": [], "stage": "pcb", "stages": [{"id": "pcb", "state": "issues", "open": 424, "next": {"label": "Fix the board", "act": "go:pcb"}}]}
-    stub = ("const S = " + json.dumps(state) + "; const currentRow = () => ({}); const chatStage = () => 'pcb'; const stageNextBtn = " + stub_next + ";\n")
+    state = {"chat": [], "stage": "pcb", "stages": [{"id": "pcb", "state": "issues", "open": 424, "next": {"label": "Fix the board", "act": "go:pcb"}}], "now": [{"id": "stage:pcb", "what": "Fix the board", "page": "pcb"}]}
+    stub = ("const S = " + json.dumps(state) + "; const currentRow = () => ({}); const chatStage = () => 'pcb'; const nowList = () => S.now || []; const STAGE_TITLES = {bom: 'BOM', sch: 'Schematic', pcb: 'Layout'}; const stageNextBtn = " + stub_next + ";\n")
     return _node(stub + src + "\nconsole.log(JSON.stringify(chatSuggestionItems().map(i => i.text)));", tmp_path)
 
 

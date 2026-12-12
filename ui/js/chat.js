@@ -899,7 +899,6 @@ const CHAT_PROMPTS = {
    then the page's own starter questions. When the agent's last turn asked a yes/no (its structured `ask`), the two answers come first
    as one-click quick replies. [{text, label, quick}] */
 const CHAT_STAGE_NAMES = {idea: 'the idea', bom: 'the BOM', sch: 'the schematic', pcb: 'the layout', rules: 'the rules', outputs: 'the outputs', checks: 'DFM'};
-function chatNextText(n) { return String(n && n.label || '').replace(/^Next:\s*/i, '').trim(); }
 function chatSuggestionItems() {
   const items = [];
   let last = S.chat.at(-1);
@@ -921,11 +920,9 @@ function chatSuggestionItems() {
   const here = stages.find(x => x && x.id === chatStage());       // U8: a chip speaks about the page the student is on, never about another stage
   const name = here && (CHAT_STAGE_NAMES[here.id] || here.id);
   if (here && here.state === 'issues') items.push({text: `What is wrong in ${name}, and how do I fix it?`});
-  const ns = here && typeof nextStepOf === 'function' ? nextStepOf(here.id) : null;       // U03: the same answer as the page's line and button
   const nh = typeof nowList === 'function' ? nowList()[0] : null;       // S1: the chip says the header's Now, never another stage's own next
   const hereId = here && here.id;       // NEW-1: on Sources, Skills or Settings there is no stage here
-  const nxt = nh ? nh.what + (STAGE_TITLES[nh.page] && nh.page !== hereId ? ' (' + STAGE_TITLES[nh.page] + ')' : '')
-    : ns ? chatNextText(ns) + (STAGE_TITLES[ns.to] && ns.to !== hereId ? ' (' + STAGE_TITLES[ns.to] + ')' : '') : chatNextText(here && here.next);
+  const nxt = nh ? nh.what + (STAGE_TITLES[nh.page] && nh.page !== hereId ? ' (' + STAGE_TITLES[nh.page] + ')' : '') : '';
   // one next step per screen: a page that has its own Next button (every stage page but the last) is not given a second one here (X8)
   const pageNext = here && typeof stageNextBtn === 'function' ? stageNextBtn(here.id) : '';
   if (nxt && !pageNext) items.push({text: `Help me with the next step: ${nxt}`});
@@ -1303,8 +1300,8 @@ async function send(text, opts) {
     if (ctx && ctx.kind === 'file') { payload.file = ctx.id; payload.source = ctx.id; }
     else if (ctx) payload.about = entry.about;
     if (entry.generated) payload.generated = true;
-    const ns = typeof nextStepOf === 'function' && S ? nextStepOf(chatStage()) : null;      // U03: the agent hears the step the page shows
-    if (ns && ns.to && ns.label) payload.next_step = {to: ns.to, label: ns.label, blocked: !!ns.blocked, why: ns.why || ''};      // the server puts now[0] in front itself (chat_now_ask)
+    const ns = S ? nextStepOf() : null;      // U03: the agent hears the step the page shows
+    if (ns && ns.to && ns.label) payload.next_step = {to: ns.to, label: ns.label};      // the server puts now[0] in front itself (chat_now_ask)
     if (opts && opts.queued) payload.queued = true;
     if (opts && opts.chip) payload.chip = true;
     if (opts && opts.answer) payload.answer = true;      // a button answered the agent's question: the student's decision, not a question

@@ -76,7 +76,7 @@ const rulesSegGet = () => {
 
 /* ---------- header ---------- */
 function rulesHeader(rd) {
-  if (!rd || rd.error) return viewHeader({title: 'Rules', next: vhNext('rules')});
+  if (!rd || rd.error) return viewHeader({title: 'Rules'});
   const linked = rd.linked_pcb, sm = rulesSummary(rd);
   const meta = metaLine([
     {n: sm.preset, label: `${(rd.preset && rd.preset.name) || 'JLC'} preset rule${sm.preset === 1 ? '' : 's'}`, title: 'Picked from this board\'s layer count, copper weight and mask colour'},
@@ -89,7 +89,7 @@ function rulesHeader(rd) {
   const actions = linked ? pvStepBtn('rules')       // a step button like Draw / Place / Route: live list, Stop, the answer after a reload
     + menu({icon: 'more', title: 'More'}, [{label: 'Preset only (.RUL)', act: 'rules-preset'}]) : '';
   const primary = `<a class="btn pri" href="/api/rules/export?${q()}" download="${esc(PROJECT)}-rules${linked ? '-board' : ''}.RUL" title="${linked ? 'All the rules of your board, with the JLC values filled in' : 'The JLC preset rules'}">${icon('download')}<span>Download .RUL</span></a>`;
-  return viewHeader({title: 'Rules', meta, actions, primary, next: vhNext('rules')});
+  return viewHeader({title: 'Rules', meta, actions, primary});
 }
 /* The notices of the page, in the shared notice area (kit.js noticeArea): the board's own design rule check (kept apart from the rule set: a
    matching rule set says nothing about the board), the answer of the last step, and, with no board, the way to link one.

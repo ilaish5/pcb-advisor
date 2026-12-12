@@ -78,6 +78,3 @@ def test_outputs_header_never_shows_a_machine_path():
     assert "in exports/" in out and "C:" not in out and "Users" not in out
 
 
-def test_next_schematic_reason_names_the_pending_proposals():
-    shell = (JS / "shell.js").read_text(encoding="utf-8")
-    assert "Approve the proposed parts first." in shell

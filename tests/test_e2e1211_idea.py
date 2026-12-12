@@ -59,7 +59,7 @@ def test_blocked_line_names_the_pages_own_next_not_the_now_item():
 
 def test_chat_payload_keeps_the_pages_own_next():
     js = (UI / "chat.js").read_text(encoding="utf-8")
-    assert "payload.next_step = {to: ns.to, label: ns.label, blocked: !!ns.blocked, why: ns.why || ''}" in js
+    assert "payload.next_step = {to: ns.to, label: ns.label}" in js and "ns.blocked" not in js      # R-#1: now[0] is a step, never a greyed-out one
 
 
 def test_page_next_button_says_what_the_header_says():
@@ -71,10 +71,9 @@ def test_page_next_button_says_what_the_header_says():
     if not node:
         pytest.skip("node is not installed")
     src = (UI / "shell.js").read_text(encoding="utf-8")
-    fn = re.search(r"function nextStepOf\(id\) \{.*?\n\}\nfunction nextStepRaw\(id\) \{.*?\n\}\n", src, re.S).group(0)
-    prog = ("let S = {now: [{what: 'Propose the parts', page: 'bom', blocks: false}], totals: {lines: 3}};"
-            "const nowList = () => S.now; const stageOf = () => ({next: {label: 'Next: BOM', act: 'go:bom'}});"
-            "const bomLibraryOpen = () => false; const STAGES = [['idea','Idea'],['bom','BOM']];" + fn
-            + "console.log(JSON.stringify([nextStepOf('idea'), (S.now[0].page = 'rules', nextStepOf('idea'))]));")
+    fn = re.search(r"function nextStepOf\(\) \{.*?\n\}\n", src, re.S).group(0)
+    prog = ("let S = {now: [{what: 'Propose the parts', page: 'bom', blocks: false}]};"
+            "const nowList = () => S.now; const STAGE_TITLES = {idea: 'Idea', bom: 'BOM', rules: 'Rules'};" + fn
+            + "console.log(JSON.stringify([nextStepOf(), (S.now[0].page = 'rules', nextStepOf()), (S.now = [], nextStepOf())]));")
     out = json.loads(subprocess.run([node, "-e", prog], capture_output=True, text=True, timeout=60).stdout)
-    assert out[0]["label"] == "Propose the parts" and out[1]["label"] == "Next: BOM"
+    assert out[0]["label"] == "Propose the parts" and out[1]["to"] == "rules" and out[2] is None      # R-#1: only the server's now[0]

@@ -47,18 +47,17 @@ def test_questions_show_choices_and_the_next_step_names_what_is_open(tmp_path):
     script = _harness() + """
 S = {now: [{id: 'idea:waiting', n: 2}], chat: [{role: 'agent', ts: 5, asks: [{question: 'Board size?', options: ['50 x 50', '60 x 40']}, {question: 'Cables?', options: ['USB-C', 'None']}]}],
      idea: {agreed: [{status: 'proposed'}, {status: 'confirmed'}, {status: 'proposed'}]}, idea_draft: {active: true, changes: 4}};
-const a = ideaQuestionsHTML(), n = ideaNextHTML();
+const a = ideaQuestionsHTML();
 ideaPicks['5'] = {0: '50 x 50'};
 const b = ideaQuestionsHTML();
 S.chat.push({role: 'user', ts: 6, text: 'x'});
-const after = ideaQuestionsHTML() + '|' + ideaNextHTML();
-console.log(JSON.stringify({a, n, b, after}));
+const after = ideaQuestionsHTML();
+console.log(JSON.stringify({a, b, after}));
 """
     o = _run(script, tmp_path)
     assert "Board size?" in o["a"] and "[50 x 50|idea-q-pick|]" in o["a"] and "|off]" in o["a"] and "2 questions" in o["a"]
-    assert "2 questions to answer, Accept the 2 proposed items, then Confirm idea (it saves the draft too)" in o["n"]
     assert "is-picked" in o["b"] and "Send answer|idea-q-send" in o["b"] and "|off]" not in o["b"]
-    assert o["after"].startswith("|") and "questions" not in o["after"] and "Accept the 2 proposed items" in o["after"]
+    assert o["after"] == ""
 
 
 def test_chat_quick_replies_use_the_question_choices():
