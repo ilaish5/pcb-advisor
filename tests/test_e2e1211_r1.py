@@ -78,6 +78,13 @@ def test_not_started_page_gets_the_one_filled_button_from_now():
     assert _run(_harness(NOW, STAGES, "sch"))["kind"] == "line"
 
 
+def test_a_long_next_label_cannot_squeeze_the_header_now_away():
+    """The Next button now carries now[0]'s words (long ones too): its width is capped, or the Now chip beside the title gets zero width."""
+    css = (JS.parent / "styles" / "base.css").read_text(encoding="utf-8")
+    rule = re.search(r"\.vh-next \.btn\{[^}]*\}", css).group(0)
+    assert "max-width" in rule and "text-overflow:ellipsis" in rule and "min-width:0" in rule
+
+
 def test_no_second_producer_of_next_remains():
     allsrc = "\n".join(p.read_text(encoding="utf-8") for p in JS.rglob("*.js"))
     css = (JS.parent / "styles" / "idea.css").read_text(encoding="utf-8")

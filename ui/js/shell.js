@@ -122,7 +122,7 @@ function stageNextBtn(id) {
   const n = nextStepOf();
   if (!n || n.to === id) return '';
   const here = stageOf(id);
-  return btn(n.label, {kind: here && here.state === 'not_started' ? 'pri' : 'line', act: 'stage-next', stage: id, to: n.to, title: runBusyWhy() || n.why || undefined});
+  return btn(n.label, {kind: here && here.state === 'not_started' ? 'pri' : 'line', act: 'stage-next', stage: id, to: n.to, title: runBusyWhy() || n.why || n.label});
 }
 onAct('stage-next', (el, d) => { if (d.to && STAGE_TITLES[d.to]) go('workspace', d.to); });
 

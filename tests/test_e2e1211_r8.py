@@ -102,6 +102,15 @@ def _visit(has_area, has_findings=True, redraw=False):
     return _run(prog)
 
 
+def test_every_global_ledger_js_uses_is_declared():
+    """A removed declaration made every page render throw (render failed on stage:idea). ledger.js must declare what ledgerVisit reads."""
+    assert re.search(r"^let ledgerDockPage\b", LEDGER, re.M)
+    node = shutil.which("node")
+    if node:
+        r = subprocess.run([node, "-e", "const src = require('fs').readFileSync(%s, 'utf8'); new Function('S', src + '\\n;void ledgerDockPage;');" % json.dumps(str(JS / "views" / "ledger.js"))], capture_output=True, text=True)
+        assert r.returncode == 0, r.stderr
+
+
 def test_a_page_without_a_notice_area_still_gets_its_findings_chip():
     """Empty Layout/Schematic, Rules error, Library, Skills draw no notice area of their own: the one generic place adds it under the header."""
     out = _visit(has_area=False)

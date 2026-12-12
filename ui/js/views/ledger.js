@@ -146,6 +146,7 @@ onAct('ledger-show', () => {
   b.scrollIntoView({block: 'nearest'});
 });
 /* Each visit to a page starts with its chip panels closed (they were drawn from the last visit's state). */
+let ledgerDockPage = '';       // the page of the last visit
 function ledgerVisit(container, page) {
   if (!container || !page) return;
   if (ledgerDockPage !== page) {
