@@ -402,11 +402,12 @@ def fit_text(fit, size):
     """One plain sentence for a board_fit result that is tight (the figures and a size to try); '' when the board is fine."""
     if not fit or not (fit["tight"] or fit["soft"]):
         return ""
+    where = {"file": "the outline in the board file", "idea": "the idea's board size"}.get(fit.get("source"), "")
     how = ("from the library footprints" if not fit["estimated"] else
            "estimated from typical package sizes" if not fit["from_library"] else "from the library footprints and typical package sizes")
     sw, sh = fit["suggest"]
     return (f"The {fit['parts']} parts need about {fit['area']:.0f} mm2 of board on one side ({how}); the {size[0]:g} x {size[1]:g} mm board "
-            f"has {fit['board']:.0f} mm2, so {100 * fit['fill']:.0f}% would be covered and "
+            f"has {fit['board']:.0f} mm2{f' ({where})' if where else ''}, so {100 * fit['fill']:.0f}% would be covered and "
             + ("little is left for tracks" if fit["tight"] else "it may be tight (the sizes are estimates)") + f". Try about "
             f"{sw:g} x {sh:g} mm ({sw * sh:.0f} mm2). The board size was not changed.")
 
@@ -869,9 +870,10 @@ def _plan_placement(parts, footprints, outline, clearance_mm, keep, connector_di
                           "reg": is_regulator(p, fpname), "ldo": is_regulator(p, fpname) and not is_switcher(p)}
     if errors:
         return {"places": [], "warnings": warnings, "errors": errors}
-    area = sum((i["box"][2] - i["box"][0]) * (i["box"][3] - i["box"][1]) for i in info.values())
     board = (outline[2] - outline[0]) * (outline[3] - outline[1])
     here = (outline[2] - outline[0], outline[3] - outline[1])
+    fit = board_fit([i["part"] for i in info.values() if not i["part"].get("mech")], here, footprints)     # THE coverage function (BOM parts, library courtyards)
+    area = fit["area"] if fit else 0.0
     bigger = recommend_size(area, here) if board > 0 else None
     if board > 0 and area / board < LOW_FILL:          # plenty of area: a bigger board is not the answer, the shape or a keep-out is
         figures = (f" (the {len(info)} parts need only about {area:.0f} mm2 of the {board:.0f} mm2 board, {100 * area / board:.0f}%: "
