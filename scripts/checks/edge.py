@@ -150,10 +150,38 @@ def npth_gaps(doc):
     return out
 
 
+def _npth_text(gap, p):
+    return (f"Copper is {max(0.0, gap):.2f} mm from the unplated hole at X {p['x_mm']:.2f} mm, Y {p['y_mm']:.2f} mm"
+            f"{' (' + p['ref'] + ')' if p.get('ref') else ''}; JLC asks at least {COPPER_EDGE_MM:g} mm.")
+
+
 def npth_findings(doc):
-    return [f"Copper is {max(0.0, gap):.2f} mm from the unplated hole at X {p['x_mm']:.2f} mm, Y {p['y_mm']:.2f} mm"
-            f"{' (' + p['ref'] + ')' if p.get('ref') else ''}; JLC asks at least {COPPER_EDGE_MM:g} mm."
-            for gap, p in npth_gaps(doc) if gap < COPPER_EDGE_MM - TOL_MM]
+    return [_npth_text(gap, p) for gap, p in npth_gaps(doc) if gap < COPPER_EDGE_MM - TOL_MM]
+
+
+def footprint_fixes(doc):
+    """{finding text: [ref]} for the unplated-hole findings whose copper is a pad of the hole's OWN footprint (a library footprint primitive):
+    the footprint is what to fix, not the routing. The result and Check board popups offer the agent for these."""
+    out = {}
+    for gap, h in npth_gaps(doc):
+        ref = h.get("ref")
+        if not ref or gap >= COPPER_EDGE_MM - TOL_MM:
+            continue
+        r = h["hole_mm"] / 2
+        own = min((gerber_geometry.pad_distance(p, h["x_mm"], h["y_mm"]) - r for p in doc.get("pads", [])
+                   if p is not h and p.get("ref") == ref and "x_mm" in p and p.get("layer") in _COPPER and not gerber_geometry.hole_only(p)),
+                  default=math.inf)
+        if own < COPPER_EDGE_MM - TOL_MM:
+            out[_npth_text(gap, h)] = [ref]
+    return out
+
+
+def fixes(pcb):
+    """footprint_fixes of a board file; {} when it cannot be read (the findings say so)."""
+    try:
+        return footprint_fixes(pcbdoc.read_pcbdoc(pcb, geometry=True))
+    except Exception:       # noqa: BLE001
+        return {}
 
 
 def findings(pcb):

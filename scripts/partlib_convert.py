@@ -400,6 +400,7 @@ def convert_footprint(text):
         if not lo <= out / src <= hi:
             errors.append(f"pad {name}: copper area {out:.4f} mm2 in the library differs from {src:.4f} mm2 in the source")
     lines, ring_notes = grow_rings(lines)               # after the copper-area invariant: growing the ring is the one intended change
+    ring_notes += npth_notes(lines)
     return {"name": m[1], "lines": clip_silk(lines), "tht": tht, "notes": sorted(set(notes + ring_notes)), "errors": sorted(set(errors)),
             "model": kicad_model(text, tht)}
 
@@ -500,6 +501,35 @@ def grow_rings(lines):
               f"(a neighbouring pad is in the way): the footprint needs a different land or the hole smaller in the part's own drawing"]
              if stuck else [])
     return out, notes
+
+
+NPTH_COPPER_MM = 0.2          # JLC: copper (pours too) keeps this far from an unplated hole's wall (the board check's own number)
+
+
+def npth_notes(lines):
+    """One plain line when copper of the footprint lies closer than NPTH_COPPER_MM to the wall of one of its unplated holes. Nothing moves:
+    a hole is the part's own drawing, so the student hears it at the library stage and the agent fixes the land."""
+    holes = [l.split("|") for l in lines if l.startswith("PAD|")]
+    holes = [f for f in holes if len(f) >= 14 and f[6] != "1" and float(f[7] or 0) > 0]
+    near = []
+    for h in holes:
+        hx, hy = _hole_axes(h)
+        cx, cy = float(h[2]), float(h[3])
+        for ln in lines:
+            g = ln.split("|")
+            if not ln.startswith("PAD|") or len(g) < 14 or g is h or g[1] == h[1] or g[6] != "1" and float(g[7] or 0) > 0:
+                continue
+            if float(g[11]) <= 0 or float(g[12]) <= 0:
+                continue
+            box = _rect(g, float(g[11]), float(g[12]))
+            if h[8] == "2":
+                gap = _rect_gap(_rect(h, hx, hy), box)
+            else:
+                gap = math.hypot(max(box[0] - cx, cx - box[2], 0.0), max(box[1] - cy, cy - box[3], 0.0)) - hx / 2
+            if gap / MM < NPTH_COPPER_MM - 1e-3:
+                near.append(f"pad {g[1]} ({max(0.0, gap / MM):.2f} mm from the unplated hole {h[1] or 'at ' + h[2] + ', ' + h[3]})")
+    return ([f"copper closer than JLC's {NPTH_COPPER_MM:g} mm to an unplated hole: " + ", ".join(sorted(set(near))[:4]) +
+             "; the footprint needs a different land in the part's own drawing (no hole was moved)"] if near else [])
 
 
 SILK_TO_PAD = 0.15                     # mm, JLC's silkscreen-to-pad clearance (pcb-capabilities: "Pad to silkscreen")

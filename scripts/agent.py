@@ -153,6 +153,9 @@ def _summary(model):
     if reference:
         s["reference_library"] = (f"{len(reference)} course, JLC and IPC files in <repo>/shared/reference/, citable by their path "
                                   "there; open its AGENTS.md (the topic index) to find one")
+    advice = _size_advice(model)
+    if advice:
+        s["board_size_advice"] = advice      # the system's board-size number (layout.recommend_size): every size you name is this one
     gate = _outputs_gate(model)
     if gate:
         s["outputs_blocked"] = gate        # the one gate of the Outputs button, banner and DFM page, nearly whole (the stage row is cut short)
@@ -196,6 +199,17 @@ def _summary(model):
 
 STAGE_REASON_CUT = 240
 GATE_CUT = 900
+
+
+def _size_advice(model):
+    """altium.bridge.board_size_advice of the project, None when the BOM has no parts or the project is unknown."""
+    if not model.get("project"):
+        return None
+    try:
+        from altium import bridge
+        return bridge.board_size_advice(model["project"])
+    except Exception:           # noqa: BLE001 - the state must always build
+        return None
 
 
 def _outputs_gate(model):

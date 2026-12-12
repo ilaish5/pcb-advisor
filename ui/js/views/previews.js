@@ -408,6 +408,13 @@ function pvPageNotices(page, chips, aside) {
   return pvStepNote(page, true) + noticeArea(page, [...(chips || []), pvResultChip(page)], aside);
 }
 let pvBusy = '';             // the step Altium is working on now: its line stays on the page until the answer comes
+/* A warning line; when the server says it comes from a library footprint (fix: warning text -> refs) the one button asks the agent to fix that footprint.
+   The same for every popup that lists the answer of a step (route, Check board, Place). */
+function pvWarnLi(w, fix) {
+  const refs = fix && Array.isArray(fix[w]) ? fix[w] : [];
+  const ask = refs.length && typeof btn === 'function' ? ' ' + btn('Ask the agent to fix this footprint', {kind: 'line', size: 'sm', act: 'ask-agent', ask: 'Fix the library footprint of ' + refs.join(', ') + ': ' + w + ' Rebuild it with the datasheet land pattern and tell me what you changed.', title: 'Sends this to the agent in the chat'}) : '';
+  return `<li>${esc(w)}${ask}</li>`;
+}
 let pvNote = {};             // page ('sch' | 'pcb') -> {kind, text, warnings, replace}: what the last step answered, kept until dismissed
 const PV_PREP = {'library.build': 'built the library', 'altium.add_pcb': 'added a PcbDoc', 'altium.import_rules': 'imported the JLC rules', 'outjob.generate': 'added the OutJob'};
 let pvStartedAt = 0;         // when the step on screen began (ms): the server's start when it says one, else the click
@@ -573,7 +580,7 @@ function pvStepNote(page, busyOnly, slim) {       // under the header: Altium is
   if (n.outcome) return pvOutcomeHTML(page, n, acts);       // a rejected route: title, what was restored, what to do (U4)
   const c = pvCompact(n.text, n.from === 999 ? [] : n.warnings || []);
   const op = k => pvMoreOpen[page + ':' + k] ? ' open' : '';
-  const more = c.warnings.length ? `<details class="pv-more" data-pvk="${page}:w"${op('w')}><summary>Show ${c.warnings.length} ${c.warnings.length === 1 ? 'warning' : 'warnings'}</summary><ul>${c.warnings.map(w => `<li>${esc(w)}</li>`).join('')}</ul></details>` : '';
+  const more = c.warnings.length ? `<details class="pv-more" data-pvk="${page}:w"${op('w')}><summary>Show ${c.warnings.length} ${c.warnings.length === 1 ? 'warning' : 'warnings'}</summary><ul>${c.warnings.map(w => pvWarnLi(w, n.fix)).join('')}</ul></details>` : '';
   const rest = c.rest ? `<details class="pv-more" data-pvk="${page}:r"${op('r')}><summary>Show details</summary><p>${esc(c.rest)}</p></details>` : '';
   return `<div class="pv-note">${banner({tone: n.kind, html: `${esc(c.head)}${rest}${more}`, actions: acts})}</div>`;
 }
@@ -612,11 +619,11 @@ function pvResultChip(page) {
       : btn('Route again', {size: 'sm', kind: 'line', act: 'altium-step', step: 'route', disabled: pvBusy ? true : undefined, title: x.label})).join('');
     const pairs = (o.causes || []).slice(0, 3).map(r => r.words).join('; ') + ((o.causes || []).length > 3 ? ` and ${(o.causes || []).length - 3} more` : '');
     return {k: page + ':step', type: 'check', tone: o.restored ? 'warn' : 'bad', label: String(o.title).replace(/\.$/, ''), title: o.title,
-      panel: `<p>${esc(o.restored_text)}${pairs || o.cause_text ? `<br>${esc('Cause: ' + (pairs || o.cause_text))}` : ''}</p>${full.length ? `<ul>${full.map(w => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}<div class="acts">${next}${btn('Dismiss', {size: 'sm', kind: 'link', act: 'altium-step-dismiss', page})}</div>`};
+      panel: `<p>${esc(o.restored_text)}${pairs || o.cause_text ? `<br>${esc('Cause: ' + (pairs || o.cause_text))}` : ''}</p>${full.length ? `<ul>${full.map(w => pvWarnLi(w, n.fix)).join('')}</ul>` : ''}<div class="acts">${next}${btn('Dismiss', {size: 'sm', kind: 'link', act: 'altium-step-dismiss', page})}</div>`};
   }
   const c = pvCompact(n.text, n.from === 999 ? [] : n.warnings || []);
   const rest = c.rest ? `<p>${esc(c.rest)}</p>` : '';
-  let warns = c.warnings.length ? `<ul>${c.warnings.map(w => `<li>${esc(w)}</li>`).join('')}</ul>` : '', label = String(c.head).replace(/\.$/, '');
+  let warns = c.warnings.length ? `<ul>${c.warnings.map(w => pvWarnLi(w, n.fix)).join('')}</ul>` : '', label = String(c.head).replace(/\.$/, '');
   if (n.step === 'place' && c.warnings.length) {       // Place: ONE grouped list (by the kind the server gave each warning), the label counts them
     const groups = groupWarnings(n.items && n.items.length ? n.items : c.warnings.map(text => ({kind: 'other', text})));
     warns = pvWarnGroupsHTML(groups, page, pvMoreOpen);
@@ -812,9 +819,9 @@ async function pvFinish(step, r, lost, flags) {      // the answer of a step (fr
     if (lost) pvNote[c.page] = {kind: 'bad', text: 'Lost contact with the server while Altium was working. The step may still be running or may have finished: look at the board in Altium, and at the chat for its result, before starting it again.'};
     else if (r && r.gone) pvNote[c.page] = {kind: 'warn', text: 'The step ended while this page was loading, and its answer went to the page that started it. Look at the board in Altium, and at the chat, before starting it again.'};       // ended, not "succeeded": this page never saw the answer
     else if (r && r.stopped) pvNote[c.page] = {kind: 'warn', stopped: true, text: (pvPrepNames(r) ? 'Altium ' + pvPrepNames(r) + '. ' : '') + r.message};       // Stop: "Stopped after <step>; nothing after it ran."
-    else if (r && r.outcome && r.outcome.rejected) pvNote[c.page] = {kind: 'warn', text: first + (r.error || r.summary || r.outcome.message || ''), outcome: r.outcome, raw: r.summary_raw || r.error || '', warnings: r.warnings || [], from: 0};       // a rejected route always raises: its outcome is shown, with the error text inside it (U4)
+    else if (r && r.outcome && r.outcome.rejected) pvNote[c.page] = {kind: 'warn', text: first + (r.error || r.summary || r.outcome.message || ''), outcome: r.outcome, raw: r.summary_raw || r.error || '', warnings: r.warnings || [], fix: r.warning_fix, from: 0};       // a rejected route always raises: its outcome is shown, with the error text inside it (U4)
     else if (!r || r.error) pvNote[c.page] = {kind: 'bad', text: first + ((r && r.error) || 'no answer from the server'), partial: r && Array.isArray(r.partial_offer) && r.partial_offer.length ? r.partial_offer : undefined, sizeOffer: r && Array.isArray(r.size_offer) && r.size_offer.length === 2 ? r.size_offer : undefined, closeOffer: r && r.close_offer ? r.close_offer : undefined, saveOffer: r && r.save_offer ? {step, replace: !!(flags && flags.replace), partial: !!(flags && flags.partial)} : undefined, reloadOffer: r && r.reload_offer ? r.reload_offer : undefined};
-    else pvNote[c.page] = {kind: pvResultTone(step, r), text: 'Altium: ' + (pvPrepNames(r) ? pvPrepNames(r) + ', then: ' : '') + (r.summary || 'done.'), warnings: r.warnings || [], items: Array.isArray(r.warning_items) ? r.warning_items : undefined, from: c.page === 'outputs' ? 0 : c.page === 'rules' ? 999 : undefined, step};       // outputs: all warnings are listed; rules: the summary already says each one, so the list adds none
+    else pvNote[c.page] = {kind: pvResultTone(step, r), text: 'Altium: ' + (pvPrepNames(r) ? pvPrepNames(r) + ', then: ' : '') + (r.summary || 'done.'), warnings: r.warnings || [], fix: r.warning_fix, items: Array.isArray(r.warning_items) ? r.warning_items : undefined, from: c.page === 'outputs' ? 0 : c.page === 'rules' ? 999 : undefined, step};       // outputs: all warnings are listed; rules: the summary already says each one, so the list adds none
     if (pvNote[c.page] && step === 'route' && !(r && r.error) && (r.warnings || []).some(w => String(w).startsWith('crystal rule, open finding'))) {
       Object.assign(pvNote[c.page], {kind: 'warn', replace: 'route', againLabel: 'Route again'});       // R3 / W31: drawn, with the crystal finding open: one click to route again, one to keep it
     }
@@ -1376,7 +1383,7 @@ function pvOutcomeHTML(page, n, acts) {
     : x.id === 'partial' ? btn(x.label, {size: 'sm', kind: 'line', act: 'altium-step', step: 'route', partial: '1', disabled: pvBusy ? true : undefined})
     : btn('Route again', {size: 'sm', kind: 'line', act: 'altium-step', step: 'route', disabled: pvBusy ? true : undefined, title: x.label})).join('');
   const full = [n.raw, ...(n.warnings || [])].filter(Boolean);
-  const more = `<details class="pv-more" data-pvk="${page}:o"${pvMoreOpen[page + ':o'] ? ' open' : ''}><summary>Details</summary><p>${esc(o.cause_text || '')}</p>${full.length ? `<ul>${full.map(w => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}</details>`;
+  const more = `<details class="pv-more" data-pvk="${page}:o"${pvMoreOpen[page + ':o'] ? ' open' : ''}><summary>Details</summary><p>${esc(o.cause_text || '')}</p>${full.length ? `<ul>${full.map(w => pvWarnLi(w, n.fix)).join('')}</ul>` : ''}</details>`;
   const html = `<strong class="pv-title">${esc(o.title)}</strong><br>${esc(o.restored_text)}${pairs || o.cause_text ? `<br>${esc('Cause: ' + (pairs || o.cause_text))}` : ''}${more}`;
   return `<div class="pv-note" data-outcome="route-rejected">${banner({tone: o.restored ? 'warn' : 'bad', html, actions: next + btn('Dismiss', {size: 'sm', kind: 'link', act: 'altium-step-dismiss', page})})}</div>`;
 }
