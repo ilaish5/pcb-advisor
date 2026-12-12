@@ -96,6 +96,29 @@ def test_n7_agent_instructions_answer_first_and_check_before_ready():
     assert 'never say "ready" and then "Correction"' in t and "check first" in t   # check before claiming
 
 
+def test_n8_each_erc_row_has_a_plain_meaning_by_rule_kind_and_one_click_to_the_agent(tmp_path):
+    src = (REPO / "ui" / "js" / "views" / "previews.js").read_text(encoding="utf-8")
+    a = src.index("const ERC_MEANING")
+    b = src.index("function ercDetailsHTML")
+    fn = src[a:src.index("\n}\n", b) + 3]
+    script = ("const esc = x => String(x), btn = (label, o) => `<button data-act=\"${o.act}\">${label}</button>`; const ERC_MAX_ROWS = 50, onAct = () => {}, send = () => {}, setView = () => {};\n" + fn + """
+const rows = [
+  {level: 'warning', kind: 'Net has only one pin', message: 'Net has only one pin: Pin X-1', object: 'Pin X-1'},
+  {level: 'warning', kind: 'Nets with no driving source', message: 'Net N1 contains the following pins with no driving source', object: 'N1'},
+  {level: 'warning', kind: 'Component revision is Out of Date', message: 'Component Q is out of date', object: 'Q'},
+  {level: 'warning', kind: 'Some rule nobody listed', message: 'odd', object: ''}];
+const m = rows.map(r => ercMeaning(r));
+const html = ercDetailsHTML({rows});
+console.log(JSON.stringify({m, html}));""")
+    r = node_json(script, tmp_path)
+    one, drv, old, odd = r["m"]
+    assert one.startswith("Real") and "No ERC" in one
+    assert drv.startswith("Real") and "pull" in drv
+    assert old.startswith("Cosmetic")
+    assert odd.startswith("Not classified")             # an unknown rule is never guessed at
+    assert r["html"].count('data-act="erc-ask-fix"') == 4 and "Ask the agent to fix this" in r["html"]
+
+
 def test_n6_open_pins_offer_the_datasheet_check_and_the_nc_button_says_when_evidence_is_missing(tmp_path):
     src = (REPO / "ui" / "js" / "views" / "outputs.js").read_text(encoding="utf-8")
     a = src.index("function outNcActs")
