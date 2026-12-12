@@ -2600,7 +2600,7 @@ def draw_schematic(project, sheet=None, replace=False, _split=True):
         for n_drawn, run in enumerate(runs):
             run_commands([("PROJECT", str(prj))] + run, total_timeout=900)       # no Stop between sheets: the earlier ones are saved, the run goes on to the end
             if n_drawn < len(runs) - 1:
-                ph.count_in_stage(f"Drew {n_drawn + 1} of {len(runs)} sheets", n_drawn + 1, len(runs), "sheets")
+                ph.count_in_stage(f"Drew {n_drawn + 1} of {len(runs)} sheets", n_drawn + 1, len(runs), "sheets", event_text=f"Drew sheet {n_drawn + 1} of {len(runs)}")
     except BridgeError as exc:
         # a half-drawn sheet must not be saveable by the student: close it without saving (the file on disk is still the old one)
         raise _half_sheets(exc, project, prj, [d for _, d, _, _ in plans]) from exc
@@ -3554,7 +3554,7 @@ def _run_place_chunks(prj, pcb, cmds, ph):
             raise
         done += k
         if total and n < len(runs) - 1:
-            ph.count_in_stage(f"Placed {done} of {total} parts", done, total, "parts")
+            ph.count_in_stage(f"Placed {done} of {total} parts", done, total, "parts", event_text=f"Placed parts {done - k + 1}-{done}")
 
 
 def place_on(prj, pcb, pcblib, parts, size=None, clearance_mm=0.0, replace=False, connector_dirs=None, edge_copper_mm=0.3,
@@ -4006,6 +4006,8 @@ def route_on(prj, pcb, replace=False, seconds=None, keep_partial=False, pitch=0.
                 res["stack_added"] = exc.added
                 cap_warn.append(str(exc))
         n_done, n_all = len(plan["routed"]), len(plan["routed"]) + len(plan["failed"])      # the router's last heartbeat count is stale: this is its result
+        ph.end(f"Routing planned: {n_done} of {n_all} nets" + (f"; open: {', '.join(str(f[0]) for f in plan['failed'][:4])}{', ...' if len(plan['failed']) > 4 else ''}" if plan["failed"] else ""),
+               ok=not plan["failed"])
         ph.go(f"Drawing {plan['stats']['tracks']} tracks and {plan['stats']['vias']} vias in Altium ({n_done} of {n_all} nets routed)",
               done=n_done, total=n_all, unit="nets", open=n_all - n_done)
         run_commands([("PROJECT", str(prj))] + route.route_commands(pcb, plan["items"], replace, pour_net=pour_net, box=box,

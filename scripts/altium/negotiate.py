@@ -678,7 +678,7 @@ class Negotiator:
             else:
                 stall += 1
             if isinstance(self.deadline, R.Clock):
-                self.deadline.note(self.done0 + len(live) - len(bad), phase=f"negotiated routing, round {rounds + 1}", fine=-score[1], work=self.spent)
+                self.deadline.note(self.done0 + len(live) - len(bad), phase=f"negotiated routing, round {rounds + 1}", fine=-score[1], work=self.spent, names=sorted(n.name for n, _ in bad))
             if not bad or stall > STALL or self.spent > self.cap or R.late(self.deadline):
                 break
             rounds += 1

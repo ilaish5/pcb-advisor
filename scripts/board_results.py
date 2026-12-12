@@ -172,6 +172,7 @@ def run_drc(project, bridge):
     ph.go("Sorting the findings")
     res = dict(res)
     res["drc_line"] = bridge.drc_line(res)
+    ph.end("Checked the board: " + (f"{res['total']} to fix" if res.get("total") else "nothing to fix"), ok=not res.get("total"))
     try:
         import project as projects_mod
         res["layers"] = projects_mod.layers(project)          # the track and space minimum depends on it

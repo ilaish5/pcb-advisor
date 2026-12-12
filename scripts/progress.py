@@ -33,6 +33,24 @@ def fraction(rec):
     return None
 
 
+HISTORY_MAX = 12
+
+
+def event(text, ok=None):
+    """One finished (or retried) part of the run, told as a report that carries no stage words: {"event": {"text", "ok"}}. ok: True went well,
+    False failed, None is being retried / still open. The server keeps these as the run's history (add_history)."""
+    return {"event": {"text": " ".join(str(text).split())[:240], "ok": ok}}
+
+
+def add_history(history, ev, secs):
+    """The run's history with `ev` ({text, ok}) added as {text, ok, secs} (secs: how long this part took). At most HISTORY_MAX entries: the first
+    and the latest are kept, the oldest between them go. Returns the same list."""
+    history.append({"text": str(ev.get("text", "")), "ok": ev.get("ok") if ev.get("ok") in (True, False) else None, "secs": max(0, round(secs))})
+    while len(history) > HISTORY_MAX:
+        del history[1]
+    return history
+
+
 class Phases:
     """A step told as stages: `ph = Phases(report, 4); ph.go("Placing 14 parts in Altium")`. Each go() enters the next stage and reports it;
     `report` is the bridge's report_progress. A step that skips a stage just ends with its bar not full (the page clears the record at the end)."""
@@ -45,6 +63,12 @@ class Phases:
         self.index = min(self.index + 1, self.count)
         self.report(make(what_now, phase=self.index, phases=self.count, **counted))
 
-    def count_in_stage(self, what_now, done, total, unit):
-        """A real count inside the current stage (sheet 2 of 4 read back); the stage stays."""
+    def end(self, text, ok=True):
+        """A part of the run ended: its line goes to the run's history ("Checked the board: 2 to fix", ok=False)."""
+        self.report(event(text, ok))
+
+    def count_in_stage(self, what_now, done, total, unit, event_text=None):
+        """A real count inside the current stage (sheet 2 of 4 read back); the stage stays. `event_text`: the history line of the part just finished."""
+        if event_text:
+            self.report(event(event_text, True))
         self.report(make(what_now, done=done, total=total, unit=unit, phase=self.index or 1, phases=self.count))

@@ -1289,6 +1289,8 @@ class Clock:
         self.stall_work = STALL_WORK
         self.cb = progress
         self._sent = 0.0
+        self.open_names = []             # the nets still open at the last count (when the engine knows them): named in the run's history
+        self._seg_done = 0               # nets closed when the last segment ended
         self._emit(True)
 
     def track(self, router):
@@ -1303,6 +1305,7 @@ class Clock:
         not the ones that follow (only the ceiling ends them all)."""
         self.phase = phase
         self.best, self.work_prog = None, self.work
+        self._seg_done, self.open_names = 0, []          # the new attempt counts from zero: its gain is measured from its own start, and the last engine's open nets are not its own
         if self.stop == "stall":
             self.stop = ""
 
@@ -1317,10 +1320,12 @@ class Clock:
             except Exception:                                       # noqa: BLE001 - a counter that cannot be read adds nothing
                 pass
 
-    def note(self, done, total=None, phase=None, fine=0, work=None):
+    def note(self, done, total=None, phase=None, fine=0, work=None, names=None):
         """The engine's count of nets routed now (and, when it knows, of nets in all and what it is doing). `fine`: a finer measure
         of progress when no net closed (minus the number of overlaps left, for the negotiated engine: rip-ups that drop them count)."""
         self.done = done
+        if names is not None:
+            self.open_names = list(names)
         key = (done, fine)
         if work is not None:
             self._add_work(work)
@@ -1343,6 +1348,7 @@ class Clock:
         if self.extendable():
             seg = min(1 + int((now - self.t0) // self.seg_s), int(-(-self.ceiling_s // self.seg_s)))
             if seg > self.segment:
+                self._segment_ended()
                 self.segment = seg
                 self._emit(True)
         if now >= self.ceiling:
@@ -1410,6 +1416,31 @@ class Clock:
     def what_now(self):
         """The progress record's words, from the router's own count: "Routed 15 of 32 nets (segment 3)" (nets closed so far, of all)."""
         return f"Routed {self.done} of {self.total} nets" + (f" (segment {self.segment})" if self.segment > 1 else "") + (f", {self.phase}" if self.phase else "")
+
+    def _segment_ended(self):
+        """The segment that ends now, told to the run's history: what it closed, and the nets still open when it goes on (named, with the round)."""
+        if not self.cb:
+            return
+        gained, left = self.done - self._seg_done, max(0, self.total - self.done)
+        self._seg_done = self.done
+        rnd = re.search(r"round (\d+)", self.phase or "")
+        if not left:
+            text, ok = f"Segment {self.segment}: all {self.total} nets routed", True
+        elif gained > 0 and self.segment > 1:
+            text, ok = f"Segment {self.segment}: {gained} more net{'s' if gained != 1 else ''} routed ({left} still open)", True
+        elif gained > 0:
+            text, ok = f"Segment {self.segment}: routed {self.done} of {self.total} nets", True
+        else:
+            text, ok = f"Segment {self.segment}: no more nets closed", False
+        names = self.open_names[:4]
+        if left and names:
+            text += f"; {left} net{'s' if left != 1 else ''} still open" + (f" after round {rnd.group(1)}" if rnd else "") + f" ({', '.join(names)}{', ...' if len(self.open_names) > 4 else ''}): ripping up and retrying"
+            if gained <= 0:
+                ok = None
+        try:
+            self.cb({"event": {"text": text, "ok": ok}})
+        except Exception:                                           # noqa: BLE001 - what shows the progress never stops the routing
+            pass
 
     def _emit(self, force=False, now=None):
         if not self.cb:
@@ -1600,7 +1631,7 @@ def _plan_routes_once(doc, box, rules=None, pitch=0.1, seconds=120.0, only=None,
 
     def keep_best():
         k = len(set(failed))
-        deadline.note(len(rt.routed), work=rt.spent)
+        deadline.note(len(rt.routed), work=rt.spent, names=sorted(set(failed)))
         if best[0] is None or k < best[0][0]:
             best[0] = (k, dict(rt.routed), list(failed), dict(why), dict(pour_state["links"]), pour_state["mode"], pour_state.get("tree"))
     keep_best()
