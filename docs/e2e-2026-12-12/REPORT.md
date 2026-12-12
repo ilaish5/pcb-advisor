@@ -1,0 +1,71 @@
+# Final E2E report, 12 Dec 2026
+
+## Run
+- Date: 12 Dec 2026. Project: Final-E2E-1212 (new, 4 layers, about 50x50 mm). Test board: an STM32F411 sensor hub (a test vehicle only).
+- Stages S1-S8: idea, BOM, library, schematic, placement, routing, outputs, DFM.
+- The student was a fresh user (a Claude agent) working only in Chrome at 1366x768, with no prior knowledge of the project. It logged 37 confusions (C1-C37).
+- Altium's Sign In window was closed by hand each time the app said it was open (several times in every stage that runs Altium).
+- RUN = the run folder outside the repo (protocol, state, role logs, 60+ screenshots). Screenshots are not copied here.
+- Per-confusion fix table: STUDENT-CONFUSIONS.md in this folder.
+
+## Result per stage
+- S1 Idea: done. 2 questions answered, idea confirmed, 6 requirements. Confusions C1-C4.
+- S2 BOM: done. 22 proposed cards, 24 lines and 32 parts, all priced, $43.74 per board. C5-C15.
+- S3 Library: done. 24 of 24 lines built, IntLib installed (about 4 min). C16-C18.
+- S4 Schematic: done. 32 parts and 32 nets on 3 sheets, ERC 0 errors and 2 warnings. C19-C24.
+- S5 Placement: done after a resize. The first place was refused (50x50 too small), 60x60 worked: 32 parts, 8 warnings. C25-C29.
+- S6 Routing: not finished. Two runs of 15 and 17 min ended with 31 of 32 nets, BOOT0 open, 3 JLC-reject items. C30-C33.
+- S7 Outputs: files made only with "Make anyway", all stamped "Board unfinished". Downloads gave no sign. C34-C36.
+- S8 DFM: stopped at the JLC website steps (they need a JLC sign-in). No JLC verdict. C37.
+
+## Student verdict
+"Would I use it for my final project? Not yet." Good up to the schematic, then a TA would be needed for layout.
+
+Best moments:
+1. Idea questions to accepted idea, clear and fast (S1-04-idea-questions, S1-06-idea-confirmed).
+2. BOM proposal, check stock, "parts complete" (S2-02-proposed-22, S2-05-parts-complete).
+3. Library built 24/24 with one click (S3-02-library-built).
+4. Schematic on 3 sheets with the ERC result in plain words (S4-03-drawn-erc).
+5. Outputs lists all 21 Altium files and the zip contents, DFM names every Gerber file (S7-02-outputs-made, S8-01-dfm).
+
+Worst moments:
+1. Routing: 15 min, "no tracks drawn" for one failed net, "Route the rest" restarted from 0 (+17 min), no Stop, no estimate (S6-01-routing-14min, S6-02-route-failed).
+2. Dead end: "route BOOT0 by hand, enlarge the J1 pad in the PcbLib", and the app has no button for either (S6-04-not-ready).
+3. Place refused on a 50x50 board that came from the student's own idea (S5-01-place-refused, S5-C27).
+4. Sign In stopped steps, and a red toast stayed after success (S4-01-draw-signin, S5-C27).
+5. Download gave no feedback, the zip was offered for an unfinished board, DFM is mostly outside the app (S7-C35, S7-C36, S8-C37).
+
+## Main findings and fixes, by batch
+Merge commits on main:
+- K (754bb15): Place waits through Sign In, Stop text, Reload from disk. Also the Sign In cause (below).
+- L (54306f4): Sign In toast fades by itself, the probe runs on every tick of a run, the advice names the real cause. Fixes C27, C16 and C19 in part.
+- M (6977d4a): M1-M10, S1-S2 confusions. The Altium notice sits next to the gated buttons, one count wording, "Stock checked" line, Find a part says when the agent is busy, findings dock inline, BOM has one end state, findings with a checkable BOM condition close themselves, a plain "No source" label, the requirements list gets room.
+- N (d37b220): N1-N9, S3-S4. Sign In line clears at once, one Next rule ("Wait for <step>"), one click per warning row, one Sign In message, a button to write the schematic, datasheet check for open pins, one-line answers from the agent, plain ERC meanings, Next follows the real stage order.
+- O (a1115f7): O1-O8, S5-S6. Kept route plan for "Route the rest", plain failure line, longest routing time shown, one board-size rule with a resize button, fab-minimum class for unknown pairs, warnings with an agent button, plated holes keep the fab's annular ring, open nets worded as a broken board.
+- O2 (439cf7c): footprint action on the hole-to-copper line (the two O8 FAILs from the live run), the agent is given the system's board size and told to use it.
+- P (0a7095f): P1-P3, S7-S8. Every Download says "Downloaded <file>", Make anyway says what it means, the DFM page of an unfinished board says what to do now.
+- Q (cf3e62c): simplicity. Counts come from the server only, no repeated Now chip, the Gerber zip is made only on Outputs, DFM step list always shown.
+- Not merged: R, the rest of SIMPLIFY-PLAN.md (one next-step renderer, one Altium state, success results in the notice area, one download path, one findings surface).
+
+## Live-verified after the fixes
+- K (live 12/12): Place PASS (3 plain runs, 1 across Sign In), Route PASS (90 s), Stop text PASS, resize refusal PASS. FAIL: K3, the Sign In text can arrive up to 35 s late. Reload only PASS in part.
+- M, N and O (live 12/12 on a1115f7, project Final-E2E-1212): PASS for O7 (library, replace placement), O6, O1-O3 run text, O5 (annular-ring items gone, DRC 0 reject / 0 accept / 4 cosmetic), N4, M5. A full route on 70x70 reached 32 of 32 nets in about 11 min.
+- 2 FAILs from that run: O8 (no footprint button on the J1 "0.19 mm to unplated hole" rows) and O4 (the Place warning said "try 70x70" right after the recommended 60x60). Both were fixed in O2.
+- Not checked live (no natural occasion): M2, M4, M7, M9, N5, N8. N9 did not agree (chip said "Finish the routing", the list said "Next: DFM").
+
+## NOT yet live-verified
+- O2 (the fix for the 2 FAILs: footprint button, board-size advice).
+- P (Download notice, Make anyway wording, DFM text), Q and R (R is not merged at all).
+- The partial-route path "Route the rest and leave X open": its failure line, the first-line text and the time of the rerun. Every net routed in the live run, so it was never met.
+- A Stop in an early step (K2), and "Reload" as the active document.
+
+## Sign In cause
+Sign In is Altium's own retry timer, not something the app triggers. With the app stopped and Altium started alone (plain X2.EXE, no script), Sign In opened by itself about 30 s after launch, and after each close it came back 1:59 to 2:03 later (five times), also while the app was idle. A run of 1-2 min therefore often spans one cycle and a longer one always meets it. The earlier guess (a new X2.EXE per step) was wrong. The app now waits through Sign In and says so once. The lasting fix is Altium's own "Work offline" or a one-time sign-in (Preferences > Data Management > Servers).
+
+## Open items
+- C1 and C4 left by decision. C7 (BOM quantities) has no system rule yet.
+- A failed net still cannot be hand-routed from the app (C33). The J1/J2 "3D model offset" note has no button (C18).
+- Routing time: a clean run took about 11 min and runs can last 15-17 min. There is no Stop that keeps the routed part (C30).
+- N9 (chip vs "+4 more" list) and a red dot on Check board with only cosmetic items.
+- Sign In text can arrive late (K3).
+- R (the rest of SIMPLIFY-PLAN) and a fresh live run of O2, P, Q.
