@@ -359,3 +359,21 @@ End state: 60x60, 31/32 routed (copper unchanged, kept), Idea 60x60, outputs fro
 - Total: Set board 01:33:30 -> routed 01:44 -> outputs ~01:46 = ~13 min.
 
 End state: 70x70 board (Idea still 60x60? - the Idea size was not changed: the board differs from the Idea - not checked), 32/32 routed, DRC cosmetic only, outputs regenerated in Altium (zip needs Make again).
+
+## Live run 13/12 (batch AA) - main 671d0c7 (no routing)
+
+**1. PASS.** Layout (70x70, 32/32): nav dot green, no "Route the rest" note or button (toolbar: Place parts / Route board / Check board / "14 parts' pins to check"); chips "14 open findings", "Board DRC: 0 to fix · 0 OK at JLC · 1 cosmetic, 14 min ago" (grey dot). 
+**2. PASS.** Outputs -> "Generate outputs in Altium": row "Generating ... usually 19-52 s", ~55 s total, notice "Altium: Altium wrote 21 files". The zip Final-E2E-1212_gerbers.zip changed from "5 h ago / Out of date + Make again" to **"just now / Current"** in the same step (BOM, order-manifest also Current; no Make again, "1 out of date" line gone). No gerber_zip warning appeared (nothing to show). .OutJob: get_altium_windows empty, open documents = project, 3 sch, PcbDoc, Home page active - not open. PASS.
+**3. Board size: NOT everywhere 70 x 70.**
+- Idea size fields: 70 x 70 (OK).
+- Idea requirement texts still say 60: the description "Sensor-hub board, 60 x 60 mm, 4 layers ..." and the requirement line "Board 60 x 60 mm, 4 layers: top, GND, power, bottom"; the chip "1 text is out of date" under Needs you on Idea is the only hint (it does not say which text or that it is the size). The chat history also keeps the old "60 x 60 mm board has 3600 mm2" lines (history, fine).
+- Layout header / Outputs: no size shown at all (only "4 copper layers"); the drawing is 70x70. So 60 x 60 survives only in the Idea requirement texts + chat history.
+**4. Nav walk (dot colour: reason):**
+- Idea green. 
+- BOM amber: "14 parts' pins to check" (Verify pins / Confirm pins per part; "Accept all (14) without checking" button) + "14 open findings". Real open items (never confirmed by a person) - not an inconsistency.
+- Schematic amber: "14 parts' pins to check", "14 open findings", checks "ERC 0 errors · 2 warnings", "Offline check 7 (Info)". Real, the same 14 findings repeated on every page.
+- Layout green (see 1) - the header still shows the amber "14 parts' pins to check" link, fine.
+- Rules green ("Your board matches the preset", 14 of 14 rules on; Board DRC 0 to fix).
+- Outputs amber: "Pins not checked (the outputs are still made)", "14 open findings, 3 accepted", "Before you order: 2 checks open". Real open items (not inconsistent), though the same "14 parts' pins" reason shows in 4 dots.
+- DFM grey/hollow: no JLC report yet ("No report yet ... you sign in and upload at JLC" - the earlier DFM page also showed "Outputs out of date (1)" and "Gerber zip: 6 problems", which were from the old zip; not re-checked after AA).
+System inconsistencies found: (a) 60 x 60 in the Idea texts (above); (b) the DFM page may still show the old zip's "Gerber zip: 6 problems" until a new DFM check; (c) the 14 pin findings repeat on BOM/Schematic/Outputs/Layout header (one cause, many dots - real item, but noisy).
