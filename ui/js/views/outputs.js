@@ -172,7 +172,7 @@ function outBlockNote(where) {
   const pageBtn = btn(OUT_GATE_PAGE[g.page] || OUT_GATE_PAGE.checks, {kind: 'link', page: OUT_GATE_PAGE[g.page] ? g.page : 'checks'});
   const anyway = g.unchecked ? btn('Make anyway', {kind: 'line', size: 'sm', act: 'out-make-anyway', what: 'unchecked', title: 'Routing is marked "not checked" in the order note and manifest'}) : '';
   const rejBtn = g.reject ? btn(`Make anyway (${g.reject} JLC-reject)`, {kind: 'line', size: 'sm', act: 'out-make-anyway', what: 'reject', title: 'Makes the files once with these rejects open and lists them in the order manifest'}) : '';
-  const acts = pageBtn + rejBtn + anyway + (bulk.length ? btn(`Mark all ${bulk.length} as NC`, {kind: 'line', size: 'sm', act: 'nc-mark-all', title: 'Marks these pins no-connect in the netlist (a No ERC cross when drawn). Shell, exposed and duplicate pads are not in it: decide each one. Connect any pin that is not meant to be NC first.'}) : '');
+  const acts = pageBtn + rejBtn + anyway + outNcActs(bulk);
   const list = items.length ? `<details class="pv-more"><summary>Show the ${items.length} ${items.length === 1 ? 'pin' : 'pins'}</summary><ul>${items.map(outGapRow).join('')}</ul></details>` : '';
   const panel = `<p>${esc(outWhyWords(why))}</p>${list}<div class="acts">${acts}</div>`;
   if (where === 'sch') {
@@ -184,6 +184,15 @@ function outBlockNote(where) {
   const waits = g.reject ? `${plural(g.reject, 'DRC item')} JLC would reject` : `waiting for ${OUT_WAITS[g.page] || OUT_WAITS.checks}`;
   const head = did ? `Make anyway accepts: ${did}. Outputs not made yet: ${waits}` : `${made ? 'Not made again yet' : 'Not made yet'}: ${waits}`;
   return {k: 'out:gate', type: 'problem', tone: 'warn', label: head, title: outWhyWords(why), panel: did ? `<p>Make anyway covers: ${esc(did)}.</p>` + panel : panel};
+}
+/* N6 (C21): the bulk NC button says when no datasheet backs it, and the safe way out is one click beside it: the agent checks each pin against the datasheet. */
+function outNcActs(bulk) {
+  if (!bulk.length) return '';
+  const lineOf = i => (S.bom || []).find(b => (b.refs || []).includes(i.ref));
+  const missing = new Set(bulk.filter(i => !(lineOf(i) && lineOf(i).datasheet)).map(i => i.ref)).size;
+  return btn(`Mark all ${bulk.length} as NC${missing ? ` (no datasheet for ${missing})` : ''}`, {kind: 'line', size: 'sm', act: 'nc-mark-all',
+    title: (missing ? 'No datasheet backs the NC decision for ' + plural(missing, 'part') + ' here. ' : '') + 'Marks these pins no-connect in the netlist (a No ERC cross when drawn). Shell, exposed and duplicate pads are not in it: decide each one. Connect any pin that is not meant to be NC first.'}) +
+    btn('Ask the agent to check each pin against the datasheet', {kind: 'line', size: 'sm', act: 'nc-ask-ds', title: 'The agent reads the datasheet for each open pin and proposes its net or NC; nothing is marked without your approval'});
 }
 function outNcChip() {       // the agent's NC proposal waits for the student's approval: a chip, its card (tick, Approve, Dismiss) in the panel
   const g = outGate();
@@ -230,6 +239,12 @@ onAct('nc-approve', el => {
   return outNcPost('/api/nc/approve', items, r => r.marked ? outMarked(r) : 'No pin was ticked: the proposal is dropped');
 });
 onAct('nc-dismiss', () => outNcPost('/api/nc/dismiss', null, () => 'Dropped the NC proposal'));
+onAct('nc-ask-ds', () => {
+  const refs = [...new Set(outBulkItems(outGate()).map(i => i.ref))];
+  if (typeof showChat === 'function') showChat();
+  setView('chat');
+  send(`Check each open pin of ${refs.join(', ')} against its datasheet: say which net it belongs to or whether it is NC, with the datasheet page. If a datasheet is missing, say so and do not guess. Propose the result as an NC proposal card for me to approve.`, {ctx: null, generated: true});
+});
 onAct('nc-ask', (el, d) => {
   const what = d.why === 'open' ? 'has no net and is not marked NC' : d.why === 'nopad' ? 'is in the netlist but is not a pad of the footprint' : d.why === 'pad' ? 'is a pad of the footprint with no net' : 'is in the library symbol but missing from the netlist';
   askAbout({kind: 'part', id: d.ref, label: d.ref, text: `Pin ${d.num || d.pname} (${d.pname || ''}) of ${d.ref} ${what}. Which net does it belong to, or should it be NC? If NC, propose the NC list for all such pins in one go.`});

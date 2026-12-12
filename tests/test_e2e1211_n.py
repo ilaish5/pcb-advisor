@@ -90,6 +90,22 @@ def test_n5_no_netlist_sheet_one_ask_button_and_draw_disabled_with_the_reason():
     assert "sch-ask-draw" not in out["some"] and "disabled" not in out["some"].split("altium-step")[1][:200]
 
 
+def test_n6_open_pins_offer_the_datasheet_check_and_the_nc_button_says_when_evidence_is_missing(tmp_path):
+    src = (REPO / "ui" / "js" / "views" / "outputs.js").read_text(encoding="utf-8")
+    a = src.index("function outNcActs")
+    fn = src[a:src.index("\n}\n", a) + 3]
+    script = ("const btn = (label, o) => JSON.stringify({label, ...o}), plural = (n, w) => n + ' ' + w; let S;\n" + fn + """
+const items = [{ref: 'U1', num: '3'}, {ref: 'U2', num: '4'}];
+const out = [];
+S = {bom: [{refs: ['U1'], datasheet: 'a.pdf'}, {refs: ['U2'], datasheet: ''}]}; out.push(outNcActs(items));
+S = {bom: [{refs: ['U1'], datasheet: 'a.pdf'}, {refs: ['U2'], datasheet: 'b.pdf'}]}; out.push(outNcActs(items));
+console.log(JSON.stringify(out));""")
+    some_missing, all_have = node_json(script, tmp_path)
+    assert "Ask the agent to check each pin against the datasheet" in some_missing and "nc-ask-ds" in some_missing
+    assert "Mark all 2 as NC" in some_missing and "no datasheet for 1" in some_missing
+    assert "no datasheet" not in all_have.replace("Ask the agent to check each pin against the datasheet", "")
+
+
 def test_n3_unchecked_pins_after_a_build_have_one_click():
     cell = _row("{pins_status: 'not_checked'}", "{}")
     assert 'Pins not checked' in cell and 'data-act="confirm-pins"' in cell
