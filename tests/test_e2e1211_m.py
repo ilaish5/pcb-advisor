@@ -110,6 +110,40 @@ def test_m7_header_comes_back_after_an_agent_run():
     assert "pageHeaderReveal" in run
 
 
+def test_m6_a_checkable_finding_closes_itself_when_its_condition_is_met(empty, monkeypatch):
+    import sys
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import ledger
+    import store
+    lines = [{"key": "a", "refs": ["U1"], "mpn": "", "lcsc": ""}, {"key": "b", "refs": ["R1"], "mpn": "-", "lcsc": "C1"}]
+    monkeypatch.setattr(store, "bom_lines", lambda project: lines)
+    it = ledger.add(empty, "k-pn", "hand_step", "JLC parts not searched", check={"type": "bom_part_numbers"})
+    man = ledger.add(empty, "k-man", "hand_step", "Look at the antenna by hand")
+    open_ids = [i["id"] for i in ledger.open_items(ledger.view(empty))]
+    assert it["id"] in open_ids and man["id"] in open_ids                   # a line still has no part number
+    lines[0]["mpn"] = "ABC123"                                              # a BOM change: every line has a supplier part number
+    doc = ledger.view(empty)
+    by = {i["id"]: i for i in doc["items"]}
+    assert by[it["id"]]["state"] == "closed" and "automatically" in by[it["id"]]["history"][-1]["note"]
+    assert by[man["id"]]["state"] == "open"                                 # no checkable condition: only the student closes it
+    lines[0]["mpn"] = ""
+    assert ledger.check_item(empty, by[it["id"]])["status"] == "fail"        # the check itself is not a one-way door
+
+
+def test_m6_pins_check_needs_no_unchecked_pins(empty, monkeypatch):
+    import sys
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import ledger
+    import store
+    lines = [{"key": "a", "refs": ["U1"], "pins_status": "unverified"}, {"key": "b", "refs": ["R1"], "pins_status": ""}]
+    monkeypatch.setattr(store, "bom_lines", lambda project: lines)
+    it = ledger.add(empty, "k-pins", "hand_step", "Pins not read", check={"type": "pins_read"})
+    assert ledger.check_item(empty, it)["status"] == "fail"
+    lines[0]["pins_status"] = "verified"
+    assert ledger.check_item(empty, it)["status"] == "pass"
+    assert "bom_part_numbers" in (ROOT / "runtime" / "AGENTS.md").read_text(encoding="utf-8")       # the agent is told it can name the check
+
+
 def test_m4_findings_on_a_non_drawing_page_open_inline_in_the_page():
     led = (UI / "views" / "ledger.js").read_text(encoding="utf-8")
     fn = led[led.index("function ledgerAppendCard"):]

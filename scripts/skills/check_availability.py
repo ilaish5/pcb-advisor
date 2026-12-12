@@ -188,8 +188,7 @@ def mouser(mpn):
 
 
 def _has_part_number(line):
-    mpn = (line.get("mpn") or "").strip()
-    return mpn not in ("", "—", "-") or bool((line.get("lcsc") or "").strip())      # a declared code is enough, as in check()
+    return store.has_part_number(line)      # a declared code is enough, as in check()
 
 
 def stock_count(lines, supply):
