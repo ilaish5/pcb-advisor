@@ -158,7 +158,7 @@ def test_m9_the_idea_page_describes_the_board_in_the_chat_only():
 
 def test_m10_the_requirements_list_is_not_a_three_line_box():
     css = (ROOT / "ui" / "styles" / "idea.css").read_text(encoding="utf-8")
-    rule = next(r for r in css.split("}") if r.strip().startswith(".idea-reqs{"))
+    rule = next(r for r in css.split("}") if ".idea-reqs{flex" in r)
     import re
     mn = int(re.search(r"min-height:(\d+)px", rule).group(1))
     mx = int(re.search(r"max-height:(\d+)%", rule).group(1))
