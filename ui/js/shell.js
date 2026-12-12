@@ -756,10 +756,8 @@ function altiumGateApply(root) {
   if (!els.length) return 0;
   const why = altiumReachText();
   els.forEach(el => { el.disabled = true; el.setAttribute('aria-disabled', 'true'); el.title = why; el.dataset.altiumGated = '1'; });
-  if (!root.querySelector('[data-altium-down]')) {
-    const host = root.querySelector('.vh .acts') || root.querySelector('.vh');
-    if (host) host.insertAdjacentHTML('afterbegin', `<span class="altium-down" data-altium-down="1" role="status" title="${esc(altiumReach.detail || '')}"><span class="muted">${esc(why)}</span> ${btn('Check Altium again', {size: 'sm', kind: 'line', act: 'altium-recheck'})}</span>`);
-  }
+  if (!root.querySelector('[data-altium-down]'))       // the one notice sits right before the first gated button (never a page-wide block in the header)
+    els[0].insertAdjacentHTML('beforebegin', `<span class="altium-down" data-altium-down="1" role="status" title="${esc(altiumReach.detail || '')}"><span class="muted">${esc(why)}</span> ${btn('Check Altium again', {size: 'sm', kind: 'line', act: 'altium-recheck'})}</span>`);
   return els.length;
 }
 /* ALTIUM-REACH END */
