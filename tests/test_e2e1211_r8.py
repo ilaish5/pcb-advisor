@@ -51,6 +51,17 @@ def test_the_step_answer_has_the_same_tone(bc, tone):
     assert _run(prog) == (tone or "")
 
 
+def test_an_incomplete_or_stale_check_is_never_milder_than_amber():
+    cos = json.dumps(_bc(cosmetic=4))
+    prog = "%s\n%s\nconsole.log(JSON.stringify(pvResultTone('drc', {total: 4, complete: false, by_class: %s, unrouted: 0})));" % (
+        re.search(r"const drcClassTone = .*\n", PV).group(0), _fn(PV, "pvResultTone"), cos)
+    assert _run(prog) == "warn"
+    prog = ("const plural = (n, o) => n + ' ' + o; const pcbFileGone = () => false; const outReady = () => ({drc: {state: 'checked', by_class: %s}});\n%s\n%s\n"
+            "console.log(JSON.stringify(drcSummary({total: 4, complete: true, stale: true})));" % (cos, re.search(r"const drcClassTone = .*\n", PV).group(0), _fn(PV, "drcSummary")))
+    out = _run(prog)
+    assert out["tone"] == "warn" and "check it again" in out["text"]
+
+
 def test_unrouted_nets_stay_red_and_an_answer_without_classes_is_never_milder():
     prog = "%s\n%s\nconsole.log(JSON.stringify([pvResultTone('drc', {total: 3, unrouted: 3, by_class: %s}), pvResultTone('drc', {total: 3, unrouted: 0})]));" % (
         re.search(r"const drcClassTone = .*\n", PV).group(0), _fn(PV, "pvResultTone"), json.dumps(_bc(cosmetic=0)))

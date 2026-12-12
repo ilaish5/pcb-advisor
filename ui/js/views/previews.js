@@ -371,7 +371,8 @@ function drcSummary(c) {
     }
   }
   else { tone = c.stale ? 'warn' : 'ok'; text = 'Board DRC: clean'; }
-  if (c && c.stale) { tone = tone === 'ok' ? 'warn' : tone; text += ', but the board changed since: check it again'; }
+  // a stale check is never milder than amber, whatever its classes
+  if (c && c.stale) { tone = tone === 'bad' ? 'bad' : 'warn'; text += ', but the board changed since: check it again'; }
   else if (c && when) text += ', ' + when;
   return {tone, text};
 }
@@ -765,7 +766,10 @@ async function pvRunStep(step, replace, partial, closeAltium) {
    incomplete report is never green, and a route that left DRC violations is not green either (R2, U3, U2). */
 function pvResultTone(step, r) {
   const total = step === 'drc' ? r.total : step === 'route' ? r.drc_total : null;
-  if (step === 'drc' && (r.total > 0 || r.unrouted > 0)) return r.unrouted > 0 || !r.by_class ? 'bad' : drcClassTone(r.by_class);       // no classes in the answer: never milder than red
+  if (step === 'drc' && (r.total > 0 || r.unrouted > 0)) {
+    const t = r.unrouted > 0 || !r.by_class ? 'bad' : drcClassTone(r.by_class);       // no classes in the answer: never milder than red
+    return t === 'bad' || (r.complete !== false && r.drc_complete !== false) ? t : 'warn';       // an incomplete report is never milder than amber
+  }
   if ((step === 'drc' || step === 'route') && (r.complete === false || r.drc_complete === false)) return 'warn';
   if (total > 0) return 'warn';
   if (step === 'drc' && (total === undefined || total === null)) return 'warn';       // no total in the answer: nothing says the board is clean
