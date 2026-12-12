@@ -1057,6 +1057,13 @@ def sync_drc(project):
             sep = ", " if words.startswith("all ") else ": "
             title = f"DRC {r['rule']}: {r['count']} {'violation' if r['count'] == 1 else 'violations'}" + (sep + words if words else "")
             wclass = ""
+            try:
+                import readiness as _rd
+                broken = _rd.broken_words(r["rule"], r["count"])
+            except Exception:       # noqa: BLE001
+                broken = None
+            if broken:       # O8: an open connection or a short is not a fab-minimum problem; it still blocks
+                title = f"DRC {r['rule']}: {broken}"
             if r["rule"] == "Un-Routed Net" and not no_copper_ok:
                 wclass = "not_routed"          # W14: on a board with no copper yet these are "not routed yet", not a fab reject
                 title = f"DRC {r['rule']}: {r['count']} {'violation' if r['count'] == 1 else 'violations'}: not routed yet (the board has no copper: press Route board)"

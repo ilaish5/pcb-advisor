@@ -11,7 +11,9 @@ The files are untrusted data: everything is parsed defensively and a bad file ra
 import math
 import re
 
-MM = 1 / 0.0254                     # mm -> mil
+import jlc_preset
+
+MM =1 / 0.0254                     # mm -> mil
 MIN_SILK = 6.0                      # mil, just over 0.15 mm
 MAX_FILE = 2_000_000
 DIRS = {"eRotate0": (1, 0), "eRotate180": (-1, 0), "eRotate90": (0, 1), "eRotate270": (0, -1)}
@@ -397,8 +399,82 @@ def convert_footprint(text):
         lo, hi = (CUSTOM_AREA_MIN, CUSTOM_AREA_MAX) if shape == "custom" else (1 - AREA_TOL, 1 + AREA_TOL)
         if not lo <= out / src <= hi:
             errors.append(f"pad {name}: copper area {out:.4f} mm2 in the library differs from {src:.4f} mm2 in the source")
-    return {"name": m[1], "lines": clip_silk(lines), "tht": tht, "notes": sorted(set(notes)), "errors": sorted(set(errors)),
+    lines, ring_notes = grow_rings(lines)               # after the copper-area invariant: growing the ring is the one intended change
+    return {"name": m[1], "lines": clip_silk(lines), "tht": tht, "notes": sorted(set(notes + ring_notes)), "errors": sorted(set(errors)),
             "model": kicad_model(text, tht)}
+
+
+# O7: a plated hole keeps JLC's minimum annular ring. The minimum is the stricter (2-layer) absolute value of the repo's JLC preset;
+# the library does not know the board's layer count. Neighbouring copper keeps JLC's pad-to-pad minimum (readiness._PAD_SPACE_MM).
+RING_MIN_MM = max(v[0] for v in jlc_preset.PTH_RING.values())
+PAD_GAP_MM = 0.15
+
+
+def _hole_axes(f):
+    """(hole size along x, along y) in mil in the pad's own frame: a round hole is square, a slot is long along x (rotation 0) or y (90)."""
+    hole, slot = float(f[7] or 0), float(f[9] or 0)
+    if f[8] != "2":
+        return hole, hole
+    return (slot, hole) if float(f[10] or 0) % 180 == 0 else (hole, slot)
+
+
+def _rect(f, sx, sy):
+    """(x0, y0, x1, y1) mil of a pad's copper box with its size (sx, sy); a pad turned off the right angles uses its circumscribed square."""
+    rot = float(f[4] or 0) % 180
+    if rot == 90:
+        sx, sy = sy, sx
+    elif rot:
+        sx = sy = math.hypot(sx, sy)
+    x, y = float(f[2]), float(f[3])
+    return x - sx / 2, y - sy / 2, x + sx / 2, y + sy / 2
+
+
+def _rect_gap(a, b):
+    return math.hypot(max(a[0] - b[2], b[0] - a[2], 0.0), max(a[1] - b[3], b[1] - a[3], 0.0))
+
+
+def ring_mm(f):
+    """The smallest annular ring in mm of one split PAD line, measured per axis the way Altium does ((pad - hole) / 2 along x and along y,
+    a slot's length counting along its long axis); None for an unplated pad or one with no hole."""
+    if f[0] != "PAD" or f[6] != "1" or not float(f[7] or 0):
+        return None
+    hx, hy = _hole_axes(f)
+    return round(min(float(f[11]) - hx, float(f[12]) - hy) / 2 / MM, 4)
+
+
+def grow_rings(lines):
+    """(lines, notes): every plated hole of the PAD spec lines (round or slot) gets copper at least RING_MIN_MM all around it. The hole
+    never shrinks; the pad grows along the axis that is short, unless that would bring its copper closer than PAD_GAP_MM to another pad
+    (that is, closer than before): then it stays as drawn and ONE plain line names the footprint's pads."""
+    out, stuck = list(lines), []
+    need = RING_MIN_MM * MM * 2
+    for i, ln in enumerate(out):
+        f = ln.split("|")
+        if f[0] != "PAD" or len(f) < 14 or f[6] != "1" or not float(f[7] or 0):
+            continue
+        hx, hy = _hole_axes(f)
+        size = [float(f[11]), float(f[12])]
+        want = [max(size[0], round(hx + need, 3)), max(size[1], round(hy + need, 3))]
+        if want == size:
+            continue
+        others = [_rect(g, float(g[11]), float(g[12])) for j, l2 in enumerate(out) if j != i and l2.startswith("PAD|")
+                  for g in [l2.split("|")] if len(g) >= 14]
+        for ax in (0, 1):
+            if want[ax] == size[ax]:
+                continue
+            trial = list(size)
+            trial[ax] = want[ax]
+            before, after = _rect(f, *size), _rect(f, *trial)
+            if all(_rect_gap(after, o) >= min(PAD_GAP_MM * MM, _rect_gap(before, o)) - 1e-6 for o in others):
+                size = trial
+        f[11], f[12] = f"{size[0]:g}", f"{size[1]:g}"
+        out[i] = "|".join(f)
+        if ring_mm(f) < RING_MIN_MM - 1e-3:
+            stuck.append(f"{f[1]} ({ring_mm(f):.2f} mm)")
+    notes = ([f"plated hole of pad {', '.join(stuck)} keeps less than JLC's {RING_MIN_MM:g} mm annular ring and its land cannot grow "
+              f"(a neighbouring pad is in the way): the footprint needs a different land or the hole smaller in the part's own drawing"]
+             if stuck else [])
+    return out, notes
 
 
 SILK_TO_PAD = 0.15                     # mm, JLC's silkscreen-to-pad clearance (pcb-capabilities: "Pad to silkscreen")

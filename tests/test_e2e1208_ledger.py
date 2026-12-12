@@ -144,7 +144,7 @@ def test_t13_unrouted_nets_on_an_unrouted_board_are_not_routed_yet_not_reject():
     rules = {"Un-Routed Net Constraint": 155}
     note = board_results.class_note(rules, [], 155, None, True, routed=False)
     assert "155 not routed yet" in note and "0 JLC-reject" in note
-    assert "155 JLC-reject" in board_results.class_note(rules, [], 155, None, True, routed=True)
+    assert "155 open connection(s)" in board_results.class_note(rules, [], 155, None, True, routed=True)   # O8: not a fab minimum
 
 
 # ---- T14
