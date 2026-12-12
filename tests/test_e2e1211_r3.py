@@ -59,4 +59,17 @@ toast('Saved');
 console.log(JSON.stringify({shown: !tEl.hidden}));
 """, with_area=False))
     assert out["shown"] is True
-    assert "if (!bad && !action && typeof naResult" in CORE or "naResult(" in CORE
+
+
+def test_a_failure_stays_a_toast_and_leaves_the_notice_area_alone():
+    out = _run(_prog("""
+window = {};
+const el = () => ({appendChild() {}, append() {}, setAttribute() {}, classList: {add() {}}, style: {}});
+document = {createElement: el};
+const failureView = m => ({title: 'Failed', sentence: '', raw: String(m)});
+toast('Failed to save the file');
+toast('Error: Altium is busy', null, {bad: true});
+console.log(JSON.stringify({shown: !tEl.hidden, area: status.html}));
+"""))
+    assert out["shown"] is True and out["area"] == ""      # shown as a toast; nothing was put in the area
+    assert 'data-result' not in out["area"] and "if (!bad && !action && typeof naResult" in CORE

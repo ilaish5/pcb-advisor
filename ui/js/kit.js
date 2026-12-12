@@ -200,14 +200,14 @@ const naChipId = (page, k) => `pvsp-${page}-${String(k).replace(/[^\w]/g, '-')}`
 /* R-#3: the result of an action (a toast that succeeded) is ONE chip of the page's notice area, replaced by the next result and kept across redraws for a minute.
    naResult(msg) puts it in the area on screen and says so (true); without an area on the page the toast shows as before. */
 let NA_RESULT = null;
-const naResultChip = r => ({k: 'result', fact: 'result', type: 'check', tone: 'ok', cls: 'pv-result', label: naShort(r.text, 64), title: r.text});
+const naResultChip = r => ({k: 'result', fact: 'result', type: 'check', tone: '', cls: 'pv-result', label: naShort(r.text, 64), title: r.text});
 function naResult(msg) {
   const v = typeof $ === 'function' ? $('#view') : null, st = v && v.querySelector('.pv-status'), page = st && st.getAttribute('data-page-of');
   if (!page) return false;
   NA_RESULT = {page, text: String(msg), at: Date.now()};
   st.querySelectorAll('.pv-result').forEach(e => e.remove());
   const c = naResultChip(NA_RESULT);
-  st.insertAdjacentHTML('beforeend', `<span class="pv-chip pv-result" title="${kesc(c.title)}"><span class="pv-dot ok" aria-hidden="true"></span><span>${kesc(c.label)}</span></span>`);
+  st.insertAdjacentHTML('beforeend', `<span class="pv-chip pv-result" title="${kesc(c.title)}"><span class="pv-dot" aria-hidden="true"></span><span>${kesc(c.label)}</span></span>`);       // neutral: a toast does not say whether it succeeded
   return true;
 }
 function noticeArea(page, items, aside) {
