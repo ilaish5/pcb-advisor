@@ -91,7 +91,7 @@ function bomStatus(l) {
   if (r && r.ds_unreadable && (l.pins_status === 'unverified' || l.pins_status === 'not_checked'))
     return {text: 'Datasheet unreadable', tone: 'warn', say: 'The linked datasheet could not be read by the tool, so the pins are not checked. Look at the pins on the datasheet page yourself and confirm them, or attach a datasheet that can be read.'};
   if (l.pins_status === 'unverified') return {text: 'Verify pins', tone: 'warn', say: 'The pins are not checked against a datasheet yet.'};
-  if (l.pins_status === 'not_checked' && typeof pinsLater === 'function' && pinsLater(l)) return {text: 'Pins not checked', tone: 'warn', say: 'Asked once a pin is wired on the schematic; until then the pins are not checked.'};
+  if (l.pins_status === 'not_checked' && typeof pinsLater === 'function' && pinsLater(l)) return {text: 'Pins not checked', tone: '', say: 'Asked once a pin is wired on the schematic; until then the pins are not checked.'};
   if (l.pins_status === 'not_checked') return {text: 'Pins not checked', tone: 'warn', say: l.pins_issues || 'No check compared the pins of this part with a datasheet.'};
   if (l.pins_status === 'verified' && l.pins_basis === 'library_model' && !l.pin_decision) return {text: 'Pins not checked', tone: 'warn', say: 'The pins agree with the library model of the part, but no datasheet pin table was compared with them (W14): check them or accept them.'};
   if (!r) return l.library === 'missing' ? BOM_NOT_BUILT : {text: 'To review', tone: 'warn', say: 'Not reviewed yet.'};
@@ -138,7 +138,11 @@ function bomRow(l) {
   const mpn = real(l.mpn), maker = real(l.manufacturer);
   const main = l.value || l.description || mpn || '';
   const sub = mpn && mpn !== main ? mpn : maker;
-  const sup = bomSupply(l, q, b), st = bomStatus(l);
+  const sup = bomSupply(l, q, b), st = bomStatus(l), noteTag = bomLibNoteTag(l);
+  // N3 (C18): a row in warning colour has one click or one plain line; a status that needs nothing now is not drawn as a warning
+  const stAct = (st.tone === 'warn' || noteTag ? (typeof pinsConfirmBtn === 'function' ? pinsConfirmBtn(l.key, {kind: 'line', size: 'sm'}) : '') : '') +
+    (noteTag ? btn('Details', {kind: 'line', size: 'sm', act: 'bom-show-row', line: l.key, title: 'Open this part to see the build note'}) : '');
+  const stTone = st.tone === 'warn' && !stAct ? '' : st.tone;
   const picked = sel === l.key || (bomDrawer && bomDrawer.line === l.key);
   const orphan = bomOrphan(l);
   const supCell = sup.text ? `<button type="button" class="sup-btn" data-act="sup-open" data-line="${esc(l.key)}" aria-haspopup="dialog" aria-expanded="${bomSupOpen === l.key}" aria-label="${esc(`Supply of ${label}: ${sup.text}. Open the stock and supplier details`)}" title="${esc(sup.title + '. Click for every supplier')}">${tag(sup.text, sup.tone)}</button>` +
@@ -153,7 +157,7 @@ function bomRow(l) {
     <td class="num">${l.dnp ? 'DNP' : q || '—'}</td>
     <td class="c-mdl">${bomModels(l)}</td>
     <td class="c-sup">${supCell}${supExtra}</td>
-    <td class="c-st">${tag(st.text, st.tone, st.say + (st.tone ? ' Click the row for the details.' : ''))}${bomLibNoteTag(l)}${l.role_finding ? tag('Check qty', 'warn', l.role_finding) : ''}${orphan ? tag('not on any sheet', 'warn', `${label} is on no schematic sheet. If it is not part of the design, delete it (Undo puts it back).`) : ''}</td>
+    <td class="c-st">${tag(st.text, stTone, st.say + (stTone ? ' Click the row for the details.' : ''))}${noteTag}${stAct}${l.role_finding ? tag('Check qty', 'warn', l.role_finding) : ''}${orphan ? tag('not on any sheet', 'warn', `${label} is on no schematic sheet. If it is not part of the design, delete it (Undo puts it back).`) : ''}</td>
     <td><div class="row-acts">${orphan ? btn('', {icon: 'trash', size: 'sm', title: `Delete ${label} from the BOM`, act: 'bom-delete', line: l.key}) : ''}${btn('', {icon: 'chat', size: 'sm', title: `Ask about ${label}`, act: 'ask-part', line: l.key})}${btn('', {html: BOM_SWAP, cls: 'icon', size: 'sm', title: 'Alternatives', 'aria-label': `Alternatives for ${label}`, act: 'alts', line: l.key})}</div></td></tr>`;
 }
 /* Two header buttons, side by side and always there: Check stock (the BOM's) and Build library (the models'). viewHeader has one
@@ -548,6 +552,7 @@ onAct('sup-open', async (el, d, e) => {
   bomSupPaint();
 });
 onAct('sup-close', async (el, d, e) => { bomSupClose(true); });
+onAct('bom-show-row', async (el, d) => { select(d.line); });
 onAct('ask-part', async (el, d, e) => {
   const l = lineByKey(d.line);
   askAbout({kind: 'part', id: d.line, label: l ? refsLabel(l.refs || []) : d.line}); return;

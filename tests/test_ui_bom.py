@@ -85,7 +85,7 @@ def test_the_status_cell_is_one_tag_from_the_build_or_the_pins():
         assert f"text: '{text}'" in st, text
     # every status says itself in one short sentence (the long converter text is in the part panel, never in the table)
     assert st.count("say:") >= 8 and "issue_list" not in st and "libIssues" not in BOM
-    assert "tag(st.text, st.tone, st.say" in _fn("bomRow")
+    assert "tag(st.text, stTone, st.say" in _fn("bomRow")
 
 
 def test_the_models_cell_draws_the_library_icons_without_the_built_word():

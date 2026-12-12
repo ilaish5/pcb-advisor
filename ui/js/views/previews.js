@@ -873,13 +873,30 @@ onAct('altium-step-dismiss', async (el, d, e) => {
    from Altium, apart from our own checks. A count is shown ONLY when the report was read in full (e.counts); a failed or partly read run
    says "unchecked", never "clean". The bold title is the answer, the Details expander holds what Altium said, message by message. */
 const ERC_MAX_ROWS = 300;
+/* N8 (C23): one plain meaning per ERC rule kind (Altium's own rule name, never a part or net name): real, cosmetic, or not classified. An unknown kind is
+   never guessed at. The first matching entry wins. */
+const ERC_MEANING = [
+  [/only one pin/i, 'Real, unless the pin is not used: nothing else is on this net. Connect it, or mark the pin No ERC / NC.'],
+  [/no driving source/i, 'Real: an input pin on this net has nothing driving it, so it floats. Connect a driver, or a pull-up or pull-down resistor to set its level.'],
+  [/duplicate (component )?designator/i, 'Real: two parts share one designator, so the board and the BOM mix them up.'],
+  [/^unconnected /i, 'Real: it is attached to nothing, so it connects nothing.'],
+  [/^floating /i, 'Real: it touches no wire, so it connects nothing. Attach it or delete it.'],
+  [/off[ -]grid/i, 'Mostly cosmetic: the object is off the grid. It can still miss a connection: check it if a wire does not connect.'],
+  [/out of date/i, 'Cosmetic: the library part has a newer revision. It does not change the netlist.'],
+];
+const ercMeaning = r => { const k = String((r && (r.kind || r.message)) || ''); const m = ERC_MEANING.find(x => x[0].test(k)); return m ? m[1] : "Not classified here: read Altium's message."; };
+onAct('erc-ask-fix', (el, d) => {
+  if (typeof showChat === 'function') showChat();
+  setView('chat');
+  send(`Altium's ERC says: "${d.msg}"${d.where ? ` (${d.where})` : ''}. Say in one line whether it is real, then fix it in the schematic, or tell me exactly what to change.`, {ctx: null, generated: true});
+});
 function ercDetailsHTML(e) {
   const rows = (e.rows || []).slice(0, ERC_MAX_ROWS);
   const lead = [];
   if (e.error) lead.push(`<p>${esc(e.error)}</p>`);
   for (const w of e.warnings || []) if (!e.error || !String(e.error).includes(w)) lead.push(`<p>${esc(w)}</p>`);
   const tbl = rows.length ? `<div class="tbl-wrap"><table class="tbl dense"><thead><tr><th>Level</th><th>What Altium says</th><th>Where</th></tr></thead><tbody>` +
-    rows.map(r => `<tr><td><span class="tag ${r.level === 'error' ? 'bad' : 'warn'}">${esc(r.level === 'error' ? 'Error' : 'Warning')}</span></td><td dir="auto">${esc(r.message)}</td>` +
+    rows.map(r => `<tr><td><span class="tag ${r.level === 'error' ? 'bad' : 'warn'}">${esc(r.level === 'error' ? 'Error' : 'Warning')}</span></td><td dir="auto">${esc(r.message)}<div class="muted">${esc(ercMeaning(r))}</div>${btn('Ask the agent to fix this', {kind: 'link', size: 'sm', act: 'erc-ask-fix', msg: String(r.message || '').slice(0, 200), where: [r.document, r.object].filter(Boolean).join(' · ')})}</td>` +
       `<td>${esc([r.document, r.object, r.location].filter(Boolean).join(' · '))}</td></tr>`).join('') + `</tbody></table></div>` : '';
   const more = (e.rows || []).length > ERC_MAX_ROWS ? `<p class="muted">${esc(`${(e.rows || []).length - ERC_MAX_ROWS} more are in Altium's report.`)}</p>` : '';
   const lv = e.levels_from === 'project' ? `<p class="muted">The levels are the ones set in the project's Electrical Rules Check options.</p>` : e.levels_from ? `<p class="muted">The project has no Electrical Rules Check options of its own: Altium's defaults were used.</p>` : '';
@@ -928,6 +945,12 @@ const pvSheetOrder = sheets => sheets.map((s, i) => [s, i]).sort((a, b) => {
   const na = pvSheetNum(a[0]), nb = pvSheetNum(b[0]);
   return (na ? 1 : 0) - (nb ? 1 : 0) || (na && nb ? Number(na) - Number(nb) : 0) || a[1] - b[1];
 }).map(x => x[0]);
+/* N5 (C20): with no netlist sheet Draw cannot run: it is disabled with the reason and the page's one step is the button that asks the agent. */
+function pvDrawActions() {
+  if (pvNetlistSheets().length) return pvStepBtn('draw');
+  return btn('Ask the agent to write the schematic', {kind: 'pri', act: 'sch-ask-draw', title: 'Sends this to the agent in the chat: it writes the schematic from the approved parts'}) +
+    pvStepBtn('draw', {disabled: true, title: 'There is no netlist sheet yet: ask the agent to write the schematic first.'});
+}
 function schHTML(container) {
   const sheets = pvSheetOrder(S.sheets || []);
   if (!sheets.length) {
@@ -945,7 +968,7 @@ function schHTML(container) {
   const tabs = sheets.length > 1 ? `<div class="pv-tabs" role="tablist" aria-label="Sheets">${sheets.map(s =>
     `<button type="button" role="tab" class="pv-tab" aria-selected="${s.id === sheetId}" tabindex="${s.id === sheetId ? 0 : -1}" data-act="sch-sheet" data-sheet="${esc(s.id)}" title="${esc(pvSheetLabel(s) + (s.altium ? ' (read from Altium)' : ' (plan)'))}">${esc(pvTabLabel(s, sheets))}</button>`).join('')}</div>` : '';
   return `<div class="pv" data-pv="sch">` +
-    viewHeader({title: 'Schematic', meta: metaLine([{n: pvRealSheets(sheets), label: pvRealSheets(sheets) === 1 ? 'sheet' : 'sheets'}, ...(S.net_count ? [{n: S.net_count, label: (S.net_count === 1 ? 'net' : 'nets') + (S.net_has_nc ? ' (incl. NC)' : ''), title: S.net_has_nc ? 'One of the nets is the no-connect name NC' : ''}] : [])]), actions: pvStepBtn('draw') + pvStepBtn('erc')}) +
+    viewHeader({title: 'Schematic', meta: metaLine([{n: pvRealSheets(sheets), label: pvRealSheets(sheets) === 1 ? 'sheet' : 'sheets'}, ...(S.net_count ? [{n: S.net_count, label: (S.net_count === 1 ? 'net' : 'nets') + (S.net_has_nc ? ' (incl. NC)' : ''), title: S.net_has_nc ? 'One of the nets is the no-connect name NC' : ''}] : [])]), actions: pvDrawActions() + pvStepBtn('erc')}) +
     pvStatusRow('sch', [pvDraftNote(), ercHTML(), mcpChecksHTML(), typeof outBlockNote === 'function' ? outBlockNote('sch') : null, typeof outNcChip === 'function' ? outNcChip() : null, pvResultChip('sch')], '× = no connect') + tabs +
     `<div class="pv-stage"><div class="pv-canvas sch-canvas" id="schwrap" tabindex="0" aria-label="Schematic sheet ${esc(sheetId)}, drawn from the netlist (a grey cross on a pin means no connect). Ctrl+scroll or the + and - buttons zoom, drag to pan.">${inner}</div>${pvZoomHTML('sch')}${pvBarHTML('sch')}</div></div>`;
 }
