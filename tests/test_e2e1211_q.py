@@ -63,3 +63,23 @@ def test_q4_a_triage_summary_carries_every_count():
     rows = [{"section": "s", "check": "c", "verdict": "real"}, {"section": "s", "check": "d", "verdict": "unknown"}]
     s = dfm.triage_summary(rows)
     assert s["triage_count"] == 2 and s["triage_open"] == 1 and s["triage_real"] == 1
+
+
+# ---- Q-#5 ----
+@needs_node
+def test_q5_the_now_item_is_said_once_on_its_own_page():
+    out = _run(["js/kit.js", "js/core.js", "js/shell.js"], """
+S = {now: [{id: 'pcb:place', what: 'Place the parts', why: 'x', page: 'pcb'}, {id: 'idea:waiting', what: '3 proposals', page: 'idea', n: 3}]};
+const header = nowHeaderHTML('pcb');
+console.log(JSON.stringify({
+  headerHas: header.includes('Place the parts'),
+  ownChip: nowChip('pcb:place', 'pcb'),
+  withPanel: !!nowChip('pcb:place', 'pcb', {panel: '<p>own</p>'}),
+  other: !!nowChip('idea:waiting', 'pcb'),
+  second: !!nowChip('idea:waiting', 'idea')}));
+""")
+    assert out == {"headerHas": True, "ownChip": None, "withPanel": True, "other": True, "second": True}
+
+
+def test_q5_the_top_chip_helper_is_gone():
+    assert "nowTopChip" not in _js("js/shell.js") + _js("js/views/previews.js")

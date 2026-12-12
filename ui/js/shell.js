@@ -163,20 +163,17 @@ function nowView(n, here) {
   return {id: n.id, text: n.what, why: n.why || '', tone: n.blocks ? 'bad' : (n.tone || ''), blocks: !!n.blocks, page: n.page, own,
     go: to && !own ? {label: 'Go to ' + STAGE_TITLES[to], to} : null, title: n.why ? `${n.what}: ${n.why}` : n.what};
 }
-/* the same fact as a chip of the page's notice area; `extra` keeps what the page adds to it (its own panel and buttons) */
+/* the same fact as a chip of the page's notice area; `extra` keeps what the page adds to it (its own panel and buttons).
+   On its own page the header's Now is not said a second time: a chip with nothing of its own to add is dropped (Q-#5). */
 function nowChip(id, here, extra) {
   const n = nowRecord(id);
   if (!n) return null;
+  if (!extra && n.page === here && nowList()[0] === n) return null;
   const v = nowView(n, here);
   const goBtn = v.go ? btn(v.go.label, {size: 'sm', act: 'stage-next', stage: here, to: v.go.to, title: v.why || undefined}) : '';
   const c = {k: 'now:' + id, fact: 'now:' + id, type: v.tone ? 'problem' : 'info', tone: v.tone === 'bad' ? 'bad' : v.tone, label: v.text, title: v.title};
   const x = extra || {};
   return {...c, ...x, acts: (x.acts || '') + goBtn};
-}
-/* the header's Now as a chip of the page's own notice area, when that item is about this page (S1-b): the same record, the same words and action */
-function nowTopChip(here) {
-  const top = nowList()[0];
-  return top && top.page === here ? nowChip(top.id, here) : null;
 }
 /* The "+N more" list: what comes after the first item, each wording once, and never the step of the page the student is on (it is the page). */
 function nowRest(list, here) {

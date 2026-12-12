@@ -638,7 +638,6 @@ function pcbStatusHTML() {
       panel: `<p>${esc(text)}</p>` + (adds ? `<div class="acts">${pvStepBtn('place')}</div>` : '')};
   })() : null;
   return pvStatusRow('pcb', [
-    typeof nowTopChip === 'function' ? nowTopChip('pcb') : null,
     fix ? {k: 'pcb:fix', tone: 'warn', label: 'Constraints to settle', title: 'Placement needs a decision', panel: fix} : null,
     hint ? {k: 'pcb:hint', type: 'info', tone: '', label: 'Update PCB in Altium: keep the holes', title: 'Holes and keep-outs are placed as parts. When the Altium Update PCB offers to remove them, answer No.', panel: '<p>Holes and keep-outs are placed as parts. When the Altium Update PCB offers to remove them, answer No.</p>'} : null,
     notices.length ? {k: 'pcb:audit', type: 'info', tone: '', label: notices.length === 1 ? 'Routing note' : `${notices.length} routing notes`, title: notices[0], panel: notices.map(x => `<p>${esc(x)}</p>`).join('')} : null,
