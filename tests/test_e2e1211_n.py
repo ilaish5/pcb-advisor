@@ -90,6 +90,12 @@ def test_n5_no_netlist_sheet_one_ask_button_and_draw_disabled_with_the_reason():
     assert "sch-ask-draw" not in out["some"] and "disabled" not in out["some"].split("altium-step")[1][:200]
 
 
+def test_n7_agent_instructions_answer_first_and_check_before_ready():
+    t = (REPO / "runtime" / "AGENTS.md").read_text(encoding="utf-8")
+    assert "direct question" in t and "yes or no" in t and "one-line" in t       # answer first
+    assert 'never say "ready" and then "Correction"' in t and "check first" in t   # check before claiming
+
+
 def test_n6_open_pins_offer_the_datasheet_check_and_the_nc_button_says_when_evidence_is_missing(tmp_path):
     src = (REPO / "ui" / "js" / "views" / "outputs.js").read_text(encoding="utf-8")
     a = src.index("function outNcActs")
