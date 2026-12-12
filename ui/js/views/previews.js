@@ -928,6 +928,12 @@ const pvSheetOrder = sheets => sheets.map((s, i) => [s, i]).sort((a, b) => {
   const na = pvSheetNum(a[0]), nb = pvSheetNum(b[0]);
   return (na ? 1 : 0) - (nb ? 1 : 0) || (na && nb ? Number(na) - Number(nb) : 0) || a[1] - b[1];
 }).map(x => x[0]);
+/* N5 (C20): with no netlist sheet Draw cannot run: it is disabled with the reason and the page's one step is the button that asks the agent. */
+function pvDrawActions() {
+  if (pvNetlistSheets().length) return pvStepBtn('draw');
+  return btn('Ask the agent to write the schematic', {kind: 'pri', act: 'sch-ask-draw', title: 'Sends this to the agent in the chat: it writes the schematic from the approved parts'}) +
+    pvStepBtn('draw', {disabled: true, title: 'There is no netlist sheet yet: ask the agent to write the schematic first.'});
+}
 function schHTML(container) {
   const sheets = pvSheetOrder(S.sheets || []);
   if (!sheets.length) {
@@ -945,7 +951,7 @@ function schHTML(container) {
   const tabs = sheets.length > 1 ? `<div class="pv-tabs" role="tablist" aria-label="Sheets">${sheets.map(s =>
     `<button type="button" role="tab" class="pv-tab" aria-selected="${s.id === sheetId}" tabindex="${s.id === sheetId ? 0 : -1}" data-act="sch-sheet" data-sheet="${esc(s.id)}" title="${esc(pvSheetLabel(s) + (s.altium ? ' (read from Altium)' : ' (plan)'))}">${esc(pvTabLabel(s, sheets))}</button>`).join('')}</div>` : '';
   return `<div class="pv" data-pv="sch">` +
-    viewHeader({title: 'Schematic', meta: metaLine([{n: pvRealSheets(sheets), label: pvRealSheets(sheets) === 1 ? 'sheet' : 'sheets'}, ...(S.net_count ? [{n: S.net_count, label: (S.net_count === 1 ? 'net' : 'nets') + (S.net_has_nc ? ' (incl. NC)' : ''), title: S.net_has_nc ? 'One of the nets is the no-connect name NC' : ''}] : [])]), actions: pvStepBtn('draw') + pvStepBtn('erc')}) +
+    viewHeader({title: 'Schematic', meta: metaLine([{n: pvRealSheets(sheets), label: pvRealSheets(sheets) === 1 ? 'sheet' : 'sheets'}, ...(S.net_count ? [{n: S.net_count, label: (S.net_count === 1 ? 'net' : 'nets') + (S.net_has_nc ? ' (incl. NC)' : ''), title: S.net_has_nc ? 'One of the nets is the no-connect name NC' : ''}] : [])]), actions: pvDrawActions() + pvStepBtn('erc')}) +
     pvStatusRow('sch', [pvDraftNote(), ercHTML(), mcpChecksHTML(), typeof outBlockNote === 'function' ? outBlockNote('sch') : null, typeof outNcChip === 'function' ? outNcChip() : null, pvResultChip('sch')], '× = no connect') + tabs +
     `<div class="pv-stage"><div class="pv-canvas sch-canvas" id="schwrap" tabindex="0" aria-label="Schematic sheet ${esc(sheetId)}, drawn from the netlist (a grey cross on a pin means no connect). Ctrl+scroll or the + and - buttons zoom, drag to pan.">${inner}</div>${pvZoomHTML('sch')}${pvBarHTML('sch')}</div></div>`;
 }

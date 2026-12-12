@@ -72,6 +72,24 @@ def _row(extra_line, lib_row, waiting=None):
     """ % (extra_line, lib_row, waiting or "null"))
 
 
+def test_n5_no_netlist_sheet_one_ask_button_and_draw_disabled_with_the_reason():
+    keep = _h.FILES
+    _h.FILES = keep + ("js/views/previews.js",)        # previews.js starts timers: the script ends itself
+    try:
+        out = json.loads(ui_node("""
+      pvAltiumLinked = () => true;
+      S = {bom: [], sheets: [{id: 'S1', altium: true, title: 'S1'}], stages: []};
+      const none = pvDrawActions();
+      S.sheets.push({id: '01', title: 'Main'});
+      console.log(JSON.stringify({none, some: pvDrawActions()})); process.exit(0);
+    """))
+    finally:
+        _h.FILES = keep
+    assert "disabled" in out["none"] and "write the schematic first" in out["none"]
+    assert out["none"].count('data-act="sch-ask-draw"') == 1 and "Ask the agent to write the schematic" in out["none"]
+    assert "sch-ask-draw" not in out["some"] and "disabled" not in out["some"].split("altium-step")[1][:200]
+
+
 def test_n3_unchecked_pins_after_a_build_have_one_click():
     cell = _row("{pins_status: 'not_checked'}", "{}")
     assert 'Pins not checked' in cell and 'data-act="confirm-pins"' in cell
