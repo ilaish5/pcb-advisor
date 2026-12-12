@@ -734,7 +734,7 @@ document.addEventListener('keydown', e => {
    that comes from it (or from a missing Altium project, a different cause) is a plain sentence without its Retry while the cause holds. The raw text
    stays in the row's title and fold, for developers. */
 /* ALTIUM-REACH BEGIN */
-const ALTIUM_REACH_REASON = 'Altium is not reachable.', ALTIUM_REACH_ACTION = 'Open Altium, then click Check again.';
+const ALTIUM_REACH_REASON = 'Altium is not reachable.', ALTIUM_REACH_ACTION = 'Open Altium, then click Check Altium again.';
 const ALTIUM_ACTS = ['libbuild', 'altium-step', 'altium-create', 'altium-save-board', 'altium-reload-board', 'erc'];
 let altiumReach = {reachable: null, state: 'unknown', detail: ''};       // null: not probed yet, nothing is disabled on a guess
 const altiumDown = () => altiumReach.reachable === false;
@@ -758,7 +758,7 @@ function altiumGateApply(root) {
   els.forEach(el => { el.disabled = true; el.setAttribute('aria-disabled', 'true'); el.title = why; el.dataset.altiumGated = '1'; });
   if (!root.querySelector('[data-altium-down]')) {
     const host = root.querySelector('.vh .acts') || root.querySelector('.vh');
-    if (host) host.insertAdjacentHTML('afterbegin', `<span class="altium-down" data-altium-down="1" role="status" title="${esc(altiumReach.detail || '')}"><span class="muted">${esc(why)}</span> ${btn('Check again', {size: 'sm', kind: 'line', act: 'altium-recheck'})}</span>`);
+    if (host) host.insertAdjacentHTML('afterbegin', `<span class="altium-down" data-altium-down="1" role="status" title="${esc(altiumReach.detail || '')}"><span class="muted">${esc(why)}</span> ${btn('Check Altium again', {size: 'sm', kind: 'line', act: 'altium-recheck'})}</span>`);
   }
   return els.length;
 }
