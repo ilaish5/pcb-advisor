@@ -3215,6 +3215,7 @@ def _parts_outside(pcb, box):
 
 
 _OFF_BOARD = {}
+NEW_BOARD_SHAPE_MM = (25.4, 25.4, 177.8, 177.8)        # the board shape Altium gives a new PcbDoc (T24), before it is set to the outline
 
 
 def parts_off_board(project):
@@ -3230,6 +3231,8 @@ def parts_off_board(project):
         key = (str(pcb), st.st_mtime_ns, st.st_size)
         if _OFF_BOARD.get("key") != (project, key):
             box = board_shape_box(pcb)
+            if box and all(abs(a - b) < 0.2 for a, b in zip(box, NEW_BOARD_SHAPE_MM)):
+                box = None              # the shape of a new board (never set to the outline): it says nothing about where the board is
             _OFF_BOARD.clear()
             _OFF_BOARD.update(key=(project, key), val=None if not box else
                               (_parts_outside(pcb, box), round(box[2] - box[0], 3), round(box[3] - box[1], 3)))

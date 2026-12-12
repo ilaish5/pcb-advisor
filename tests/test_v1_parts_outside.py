@@ -59,3 +59,16 @@ def test_resize_result_says_first_that_the_parts_were_not_moved(tmp_path, monkey
     _resize_fakes(monkeypatch, tmp_path)
     res = bridge.resize_outline("p", 60, 50)
     assert res["warnings"][0].startswith("The parts were not moved: place the parts again.") and "J1" in res["warnings"][0]
+
+
+def test_v1_the_shape_of_a_new_board_is_not_taken_as_the_board(monkeypatch, tmp_path):
+    """A board whose shape was never set (Altium's new-board placeholder) does not say parts lie outside: no red Layout, no Route block."""
+    import altium.pcbdoc as pcbdoc
+    from altium import bridge
+    f = tmp_path / "B.PcbDoc"
+    f.write_bytes(b"x")
+    monkeypatch.setattr(bridge, "_project_pcb", lambda p: f)
+    monkeypatch.setattr(pcbdoc, "board_shape_box", lambda p: list(bridge.NEW_BOARD_SHAPE_MM))
+    monkeypatch.setattr(bridge, "_parts_outside", lambda pcb, box: ["R1"])
+    bridge._OFF_BOARD.clear()
+    assert bridge.parts_off_board("p") is None
