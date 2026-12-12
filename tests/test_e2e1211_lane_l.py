@@ -80,6 +80,18 @@ handler().then(() => console.log(JSON.stringify(calls)));
     assert _node(prog) == [["/api/altium/reach", "GET"]]
 
 
+def test_signin_advice_names_the_real_cause_and_the_fix(tmp_path):
+    """L-advice: Altium's own reminder (about every 2 minutes); sign in once or work offline (Preferences > Data Management)."""
+    import doctor
+    from test_doctor import FakeProbe
+    p = FakeProbe(tmp_path, windows=True, sign_in_episodes=lambda: 3)
+    (line,) = [c for c in doctor.run(p)["checks"] if c["id"] == "altium-signin"]
+    d = line["detail"]
+    assert "Altium's own reminder" in d and "2 minutes" in d
+    assert "Preferences > Data Management > Servers / Altium account" in d and "Work offline" in d
+    assert "http" not in d and len(d) < 330
+
+
 def test_api_marks_only_altium_step_refusals_to_fade():
     src = (JS / "core.js").read_text(encoding="utf-8")
     assert "fade: /\\/altium/.test(String(path))" in src
