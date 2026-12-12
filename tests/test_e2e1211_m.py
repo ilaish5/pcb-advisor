@@ -144,6 +144,14 @@ def test_m6_pins_check_needs_no_unchecked_pins(empty, monkeypatch):
     assert "bom_part_numbers" in (ROOT / "runtime" / "AGENTS.md").read_text(encoding="utf-8")       # the agent is told it can name the check
 
 
+def test_m8_the_unsourced_badge_says_what_is_missing():
+    kit = (UI / "views" / ".." / "kit.js").read_text(encoding="utf-8")
+    assert "tag('No source'" not in kit and "'Value not backed by a datasheet'" in kit
+    tip = kit[kit.index("const NO_SOURCE_TIP = '"):].split("\n")[0]
+    assert "\n" not in tip and tip.count(". ") == 0            # a one-line tooltip: one sentence
+    assert "No source" not in (ROOT / "runtime" / "AGENTS.md").read_text(encoding="utf-8").split("tag on a card")[0][-60:]
+
+
 def test_m4_findings_on_a_non_drawing_page_open_inline_in_the_page():
     led = (UI / "views" / "ledger.js").read_text(encoding="utf-8")
     fn = led[led.index("function ledgerAppendCard"):]

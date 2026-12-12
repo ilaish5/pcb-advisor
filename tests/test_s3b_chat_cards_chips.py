@@ -47,8 +47,8 @@ console.log(JSON.stringify({
   unsourced_no_claim: propNoSource(P('Fits the footprint you chose', [])),
   plain_digit: propNoSource(P('Use 2 of these per side', [])),
   no_reason: propNoSource(P('', [])),
-  row: proposalRow({id: 'p1', ref: 'U1', reason: 'Max 5.5 V', nosrc: true}, false).includes('No source'),
-  row_ok: proposalRow({id: 'p1', ref: 'U1', reason: 'Max 5.5 V', nosrc: false}, false).includes('No source'),
+  row: proposalRow({id: 'p1', ref: 'U1', reason: 'Max 5.5 V', nosrc: true}, false).includes('Value not backed by a datasheet'),
+  row_ok: proposalRow({id: 'p1', ref: 'U1', reason: 'Max 5.5 V', nosrc: false}, false).includes('Value not backed by a datasheet'),
 }));""", tmp_path)
     assert out == {"sourced": False, "unsourced_numbers": True, "unsourced_none_field": True, "unsourced_no_claim": False,
                    "plain_digit": False, "no_reason": False, "row": True, "row_ok": False}

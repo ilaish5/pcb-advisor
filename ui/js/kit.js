@@ -250,8 +250,8 @@ function propCitesIdea(p) {
 function propNoSource(p) {
   return !((p && p.sources) || []).length && SPEC_CLAIM.test(String((p && p.reason) || '')) && !propCitesIdea(p);
 }
-const NO_SOURCE_TIP = 'The card states figures but lists no datasheet page and cites no Idea requirement. Check them before you approve.';
-function noSourceTag(on) { return on ? tag('No source', 'warn', NO_SOURCE_TIP) : ''; }
+const NO_SOURCE_TIP = 'The card states a figure but names no datasheet page or Idea requirement: check it before you approve.';
+function noSourceTag(on) { return on ? tag('Value not backed by a datasheet', 'warn', NO_SOURCE_TIP) : ''; }       // says what is missing, in plain words
 function proposalRow(r, decided, stack) {
   const cells = PTBL_COLS.map(([k, , c]) => `<td class="${c}" dir="auto">${r[k] || r[k] === 0 ? `<span class="${k === 'mpn' || k === 'lcsc' ? 'm' : ''}">${kesc(r[k])}</span>` : '<span class="muted">·</span>'}</td>`).join('');
   const flag = r.unverified ? '<span class="tag warn ptr-flag" title="The agent could not confirm this part number. Check it before you approve.">Unverified</span>' : '';
