@@ -103,6 +103,7 @@ def test_checks_dfm_api(server, lte):
     status, save_res = post(server, "/api/checks/triage", {"stem": stem, "rows": rows}, lte)
     assert status == 200
     assert save_res["ok"] is True
+    assert save_res["summary"]["triage_count"] == 1    # Q-#4: the save returns the server's counts
 
     status, trg2 = get(server, f"/api/checks/triage?stem={stem}", lte)
     assert status == 200
