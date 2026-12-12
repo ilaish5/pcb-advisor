@@ -49,6 +49,13 @@ def test_p1_one_listener_names_the_downloaded_file_for_links_and_script_links():
     assert "document.body.appendChild(a)" in (UI / "js" / "views" / "bom.js").read_text(encoding="utf-8").split("function bomDownload")[1].split("\n}")[0]
 
 
+def test_p2_make_anyway_words_zip_row_warning_and_no_record():
+    if not shutil.which("node"):
+        pytest.skip("node is not available")
+    r = subprocess.run(["node", str(JS / "p_unfinished.js")], capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0, (r.stdout + r.stderr)[-3000:]
+
+
 def test_p1_download_buttons_trigger_a_browser_download_and_a_notice():
     if not shutil.which("node") or subprocess.run(["node", "-e", "require('playwright')"], capture_output=True).returncode:
         pytest.skip("node or its playwright module is not available")
