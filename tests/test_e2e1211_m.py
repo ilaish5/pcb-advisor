@@ -152,6 +152,10 @@ def test_m8_the_unsourced_badge_says_what_is_missing():
     assert "No source" not in (ROOT / "runtime" / "AGENTS.md").read_text(encoding="utf-8").split("tag on a card")[0][-60:]
 
 
+def test_m9_the_idea_page_describes_the_board_in_the_chat_only():
+    _node("m_idea_desc.js")
+
+
 def test_m4_findings_on_a_non_drawing_page_open_inline_in_the_page():
     led = (UI / "views" / "ledger.js").read_text(encoding="utf-8")
     fn = led[led.index("function ledgerAppendCard"):]
