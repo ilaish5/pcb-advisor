@@ -205,5 +205,5 @@ function ledgerAppendCard(container, page) {
   w.setAttribute('data-ledger-auto', page);
   w.className = 'fd-wrap';
   w.innerHTML = html;
-  container.appendChild(w);
+  (container.querySelector(':scope > .bom-view') || container).appendChild(w);       // the BOM page is a flex column that clips its overflow: the dock lives inside it, under the table
 }

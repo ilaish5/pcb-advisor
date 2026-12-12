@@ -64,6 +64,8 @@
 .pv-fd{position:relative}
 .pv-fd.open:not(.full)>.pv-fd-head{border-bottom:0}
 .pv-fd.open:not(.full)>.pv-fd-body{position:absolute;left:-1px;right:-1px;bottom:calc(100% + 6px);z-index:6;background:var(--sheet);border:1px solid var(--line);border-radius:var(--r-md);box-shadow:var(--float);max-height:min(34vh,360px,calc(var(--pv-stage-h, 100vh) * .5))}
+.fd-wrap{flex:none}
+.fd-wrap .pv-fd.open:not(.full)>.pv-fd-body{position:static;box-shadow:none;border:0;border-radius:0;max-height:min(34vh,360px)}       /* no drawing here: the list opens in its own room, never over the table */
 .pv-fd .lg-card{padding:0;border:0;background:none;border-radius:0}
 .pv-fd .lg-card>h3{display:none}
 .work:has(>#detail:not([hidden])) .pv>.pv-status,.work:has(>#detail:not([hidden])) .pv>.pv-status-extra{padding-right:calc(min(var(--insp-w,380px), 55%) + 24px)}

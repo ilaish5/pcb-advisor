@@ -44,5 +44,15 @@ def test_m2_end_text_says_the_three_numbers():
     assert "Stock checked:" in fn and "in_stock" in fn and "short" in fn and "unknown" in fn
 
 
+def test_m4_findings_on_a_non_drawing_page_open_inline_in_the_page():
+    led = (UI / "views" / "ledger.js").read_text(encoding="utf-8")
+    fn = led[led.index("function ledgerAppendCard"):]
+    fn = fn[:fn.index("\n}\n")]
+    assert ".bom-view" in fn                      # the dock sits inside the BOM page's flex column, under the table
+    css = (ROOT / "ui" / "styles" / "previews.css").read_text(encoding="utf-8")
+    rule = [r for r in css.split("}") if ".fd-wrap" in r and "pv-fd-body" in r]
+    assert rule and "position:static" in rule[0].replace(" ", "")      # opened, the list takes its own room: it never floats over the table
+
+
 def test_m3_find_a_part_starts_or_says_why():
     _node("m_find_part.js")
