@@ -83,3 +83,29 @@ console.log(JSON.stringify({
 
 def test_q5_the_top_chip_helper_is_gone():
     assert "nowTopChip" not in _js("js/shell.js") + _js("js/views/previews.js")
+
+
+# ---- Q-#6 ----
+def test_q6_only_outputs_posts_the_gerber_zip():
+    import re
+    checks, outputs = _js("js/views/checks.js"), _js("js/views/outputs.js")
+    assert not re.search(r"api\('/api/jlc/gerber-zip', \{", checks)          # DFM never makes it (its GET only reads what is on disk)
+    assert "dfmMakeZip" not in checks + outputs and "act: 'dfm-zip'" not in checks and "onAct('dfm-zip'" not in checks
+    assert len(re.findall(r"api\('/api/jlc/gerber-zip', \{\}", outputs)) == 1       # one maker, used by the Export menu and the remake
+
+
+@needs_node
+def test_q6_dfm_step_one_shows_done_or_links_to_outputs():
+    out = _run(["js/kit.js", "js/core.js", "js/shell.js", "js/views/checks.js"], """
+const outBlockWhy = () => '', outBoardOpen = () => '', outBoardKind = () => '', outFull = t => t, outAgo = t => t;
+S = {exports: [], now: []};
+dfmZipAsked = true; dfmZipTried = '';
+const a = dfmGuideHTML(false);
+dfmZip = {exists: true, zip: 'p_gerbers.zip', files: [{name: 'a.GTL'}], missing: [], generated: '2026-12-01T10:00:00'};
+const b = dfmGuideHTML(false);
+console.log(JSON.stringify({a, b}));
+""")
+    for k in ("a", "b"):
+        assert 'data-act="dfm-zip"' not in out[k]
+    assert 'data-to="outputs"' in out["a"] and "Make it on Outputs" in out["a"] and "dfm-step done" not in out["a"].split("</li>")[0]
+    assert "dfm-step done" in out["b"].split("</li>")[0]

@@ -29,8 +29,6 @@ let dfmQueue = {};           // stem -> the last save, so two saves of one table
 let dfmGuide = false;        // the guide shows above the findings (header menu); with no report at all it is the whole view
 let dfmFor = null;           // the project the state below belongs to
 let dfmZip = null;           // the Gerber zip as it is on disk ({exists, files, missing, ...}); null until asked
-let dfmZipBusy = false;      // the zip is being made
-let dfmZipErr = '';          // why it could not be made
 let dfmZipAsked = false, dfmZipTried = null, dfmZipLoading = false;
 let dfmLooking = false;      // "Find my report" is running; the look when the window regains focus stays silent
 let dfmFindBusy = false, dfmFindAt = 0;
@@ -327,9 +325,8 @@ function dfmUpload(trigger) {
 /* ---------- the guide: four steps, the zip, the report ---------- */
 function dfmProjectGuard() {       // the zip and the pending reports belong to one project
   if (dfmFor === PROJECT) return;
-  dfmFor = PROJECT; dfmZip = null; dfmZipErr = ''; dfmZipAsked = false; dfmZipTried = null; dfmPending = []; dfmFolder = ''; dfmFolderAsked = null; dfmOrder = null; dfmOrderFor = null; dfmGuide = false;
+  dfmFor = PROJECT; dfmZip = null; dfmZipAsked = false; dfmZipTried = null; dfmPending = []; dfmFolder = ''; dfmFolderAsked = null; dfmOrder = null; dfmOrderFor = null; dfmGuide = false;
 }
-function dfmZipSet(r) { dfmZip = r; dfmZipErr = ''; dfmZipAsked = true; }
 async function dfmZipLoad() {
   const p = PROJECT;
   dfmZipLoading = true;
@@ -348,21 +345,6 @@ function dfmZipSync() {
   dfmZipTried = mark; dfmZipAsked = true;
   dfmZipLoad();
 }
-// builds the zip from the Altium outputs; the one place that does it (the guide and Outputs > Export). Returns the result or null.
-async function dfmMakeZip() {
-  if (dfmZipBusy) return null;
-  const p = PROJECT;
-  dfmZipBusy = true; dfmZipErr = '';
-  if (dfmVisible()) renderCenter(true);
-  let r = null;
-  try { r = await api('/api/jlc/gerber-zip', {}, {soft: true}); } catch (err) { dfmFail(err); }
-  dfmZipBusy = false;
-  if (p !== PROJECT) return null;
-  if (r && !r.error) { dfmZipSet(r); await refresh(true); }
-  else dfmZipErr = (r && r.error) || 'no answer';
-  if (dfmVisible()) renderCenter(true);
-  return r && !r.error ? r : null;
-}
 const dfmNames = names => `<p class="dfm-files">${names.map(n => `<span class="m">${esc(n)}</span>`).join(' ')}</p>`;
 function dfmZipNoteHTML() {       // the zip's problems (a missing layer, a geometry finding, the checker's warnings), for the notice area
   const z = dfmZip;
@@ -373,15 +355,12 @@ function dfmZipNoteHTML() {       // the zip's problems (a missing layer, a geom
   return rows.length ? {n: rows.length, html: `<ul>${rows.join('')}</ul>`} : null;
 }
 function dfmZipBody() {
-  if (dfmZipBusy) return loadingLine('Reading your Altium outputs');
-  const err = dfmZipErr ? errorLine('make the zip', dfmZipErr) : '';
   const z = dfmZip;
-  if (!z) return err || loadingLine('Looking for the zip');
-  if (!z.exists) return err || '<p>Writes one zip with the newest Gerber and NC drill files of your Altium project. Altium\'s own folder is only read.</p>';
+  if (!z) return loadingLine('Looking for the zip');
+  if (!z.exists) return '<p>Not made yet. Outputs writes one zip with the newest Gerber and NC drill files of your Altium project.</p>';
   const gaps = z.missing || [], problems = gaps.filter(m => m.level === 'problem'), geo = gaps.filter(m => m.level === 'geometry'), notes = gaps.filter(m => m.level !== 'problem' && m.level !== 'geometry');
   const url = `/api/export/${encodeURIComponent(z.zip)}?${q()}`;
-  let out = err;
-  out += `<p class="dfm-zip"><span class="m">${esc(z.zip)}</span><span>${(z.files || []).length} files, written <time datetime="${esc(z.generated)}" title="${esc(outFull(z.generated))}">${esc(outAgo(z.generated))}</time></span>` +
+  let out = `<p class="dfm-zip"><span class="m">${esc(z.zip)}</span><span>${(z.files || []).length} files, written <time datetime="${esc(z.generated)}" title="${esc(outFull(z.generated))}">${esc(outAgo(z.generated))}</time></span>` +
     `<a class="btn icon sm" href="${esc(url)}" download="${esc(z.zip)}" title="Download ${esc(z.zip)}" aria-label="Download ${esc(z.zip)}">${icon('download')}</a></p>`;
   out += dfmNames((z.files || []).map(f => f.name));
   const geoSkip = (z.content_check && z.content_check.geometry_not_checked) || [];
@@ -408,8 +387,8 @@ function dfmGuideHTML(empty) {
   dfmZipSync();
   const folder = 'your Downloads folder';      // never a machine path: the student knows their Downloads folder, not the path to it
   const held = typeof outBlockWhy === 'function' ? outBlockWhy() : '';      // the server's gate (unrouted board, unfinished design): the zip is refused, so the button says why before the click
-  const zipBtn = btn(dfmZip && dfmZip.exists ? 'Make it again' : 'Get the zip', {kind: 'line', size: 'sm', act: 'dfm-zip', disabled: dfmZipBusy || !!held, title: held || undefined});
-  const lock = !(dfmZip && dfmZip.exists), lockWhy = 'Get the Gerber zip first (step 1).';      // steps 2-4 need the zip: they stay locked until it exists
+  const zipBtn = btn(dfmZip && dfmZip.exists ? 'Make it again on Outputs' : 'Make it on Outputs', {kind: 'line', size: 'sm', act: 'stage-next', stage: 'checks', to: 'outputs', title: 'The Gerber zip is made on Outputs'});      // the zip is made in one place; this page shows whether it exists
+  const lock = !(dfmZip && dfmZip.exists), lockWhy = 'Make the Gerber zip first (step 1).';      // steps 2-4 need the zip: they stay locked until it exists
   const lockNote = lock ? `<p class="muted dfm-lock">${lockWhy}</p>` : '';
   const open = typeof outBoardOpen === 'function' ? outBoardOpen() : '';
   const unfinished = !!held || (!!open && (typeof outBoardKind !== 'function' || outBoardKind() === 'unfinished'));      // the board is not finished: JLC would reject what is uploaded
@@ -598,10 +577,6 @@ onAct('ask-jlc-upload', async (el, d, e) => {
 onAct('dfm-guide', async (el, d, e) => {
   dfmGuide = !dfmGuide;
   renderCenter(true);
-  return;
-});
-onAct('dfm-zip', async (el, d, e) => {
-  await dfmMakeZip();
   return;
 });
 onAct('dfm-find', async (el, d, e) => {

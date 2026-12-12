@@ -472,7 +472,7 @@ def test_the_agent_is_told_the_actions_and_never_to_log_in():
 # ---------------------------------------------------------------- the guide in the views (source contracts)
 
 def test_every_act_the_guide_uses_has_a_handler():
-    for act in ("dfm-guide", "dfm-zip", "dfm-find", "dfm-kind", "ask-jlc-upload"):
+    for act in ("dfm-guide", "dfm-find", "dfm-kind", "ask-jlc-upload"):
         assert f"act: '{act}'" in CHECKS, act
         assert f"onAct('{act}'" in CHECKS, act
     assert "act: 'gen-gerber-zip'" in OUTPUTS and "onAct('gen-gerber-zip'" in OUTPUTS
@@ -516,7 +516,7 @@ def test_the_gerber_zip_is_in_the_outputs_export_menu_and_says_what_is_missing()
     assert "label: 'Gerber zip for JLC'" in items and "act: 'gen-gerber-zip'" in items
     handler = OUTPUTS[OUTPUTS.index("onAct('gen-gerber-zip'"):]
     handler = handler[:handler.index("onAct('view-export'")]
-    assert "dfmMakeZip()" in handler and "Missing:" in handler and "outWrote(" in handler
+    assert "outMakeZip()" in handler and "Missing:" in handler and "outWrote(" in handler
 
 
 def test_the_new_markup_has_no_inline_style_and_no_hex_colour():
