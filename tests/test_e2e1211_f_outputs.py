@@ -53,8 +53,11 @@ def test_a_blocked_board_disables_only_the_gerber_row_make_again_with_the_header
 
 @needs_node
 def test_an_open_board_leaves_the_row_buttons_enabled(tmp_path):
-    o = _run(tmp_path, _src(tmp_path, None) + f";process.stdout.write(JSON.stringify({json.dumps(ROWS)}.map(outRemakeBtn)))")
+    o = _run(tmp_path, _src(tmp_path, None) + LINKED + f";process.stdout.write(JSON.stringify({json.dumps(ROWS)}.map(outRemakeBtn)))")      # BOM lines + linked board: nothing is gated
     assert not any(" disabled" in h for h in o)
+    o = _run(tmp_path, _src(tmp_path, None) + LINKED + "S.bom=[];" + f"process.stdout.write(JSON.stringify({json.dumps(ROWS)}.map(outRemakeBtn)))")
+    assert " disabled" not in o[0] and " disabled" not in o[2]      # no BOM lines greys only the BOM row, with its reason
+    assert " disabled" in o[1] and "No BOM lines" in o[1], o[1]
 
 
 def test_make_all_again_is_held_by_the_same_gate():
