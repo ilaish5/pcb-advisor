@@ -243,3 +243,13 @@ Server restarted on 7091733 (port 8931), project Final-E2E-1212, Chrome 1366x768
 - **R:** DFM steps 2 and 3 are tagged "On the JLC website, outside this app". Layout header chip, "+N more" and Next button all named "14 parts' pins to check" (consistent). Findings are one chip ("14 open findings"). Check board chip is grey/neutral with "0 JLC-reject, 0 JLC-accept, 4 cosmetic" right after a check (14:45), but showed a green dot after a page reload (15:00) - not uniform. The "Downloaded ..." success notice stayed on screen.
 
 **End state:** Final-E2E-1212 on 60 x 60, fully routed (32 nets), saved; outputs and Gerber zip regenerated 15:19-15:21. Server on 8931, Altium running. Lock deleted.
+
+## Live run 12/12 (batch O3) - main e64de2a
+
+Server restarted on e64de2a (port 8931), project Final-E2E-1212 (routed, 60x60). No Place, no Route. Times local 16:15-16:25. Sign In closed once by hand (app said it was open). To get the size offer I set the Idea board size to 50x50 (Idea "Set"), then used the Layout chip "Set board to 50 x 50 mm"; at the end the Idea was set back to 60x60.
+
+- **F1: PASS.** The click at 16:18:32 was refused within about 2 s (no Altium run): red notice "The board has routing outside 50 x 50 mm (323 track, via or pour items)"; Details: "...would lie beyond the edge): place the parts again first (Place, Replace: the routing is removed), then set the size. Nothing was changed." The notice was still on screen 8+ s later and stayed until I closed it (it also stayed while I used the chat, ~50 s). Board unchanged (60x60, routed).
+- **F2: PARTIAL.** Chat ("what board size do you recommend?"): "The tool recommends 70 x 70 mm. It reports the parts cover 50% of your 60 x 60 board (limit 40%), based on library footprints (1805 mm2). This corrects my last answer, where I said 37%." The Layout Place warning (earlier text on the board) says the same: 50%, try about 70 x 70. So percent and recommendation agree now. But (a) the basis named is "library footprints", not the file's outline; (b) the size chip popup says only "The board in Altium is 60 x 60 mm, the idea says 50 x 50 mm" with no percent or recommendation, so it neither contradicts nor repeats; (c) the agent first said "37%" this session (the earlier answer) and only corrected it after the system number was asked again.
+- **F3: PASS.** After Check board the chip "Board DRC: 0 to fix - 0 OK at JLC - 4 cosmetic" had a grey dot; after a page reload (16:23) it was still grey ("just now"). (One earlier reload at 16:15, before this check, showed "0 to fix - 9 OK at JLC - 4 cosmetic, 1 h ago", also grey: the "9 OK at JLC" count differs from the "0 OK" of the fresh run.)
+
+End state: Final-E2E-1212 routed 60x60, Idea 60x60, saved. Server on 8931. Lock deleted.
