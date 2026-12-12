@@ -850,6 +850,14 @@ class mid_run_gate:
         return False
 
 
+def forget_progress_record():
+    """A new step of the run began: the stage and the count of the step before are not its own, so the heartbeat must not repeat them."""
+    box = getattr(_PROGRESS, "box", None)
+    if box is not None:
+        box.pop("rec", None)
+        box.pop("count", None)
+
+
 def progress_fn():
     """The function the current thread reports to (None outside a step), for work that reports from another thread."""
     return getattr(_PROGRESS, "fn", None)

@@ -540,6 +540,7 @@ async function libRun(kind, path, done) {         // build or prepare (the BOM p
   const poll = kind === 'build' ? setInterval(async () => {       // what the build is doing now: its step and Altium's liveness
     try {
       const p = await api('/api/library/progress', undefined, {soft: true});
+      if (libBusy === 'build' && p && p.started) libStartedAt = p.started * 1000;       // the server's start (a reload has none of its own)
       if (libBusy === 'build' && p && p.running && [p.what_now || p.text, p.done, p.total, JSON.stringify(p.phases)].join('|') !== [libProg && (libProg.what_now || libProg.text), libProg && libProg.done, libProg && libProg.total, libProg && JSON.stringify(libProg.phases)].join('|')) { libProg = p; renderCenter(true); }
     } catch (err) { /* the next poll tries again */ }
   }, 3000) : null;

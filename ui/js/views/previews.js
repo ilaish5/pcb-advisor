@@ -429,7 +429,7 @@ const pvElapsedHTML = () => `<span class="pv-elapsed muted" aria-hidden="true">$
 setInterval(() => {       // only the clock text is touched: the page is not redrawn once a second
   if (!pvBusy && !(typeof libBusy === 'string' && libBusy)) return;
   document.querySelectorAll('.pv-elapsed').forEach(el => {
-    const t = pvClock(Date.now() - (Number(el.dataset.t0) || pvStartedAt || Date.now()));
+    const t = pvClock(Date.now() - (el.dataset.kind ? pvStartOf(el.dataset.kind, Number(el.dataset.seen)) : (pvStartedAt || Number(el.dataset.seen) || Date.now())));
     if (el.textContent !== t) el.textContent = t;
   });
 }, 1000);
@@ -504,12 +504,13 @@ function pvStepLine(st, i, all) {       // one line of the live list: done, runn
 const PV_NOSTOP = 'This step cannot be cut short. It ends by itself.';
 function pvStopBtn() {       // the run stops before its next step; the last step is one Altium operation that cannot be cut
   const st = (pvRun && pvRun.steps) || [];
-  const last = st.length && st[st.length - 1].state === 'running';
+  // Place works in chunks of parts and the unsaved board is closed between them: Stop is a request that takes effect at the next chunk boundary
+  const last = st.length && st[st.length - 1].state === 'running' && pvBusy !== 'place';
   // nothing left to stop (the one operation Altium is on is the last): no dead button for the whole step, a line that says why instead.
   // Except while the run waits for a window of Altium's own (Sign In): the wait ends by Stop, so Stop is there (also on a one-step run)
   if (last && !pvStopping && !(pvRun && pvRun.waiting)) return `<span class="muted pv-nostop" tabindex="0" role="img" aria-label="${PV_NOSTOP}" title="${PV_NOSTOP}">${icon('info')}</span>`;
   return btn(pvStopping ? 'Stopping…' : 'Stop', {size: 'sm', kind: 'line', act: 'altium-step-stop', disabled: pvStopping ? true : undefined,
-    title: 'Ends the run before its next step. The step Altium is working on finishes first.'});
+    title: pvBusy === 'place' ? 'Stops placing at the next group of parts. The board file stays as it was.' : 'Ends the run before its next step. The step Altium is working on finishes first.'});
 }
 const PV_LOG_OP = {draw: 'draw-schematic', place: 'place-pcb', route: 'route-pcb'};
 /* A failure note is a message about a cause. When the cause is gone from the current state the note goes, with no click (E16):
@@ -613,7 +614,10 @@ const pvBarHTML2 = f => `<span class="run-bar${f === null ? ' run-bar-indet' : '
 const pvRunWords = () => { const p = pvRun && pvRun.running && pvRun.progress; return (p && (p.what_now || p.text)) || 'Starting'; };
 /* "usually 12 min to 17 min (last 4 runs)" as one short muted string: "usually 12-17 min" */
 const pvUsualShort = t => String(t || '').replace(/\s*\(last[^)]*\)/, '').replace(/(\d+) (min|s) to (\d+) (min|s)/, (m, a, u1, b, u2) => u1 === u2 ? `${a}-${b} ${u1}` : m);
-const pvTimeHTML = (t0, kind) => `<span class="pv-run-time muted"><span class="pv-elapsed" data-t0="${t0 || 0}" aria-hidden="true">${pvClock(Date.now() - (t0 || Date.now()))}</span>` +
+/* the clock of a running job reads the server's start whenever it is known (pvStartedAt, libStartedAt: they arrive after the first paint on a reload);
+   until then the moment the row was first drawn, so a running job never shows 0:00 for good */
+const pvStartOf = (kind, seen) => (kind === 'library' ? libStartedAt : pvStartedAt) || seen || Date.now();
+const pvTimeHTML = (t0, kind) => `<span class="pv-run-time muted"><span class="pv-elapsed" data-kind="${esc(kind || '')}" data-seen="${Date.now()}" aria-hidden="true">${pvClock(Date.now() - pvStartOf(kind, 0))}</span>` +
   `${opsSay(kind) ? ' · ' + esc(pvUsualShort(opsSay(kind))) : ''}</span>`;
 /* the one row, built from plain values: the step runs (pvRunLine) and the library build (bom.js) both end here */
 const runRowHTML = o => `<div class="pv-run-line" role="status"><span class="spin" aria-hidden="true"></span><span class="pv-run-label">${esc(o.label)}</span>` +

@@ -2044,9 +2044,15 @@ def _short(text, n=160):
 
 def _run_mark(project, key, state, note=""):
     with RUNS_LOCK:
-        for st in (STEP_RUNS.get(project) or {}).get("steps", []):
+        run = STEP_RUNS.get(project) or {}
+        for st in run.get("steps", []):
             if st["key"] == key:
                 st["state"], st["note"] = state, note
+        if state == "running":          # a new step: the words and bar of the step before are not its own (until it reports, "Altium is working")
+            run.pop("progress", None)
+    if state == "running":
+        from altium import bridge
+        bridge.forget_progress_record()
 
 
 def _run_progress(project, info):
@@ -5292,7 +5298,7 @@ class Handler(BaseHTTPRequestHandler):
             t_lib = time.time()
             _ops_begin(proj, "library")
             lib_ok = False
-            LIB_PROGRESS[proj] = {"running": True, "text": "Starting", "at": time.time()}
+            LIB_PROGRESS[proj] = {"running": True, "text": "Starting", "at": time.time(), "started": time.time()}
             try:
                 with runlog.span("library.build", project=proj), bridge.progress_to(lambda info: _lib_progress(proj, info)):
                     res = _gated(proj, bridge, "library.build", lambda: bridge.build_library(proj),

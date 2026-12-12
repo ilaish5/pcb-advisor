@@ -172,3 +172,36 @@ def test_the_row_shows_done_of_total_a_bar_width_and_the_sentence_only_in_detail
     assert out["open"].count("Altium will flash") == 1                                                          # said once, in Details
     assert "width:40.0%" in out["staged"] and 'aria-valuenow="40"' in out["staged"]                              # stage 3 of 5
     assert "run-bar-indet" in out["none"] and "aria-valuenow" not in out["none"]                                 # nothing counted: a thin moving bar
+
+
+# ---- review fixes: no stale record, a true clock, Stop for Place ----
+
+def test_a_new_step_forgets_the_stage_and_count_of_the_step_before(run):
+    with bridge.progress_to(lambda info: serve._run_progress("p", info)):
+        serve._run_begin("p", "place", [])
+        bridge.report_progress(progress.make("Placed 8 of 14 parts", done=8, total=14, unit="parts"))
+        assert bridge._PROGRESS.box["rec"]["what_now"] == "Placed 8 of 14 parts" and serve.step_status("p")["progress"]
+        serve._run_mark("p", "altium.add_pcb", "running")
+        assert "rec" not in bridge._PROGRESS.box and "count" not in bridge._PROGRESS.box
+        assert not serve.step_status("p").get("progress")           # the row says "Starting" with an indeterminate bar until the new step reports
+        assert bridge.heartbeat_info(bridge._PROGRESS.box.get("rec"), bridge._PROGRESS.box.get("count"), 0, 3.0)["text"].startswith("Altium is working")
+
+
+def test_the_clock_reads_the_servers_start_and_never_sticks_at_zero():
+    tm = _fn(PREV, "pvTimeHTML") if "function pvTimeHTML(" in PREV else _const(PREV, "pvTimeHTML")
+    assert 'data-t0' not in tm and "pvStartOf(kind, 0)" in tm and "data-seen" in tm        # no start frozen at paint time
+    own = _const(PREV, "pvStartOf")
+    assert "libStartedAt" in own and "pvStartedAt" in own and "|| seen || Date.now()" in own
+    tick = PREV[PREV.index("setInterval(() => {       // only the clock text"):][:600]
+    assert "pvStartOf(el.dataset.kind" in tick and "dataset.t0" not in tick
+    pages = (REPO / "ui" / "js" / "views" / "pages.js").read_text(encoding="utf-8")
+    assert "libStartedAt = p.started * 1000" in pages
+    with serve.RUNS_LOCK:
+        pass
+    src = (REPO / "scripts" / "serve.py").read_text(encoding="utf-8")
+    assert '"running": True, "text": "Starting", "at": time.time(), "started": time.time()' in src
+
+
+def test_place_offers_stop_for_the_next_chunk_and_other_last_steps_keep_the_icon():
+    stop = _fn(PREV, "pvStopBtn")
+    assert "&& pvBusy !== 'place'" in stop and "PV_NOSTOP" in stop and "next group of parts" in stop
