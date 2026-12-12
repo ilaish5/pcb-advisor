@@ -3311,7 +3311,7 @@ def resize_outline(project, width_mm=None, height_mm=None):
     if any("outlineresize drawn=0 kept=" in l and not l.endswith("kept=0") for l in log):
         warnings.append("the outline on Mechanical 1 is a drawing of your own (not our four lines), so it was left as it was: redraw it "
                         "in Altium (Design > Board Shape > Create Primitives From Board Shape)")
-    problems = [] if any(l.startswith("outlineresize") for l in log) else ["Altium did not report the resize"]      # a run that says nothing is a failure, never a quiet success
+    problems = []          # a resize that changed nothing is caught by the read-back below (the saved outline and board shape against the new box)
     why = _write_shape(pcb, box)
     if why:
         warnings.append(f"The board shape Altium holds could not be set ({why}). A ground pour would stay empty: redefine the board "
@@ -5101,6 +5101,16 @@ def _rebase_board_check(project, old_sha):
     board_results.rebase_check(project, old_sha)
 
 
+def _outjob_close_cmds(prj, target):
+    """[("REVERT", OutJob)] to send after the outputs, so Altium is not left showing the OutJob editor; [] when the student holds unsaved
+    changes in that OutJob (REVERT closes without saving) or when Altium cannot be asked."""
+    try:
+        state = run_commands([("PROJECT", str(prj)), ("DOCSTATE", str(target))])
+    except BridgeError:
+        return []
+    return [] if any(l.startswith("docstate open modified=1") for l in state) else [("REVERT", str(target))]
+
+
 def run_outjob(project):
     """Run the project's OutJob (ours is added first when it has none). Before the outputs, a board whose outline layer is empty gets
     its rectangular board shape drawn on Mechanical 1 (repair_outline). Returns {outjob, added, containers, files, backup, warnings,
@@ -5149,6 +5159,7 @@ def run_outjob(project):
     # only when the unsaved check answered: without it a document the student really left unsaved would lose Altium's prompt
     if unsaved is not None:
         cmds += [("UNMARK", str(d)) for d in _project_docs(prj) if d.name not in unsaved]
+    cmds += _outjob_close_cmds(prj, target)
     t0 = time.time() - 2
     run_commands(cmds, total_timeout=600)
     import outputs_check

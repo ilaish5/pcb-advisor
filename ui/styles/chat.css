@@ -91,8 +91,9 @@
 .composer{position:relative;flex:none;padding:6px 2px 0}
 .sugs{display:flex;gap:6px;flex-wrap:wrap}
 .sugs:empty{display:none}
-/* "Jump to latest": floats over the end of the thread while the student has scrolled up; it takes no room */
-.chat-jump{position:absolute;z-index:2;left:50%;bottom:calc(100% + 6px);transform:translateX(-50%);display:inline-flex;align-items:center;gap:4px;
+/* "Jump to latest": a row of its own above the box while the student has scrolled up. It takes room from the thread (never floats over it),
+   so it cannot cover a card's buttons. */
+.chat-jump{display:flex;width:max-content;margin:0 auto 6px;align-items:center;gap:4px;
   height:26px;padding:0 10px 0 8px;border-radius:999px;border:1px solid var(--line-2);background:var(--sheet);box-shadow:var(--float);
   font-size:var(--t-xs);color:var(--ink-2);white-space:nowrap;animation:pop .12s var(--ease)}
 .chat-jump:hover{color:var(--ink);border-color:var(--ink-4)}
