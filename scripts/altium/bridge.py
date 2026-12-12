@@ -325,6 +325,7 @@ def _dialog_boxes():
         return []
 
 
+STOP_REQUESTED = "Stop requested: I will stop right after it."      # said after the window's own line (the script is still running inside Altium)
 SIGN_IN_OPEN = "Altium is showing its Sign In window: sign in to Altium (or choose to work offline) so it stops asking, then click again."
 _BUSY_BOX = re.compile(r"another instance of\b.{0,40}\bbut it is busy", re.I)
 _DIALOG_CLASSES = ("#32770", "TMessageForm")     # message boxes: the foreign-box path owns them, never the modal check
@@ -818,6 +819,24 @@ class progress_to:
         _PROGRESS.fn, _PROGRESS.box = self.prev, self.prev_box
 
 
+class mid_run_gate:
+    """`with mid_run_gate(stop, say, clear):` while a script of this thread runs, the wait for its result also looks for a window of Altium's
+    own that blocks it (Sign In). stop() is the student's Stop (it raises; inside a running script that only records the request: the run stops after it); say(sentence) shows what the wait is for; clear() takes that
+    line away once the window is gone. `seen` says that a window was there during the wait (a result lost after it may be asked for again)."""
+
+    def __init__(self, stop, say, clear):
+        self.stop, self.say, self.clear, self.seen = stop, say, clear, False
+
+    def __enter__(self):
+        self.prev = getattr(_PROGRESS, "gate", None)
+        _PROGRESS.gate = self
+        return self
+
+    def __exit__(self, *exc):
+        _PROGRESS.gate = self.prev
+        return False
+
+
 def progress_fn():
     """The function the current thread reports to (None outside a step), for work that reports from another thread."""
     return getattr(_PROGRESS, "fn", None)
@@ -1047,6 +1066,8 @@ def _cmd_args(commands):
     return out
 
 
+MODAL_PROBE_EVERY = 3.0       # seconds between two looks for a blocking window while a script runs (and has gone quiet, or the window is there)
+MODAL_PROBE_QUIET = 5.0       # a script that logged within this many seconds is not looked at: a window that holds it makes it go quiet
 PROGRESS_EVERY = 2.0          # seconds between two progress reports of a running script (the step's line shows them)
 LONG_RUN_FACTOR = 4          # see _run_commands: a script that keeps logging may take this many times total_timeout
 
@@ -1551,11 +1572,43 @@ def _run_commands(commands, start_timeout=45, stall_timeout=60, total_timeout=30
                                  and launcher.poll() is None) else None
             t_log, last, t0 = time.time(), _stat(EXCHANGE / "log.txt"), time.time()
             t_look, t_rep = t_log, 0.0
+            t_probe, t_tick, in_modal, shown_modal, stop_asked = 0.0, time.time(), False, False, False
+            gate = getattr(_PROGRESS, "gate", None)
             hard = total_timeout * LONG_RUN_FACTOR      # the cap of a script that is still logging: only a runaway reaches it (see below)
             while not flag_path("end").exists():
                 now = _stat(EXCHANGE / "log.txt")
                 if now != last:
                     last, t_log = now, time.time()
+                # a window of Altium's own holds the script. Only a run with a gate (a button / agent run: it has Stop and a line to say it on) looks;
+                # only the Sign In window freezes the clocks (that time is nobody's stall). Any other window is said, never waited out for free:
+                # an Altium progress dialog must not make a run endless. Stop here is a request: the script is running inside Altium and ends
+                # by itself, so nothing is raised; the run stops right after it (before the next step)
+                if gate and time.time() - t_probe >= MODAL_PROBE_EVERY and (shown_modal or time.time() - t_log >= MODAL_PROBE_QUIET):
+                    t_probe = time.time()
+                    said = modal_now()
+                    try:
+                        if said:
+                            gate.seen = True
+                            in_modal = said == SIGN_IN_OPEN
+                            shown_modal = True
+                            if not stop_asked:
+                                try:
+                                    gate.stop()
+                                except Exception:  # noqa: BLE001 - StepStopped of the caller: the script cannot be stopped from here
+                                    stop_asked = True
+                            gate.say(said + "\n" + STOP_REQUESTED if stop_asked else said)       # the window's line stays: it is what the student has to act on
+                        elif shown_modal:
+                            in_modal = shown_modal = False
+                            t_log = time.time()          # it closed: the script gets its whole stall time again
+                            gate.clear()
+                    except BaseException:
+                        gate.clear()
+                        raise
+                tick, t_tick = time.time() - t_tick, time.time()
+                if in_modal:
+                    t_log, t0 = t_log + tick, t0 + tick     # neither the stall nor the runaway clock runs while the window is open
+                    time.sleep(0.5)
+                    continue
                 if progress_fn() and time.time() - t_rep >= PROGRESS_EVERY:       # the step's line says that Altium works, and for how long
                     t_rep = time.time()                                          # from the file's stat only: the log is never opened while it runs
                     quiet = round(t_rep - t_log, 1)

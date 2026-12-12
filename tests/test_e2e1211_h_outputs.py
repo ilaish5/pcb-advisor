@@ -1,4 +1,4 @@
-"""H-outputs-reason: while the board gate holds, every Outputs row and menu item carries the header's reason (outBlockWhy), tooltip included."""
+"""H-outputs-reason: while the board gate holds, every Outputs row and menu item the board can block (the Gerber zip) carries the header's reason; BOM and CPL read the Export menu's own rule (outBlockWhy), tooltip included."""
 import json
 import pathlib
 import shutil
@@ -34,10 +34,10 @@ def test_gerber_row_that_needs_altium_says_the_header_reason_when_gated(tmp_path
 
 @needs_node
 def test_every_export_menu_item_has_the_reason_as_tooltip(tmp_path):
-    pre = "const BOM_EXPORTS={jlc:'J',generic:'G'};const KIT_ICONS={};"
+    pre = "S.bom=[{}];ALTIUM_DATA={linked:{pcb_file:'b.PcbDoc'}};const KIT_ICONS={};"       # BOM lines and a board file: only the Gerber zip is held by the gate
     seg = OUT[OUT.index("const outExportItems"):OUT.index("function outRow")]
     menu_src = KIT[KIT.index("function menu("):KIT.index("function tag(")]
     code = (_src(tmp_path, GATE) + pre + _kit() + menu_src + seg +
             ";process.stdout.write(JSON.stringify(menu({label:'Export'}, outExportItems())))")
     html = _run(tmp_path, code)
-    assert html.count(f'title="{WHY}"') == 4, html
+    assert html.count(f'title="{WHY}"') == 1, html      # the Gerber zip; the BOM and CPL items carry their own reasons (or none)

@@ -291,10 +291,14 @@ function outRemakePlan(f) {
   if (OUT_REMAKE_NO[tool]) return {kind: 'api', label: 'Make again', why: 'Runs the same export again.', edited};
   return {kind: 'none', label: '', why: tool ? `Made by "${tool}", which this view can't run again.` : 'No record of what made this file.', edited};
 }
+function outRemakeBlock(f) {
+  const tool = (f && f.lineage && f.lineage.tool) || '';
+  return tool === 'export_bom' ? exportBomWhy() : tool === 'export_cpl' ? exportCplWhy() : outBlockWhy();
+}
 function outRemakeBtn(f) {
   const p = outRemakePlan(f);
   if (p.kind === 'none') return p.why ? `<span class="out-remake-why muted" title="${esc(p.why)}">No Make again</span>` : '';
-  const altium = p.kind === 'altium', block = outBlockWhy();       // ONE gate, the header's: while the board blocks the outputs no row makes anything again
+  const altium = p.kind === 'altium', block = outRemakeBlock(f);       // ONE rule per file kind: BOM / CPL rows read the Export menu's gate (bom.js), the rest the header's
   const title = block || (altium && !outAltiumLinked() ? 'Link an Altium project in Settings first: Altium has to write the Gerbers.' : p.why);
   return btn(block ? 'Make again' : p.label, {kind: 'line', size: 'sm', act: 'remake', name: f.name, title, disabled: (altium && !outAltiumLinked()) || !!block || !!pvBusy, cls: 'out-remake'});
 }
@@ -383,10 +387,9 @@ function outHeader(files, hasAlt) {
     {n: old, label: 'out of date', tone: 'warn', title: 'Made from a design that has changed since, or edited by hand: export again before ordering'}]);
   return viewHeader({title: 'Outputs', meta, actions, primary, next: vhNext('outputs')});
 }
-const outExportItems = () => [       // every item reads the ONE gate (outBlockWhy), the same as the Make again rows
-  {label: BOM_EXPORTS.jlc, act: 'export', attrs: {fmt: 'jlc'}, disabled: !!outBlockWhy(), why: outBlockWhy()},
-  {label: BOM_EXPORTS.generic, act: 'export', attrs: {fmt: 'generic'}, disabled: !!outBlockWhy(), why: outBlockWhy()},
-  {label: 'Pick and place (CPL)', act: 'gen-cpl', disabled: !!outBlockWhy(), why: outBlockWhy()},
+const outExportItems = () => [       // BOM and CPL items: bom.js's one renderer and rule; the Gerber zip reads the header's gate (outBlockWhy)
+  ...exportBomItems(),
+  exportCplItem(),
   {label: 'Gerber zip for JLC', hint: outBlockWhy() ? 'blocked' : 'from Altium', act: 'gen-gerber-zip', disabled: !!outBlockWhy(), why: outBlockWhy()},
 ];
 function outRow(f, showTimes, showLin) {
@@ -485,7 +488,8 @@ onAct('gen-outjob', async (el, d, e) => {
   return;
 });
 onAct('gen-cpl', async (el, d, e) => {
-  if (outBlockWhy()) { toast(outBlockWhy(), null, {bad: true}); return; }
+  const held = exportCplWhy();       // the same gate as the menu item; the board's own state never blocks a CPL
+  if (held) { toast(held, null, {bad: true}); return; }
   const r = await api('/api/cpl/export', {});
   (r.warnings || []).forEach(w => toast(w, null, {bad: true}));
   await outWrote('Pick and place (CPL) exported', r.name);

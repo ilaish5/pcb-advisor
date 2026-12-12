@@ -5,6 +5,20 @@
 
 const CODE_RISK = 'LCSC code is another part';    // store.CODE_RISK
 const BOM_EXPORTS = {jlc: 'BOM (JLC)', generic: 'BOM (generic)', pcbway: 'BOM (PCBWay)'};   // the names Outputs uses too
+/* The BOM and CPL items of the Export menu on EVERY page (BOM, Outputs, the palette): one renderer, one gate. A BOM never depends on the board (a quote
+   before routing is normal): it waits only for BOM lines. The CPL needs the board file linked. The Gerber zip keeps the Outputs header's gate (outputs.js). */
+const EXPORT_NO_BOM = 'No BOM lines yet: add parts first.';
+const EXPORT_NO_PCB = 'No board linked yet: link or create the board first.';
+const exportBomWhy = () => ((typeof S !== 'undefined' && S && S.bom) || []).length ? '' : EXPORT_NO_BOM;
+const exportCplWhy = () => (typeof ALTIUM_DATA !== 'undefined' && ALTIUM_DATA && ALTIUM_DATA.linked && ALTIUM_DATA.linked.pcb_file) ? '' : EXPORT_NO_PCB;   // the file is read from the board; an empty board is told by the server
+function exportBomItems() {
+  const why = exportBomWhy();
+  return [
+    {label: BOM_EXPORTS.jlc, act: 'export', attrs: {fmt: 'jlc'}, disabled: !!why, why},
+    {label: BOM_EXPORTS.generic, act: 'export', attrs: {fmt: 'generic'}, disabled: !!why, why},
+  ];
+}
+const exportCplItem = () => ({label: 'Pick and place (CPL)', act: 'gen-cpl', disabled: !!exportCplWhy(), why: exportCplWhy()});
 const BOM_STALE_MS = 24 * 3600 * 1000;
 const BOM_SWAP = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4 3 8l4 4M3 8h13M17 20l4-4-4-4M21 16H8"/></svg>';
 let bomDrawer = null;       // the open drawer: {kind: 'alts' | 'compare' | 'import', ...}
@@ -166,8 +180,7 @@ function bomHeader(t) {
     {n: t.to_verify, label: 'to verify (library)', tone: 'warn', title: 'BOM lines whose symbol, footprint or 3D model nobody has confirmed yet (lines, not parts; the pins waiting for you are counted in the line below the header). Open each line (its Status says what is left) and accept or fix it.'},
   ]);
   const actions = menu({label: 'Export', iconAfter: 'chev'}, [
-      {label: BOM_EXPORTS.jlc, act: 'export', attrs: {fmt: 'jlc'}},
-      {label: BOM_EXPORTS.generic, act: 'export', attrs: {fmt: 'generic'}},
+      ...exportBomItems(),
       'sep',
       {label: 'Library package', act: 'libexport', disabled: !!libBusyNow() || !lib.length, title: 'Write a package of the library files to compile yourself'}]) +
     menu({icon: 'more', title: 'More'}, [

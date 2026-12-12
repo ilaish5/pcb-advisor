@@ -2136,14 +2136,24 @@ def _stop_check(project):
 #   draw, place, route  change the board / sheets in place (the half-changed words offer the reload) -> never after writes
 MODAL_WAIT_S = 3.0
 RERUN_AFTER_WRITE = {"library.build", "altium.import_rules", "outjob.generate", "altium.run_outjob", "altium.run_drc", "altium.run_erc"}
+READ_ONLY_STEPS = {"altium.run_drc", "altium.run_erc"}      # the part of RERUN_AFTER_WRITE that changes no file but its report
 MODAL_RERUN_MAX = 3         # refusals in a row with no window to see: not a window we can wait for
 
 
-def _modal_text(said):
+def _modal_text(said, mid=False):
+    """The line for a window of Altium's. Between two steps the run waits for it (and says so); DURING a script it only says what it sees:
+    nothing is promised that the run does not do. A Stop request rides after the window's own line (separated by a newline)."""
     from altium import bridge
+    said, _, note = said.partition("\n")
+    note = " " + note if note else ""
     if said == bridge.SIGN_IN_OPEN:
-        return "Altium opened its Sign In window: sign in (or choose to work offline). I'll continue by myself when it closes."
-    return said.split(":")[0].rstrip(". ") + ": close it. I'll continue by myself when it closes."
+        if mid:
+            return "Altium's Sign In window is open: sign in (or work offline) so Altium can finish this step." + note
+        return "Altium opened its Sign In window: sign in (or choose to work offline). I'll continue by myself when it closes." + note
+    if mid:
+        m = re.search(r"\(([^)]*)\)", said)
+        return f"Altium has a window open{f' ({m.group(1)})' if m else ''}. If it is waiting for you, close it." + note
+    return said.split(":")[0].rstrip(". ") + ": close it. I'll continue by myself when it closes." + note
 
 
 class _AgentStopped(StepStopped):
@@ -2195,12 +2205,23 @@ def _modal_wait(project, bridge, gate=None):
 def _gated(project, bridge, key, fn, gate=None):
     """Run one bridge step behind the modal gate (see above). `key` names the step in RERUN_AFTER_WRITE."""
     gate = gate or _run_gate(project)
-    seen = 0
+    seen, lost = 0, 0
+    mid = bridge.mid_run_gate(gate.stop, lambda said: gate.say(_modal_text(said, True)), gate.clear)     # also a window that opens DURING the script
     while True:
         _modal_wait(project, bridge, gate)
         try:
-            return fn()
+            with mid:
+                return fn()
         except bridge.BridgeError as exc:
+            if mid.seen and "stopped in the middle" in str(exc) and key in RERUN_AFTER_WRITE and not lost:
+                lost, mid.seen = 1, False       # the window held the script and its result is gone: a read-only / idempotent step is asked once more
+                try:
+                    gate.stop()                 # a Stop pressed meanwhile ends the run here: no whole step is run again after it
+                except StepStopped:
+                    if key in READ_ONLY_STEPS:
+                        raise                   # it only read: "nothing after it ran" is true
+                    raise exc from None         # it wrote and was cut: the one-step message names it; the request stays, the run stops before the next step
+                continue
             kind = bridge.modal_refusal(exc)
             if not (kind == "pure" or (kind == "mixed" and key in RERUN_AFTER_WRITE)):
                 raise

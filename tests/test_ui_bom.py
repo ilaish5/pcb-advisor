@@ -122,7 +122,7 @@ def test_the_header_has_one_primary_and_the_rest_in_menus():
     head = _fn("bomHeader")
     assert head.count("kind: t.lines ? 'pri' : 'line'") == 1 and head.count("'pri'") == 1 and "'Check stock'" in head and "act: 'check-all'" in head and "act: 'libbuild'" in head
     assert "viewHeader({title: 'BOM'" in head
-    for needle in ("label: BOM_EXPORTS.jlc", "label: BOM_EXPORTS.generic", "fmt: 'jlc'", "fmt: 'generic'",
+    for needle in ("...exportBomItems()",
                    "label: 'Compare prices', act: 'compare'", "bomLinked() && {label: 'Import from Altium', act: 'imp-open'}"):
         assert needle in head, needle
     # the meta line says only what is non-zero, with a tone
