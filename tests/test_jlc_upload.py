@@ -472,7 +472,7 @@ def test_the_agent_is_told_the_actions_and_never_to_log_in():
 # ---------------------------------------------------------------- the guide in the views (source contracts)
 
 def test_every_act_the_guide_uses_has_a_handler():
-    for act in ("dfm-guide", "dfm-find", "dfm-kind", "ask-jlc-upload"):
+    for act in ("dfm-find", "dfm-kind", "ask-jlc-upload"):
         assert f"act: '{act}'" in CHECKS, act
         assert f"onAct('{act}'" in CHECKS, act
     assert "act: 'gen-gerber-zip'" in OUTPUTS and "onAct('gen-gerber-zip'" in OUTPUTS
@@ -486,8 +486,8 @@ def test_the_guide_has_the_four_steps_in_order_and_the_ask():
     assert 'href="${DFM_JLC}" target="_blank" rel="noopener"' in guide and "const DFM_JLC = 'https://jlcdfm.com'" in CHECKS
     assert "askAbout({kind: 'dfm', id: 'jlc-upload', label: 'JLC upload', text: 'Walk me through the JLC DFM upload'})" in CHECKS
     assert "never asks for your password" in guide
-    # with no report the guide is the view; with reports it comes from the header menu
-    assert "dfmGuideHTML(true)" in CHECKS and "How to check at JLC" in CHECKS and "dfmGuide ? dfmGuideHTML(false)" in CHECKS
+    # Q-#9: the step list is always shown: the whole view with no report, above the findings with reports (no toggle, no menu item)
+    assert "dfmGuideHTML(true)" in CHECKS and "How to check at JLC" in CHECKS and "dfmGuideHTML(false)" in CHECKS and "dfm-guide'" not in CHECKS.replace("id: 'dfm-guide'", "")
 
 
 def test_the_upload_menu_finds_the_report_first_and_one_button_stays_primary():

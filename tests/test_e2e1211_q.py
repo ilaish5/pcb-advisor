@@ -109,3 +109,29 @@ console.log(JSON.stringify({a, b}));
         assert 'data-act="dfm-zip"' not in out[k]
     assert 'data-to="outputs"' in out["a"] and "Make it on Outputs" in out["a"] and "dfm-step done" not in out["a"].split("</li>")[0]
     assert "dfm-step done" in out["b"].split("</li>")[0]
+
+
+# ---- Q-#9 ----
+def test_q9_the_step_list_is_not_a_toggle():
+    checks = _js("js/views/checks.js")
+    assert "dfm-guide" not in checks.replace("id: 'dfm-guide'", "") and "dfmGuide " not in checks and "dfmGuide=" not in checks
+    assert "How to check at JLC" in checks and "Hide how to check" not in checks
+    assert "dfmGuideHTML(false)" in checks and "dfmGuide ?" not in checks
+
+
+@needs_node
+def test_q9_one_step_list_with_a_report_and_without():
+    out = _run(["js/kit.js", "js/core.js", "js/shell.js", "js/views/checks.js"], """
+const outBlockWhy = () => '', outBoardOpen = () => '', outBoardKind = () => '', outFull = t => t, outAgo = t => t;
+S = {exports: [], now: [], checks: []};
+dfmZipAsked = true; dfmZipTried = '';
+const none = dfmGuideHTML(true), withReport = dfmGuideHTML(false);
+console.log(JSON.stringify({none, withReport, hasMenu: false}));
+""")
+    assert out["none"].count('<li class="dfm-step') == 4 and out["withReport"].count('<li class="dfm-step') == 4
+    assert "dfm-guide" not in out["withReport"].replace('id="dfm-guide"', "") and not out["hasMenu"]
+
+
+def test_q9_an_unknown_origin_file_carries_no_label():
+    outputs = _js("js/views/outputs.js")
+    assert "Origin unknown" not in outputs and "No record" not in outputs.split("const OUT_LIN")[1].split("\n")[0]

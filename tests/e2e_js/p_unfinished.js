@@ -32,7 +32,7 @@ assert(/Board unfinished/.test(E.outLineage({name: 'x_BOM_jlc.csv', lineage: {st
 assert(!/Board unfinished/.test(E.outLineage({name: 'x_BOM_jlc.csv', lineage: {status: 'stale'}})));
 // a finished board: no warning on the zip
 assert(!/Board unfinished/.test(env('', '').outLineage(zip('fresh'))));
-// "No record" is said in plain words
+// an unknown origin carries no label
 const unk = E.outLineage({name: 'order-note.md', lineage: {status: 'unknown'}});
-assert(!/No record\|/.test(unk) && /Origin unknown/.test(unk), unk);
+assert(!/No record|Origin unknown/.test(unk), unk);       // Q-#9: an unknown origin says nothing
 console.log('ok');

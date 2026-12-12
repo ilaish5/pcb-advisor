@@ -275,7 +275,7 @@ function outAgo(iso) {                        // "just now", "5 min ago", "2 h a
 const outFull = iso => (iso || '').replace('T', ' ').slice(0, 16);
 const outUrl = name => `/api/export/${encodeURIComponent(name)}?${q()}`;
 // Lineage (scripts/lineage.py): whether each file still matches what it was made from.
-const OUT_LIN = {fresh: ['Current', 'ok'], stale: ['Out of date', 'warn'], edited: ['Edited by hand', 'bad'], unknown: ['Origin unknown: can\'t tell if current', '']};
+const OUT_LIN = {fresh: ['Current', 'ok'], stale: ['Out of date', 'warn'], edited: ['Edited by hand', 'bad']};
 const outOld = files => files.filter(f => f.lineage && (f.lineage.status === 'stale' || f.lineage.status === 'edited'));
 function outLineage(f) {
   const l = f.lineage;

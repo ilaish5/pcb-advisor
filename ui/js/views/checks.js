@@ -26,7 +26,6 @@ let dfmSaving = {};          // stem -> saves in flight
 let dfmQueue = {};           // stem -> the last save, so two saves of one table go out in order
 
 // the JLC check done together: the guide, the Gerber zip, and finding the report the student exported
-let dfmGuide = false;        // the guide shows above the findings (header menu); with no report at all it is the whole view
 let dfmFor = null;           // the project the state below belongs to
 let dfmZip = null;           // the Gerber zip as it is on disk ({exists, files, missing, ...}); null until asked
 let dfmZipAsked = false, dfmZipTried = null, dfmZipLoading = false;
@@ -144,8 +143,7 @@ function dfmHeader(reports) {
     ready && {always: true, label: 'Ready to order', tone: 'ok', title: 'Every finding is judged and none is a real issue'},
     t.known && !t.n && {always: true, label: 'No findings listed yet', title: 'Add the findings of the report, or ask the agent to list them'},
   ]);
-  const more = menu({icon: 'more', title: 'More'}, [{label: dfmGuide ? 'Hide how to check at JLC' : 'How to check at JLC', act: 'dfm-guide'},
-    {label: 'Make the design report', act: 'dfm-report', attrs: {archive: '0'}}, {label: 'Make an archive of the project', act: 'dfm-report', attrs: {archive: '1'}}]);
+  const more = menu({icon: 'more', title: 'More'}, [{label: 'Make the design report', act: 'dfm-report', attrs: {archive: '0'}}, {label: 'Make an archive of the project', act: 'dfm-report', attrs: {archive: '1'}}]);
   return viewHeader({title: 'DFM', meta, actions: dfmRemakeAll() + more, primary: dfmUpload({kind: 'pri'}), next: vhNext('checks')});
 }
 // Parts placed with pins from the agent: the one place the missing datasheet blocks. Resolved by a verified datasheet or an explicit accept.
@@ -325,7 +323,7 @@ function dfmUpload(trigger) {
 /* ---------- the guide: four steps, the zip, the report ---------- */
 function dfmProjectGuard() {       // the zip and the pending reports belong to one project
   if (dfmFor === PROJECT) return;
-  dfmFor = PROJECT; dfmZip = null; dfmZipAsked = false; dfmZipTried = null; dfmPending = []; dfmFolder = ''; dfmFolderAsked = null; dfmOrder = null; dfmOrderFor = null; dfmGuide = false;
+  dfmFor = PROJECT; dfmZip = null; dfmZipAsked = false; dfmZipTried = null; dfmPending = []; dfmFolder = ''; dfmFolderAsked = null; dfmOrder = null; dfmOrderFor = null;
 }
 async function dfmZipLoad() {
   const p = PROJECT;
@@ -402,11 +400,10 @@ function dfmGuideHTML(empty) {
       lockNote + `<p>Save the PDF in ${folder}. The advisor looks there when you come back to this window.</p>`),
   ];
   const ask = btn('Ask', {kind: 'line', size: 'sm', icon: 'chat', act: 'ask-jlc-upload', title: 'Ask the agent to walk you through the upload'});
-  const hide = empty ? '' : btn('Hide', {kind: 'line', size: 'sm', act: 'dfm-guide'});
   const lead = held ? `<p class="dfm-lead">Nothing more here until the board is finished${next ? ': ' + esc(next.what) : ''}</p>`
     : unfinished ? `<p class="dfm-lead">The board is not finished${next ? ': ' + esc(next.what) : ''}. A zip made now will be rejected by JLC.</p>`
     : empty ? '<p class="dfm-lead">No report yet. The advisor prepares the files and picks up the report; you sign in and upload at JLC.</p>' : '';
-  return section('How to check at JLC', `${lead}<ol class="dfm-steps">${steps.join('')}</ol>`, {id: 'dfm-guide', actions: ask + hide});
+  return section('How to check at JLC', `${lead}<ol class="dfm-steps">${steps.join('')}</ol>`, {id: 'dfm-guide', actions: ask});
 }
 function dfmPendingHTML() {        // a report whose header does not say what it covers: ask, never guess
   return dfmPending.map(p => banner({tone: 'info', html: `<span class="m">${esc(p.name)}</span> is in Downloads. What does it cover?`, actions:
@@ -531,7 +528,7 @@ function checksHTML(container) {
   } else {
     body = dfmFindings(stem, kind) + dfmSlices(stem);
   }
-  return `${dfmHeader(checks.length)}${dfmNotices()}<div class="vb dfm-vb">${dfmOrderHTML()}${dfmGuide ? dfmGuideHTML(false) : ''}<div class="dfm-bar">${seg(DFM_SEGS, kind, {act: 'dfm-seg', label: 'Report type'})}${picker}</div>${body}</div>`;
+  return `${dfmHeader(checks.length)}${dfmNotices()}<div class="vb dfm-vb">${dfmOrderHTML()}${dfmGuideHTML(false)}<div class="dfm-bar">${seg(DFM_SEGS, kind, {act: 'dfm-seg', label: 'Report type'})}${picker}</div>${body}</div>`;
 }
 
 /* ---------- action + change handlers (dispatched by the delegates in core.js) ---------- */
@@ -572,11 +569,6 @@ onAct('ask-dfm-report', async (el, d, e) => {
 });
 onAct('ask-jlc-upload', async (el, d, e) => {
   askAbout({kind: 'dfm', id: 'jlc-upload', label: 'JLC upload', text: 'Walk me through the JLC DFM upload'});
-  return;
-});
-onAct('dfm-guide', async (el, d, e) => {
-  dfmGuide = !dfmGuide;
-  renderCenter(true);
   return;
 });
 onAct('dfm-find', async (el, d, e) => {
