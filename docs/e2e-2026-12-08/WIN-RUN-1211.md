@@ -199,3 +199,25 @@ Server restarted on the new code (port 8931), Chrome 1366x768, lock file used. T
 **Other seen (small):** (1) the red toast "The Altium step did not run" stays on screen for minutes (never fades) and hid parts of the drawing; (2) "Check again" on the Sign In gate also ran a check that said F-020 "the board file has not changed since the last check: nothing to check again" (red toast) right after Sign In closed; (3) Check board takes about 10 s now and ended before Sign In opened in the one run I tried.
 
 End state: WinChk-1211 fully placed (46 parts and 4 holes = 50 components), saved (PcbDoc 08:49:37), no unsaved change. Server on port 8931, Altium running (Sign In keeps reopening every 2 min).
+
+## Live run 12/12 (batches M N O) - main a1115f7
+
+Server restarted on a1115f7 (port 8931), project Final-E2E-1212, Chrome 1366x768, lock used. Times local, 12 Dec. Sign In closed by hand 4 times, always after the app said it was open. No screenshots kept in the repo.
+
+**FAIL**
+- **O8: FAIL.** After the route and after Check board the two "Copper is 0.19 mm from the unplated hole (J1); JLC asks at least 0.2 mm" items show plain text only, no "Ask the agent to fix this footprint" button (checked in the route-result popup and the Check board popup, 12:24).
+- **O4: FAIL (partly).** After the agent-recommended 60x60 the Place warning still says "50% would be covered and little is left for tracks. Try about 70 x 70 mm (4900 mm2)" with a "Set board to 70 x 70 mm" button (12:11). The button works: clicked once, the board became larger within ~20 s, and the text then appended "The board changed after this placement". But the "try bigger" right after a size the system recommended is exactly what O4 forbids. The chat message of the same Place run keeps the old text ("60 x 60 ... 3600 mm2 ... try about 70 x 70").
+- **N9: not agreeing.** Layout header chip said "Finish the routing" while the "+4 more" list said "Next: DFM" (12:09), with all nets routed later the chip became "14 parts' pins to check".
+- Small: Check board chip keeps a red dot with "0 JLC-reject, 0 JLC-accept, 4 cosmetic" (12:25).
+
+**PASS**
+- **O7 Library:** Build library 12:08:59 -> done in about 60 s: "Library built: 24 of 24 lines, IntLib installed in Altium. Check J1, J2: 3D model offset". No build line about a footprint ring that could not grow. "Place replace": the Place guard offered "Replace the placement (hand moves are lost)" (it said the board has 663 objects incl. routing 511 tracks); clicked, 12:10:32 -> 12:11:54 (~85 s), 32 parts placed, routing deleted, backup mentioned.
+- **O6:** "Parts to add to the BOM 1" has "Ask the agent to add them"; "Other 6" has no orange for the info lines (the board-size line has its button).
+- **O1/O2/O3 Route:** run text "Routing: 21 of 32 nets routed, attempt 1 of 4. This can take up to about 20 min" shown (12:12:49). On the 70x70 board every net routed: 32 of 32, 512 tracks, 98 vias, no open nets, ~11 min (12:12:32 -> ~12:23). So the failed-net message, its first line and "Route the rest and leave X open" (timing) were NOT checked this run; the partial path stays unverified.
+- **O5:** the open-connection wording not seen (no open net). Annular-ring items on the connector pads: gone (DRC now 0 reject, 0 accept, 4 cosmetic: Silk To Solder Mask 3, Silk to Silk 1; was 10 with 4 ring before). Only the two J1 "0.19 mm to unplated hole" rows remain (see O8).
+- **N4:** only one Sign In message on the run line each time (Place 12:11, Route 12:22).
+- **M5:** BOM header "24 lines, 32 parts" and "14 parts' pins to check" consistent with the Findings count on the BOM page (14 open then).
+
+**Not checked (no natural occasion this run):** M2 stock line, M4, M7, M9, N5, N8.
+
+End state: Final-E2E-1212 fully routed on 70x70, saved. Server on 8931, Altium running (Sign In may reopen). Lock deleted.
