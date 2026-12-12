@@ -2576,18 +2576,23 @@ def draw_schematic(project, sheet=None, replace=False, _split=True):
             raise
     if draft_items:        # the placeholder symbols are made and read back before anything is drawn
         build_draft_library(project, draft_items)
-    cmds = [("PROJECT", str(prj))] + [("SCH", str(d)) for d in new_docs]
+    head = [("SCH", str(d)) for d in new_docs]
     titles = {sid: title for sid, title, _ in planned}
+    runs = []                                  # one script run per sheet (each sheet's lines end with its own SAVE), so the line can count sheets
     for sid, doc, plan, _fp in plans:
         pc = list(plan["commands"])
         if doc.name.lower() == PLACEHOLDER_SHEET.lower() and pc:      # the empty sheet the project started with, drawn on: its title block
             pc[1:1] = [("PARAM", str(doc), "Title", titles.get(sid, sid))]      # gets the sheet's title, not the project's
-        cmds += pc
+        runs.append(pc)
+    runs[0] = head + runs[0]
     if new_docs:
-        cmds.append(("SAVEPRJ", str(prj)))
+        runs[-1] = runs[-1] + [("SAVEPRJ", str(prj))]
     ph.go(f"Drawing {plural_sheets(len(plans))} in Altium, then saving the project")
     try:
-        run_commands(cmds, total_timeout=900)
+        for n_drawn, run in enumerate(runs):
+            run_commands([("PROJECT", str(prj))] + run, total_timeout=900)       # no Stop between sheets: the earlier ones are saved, the run goes on to the end
+            if n_drawn < len(runs) - 1:
+                ph.count_in_stage(f"Drew {n_drawn + 1} of {len(runs)} sheets", n_drawn + 1, len(runs), "sheets")
     except BridgeError as exc:
         # a half-drawn sheet must not be saveable by the student: close it without saving (the file on disk is still the old one)
         raise _half_sheets(exc, project, prj, [d for _, d, _, _ in plans]) from exc
@@ -3459,6 +3464,56 @@ def _routing_words(lost):
     return ", ".join(bits[:-1]) + (" and " if len(bits) > 1 else "") + bits[-1] if bits else ""
 
 
+PLACE_CHUNK = 4          # parts per script run: about 15-30 s, so the step's line can say "Placed 8 of 14 parts" between runs
+
+
+def split_place_commands(cmds, chunk=PLACE_CHUNK):
+    """The place batch as consecutive runs of the same commands in the same order: [head + first parts], [parts], ..., [last parts + tail].
+    A part is its PLACEFP line with the PADNET lines that follow it; head is everything before the first PLACEFP (runs once, in the first
+    run), tail everything after the last part's lines (PCBSAVE ..., runs once, in the last run). Returns (runs, parts per run)."""
+    first = next((i for i, c in enumerate(cmds) if c[0] == "PLACEFP"), len(cmds))
+    groups = []
+    end = first
+    for i in range(first, len(cmds)):
+        if cmds[i][0] == "PLACEFP":
+            groups.append([cmds[i]])
+        elif cmds[i][0] == "PADNET" and groups:
+            groups[-1].append(cmds[i])
+        else:
+            break
+        end = i + 1
+    if not groups:
+        return [list(cmds)], [0]
+    runs = [[c for g in groups[i:i + chunk] for c in g] for i in range(0, len(groups), chunk)]
+    counts = [sum(1 for c in r if c[0] == "PLACEFP") for r in runs]
+    runs[0] = list(cmds[:first]) + runs[0]
+    runs[-1] = runs[-1] + list(cmds[end:])
+    return runs, counts
+
+
+def _run_place_chunks(prj, pcb, cmds, ph):
+    """Run the place batch chunk by chunk and tell the count after each one. Nothing is saved before the last run (PCBSAVE is in its tail), so
+    a failure in any run, or a Stop between two runs, closes the board without saving: the file on disk is as it was (see _half_changed)."""
+    runs, counts = split_place_commands(cmds)
+    total, done = sum(counts), 0
+    gate = getattr(_PROGRESS, "gate", None)
+    for n, (run, k) in enumerate(zip(runs, counts)):
+        try:
+            if n and gate:
+                gate.stop()                       # the student's Stop: raises between two runs, never inside one
+            run_commands([("PROJECT", str(prj))] + run, total_timeout=900)
+        except BridgeError as exc:
+            raise _half_changed(exc, prj, pcb, "placed") from exc
+        except BaseException as exc:              # Stop (or anything else) between runs: the unsaved board is closed, the file stays as it was
+            words = _revert(prj, pcb, "placed")
+            if RELOAD_WORDS in words:
+                raise BoardHalfChanged(_cause_words(exc) + words) from exc
+            raise
+        done += k
+        if total and n < len(runs) - 1:
+            ph.count_in_stage(f"Placed {done} of {total} parts", done, total, "parts")
+
+
 def place_on(prj, pcb, pcblib, parts, size=None, clearance_mm=0.0, replace=False, connector_dirs=None, edge_copper_mm=0.3,
              constraint_items=None, refs_lines=None, layers=2):
     """Place `parts` ([{ref, footprint, lib_ref, pins}]) from the PcbLib on the PcbDoc, create the outline from `size` when the board
@@ -3568,10 +3623,7 @@ def place_on(prj, pcb, pcblib, parts, size=None, clearance_mm=0.0, replace=False
         had_drawing = False
     cmds = layout.plan_commands(pcb, outline, create, plan["places"], fps, parts, pcblib, replace=replace, draw_outline=True)
     ph.go(f"Placing {len(plan['places'])} parts in Altium, then saving the board")
-    try:
-        run_commands([("PROJECT", str(prj))] + cmds, total_timeout=900)
-    except BridgeError as exc:
-        raise _half_changed(exc, prj, pcb, "placed") from exc
+    _run_place_chunks(prj, pcb, cmds, ph)
     ph.go("Reading the saved board back")
     problems = []
     try:

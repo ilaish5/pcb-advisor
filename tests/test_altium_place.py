@@ -550,3 +550,78 @@ def test_outline_status_says_when_the_layers_of_the_project_and_the_board_differ
     js = (pathlib.Path(__file__).resolve().parent.parent / "ui" / "js" / "views" / "previews.js").read_text(encoding="utf-8")
     assert "layers_differ" in js and "copper layers, the board in Altium has" in js
     assert "o.parts > 0 ? ' Placing again adds the two inner layers and replaces the current placement.'" in js
+
+
+# --- the place batch runs in chunks, so the line can say "Placed 8 of 14 parts" ---
+
+def _place_cmds(n, with_hole_rule=False):
+    cmds = [("PCBBEGIN", "b", "0"), ("OUTLINE", "b", "0", "0", "9", "9"), ("OUTLINEDRAW", "b", "0", "0", "9", "9", "0.2")]
+    for i in range(n):
+        cmds += [("PLACEFP", "b", f"R{i}", "fp", "lib", "1", "1", "0")] + [("PADNET", "b", f"R{i}", str(p), "N") for p in (1, 2)]
+    cmds.append(("PCBSAVE", "b"))
+    if with_hole_rule:
+        cmds += [("RULE", "b", "HoleSize"), ("PCBSAVE", "b")]
+    return cmds
+
+
+def test_place_commands_split_keeps_every_command_in_order():
+    cmds = _place_cmds(14, with_hole_rule=True)
+    runs, counts = bridge.split_place_commands(cmds)
+    assert [c for r in runs for c in r] == cmds
+    assert counts == [4, 4, 4, 2] and len(runs) == 4
+    assert runs[0][0][0] == "PCBBEGIN" and runs[-1][-1][0] == "PCBSAVE"
+    assert all(c[0] not in ("PCBBEGIN", "PCBSAVE", "RULE") for r in runs[1:-1] for c in r)      # head and tail run once
+    assert all(r[-1][0] == "PADNET" for r in runs[:-1])                                         # a part's PADNET lines stay with its PLACEFP
+
+
+def test_place_commands_split_without_parts_is_one_run():
+    cmds = _place_cmds(0)
+    assert bridge.split_place_commands(cmds)[0] == [cmds]
+
+
+def _chunk_env(monkeypatch, fail_at=None, stop_at=None):
+    sent, reports = [], []
+
+    def run(cmds, **kw):
+        sent.append([c[0] for c in cmds])
+        if fail_at is not None and len(sent) == fail_at and cmds[0][0] == "PROJECT" and not any(c[0] == "REVERT" for c in cmds):
+            raise bridge.BridgeError("script error")
+        return []
+
+    class Ph:
+        def count_in_stage(self, text, done, total, unit):
+            reports.append((text, done, total))
+
+    class Gate:
+        n = 0
+
+        def stop(self):
+            Gate.n += 1
+            if stop_at is not None and Gate.n == stop_at:
+                raise KeyboardInterrupt("stop")
+    monkeypatch.setattr(bridge, "run_commands", run)
+    monkeypatch.setattr(bridge._PROGRESS, "gate", Gate(), raising=False)
+    return sent, reports, Ph()
+
+
+def test_place_progress_advances_per_chunk(tmp_path, monkeypatch):
+    sent, reports, ph = _chunk_env(monkeypatch)
+    bridge._run_place_chunks(tmp_path / "a.PrjPcb", tmp_path / "a.PcbDoc", _place_cmds(10), ph)
+    assert reports == [("Placed 4 of 10 parts", 4, 10), ("Placed 8 of 10 parts", 8, 10)]
+    assert len(sent) == 3 and all(s[0] == "PROJECT" for s in sent)
+
+
+def test_a_failure_in_chunk_two_closes_the_board_without_saving(tmp_path, monkeypatch):
+    sent, reports, ph = _chunk_env(monkeypatch, fail_at=2)
+    with pytest.raises(bridge.BridgeError):
+        bridge._run_place_chunks(tmp_path / "a.PrjPcb", tmp_path / "a.PcbDoc", _place_cmds(10), ph)
+    assert "PCBSAVE" not in [c for s in sent[:2] for c in s]
+    assert "REVERT" in sent[-1] and len(sent) == 3 and reports == [("Placed 4 of 10 parts", 4, 10)]
+
+
+def test_stop_between_chunks_closes_the_unsaved_board_and_runs_nothing_more(tmp_path, monkeypatch):
+    sent, reports, ph = _chunk_env(monkeypatch, stop_at=2)
+    with pytest.raises(KeyboardInterrupt):
+        bridge._run_place_chunks(tmp_path / "a.PrjPcb", tmp_path / "a.PcbDoc", _place_cmds(10), ph)
+    assert len(sent) == 3 and "REVERT" in sent[-1]
+    assert not any("PCBSAVE" in s for s in sent)
