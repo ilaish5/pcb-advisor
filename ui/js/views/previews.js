@@ -391,8 +391,8 @@ function pvPlaceSeed(lp, chk, gone, fileGone) {
 /* PLACE-SEED END */
 function pvSeedNote(page) {       // after a reload there is no note in memory: the last Place answer or board check is the one on the Layout page
   const rest = page === 'pcb' && S && !pcbFileGone() ? pvRest() : null;       // a partly routed board says so on the page, with its two buttons, whatever the last run was
-  if (rest && pvSeedGone['pcb:rest'] !== rest.open.join(',')) return {kind: 'warn', seeded: true, warnings: [], partial: rest.open, sizeOffer: rest.size || null,
-    text: `${rest.open.length === 1 ? '1 net is' : rest.open.length + ' nets are'} still open on the board: ${rest.open.join(', ')}. ${rest.routed} nets are routed and stay as they are.`};
+  if (rest && pvSeedGone['pcb:rest'] !== rest.open.join(',')) return {kind: 'warn', seeded: true, warnings: [], partial: rest.no_rest ? undefined : rest.open, sizeOffer: rest.size || null, sizePrimary: !!rest.no_rest,
+    text: rest.no_rest ? rest.no_rest + ` ${rest.routed} nets are routed.` : `${rest.open.length === 1 ? '1 net is' : rest.open.length + ' nets are'} still open on the board: ${rest.open.join(', ')}. ${rest.routed} nets are routed and stay as they are.`};
   const pl = page === 'pcb' && S && pvPlaceSeed(S.last_place, S.board_check, pvSeedGone['pcb:place'], pcbFileGone());
   if (pl) return pl;
   const c = page === 'pcb' && S && S.board_check;
@@ -481,13 +481,14 @@ function pvReplaceAction(step, note, busy) {
 /* A partly routed board (the server reads it from the saved route plan and the board: S.route_rest = {open, routed}): "Route the rest" is the
    primary route action, whatever the last run's memory says, and "Route board" asks once before it routes all again. */
 const pvRest = () => (S && S.route_rest && Array.isArray(S.route_rest.open) && S.route_rest.open.length && S.route_rest.routed > 0) ? S.route_rest : null;
+const pvRestOk = () => { const r = pvRest(); return r && !r.no_rest ? r : null; };       // the rest run can work on this board (the server decided it from the board's layers)
 const pvRestBtn = (names, kind) => btn('Route the rest and leave ' + names.join(', ') + ' open', {size: kind ? undefined : 'sm', kind: kind || 'line', act: 'altium-step', step: 'route', partial: '1', disabled: pvBusy ? true : undefined,
   title: 'Routes every net that can be routed, keeps those tracks, and leaves ' + names.join(', ') + ' unrouted for you to finish in Altium'});
 function pvStepBtn(step, o) {       // o.disabled / o.title: the page can hold the button back with its reason (Outputs: unverified pins)
   const c = PV_STEPS[step];
   o = o || {};
   if (step === 'place' && typeof constraintTargetsOpen === 'function' && constraintTargetsOpen().length) o = {...o, disabled: true, title: 'Pick the part of each constraint listed on the Layout page first'};
-  const rest = step === 'route' && !pvBusy && pvAltiumLinked() ? pvRest() : null;
+  const rest = step === 'route' && !pvBusy && pvAltiumLinked() ? pvRestOk() : null;
   if (rest) return pvRestBtn(rest.open, 'pri') + btn(c.label, {kind: 'line', act: 'altium-step', step, title: c.title});       // the rest first; the full route asks once (the click handler)
   const rep = pvAltiumLinked() ? pvReplaceAction(step, pvNote[c.page], pvBusy) : null;       // the replace is offered where the step is offered
   if (rep) return btn(rep.label, {kind: 'pri', act: 'altium-step', step, replace: '1', title: c.ask, disabled: o.disabled ? true : undefined});       // INSTEAD of the step's own button: pressing that again would only repeat the refusal
@@ -566,9 +567,9 @@ function pvSaveOffer(n, busy) {
 }
 /* SAVE-OFFER END */
 /* The recommended board size (the server's one rule, layout.recommend_size) on the existing resize path; it is gated like the resize button. */
-function pvSizeBtn(size) {
+function pvSizeBtn(size, primary) {
   const w = Number(size[0]), h = Number(size[1]);
-  return btn(`Set board to ${w} × ${h} mm`, {size: 'sm', kind: 'line', act: 'pcb-size-set', w: String(w), h: String(h), disabled: pvBusy ? true : undefined,
+  return btn(`Set board to ${w} × ${h} mm`, {size: 'sm', kind: primary ? 'pri' : 'line', act: 'pcb-size-set', w: String(w), h: String(h), disabled: pvBusy ? true : undefined,
     title: 'Changes the board outline in the PcbDoc to the size the system recommends and sets the idea to it; the file is backed up first and the parts stay where they are'});
 }
 function pvNoteActs(n, page) {       // the buttons of a step's answer
@@ -578,7 +579,7 @@ function pvNoteActs(n, page) {       // the buttons of a step's answer
     (so ? btn(so.label, {size: 'sm', kind: 'pri', act: 'altium-save-board', step: so.step, replace: so.replace, partial: so.partial, title: so.title}) : '') +
     (n.partial ? btn('Route the rest and leave ' + n.partial.join(', ') + ' open', {size: 'sm', kind: 'line', act: 'altium-step', step: 'route', partial: '1', disabled: pvBusy ? true : undefined,
       title: 'Routes every net that can be routed, keeps those tracks, and leaves ' + n.partial.join(', ') + ' unrouted for you to finish in Altium'}) : '') +
-    (n.sizeOffer ? pvSizeBtn(n.sizeOffer) : '') +
+    (n.sizeOffer ? pvSizeBtn(n.sizeOffer, n.sizePrimary) : '') +
     (n.replace ? btn(n.againLabel || PV_STEPS[n.replace].again, {size: 'sm', kind: 'line', act: 'altium-step', step: n.replace, replace: '1', disabled: pvBusy ? true : undefined}) : '') +
     (n.closeOffer && n.step ? btn('Close Altium and retry', {size: 'sm', kind: 'pri', act: 'altium-close-retry', step: n.step, docs: (n.closeOffer.docs || []).join('|'), pid: n.closeOffer.pid || '', known: n.closeOffer.docs_known ? '1' : '', disabled: pvBusy ? true : undefined,
       title: 'Closes the stuck Altium (anything unsaved in it is lost), opens it again and runs this step again'}) : '') +
@@ -912,7 +913,7 @@ async function pvResume() {       // once per page load: a step started before a
 }
 onAct('altium-step', async (el, d, e) => {
   if (el.disabled || !PV_STEPS[d.step]) return;
-  const rest = d.step === 'route' && d.partial !== '1' && d.replace !== '1' ? pvRest() : null;
+  const rest = d.step === 'route' && d.partial !== '1' && d.replace !== '1' ? pvRestOk() : null;
   if (rest) {       // routing all again on a partly routed board: ask once, one click each way, no typed reason
     pvNote.pcb = {kind: 'warn', text: `This takes up the ${rest.routed} routed nets and routes all again (about 20 min). Route the rest instead?`, partial: rest.open, replace: 'route', againLabel: 'Route all again', step: 'route'};
     renderCenter(true);

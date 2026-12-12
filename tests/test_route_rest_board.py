@@ -70,7 +70,7 @@ def test_route_on_lets_a_board_with_copper_through_the_check_when_it_is_a_rest_r
 
 
 def test_route_board_asks_once_before_any_run_and_the_header_shows_the_open_nets_and_the_size_button():
-    assert "const rest = d.step === 'route' && d.partial !== '1' && d.replace !== '1' ? pvRest() : null;" in PREV
+    assert "const rest = d.step === 'route' && d.partial !== '1' && d.replace !== '1' ? pvRestOk() : null;" in PREV
     assert "againLabel: 'Route all again'" in PREV
     seed = PREV[PREV.index("function pvSeedNote"):PREV.index("function drcChip")]
-    assert "pvRest()" in seed and "partial: rest.open" in seed and "sizeOffer: rest.size" in seed and "rest.open.join(', ')" in seed
+    assert "pvRest()" in seed and "rest.no_rest ? undefined : rest.open" in seed and "sizeOffer: rest.size" in seed and "rest.open.join(', ')" in seed

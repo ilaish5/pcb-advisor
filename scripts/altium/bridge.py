@@ -4413,7 +4413,10 @@ def route_pcb(project, replace=False, keep_partial=False):
     rest = None
     if keep_partial and not replace:       # a partly routed board: the open nets come from the board's own check (or its kept plan), no file of the last run is needed
         import board_results
-        rest = (board_results._route_rest(project, {}).get("route_rest") or {}).get("open") or None
+        got = board_results._route_rest(project, {}).get("route_rest") or {}
+        if got.get("no_rest"):       # decided from the same layer facts the rest run checks: refused now, not after a minute of work
+            raise BridgeError(got["no_rest"] + " Nothing was changed.")
+        rest = got.get("open") or None
     res = route_on(prj, pcb, replace=replace, keep_partial=keep_partial, rest_nets=rest, stale_library=stale, layers=projects_mod.layers(project), plane_assign=projects_mod.plane_nets(project),
                    plan_cache=store.pdir(project), **net_current_inputs(project),
                    keepout_fn=lambda box, doc: python_keepouts(project, doc, box), crystal_refs=crystal_mod.refs_from_bom(store.bom_lines(project)))
@@ -5388,10 +5391,28 @@ def run_outjob(project):
     check["unsaved"] = unsaved
     outputs_check.save(project, check)
     warnings = list(check["warnings"]) + warnings          # what is missing comes first: it decides whether the step did its job
+    zipped = _zip_again(project)          # a manufacturing zip made before packs the old Gerbers: it is made again from these, in the same step
+    if zipped:
+        warnings.append(zipped)
     _log(project, "run-outjob", outjob=str(target), added=added, files=len(files), backup=backup, rules_missing=missing,
          missing=check["missing"], empty=check["empty"], unsaved=unsaved)
     return {"outjob": str(target), "added": added, "containers": [m for m, _, _ in boxes], "files": sorted(files), "backup": backup,
             "warnings": warnings, "outline_drawn": outline_drawn, "outputs_check": check}
+
+
+def _zip_again(project):
+    """The Gerber zip that exists is made again from the files just written (it would be "Out of date" and need a click otherwise).
+    Returns a warning text when it could not be made, "" otherwise; no zip made before: nothing is made. Never raises."""
+    try:
+        import jlc_upload
+        if not jlc_upload.zip_info(project).get("exists"):
+            return ""
+        if store.manufacturing_block(project):          # an unrouted board or an unfinished design: the zip stays as it was, its own button says why
+            return ""
+        jlc_upload.gerber_zip(project)
+        return ""
+    except Exception as exc:        # noqa: BLE001 - the outputs are written; the zip has its own button
+        return f"The Gerber zip was not made again ({exc}): press Make again on the Outputs page."
 
 
 def _is_bom(path):

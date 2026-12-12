@@ -1316,7 +1316,8 @@ class Clock:
         self.segment = 1
         self.done, self.total = 0, total
         self.best = None                 # (nets routed, fewer clashes): the best seen in this attempt
-        self.best_done = 0               # the most nets routed at any moment of this attempt: the ONE steady number the screen shows (a rip-up round takes nets up, `done` drops)
+        self.best_done = 0               # the most nets routed at any moment of the WHOLE run (every attempt, segment and rest retry): the ONE steady number the screen shows, never lower
+        self.attempt_done = 0            # the most nets routed at any moment of this attempt (a rip-up round takes nets up, `done` drops below it)
         self.phase = ""
         self.stop = ""                  # "" while running; "stall" or "ceiling" once it has ended for that reason
         self.work = self.work_prog = self._w_last = 0       # expansions spent in all, and when the best last improved
@@ -1342,8 +1343,8 @@ class Clock:
         """A new plan starts from nothing: what it closes is progress of its own, measured from here. A stall ended the plan before,
         not the ones that follow (only the ceiling ends them all)."""
         self.phase = phase
-        self.best, self.work_prog, self.best_done = None, self.work, 0
-        self._seg_done, self.open_names = 0, []          # the new attempt counts from zero: its gain is measured from its own start, and the last engine's open nets are not its own
+        self.best, self.work_prog, self.attempt_done = None, self.work, 0
+        self.open_names = []          # the shown count stays (it never goes down); the last engine's open nets are not the new attempt's own
         if self.stop == "stall":
             self.stop = ""
 
@@ -1362,6 +1363,7 @@ class Clock:
         """The engine's count of nets routed now (and, when it knows, of nets in all and what it is doing). `fine`: a finer measure
         of progress when no net closed (minus the number of overlaps left, for the negotiated engine: rip-ups that drop them count)."""
         self.done = done
+        self.attempt_done = max(self.attempt_done, done)
         self.best_done = max(self.best_done, done)
         if total:
             self.best_done = min(self.best_done, total)      # the count said is never more than the nets in all
@@ -1462,7 +1464,7 @@ class Clock:
         if not self.total:
             return "Starting"
         words = f"Routed {self.best_done} of {self.total} nets at best" + (f" (segment {self.segment})" if self.segment > 1 else "")
-        taken = self.best_done - self.done
+        taken = self.attempt_done - self.done
         if taken > 0:
             rnd = re.search(r"round (\d+)", self.phase or "")
             return f"{words}, {'round ' + rnd.group(1) + ': ' if rnd else ''}{taken} net{'s' if taken != 1 else ''} taken up to make room, rerouting {'them' if taken != 1 else 'it'}"
@@ -2456,6 +2458,14 @@ def width_infeasible(doc, box, rules=None, pitch=0.1):
     return out
 
 
+def inner_copper(doc, layers=2):
+    """Sorted Altium layer codes of the copper this router cannot draw around on the inner layers (layers=4: the two plane pours are none)."""
+    plane_codes = set(PLANE_CODES.values()) if layers == 4 else set()
+    return sorted({o.get("layer") for k in ("pads", "tracks", "arcs", "vias", "fills", "regions") for o in (doc or {}).get(k, [])
+                   if isinstance(o, dict) and o.get("layer") in _INNER_COPPER and not o.get("in_component")
+                   and not (o.get("layer") in plane_codes and k == "regions" and o.get("polygon"))})
+
+
 def capability_check(doc, rules=None, box=None, pitch=0.1, warnings=None, layers=2):
     """What the router cannot do on this board, said BEFORE routing: a list of plain texts (empty = nothing found that it cannot do;
     it never means the board is routable). Each text says what to do instead. Only what is certain from the file is refused:
@@ -2466,10 +2476,7 @@ def capability_check(doc, rules=None, box=None, pitch=0.1, warnings=None, layers
     (what this tool drew before) are no refusal; any other copper there is."""
     out = []
     doc = doc or {}
-    plane_codes = set(PLANE_CODES.values()) if layers == 4 else set()
-    inner = sorted({o.get("layer") for k in ("pads", "tracks", "arcs", "vias", "fills", "regions") for o in doc.get(k, [])
-                    if isinstance(o, dict) and o.get("layer") in _INNER_COPPER and not o.get("in_component")
-                    and not (o.get("layer") in plane_codes and k == "regions" and o.get("polygon"))})
+    inner = inner_copper(doc, layers)
     if inner:
         out.append(f"the board has copper on inner layers (layer codes {', '.join(map(str, inner))}): this router draws two copper layers only; {HAND}")
     by_ref = {}

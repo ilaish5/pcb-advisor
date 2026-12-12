@@ -523,7 +523,12 @@ def _pcb_read(project):
         from altium import read_pcbdoc
         doc = read_pcbdoc(pcb)
         res = (bool(doc.get("components")), any(t.get("net") for t in doc.get("tracks") or []))
-        _PCB_NETS[project] = (key, len({t["net"] for t in doc.get("tracks") or [] if t.get("net")}))
+        pads = {}
+        for p_ in doc.get("pads") or []:
+            if p_.get("net"):
+                pads[p_["net"]] = pads.get(p_["net"], 0) + 1
+        from altium import route as _route
+        _PCB_NETS[project] = (key, sum(1 for n in pads.values() if n > 1), {l: _route.inner_copper(doc, l) for l in (2, 4)})
     except Exception:       # noqa: BLE001 - never a guess
         res = None
     _PCB_MEMO[project] = (key, res)
@@ -534,11 +539,22 @@ _PCB_NETS = {}
 
 
 def copper_nets(project):
-    """How many nets have a track on the linked PcbDoc (0 when it cannot be read)."""
+    """How many nets the linked PcbDoc has to connect (two pads or more; planes and pours count): the one total of "routed" and "open" (0 when unreadable)."""
     if not _pcb_read(project):
         return 0
     hit = _PCB_NETS.get(project)
     return hit[1] if hit else 0
+
+
+def inner_copper(project, layers=None):
+    """Layer codes of inner-layer copper the router cannot draw around on the linked board ([] when none or unreadable)."""
+    if layers is None:
+        import project as projects_mod
+        layers = projects_mod.layers(project)
+    if not _pcb_read(project):
+        return []
+    hit = _PCB_NETS.get(project)
+    return list(hit[2].get(4 if layers == 4 else 2) or []) if hit else []
 
 
 def _board_started(project, model):

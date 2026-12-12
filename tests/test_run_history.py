@@ -59,9 +59,9 @@ def test_the_count_is_steady_and_a_rip_up_round_says_so_in_words():
     assert snap["what_now"] == "Routed 28 of 32 nets at best, round 11: 7 nets taken up to make room, rerouting them"
     clock.note(27, phase="rip-up round 12")
     assert "1 net taken up to make room, rerouting it" in clock.what_now()
-    clock.attempt_begin("next plan")                         # a new plan counts from zero
+    clock.attempt_begin("next plan")                         # a new plan does not take the shown count down (the run's best stays)
     clock.note(3)
-    assert clock.what_now().startswith("Routed 3 of 32 nets at best")
+    assert clock.what_now().startswith("Routed 28 of 32 nets at best") and "taken up" not in clock.what_now()
 
 
 def test_an_unknown_total_says_starting_never_0_of_0():
@@ -69,7 +69,7 @@ def test_an_unknown_total_says_starting_never_0_of_0():
     assert clock.what_now() == "Starting" and clock.text() == "Starting" and "0 of 0" not in str(clock.snapshot())
 
 
-def test_a_new_attempt_measures_its_gain_from_its_own_start(run):
+def test_a_new_attempt_measures_its_gain_from_the_run_best(run):
     got = []
     clock = route.Clock(120, 600, progress=got.append, total=32, t0=1.0)
     clock.note(22, names=["OLD_A"], phase="rip-up round 3")
@@ -78,9 +78,10 @@ def test_a_new_attempt_measures_its_gain_from_its_own_start(run):
     clock.attempt_begin("negotiated routing")                # the next engine starts from zero
     assert clock.open_names == []
     clock.note(5, phase="negotiated routing")
+    clock.note(25, phase="negotiated routing")
     clock._segment_ended()
     ev = [g["event"] for g in got if "event" in g][-1]
-    assert "+5 closed" in ev["text"] and "no more" not in ev["text"] and "OLD_A" not in ev["text"]
+    assert "+3 closed" in ev["text"] and "no more" not in ev["text"] and "OLD_A" not in ev["text"]
 
 
 def test_the_poll_redraws_when_the_history_grows():
