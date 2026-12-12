@@ -35,8 +35,9 @@ pvBusy = ''; lib = 'build'; out.push(stageNextBtn('sch'));
 console.log(JSON.stringify(out));""")
     idle, run, build = [json.loads(x) for x in node_json(script, tmp_path)]
     assert not idle.get("disabled")
-    assert run["disabled"] is True and run["title"] == 'Wait for "Draw in Altium" to finish.'
-    assert build["disabled"] is True and "library" in build["title"]
+    # runs live on the server and survive a page change: Next stays enabled and says so
+    assert not run.get("disabled") and run["title"] == 'Altium keeps working on "Draw in Altium"; you can move on.'
+    assert not build.get("disabled") and "library build" in build["title"] and "you can move on" in build["title"]
 
 
 def test_n4_the_gate_line_is_hidden_while_the_run_line_says_the_sign_in_wait(tmp_path):
@@ -110,6 +111,19 @@ def test_n9_a_later_stage_in_bad_state_does_not_lead_while_an_earlier_stage_has_
     st[3] = stages._stage("pcb", "clean")
     now = stages.derive_now({}, st)
     assert now[0]["id"] == "stage:rules" and now[0]["blocks"]        # nothing earlier is open: now it is the blocker
+
+
+def test_n9_open_pins_and_accepted_warnings_do_not_cancel_a_later_real_blocker():
+    import sys
+    sys.path.insert(0, str(REPO / "scripts"))
+    import stages
+    sts = [stages._stage("idea", "clean"),
+           stages._stage("bom", "issues", "Library built, 2 parts' pins to check", "warn", 2),
+           stages._stage("sch", "issues", "ERC warnings accepted", "warn", 1),
+           stages._stage("pcb", "clean"),
+           stages._stage("rules", "issues", "2 rules below the JLC minimum", "bad", 2, next_={"label": "Apply the rules", "act": "go:rules"})]
+    now = stages.derive_now({}, sts, 2)
+    assert now[0]["id"] == "stage:rules" and now[0]["blocks"] is True
 
 
 def test_n8_each_erc_row_has_a_plain_meaning_by_rule_kind_and_one_click_to_the_agent(tmp_path):

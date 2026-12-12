@@ -111,16 +111,16 @@ const stageOf = id => (S && Array.isArray(S.stages) ? S.stages.find(x => x && x.
 function bomLibraryOpen() {
   return (S && Array.isArray(S.bom) ? S.bom : []).some(l => l && !l.dnp && !l.nobuy && l.library === 'missing');
 }
-/* ONE rule for every stage's Next: while an Altium step or the library build runs, Next is disabled and says what it waits for. */
+/* ONE rule for every stage's Next: a run lives on the server and survives a page change, so Next stays enabled and its title says moving on is safe. */
 function runBusyWhy() {
-  if (typeof pvBusy !== 'undefined' && pvBusy && typeof PV_STEPS !== 'undefined' && PV_STEPS[pvBusy]) return `Wait for "${PV_STEPS[pvBusy].label}" to finish.`;
-  return typeof libBusyNow === 'function' && libBusyNow() ? 'Wait for the library build to finish.' : '';
+  if (typeof pvBusy !== 'undefined' && pvBusy && typeof PV_STEPS !== 'undefined' && PV_STEPS[pvBusy]) return `Altium keeps working on "${PV_STEPS[pvBusy].label}"; you can move on.`;
+  return typeof libBusyNow === 'function' && libBusyNow() ? 'Altium keeps working on the library build; you can move on.' : '';
 }
 function nextStepBtn(id) {
   const n = nextStepOf(id);
   if (!n) return '';
   const wait = runBusyWhy();
-  if (wait) return btn(n.label, {kind: 'line', act: 'stage-next', stage: id, to: n.to, disabled: true, title: wait});
+  if (wait && !n.act && !n.blocked) return btn(n.label, {kind: n.primary ? 'pri' : 'line', act: 'stage-next', stage: id, to: n.to, title: wait});
   if (n.act) return btn(n.label, {kind: 'line', act: n.act, title: 'The parts have no symbols or footprints yet. Build the library, then draw the schematic.'});
   if (n.blocked) return btn(n.label, {kind: 'line', act: 'stage-next', stage: id, to: n.to, disabled: true, title: n.why || ''});
   return btn(n.label, {kind: n.primary ? 'pri' : 'line', act: 'stage-next', stage: id, to: n.to});
@@ -148,7 +148,7 @@ const stageNextBtn = id => nextStepBtn(id);
 function pageNextBtn() {
   const p = S && Array.isArray(S.stages) ? S.stages.find(x => x && x.primary) : null;
   const wait = runBusyWhy();
-  return p && STAGE_TITLES[p.id] ? btn('Next: ' + STAGE_TITLES[p.id], {kind: 'line', act: 'stage-next', stage: p.id, to: p.id, disabled: wait ? true : undefined, title: wait || undefined}) : '';
+  return p && STAGE_TITLES[p.id] ? btn('Next: ' + STAGE_TITLES[p.id], {kind: 'line', act: 'stage-next', stage: p.id, to: p.id, title: wait || undefined}) : '';
 }
 onAct('stage-next', (el, d) => { if (d.to && STAGE_TITLES[d.to]) go('workspace', d.to); });
 
