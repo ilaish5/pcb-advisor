@@ -5,6 +5,14 @@
 
 const CODE_RISK = 'LCSC code is another part';    // store.CODE_RISK
 const BOM_EXPORTS = {jlc: 'BOM (JLC)', generic: 'BOM (generic)', pcbway: 'BOM (PCBWay)'};   // the names Outputs uses too
+/* The BOM items of the Export menu on EVERY page (BOM, Outputs): one renderer, one gate (outBlockWhy: an unfinished board holds the exports). */
+function exportBomItems() {
+  const why = typeof outBlockWhy === 'function' ? outBlockWhy() : '';
+  return [
+    {label: BOM_EXPORTS.jlc, act: 'export', attrs: {fmt: 'jlc'}, disabled: !!why, why},
+    {label: BOM_EXPORTS.generic, act: 'export', attrs: {fmt: 'generic'}, disabled: !!why, why},
+  ];
+}
 const BOM_STALE_MS = 24 * 3600 * 1000;
 const BOM_SWAP = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4 3 8l4 4M3 8h13M17 20l4-4-4-4M21 16H8"/></svg>';
 let bomDrawer = null;       // the open drawer: {kind: 'alts' | 'compare' | 'import', ...}
@@ -166,8 +174,7 @@ function bomHeader(t) {
     {n: t.to_verify, label: 'to verify (library)', tone: 'warn', title: 'BOM lines whose symbol, footprint or 3D model nobody has confirmed yet (lines, not parts; the pins waiting for you are counted in the line below the header). Open each line (its Status says what is left) and accept or fix it.'},
   ]);
   const actions = menu({label: 'Export', iconAfter: 'chev'}, [
-      {label: BOM_EXPORTS.jlc, act: 'export', attrs: {fmt: 'jlc'}},
-      {label: BOM_EXPORTS.generic, act: 'export', attrs: {fmt: 'generic'}},
+      ...exportBomItems(),
       'sep',
       {label: 'Library package', act: 'libexport', disabled: !!libBusyNow() || !lib.length, title: 'Write a package of the library files to compile yourself'}]) +
     menu({icon: 'more', title: 'More'}, [

@@ -2,7 +2,6 @@
 with the between-step gate's words, offers Stop, does not count that time as a stall, and keeps waiting. A result that is lost is asked for
 again once for a read-only step; any other step gives the one-step message as before."""
 import threading
-import time
 
 import pytest
 
@@ -70,7 +69,7 @@ def test_a_window_in_the_middle_of_a_script_is_waited_for_and_the_result_is_read
 
 
 def test_stop_ends_the_wait_for_the_window(world, modal):
-    a = world(hang=True)
+    world(hang=True)
     gate = Gate()
     gate.stop_after = 3
     ts = [at(0.2, lambda: modal.update(open=True))]
