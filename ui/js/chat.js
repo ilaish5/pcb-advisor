@@ -1331,6 +1331,7 @@ async function send(text, opts) {
   clearInterval(chatPoller);
   chatProg = null;
   render(true);
+  if (typeof pageHeaderReveal === 'function') pageHeaderReveal();
   if (outcome !== 'error') await chatFlush(turnSession);      // an error keeps the queue; Retry or the next answer sends it
 }
 /* the draft in the box is kept per conversation (sessionStorage), so a re-render, a switch of conversation or a reload never drops typed text */

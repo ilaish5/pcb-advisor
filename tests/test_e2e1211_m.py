@@ -73,6 +73,43 @@ def test_m5_ui_one_words_function_and_one_counter():
     assert "BOM line'" not in chat[chat.index("function propGroupTitle"):][:600]
 
 
+def _bom_model(**kw):
+    lines = [{"key": "a", "refs": ["R1", "R2"], "supply": None, "library": "review"},
+             {"key": "b", "refs": ["U1"], "supply": {"LCSC": {"stock": 9, "unit_price": 0.1}}, "library": "ok"}]
+    return {"idea": {"confirmed": True}, "bom": lines, "proposals": kw.get("proposals", [])}
+
+
+def test_m7_bom_stage_says_approved_with_counts_and_no_next_stage_counts():
+    import sys
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import stages
+    st = stages.bom_stage(_bom_model())
+    assert st["reason"] == "BOM approved: 2 lines, 3 parts"
+    assert "library" not in st["reason"] and "not checked" not in st["reason"]       # next-stage counts live in the next stage
+    waiting = stages.bom_stage(_bom_model(proposals=[{"id": "p", "status": "pending", "line": "z", "changes": {"refs": ["C1"]}}]))
+    assert "approved" not in waiting["reason"].lower().replace("waiting for your approval", "")      # not every line is approved yet
+
+
+def test_m7_header_item_names_one_next_step():
+    import sys
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import stages
+    from test_e2e1208_s1 import _all, _s
+    model = _bom_model()
+    sts = _all(bom=_s("bom", "in_progress", "BOM approved: 2 lines, 3 parts", "warn", 1, nxt={"label": "Review the BOM", "act": "go:bom"}),
+               sch=_s("sch", "not_started", "Not drawn", "", 0, nxt={"label": "Draw the schematic", "act": "go:sch"}))
+    now = stages.derive_now(model, sts, 0)
+    assert now[0]["what"].startswith("BOM approved: 2 lines, 3 parts. Next: "), now[0]["what"]
+    assert now[0]["what"].count("Next:") == 1
+
+
+def test_m7_header_comes_back_after_an_agent_run():
+    _node("m_header_reveal.js")
+    chat = (UI / "chat.js").read_text(encoding="utf-8")
+    run = chat[chat.index("  chatProg = null;\n  render(true);"):][:200]
+    assert "pageHeaderReveal" in run
+
+
 def test_m4_findings_on_a_non_drawing_page_open_inline_in_the_page():
     led = (UI / "views" / "ledger.js").read_text(encoding="utf-8")
     fn = led[led.index("function ledgerAppendCard"):]

@@ -340,6 +340,14 @@ function renderPage(pageId, container) {
   if (container) container.innerHTML = html;
   return html;
 }
+/* After an agent run's re-render the page may stay scrolled with its header out of sight (the student sees a table with no title or buttons):
+   bring the header back, only when it is hidden. */
+function pageHeaderReveal() {
+  const h = document.querySelector('.view .vh');
+  const view = h && h.closest ? h.closest('.view') : null;
+  if (!h || !view) return;
+  if (h.getBoundingClientRect().bottom <= view.getBoundingClientRect().top + 1) h.scrollIntoView({block: 'start'});
+}
 function renderItem(item, container, force) {
   const key = itemKey(item);
   const changed = container.dataset.item !== key;
