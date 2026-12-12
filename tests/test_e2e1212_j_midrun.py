@@ -31,7 +31,7 @@ class Gate:
 def modal(monkeypatch, tmp_path):
     m = {"open": False}
     monkeypatch.setattr(bridge, "MODAL_PROBE_EVERY", 0.05)
-    monkeypatch.setattr(bridge, "MODAL_PROBE_QUIET", 0.05)
+    monkeypatch.setattr(bridge, "MODAL_PROBE_QUIET", 0.3)      # longer than the chatty tests' 0.1 s log interval
     monkeypatch.setattr(serve, "MODAL_WAIT_S", 0.01)
     monkeypatch.setattr(bridge, "SIGN_IN_SEEN", {"episodes": 0, "open": False, "loaded": True})
     monkeypatch.setattr(bridge, "_episodes_file", lambda: tmp_path / "episodes")
@@ -156,3 +156,61 @@ def test_without_a_window_the_stall_verdict_is_unchanged(world, modal):
     with pytest.raises(bridge.BridgeError, match="stopped in the middle of the script"):
         go("altium.place_pcb", gate)
     assert not gate.said
+
+
+def test_chatty_script_still_gets_the_window_said_within_one_tick(world, modal):
+    """L-probe: a script that logs every 0.1 s never goes quiet; the window is still looked for on every tick."""
+    import time
+    a = world(hang=True)
+    gate = Gate()
+    stop = threading.Event()
+    seen = {}
+
+    def chat():
+        while not stop.is_set():
+            with open(a.dir / "log.txt", "a") as f:
+                f.write("step\n")
+            stop.wait(0.1)
+
+    def opened():
+        seen["t"] = time.time()
+        modal.update(open=True)
+
+    def watch():
+        while not stop.is_set():
+            if gate.said and "t" in seen:
+                seen["lag"] = time.time() - seen["t"]
+                return
+            time.sleep(0.01)
+    th, w = threading.Thread(target=chat), threading.Thread(target=watch)
+    th.start()
+    w.start()
+    ts = [at(0.3, opened), at(1.5, lambda: modal.update(open=False)), at(1.8, lambda: finish(a))]
+    go("altium.run_drc", gate)
+    stop.set()
+    [t.join() for t in ts + [th, w]]
+    assert gate.said and seen["lag"] < 0.5          # one probe tick is 0.05 s here; before the fix the chatty log hid it
+
+
+def test_chatty_script_with_a_progress_window_of_its_own_is_not_called_blocked(world, modal, monkeypatch):
+    """L review: while the script keeps logging, a window that is not Sign In (an Altium progress dialog during Place) does not hold it:
+    nothing is said until the script goes quiet (MODAL_PROBE_QUIET); Sign In is said on every tick (the test above)."""
+    monkeypatch.setattr(bridge, "_x2_windows", lambda: ([
+        {"hwnd": 1, "title": "Altium", "cls": "X", "visible": True, "enabled": False, "owner": 0},
+        {"hwnd": 2, "title": "Pouring polygons", "cls": "TProgressForm", "visible": True, "enabled": True, "owner": 1}] if modal["open"] else []))
+    a = world(hang=True)
+    gate = Gate()
+    stop = threading.Event()
+
+    def chat():
+        while not stop.is_set():
+            with open(a.dir / "log.txt", "a") as f:
+                f.write("step\n")
+            stop.wait(0.1)
+    th = threading.Thread(target=chat)
+    th.start()
+    ts = [at(0.2, lambda: modal.update(open=True)), at(1.2, lambda: modal.update(open=False)), at(1.4, lambda: finish(a))]
+    go("altium.run_drc", gate)
+    stop.set()
+    [t.join() for t in ts + [th]]
+    assert not gate.said, gate.said                 # the run was fine: never "Altium has a window open that blocks it"

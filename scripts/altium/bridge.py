@@ -1076,8 +1076,8 @@ def _cmd_args(commands):
     return out
 
 
-MODAL_PROBE_EVERY = 2.0       # seconds between two looks for a blocking window while a script runs (and has gone quiet, or the window is there): one tick of the progress line (PROGRESS_EVERY), so the line never says "no news" for a tick without a look
-MODAL_PROBE_QUIET = 5.0       # a script that logged within this many seconds is not looked at: a window that holds it makes it go quiet
+MODAL_PROBE_QUIET = 5.0       # while a script still logs within this many seconds, only Sign In is said (an Altium progress window does not hold a script that writes its log)
+MODAL_PROBE_EVERY = 2.0       # seconds between two looks for a blocking window while a script runs (a run with a gate looks on every tick, chatty script or not: Place keeps logging while Sign In is open): one tick of the progress line (PROGRESS_EVERY), so the line never says "no news" for a tick without a look
 PROGRESS_EVERY = 2.0          # seconds between two progress reports of a running script (the step's line shows them)
 LONG_RUN_FACTOR = 4          # see _run_commands: a script that keeps logging may take this many times total_timeout
 
@@ -1185,7 +1185,7 @@ def project_open_state(project_file):
 
 
 REACH_REASON = "Altium is not reachable."
-REACH_ACTION = "Open Altium, then click Check again."
+REACH_ACTION = "Open Altium, then click Check Altium again."
 
 
 def classify_reach(is_windows, pids, titles, modal):
@@ -1202,7 +1202,7 @@ def classify_reach(is_windows, pids, titles, modal):
     if modal:
         return {"state": "modal", "reachable": False, "reason": modal, "action": "", "detail": modal}
     if not titles:
-        return {"state": "starting", "reachable": False, "reason": "Altium is still starting.", "action": "Wait until it is open, then click Check again.",
+        return {"state": "starting", "reachable": False, "reason": "Altium is still starting.", "action": "Wait until it is open, then click Check Altium again.",
                 "detail": "Altium has no window yet"}
     return {"state": "ok", "reachable": True, "reason": "", "action": "", "detail": ""}
 
@@ -1602,9 +1602,11 @@ def _run_commands(commands, start_timeout=45, stall_timeout=60, total_timeout=30
                     # only the Sign In window freezes the clocks (that time is nobody's stall). Any other window is said, never waited out for free:
                     # an Altium progress dialog must not make a run endless. Stop here is a request: the script is running inside Altium and ends
                     # by itself, so nothing is raised; the run stops right after it (before the next step)
-                    if gate and time.time() - t_probe >= MODAL_PROBE_EVERY and (shown_modal or time.time() - t_log >= MODAL_PROBE_QUIET):
+                    if gate and time.time() - t_probe >= MODAL_PROBE_EVERY:
                         t_probe = time.time()
                         said = modal_now()
+                        if said and said != SIGN_IN_OPEN and not shown_modal and time.time() - t_log < MODAL_PROBE_QUIET:
+                            said = ""        # the script still logs: this window (a progress dialog) is not holding it
                         try:
                             if said:
                                 gate.seen = True
