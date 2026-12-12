@@ -818,16 +818,18 @@ def derive_now(model, stages, pins=0, idea_change=None):
         waiting.append(_item("bom:proposals", f"{what}, waiting for your approval", "Approve or dismiss them on the BOM page", "bom", tone="warn"))
     changed = bool(idea.get("confirmed") and idea.get("changed_since_confirm"))
     pins_item = _item("bom:pins", f"{_pins_words(pins)} to check", "Confirm them against the datasheet on the BOM page; this holds nothing back", "bom", tone="warn") if pins else None
+    earlier_open = False        # N9: a stage later in ORDER is never the blocker (never red) while an earlier stage still has work: the real order leads
     for sid in ORDER:
         st = by.get(sid)
         if not st or st["state"] in ("clean", "done"):
             continue
+        was_open, earlier_open = earlier_open, True
         if sid == "idea" and (idea_waiting or changed):
             continue                    # said by idea:waiting / idea:changed
         if sid == "bom" and ((pins_item and str(st.get("reason")).startswith("Library built,")) or (n_bom and st["state"] == "not_started")):
             continue                    # said by bom:pins / bom:proposals
         gate = st.get("gate") or {}
-        blocks = (st["state"] == "blocked" and not gate.get("quiet")) or (st["state"] == "issues" and st.get("severity") == "bad")
+        blocks = ((st["state"] == "blocked" and not gate.get("quiet")) or (st["state"] == "issues" and st.get("severity") == "bad")) and not was_open
         nxt = st.get("next") or {}
         act = nxt.get("act") or "go:" + sid
         page = act[3:] if act.startswith("go:") and act[3:] in LABELS else sid       # the page the step is on (a blocked Outputs says "Route the board": Layout)
@@ -837,7 +839,7 @@ def derive_now(model, stages, pins=0, idea_change=None):
         elif sid == "bom" and what == "Review the BOM" and st.get("reason"):
             what = f"Review the BOM: {st['reason']}"           # E-#8: the item says why it stays, from the very state that keeps it
         item = _item("stage:" + sid, what, st.get("reason") or "", page, act, blocks,
-                     "bad" if blocks else (st.get("severity") or ""))
+                     "bad" if blocks else ("warn" if st.get("severity") == "bad" else (st.get("severity") or "")))
         if blocks:
             blockers.append(item)
         elif sid == "sch" and st["state"] == "issues":

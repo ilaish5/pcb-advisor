@@ -96,6 +96,22 @@ def test_n7_agent_instructions_answer_first_and_check_before_ready():
     assert 'never say "ready" and then "Correction"' in t and "check first" in t   # check before claiming
 
 
+def test_n9_a_later_stage_in_bad_state_does_not_lead_while_an_earlier_stage_has_work():
+    import sys
+    sys.path.insert(0, str(REPO / "scripts"))
+    import stages
+    st = [stages._stage("idea", "clean"), stages._stage("bom", "clean"), stages._stage("sch", "clean"),
+          stages._stage("pcb", "not_started", next_=stages._go("pcb", "Next: Layout")),
+          stages._stage("rules", "issues", "2 rules below the JLC minimum", "bad", 2, next_={"label": "Apply the rules", "act": "go:rules"})]
+    now = stages.derive_now({}, st)
+    assert now[0]["page"] == "pcb" and not now[0]["blocks"]          # the real order: Layout first
+    rules = next(n for n in now if n["id"] == "stage:rules")
+    assert not rules["blocks"] and rules["tone"] != "bad"            # not red: it is not what stops the student now
+    st[3] = stages._stage("pcb", "clean")
+    now = stages.derive_now({}, st)
+    assert now[0]["id"] == "stage:rules" and now[0]["blocks"]        # nothing earlier is open: now it is the blocker
+
+
 def test_n8_each_erc_row_has_a_plain_meaning_by_rule_kind_and_one_click_to_the_agent(tmp_path):
     src = (REPO / "ui" / "js" / "views" / "previews.js").read_text(encoding="utf-8")
     a = src.index("const ERC_MEANING")

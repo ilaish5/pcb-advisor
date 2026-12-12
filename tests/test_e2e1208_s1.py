@@ -24,13 +24,14 @@ def test_blockers_rank_before_waiting_proposals_before_pins_before_the_rest():
                rules=_s("rules", "issues", "1 rule below the JLC minimum", "bad", 1))
     now = stages.derive_now(model, sts, 2)
     kinds = [n["id"] for n in now]
-    assert now[0]["blocks"] is True and now[0]["page"] == "rules"
+    # N9: Rules comes after Layout in the real order, and Layout is not done: the red Rules item is not the blocker now (it stays in the list, not red)
+    assert now[0]["blocks"] is False and "stage:rules" in kinds and not next(n for n in now if n["id"] == "stage:rules")["blocks"]
     assert {"idea:waiting", "bom:proposals", "bom:pins", "stage:pcb"} <= set(kinds)
     assert kinds.index("bom:proposals") < kinds.index("bom:pins") < kinds.index("stage:pcb")
     assert kinds.index("idea:waiting") < kinds.index("bom:pins")
     for n in now:
         assert set(n) >= {"id", "what", "why", "page", "act", "blocks"}
-    assert [n["blocks"] for n in now] == [True] + [False] * (len(now) - 1)
+    assert [n["blocks"] for n in now] == [False] * len(now)
 
 
 def test_waiting_proposals_are_visible_when_the_stage_that_owns_them_is_clean():
