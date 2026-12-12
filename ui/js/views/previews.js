@@ -390,6 +390,9 @@ function pvPlaceSeed(lp, chk, gone, fileGone) {
 }
 /* PLACE-SEED END */
 function pvSeedNote(page) {       // after a reload there is no note in memory: the last Place answer or board check is the one on the Layout page
+  const rest = page === 'pcb' && S && !pcbFileGone() ? pvRest() : null;       // a partly routed board says so on the page, with its two buttons, whatever the last run was
+  if (rest && pvSeedGone['pcb:rest'] !== rest.open.join(',')) return {kind: 'warn', seeded: true, warnings: [], partial: rest.open, sizeOffer: rest.size || null,
+    text: `${rest.open.length === 1 ? '1 net is' : rest.open.length + ' nets are'} still open on the board: ${rest.open.join(', ')}. ${rest.routed} nets are routed and stay as they are.`};
   const pl = page === 'pcb' && S && pvPlaceSeed(S.last_place, S.board_check, pvSeedGone['pcb:place'], pcbFileGone());
   if (pl) return pl;
   const c = page === 'pcb' && S && S.board_check;
@@ -954,6 +957,7 @@ onAct('altium-step-dismiss', async (el, d, e) => {
   delete pvNote[d.page];
   if (S && S.board_check && d.page === 'pcb') pvSeedGone.pcb = S.board_check.ts;
   if (S && S.last_place && d.page === 'pcb') pvSeedGone['pcb:place'] = S.last_place.ts;
+  if (S && S.route_rest && d.page === 'pcb') pvSeedGone['pcb:rest'] = (S.route_rest.open || []).join(',');
   renderCenter(true);
 });
 

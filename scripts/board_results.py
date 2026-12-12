@@ -245,24 +245,50 @@ def _model(project, out):
                            "warning_items": list(ans.get("warning_items") or []), "stale": _stale(project, rec)}}
 
 
+def _open_from_check(project):
+    """(open nets, routed count) from the newest board check or route result that is not stale (the PcbDoc unchanged since) and found
+    connections un-routed, with copper on the board; None otherwise. The names are Altium's un-routed violations, else the route's saved open nets."""
+    import readiness
+    import stages
+    import violation_pairs as vp
+    chk = (latest(project) or {}).get("board_check")
+    d = (chk or {}).get("drc") or {}
+    if not chk or chk.get("stale") or not (d.get("unrouted") or 0) > 0 or not readiness.board_has_copper(project):
+        return None
+    names = list(dict.fromkeys(n for n, _ in vp.unrouted(d.get("violations"))))
+    if not names:
+        names = [str(n) for n in (chk.get("summary") or {}).get("open_nets") or []]
+    routed = stages.copper_nets(project) - len(names)
+    return (names, routed) if names and routed > 0 else None
+
+
 @ext.register("model")
 def _route_rest(project, out):
-    """route_rest: {open: [nets], routed: n} while the board is partly routed, read from the board's state and not from the last run's memory:
-    the saved route plan has nets open and routed ones, the board has copper, and no later check found nothing unrouted. The page then offers
-    "Route the rest" first, after a restart too. Absent otherwise."""
+    """route_rest: {open: [nets], routed: n, size: [w, h] | absent} while the board is partly routed, read from the board and not from a file
+    of the last run: the newest board check / route result that is not stale reports connections un-routed and the board has copper. The kept
+    route plan (route_cache) is only a second source, when its fingerprint is the board's and no check says otherwise. The page then offers
+    "Route the rest" and the board size, after a restart too. Absent otherwise."""
     try:
-        from altium import route_cache
-        import stages
-        plan = route_cache.offer(store.pdir(project), stages._linked_pcb(project))      # only while the PcbDoc is the board the plan was kept for
-        if not plan or not plan.get("failed") or not plan.get("routed"):
-            return {}
-        import readiness
-        if not readiness.board_has_copper(project):
-            return {}
-        chk = (latest(project) or {}).get("board_check")
-        if chk and not chk.get("stale") and (chk.get("drc") or {}).get("unrouted") == 0:
-            return {}
-        return {"route_rest": {"open": [str(n) for n, _ in plan["failed"]], "routed": len(plan["routed"])}}
+        got = _open_from_check(project)
+        if not got:
+            from altium import route_cache
+            import readiness
+            import stages
+            plan = route_cache.offer(store.pdir(project), stages._linked_pcb(project))      # only while the PcbDoc is the board the plan was kept for
+            chk = (latest(project) or {}).get("board_check")
+            if (not plan or not plan.get("failed") or not plan.get("routed") or not readiness.board_has_copper(project)
+                    or (chk and not chk.get("stale") and (chk.get("drc") or {}).get("unrouted") == 0)):
+                return {}
+            got = ([str(n) for n, _ in plan["failed"]], len(plan["routed"]))
+        res = {"open": got[0], "routed": got[1]}
+        try:
+            from altium import bridge
+            size = bridge._size_offer(project, {})        # no room for the rest: the page shows the recommended board size beside it
+        except Exception:       # noqa: BLE001
+            size = None
+        if size:
+            res["size"] = size
+        return {"route_rest": res}
     except Exception:       # noqa: BLE001 - an offer is a convenience
         return {}
 

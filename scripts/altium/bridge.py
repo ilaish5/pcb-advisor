@@ -3844,17 +3844,19 @@ def route_failed_for_space(failed):
 
 
 def route_on(prj, pcb, replace=False, seconds=None, keep_partial=False, pitch=0.1, pour=True, currents=None, estimates=None, copper=None, names=None, stale_library=None,
-             keepout_fn=None, layers=2, crystal_refs=None, plane_assign=None, plan_cache=None):
+             keepout_fn=None, layers=2, crystal_refs=None, plane_assign=None, plan_cache=None, rest_nets=None):
     """Route the placed PcbDoc with the agent's own router (scripts/altium/route.py; Altium's autorouter cannot be run from a
     script), draw the tracks and vias, save, then check the saved file two ways: our own unrouted() on the read-back file and
     Altium's batch design rule check (no new clearance / short / width / un-routed violations over the check made before routing).
+    rest_nets (the open nets of a partly routed board, read from the board's own check): only those nets are routed, with every track, via and
+    pour already on the board as fixed obstacles (nothing is ripped up, nothing existing is redrawn); a net still closed off is said with its reason.
     A net that cannot be routed is reported with the reason; without keep_partial nothing is drawn then. Any failed check puts the
     backed-up file back. Returns {routed, failed, tracks, vias, problems, restored, backup, drc_before, drc_after, summary, ...}."""
     import tempfile
     from altium import layout, route
     from altium.pcbdoc import read_pcbdoc, poured_copper
     prj, pcb = pathlib.Path(prj), pathlib.Path(pcb)
-    log = run_commands([("PROJECT", str(prj)), ("PCBCHECK", str(pcb), "1" if replace else "0", "route")])   # unsaved / existing copper
+    log = run_commands([("PROJECT", str(prj)), ("PCBCHECK", str(pcb), "1" if replace or rest_nets else "0", "route")])   # unsaved / existing copper (the rest run adds to it)
     info = _pcbcheck_info(log)
     if info is None:
         raise BridgeError("Altium did not report the state of the board.")
@@ -3923,14 +3925,16 @@ def route_on(prj, pcb, replace=False, seconds=None, keep_partial=False, pitch=0.
     pour_net = route.pour_net_for(doc) if pour and not planes else None      # (the bottom layer then carries signals only)
     if layers == 4 and not planes:
         cap_warn.append("no ground net with 3 pads or more, so the inner layers have no ground plane (Mid-Layer 1 is left empty; Mid-Layer 2 holds only tracks)")
-    shape = _shape_differs(pcb, box) if (pour_net or planes) else None      # a pour is clipped to the board shape Altium holds: set it to the outline below
+    shape = _shape_differs(pcb, box) if (pour_net or planes) and not rest_nets else None      # the rest run leaves the board shape and its pours as they are      # a pour is clipped to the board shape Altium holds: set it to the outline below
     # The ground is planned as poured (each pad dropped to the pour by a short stub and a via) only when the pour is certain to be drawn
     # as planned: a board shape that has to be rewritten first could fail, and then the ground would have no copper; that board is
     # planned with the ground routed by tracks (the pour is still drawn on top).
     ph.go(f"Planning the routes. This can take up to about {route.bound_minutes(seconds or route.SECONDS_MAX)} min", elapsed=0)
     # seconds is one SEGMENT of 120 s; the routing goes on in further segments while nets are still closing, up to route.SECONDS_MAX, and
     # stops sooner only when a whole segment brought nothing (the nets left open then say so). A caller that names `seconds` names the cap.
-    only = None
+    only = {n for n in rest_nets if n in doc.get("nets", ())} or None if rest_nets else None
+    if rest_nets and not only:
+        raise BridgeError("The open nets (" + ", ".join(map(str, rest_nets[:5])) + ") are not nets of the board file: nothing was changed. Check the board again, then route the rest.")
     if stuck:          # the student agreed to leave nets open: these stay open, they are never drawn narrower than their rule
         held = {n for n, _ in stuck}
         only = {p.get("net") for p in doc.get("pads", []) if p.get("net") and p["net"] not in held}
@@ -3940,7 +3944,7 @@ def route_on(prj, pcb, replace=False, seconds=None, keep_partial=False, pitch=0.
     from altium import route_cache
     kin = dict(replace=bool(replace), layers=layers, pitch=pitch, only=sorted(only) if only else None, planes=planes,
                pour_net=None if shape else pour_net, shaped=bool(shape))
-    ckey = route_cache.key(board_bytes, rules, **kin) if plan_cache else ""
+    ckey = route_cache.key(board_bytes, rules, **kin) if plan_cache and not rest_nets else ""      # a rest run plans the open nets only: its plan is not the board's
     bfp = route_cache.fingerprint(board_bytes)
     plan = route_cache.load(plan_cache, ckey) if keep_partial and ckey else None
     if plan is not None:
@@ -3974,7 +3978,7 @@ def route_on(prj, pcb, replace=False, seconds=None, keep_partial=False, pitch=0.
     if plan.get("plane_signals"):             # R02: said once, with the words route_outcome.attach uses (its duplicate check then matches)
         import route_outcome
         cap_warn.extend(route_outcome.plane_notices(plan))
-    if plan["failed"] and not keep_partial:
+    if plan["failed"] and (not keep_partial or (rest_nets and not plan["items"])):      # a rest run that closed nothing draws nothing
         res["summary"] = route_failure_words(plan["routed"], plan["failed"], names)
         res["board_mm"] = [round(box[2] - box[0], 3), round(box[3] - box[1], 3)]
         return res
@@ -4022,9 +4026,9 @@ def route_on(prj, pcb, replace=False, seconds=None, keep_partial=False, pitch=0.
                ok=not plan["failed"])
         ph.go(f"Drawing {plan['stats']['tracks']} tracks and {plan['stats']['vias']} vias in Altium ({n_done} of {n_all} nets routed)",
               done=n_done, total=n_all, unit="nets", open=n_all - n_done)
-        run_commands([("PROJECT", str(prj))] + route.route_commands(pcb, plan["items"], replace, pour_net=pour_net, box=box,
+        run_commands([("PROJECT", str(prj))] + route.route_commands(pcb, plan["items"], replace, pour_net=None if rest_nets else pour_net, box=box,
                                                                      edge=rules["edge"], keepouts=_footprint_keepouts(doc) + py_keepouts + npth,
-                                                                     planes=planes), total_timeout=1500)
+                                                                     planes=None if rest_nets else planes), total_timeout=1500)
     except BridgeError as exc:
         if str(exc).startswith("The board is open in Altium with unsaved changes"):      # nothing was drawn: leave the student's edits alone
             raise
@@ -4401,7 +4405,11 @@ def route_pcb(project, replace=False, keep_partial=False):
     caps = capabilities_cached()
     import project as projects_mod
     from altium import crystal as crystal_mod
-    res = route_on(prj, pcb, replace=replace, keep_partial=keep_partial, stale_library=stale, layers=projects_mod.layers(project), plane_assign=projects_mod.plane_nets(project),
+    rest = None
+    if keep_partial and not replace:       # a partly routed board: the open nets come from the board's own check (or its kept plan), no file of the last run is needed
+        import board_results
+        rest = (board_results._route_rest(project, {}).get("route_rest") or {}).get("open") or None
+    res = route_on(prj, pcb, replace=replace, keep_partial=keep_partial, rest_nets=rest, stale_library=stale, layers=projects_mod.layers(project), plane_assign=projects_mod.plane_nets(project),
                    plan_cache=store.pdir(project), **net_current_inputs(project),
                    keepout_fn=lambda box, doc: python_keepouts(project, doc, box), crystal_refs=crystal_mod.refs_from_bom(store.bom_lines(project)))
     if caps is not None and not caps.get("keepout_layer", True) and res.get("keepouts_held"):
@@ -4426,8 +4434,9 @@ def route_pcb(project, replace=False, keep_partial=False):
                              else f" Backup in {res['backup']}."))
         if res["restored"]:
             err.route_result = res          # the step's whole answer rides on the error: the server says what was rejected and what was restored (U4)
-        if res["failed"] and not res["written"] and not keep_partial:
-            err.open_nets = open_nets          # the page offers "route the rest and leave these open": the student's click is the consent
+        if res["failed"] and not res["written"] and (not keep_partial or rest):
+            if not keep_partial:
+                err.open_nets = open_nets          # the page offers "route the rest and leave these open": the student's click is the consent
             err.failed_why = {n: _short_why(w) for n, w in res["failed"]}      # the reason of each net, for the details
             offer = _size_offer(project, res) if route_failed_for_space(res["failed"]) else None
             if offer:
