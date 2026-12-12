@@ -823,13 +823,16 @@ def derive_now(model, stages, pins=0, idea_change=None):
         st = by.get(sid)
         if not st or st["state"] in ("clean", "done"):
             continue
-        was_open, earlier_open = earlier_open, True
+        was_open = earlier_open
         if sid == "idea" and (idea_waiting or changed):
             continue                    # said by idea:waiting / idea:changed
         if sid == "bom" and ((pins_item and str(st.get("reason")).startswith("Library built,")) or (n_bom and st["state"] == "not_started")):
             continue                    # said by bom:pins / bom:proposals
         gate = st.get("gate") or {}
-        blocks = ((st["state"] == "blocked" and not gate.get("quiet")) or (st["state"] == "issues" and st.get("severity") == "bad")) and not was_open
+        real = (st["state"] == "blocked" and not gate.get("quiet")) or (st["state"] == "issues" and st.get("severity") == "bad")
+        blocks = real and not was_open
+        if st["state"] in ("not_started", "blocked") or real:       # only work that really comes first holds later stages back: warn-level issues and items said elsewhere do not
+            earlier_open = True
         nxt = st.get("next") or {}
         act = nxt.get("act") or "go:" + sid
         page = act[3:] if act.startswith("go:") and act[3:] in LABELS else sid       # the page the step is on (a blocked Outputs says "Route the board": Layout)
