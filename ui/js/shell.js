@@ -111,9 +111,16 @@ const stageOf = id => (S && Array.isArray(S.stages) ? S.stages.find(x => x && x.
 function bomLibraryOpen() {
   return (S && Array.isArray(S.bom) ? S.bom : []).some(l => l && !l.dnp && !l.nobuy && l.library === 'missing');
 }
+/* ONE rule for every stage's Next: while an Altium step or the library build runs, Next is disabled and says what it waits for. */
+function runBusyWhy() {
+  if (typeof pvBusy !== 'undefined' && pvBusy && typeof PV_STEPS !== 'undefined' && PV_STEPS[pvBusy]) return `Wait for "${PV_STEPS[pvBusy].label}" to finish.`;
+  return typeof libBusyNow === 'function' && libBusyNow() ? 'Wait for the library build to finish.' : '';
+}
 function nextStepBtn(id) {
   const n = nextStepOf(id);
   if (!n) return '';
+  const wait = runBusyWhy();
+  if (wait) return btn(n.label, {kind: 'line', act: 'stage-next', stage: id, to: n.to, disabled: true, title: wait});
   if (n.act) return btn(n.label, {kind: 'line', act: n.act, title: 'The parts have no symbols or footprints yet. Build the library, then draw the schematic.'});
   if (n.blocked) return btn(n.label, {kind: 'line', act: 'stage-next', stage: id, to: n.to, disabled: true, title: n.why || ''});
   return btn(n.label, {kind: n.primary ? 'pri' : 'line', act: 'stage-next', stage: id, to: n.to});
@@ -140,7 +147,8 @@ const stageNextBtn = id => nextStepBtn(id);
 // Library and Sources are not stages: their Next goes to the stage where the work goes on (the server's primary one), else none
 function pageNextBtn() {
   const p = S && Array.isArray(S.stages) ? S.stages.find(x => x && x.primary) : null;
-  return p && STAGE_TITLES[p.id] ? btn('Next: ' + STAGE_TITLES[p.id], {kind: 'line', act: 'stage-next', stage: p.id, to: p.id}) : '';
+  const wait = runBusyWhy();
+  return p && STAGE_TITLES[p.id] ? btn('Next: ' + STAGE_TITLES[p.id], {kind: 'line', act: 'stage-next', stage: p.id, to: p.id, disabled: wait ? true : undefined, title: wait || undefined}) : '';
 }
 onAct('stage-next', (el, d) => { if (d.to && STAGE_TITLES[d.to]) go('workspace', d.to); });
 
