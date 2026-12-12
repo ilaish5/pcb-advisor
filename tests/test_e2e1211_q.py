@@ -107,7 +107,7 @@ console.log(JSON.stringify({a, b}));
 """)
     for k in ("a", "b"):
         assert 'data-act="dfm-zip"' not in out[k]
-    assert 'data-to="outputs"' in out["a"] and "Make it on Outputs" in out["a"] and "dfm-step done" not in out["a"].split("</li>")[0]
+    assert 'data-page="outputs"' in out["a"] and "Make it on Outputs" in out["a"] and "dfm-step done" not in out["a"].split("</li>")[0]
     assert "dfm-step done" in out["b"].split("</li>")[0]
 
 
@@ -160,7 +160,6 @@ renderCenter = () => {}; renderNav = () => {};
 
 
 def test_q4b_the_save_and_accept_responses_carry_the_summary():
-    import re
     serve_src = (Path(__file__).resolve().parent.parent / "scripts" / "serve.py").read_text(encoding="utf-8")
     for route in ("/api/checks/triage", "/api/checks/accept-suggestion"):
         block = serve_src.split('if path == "%s":' % route)[-1].split("\n        if path ==")[0]
