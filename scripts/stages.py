@@ -304,17 +304,15 @@ def pcb_stage(project, model, lt):
         if split and split["fix"] != chk["total"]:
             # ONE number on every page: the "to fix" count the Board DRC chip shows (the 127 lines are named, not counted as 127 problems)
             words = f"{split['fix']} to fix · {split['accept']} OK at JLC · {split['cosmetic']} cosmetic; {_drc_words(chk)} in all"
+            if not split["fix"] and not split["accept"] and not chk["stale"] and not _routing_unchecked(project):
+                # only cosmetic items left: done (green), the same as the neutral Board DRC chip - never "clean", the items stay named
+                return _stage("pcb", "done", "Board check: " + words + extra, next_=_go("rules", "Next: Rules"))
             return _stage("pcb", "issues", "Board check: " + words + extra, "bad" if split["fix"] else "warn", split["fix"],
                           next_={"label": "Fix the board" if split["fix"] else "See the board check", "act": "go:pcb"})
         return _stage("pcb", "issues", "Board check: " + _drc_words(chk) + extra, "bad", chk["total"], next_={"label": "Fix the board", "act": "go:pcb"})
     if chk["stale"]:
         return _stage("pcb", "issues", "The board changed since the last check: check it again", "warn", 1, next_={"label": "Check the board", "act": "go:pcb"})
-    try:
-        import readiness
-        nc = readiness.unchecked_state(project)
-    except Exception:       # noqa: BLE001 - not known is handled as "not checked" by the gate, not invented here
-        nc = None
-    if nc:       # the check did not run the Un-Routed Net rule: "clean" would say the copper is complete, which nothing on record says
+    if _routing_unchecked(project):       # the check did not run the Un-Routed Net rule: "clean" would say the copper is complete, which nothing on record says
         return _stage("pcb", "issues", "Board check: routing completeness not checked", "warn", 1, next_={"label": "Check the board", "act": "go:pcb"})
     return _stage("pcb", "clean", "Board check clean", next_=_go("rules", "Next: Rules"))
 
@@ -329,6 +327,15 @@ def _stat(path):
         return (st.st_size, st.st_mtime_ns)
     except OSError:
         return None
+
+
+def _routing_unchecked(project):
+    """True when the board check did not run the Un-Routed Net rule (or that is not known): nothing on record says the copper is complete."""
+    try:
+        import readiness
+        return bool(readiness.unchecked_state(project))
+    except Exception:       # noqa: BLE001 - not known is handled as "not checked" by the gate, not invented here
+        return False
 
 
 def _linked_pcb(project):

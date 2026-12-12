@@ -77,14 +77,38 @@ def test_the_layout_nav_count_is_the_to_fix_number_the_chip_says(empty, pcb, mon
     assert s["reason"].startswith("Board check: 2 to fix · 5 OK at JLC · 8 cosmetic") and "; 15 violations (" in s["reason"] and s["reason"].endswith(" in all")
 
 
-def test_nothing_to_fix_is_never_clean_and_has_no_count(empty, pcb, monkeypatch):
+def test_cosmetic_only_is_done_green_but_never_called_clean(empty, pcb, monkeypatch):
+    """Only cosmetic items left: the nav dot is green (done) like the neutral Board DRC chip, the items stay named, never "clean"."""
     import readiness
     monkeypatch.setattr(readiness, "usual_board", lambda p: True)
+    monkeypatch.setattr(readiness, "unchecked_state", lambda p: None)
     board_results.record(empty, "place", {"placed": ["R1"]})
     board_results.record(empty, "route", {"routed": ["A"], "failed": [], "drc_rules": {"Silk to Silk (Clearance=10mil) (All),(All)": 8},
                                           "drc_total": 8, "drc_clean": False, "drc_complete": True})
     s = _stage(empty)
-    assert s["state"] == "issues" and s["severity"] == "warn" and s["open"] == 0 and "0 to fix" in s["reason"]
+    assert s["state"] == "done" and s["open"] == 0 and "0 to fix" in s["reason"] and "8 cosmetic" in s["reason"] and "clean" not in s["reason"]
+
+
+def test_cosmetic_only_with_routing_unchecked_stays_amber(empty, pcb, monkeypatch):
+    import readiness
+    monkeypatch.setattr(readiness, "usual_board", lambda p: True)
+    monkeypatch.setattr(readiness, "unchecked_state", lambda p: {"code": "x", "why": "y", "made_anyway": False})
+    board_results.record(empty, "place", {"placed": ["R1"]})
+    board_results.record(empty, "route", {"routed": ["A"], "failed": [], "drc_rules": {"Silk to Silk (Clearance=10mil) (All),(All)": 8},
+                                          "drc_total": 8, "drc_clean": False, "drc_complete": True})
+    s = _stage(empty)
+    assert s["state"] == "issues" and s["severity"] == "warn" and s["open"] == 0
+
+
+def test_ok_at_jlc_items_stay_amber_like_the_chip(empty, pcb, monkeypatch):
+    import readiness
+    monkeypatch.setattr(readiness, "usual_board", lambda p: True)
+    monkeypatch.setattr(readiness, "unchecked_state", lambda p: None)
+    board_results.record(empty, "place", {"placed": ["R1"]})
+    board_results.record(empty, "route", {"routed": ["A"], "failed": [], "drc_rules": {SLIVER: 5}, "drc_total": 5, "drc_clean": False,
+                                          "drc_complete": True, "drc_violations": [OK_LINE] * 5})
+    s = _stage(empty)
+    assert s["state"] == "issues" and s["severity"] == "warn" and s["open"] == 0 and "5 OK at JLC" in s["reason"]
 
 
 def test_a_stale_check_keeps_the_plain_count_like_the_chip(empty, pcb, monkeypatch):
