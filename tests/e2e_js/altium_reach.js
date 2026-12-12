@@ -35,9 +35,9 @@ assert.notStrictEqual(proj.plain, down.plain);
 // gating: nothing happens until the server says "not reachable"; then every Altium-only control is disabled with the one sentence, with ONE Check again
 assert(!api.ACTS.includes('gen-gerber-zip') && !api.ACTS.includes('gen-outjob'));       // they need no running Altium
 const mk = () => {
-  const els = ['libbuild', 'altium-step', 'check-all'].map(a => ({dataset: {}, attrs: {}, act: a, setAttribute(k, v) { this.attrs[k] = v; }}));
+  const els = ['libbuild', 'altium-step', 'check-all'].map(a => ({dataset: {}, attrs: {}, act: a, setAttribute(k, v) { this.attrs[k] = v; }, insertAdjacentHTML: (_, h) => { inserted += h; }}));
   let inserted = '';
-  const head = {insertAdjacentHTML: (_, h) => { inserted += h; }};
+  const head = {};
   return {els, get inserted() { return inserted; }, root: {
     querySelectorAll: sel => els.filter(e => sel.includes(`"${e.act}"`)),
     querySelector: sel => sel === '[data-altium-down]' ? (inserted ? {} : null) : head}};

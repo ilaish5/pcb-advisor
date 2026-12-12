@@ -137,7 +137,7 @@ def test_t03_dismiss_puts_the_old_text_back(empty):
 
 # ---- T04 / T05: what the tag means; the sourced limits --------------------------------------------------------------
 def test_t04_agent_is_told_what_no_source_means():
-    assert re.search(r'"No source" tag[^.]*means only this', AGENTS) and "cites no Idea requirement" in AGENTS
+    assert re.search(r'"Value not backed by a datasheet" tag[^.]*means only this', AGENTS) and "cites no Idea requirement" in AGENTS
 
 
 def test_t04_tag_counts_an_idea_citation_as_a_source():

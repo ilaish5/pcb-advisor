@@ -480,6 +480,12 @@ def _one_lcsc(line):
     return {**line, "lcsc": one, "code": one}
 
 
+def has_part_number(line):
+    """A line the suppliers can be asked about: a real MPN (not a dash) or a declared LCSC code."""
+    mpn = (line.get("mpn") or "").strip()
+    return mpn not in ("", "—", "-") or bool((line.get("lcsc") or "").strip())
+
+
 def qty(line):
     return 0 if (line.get("dnp") or line.get("nobuy")) else len(line.get("refs", []))
 

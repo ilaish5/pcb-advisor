@@ -341,7 +341,7 @@ function bomStockEndText(count, res) {       // `count`: the server's ONE count 
   const say = c ? `Looked up ${c.looked_up} of ${bomPl(c.lines, 'line')}${c.no_part_number ? ` (${c.no_part_number} ${c.no_part_number === 1 ? 'has' : 'have'} no part number yet)` : ''}.` : '';
   if (!c) parts.push('Stock check finished.');
   else if (!c.looked_up) parts.push(`Stock was not checked: no supplier answered. ${say}`);
-  else parts.push(say);
+  else parts.push(`Stock checked: ${c.in_stock} in stock, ${c.short} short, ${c.lines - c.in_stock - c.short} unknown. ${say}`);       // unknown = every line without an answer
   if (failed.length) parts.push(`${failed.join(', ')} did not answer.`);
   if (c && c.looked_up && c.no_answer) parts.push(`${bomPl(c.no_answer, 'line')} with a part number ${c.no_answer === 1 ? 'has' : 'have'} no stock answer yet: press Check stock.`);       // an auto check asks only new lines
   return parts.join(' ');
@@ -359,7 +359,7 @@ function bomHTML(container) {
   let body;
   const pend = bomPending();
   if (!t.lines && pend.length) {
-    body = emptyState(`${bomPl(pend.length, 'proposed part')} waiting for your approval`, 'The agent proposed these parts in the chat. Approve them to add them to the BOM.',
+    body = emptyState(`${lineCountText(propCounts(pend).lines, propCounts(pend).parts)} proposed, waiting for your approval`, 'The agent proposed these parts in the chat. Approve them to add them to the BOM.',
       bomPendingBox(pend, 'bom-pend-empty'));
   } else if (!t.lines) {
     // B14 / W3: the one next action. Idea confirmed: ask the agent for the parts (one button). Not confirmed: the header's filled
@@ -600,10 +600,15 @@ onAct('bom-propose-missing', async (el, d) => {       // the role warning's one 
 onAct('bom-find-mpn',async (el, d) => {       // a line with no part number: one click asks the agent for a proposal card (approved as usual)
   const l = lineByKey(d.line || d.key);
   if (!l) return;
+  const what = [l.value || l.description, l.package].filter(v => v && !/^[-–—\s]+$/.test(v)).join(' ');
+  const text = `Propose a part number (MPN) for ${refsLabel(l.refs || [])}${what ? ` (${what})` : ''} as a BOM proposal card.`;
+  // while the agent works send() only queues the ask, which looked like a click that did nothing: say so, and never queue the same ask twice
+  const busy = typeof pending !== 'undefined' && pending;
+  if (busy && chatQueue.some(q => q.text === text)) { toast('Already asked: it waits for the agent to finish its current work.', null, {bad: false}); return; }
   if (typeof showChat === 'function') showChat();
   setView('chat');
-  const what = [l.value || l.description, l.package].filter(v => v && !/^[-–—\s]+$/.test(v)).join(' ');
-  send(`Propose a part number (MPN) for ${refsLabel(l.refs || [])}${what ? ` (${what})` : ''} as a BOM proposal card.`, {ctx: null, generated: true});
+  send(text, {ctx: null, generated: true});
+  if (busy) toast('The agent is busy with another request. This one is queued and goes next.', null, {bad: false});
 });
 onAct('check-all',async () => { await bomCheckStock(); });
 /* UX 10 (C33): approving proposals makes new BOM lines that have no stock answer yet (the agent's own lookup is not a supply record).

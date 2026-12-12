@@ -230,9 +230,16 @@ function propSummary(p) {
   const keys = propChangedKeys(p).filter(k => k !== 'refs' || p.new);
   return `${p.new ? 'New ' : ''}${ref}: ${keys.map(k => propLabel(k).toLowerCase() + ' ' + propShow(p.changes[k], k)).join(', ')}`;
 }
+/* THE count of proposed BOM rows: lines = proposals that add or change a line (a delete and a diagram change are neither), parts = the refs they hold
+   (stages.proposed_counts says the same on the server) */
+function propRefsOf(p) { const c = p.changes || {}; return (Array.isArray(c.refs) && c.refs.length ? c.refs : null) || (lineByKey(p.line) || {}).refs || [p.line]; }
+function propCounts(ps) {
+  const rows = (ps || []).filter(p => p.kind !== 'idea_diagram' && !propDelete(p));
+  return {lines: rows.length, parts: rows.reduce((n, p) => n + propRefsOf(p).length, 0)};
+}
 function propGroupTitle(ps) {
-  const bom = ps.filter(p => p.kind !== 'idea_diagram').length, dia = ps.length - bom;
-  return [bom && propPlural(bom, 'BOM line'), dia && propPlural(dia, 'diagram change')].filter(Boolean).join(', ');
+  const c = propCounts(ps), dia = ps.filter(p => p.kind === 'idea_diagram').length, del = ps.filter(propDelete).length;
+  return [c.lines && lineCountText(c.lines, c.parts), del && propPlural(del, 'deletion'), dia && propPlural(dia, 'diagram change')].filter(Boolean).join(', ');
 }
 /* ---- the proposed parts as ONE list, shared by this card and the BOM page ----
    Ticks are kept per proposal id, not per place, so unticking a row on the BOM page also unticks it in the chat card.
@@ -259,7 +266,7 @@ function propRowOf(p, extra) {
   if (p.kind === 'idea_diagram') return {id: p.id, ref: 'Diagram', role: 'Diagram changes', reason: p.reason, checked: propTicked(p.id), ...extra};
   const del = propDelete(p);
   if (del) return {id: p.id, ref: refsLabel(del.refs) || p.line, role: propDeleteText(p, del), reason: p.reason, checked: propTicked(p.id), ...extra};
-  const refs = (Array.isArray(c.refs) && c.refs.length ? c.refs : null) || (lineByKey(p.line) || {}).refs || [p.line];
+  const refs = propRefsOf(p);
   const ref = refs[0];
   // the LCSC code the proposal does not carry is the one the line already has, or the code the stock check found (the export has it too)
   const known = lineByKey(p.line) || lineOfRef(ref) || {};
@@ -1324,6 +1331,7 @@ async function send(text, opts) {
   clearInterval(chatPoller);
   chatProg = null;
   render(true);
+  if (typeof pageHeaderReveal === 'function') pageHeaderReveal();
   if (outcome !== 'error') await chatFlush(turnSession);      // an error keeps the queue; Retry or the next answer sends it
 }
 /* the draft in the box is kept per conversation (sessionStorage), so a re-render, a switch of conversation or a reload never drops typed text */
