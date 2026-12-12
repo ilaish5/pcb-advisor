@@ -252,11 +252,12 @@ def _route_rest(project, out):
     "Route the rest" first, after a restart too. Absent otherwise."""
     try:
         from altium import route_cache
-        plan = route_cache.peek(store.pdir(project))
+        import stages
+        plan = route_cache.offer(store.pdir(project), stages._linked_pcb(project))      # only while the PcbDoc is the board the plan was kept for
         if not plan or not plan.get("failed") or not plan.get("routed"):
             return {}
         import readiness
-        if not readiness.board_routed(project):
+        if not readiness.board_has_copper(project):
             return {}
         chk = (latest(project) or {}).get("board_check")
         if chk and not chk.get("stale") and (chk.get("drc") or {}).get("unrouted") == 0:

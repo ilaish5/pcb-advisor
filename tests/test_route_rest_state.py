@@ -13,8 +13,8 @@ REPO = pathlib.Path(__file__).resolve().parent.parent
 PREV = (REPO / "ui" / "js" / "views" / "previews.js").read_text(encoding="utf-8")
 
 
-def _plan(tmp_path, failed, routed=("A", "B")):
-    (tmp_path / route_cache.NAME).write_bytes(pickle.dumps({"key": "old", "plan": {"failed": failed, "routed": list(routed)}}))
+def _plan(tmp_path, failed, routed=("A", "B"), board=""):
+    (tmp_path / route_cache.NAME).write_bytes(pickle.dumps({"key": "old", "plan": {"failed": failed, "routed": list(routed)}, "board": board}))
     return tmp_path
 
 
@@ -23,10 +23,14 @@ def test_peek_reads_the_saved_plan_whatever_its_key(tmp_path):
     assert route_cache.peek(_plan(tmp_path, [("N1", "no way")]))["failed"] == [("N1", "no way")]
 
 
-def _model(monkeypatch, tmp_path, failed, copper=True, check=None):
+def _model(monkeypatch, tmp_path, failed, copper=True, check=None, stale=False):
     import readiness
-    monkeypatch.setattr(board_results.store, "pdir", lambda p: _plan(tmp_path, failed))
-    monkeypatch.setattr(readiness, "board_routed", lambda p: copper)
+    import stages
+    pcb = tmp_path / "b.PcbDoc"
+    pcb.write_bytes(b"board")
+    monkeypatch.setattr(board_results.store, "pdir", lambda p: _plan(tmp_path, failed, board=route_cache.fingerprint(pcb) if not stale else "other"))
+    monkeypatch.setattr(stages, "_linked_pcb", lambda p: pcb)
+    monkeypatch.setattr(readiness, "board_has_copper", lambda p: copper)
     monkeypatch.setattr(board_results, "latest", lambda p: {"board_check": check})
     return board_results._route_rest("p", {})
 
@@ -95,3 +99,55 @@ def test_a_route_that_left_a_net_for_want_of_room_offers_the_size_button():
     assert "sizeOffer: Array.isArray(r.size_offer) && r.size_offer.length === 2" in PREV
     src = (REPO / "scripts" / "altium" / "bridge.py").read_text(encoding="utf-8")
     assert 'res["size_offer"] = offer' in src
+
+
+def test_the_offer_goes_when_the_board_changed_after_the_plan(monkeypatch, tmp_path):
+    assert _model(monkeypatch, tmp_path, [("N1", "x")], stale=True) == {}
+
+
+def test_an_unreadable_board_is_not_known_to_have_copper(monkeypatch):
+    import readiness
+    import stages
+    monkeypatch.setattr(stages, "_pcb_read", lambda p: None)
+    assert readiness.board_routed("p") is True and readiness.board_has_copper("p") is False
+    monkeypatch.setattr(stages, "_pcb_read", lambda p: (True, True))
+    assert readiness.board_has_copper("p") is True
+
+
+def test_route_leaves_nets_open_then_restart_then_the_rest_click_finds_the_plan(tmp_path):
+    pcb = tmp_path / "b.PcbDoc"
+    pcb.write_bytes(b"before the draw")
+    rules, kin = {"edge": 1, "allow_narrow": False}, {"layers": 2, "pitch": 0.1}
+    plan = {"failed": [("N1", "x")], "routed": ["A"]}
+    route_cache.save(tmp_path, route_cache.key(pcb, rules, **kin), plan, route_cache.fingerprint(pcb))
+    pcb.write_bytes(b"after the draw: other bytes")             # the drawing changed the file
+    assert route_cache.offer(tmp_path, pcb) is None             # not yet kept for the drawn board
+    route_cache.keep_after_draw(tmp_path, pcb, rules, plan, **kin)
+    assert route_cache.offer(tmp_path, pcb) == plan             # the page offers it
+    assert route_cache.load(tmp_path, route_cache.key(pcb.read_bytes(), {**rules, "allow_narrow": True}, **kin)) == plan      # the click finds it
+    pcb.write_bytes(b"parts moved")
+    assert route_cache.offer(tmp_path, pcb) is None
+
+
+def test_place_clears_the_kept_plan(monkeypatch, tmp_path):
+    from altium import bridge
+    _plan(tmp_path, [("N1", "x")])
+    monkeypatch.setattr(bridge.store, "pdir", lambda p: tmp_path)
+    monkeypatch.setattr(bridge, "_linked", lambda p: tmp_path / "p.PrjPcb")
+    monkeypatch.setattr(bridge, "_project_pcb", lambda p: tmp_path / "b.PcbDoc")
+
+    def stop(*a, **k):
+        raise RuntimeError("stop here")
+    monkeypatch.setattr(bridge, "library_paths", stop)
+    with pytest.raises(RuntimeError):
+        bridge.place_pcb("p")
+    assert route_cache.peek(tmp_path) is None
+
+
+def test_stop_after_the_library_build_still_says_the_board_was_left_as_it_was():
+    with serve.RUNS_LOCK:
+        serve.STEP_RUNS["p"] = {"running": True, "started": 1.0, "step": "route", "steps": [{"key": "library.build", "label": "Building the library", "state": "done"}]}
+    try:
+        assert "board is as it was" in serve._stopped_body("p", [])["message"]
+    finally:
+        serve.STEP_RUNS.pop("p", None)

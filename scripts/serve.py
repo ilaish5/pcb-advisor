@@ -2271,8 +2271,9 @@ def _stopped_body(project, done):
     with RUNS_LOCK:
         run = STEP_RUNS.get(project) or {}
         ran = [st["label"] for st in run.get("steps", []) if st["state"] == "done"]
+        ran_main = [st for st in run.get("steps", []) if st["state"] == "done" and st.get("key") != "library.build"]
     msg = f"Stopped after {ran[-1]}; nothing after it ran." if ran else "Stopped before the first step; nothing ran."
-    if run.get("step") == "route" and not ran:
+    if run.get("step") == "route" and not ran_main:
         msg = "Stopped while planning the route; nothing was drawn and the board is as it was."
     body = {"stopped": True, "message": msg, "warnings": []}
     if done:
