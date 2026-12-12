@@ -2195,12 +2195,17 @@ def _modal_wait(project, bridge, gate=None):
 def _gated(project, bridge, key, fn, gate=None):
     """Run one bridge step behind the modal gate (see above). `key` names the step in RERUN_AFTER_WRITE."""
     gate = gate or _run_gate(project)
-    seen = 0
+    seen, lost = 0, 0
+    mid = bridge.mid_run_gate(gate.stop, lambda said: gate.say(_modal_text(said)), gate.clear)     # also a window that opens DURING the script
     while True:
         _modal_wait(project, bridge, gate)
         try:
-            return fn()
+            with mid:
+                return fn()
         except bridge.BridgeError as exc:
+            if mid.seen and "stopped in the middle" in str(exc) and key in RERUN_AFTER_WRITE and not lost:
+                lost, mid.seen = 1, False       # the window held the script and its result is gone: a read-only / idempotent step is asked once more
+                continue
             kind = bridge.modal_refusal(exc)
             if not (kind == "pure" or (kind == "mixed" and key in RERUN_AFTER_WRITE)):
                 raise
