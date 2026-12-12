@@ -57,6 +57,29 @@ setTimeout(() => {
     assert _node(prog) == [True, True, False]
 
 
+def test_gate_check_again_only_asks_altium_if_it_is_reachable():
+    """L-checkagain: the gate's button makes exactly one /api/altium/reach call (a GET) and no POST (no board or ledger re-check)."""
+    src = (JS / "shell.js").read_text(encoding="utf-8")
+    handler = re.search(r"onAct\('altium-recheck'.*?\n", src).group(0)
+    prog = """
+const calls = [];
+global.api = async (path, body, opts) => { calls.push([path, body === undefined ? 'GET' : 'POST']); return {reachable: true, state: 'ok'}; };
+global.document = {hidden: false};
+global.window = {};
+let altiumReach = {state: 'modal', reachable: false};
+const altiumPollSync = () => {};
+const altiumDown = () => altiumReach.reachable === false;
+global.toast = () => {};
+global.render = () => {};
+global.renderThread = () => {};
+let handler;
+const onAct = (n, f) => { handler = f; };
+""" + "async " + _fn(JS / "shell.js", "altiumProbe") + handler + """
+handler().then(() => console.log(JSON.stringify(calls)));
+"""
+    assert _node(prog) == [["/api/altium/reach", "GET"]]
+
+
 def test_api_marks_only_altium_step_refusals_to_fade():
     src = (JS / "core.js").read_text(encoding="utf-8")
     assert "fade: /\\/altium/.test(String(path))" in src
