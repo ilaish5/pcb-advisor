@@ -1605,7 +1605,7 @@ def _run_commands(commands, start_timeout=45, stall_timeout=60, total_timeout=30
                     if gate and time.time() - t_probe >= MODAL_PROBE_EVERY:
                         t_probe = time.time()
                         said = modal_now()
-                        if said and said != SIGN_IN_OPEN and not shown_modal and time.time() - t_log < MODAL_PROBE_QUIET:
+                        if said and said != SIGN_IN_OPEN and time.time() - t_log < MODAL_PROBE_QUIET:
                             said = ""        # the script still logs: this window (a progress dialog) is not holding it
                         try:
                             if said:

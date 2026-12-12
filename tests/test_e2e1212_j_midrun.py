@@ -214,3 +214,40 @@ def test_chatty_script_with_a_progress_window_of_its_own_is_not_called_blocked(w
     stop.set()
     [t.join() for t in ts + [th]]
     assert not gate.said, gate.said                 # the run was fine: never "Altium has a window open that blocks it"
+
+
+def test_e2e1211_n1_sign_in_line_clears_within_one_tick_when_a_progress_window_follows(world, modal, monkeypatch):
+    """N1 (C16): Sign In closes and Altium's own progress dialog follows while the script keeps logging: the Sign In wait text is taken away
+    within one probe tick (it used to stay while the progress window was open). It appears within one tick (the test above)."""
+    host = {"x": {"hwnd": 1, "title": "Altium", "cls": "X", "visible": True, "enabled": False, "owner": 0}}
+    wins = {
+        "sign": [host["x"], {"hwnd": 2, "title": "Sign In", "cls": "H", "visible": True, "enabled": True, "owner": 0}],
+        "prog": [host["x"], {"hwnd": 3, "title": "Pouring polygons", "cls": "TProgressForm", "visible": True, "enabled": True, "owner": 1}]}
+    mode = {"m": ""}
+    monkeypatch.setattr(bridge, "_x2_windows", lambda: wins.get(mode["m"], []))
+    a = world(hang=True)
+    gate = Gate()
+    stop = threading.Event()
+    snap = {}
+
+    def chat():
+        while not stop.is_set():
+            with open(a.dir / "log.txt", "a") as f:
+                f.write("step\n")
+            stop.wait(0.1)
+
+    def swap():
+        mode["m"] = "prog"
+        snap["said"], snap["cleared"] = len(gate.said), gate.cleared
+
+    def later():
+        snap["said2"], snap["cleared2"] = len(gate.said), gate.cleared
+    th = threading.Thread(target=chat)
+    th.start()
+    ts = [at(0.2, lambda: mode.update(m="sign")), at(0.8, swap), at(1.3, later), at(1.6, lambda: mode.update(m="")), at(1.8, lambda: finish(a))]
+    go("altium.run_drc", gate)
+    stop.set()
+    [t.join() for t in ts + [th]]
+    assert snap["said"] > 0                                   # Sign In was said
+    assert snap["cleared2"] > snap["cleared"]                 # and taken away after it closed
+    assert snap["said2"] == snap["said"], gate.said[snap["said"]:]       # nothing of the progress window was said in its place
