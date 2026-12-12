@@ -3020,7 +3020,8 @@ def reload_board(project, kind="board"):
         m = re.search(r"could not close (.+?) \(last step", str(exc))      # the script checks that the document is really closed before it opens it again
         if not m:
             raise
-        raise BridgeError(f"Altium did not let me close {re.split(r'[\\/]', m.group(1))[-1]}; close it in Altium without saving, then click Reload again.") from None
+        shown = re.split(r"[\\/]", m.group(1))[-1]
+        raise BridgeError(f"Altium did not let me close {shown}; close it in Altium without saving, then click Reload again.") from None
     if kind == "sheet":
         _RELOAD_SHEETS.pop(project, None)
     return True

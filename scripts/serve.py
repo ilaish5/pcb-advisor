@@ -2210,8 +2210,12 @@ def _modal_wait(project, bridge, gate=None, soft=False):
         gate.clear()
 
 
-def _gated(project, bridge, key, fn, gate=None):
-    """Run one bridge step behind the modal gate (see above). `key` names the step in RERUN_AFTER_WRITE."""
+def _gated(project, bridge, key, fn, gate=None, hold=True):
+    """Run one bridge step behind the modal gate (see above). `key` names the step in RERUN_AFTER_WRITE. hold=False: the caller has no run line
+    and no Stop, so nothing may wait for a window (the request would hang with STEP_LOCK held): the step runs bare and the bridge refuses at
+    once with the window's plain sentence."""
+    if not hold:
+        return fn()
     gate = gate or _run_gate(project)
     seen, lost = 0, 0
     def hold():
@@ -5627,7 +5631,7 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 with project_busy(proj):
                     res = _gated(proj, bridge, "altium.resize_outline", lambda: bridge.resize_outline(proj, data.get("width"), data.get("height")),
-                                 _RunGate(proj, lambda: None, lambda t: None, lambda: None))      # no run line on this button: the answer comes when the window is closed
+                                 hold=False)      # no run line and no Stop on this button: a window of Altium's is refused at once, never waited for
             except bridge.BridgeError as exc:
                 return self._send(409, {"error": str(exc)})
             finally:
