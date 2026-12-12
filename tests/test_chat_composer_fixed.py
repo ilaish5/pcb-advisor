@@ -107,10 +107,10 @@ def test_the_engine_line_has_a_fixed_height_even_when_empty():
     assert ".chat-engine:empty" not in CHAT_CSS
 
 
-def test_jump_to_latest_floats_without_taking_room():
+def test_jump_to_latest_takes_its_own_row_and_never_floats_over_the_thread():
     assert 'data-act="chat-jump"' in composer_block() and "Jump to latest" in composer_block()
     jump = css_rule(".chat-jump")
-    assert "position:absolute" in jump and "bottom:calc(100%+6px)" in jump
+    assert "position:absolute" not in jump and "display:flex" in jump and "margin:0auto6px" in jump   # it cannot cover a card's Approve/Reject
     assert ".chat-jump[hidden]{display:none}" in flat(CHAT_CSS)
 
 

@@ -364,7 +364,7 @@ def test_run_outjob_adds_ours_when_the_project_has_none(lte, fake):
     out = prj.parent / f"{prj.stem}.OutJob"
     assert res["added"] and out.is_file() and res["containers"] == ["Folder Structure", "PDF"]
     cmds = [c for c in fake.flat() if c[0] != "UNMARK"]
-    assert [c[0] for c in cmds] == ["PROJECT", "ADDDOC", "SAVEPRJ", "OUTJOB", "OUTJOB"]
+    assert [c[0] for c in cmds] == ["PROJECT", "ADDDOC", "SAVEPRJ", "OUTJOB", "OUTJOB", "REVERT"]
     assert cmds[1][1:] == (str(prj), str(out)) and cmds[3][1:3] == (str(out), "Folder Structure")
     assert cmds[3][4] == "GeneratedFiles" and cmds[4][2] == "PDF" and cmds[4][4] == "Publish"     # E14: the PDF container is published
     assert (pathlib.Path(res["backup"]) / prj.name).is_file()                  # the project file is copied first
@@ -377,7 +377,7 @@ def test_run_outjob_uses_the_projects_own_outjob_and_the_gerber_set_is_found(lte
     bridge.run_outjob(lte)                       # the fake adds the OutJob to the project file, as Altium does
     fake.runs.clear()
     res = bridge.run_outjob(lte)
-    assert not res["added"] and [c[0] for c in fake.flat() if c[0] != "UNMARK"] == ["PROJECT", "OUTJOB", "OUTJOB"]
+    assert not res["added"] and [c[0] for c in fake.flat() if c[0] != "UNMARK"] == ["PROJECT", "OUTJOB", "OUTJOB", "REVERT"]
     got = jlc_upload.find_set(lte)
     assert {p.suffix.upper() for p, _ in got["gerbers"]} >= {".GTL", ".GBL", ".GTS", ".GBS"}
 

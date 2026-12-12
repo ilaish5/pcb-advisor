@@ -130,6 +130,13 @@ function propChangedKeys(p) {
   return keys.filter(k => propShow(p.before[k], k).trim() !== propShow(p.changes[k], k).trim());
 }
 
+/* The title word of a changed field. A list that grows or shrinks says by how much: the designators are the quantity ("quantity 3 to 4"). */
+function propKeyLabel(p, k) {
+  const was = p.before && p.before[k], now = p.changes && p.changes[k];
+  if (p.new || !Array.isArray(was) || !Array.isArray(now) || was.length === now.length) return propLabel(k);
+  return k === 'refs' ? `quantity ${was.length} to ${now.length}` : `${propLabel(k)} (${was.length} to ${now.length})`;
+}
+
 /* How many blocks and links a diagram proposal touches: added, removed or moved/renamed, compared with what is on the canvas now. */
 function propDiagramDelta(p) {
   const ch = p.changes || {}, bf = p.before || {};
@@ -165,7 +172,7 @@ function diffHTML(p) {
   const keys = propChangedKeys(p);
   const ref = diagram ? '' : ((lineByKey(p.line) || {}).refs || [p.line])[0];
   const refBtn = ref ? `<button type="button" class="ref" data-ref="${esc(ref)}">${esc(p.new ? p.line : ref)}</button>` : '';
-  const labels = keys.map(k => propLabel(k));
+  const labels = keys.map(k => propKeyLabel(p, k));
   const del = propDelete(p);
   if (del) return propDeleteHTML(p, del);
   const what = labels.length > 2 ? propPlural(labels.length, 'field') : labels.map(propLower).join(' and ');

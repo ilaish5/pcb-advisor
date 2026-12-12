@@ -33,11 +33,21 @@ def test_f1_resize_with_routing_outside_is_refused_before_altium_runs(tmp_path, 
     assert sent == []                                  # not one Altium command (the 30 s run) was sent
 
 
-def test_f1_a_resize_whose_run_reports_nothing_is_a_failure(tmp_path, monkeypatch):
-    _resize_fakes(monkeypatch, tmp_path)
+def test_f1_a_resize_with_no_outlineresize_line_succeeds_when_the_readback_shows_the_new_outline(tmp_path, monkeypatch):
+    _resize_fakes(monkeypatch, tmp_path)               # Altium's normal success path logs nothing about the resize
     real = bridge.run_commands
     monkeypatch.setattr(bridge, "run_commands", lambda cmds, **kw: [l for l in real(cmds, **kw) if not l.startswith("outlineresize")])
-    with pytest.raises(bridge.BridgeError, match="did not report the resize"):
+    res = bridge.resize_outline("p", 60, 50)
+    assert res["box"] == [0.0, 0.0, 60.0, 50.0] and res["problems"] == []
+
+
+def test_f1_a_resize_whose_readback_is_still_the_old_outline_fails_with_a_reason(tmp_path, monkeypatch):
+    _resize_fakes(monkeypatch, tmp_path)
+    real = bridge.run_commands
+    monkeypatch.setattr(bridge, "run_commands", lambda cmds, **kw: real([c for c in cmds if c[0] != "OUTLINERESIZE"], **kw))
+    monkeypatch.setattr(bridge, "_write_shape", lambda p, box: "")     # nothing changed: the shape and the saved outline stay old
+    monkeypatch.setattr(bridge, "_restore", lambda *a, **k: True)
+    with pytest.raises(bridge.BridgeError, match="saved board outline is not 60 x 50 mm"):
         bridge.resize_outline("p", 60, 50)
 
 
@@ -103,3 +113,32 @@ def test_f3_cosmetic_only_check_is_neutral_after_a_reload(tmp_path):
 def test_f3_the_seed_uses_the_summary_tone_unchanged():
     js = (ROOT / "ui/js/views/previews.js").read_text(encoding="utf-8")
     assert "return {kind: s.tone, text: s.text" in js and "s.tone || 'ok'" not in js
+
+
+# ---- U2: the OutJob editor is not left in front after the outputs
+def _outjob_state(monkeypatch, line):
+    monkeypatch.setattr(bridge, "run_commands", lambda cmds, **kw: [line])
+
+
+def test_u2_outjob_is_closed_after_the_outputs_when_it_has_no_unsaved_changes(monkeypatch):
+    for line in ("docstate closed", "docstate open modified=0"):
+        _outjob_state(monkeypatch, line)
+        assert bridge._outjob_close_cmds(pathlib.Path("P.PrjPcb"), pathlib.Path("P.OutJob")) == [("REVERT", "P.OutJob")]
+
+
+def test_u2_an_outjob_with_unsaved_changes_of_the_student_is_never_closed(monkeypatch):
+    _outjob_state(monkeypatch, "docstate open modified=1")
+    assert bridge._outjob_close_cmds(pathlib.Path("P.PrjPcb"), pathlib.Path("P.OutJob")) == []
+
+
+def test_u2_run_outjob_sends_the_close_after_the_last_outjob_command():
+    src = (ROOT / "scripts/altium/bridge.py").read_text(encoding="utf-8")
+    body = src[src.index("def run_outjob(project)"):]
+    assert body.index('cmds += [("OUTJOB"') < body.index("cmds += _outjob_close_cmds(prj, target)") < body.index("run_commands(cmds, total_timeout=600)")
+
+
+def test_u2_an_unclear_docstate_never_closes_the_outjob(monkeypatch):
+    for reply, want in (([], []), (["garbled"], []), (["docstate open modified=1"], []),
+                        (["docstate open modified=0"], [("REVERT", "o.OutJob")]), (["docstate closed"], [("REVERT", "o.OutJob")])):
+        monkeypatch.setattr(bridge, "run_commands", lambda cmds, _r=reply, **kw: list(_r))
+        assert bridge._outjob_close_cmds("p.PrjPcb", "o.OutJob") == want

@@ -72,3 +72,18 @@ console.log(JSON.stringify([a.includes('data-act="prop-fix-qty"'), b.includes('d
     bom = open("ui/js/views/bom.js", encoding="utf-8").read()
     h = bom[bom.index("onAct('prop-fix-qty'"):]
     assert "d.line" in h.split("onAct('check-all'")[0] and "send(text" in h
+
+
+def test_u4_the_card_title_says_the_quantity_changed():
+    out = _render("""
+const mk = (before, changes, extra) => ({id: 'p1', kind: 'bom', status: 'pending', line: 'C1', before, changes, reason: 'r', ...(extra || {})});
+const t = p => (diffHTML(p).match(/<h4>.*?<\\/h4>/) || [''])[0].replace(/<[^>]+>/g, '');
+console.log(JSON.stringify([
+  t(mk({refs: ['C1', 'C2', 'C3'], role: 'a'}, {refs: ['C1', 'C2', 'C3', 'C4'], role: 'b'})),
+  t(mk({refs: ['C1', 'C2'], role: 'a'}, {refs: ['C1', 'C3'], role: 'b'})),
+  t(mk({sheets: ['a'], role: 'a'}, {sheets: ['a', 'b'], role: 'a'}))]));
+""")
+    first, second, third = __import__("json").loads(out)
+    assert "quantity 3 to 4" in first and "role" in first and "designators" not in first
+    assert "designators" in second and "quantity" not in second          # same count: the designators changed, not the quantity
+    assert "(1 to 2)" in third
