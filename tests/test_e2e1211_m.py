@@ -130,17 +130,49 @@ def test_m6_a_checkable_finding_closes_itself_when_its_condition_is_met(empty, m
     assert ledger.check_item(empty, by[it["id"]])["status"] == "fail"        # the check itself is not a one-way door
 
 
-def test_m6_pins_check_needs_no_unchecked_pins(empty, monkeypatch):
+def _real_ic_project(empty):
+    import sys
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import store
+    store.append(empty, "bom-log.jsonl", {"ts": store.now(), "by": "student", "line": "U1", "changes": {"refs": ["U1"], "value": "MCU", "mpn": "ABC123", "package": "QFN-32"}})
+    store.write_sheet(empty, "01", {"id": "01", "title": "T", "sections": [], "parts": [
+        {"ref": "U1", "pins": [{"num": "1", "name": "VDD", "net": "+3V3"}, {"num": "2", "name": "GND", "net": "GND"}]}]})
+    return store
+
+
+def test_m6_pins_read_fails_on_a_real_project_where_no_pins_were_read(empty):
     import sys
     sys.path.insert(0, str(ROOT / "scripts"))
     import ledger
-    import store
-    lines = [{"key": "a", "refs": ["U1"], "pins_status": "unverified"}, {"key": "b", "refs": ["R1"], "pins_status": ""}]
-    monkeypatch.setattr(store, "bom_lines", lambda project: lines)
+    store = _real_ic_project(empty)
+    assert store.pins_to_resolve(empty)                                      # the gate's own count: this part waits for its pins
     it = ledger.add(empty, "k-pins", "hand_step", "Pins not read", check={"type": "pins_read"})
     assert ledger.check_item(empty, it)["status"] == "fail"
-    lines[0]["pins_status"] = "verified"
-    assert ledger.check_item(empty, it)["status"] == "pass"
+    ledger.view(empty)
+    assert ledger.open_items(ledger.load(empty))                            # reading the ledger never closes it
+
+
+def test_m6_an_empty_bom_closes_nothing(empty):
+    import sys
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import ledger
+    for typ in ("bom_part_numbers", "pins_read"):
+        it = ledger.add(empty, "k-" + typ, "hand_step", "x " + typ, check={"type": typ})
+        assert ledger.check_item(empty, it)["status"] == "not_checked"
+    ledger.view(empty)
+    assert len(ledger.open_items(ledger.load(empty))) == 2
+
+
+def test_m7_while_proposals_wait_the_bom_item_keeps_its_reason():
+    import sys
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import stages
+    model = _bom_model(proposals=[{"id": "p", "status": "pending", "line": "z", "changes": {"refs": ["C1", "C2"]}}])
+    st = stages.bom_stage(model)
+    assert "waiting for your approval" in st["reason"] and "1 line, 2 parts" in st["reason"]
+
+
+def test_m6_the_agent_may_name_the_check():
     assert "bom_part_numbers" in (ROOT / "runtime" / "AGENTS.md").read_text(encoding="utf-8")       # the agent is told it can name the check
 
 

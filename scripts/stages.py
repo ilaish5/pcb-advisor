@@ -112,9 +112,9 @@ def bom_stage(model, pins=0):
     # one end state of the approval: every line approved says so with the BOM's own counts; what the library and the stock check still need is said
     # by their own stage and page, never in the BOM's header (E-M7)
     held = proposed_counts(model)["lines"]
-    approved = count_words(total, n_parts) + (" in the BOM" if held else "")
-    if not held:
-        approved = "BOM approved: " + approved
+    # while proposals wait, the item keeps E-#8's "why it stays": they are what is open; the approved counts replace it once nothing is held
+    pc = proposed_counts(model)
+    approved = f"{count_words(pc['lines'], pc['parts'])} proposed, waiting for your approval" if held else "BOM approved: " + count_words(total, n_parts)
     nxt = _go("sch", "Next: Schematic")
     if out + wrong:
         return _stage("bom", "issues", ", ".join(parts), "bad", out + wrong, next_={"label": "Fix the BOM", "act": "go:bom"})
