@@ -86,7 +86,7 @@ async function apiInner(path, body, opts = {}) {
   if (!r.ok && data.project_missing) { PROJECT_GONE = true; if (typeof bootFailed === 'function') bootFailed(new Error(data.error)); throw new Error(data.error); }       // a stale tab or a typo: say so once, do not ask again every 4 s
   if (!r.ok && /altium/i.test(String(data.error || '')) && typeof readyTried !== 'undefined') { readyTried = true; if (typeof readyShow === 'function') readyShow(); }       // an Altium action was tried: the not-linked banner may show
   if (!r.ok && !opts.soft && typeof altiumRefusalTouched === 'function') altiumRefusalTouched(data.error);       // a refusal of the reach kind: ask Altium now
-  if (!r.ok && !opts.soft) { toast(data.error || ('Error ' + r.status), data.internal && typeof go === 'function' ? {label: 'Open Settings', onClick: () => go('settings')} : null, {bad: true, title: apiFailTitle(path, r.status)}); throw new Error(data.error || r.status); }
+  if (!r.ok && !opts.soft) { toast(data.error || ('Error ' + r.status), data.internal && typeof go === 'function' ? {label: 'Open Settings', onClick: () => go('settings')} : null, {bad: true, title: apiFailTitle(path, r.status), fade: /\/altium/.test(String(path))}); throw new Error(data.error || r.status); }
   return data;
 }
 function setState(st) {
@@ -374,6 +374,7 @@ function failureView(msg, o) {
   const sentence = [plain, next].filter(Boolean).join(' ');
   return {title: title.slice(0, 70), sentence, raw};
 }
+let TOAST_FADE_MS = 12000;       // a refused Altium step is also in the page's notice area: its toast goes by itself and never stays over the drawing
 function toast(msg, action, opts) {
   const t = $('#toast');
   if (!t) return;
@@ -445,6 +446,7 @@ function toast(msg, action, opts) {
   box.appendChild(foot);
   t.appendChild(box);
   t.hidden = false;
+  if (opts && opts.fade) toast.h = setTimeout(() => { t.hidden = true; }, TOAST_FADE_MS);
 }
 /* A small dialog that asks for one line of text, instead of prompt(). Resolves to the trimmed text, or null when cancelled.
    askText({title, label, value, placeholder, hint, confirm}) */

@@ -274,7 +274,8 @@ def check_altium_signin(p):
     if not p.windows or p.sign_in_episodes() < 2:
         return None
     return _check("altium-signin", "Altium keeps asking you to sign in", "warn",
-                  "Sign in to Altium once, or choose to work offline in Altium's own settings. Then it stops asking.")
+                  "This is Altium's own reminder: it comes back about every 2 minutes. Sign in to your Altium account once, or set Altium to work "
+                  "offline (Preferences > Data Management > Servers / Altium account, \"Work offline\"). Then it stops asking.")
 
 
 def check_network(p):
