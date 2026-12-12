@@ -115,7 +115,7 @@ def test_the_running_line_says_how_long_it_can_take(tmp_path, monkeypatch):
     events = []
     with bridge.progress_to(events.append):
         bridge.route_on(tmp_path / "P.PrjPcb", tmp_path / "B.PcbDoc")
-    assert "Routing the board. This can take up to about 20 min" in [e.get("text") for e in events]
+    assert "Planning the routes. This can take up to about 20 min" in [e.get("text") for e in events]
 
 
 # ---------------------------------------------------------------- O4: one board-size rule

@@ -212,9 +212,17 @@ function bomLibNote() {       // the library build's note; while the build runs 
   const bad = libNote.tone === 'warn' || libNote.tone === 'bad';
   return {k: 'bom:lib', type: bad ? 'problem' : 'check', tone: libNote.tone === 'info' ? '' : libNote.tone, label: naShort(libNote.text), title: libNote.text, panel: `<p>${esc(libNote.text)}</p>${acts ? `<div class="acts">${acts}</div>` : ''}`};
 }
+const BOM_BUILD_HINT = 'Building in Altium. Altium may flash while it works.';
+function bomBuildLine() {       // the library build: the same run row as every Altium step (progress model: scripts/progress.py)
+  const p = libProg && typeof libProg === 'object' ? libProg : null;
+  const toggle = btn('Details', {size: 'sm', kind: 'link', iconAfter: pvRunOpen ? 'chevu' : 'chev', act: 'pv-run-toggle', 'aria-expanded': String(pvRunOpen), title: 'Show the whole text of this step.'});
+  const stop = `<span class="muted pv-nostop" tabindex="0" role="img" aria-label="${PV_NOSTOP}" title="${PV_NOSTOP}">${icon('info')}</span>`;
+  const row = runRowHTML({label: 'Library', frac: pvBarFrac(p), words: (p && (p.what_now || p.text)) || 'Starting', t0: libStartedAt || Date.now(), kind: 'library', toggle, stop});
+  return `<div class="pv-note pv-run bom-live">${row}${pvRunOpen ? `<div class="pv-steps"><div class="loading">${esc(BOM_BUILD_HINT)}</div></div>` : ''}</div>`;
+}
 function bomLive() {       // the live lines: the library build in Altium, the stock check
   const build = libBusyNow() === 'build'
-    ? `<div class="pv-note bom-live"><div class="loading" role="status"><span class="spin" aria-hidden="true"></span>${esc('Building in Altium. ' + (libProg ? libProg + '. ' : '') + (opsSay('library') ? opsSay('library').replace(/^./, c => c.toUpperCase()) + '. ' : '') + 'Altium may flash while it works.')}</div></div>` : '';
+    ? bomBuildLine() : '';
   return build + bomStockRunLine();
 }
 function bomTop() {

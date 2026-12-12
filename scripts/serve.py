@@ -2044,9 +2044,15 @@ def _short(text, n=160):
 
 def _run_mark(project, key, state, note=""):
     with RUNS_LOCK:
-        for st in (STEP_RUNS.get(project) or {}).get("steps", []):
+        run = STEP_RUNS.get(project) or {}
+        for st in run.get("steps", []):
             if st["key"] == key:
                 st["state"], st["note"] = state, note
+        if state == "running":          # a new step: the words and bar of the step before are not its own (until it reports, "Altium is working")
+            run.pop("progress", None)
+    if state == "running":
+        from altium import bridge
+        bridge.forget_progress_record()
 
 
 def _run_progress(project, info):
@@ -2056,7 +2062,7 @@ def _run_progress(project, info):
         run = STEP_RUNS.get(project)
         if run and run.get("running"):
             run["progress"] = {"text": str(info.get("text", ""))[:200], "at": time.time(),
-                                **{k: info[k] for k in ("elapsed", "done", "total", "open", "segment", "phase", "stopped", "quiet_s") if k in info}}
+                                **{k: info[k] for k in ("elapsed", "done", "total", "unit", "what_now", "phases", "open", "segment", "phase", "stopped", "quiet_s") if k in info}}
 
 
 LIB_PROGRESS = {}        # project -> what the running library build says it is doing (read by /api/library/progress)
@@ -2075,7 +2081,7 @@ def _lib_progress(project, info):
         sec = int(info.get("elapsed") or 0)
         cur["live"] = f"{text}, {sec // 60}:{sec % 60:02d}" if sec else text        # a clock that moves: a frozen page looks the same
     cur.update({"text": ". ".join(x for x in (cur.get("phase"), cur.get("live")) if x), "at": time.time(),
-                **{k: info[k] for k in ("elapsed", "total", "quiet_s") if k in info}})
+                **{k: info[k] for k in ("elapsed", "total", "unit", "what_now", "phases", "quiet_s") if k in info}})
 
 
 def _run_end(project, **final):
@@ -5292,7 +5298,7 @@ class Handler(BaseHTTPRequestHandler):
             t_lib = time.time()
             _ops_begin(proj, "library")
             lib_ok = False
-            LIB_PROGRESS[proj] = {"running": True, "text": "Starting", "at": time.time()}
+            LIB_PROGRESS[proj] = {"running": True, "text": "Starting", "at": time.time(), "started": time.time()}
             try:
                 with runlog.span("library.build", project=proj), bridge.progress_to(lambda info: _lib_progress(proj, info)):
                     res = _gated(proj, bridge, "library.build", lambda: bridge.build_library(proj),

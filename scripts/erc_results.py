@@ -121,7 +121,11 @@ def public(project):
 
 def run_erc(project, bridge):
     """The Check schematic step: bridge.run_erc (Altium's own ERC, read from its report file). Returns its dict plus the line the page shows."""
+    from altium import bridge as real_bridge  # noqa: PLC0415
+    ph = real_bridge.phases(2)
+    ph.go("Altium is compiling the project and running its electrical rules check")
     res = dict(bridge.run_erc(project))
+    ph.go("Sorting the findings")
     res.setdefault("line", bridge.erc_line(res))
     return res
 

@@ -1405,7 +1405,11 @@ class Clock:
         now = now or time.time()
         return {"elapsed": round(now - self.t0, 1), "done": self.done, "total": self.total, "open": max(0, self.total - self.done),
                 "phase": self.phase, "segment": self.segment, "segment_s": self.seg_s, "ceiling_s": self.ceiling_s,
-                "stopped": self.stop, "text": self.text()}
+                "stopped": self.stop, "text": self.text(), "unit": "nets", "what_now": self.what_now()}
+
+    def what_now(self):
+        """The progress record's words, from the router's own count: "Routed 15 of 32 nets (segment 3)" (nets closed so far, of all)."""
+        return f"Routed {self.done} of {self.total} nets" + (f" (segment {self.segment})" if self.segment > 1 else "") + (f", {self.phase}" if self.phase else "")
 
     def _emit(self, force=False, now=None):
         if not self.cb:
