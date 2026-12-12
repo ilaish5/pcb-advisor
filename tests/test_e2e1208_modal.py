@@ -110,13 +110,13 @@ def test_half_changed_board_that_was_closed_says_so(monkeypatch):
     assert not getattr(err, "reload_offer", False) and "closed in Altium without saving" in str(err)
 
 
-def test_reload_board_uses_the_existing_revert(monkeypatch):
+def test_reload_board_closes_and_reopens_the_same_file(monkeypatch):
     calls = []
     monkeypatch.setattr(bridge, "run_commands", lambda cmds, **kw: calls.append(cmds) or [])
     monkeypatch.setattr(bridge, "_linked", lambda p: "PRJ")
     monkeypatch.setattr(bridge, "_project_pcb", lambda p: "BOARD")
     bridge.reload_board("proj")
-    assert calls == [[("PROJECT", "PRJ"), ("REVERT", "BOARD")]]
+    assert calls == [[("PROJECT", "PRJ"), ("REOPEN", "BOARD", "PCB")]]
 
 
 def test_no_hand_close_text_left_in_the_bridge():
@@ -159,7 +159,7 @@ def test_half_drawn_sheet_gets_the_same_offer(monkeypatch):
     monkeypatch.setattr(bridge, "run_commands", lambda cmds, **kw: calls.append(cmds) or [])
     monkeypatch.setattr(bridge, "_linked", lambda p: "PRJ")
     bridge.reload_board("proj", "sheet")
-    assert calls == [[("PROJECT", "PRJ"), ("REVERT", "a.SchDoc")]]
+    assert calls == [[("PROJECT", "PRJ"), ("REOPEN", "a.SchDoc", "SCH")]]
 
 
 def test_serve_and_page_carry_the_reload_offer():

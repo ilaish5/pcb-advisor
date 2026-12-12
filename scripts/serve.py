@@ -2082,6 +2082,7 @@ def _run_end(project, **final):
         run = STEP_RUNS.get(project)
         if run:
             run.pop("progress", None)
+            run.pop("waiting", None)
             for st in run["steps"]:
                 if st["state"] in ("waiting", "running"):
                     st["state"] = "stopped" if final.get("stopped") else "skipped" if final.get("error") else "done"
@@ -2185,28 +2186,43 @@ def _run_gate(project):
     return _RunGate(project, lambda: _stop_check(project), say, clear)
 
 
-def _modal_wait(project, bridge, gate=None):
+def _modal_wait(project, bridge, gate=None, soft=False):
     """Before a bridge step: while Altium shows a blocking window, the run says so (the live list's line) and checks again every few seconds.
-    Stop is read each time round. Returns at once when there is no such window."""
+    Stop is read each time round. Returns at once when there is no such window. soft (a wait INSIDE a step, between its scripts): Stop never
+    raises there; it is a request, said after the window's line, and the run stops at the next step boundary, after this step has finished."""
     gate = gate or _run_gate(project)
     said = bridge.modal_now()
     if not said:
         return
+    asked = False
     try:
         while said:
-            gate.stop()
-            gate.say(_modal_text(said))
+            try:
+                gate.stop()
+            except StepStopped:
+                if not soft:
+                    raise
+                asked = True
+            gate.say(_modal_text(said + "\n" + bridge.STOP_REQUESTED if asked else said))
             time.sleep(MODAL_WAIT_S)
             said = bridge.modal_now()
     finally:
         gate.clear()
 
 
-def _gated(project, bridge, key, fn, gate=None):
-    """Run one bridge step behind the modal gate (see above). `key` names the step in RERUN_AFTER_WRITE."""
+def _gated(project, bridge, key, fn, gate=None, hold=True):
+    """Run one bridge step behind the modal gate (see above). `key` names the step in RERUN_AFTER_WRITE. hold=False: the caller has no run line
+    and no Stop, so nothing may wait for a window (the request would hang with STEP_LOCK held): the step runs bare and the bridge refuses at
+    once with the window's plain sentence."""
+    if not hold:
+        return fn()
     gate = gate or _run_gate(project)
     seen, lost = 0, 0
-    mid = bridge.mid_run_gate(gate.stop, lambda said: gate.say(_modal_text(said, True)), gate.clear)     # also a window that opens DURING the script
+    def hold():
+        """The same wait before every script of a multi-script step (Place: check, place, save, check again; and its revert), so a window that
+        opens BETWEEN two scripts is waited for as well. Stop there is a request only (soft): the step is not cut, the run stops after it."""
+        _modal_wait(project, bridge, gate, soft=True)
+    mid = bridge.mid_run_gate(gate.stop, lambda said: gate.say(_modal_text(said, True)), gate.clear, hold)     # also a window that opens DURING the script
     while True:
         _modal_wait(project, bridge, gate)
         try:
@@ -5275,7 +5291,8 @@ class Handler(BaseHTTPRequestHandler):
             LIB_PROGRESS[proj] = {"running": True, "text": "Starting", "at": time.time()}
             try:
                 with runlog.span("library.build", project=proj), bridge.progress_to(lambda info: _lib_progress(proj, info)):
-                    res = bridge.build_library(proj)
+                    res = _gated(proj, bridge, "library.build", lambda: bridge.build_library(proj),
+                                 _RunGate(proj, lambda: None, lambda t: _lib_progress(proj, {"text": t}), lambda: None))      # the BOM page's live line says what it waits for
                 lib_ok = True
             except (bridge.BridgeError, bridge.AltiumReadError) as exc:
                 return self._send(400, {"error": str(exc)})
@@ -5613,7 +5630,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(409, {"error": "Altium is busy with another step; try again when it is done."})
             try:
                 with project_busy(proj):
-                    res = bridge.resize_outline(proj, data.get("width"), data.get("height"))
+                    res = _gated(proj, bridge, "altium.resize_outline", lambda: bridge.resize_outline(proj, data.get("width"), data.get("height")),
+                                 hold=False)      # no run line and no Stop on this button: a window of Altium's is refused at once, never waited for
             except bridge.BridgeError as exc:
                 return self._send(409, {"error": str(exc)})
             finally:
@@ -5644,7 +5662,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(409, {"error": str(exc)})
             finally:
                 STEP_LOCK.release()
-            return self._send(200, {"ok": True})
+            return self._send(200, {"ok": True, "reopened": True, "message": "Reloaded from disk: the " + ("sheets are" if data.get("kind") == "sheet" else "board is") + " open in Altium again, as the file on disk has it."})
 
         if path == "/api/altium/step-stop":        # the Stop button of the live list: the run ends before its next step
             if not step_stop(proj):

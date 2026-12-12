@@ -432,7 +432,7 @@ function pvPollStart(resumed) {       // while a step runs: ask the server how f
     try { r = await api('/api/altium/step-status' + (resumed ? '?take=1' : ''), undefined, {soft: true}); } catch (err) { return; }
     if (!pvBusy || !pvTimer || !r) return;
     if (r.running) {
-      const sig = JSON.stringify((r.steps || []).map(x => x.state)) + (r.stopping ? 'stopping' : '');
+      const sig = JSON.stringify((r.steps || []).map(x => x.state)) + (r.stopping ? 'stopping' : '') + (r.waiting ? 'waiting' : '');       // a wait for a window of Altium's redraws the line: Stop appears
       pvRun = r;
       pvShowDetail();
       if (r.started && !pvStartedAt) pvStartedAt = r.started * 1000;
@@ -494,8 +494,9 @@ function pvStepLine(st, i, all) {       // one line of the live list: done, runn
 function pvStopBtn() {       // the run stops before its next step; the last step is one Altium operation that cannot be cut
   const st = (pvRun && pvRun.steps) || [];
   const last = st.length && st[st.length - 1].state === 'running';
-  // nothing left to stop (the one operation Altium is on is the last): no dead button for the whole step, a line that says why instead
-  if (last && !pvStopping) return '<span class="muted pv-nostop">This step cannot be cut short. It ends by itself.</span>';
+  // nothing left to stop (the one operation Altium is on is the last): no dead button for the whole step, a line that says why instead.
+  // Except while the run waits for a window of Altium's own (Sign In): the wait ends by Stop, so Stop is there (also on a one-step run)
+  if (last && !pvStopping && !(pvRun && pvRun.waiting)) return '<span class="muted pv-nostop">This step cannot be cut short. It ends by itself.</span>';
   return btn(pvStopping ? 'Stopping…' : 'Stop', {size: 'sm', kind: 'line', act: 'altium-step-stop', disabled: pvStopping ? true : undefined,
     title: 'Ends the run before its next step. The step Altium is working on finishes first.'});
 }
@@ -545,7 +546,7 @@ function pvSaveOffer(n, busy) {
 function pvNoteActs(n, page) {       // the buttons of a step's answer
   const so = pvSaveOffer(n, pvBusy);
   return (n.reloadOffer ? btn(n.reloadOffer === 'sheet' ? 'Reload the sheets from disk' : 'Reload the board from disk', {size: 'sm', kind: 'pri', act: 'altium-reload-board', kind2: n.reloadOffer, disabled: pvBusy ? true : undefined,
-    title: 'Altium closes the board without saving: every unsaved change to it in Altium is discarded; the file on disk is kept'}) : '') +
+    title: 'Altium closes the board without saving and opens the same file again: every unsaved change to it in Altium is discarded; the file on disk is kept'}) : '') +
     (so ? btn(so.label, {size: 'sm', kind: 'pri', act: 'altium-save-board', step: so.step, replace: so.replace, partial: so.partial, title: so.title}) : '') +
     (n.partial ? btn('Route the rest and leave ' + n.partial.join(', ') + ' open', {size: 'sm', kind: 'line', act: 'altium-step', step: 'route', partial: '1', disabled: pvBusy ? true : undefined,
       title: 'Routes every net that can be routed, keeps those tracks, and leaves ' + n.partial.join(', ') + ' unrouted for you to finish in Altium'}) : '') +
@@ -839,7 +840,7 @@ onAct('altium-reload-board', async (el, d) => {       // the click is the consen
   const r = await api('/api/altium/reload-board', {kind: d.kind2 === 'sheet' ? 'sheet' : 'board'}, {soft: true});
   if (!r || r.error) { toast((r && r.error) || "Couldn't reload the board.", null, {bad: true}); return; }
   Object.keys(pvNote).forEach(k => { if (pvNote[k] && pvNote[k].reloadOffer) delete pvNote[k]; });
-  toast('Reloaded from disk.');
+  toast(r.message || 'Reloaded from disk: the document is open in Altium again.');
   renderCenter(true);
 });
 onAct('altium-close-retry', async (el, d, e) => {       // the click is the consent, after a plain warning: unsaved work in Altium is lost
