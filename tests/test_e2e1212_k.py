@@ -13,7 +13,7 @@ import serve
 from altium import bridge
 from test_bridge_resume import Altium, world  # noqa: F401
 from test_chat_turns import call, server  # noqa: F401
-from test_e2e1212_j_midrun import Gate, at, modal  # noqa: F401
+from test_e2e1212_j_midrun import Gate, at, finish, go, modal  # noqa: F401
 
 REPO = pathlib.Path(__file__).resolve().parent.parent
 PREV = (REPO / "ui" / "js" / "views" / "previews.js").read_text(encoding="utf-8")
@@ -50,22 +50,73 @@ def test_k1_a_window_between_two_scripts_of_a_step_is_waited_for_not_given_up(wo
     assert gate.stops >= 1 and gate.cleared >= 1           # Stop is read while it waits; the line is cleared afterwards
 
 
-def test_k1_stop_between_two_scripts_ends_the_wait_with_the_refusal_for_the_steps_own_half_done_words(world, modal):
-    world()
-    gate = Gate()
-    stopped = []
-    gate.stop = lambda: (_ for _ in ()).throw(serve.StepStopped()) if stopped else None
+def _place_world(tmp_path, monkeypatch, modal):
+    """The real place_on with Altium's transport mocked: every run_commands goes through the same hold + refusal a real launch goes through."""
+    import altium.pcbdoc as pcbdoc
+    from altium import layout
+    lib = tmp_path / "L.PcbLib"
+    lib.write_bytes(b"x")
+    pcb = tmp_path / "B.PcbDoc"
+    pcb.write_bytes(b"pcb")
+    fp = {"name": "FP", "pads": [{"x": 0, "y": 0, "xsize": 40, "ysize": 40, "rotation": 0, "name": "1"}], "extent": {}}
+    monkeypatch.setattr(bridge, "read_pcblib", lambda p: {"footprints": [fp]})
+    monkeypatch.setattr(bridge, "_sch_links", lambda prj: {})
+    monkeypatch.setattr(bridge, "_backup", lambda prj, files: None)
+    state = {"box": (1000, 1000, 7000, 5000), "parts": 0, "cmds": [], "drawn": [], "calls": 0}
+    monkeypatch.setattr(pcbdoc, "read_pcbdoc", lambda p, geometry=False: {"pads": [1], "tracks": state["drawn"]})
+    monkeypatch.setattr(layout, "verify_layout", lambda *a, **k: [])
 
-    def fn():
-        bridge.run_commands([("PCBCHECK",)], start_timeout=0.5, stall_timeout=2, total_timeout=60)
+    def transport(cmds, **kw):
+        bridge.hold_for_modal()           # what _run_commands does before it launches
+        bridge.check_no_modal()
+        state["calls"] += 1
+        log = []
+        for c in cmds:
+            state["cmds"].append(c[0])
+            if c[0] == "OUTLINE":
+                state["box"] = tuple(round(float(v) / 0.0254) for v in c[2:6])
+            if c[0] == "OUTLINEDRAW" and not state["drawn"]:
+                x0, y0, x1, y1 = (float(v) for v in c[2:6])
+                state["drawn"] = [dict(layer=57, x1_mm=a, y1_mm=b, x2_mm=cc, y2_mm=d, in_component=False)
+                                  for a, b, cc, d in ((x0, y0, x1, y0), (x1, y0, x1, y1), (x1, y1, x0, y1), (x0, y1, x0, y0))]
+            if c[0] == "PLACEFP":
+                state["parts"] += 1
+            if c[0] == "PCBCHECK":
+                log.append("pcbcheck rect=1 objects=%d parts=%d tracks=0 outline_pts=4 box_mil=%d,%d,%d,%d" % ((state["parts"], state["parts"]) + state["box"]))
+        if state["calls"] == 1:           # Sign In opens right after the first script (the check) and is closed a moment later
+            modal["open"] = True
+            at(0.4, lambda: modal.update(open=False))
+        return log
+    monkeypatch.setattr(bridge, "run_commands", transport)
+    parts = [{"ref": "R1", "footprint": "FP", "lib_ref": "R", "pins": []}]
+    return state, lambda: bridge.place_on(tmp_path / "P.PrjPcb", pcb, lib, parts, size=(30, 25))
+
+
+def test_k1_stop_while_sign_in_holds_place_between_two_scripts_finishes_the_step_then_stops(modal, tmp_path, monkeypatch):
+    """D1: Stop is only a request while the run holds for Sign In inside a step. The step is not cut (no half-placed words, no REVERT); the
+    run stops at the next step boundary (the gate's own Stop read)."""
+    state, place = _place_world(tmp_path, monkeypatch, modal)
+    gate = Gate()
+    gate.stop_after = 1                       # Stop was pressed: every read of it raises, as the run's own check does
+    res = serve._gated("p", bridge, "altium.place_pcb", place, gate)
+    assert res["placed"] == ["R1"] and res["problems"] == []          # the step completed
+    assert "REVERT" not in state["cmds"] and state["calls"] == 3      # check, place (+ save), check again: nothing cut, nothing undone
+    assert any("Sign In" in t and t.endswith(bridge.STOP_REQUESTED) and "I'll continue by myself when it closes" in t for t in gate.said)
+    assert bridge.STOP_REQUESTED == "Stop requested: I will stop right after this step."
+    with pytest.raises(serve.StepStopped):      # ... and the run stops before its next step
+        gate.stop()
+
+
+def test_k1_a_window_that_stays_open_is_not_ended_by_stop_inside_a_step(modal, tmp_path, monkeypatch):
+    """The hold inside a step never raises Stop: only closing the window (or the request taking effect at the boundary) ends it."""
+    gate = Gate()
+    gate.stop_after = 1
+    modal["open"] = True
+    at(0.3, lambda: modal.update(open=False))
+    serve._modal_wait("p", bridge, gate, soft=True)       # returns when the window closes; without soft it would raise StepStopped at once
+    with pytest.raises(serve.StepStopped):
         modal["open"] = True
-        stopped.append(1)                 # the window opens after the first script, and Stop is pressed meanwhile
-        try:
-            bridge.run_commands([("PLACE",)], start_timeout=0.5, stall_timeout=2, total_timeout=60)
-        except bridge.BridgeError as exc:          # what place_on does: the one-step half-done message
-            raise bridge.BoardHalfChanged(str(exc) + " Click Reload the board from disk.") from exc
-    with pytest.raises(bridge.BoardHalfChanged, match="Sign In"):         # not a bare StepStopped that would leave the board half placed unsaid
-        serve._gated("p", bridge, "altium.place_pcb", fn, gate)
+        serve._modal_wait("p", bridge, gate)
 
 
 def test_k1_a_caller_without_a_gate_is_still_refused_at_once(world, modal):
@@ -196,3 +247,78 @@ def test_k4_the_server_answer_says_the_board_is_open_again(empty, server, monkey
 def test_k4_the_words_of_the_offer_say_the_file_is_opened_again():
     assert "opens the same file again" in bridge._discard_words("placed")
     assert "r.message" in PREV[PREV.index("onAct('altium-reload-board'"):PREV.index("onAct('altium-close-retry'")]
+
+
+# ---- round 2
+def test_d6_every_button_route_goes_through_gated():
+    src = (REPO / "scripts" / "serve.py").read_text(encoding="utf-8")
+    for route, call in (("/api/library/build", "bridge.build_library("), ("/api/altium/outline-resize", "bridge.resize_outline(")):
+        i = src.index(f'if path == "{route}"')
+        seg = src[i:src.index("\n        if path ==", i + 10)]
+        assert call in seg and "_gated(" in seg and seg.index("_gated(") < seg.index(call), route     # the call is inside the gate's lambda
+    run = src[src.index("def _run_step("):src.index("def _uses_altium(")]
+    assert "_gated(project, bridge, _STEP_KEY[step], the_step)" in run
+
+
+def test_d2_the_waiting_line_is_cleared_when_the_end_flag_comes_before_the_window_closes(world, modal):
+    a = world(hang=True)
+    gate = Gate()
+    ts = [at(0.2, lambda: modal.update(open=True)), at(0.7, lambda: finish(a))]       # the window is still open when the script ends
+    log = go("altium.run_drc", gate)
+    [t.join() for t in ts]
+    assert log and gate.said and gate.cleared >= 1
+
+
+def test_d2_run_end_drops_a_stale_waiting_line():
+    with serve.RUNS_LOCK:
+        serve.STEP_RUNS["p"] = {"running": True, "steps": [], "waiting": "Altium opened its Sign In window", "progress": {}}
+    serve._run_end("p")
+    assert "waiting" not in serve.STEP_RUNS["p"] and serve.STEP_RUNS["p"]["running"] is False
+    serve.STEP_RUNS.pop("p", None)
+
+
+def test_d3_a_window_right_after_the_launch_is_waited_for_not_a_start_timeout(world, modal, monkeypatch):
+    a = world()
+    real = a.execute
+    a.execute = lambda: a.later(1.0, real)            # Altium starts the script only a second after the launch ...
+    orig = bridge.subprocess.Popen
+
+    def launch(cmd, *x, **k):
+        if "RunScript" in cmd and not modal["open"]:
+            modal["open"] = True                      # ... because Sign In opened with it
+            at(0.8, lambda: modal.update(open=False))
+        return orig(cmd, *x, **k)
+    monkeypatch.setattr(bridge.subprocess, "Popen", launch)
+    gate = Gate()
+    log = go("altium.run_drc", gate)                  # start_timeout is 0.5 s: only a wait that does not count the window gets there
+    assert log and len(a.runs) == 1
+    assert any("I'll continue by myself when it closes" in t for t in gate.said)
+
+
+def test_d4_d5_the_reopen_script_checks_the_close_and_takes_a_file_that_is_not_on_disk_as_nothing_to_reopen():
+    pas = _pas()
+    body = pas[pas.index("procedure ReopenDoc("):]
+    body = body[:body.index("\nend;") + 5]
+    assert body.index("CloseDocByPath(Path)") < body.index("ERR could not close") < body.index("FileExists(Path)") < body.index("Client.OpenDocument")
+    assert "OpenDocOf(Path) <> nil" in body                       # still open after the close: refused, never "reopened"
+    missing = body[body.index("FileExists(Path)"):body.index("Client.OpenDocument")]
+    assert "Log('nothing to reopen" in missing and "ERR" not in missing     # no file, nothing open: success
+
+
+def test_d5_the_server_says_plainly_what_to_do_when_altium_would_not_close_the_document(empty, server, monkeypatch):
+    def refuse(cmds, **kw):
+        raise bridge.BridgeError("Altium refused a step: could not close C:\\Work\\My Board.PcbDoc (last step: closed x)")
+    monkeypatch.setattr(bridge, "run_commands", refuse)
+    monkeypatch.setattr(bridge, "_linked", lambda p: "PRJ")
+    monkeypatch.setattr(bridge, "_project_pcb", lambda p: "C:\\Work\\My Board.PcbDoc")
+    code, body = call(server, "POST", "/api/altium/reload-board", empty, {})[:2]
+    assert code == 409 and body["error"] == ("Altium did not let me close My Board.PcbDoc; close it in Altium without saving, then click Reload again.")
+    assert "reopened" not in body
+
+
+def test_d4_a_sheet_that_was_never_created_leaves_the_reload_list_on_success(monkeypatch):
+    bridge._RELOAD_SHEETS["proj"] = ["C:/x/New.SchDoc"]
+    monkeypatch.setattr(bridge, "_linked", lambda p: "PRJ")
+    monkeypatch.setattr(bridge, "run_commands", lambda cmds, **kw: ["nothing to reopen C:/x/New.SchDoc"])
+    assert bridge.reload_board("proj", "sheet") is True
+    assert "proj" not in bridge._RELOAD_SHEETS

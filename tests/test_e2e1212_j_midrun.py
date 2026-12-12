@@ -77,7 +77,7 @@ def test_stop_during_a_running_script_is_a_request_not_a_raise(world, modal):
     [t.join() for t in ts]
     assert log and len(a.runs) == 1 and not a.stopped
     said = set(gate.said)           # the Sign In instruction stays, the stop note rides after it
-    assert said == {"Altium's Sign In window is open: sign in (or work offline) so Altium can finish this step. Stop requested: I will stop right after it."}
+    assert said == {"Altium's Sign In window is open: sign in (or work offline) so Altium can finish this step. Stop requested: I will stop right after this step."}
     with pytest.raises(serve.StepStopped):      # the run stops right after the script, before the next step
         gate.stop()     # what the run reads between two steps: the request is still there
 

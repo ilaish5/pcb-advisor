@@ -840,9 +840,14 @@ var
     D : IDispatch;
 begin
     CloseDocByPath(Path);
-    if (not FileExists(Path)) then
+    if (OpenDocOf(Path) <> nil) then          { Altium kept it open: opening it again would hand back the same, half-changed document }
     begin
-        Say('ERR cannot reopen ' + Path + ': the file is not on disk');
+        Say('ERR could not close ' + Path);
+        Exit;
+    end;
+    if (not FileExists(Path)) then            { a document the step never created: nothing on disk to reopen, and nothing left open }
+    begin
+        Log('nothing to reopen ' + Path);
         Exit;
     end;
     D := Client.OpenDocument(Kind, Path);

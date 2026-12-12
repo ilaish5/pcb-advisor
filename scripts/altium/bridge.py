@@ -325,7 +325,7 @@ def _dialog_boxes():
         return []
 
 
-STOP_REQUESTED = "Stop requested: I will stop right after it."      # said after the window's own line (the script is still running inside Altium)
+STOP_REQUESTED = "Stop requested: I will stop right after this step."      # said after the window's own line (the script is still running inside Altium)
 SIGN_IN_OPEN = "Altium is showing its Sign In window: sign in to Altium (or choose to work offline) so it stops asking, then click again."
 _BUSY_BOX = re.compile(r"another instance of\b.{0,40}\bbut it is busy", re.I)
 _DIALOG_CLASSES = ("#32770", "TMessageForm")     # message boxes: the foreign-box path owns them, never the modal check
@@ -1543,11 +1543,17 @@ def _run_commands(commands, start_timeout=45, stall_timeout=60, total_timeout=30
                         launcher = subprocess.Popen(f'"{exe}" -RScriptingSystem:RunScript(ProjectName="{script}"|ProcName="AdvisorBridge>Run")')
                     t0 = time.time()
                     started = False
+                    t_win = 0.0
                     while time.time() - t0 < start_timeout * (8 if cold else 1):
                         if flag_path("start").exists():
                             started = True
                             _RUN["reached"] = True
                             break
+                        if time.time() - t_win >= MODAL_PROBE_EVERY:      # Sign In right after the launch: the same hold as before a launch, and its time is nobody's start timeout
+                            h0 = time.time()
+                            hold_for_modal()
+                            t_win = time.time()
+                            t0 += t_win - h0
                         time.sleep(0.5)
                     extra = _new_x2(before, None if cold else launcher)       # a cold start's launcher IS the Altium that starts
                     if cold and started:
@@ -1587,76 +1593,80 @@ def _run_commands(commands, start_timeout=45, stall_timeout=60, total_timeout=30
             t_probe, t_tick, in_modal, shown_modal, stop_asked = 0.0, time.time(), False, False, False
             gate = getattr(_PROGRESS, "gate", None)
             hard = total_timeout * LONG_RUN_FACTOR      # the cap of a script that is still logging: only a runaway reaches it (see below)
-            while not flag_path("end").exists():
-                now = _stat(EXCHANGE / "log.txt")
-                if now != last:
-                    last, t_log = now, time.time()
-                # a window of Altium's own holds the script. Only a run with a gate (a button / agent run: it has Stop and a line to say it on) looks;
-                # only the Sign In window freezes the clocks (that time is nobody's stall). Any other window is said, never waited out for free:
-                # an Altium progress dialog must not make a run endless. Stop here is a request: the script is running inside Altium and ends
-                # by itself, so nothing is raised; the run stops right after it (before the next step)
-                if gate and time.time() - t_probe >= MODAL_PROBE_EVERY and (shown_modal or time.time() - t_log >= MODAL_PROBE_QUIET):
-                    t_probe = time.time()
-                    said = modal_now()
-                    try:
-                        if said:
-                            gate.seen = True
-                            in_modal = said == SIGN_IN_OPEN
-                            shown_modal = True
-                            if not stop_asked:
-                                try:
-                                    gate.stop()
-                                except Exception:  # noqa: BLE001 - StepStopped of the caller: the script cannot be stopped from here
-                                    stop_asked = True
-                            gate.say(said + "\n" + STOP_REQUESTED if stop_asked else said)       # the window's line stays: it is what the student has to act on
-                        elif shown_modal:
-                            in_modal = shown_modal = False
-                            t_log = time.time()          # it closed: the script gets its whole stall time again
+            try:
+                while not flag_path("end").exists():
+                    now = _stat(EXCHANGE / "log.txt")
+                    if now != last:
+                        last, t_log = now, time.time()
+                    # a window of Altium's own holds the script. Only a run with a gate (a button / agent run: it has Stop and a line to say it on) looks;
+                    # only the Sign In window freezes the clocks (that time is nobody's stall). Any other window is said, never waited out for free:
+                    # an Altium progress dialog must not make a run endless. Stop here is a request: the script is running inside Altium and ends
+                    # by itself, so nothing is raised; the run stops right after it (before the next step)
+                    if gate and time.time() - t_probe >= MODAL_PROBE_EVERY and (shown_modal or time.time() - t_log >= MODAL_PROBE_QUIET):
+                        t_probe = time.time()
+                        said = modal_now()
+                        try:
+                            if said:
+                                gate.seen = True
+                                in_modal = said == SIGN_IN_OPEN
+                                shown_modal = True
+                                if not stop_asked:
+                                    try:
+                                        gate.stop()
+                                    except Exception:  # noqa: BLE001 - StepStopped of the caller: the script cannot be stopped from here
+                                        stop_asked = True
+                                gate.say(said + "\n" + STOP_REQUESTED if stop_asked else said)       # the window's line stays: it is what the student has to act on
+                            elif shown_modal:
+                                in_modal = shown_modal = False
+                                t_log = time.time()          # it closed: the script gets its whole stall time again
+                                gate.clear()
+                        except BaseException:
                             gate.clear()
-                    except BaseException:
-                        gate.clear()
-                        raise
-                tick, t_tick = time.time() - t_tick, time.time()
-                if in_modal:
-                    t_log, t0 = t_log + tick, t0 + tick     # neither the stall nor the runaway clock runs while the window is open
-                    time.sleep(0.5)
-                    continue
-                if progress_fn() and time.time() - t_rep >= PROGRESS_EVERY:       # the step's line says that Altium works, and for how long
-                    t_rep = time.time()                                          # from the file's stat only: the log is never opened while it runs
-                    quiet = round(t_rep - t_log, 1)
-                    cnt = (getattr(_PROGRESS, "box", None) or {}).get("count")
-                    report_progress({"text": working_text(cnt, quiet),
-                                    "elapsed": round(t_rep - t0, 1), "quiet_s": quiet})
-                boxed = False
-                if time.time() - t_log > MODAL_AFTER and time.time() - t_look > MODAL_AFTER / 3:
-                    # a script that stops logging while an Altium error box is open will not go on: do not wait out the stall timeout
-                    t_look = time.time()
-                    boxed = any(d.startswith("[TMessageForm]") for d in _close_dialogs(only_look=True))
-                # A script that goes on logging is alive and is never cut off for taking long (a wall clock cap on a valid operation is a
-                # failure that is no one's fault): it is cut off when it stops logging (stall_timeout) or an error box is open. total_timeout
-                # is what the operation is expected to take; only LONG_RUN_FACTOR times it, still going, is taken for a runaway.
-                runaway = time.time() - t0 > hard
-                if boxed or time.time() - t_log > stall_timeout or runaway:
-                    shown = release_executor(pause_context=True)
-                    if flag_path("end").exists():
-                        break                                   # resumed with RunMacro and ran to its end: read its answer as usual
-                    if _stat(EXCHANGE / "log.txt") != last and not runaway:
-                        last, t_log, t_look = _stat(EXCHANGE / "log.txt"), time.time(), time.time()      # the release let it go on: it is working
+                            raise
+                    tick, t_tick = time.time() - t_tick, time.time()
+                    if in_modal:
+                        t_log, t0 = t_log + tick, t0 + tick     # neither the stall nor the runaway clock runs while the window is open
+                        time.sleep(0.5)
                         continue
-                    if runaway:                                 # still logging at the end of its longest time: stopped, not left running
-                        _editscript("Stop")
-                        time.sleep(2)
-                        shown += _close_dialogs()
-                    log = _log_when_still()                     # read only once the script is stopped (a log that still moves is not opened)
-                    restarted = _restart_stuck(commands, stall_timeout, t_log)
-                    flag_path("start").unlink(missing_ok=True)  # a run we gave up on is not "in progress" any more
-                    last_line = log[-1] if log else ("a step I could not read: the log was still changing" if log is None else "nothing")
-                    err = BridgeError("Altium stopped in the middle of the script, after: "
-                                      f"{last_line}. I released the script executor."
-                                      + (f" Dialogs: {' | '.join(shown)}" if shown else "") + (" " + restarted if restarted else ""))
-                    err.close_offer = stuck_offer()        # set only when the guard refused a close: the page then offers the one-click way
-                    raise err
-                time.sleep(0.5)
+                    if progress_fn() and time.time() - t_rep >= PROGRESS_EVERY:       # the step's line says that Altium works, and for how long
+                        t_rep = time.time()                                          # from the file's stat only: the log is never opened while it runs
+                        quiet = round(t_rep - t_log, 1)
+                        cnt = (getattr(_PROGRESS, "box", None) or {}).get("count")
+                        report_progress({"text": working_text(cnt, quiet),
+                                        "elapsed": round(t_rep - t0, 1), "quiet_s": quiet})
+                    boxed = False
+                    if time.time() - t_log > MODAL_AFTER and time.time() - t_look > MODAL_AFTER / 3:
+                        # a script that stops logging while an Altium error box is open will not go on: do not wait out the stall timeout
+                        t_look = time.time()
+                        boxed = any(d.startswith("[TMessageForm]") for d in _close_dialogs(only_look=True))
+                    # A script that goes on logging is alive and is never cut off for taking long (a wall clock cap on a valid operation is a
+                    # failure that is no one's fault): it is cut off when it stops logging (stall_timeout) or an error box is open. total_timeout
+                    # is what the operation is expected to take; only LONG_RUN_FACTOR times it, still going, is taken for a runaway.
+                    runaway = time.time() - t0 > hard
+                    if boxed or time.time() - t_log > stall_timeout or runaway:
+                        shown = release_executor(pause_context=True)
+                        if flag_path("end").exists():
+                            break                                   # resumed with RunMacro and ran to its end: read its answer as usual
+                        if _stat(EXCHANGE / "log.txt") != last and not runaway:
+                            last, t_log, t_look = _stat(EXCHANGE / "log.txt"), time.time(), time.time()      # the release let it go on: it is working
+                            continue
+                        if runaway:                                 # still logging at the end of its longest time: stopped, not left running
+                            _editscript("Stop")
+                            time.sleep(2)
+                            shown += _close_dialogs()
+                        log = _log_when_still()                     # read only once the script is stopped (a log that still moves is not opened)
+                        restarted = _restart_stuck(commands, stall_timeout, t_log)
+                        flag_path("start").unlink(missing_ok=True)  # a run we gave up on is not "in progress" any more
+                        last_line = log[-1] if log else ("a step I could not read: the log was still changing" if log is None else "nothing")
+                        err = BridgeError("Altium stopped in the middle of the script, after: "
+                                          f"{last_line}. I released the script executor."
+                                          + (f" Dialogs: {' | '.join(shown)}" if shown else "") + (" " + restarted if restarted else ""))
+                        err.close_offer = stuck_offer()        # set only when the guard refused a close: the page then offers the one-click way
+                        raise err
+                    time.sleep(0.5)
+            finally:
+                if gate and shown_modal:
+                    gate.clear()        # however the wait ends (end flag first, error, Stop): no Sign In line outlives it
             if watch is not None:           # the run is over: the launcher that was left alive is judged by exiting, within the stall limit
                 t_w = time.time()
                 while watch.poll() is None and time.time() - t_w < stall_timeout:
@@ -3004,7 +3014,13 @@ def reload_board(project, kind="board"):
     docs = _RELOAD_SHEETS.get(project) if kind == "sheet" else [str(_project_pcb(project))]
     if not docs:
         raise BridgeError("Nothing is waiting to be reloaded.")
-    run_commands([("PROJECT", str(prj))] + [("REOPEN", d, "SCH" if kind == "sheet" else "PCB") for d in docs])      # closed without saving, then the SAME file opened again
+    try:
+        run_commands([("PROJECT", str(prj))] + [("REOPEN", d, "SCH" if kind == "sheet" else "PCB") for d in docs])      # closed without saving, then the SAME file opened again
+    except BridgeError as exc:
+        m = re.search(r"could not close (.+?) \(last step", str(exc))      # the script checks that the document is really closed before it opens it again
+        if not m:
+            raise
+        raise BridgeError(f"Altium did not let me close {re.split(r'[\\/]', m.group(1))[-1]}; close it in Altium without saving, then click Reload again.") from None
     if kind == "sheet":
         _RELOAD_SHEETS.pop(project, None)
     return True
