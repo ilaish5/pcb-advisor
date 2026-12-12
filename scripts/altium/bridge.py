@@ -2798,37 +2798,57 @@ def _fit_inputs(project):
     return parts, fps
 
 
-def board_fit_check(project):
-    """Early check of the board size against the BOM's parts (when the BOM is approved, before Place): the layout.board_fit result for
-    one side of the board, or None when the project has no board size or no parts yet. The real footprints are used when the library
-    is built, the package of each BOM line otherwise. Never changes anything and never raises."""
+def _fit_size(project):
+    """((w, h) mm, source) of the board the coverage is measured on: the outline in the project's PcbDoc when there is one (the board the
+    parts go on, read from the file), else the idea's size. (None, "") when neither says."""
+    from altium.pcbdoc import board_shape_box
+    pcb = None
+    try:
+        pcb = _project_pcb(project)
+        box = board_shape_box(pcb) if pcb and pathlib.Path(pcb).is_file() else None
+    except Exception:                                    # noqa: BLE001 - an estimate must never stop a step
+        box = None
+    if box and box[2] - box[0] > 0 and box[3] - box[1] > 0 and not (abs(box[2] - box[0] - 152.4) < 0.1 and abs(box[3] - box[1] - 152.4) < 0.1):
+        return (round(box[2] - box[0], 3), round(box[3] - box[1], 3)), "file"        # not the 6 x 6 in placeholder of a new board
+    size = _board_size(project)
+    return (size, "idea") if size else (None, "")
+
+
+def board_fit_check(project, fallback=None):
+    """THE board coverage of a project: the layout.board_fit result (parts' area against the board), plus size, source ("file": the
+    PcbDoc's outline, "idea": the idea's size) and text (layout.fit_text, '' when the board is fine). board_size_advice, the Place warning,
+    the Place refusal's figures and the route's size offer all read it, so they state one percent and one recommendation. The real
+    footprints are used when the library is built, the package of each BOM line otherwise. `fallback`: the size to measure when neither
+    the file nor the idea has one. None when there are no parts. Never changes anything and never raises."""
     from altium import layout
     try:
-        size = _board_size(project)
+        size, source = _fit_size(project)
         parts, fps = _fit_inputs(project)
-        fit = layout.board_fit(parts, size, fps)
-        return dict(fit, size=size, text=layout.fit_text(fit, size)) if fit else None
+        fit = layout.board_fit(parts, size or fallback, fps)
+        if not fit:
+            return None
+        fit["source"] = source
+        return dict(fit, size=size or fallback, text=layout.fit_text(fit, size or fallback))
     except Exception:                                    # an estimate must never stop a step
         return None
 
 
 def board_size_advice(project):
     """The system's number for the board size, for the agent (CURRENT STATE `board_size_advice`): {recommended_mm: [w, h] or None (the
-    board has room), board_mm, area_mm2, fill_pct, basis}. The same layout.recommend_size and TARGET_FILL as the Place warning and refusal.
-    With no size on the idea it is the square that holds the parts. None while the BOM has no parts. Never raises."""
+    board has room), board_mm, area_mm2, fill_pct, basis, board_source}. board_fit_check, the one coverage of the Place warning and refusal.
+    With no size anywhere it is the square that holds the parts. None while the BOM has no parts. Never raises."""
     from altium import layout
     try:
-        parts, fps = _fit_inputs(project)
-        size = _board_size(project)
-        fit = layout.board_fit(parts, size or (100.0, 100.0), fps)
+        fit = board_fit_check(project, fallback=(100.0, 100.0))
         if not fit:
             return None
+        size = fit["size"] if fit["source"] else None
         out = {"area_mm2": round(fit["area"]), "basis": "estimated from package sizes" if not fit["from_library"] else
                "library footprints" if not fit["estimated"] else "library footprints and package estimates",
                "rule": f"parts cover at most {round(100 * layout.TARGET_FILL)}% of the board; say recommended_mm, never a size of your own"}
         if size:
-            out.update(board_mm=[size[0], size[1]], fill_pct=round(100 * fit["area"] / (size[0] * size[1])),
-                       recommended_mm=list(layout.recommend_size(fit["area"], size) or []) or None)
+            out.update(board_mm=[size[0], size[1]], board_source="the outline in the board file" if fit["source"] == "file" else "the idea's board size",
+                       fill_pct=round(100 * fit["fill"]), recommended_mm=list(layout.recommend_size(fit["area"], size) or []) or None)
         else:
             out["recommended_mm"] = list(layout.recommend_size(fit["area"], (1.0, 1.0)))
         return out
@@ -3207,6 +3227,18 @@ def _copper_of(pcb):
     return tracks, vias, polys
 
 
+def _copper_outside(tracks, vias, polys, box):
+    """The copper items (lists of points, mm) with a point outside box [x0, y0, x1, y1]."""
+    x0, y0, x1, y1 = box
+    return [pts for pts in tracks + vias + polys
+            if any(not (x0 - 0.01 <= px <= x1 + 0.01 and y0 - 0.01 <= py <= y1 + 0.01) for px, py in pts)]
+
+
+def _copper_refusal(n, w, h):
+    return (f"The board has routing outside {w:g} x {h:g} mm ({n} track, via or pour item{'s' if n != 1 else ''} would lie beyond the edge): "
+            "place the parts again first (Place, Replace: the routing is removed), then set the size. Nothing was changed.")
+
+
 def resize_outline(project, width_mm=None, height_mm=None):
     """Change the board outline of the project's existing PcbDoc to width x height mm (default: the idea's board size), the lower
     left corner stays where it is. The PcbDoc is copied to .advisor-backup first; a board that is open in Altium with unsaved changes
@@ -3228,6 +3260,14 @@ def resize_outline(project, width_mm=None, height_mm=None):
         raise BridgeError("Give the board width and height in mm. Nothing was changed.") from None
     if layout.plan_outline((w, h)) is None:
         raise BridgeError("The board must be between 10 and 500 mm on each side. Nothing was changed.")
+    try:       # the refusal that needs no Altium comes first (the Altium steps below take about 30 s): the saved file's outline and copper
+        shape = board_shape_box(pcb)
+        if shape:
+            early = _copper_outside(*_copper_of(pcb), [shape[0], shape[1], round(shape[0] + w, 3), round(shape[1] + h, 3)])
+            if early:
+                raise BridgeError(_copper_refusal(len(early), w, h))
+    except (AltiumReadError, OSError, KeyError):
+        pass                    # the full check after the board state is read says it again
     state = run_commands([("PROJECT", str(prj)), ("DOCSTATE", str(pcb))])
     if any(l.startswith("docstate open modified=1") for l in state):
         raise unsaved_error("The board is open in Altium with unsaved changes. Nothing was changed.")
@@ -3254,13 +3294,9 @@ def resize_outline(project, width_mm=None, height_mm=None):
     except (AltiumReadError, OSError, KeyError):
         tracks, vias, polys = [], [], []
         warnings.append("the copper of the board could not be read to check it against the new outline: look at the board")
-    x0, y0, x1, y1 = box
-    out_copper = [pts for pts in tracks + vias + polys
-                  if any(not (x0 - 0.01 <= px <= x1 + 0.01 and y0 - 0.01 <= py <= y1 + 0.01) for px, py in pts)]
+    out_copper = _copper_outside(tracks, vias, polys, box)
     if out_copper:         # tracks and pours do not move with the outline: a smaller outline would leave copper beyond the board edge
-        raise BridgeError(f"The board already has copper (tracks, vias or pours) and {len(out_copper)} of them would lie outside the new "
-                          f"{w:g} x {h:g} mm outline: routing and pours are not moved. Place the board again (Replace) at the new size and "
-                          "route again, or choose a size that holds the copper. Nothing was changed.")
+        raise BridgeError(_copper_refusal(len(out_copper), w, h))
     if tracks or vias or polys:
         warnings.append("the board is already routed or poured: its copper stays as it is and a pour keeps its old shape; "
                         "route again (Replace) after the new size so the pours and the clearances to the edge are redone")
@@ -3275,7 +3311,7 @@ def resize_outline(project, width_mm=None, height_mm=None):
     if any("outlineresize drawn=0 kept=" in l and not l.endswith("kept=0") for l in log):
         warnings.append("the outline on Mechanical 1 is a drawing of your own (not our four lines), so it was left as it was: redraw it "
                         "in Altium (Design > Board Shape > Create Primitives From Board Shape)")
-    problems = []
+    problems = [] if any(l.startswith("outlineresize") for l in log) else ["Altium did not report the resize"]      # a run that says nothing is a failure, never a quiet success
     why = _write_shape(pcb, box)
     if why:
         warnings.append(f"The board shape Altium holds could not be set ({why}). A ground pour would stay empty: redefine the board "

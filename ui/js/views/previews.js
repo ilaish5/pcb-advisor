@@ -395,7 +395,7 @@ function pvSeedNote(page) {       // after a reload there is no note in memory: 
   const c = page === 'pcb' && S && S.board_check;
   if (!c || pcbFileGone() || pvSeedGone[page] === c.ts) return null;
   const s = drcSummary(c);
-  return {kind: s.tone || 'ok', text: s.text + '.', warnings: [], seeded: true};
+  return {kind: s.tone, text: s.text + '.', warnings: [], seeded: true};       // the same tone as the live answer (pvResultTone): cosmetic only is neutral ('') on reload too
 }
 /* The board's own design rule check as a chip of the notice area (Rules, Outputs; the Layout page draws the same words as its step answer):
    ONE wording and one tone for the same fact on every page. The button to run it again stays beside the chip. */
@@ -1255,7 +1255,7 @@ onAct('pcb-size-set', async (el, d) => {       // the recommended size: the same
     delete pvNote.pcb;
     pcbSvgCache.key = '';
     await loadPcb();
-  } catch (err) { toast(err.message || 'The board could not be resized'); el.disabled = false; }
+  } catch (err) { toast(err.message || 'The board could not be resized', null, {bad: true}); el.disabled = false; }       // a refusal is always a failure toast: it stays until dismissed, never a success-looking notice
   await loadPcbOutline();
 });
 onAct('pcb-outline-resize', async (el) => {
@@ -1267,7 +1267,7 @@ onAct('pcb-outline-resize', async (el) => {
     toast(r.warnings && r.warnings.length ? 'Board resized. ' + r.warnings[0] : 'Board resized to ' + o.idea[0] + ' × ' + o.idea[1] + ' mm');
     pcbSvgCache.key = '';                       // the picture is read again
     await loadPcb();
-  } catch (err) { toast(err.message || 'The board could not be resized'); el.disabled = false; }
+  } catch (err) { toast(err.message || 'The board could not be resized', null, {bad: true}); el.disabled = false; }       // a refusal is always a failure toast: it stays until dismissed, never a success-looking notice
   await loadPcbOutline();
 });
 function afterPcb() {

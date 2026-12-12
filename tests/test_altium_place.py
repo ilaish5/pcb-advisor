@@ -495,7 +495,7 @@ def test_resize_outline_refuses_when_copper_would_lie_outside_and_warns_when_rou
     orig = pcbdoc.read_pcbdoc
     extra = {"layer": 1, "x1_mm": 10.0, "y1_mm": 10.0, "x2_mm": 90.0, "y2_mm": 10.0, "in_component": False}
     monkeypatch.setattr(pcbdoc, "read_pcbdoc", lambda p, geometry=False: {**orig(p, geometry), "tracks": list(orig(p, geometry).get("tracks", [])) + [extra]})
-    with pytest.raises(bridge.BridgeError, match="copper.*Nothing was changed"):
+    with pytest.raises(bridge.BridgeError, match="routing outside.*Nothing was changed"):
         bridge.resize_outline("p", 60, 50)
     assert "OUTLINERESIZE" not in [x for run in sent for x in run]
     res = bridge.resize_outline("p", 120, 90)            # bigger: nothing is cut off, but the student is told the pours stay old
