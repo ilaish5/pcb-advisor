@@ -83,12 +83,6 @@ def test_dfm_does_not_repeat_outputs_pin_lists():
     assert "${typeof pinRisksHTML === 'function' ? pinRisksHTML() : ''}" not in body
 
 
-def test_findings_fold_the_same_way_on_every_page():
-    led = _src("js/views/ledger.js")
-    fn = _fn(led, "ledgerAppendCard")
-    assert "ledgerDockHTML(page, true)" in fn and "ledgerCardHTML(page);\n  if (!html) return;\n  const w" not in fn
-
-
 def test_info_is_not_drawn_as_a_warning():
     bom = _src("js/views/bom.js")
     assert "text: 'Extended fee', tone: ''" in bom                                         # a fee is a fact, not a fault

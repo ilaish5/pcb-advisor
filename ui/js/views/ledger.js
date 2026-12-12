@@ -68,52 +68,17 @@ function ledgerLimitHTML(l) {
     <p class="muted">${esc(l.says)} ${esc(l.instead)}</p>${l.item ? '' : btn('Add to my list', {kind: 'link', size: 'sm', act: 'ledger-limit', lid: l.id, title: 'Keeps this on your Findings list so it is not forgotten'})}</li>`;
 }
 
-/* On a page with a drawing (Schematic, Layout) the Findings are a DOCK under the drawing: one slim bar that is always visible ("Findings 2 open"),
-   a real button (aria-expanded). Every visit to the page starts folded, so the drawing has the whole pane; open, the list takes a bounded panel under
-   it and the drawing gives that much back. "Full height" hides the drawing for a long list. The open state lasts for the visit only (not saved):
-   a link from the chat opens the dock without making it the default. Escape closes it (from the bar or from inside the panel). */
-let ledgerDockOn = false, ledgerDockFull = false, ledgerDockPage = '';
-function ledgerDockSet(on, full) {
-  if (typeof pvStageSync === 'function') pvStageSync();       // the open body floats over the drawing: its height is a share of the stage's
-  ledgerDockOn = on;
-  ledgerDockFull = on && full !== undefined ? !!full : on && ledgerDockFull;
-  document.querySelectorAll('.pv-fd').forEach(d => {
-    d.classList.toggle('open', ledgerDockOn);
-    d.classList.toggle('full', ledgerDockFull);
-    const b = d.querySelector('.pv-fd-bar'), body = d.querySelector('.pv-fd-body'), f = d.querySelector('.pv-fd-full');
-    if (b) b.setAttribute('aria-expanded', String(ledgerDockOn));
-    if (body) body.hidden = !ledgerDockOn;
-    if (f) { f.hidden = !ledgerDockOn; f.setAttribute('aria-pressed', String(ledgerDockFull)); f.firstElementChild.textContent = ledgerDockFull ? 'Show drawing' : 'Full height'; }
-  });
-}
-function ledgerDockHTML(page, noFull) {
+/* R-#8: a page's Findings are ONE chip of its notice area ("2 open findings"), the list in the chip's panel. Never a second dock under the drawing or the table. */
+function ledgerChip(page) {
   const card = ledgerCardHTML(page);
-  if (!card) return '';
+  if (!card) return null;
   const L = (S && S.ledger) || {items: []};
   const open = ledgerOpenCount(L.items);       // the same set on every page and on Outputs
   const lims = ledgerLimits.filter(l => l.page === page && l.status !== 'works').length;
   const acc = page === 'outputs' && L.counts && L.counts.accepted ? `, ${L.counts.accepted} accepted` : '';
-  const sum = L.error ? 'could not be read' : open ? `${open} open ${open === 1 ? 'finding' : 'findings'}${acc}` : lims ? `${lims} not automated here${acc}` : `none open${acc}`;
-  const tone = L.error ? 'bad' : open ? 'warn' : '';
-  const on = ledgerDockOn || !!L.error;       // an unreadable list is never folded away: the alert must be seen
-  return `<div class="pv-fd${on ? ' open' : ''}${on && ledgerDockFull ? ' full' : ''}" data-ledger-auto="${esc(page)}"><div class="pv-fd-head"><button type="button" class="pv-fd-bar" data-act="pv-findings" aria-expanded="${on}" aria-controls="pv-fd-body-${esc(page)}">` +
-    `<span class="pv-chev" aria-hidden="true"></span><strong>Findings</strong><span class="tag ${tone}">${esc(sum)}</span></button>` +
-    (noFull ? '' : `<button type="button" class="pv-fd-full btn line sm" data-act="pv-findings-full" aria-pressed="${on && ledgerDockFull}"${on ? '' : ' hidden'} title="Hide the drawing so the list has the whole pane"><span>${ledgerDockFull ? 'Show drawing' : 'Full height'}</span></button>`) + `</div>` +
-    `<div class="pv-fd-body" id="pv-fd-body-${esc(page)}"${on ? '' : ' hidden'}>${card}</div></div>`;
+  const sum = L.error ? 'Findings could not be read' : open ? `${open} open ${open === 1 ? 'finding' : 'findings'}${acc}` : lims ? `${lims} not automated here${acc}` : `No open findings${acc}`;
+  return {k: 'findings', fact: 'findings', type: L.error || open ? 'problem' : 'info', tone: L.error ? 'bad' : open ? 'warn' : '', label: sum, title: sum, panel: card};
 }
-onAct('pv-findings', el => ledgerDockSet(el.getAttribute('aria-expanded') !== 'true'));
-onAct('pv-findings-full', el => ledgerDockSet(true, el.getAttribute('aria-pressed') !== 'true'));
-/* Escape closes the open dock from the bar or from inside the panel. It is anchored to the Escape key in the CAPTURE phase so it runs before the chat
-   drawer's own Escape (shell.js) and marks the key handled: one Escape closes one thing. */
-document.addEventListener('keydown', function ledgerEscape(e) {
-  if (e.key !== 'Escape' || e.defaultPrevented) return;
-  const dock = e.target && e.target.closest && e.target.closest('.pv-fd.open');
-  if (!dock) return;
-  e.preventDefault();
-  ledgerDockSet(false);
-  const b = dock.querySelector('.pv-fd-bar');
-  if (b) b.focus();
-}, true);
 
 /* The card of one page: its open findings, the limits that belong to it. On Outputs: every open finding of the project. */
 function ledgerCardHTML(page) {
@@ -175,35 +140,18 @@ onAct('ledger-limit', async (el, d) => {
   await refresh(true);
 });
 onAct('ledger-show', () => {
-  const el = document.querySelector('[data-ledger]');
-  if (el && el.closest('.pv-fd') && !el.closest('.pv-fd').classList.contains('open')) ledgerDockSet(true);       // the dock opens first (a hidden card cannot take focus), for this visit only
-  if (el) { el.scrollIntoView({block: 'start', behavior: 'smooth'}); el.setAttribute('tabindex', '-1'); el.focus({preventScroll: true}); }
+  const b = document.querySelector('.pv-status [data-act="pv-chip"][data-k="findings"]');       // the chat's link opens the page's Findings chip
+  if (!b) return;
+  if (b.getAttribute('aria-expanded') !== 'true') b.click();
+  b.scrollIntoView({block: 'nearest'});
 });
-
-/* Every stage and page shows its Findings card, whatever its own renderer drew (so a limit is stated on the page where its control lives, not in chat only). */
-function ledgerAppendCard(container, page) {
-  if (!container || !page || typeof ledgerCardHTML !== 'function') return;
-  if (ledgerDockPage !== page) { ledgerDockPage = page; ledgerDockOn = false; ledgerDockFull = false;
-    if (typeof pvChipOpen === 'object') {       // the chip panels start closed too (they were drawn from last visit's state)
-      pvChipOpen[page] = '';
-      container.querySelectorAll('.pv-status-panel').forEach(p => { p.hidden = true; });
-      container.querySelectorAll('[data-act=\"pv-chip\"]').forEach(b => b.setAttribute('aria-expanded', 'false'));
-    }
-  }       // each visit to a page starts folded
-  const old = container.querySelector('[data-ledger-auto]');
-  if (old) old.remove();
-  if (container.querySelector('[data-ledger="' + page + '"]')) return;       // the page drew its own
-  const pv = container.querySelector(':scope > .pv[data-pv]:not(.pv-empty)');
-  if (pv) {       // a page with a drawing: the folded dock inside the frame, under the drawing
-    const html = ledgerDockHTML(page);
-    if (html) pv.insertAdjacentHTML('beforeend', html);
-    return;
+/* Each visit to a page starts with its chip panels closed (they were drawn from the last visit's state). */
+function ledgerVisit(container, page) {
+  if (!container || !page || ledgerDockPage === page) return;
+  ledgerDockPage = page;
+  if (typeof pvChipOpen === 'object') {
+    pvChipOpen[page] = '';
+    container.querySelectorAll('.pv-status-panel').forEach(p => { p.hidden = true; });
+    container.querySelectorAll('[data-act="pv-chip"]').forEach(b => b.setAttribute('aria-expanded', 'false'));
   }
-  const html = ledgerDockHTML(page, true);       // every page folds its Findings the same way (one slim bar, the list opens under it)
-  if (!html) return;
-  const w = document.createElement('div');
-  w.setAttribute('data-ledger-auto', page);
-  w.className = 'fd-wrap';
-  w.innerHTML = html;
-  (container.querySelector(':scope > .bom-view') || container).appendChild(w);       // the BOM page is a flex column that clips its overflow: the dock lives inside it, under the table
 }

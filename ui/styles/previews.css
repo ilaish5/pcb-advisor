@@ -27,7 +27,6 @@
 .pv-stage{position:relative;flex:1 1 0;min-height:0;display:flex;padding:0 24px 24px}
 /* the drawing is the hero: it takes every pixel the header, the status row and the folded findings bar leave */
 .pv-stage{min-height:180px}
-.pv:has(>.pv-fd)>.pv-stage{padding-bottom:12px}
 .pv-canvas{position:relative;flex:1;min-width:0;overflow:hidden;border-radius:var(--r-md);touch-action:none;user-select:none}
 .pv-canvas:focus-visible{outline-offset:-2px}
 .pv-canvas>svg{display:block;width:100%;height:100%}
@@ -39,20 +38,7 @@
 .pv>.note{margin:0 24px 8px}
 .pv>.pv-note>.muted{margin:0;font-size:12.5px}
 /* the Findings dock: one slim bar under the drawing; the list opens in a bounded panel and the drawing gives that much back */
-.pv-fd{flex:none;margin:0 24px 16px;border:1px solid var(--line);border-radius:var(--r-md);background:var(--sheet);display:flex;flex-direction:column;min-height:0}
-.pv-fd-head{display:flex;align-items:center;gap:8px;padding-right:6px}
-.pv-fd-full{flex:none}
-.pv-fd-full[hidden]{display:none}
-.pv-fd-bar{display:flex;align-items:center;gap:10px;flex:1;min-width:0;height:36px;padding:0 12px;border-radius:var(--r-md);font-size:13px;color:var(--ink-2);text-align:left}
-.pv-fd-bar>strong{font-weight:600;color:var(--ink)}
-.pv-fd.open>.pv-fd-head{border-bottom:1px solid var(--line)}
-.pv-fd.open .pv-fd-bar{border-bottom-left-radius:0}
 /* Full height: the drawing steps aside and the list takes the pane */
-.pv:has(>.pv-fd.full)>.pv-stage{display:none}
-.pv-fd.full{flex:1 1 0;min-height:0}
-.pv-fd.full .pv-fd-body{flex:1;max-height:none}
-.pv-fd-body{max-height:min(34vh,360px);overflow:auto;padding:12px}
-.pv-fd-body[hidden]{display:none}
 /* W17: an open panel never takes height from the drawing. The chip's panel and the Findings body FLOAT over the top / bottom edge of .pv-stage
    (shadow, own scroll, at most half of the stage: --pv-stage-h is set by pvStageSync); the stage is the same size open or closed. The chip row and
    the Findings bar stay in the flow, so they are always reachable. The panel closes with its chip, Escape or its x, never with a click on the drawing. */
@@ -61,15 +47,8 @@
 .pv-panel-x{display:none}
 .pv>.pv-status-panel>.pv-panel-x{display:inline-flex;align-items:center;justify-content:center;position:absolute;top:6px;right:8px;width:24px;height:24px;border-radius:12px;color:var(--ink-3);font-size:13px;line-height:1}
 .pv>.pv-status-panel>.pv-panel-x:hover{background:var(--hover);color:var(--ink)}
-.pv-fd{position:relative}
-.pv-fd.open:not(.full)>.pv-fd-head{border-bottom:0}
-.pv-fd.open:not(.full)>.pv-fd-body{position:absolute;left:-1px;right:-1px;bottom:calc(100% + 6px);z-index:6;background:var(--sheet);border:1px solid var(--line);border-radius:var(--r-md);box-shadow:var(--float);max-height:min(34vh,360px,calc(var(--pv-stage-h, 100vh) * .5))}
-.fd-wrap{flex:none}
-.fd-wrap .pv-fd.open:not(.full)>.pv-fd-body{position:static;box-shadow:none;border:0;border-radius:0;max-height:min(34vh,360px)}       /* no drawing here: the list opens in its own room, never over the table */
-.pv-fd .lg-card{padding:0;border:0;background:none;border-radius:0}
-.pv-fd .lg-card>h3{display:none}
 .work:has(>#detail:not([hidden])) .pv>.pv-status,.work:has(>#detail:not([hidden])) .pv>.pv-status-extra{padding-right:calc(min(var(--insp-w,380px), 55%) + 24px)}
-.work:has(>#detail:not([hidden])) .pv>.pv-status-panel,.work:has(>#detail:not([hidden])) .pv>.pv-fd{margin-right:calc(min(var(--insp-w,380px), 55%) + 24px)}
+.work:has(>#detail:not([hidden])) .pv>.pv-status-panel{margin-right:calc(min(var(--insp-w,380px), 55%) + 24px)}
 .pv-steps .loading{padding:3px 0}
 .pv-steps .loading>span:first-child{width:14px;text-align:center}
 /* the bar over the top of the canvas: the status and answer of an Altium step at the left, the layers list at the right. Only the
@@ -184,6 +163,5 @@
 .work:has(>#detail:not([hidden])) .pv>.vh .vh-main>.acts{flex-wrap:nowrap}
 .work:has(>#detail:not([hidden])) .pv-aside{display:none}
 /* Full height: no drawing, so no sheet tabs either */
-.pv:has(>.pv-fd.full)>.pv-tabs{display:none}
 .pv-planes{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:0 24px 8px}
 .pv-planes .plane-pick{display:inline-flex;align-items:center;gap:6px}

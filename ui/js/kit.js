@@ -214,7 +214,8 @@ function noticeArea(page, items, aside) {
   // U10: one notice per key or per fact (c.fact, e.g. 'erc'): the same fact offered by two producers shows once; two notices that only share wording both show
   const seenN = new Set();
   const lastResult = NA_RESULT && NA_RESULT.page === page && Date.now() - NA_RESULT.at < 60000 ? [naResultChip(NA_RESULT)] : [];
-  const chips = [...(items || []), ...lastResult].filter(c => {
+  const fd = typeof ledgerChip === 'function' ? ledgerChip(page) : null;       // R-#8: the page's Findings are one chip of this area
+  const chips = [...(items || []), ...lastResult, ...(fd ? [fd] : [])].filter(c => {
     if (!c || !c.label) return false;
     const ids = [c.k ? 'k:' + c.k : '', c.fact ? 'f:' + c.fact : ''].filter(Boolean);       // a key, or the fact the chip is about: never the wording
     if (ids.some(i => seenN.has(i))) return false;

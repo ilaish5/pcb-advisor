@@ -174,6 +174,7 @@ def run_drc(project, bridge):
         import readiness
         res["usual_board"] = readiness.usual_board(project)
         res["routed"] = readiness.board_routed(project)       # a board with no copper yet has its unrouted nets "not routed yet", not "JLC-reject"
+        res["by_class"] = readiness.classify(res.get("rules"), res.get("violations"), res.get("total"), res.get("layers"), res["usual_board"])       # the page colours the answer by the worst class
     except Exception:       # noqa: BLE001
         pass
     why = bridge.DRC_STOPPED if res.get("stopped") else "the design rule check report is incomplete"

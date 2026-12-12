@@ -353,7 +353,7 @@ function renderItem(item, container, force) {
       hitSrc = null;
     }
   }
-  if (typeof ledgerAppendCard === 'function') ledgerAppendCard(container, item.kind === 'stage' ? item.stage : item.page);   // every page shows its Findings and what the tool does not do here
+  if (typeof ledgerVisit === 'function') ledgerVisit(container, item.kind === 'stage' ? item.stage : item.page);       // each visit starts with the chip panels closed
   if (typeof altiumGateApply === 'function') altiumGateApply(container);        // after the page is drawn: Altium-only controls follow the one reach state
   if (changed) container.scrollTop = 0;
 }

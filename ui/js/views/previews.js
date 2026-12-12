@@ -351,6 +351,8 @@ const PV_STEPS = {
 };
 /* The board's own design rule check as one sentence and one tone, from S.board_check (the server keeps it): the Rules header and the
    Layout page's note both say it, so a reload or a dismissed note does not lose it. */
+/* The dot of a board check is the WORST class present: JLC-reject (or not classified) red, JLC-accept amber, cosmetic only neutral. */
+const drcClassTone = bc => (bc['JLC-reject'] || 0) + (bc.unclassified || 0) > 0 ? 'bad' : (bc['JLC-accept'] || 0) > 0 ? 'warn' : '';
 function drcSummary(c) {
   // the server stamps records with an ISO time (store.now_ms); a bare number is epoch ms. outAgo says '' for anything it cannot read.
   const when = c && c.ts && typeof outAgo === 'function' ? outAgo(/^\d+$/.test(String(c.ts)) ? new Date(Number(c.ts)).toISOString() : String(c.ts)) : '';
@@ -365,7 +367,7 @@ function drcSummary(c) {
     if (bc && ['JLC-reject', 'JLC-accept', 'cosmetic', 'unclassified'].reduce((n, k) => n + (bc[k] || 0), 0) === c.total) {
       const fix = (bc['JLC-reject'] || 0) + (bc.unclassified || 0);
       text = `Board DRC: ${fix} to fix · ${bc['JLC-accept'] || 0} OK at JLC · ${bc.cosmetic || 0} cosmetic` + (bc.unclassified ? ` (${bc.unclassified} not classified)` : '');
-      tone = fix ? 'bad' : 'warn';
+      tone = drcClassTone(bc);
     }
   }
   else { tone = c.stale ? 'warn' : 'ok'; text = 'Board DRC: clean'; }
@@ -763,7 +765,7 @@ async function pvRunStep(step, replace, partial, closeAltium) {
    incomplete report is never green, and a route that left DRC violations is not green either (R2, U3, U2). */
 function pvResultTone(step, r) {
   const total = step === 'drc' ? r.total : step === 'route' ? r.drc_total : null;
-  if (step === 'drc' && (r.total > 0 || r.unrouted > 0)) return 'bad';
+  if (step === 'drc' && (r.total > 0 || r.unrouted > 0)) return r.unrouted > 0 || !r.by_class ? 'bad' : drcClassTone(r.by_class);       // no classes in the answer: never milder than red
   if ((step === 'drc' || step === 'route') && (r.complete === false || r.drc_complete === false)) return 'warn';
   if (total > 0) return 'warn';
   if (step === 'drc' && (total === undefined || total === null)) return 'warn';       // no total in the answer: nothing says the board is clean
@@ -1192,7 +1194,6 @@ async function loadPcb(container) {
   const root = $('.pv[data-pv="pcb"]');
   if (!root) return;
   root.outerHTML = pcbHTML();                               // the empty state and the picture have different frames
-  if (typeof ledgerAppendCard === 'function') ledgerAppendCard(container || $('#view'), 'pcb');       // the new frame needs its folded Findings dock again
   afterPcb();
 }
 /* The idea's board size differs from the outline the PcbDoc holds (the placer reads the size only when there is no outline): Layout offers
