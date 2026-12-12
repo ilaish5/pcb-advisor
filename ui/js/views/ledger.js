@@ -147,11 +147,19 @@ onAct('ledger-show', () => {
 });
 /* Each visit to a page starts with its chip panels closed (they were drawn from the last visit's state). */
 function ledgerVisit(container, page) {
-  if (!container || !page || ledgerDockPage === page) return;
-  ledgerDockPage = page;
-  if (typeof pvChipOpen === 'object') {
-    pvChipOpen[page] = '';
-    container.querySelectorAll('.pv-status-panel').forEach(p => { p.hidden = true; });
-    container.querySelectorAll('[data-act="pv-chip"]').forEach(b => b.setAttribute('aria-expanded', 'false'));
+  if (!container || !page) return;
+  if (ledgerDockPage !== page) {
+    ledgerDockPage = page;
+    if (typeof pvChipOpen === 'object') {
+      pvChipOpen[page] = '';
+      container.querySelectorAll('.pv-status-panel').forEach(p => { p.hidden = true; });
+      container.querySelectorAll('[data-act="pv-chip"]').forEach(b => b.setAttribute('aria-expanded', 'false'));
+    }
   }
+  // a screen that draws no notice area of its own (an empty Layout or Schematic, a Rules error, Library, Skills) still shows its Findings: one area under the header
+  const old = container.querySelector('[data-na-auto]');
+  if (old) old.remove();
+  if (container.querySelector('.pv-status')) return;
+  const h = container.querySelector('header.vh'), html = typeof noticeArea === 'function' ? noticeArea(page, []) : '';
+  if (h && html) h.insertAdjacentHTML('afterend', `<div data-na-auto="${esc(page)}">${html}</div>`);
 }

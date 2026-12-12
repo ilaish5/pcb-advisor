@@ -1194,6 +1194,7 @@ async function loadPcb(container) {
   const root = $('.pv[data-pv="pcb"]');
   if (!root) return;
   root.outerHTML = pcbHTML();                               // the empty state and the picture have different frames
+  if (typeof ledgerVisit === 'function') ledgerVisit(container || $('#view'), 'pcb');       // the new frame may have no notice area: Findings still show
   afterPcb();
 }
 /* The idea's board size differs from the outline the PcbDoc holds (the placer reads the size only when there is no outline): Layout offers

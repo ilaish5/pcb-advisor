@@ -80,6 +80,26 @@ def test_findings_are_one_chip_whose_count_is_the_open_count():
     assert _chip({"items": [], "error": "x"})["tone"] == "bad"                       # an unreadable list is never folded away silently
 
 
+def _visit(has_area, has_findings=True, redraw=False):
+    prog = ("const esc = s => String(s); let ledgerDockPage = '', inserted = [];\n"
+            "const noticeArea = (p, items) => %s ? '<div class=\"pv-status\">chip</div>' : '';\n"
+            "const stale = {removed: false, remove() { this.removed = true; }};\n"
+            "const header = {insertAdjacentHTML: (w, h) => inserted.push(h)};\n"
+            "const container = {querySelectorAll: () => [], querySelector: s => s === '[data-na-auto]' ? (%s ? stale : null) : s === 'header.vh' ? header : s === '.pv-status' ? (%s ? {} : null) : null};\n"
+            "%s\nledgerVisit(container, 'pcb');\nconsole.log(JSON.stringify({inserted, removed: stale.removed}));"
+            % (json.dumps(has_findings), json.dumps(redraw), json.dumps(has_area), _fn(LEDGER, "ledgerVisit")))
+    return _run(prog)
+
+
+def test_a_page_without_a_notice_area_still_gets_its_findings_chip():
+    """Empty Layout/Schematic, Rules error, Library, Skills draw no notice area of their own: the one generic place adds it under the header."""
+    out = _visit(has_area=False)
+    assert len(out["inserted"]) == 1 and "data-na-auto" in out["inserted"][0] and "pv-status" in out["inserted"][0]
+    assert _visit(has_area=True)["inserted"] == []                          # a page with its own area is not given a second one
+    assert _visit(has_area=False, has_findings=False)["inserted"] == []     # nothing to say: nothing added
+    assert _visit(has_area=True, redraw=True)["removed"] is True            # the page drew its own after ours: ours goes
+
+
 def test_no_second_dock_remains_and_the_notice_area_asks_for_the_chip():
     allsrc = "\n".join(p.read_text(encoding="utf-8") for p in JS.rglob("*.js"))
     css = "\n".join(p.read_text(encoding="utf-8") for p in (JS.parent / "styles").glob("*.css"))
