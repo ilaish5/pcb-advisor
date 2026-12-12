@@ -135,3 +135,10 @@ def test_u2_run_outjob_sends_the_close_after_the_last_outjob_command():
     src = (ROOT / "scripts/altium/bridge.py").read_text(encoding="utf-8")
     body = src[src.index("def run_outjob(project)"):]
     assert body.index('cmds += [("OUTJOB"') < body.index("cmds += _outjob_close_cmds(prj, target)") < body.index("run_commands(cmds, total_timeout=600)")
+
+
+def test_u2_an_unclear_docstate_never_closes_the_outjob(monkeypatch):
+    for reply, want in (([], []), (["garbled"], []), (["docstate open modified=1"], []),
+                        (["docstate open modified=0"], [("REVERT", "o.OutJob")]), (["docstate closed"], [("REVERT", "o.OutJob")])):
+        monkeypatch.setattr(bridge, "run_commands", lambda cmds, _r=reply, **kw: list(_r))
+        assert bridge._outjob_close_cmds("p.PrjPcb", "o.OutJob") == want

@@ -5108,7 +5108,8 @@ def _outjob_close_cmds(prj, target):
         state = run_commands([("PROJECT", str(prj)), ("DOCSTATE", str(target))])
     except BridgeError:
         return []
-    return [] if any(l.startswith("docstate open modified=1") for l in state) else [("REVERT", str(target))]
+    safe = any(l.startswith("docstate closed") or l.startswith("docstate open modified=0") for l in state)      # an unclear answer never closes
+    return [("REVERT", str(target))] if safe and not any(l.startswith("docstate open modified=1") for l in state) else []
 
 
 def run_outjob(project):
