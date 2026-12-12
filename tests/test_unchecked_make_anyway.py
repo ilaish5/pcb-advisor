@@ -135,7 +135,7 @@ def test_rejects_already_listed_in_a_report_not_read_in_full_are_named_and_have_
     gate = stages.outputs_stage(empty, {"bom": []})["gate"]
     assert gate["unchecked"]["code"] == "not_read_in_full" and gate["reject"] == 2
     js = ui_js()
-    assert "g.reject" in js and "JLC-reject)`" in js
+    assert "g.reject ? btn(outAnywayLabel('reject', g.reject)" in js      # P2: the label says what "anyway" means, with the reject count
 
 
 def test_the_board_stage_never_says_clean_when_the_rule_did_not_run(empty):
@@ -180,6 +180,6 @@ def test_a_decision_on_a_check_without_a_hash_does_not_carry_to_another_check(em
 
 def test_the_page_offers_a_labelled_make_anyway_on_the_block_and_on_the_card_and_says_not_checked():
     js = ui_js()
-    assert "g.unchecked ? btn('Make anyway'" in js and "item('route_unchecked')" in js
+    assert "g.unchecked ? btn(outAnywayLabel('unchecked')" in js and "item('route_unchecked')" in js      # P2: labelled in plain words
     assert "Not checked: ${esc(unch.why)}" in js and "stays \"not checked\"" in js
     assert "what: 'unchecked'" in js and "what: 'reject'" in js and "kind: (d && d.what) || 'reject'" in js

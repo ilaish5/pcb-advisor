@@ -17,6 +17,12 @@ workspace.load(reload=True)
 import project as pm  # noqa: E402
 pm.create("U02 Stream")
 import serve  # noqa: E402
+import model  # noqa: E402
+
+for _n in filter(None, os.environ.get("P_EXPORTS", "").split(",")):      # files the real /api/export route should serve (lane P)
+    _d = model.project_dir("U02 Stream") / "exports"
+    _d.mkdir(parents=True, exist_ok=True)
+    (_d / _n).write_bytes(b"x")
 
 serve.QUIET = True
 serve.recheck_async = lambda project, key: None

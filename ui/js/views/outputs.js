@@ -116,8 +116,8 @@ function outReadyCard(inPanel) {
   const row = (open, html, link) => `<li class="${open ? 'warn' : 'ok'}"><span class="out-rd-t">${html}</span> <span class="out-rd-acts">${link}</span></li>`;
   const unch = item('route_unchecked');       // the check cannot say whether every net is routed: never a pass; Make anyway is recorded as "not checked"
   const rej = bc['JLC-reject'] || 0;       // listed rejects count whatever the state of the report (a partial read still shows them)
-  const anyway = (rej ? ' ' + btn(`Make anyway (${rej} JLC-reject)`, {kind: 'link', size: 'sm', act: 'out-make-anyway', what: 'reject', title: 'Makes the files once with these rejects open and lists them in the order manifest'}) : '')
-    + (unch && !unch.made_anyway ? ' ' + btn('Make anyway (routing not checked)', {kind: 'link', size: 'sm', act: 'out-make-anyway', what: 'unchecked', title: 'Makes the files once; routing stays "not checked" in every record'}) : '');
+  const anyway = (rej ? ' ' + btn(outAnywayLabel('reject', rej), {kind: 'link', size: 'sm', act: 'out-make-anyway', what: 'reject', title: 'Makes the files once with these rejects open and lists them in the order manifest'}) : '')
+    + (unch && !unch.made_anyway ? ' ' + btn(outAnywayLabel('unchecked'), {kind: 'link', size: 'sm', act: 'out-make-anyway', what: 'unchecked', title: 'Makes the files once; routing stays "not checked" in every record'}) : '');
   return `<section class="out-ready" data-ready="1">${inPanel ? '' : '<h3>Before you order</h3>'}<ul>` +
     (unknown ? row(true, `${esc(unknown.label || 'Readiness could not be worked out')}: ${esc(unknown.why || '')}`, btn('Open DFM', {kind: 'link', size: 'sm', page: 'checks'})) : '') +
     row(!drc.state || !!(item('drc_state') || item('drc_reject') || item('drc_unclassified') || item('drc_cosmetic') || item('not_routed') || unch), drcText + (unch ? ` Not checked: ${esc(unch.why)}${unch.made_anyway ? ' (the files were made anyway)' : ''}.` : ''), btn('Open Layout', {kind: 'link', size: 'sm', page: 'pcb'}) + anyway.trim()) +
@@ -130,6 +130,11 @@ function outReadyChip() {       // every open count the server read back, in one
   if (!h) return null;
   const n = (h.match(/<li class="warn"/g) || []).length;
   return {k: 'out:ready', type: 'check', tone: n ? 'warn' : 'ok', label: n ? `Before you order: ${n} check${n === 1 ? '' : 's'} open` : 'Before you order: no checks open', title: 'The checks to settle before ordering', panel: h};
+}
+/* What the Make anyway button does, in words: it makes the files for a board JLC will not take. The reasons are the gate's own (board_open). */
+function outAnywayLabel(what, n) {
+  if (what === 'unchecked') return 'Make files although routing was not checked (JLC may reject the board)';
+  return `Make files for an unfinished board (JLC will reject it: ${outBoardOpen() || plural(n, 'DRC item') + ' it rejects'})`;
 }
 /* MADE-ANYWAY BEGIN */
 /* What Make anyway covers, in words, from the record the server read back (readiness.made_anyway): the issues accepted, nothing else. */
@@ -146,8 +151,9 @@ function outAnywayWords(ma) {
 }
 /* MADE-ANYWAY END */
 onAct('out-make-anyway', async (el, d) => {
+  const open = outBoardOpen();
   const r = await api('/api/outputs/make-anyway', {kind: (d && d.what) || 'reject'}, {soft: true});
-  toast(r && !r.error ? 'Make anyway recorded for this check: press Generate outputs now.' + (r.unchecked ? ' Routing stays "not checked" in the order note and manifest.' : '') : ((r && r.error) || "Couldn't record it."), null, r && !r.error ? {} : {bad: true});
+  toast(r && !r.error ? 'Okay: the files will be made for an unfinished board' + (open ? ' (' + open + ')' : '') + (d && d.what === 'unchecked' ? '. JLC may reject it' : '. JLC will reject it') + (r.unchecked ? '; routing stays "not checked" in the order note and manifest' : '') + '. Press Generate outputs.' : ((r && r.error) || "Couldn't record it."), null, r && !r.error ? {} : {bad: true});
   if (r && !r.error) { try { await refresh(true); } catch (err) { /* the toast already said it */ } }
 });
 /* The server's refusal starts "Not made yet:". Once files are in the list (made before, maybe out of date) that is not true: it says
@@ -170,8 +176,8 @@ function outBlockNote(where) {
   if (!why) return null;
   const items = outGapItems(g), bulk = outBulkItems(g);
   const pageBtn = btn(OUT_GATE_PAGE[g.page] || OUT_GATE_PAGE.checks, {kind: 'link', page: OUT_GATE_PAGE[g.page] ? g.page : 'checks'});
-  const anyway = g.unchecked ? btn('Make anyway', {kind: 'line', size: 'sm', act: 'out-make-anyway', what: 'unchecked', title: 'Routing is marked "not checked" in the order note and manifest'}) : '';
-  const rejBtn = g.reject ? btn(`Make anyway (${g.reject} JLC-reject)`, {kind: 'line', size: 'sm', act: 'out-make-anyway', what: 'reject', title: 'Makes the files once with these rejects open and lists them in the order manifest'}) : '';
+  const anyway = g.unchecked ? btn(outAnywayLabel('unchecked'), {kind: 'line', size: 'sm', act: 'out-make-anyway', what: 'unchecked', title: 'Routing is marked "not checked" in the order note and manifest'}) : '';
+  const rejBtn = g.reject ? btn(outAnywayLabel('reject', g.reject), {kind: 'line', size: 'sm', act: 'out-make-anyway', what: 'reject', title: 'Makes the files once with these rejects open and lists them in the order manifest'}) : '';
   const acts = pageBtn + rejBtn + anyway + outNcActs(bulk);
   const list = items.length ? `<details class="pv-more"><summary>Show the ${items.length} ${items.length === 1 ? 'pin' : 'pins'}</summary><ul>${items.map(outGapRow).join('')}</ul></details>` : '';
   const panel = `<p>${esc(outWhyWords(why))}</p>${list}<div class="acts">${acts}</div>`;
@@ -269,19 +275,22 @@ function outAgo(iso) {                        // "just now", "5 min ago", "2 h a
 const outFull = iso => (iso || '').replace('T', ' ').slice(0, 16);
 const outUrl = name => `/api/export/${encodeURIComponent(name)}?${q()}`;
 // Lineage (scripts/lineage.py): whether each file still matches what it was made from.
-const OUT_LIN = {fresh: ['Current', 'ok'], stale: ['Out of date', 'warn'], edited: ['Edited by hand', 'bad'], unknown: ['No record', '']};
+const OUT_LIN = {fresh: ['Current', 'ok'], stale: ['Out of date', 'warn'], edited: ['Edited by hand', 'bad'], unknown: ['Origin unknown: can\'t tell if current', '']};
 const outOld = files => files.filter(f => f.lineage && (f.lineage.status === 'stale' || f.lineage.status === 'edited'));
 function outLineage(f) {
   const l = f.lineage;
+  // the manufacturing files carry the board's own state whatever their lineage says (out of date, or no record at all): JLC sees the board, not the stamp
+  const gated = OUT_GATED_FILE.test(f.name || '') && outBoardOpen() && outBoardKind() !== 'accepted';
+  if (gated && !(l && OUT_LIN[l.status])) return tag('Board unfinished: JLC may reject it', 'warn', outBoardOpen());
   if (!l || !OUT_LIN[l.status]) return '';
   const [text, tone] = OUT_LIN[l.status];
   const made = l.written ? `Made ${outFull(l.written)}${l.tool ? ' by ' + l.tool : ''}${l.version ? ' (version ' + l.version + ')' : ''}.` : '';
   const why = (l.reasons || []).join('; ');
   const t = tag(text, tone, [made, why].filter(Boolean).join(' ') || (l.status === 'fresh' ? 'Matches the design it was made from' : ''));
   // "Current" only says the file matches the design; while the server's gate is closed the board itself is not finished (not routed or checked)
-  const open = l.status === 'fresh' ? outBoardOpen() : '';       // the board's own state from the server, whatever the gate page or a Make anyway says
+  const open = l.status === 'fresh' || gated ? outBoardOpen() : '';       // the board's own state from the server, whatever the gate page or a Make anyway says
   if (!open) return t;
-  return t + ' ' + (outBoardKind() === 'accepted' ? tag('Made with accepted risks', '', open) : tag('Board unfinished', 'warn', open));
+  return t + ' ' + (outBoardKind() === 'accepted' ? tag('Made with accepted risks', '', open) : tag(gated ? 'Board unfinished: JLC may reject it' : 'Board unfinished', 'warn', open));
 }
 
 /* ---------- Make again: rerun the exporter that made a stale or edited file (the lineage record's `tool`) ---------- */

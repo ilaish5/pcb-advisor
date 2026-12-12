@@ -397,7 +397,8 @@ function dfmZipBody() {
     : '<p>For assembly you also need the BOM and the pick and place file. Export them from Outputs.</p>';
   return out;
 }
-const dfmStep = (title, actions, body) => `<li class="dfm-step"><div class="dfm-step-h"><h3>${esc(title)}</h3>${actions ? `<div class="acts">${actions}</div>` : ''}</div>` +
+// o.done: the step is finished ("Done"); o.outside: it happens on the JLC website, not in this app
+const dfmStep = (title, actions, body, o) => `<li class="dfm-step${o && o.done ? ' done' : ''}"><div class="dfm-step-h"><h3>${esc(title)}</h3>${o && o.done ? tag('Done', 'ok') : ''}${o && o.outside ? tag('On the JLC website, outside this app', '') : ''}${actions ? `<div class="acts">${actions}</div>` : ''}</div>` +
   `${body ? `<div class="dfm-step-b">${body}</div>` : ''}</li>`;
 async function dfmFolderLoad() {
   const p = PROJECT;
@@ -414,17 +415,22 @@ function dfmGuideHTML(empty) {
   const zipBtn = btn(dfmZip && dfmZip.exists ? 'Make it again' : 'Get the zip', {kind: 'line', size: 'sm', act: 'dfm-zip', disabled: dfmZipBusy || !!held, title: held || undefined});
   const lock = !(dfmZip && dfmZip.exists), lockWhy = 'Get the Gerber zip first (step 1).';      // steps 2-4 need the zip: they stay locked until it exists
   const lockNote = lock ? `<p class="muted dfm-lock">${lockWhy}</p>` : '';
+  const open = typeof outBoardOpen === 'function' ? outBoardOpen() : '';
+  const unfinished = !!held || (!!open && (typeof outBoardKind !== 'function' || outBoardKind() === 'unfinished'));      // the board is not finished: JLC would reject what is uploaded
+  const next = unfinished && typeof nowList === 'function' ? nowList()[0] : null;
   const steps = [
-    dfmStep('Get the Gerber zip', zipBtn, (held ? `<p class="muted dfm-zip-why">The zip is held back: the reason is on Outputs.</p>` : '') + dfmZipBody()),
+    dfmStep('Get the Gerber zip', zipBtn, (held ? `<p class="muted dfm-zip-why">The zip is held back: the reason is on Outputs.</p>` : '') + dfmZipBody(), {done: !lock && !(dfmZip.missing || []).some(m => m.level === 'problem')}),
     dfmStep('Open jlcdfm.com and sign in', lock ? btn('Open jlcdfm.com', {kind: 'line', size: 'sm', disabled: true, title: lockWhy}) : `<a class="btn line sm" href="${DFM_JLC}" target="_blank" rel="noopener"><span>Open jlcdfm.com</span>${icon('ext', 's')}</a>`,
-      lockNote + '<p>Use your own JLCPCB account. The advisor never asks for your password.</p>'),
-    dfmStep('Upload and run the checks', '', lockNote + '<p>Upload the zip and run PCB DFM. For assembly, also run SMT DFM with the BOM and CPL. Then export the PDF report.</p>'),
+      lockNote + '<p>Use your own JLCPCB account. The advisor never asks for your password.</p>', {outside: true}),
+    dfmStep('Upload and run the checks', '', lockNote + '<p>Upload the zip and run PCB DFM. For assembly, also run SMT DFM with the BOM and CPL. Then export the PDF report.</p>', {outside: true}),
     dfmStep('Find my report', btn('Find my report', {kind: 'line', size: 'sm', act: 'dfm-find', disabled: dfmLooking || lock, title: lock ? lockWhy : undefined}),
       lockNote + `<p>Save the PDF in ${folder}. The advisor looks there when you come back to this window.</p>`),
   ];
   const ask = btn('Ask', {kind: 'line', size: 'sm', icon: 'chat', act: 'ask-jlc-upload', title: 'Ask the agent to walk you through the upload'});
   const hide = empty ? '' : btn('Hide', {kind: 'line', size: 'sm', act: 'dfm-guide'});
-  const lead = empty ? '<p class="dfm-lead">No report yet. The advisor prepares the files and picks up the report; you sign in and upload at JLC.</p>' : '';
+  const lead = held ? `<p class="dfm-lead">Nothing more here until the board is finished${next ? ': ' + esc(next.what) : ''}</p>`
+    : unfinished ? `<p class="dfm-lead">The board is not finished${next ? ': ' + esc(next.what) : ''}. A zip made now will be rejected by JLC.</p>`
+    : empty ? '<p class="dfm-lead">No report yet. The advisor prepares the files and picks up the report; you sign in and upload at JLC.</p>' : '';
   return section('How to check at JLC', `${lead}<ol class="dfm-steps">${steps.join('')}</ol>`, {id: 'dfm-guide', actions: ask + hide});
 }
 function dfmPendingHTML() {        // a report whose header does not say what it covers: ask, never guess
