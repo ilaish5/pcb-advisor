@@ -42,3 +42,7 @@ def test_m2_end_text_says_the_three_numbers():
     js = (UI / "views" / "bom.js").read_text(encoding="utf-8")
     fn = js[js.index("function bomStockEndText"):js.index("function bomFoot")]
     assert "Stock checked:" in fn and "in_stock" in fn and "short" in fn and "unknown" in fn
+
+
+def test_m3_find_a_part_starts_or_says_why():
+    _node("m_find_part.js")

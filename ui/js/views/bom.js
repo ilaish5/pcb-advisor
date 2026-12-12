@@ -600,10 +600,15 @@ onAct('bom-propose-missing', async (el, d) => {       // the role warning's one 
 onAct('bom-find-mpn',async (el, d) => {       // a line with no part number: one click asks the agent for a proposal card (approved as usual)
   const l = lineByKey(d.line || d.key);
   if (!l) return;
+  const what = [l.value || l.description, l.package].filter(v => v && !/^[-–—\s]+$/.test(v)).join(' ');
+  const text = `Propose a part number (MPN) for ${refsLabel(l.refs || [])}${what ? ` (${what})` : ''} as a BOM proposal card.`;
+  // while the agent works send() only queues the ask, which looked like a click that did nothing: say so, and never queue the same ask twice
+  const busy = typeof pending !== 'undefined' && pending;
+  if (busy && chatQueue.some(q => q.text === text)) { toast('Already asked: it waits for the agent to finish its current work.', null, {bad: false}); return; }
   if (typeof showChat === 'function') showChat();
   setView('chat');
-  const what = [l.value || l.description, l.package].filter(v => v && !/^[-–—\s]+$/.test(v)).join(' ');
-  send(`Propose a part number (MPN) for ${refsLabel(l.refs || [])}${what ? ` (${what})` : ''} as a BOM proposal card.`, {ctx: null, generated: true});
+  send(text, {ctx: null, generated: true});
+  if (busy) toast('The agent is busy with another request. This one is queued and goes next.', null, {bad: false});
 });
 onAct('check-all',async () => { await bomCheckStock(); });
 /* UX 10 (C33): approving proposals makes new BOM lines that have no stock answer yet (the agent's own lookup is not a supply record).
