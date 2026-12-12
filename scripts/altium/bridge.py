@@ -888,6 +888,8 @@ def report_progress(info):
     if fn:
         try:
             fn(info)
+        except progress.Cancelled:
+            raise                # Stop pressed while the router plans: nothing is drawn yet
         except Exception:        # noqa: BLE001 - showing progress never stops the work
             pass
 
@@ -4446,6 +4448,10 @@ def route_pcb(project, replace=False, keep_partial=False):
         _crystal_findings(project, res)
     if partial_kept:
         res["open_nets"] = open_nets
+        if route_failed_for_space(res["failed"]) or any("board bigger" in str(w) for _, w in res["failed"]):
+            offer = _size_offer(project, res)
+            if offer:
+                res["size_offer"] = offer          # the next step "a bigger board" as the size button of the answer
         res["summary"] += "; PARTIAL ROUTE, left open: " + ", ".join(f"{n} ({why[n]})" if n in why else n for n in open_nets)
         res["warnings"] = [f"open nets, not routed: {', '.join(open_nets)}"] + [f"route check: {m}" for m in res["problems"] if not m.startswith("not routed")] + res["warnings"]
     return res

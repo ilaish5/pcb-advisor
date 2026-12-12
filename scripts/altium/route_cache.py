@@ -65,6 +65,16 @@ def load(folder, k):
         return None
 
 
+def peek(folder):
+    """The saved plan whatever its key (what the board looked like when it was made), or None: the page reads from it that nets are open."""
+    if not folder:
+        return None
+    try:
+        return pickle.loads((pathlib.Path(folder) / NAME).read_bytes()).get("plan")
+    except Exception:       # noqa: BLE001
+        return None
+
+
 def clear(folder):
     """Remove the kept plan: a newer plan with no net open means an older "leave these open" offer no longer matches the board. Never raises."""
     try:
