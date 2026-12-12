@@ -561,6 +561,13 @@ function busyKey(el) {
   const box = el.closest('[data-pids]');          // the proposals a list-level button acts on are not in its own data-*
   return (d || 'text:' + el.textContent.trim()) + (box ? '|' + box.dataset.pids : '');
 }
+/* Every download (a Download link of a row, or a script's temporary link from bomDownload / fileDownload) says which file it started:
+   Chrome's own download bar can be hidden or blocked, and a click that shows nothing reads as broken. */
+document.addEventListener('click', e => {
+  const a = e.target.closest && e.target.closest('a[download]');
+  const name = a && (a.getAttribute('download') || decodeURIComponent(String(a.getAttribute('href') || '').split('?')[0].split('/').pop()));
+  if (name) toast('Downloaded ' + name);
+});
 document.addEventListener('click', async e => {
   const el = e.target.closest('button, tr[data-key], g.part, g[data-tab], g[data-act], a');
   if (!el) return;
