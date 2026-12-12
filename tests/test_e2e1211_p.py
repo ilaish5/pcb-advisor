@@ -56,6 +56,20 @@ def test_p2_make_anyway_words_zip_row_warning_and_no_record():
     assert r.returncode == 0, (r.stdout + r.stderr)[-3000:]
 
 
+def test_p3_unfinished_board_dfm_page_in_the_browser():
+    if not shutil.which("node") or subprocess.run(["node", "-e", "require('playwright')"], capture_output=True).returncode:
+        pytest.skip("node or its playwright module is not available")
+    srv = subprocess.Popen([sys.executable, str(JS / "chat_stream_server.py")], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                           env={**os.environ, "U02_LIFETIME": "90"})
+    try:
+        url = srv.stdout.readline().strip()
+        assert url.startswith("http://127.0.0.1:"), srv.stderr.read() if srv.poll() is not None else url
+        r = subprocess.run(["node", str(JS / "p_dfm.js"), url], capture_output=True, text=True, timeout=85)
+        assert r.returncode == 0, (r.stdout + r.stderr)[-3000:]
+    finally:
+        srv.kill()
+
+
 def test_p1_download_buttons_trigger_a_browser_download_and_a_notice():
     if not shutil.which("node") or subprocess.run(["node", "-e", "require('playwright')"], capture_output=True).returncode:
         pytest.skip("node or its playwright module is not available")
