@@ -253,3 +253,5 @@ Server restarted on e64de2a (port 8931), project Final-E2E-1212 (routed, 60x60).
 - **F3: PASS.** After Check board the chip "Board DRC: 0 to fix - 0 OK at JLC - 4 cosmetic" had a grey dot; after a page reload (16:23) it was still grey ("just now"). (One earlier reload at 16:15, before this check, showed "0 to fix - 9 OK at JLC - 4 cosmetic, 1 h ago", also grey: the "9 OK at JLC" count differs from the "0 OK" of the fresh run.)
 
 End state: Final-E2E-1212 routed 60x60, Idea 60x60, saved. Server on 8931. Lock deleted.
+
+O3 addendum (16:27): after I answered the agent's "Which board size do you want?" with "Keep 60 x 60 mm", it replied "the measured board outline in board_facts is now 60 x 60, so the earlier 70 x 70 reading is out of date" and kept 58% vs the 40% guideline as a recommendation only. So the agent does name the outline as its basis in that answer. Idea board size set back to 60x60 afterwards.
