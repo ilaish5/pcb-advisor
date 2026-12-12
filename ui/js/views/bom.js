@@ -359,7 +359,7 @@ function bomHTML(container) {
   let body;
   const pend = bomPending();
   if (!t.lines && pend.length) {
-    body = emptyState(`${bomPl(pend.length, 'proposed part')} waiting for your approval`, 'The agent proposed these parts in the chat. Approve them to add them to the BOM.',
+    body = emptyState(`${lineCountText(propCounts(pend).lines, propCounts(pend).parts)} proposed, waiting for your approval`, 'The agent proposed these parts in the chat. Approve them to add them to the BOM.',
       bomPendingBox(pend, 'bom-pend-empty'));
   } else if (!t.lines) {
     // B14 / W3: the one next action. Idea confirmed: ask the agent for the parts (one button). Not confirmed: the header's filled

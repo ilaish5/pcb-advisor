@@ -44,6 +44,35 @@ def test_m2_end_text_says_the_three_numbers():
     assert "Stock checked:" in fn and "in_stock" in fn and "short" in fn and "unknown" in fn
 
 
+M5_PROPS = [{"id": "p1", "status": "pending", "line": "L1", "changes": {"refs": ["R1", "R2", "R3"]}},
+            {"id": "p2", "status": "pending", "line": "L2", "changes": {"mpn": "X"}},          # no refs: the BOM line's refs
+            {"id": "p3", "status": "pending", "line": "L3", "changes": {"refs": ["U1"]}},
+            {"id": "p4", "status": "pending", "line": "L4", "changes": {"deleted": True}},      # a delete is not a proposed part
+            {"id": "p5", "status": "approved", "line": "L5", "changes": {"refs": ["C1"]}}]
+M5_BOM = [{"key": "L2", "refs": ["C5", "C6"]}]
+
+
+def test_m5_server_counts_lines_and_parts_in_one_function():
+    import sys
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import stages
+    assert stages.proposed_counts({"proposals": M5_PROPS, "bom": M5_BOM}) == {"lines": 3, "parts": 6}
+    assert stages.count_words(1, 1) == "1 line, 1 part" and stages.count_words(3, 6) == "3 lines, 6 parts"
+    st = stages.derive_stages if hasattr(stages, "derive_stages") else None
+    src = (ROOT / "scripts" / "stages.py").read_text(encoding="utf-8")
+    assert "proposed part')} waiting" not in src                       # the old "22 proposed parts" (it counted lines)
+
+
+def test_m5_ui_one_words_function_and_one_counter():
+    kit = (UI / "kit.js").read_text(encoding="utf-8")
+    chat = (UI / "chat.js").read_text(encoding="utf-8")
+    bom = (UI / "views" / "bom.js").read_text(encoding="utf-8")
+    assert "function lineCountText" in kit and "lineCountText(rows.length" in kit          # the table's own total says it
+    assert "function propCounts" in chat and "lineCountText(" in chat[chat.index("function propGroupTitle"):][:600]
+    assert "propCounts(" in bom and "proposed part')} waiting" not in bom                  # the BOM headline uses the same counter
+    assert "BOM line'" not in chat[chat.index("function propGroupTitle"):][:600]
+
+
 def test_m4_findings_on_a_non_drawing_page_open_inline_in_the_page():
     led = (UI / "views" / "ledger.js").read_text(encoding="utf-8")
     fn = led[led.index("function ledgerAppendCard"):]

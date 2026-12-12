@@ -32,6 +32,25 @@ def _plural(n, one, many=None):
     return f"{n} {one if n == 1 else (many or one + 's')}"
 
 
+def count_words(lines, parts):
+    """THE words for a count of BOM rows: a line is one BOM row, parts are the sum of their quantities (the UI's lineCountText says the same)."""
+    return f"{_plural(lines, 'line')}, {_plural(parts, 'part')}"
+
+
+def proposed_counts(model):
+    """{lines, parts} of the BOM proposals waiting for approval (a delete is no proposed part; the UI's propCounts counts the same way)."""
+    known = {l.get("key"): l for l in model.get("bom") or []}
+    lines = parts = 0
+    for p in model.get("proposals") or []:
+        c = p.get("changes") or {}
+        if p.get("status") != "pending" or p.get("kind", "bom") != "bom" or c.get("deleted") or c.get("remove") or str(p.get("kind") or "").startswith("delete"):
+            continue
+        refs = (c.get("refs") if isinstance(c.get("refs"), list) and c.get("refs") else None) or (known.get(p.get("line")) or {}).get("refs") or [p.get("line")]
+        lines += 1
+        parts += len(refs)
+    return {"lines": lines, "parts": parts}
+
+
 def _stage(sid, state, reason="", severity="", open_=0, gate=None, next_=None):
     return {"id": sid, "state": state, "severity": severity, "reason": reason, "open": int(open_ or 0),
             "gate": gate or {"blocked": False, "why": "", "page": ""}, "next": next_ or {"label": "", "act": ""}, "primary": False}
@@ -78,7 +97,8 @@ def bom_stage(model, pins=0):
         # W3: parts the agent proposed are waiting: approving them is the next step, whatever the idea says
         waiting = [p for p in model.get("proposals") or [] if p.get("status") == "pending" and p.get("kind", "bom") == "bom"]
         if waiting:
-            return _stage("bom", "not_started", f"{_plural(len(waiting), 'proposed part')} waiting for your approval", next_={"label": "Approve the proposed parts", "act": "go:bom"})
+            pc = proposed_counts(model)
+            return _stage("bom", "not_started", f"{count_words(pc['lines'], pc['parts'])} proposed, waiting for your approval", next_={"label": "Approve the proposed parts", "act": "go:bom"})
         # the next step is the idea only while it is not confirmed; after that the parts are the work (the chat chip said "Idea" for ever)
         if (model.get("idea") or {}).get("confirmed"):
             return _stage("bom", "not_started", "No parts yet", next_={"label": "Propose the parts", "act": "go:bom"})
@@ -790,7 +810,9 @@ def derive_now(model, stages, pins=0, idea_change=None):
         waiting.append(it)
     n_bom = sum(1 for p in model.get("proposals") or [] if p.get("status") == "pending" and p.get("kind", "bom") == "bom")
     if n_bom:
-        waiting.append(_item("bom:proposals", f"{_plural(n_bom, 'proposed part')} waiting for your approval", "Approve or dismiss them on the BOM page", "bom", tone="warn"))
+        pc = proposed_counts(model)
+        what = f"{count_words(pc['lines'], pc['parts'])} proposed" if pc["lines"] else _plural(n_bom, "proposed change")       # only deletes waiting: no parts to count
+        waiting.append(_item("bom:proposals", f"{what}, waiting for your approval", "Approve or dismiss them on the BOM page", "bom", tone="warn"))
     changed = bool(idea.get("confirmed") and idea.get("changed_since_confirm"))
     pins_item = _item("bom:pins", f"{_pins_words(pins)} to check", "Confirm them against the datasheet on the BOM page; this holds nothing back", "bom", tone="warn") if pins else None
     for sid in ORDER:
