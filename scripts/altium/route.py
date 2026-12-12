@@ -1326,6 +1326,8 @@ class Clock:
         of progress when no net closed (minus the number of overlaps left, for the negotiated engine: rip-ups that drop them count)."""
         self.done = done
         self.best_done = max(self.best_done, done)
+        if total:
+            self.best_done = min(self.best_done, total)      # the count said is never more than the nets in all
         if names is not None:
             self.open_names = list(names)
         key = (done, fine)
