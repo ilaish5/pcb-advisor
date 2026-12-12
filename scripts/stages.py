@@ -523,10 +523,22 @@ def _pcb_read(project):
         from altium import read_pcbdoc
         doc = read_pcbdoc(pcb)
         res = (bool(doc.get("components")), any(t.get("net") for t in doc.get("tracks") or []))
+        _PCB_NETS[project] = (key, len({t["net"] for t in doc.get("tracks") or [] if t.get("net")}))
     except Exception:       # noqa: BLE001 - never a guess
         res = None
     _PCB_MEMO[project] = (key, res)
     return res
+
+
+_PCB_NETS = {}
+
+
+def copper_nets(project):
+    """How many nets have a track on the linked PcbDoc (0 when it cannot be read)."""
+    if not _pcb_read(project):
+        return 0
+    hit = _PCB_NETS.get(project)
+    return hit[1] if hit else 0
 
 
 def _board_started(project, model):
