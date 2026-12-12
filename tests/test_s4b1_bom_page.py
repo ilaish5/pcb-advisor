@@ -262,7 +262,7 @@ def test_w3_parts_waiting_for_approval_make_approving_them_the_next_step_not_pro
     name = _project("w3s", idea=True, pending=2)
     code, state = get(server, "/api/state", name)
     bom = next(s for s in state["stages"] if s["id"] == "bom")
-    assert bom["next"]["label"] == "Approve the proposed parts" and "2 proposed parts waiting" in bom["reason"]
+    assert bom["next"]["label"] == "Approve the proposed parts" and "2 parts proposed, waiting for your approval" in bom["reason"]      # M5: one count wording (lines, parts)
     name = _project("w3t", idea=True)
     code, state = get(server, "/api/state", name)
     assert next(s for s in state["stages"] if s["id"] == "bom")["next"]["label"] == "Propose the parts"

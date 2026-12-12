@@ -58,7 +58,6 @@ def test_m5_server_counts_lines_and_parts_in_one_function():
     import stages
     assert stages.proposed_counts({"proposals": M5_PROPS, "bom": M5_BOM}) == {"lines": 3, "parts": 6}
     assert stages.count_words(1, 1) == "1 line, 1 part" and stages.count_words(3, 6) == "3 lines, 6 parts"
-    st = stages.derive_stages if hasattr(stages, "derive_stages") else None
     src = (ROOT / "scripts" / "stages.py").read_text(encoding="utf-8")
     assert "proposed part')} waiting" not in src                       # the old "22 proposed parts" (it counted lines)
 

@@ -160,6 +160,8 @@ def test_proposal_rows_show_all_refs_qty_total_and_fall_back_to_the_current_line
     """UX 11 (C26 C30): all refs + Qty + a total above the table; an edit reads unchanged fields from the current line."""
     core = CORE[CORE.index("function refRuns("):CORE.index("const LIBTXT")]
     chat = CHAT[CHAT.index("function propRowOf("):CHAT.index("/* pending list")]
+    i = CHAT.index("function propRefsOf(")
+    chat += "\n" + CHAT[i:CHAT.index("\n", i)] + "\n"          # M5: the one count reads a card's refs through it
     script = ("global.window=global;global.addEventListener=()=>{};global.document={addEventListener(){},querySelector(){return null},documentElement:{}};"
               "const propShow=(v)=>Array.isArray(v)?v.join(', '):(v==null?'':String(v));const propIsUnverified=()=>false;const propTicked=()=>true;"
               "const propKnownLcsc=()=>'';const propDelete=()=>null;"
@@ -176,4 +178,4 @@ def test_proposal_rows_show_all_refs_qty_total_and_fall_back_to_the_current_line
     o = json.loads(r.stdout)
     assert o["n"]["ref"] == "R1–R5" and o["n"]["qty"] == 5 and o["n"]["manufacturer"] == ""
     assert o["e"]["manufacturer"] == "Acme" and o["e"]["package"] == "0603" and o["e"]["value"] == "220n" and o["e"]["mpn"] == "M1"
-    assert "6 parts in 2 lines" in o["html"] and ">Qty<" in o["html"]
+    assert "2 lines, 6 parts" in o["html"] and ">Qty<" in o["html"]
