@@ -49,12 +49,13 @@ def test_the_record_carries_counts_only_when_counted_and_the_bar_follows_it():
 def test_route_reports_the_nets_left_per_segment_as_the_record():
     got = []
     clock = route.Clock(120, 600, progress=got.append, total=32)
-    clock.done, clock.segment = 15, 3
+    clock.note(15)
+    clock.segment = 3
     snap = clock.snapshot()
-    assert snap["what_now"] == "Routed 15 of 32 nets (segment 3)" and snap["unit"] == "nets" and (snap["done"], snap["total"]) == (15, 32)
+    assert snap["what_now"] == "Routed 15 of 32 nets at best (segment 3)" and snap["unit"] == "nets" and (snap["done"], snap["total"]) == (15, 32)
     assert progress.fraction(snap) == pytest.approx(15 / 32)
     clock.segment = 1
-    assert clock.snapshot()["what_now"] == "Routed 15 of 32 nets"
+    assert clock.snapshot()["what_now"] == "Routed 15 of 32 nets at best"
 
 
 def test_a_step_told_as_stages_reaches_the_runs_status_with_its_stage(run):
@@ -150,7 +151,7 @@ def test_the_row_shows_done_of_total_a_bar_width_and_the_sentence_only_in_detail
         "let S = {ops: {route: {say: 'usually 12 min to 17 min (last 4 runs)'}}}; let pvBusy = 'route', pvStartedAt = 1, pvStopping = false, pvRun = null, pvRunOpen = false;\n"
         "const pvClock = () => '4:10', pvDetailHTML = () => '';\n"
         + _const(PREV, "opsSay") + _const(PREV, "pvElapsedHTML") + _fn(PREV, "pvStepText") + _fn(PREV, "pvStepLine") + _const(PREV, "PV_NOSTOP") + _fn(PREV, "pvStopBtn")
-        + _fn(PREV, "pvBarFrac") + _const(PREV, "pvBarHTML2") + _const(PREV, "pvRunWords") + _const(PREV, "pvUsualShort") + _const(PREV, "pvTimeHTML")
+        + _fn(PREV, "pvBarFrac") + _const(PREV, "pvBarHTML2") + _const(PREV, "pvStartingWords") + _const(PREV, "pvRunWords") + _const(PREV, "pvUsualShort") + _const(PREV, "pvTimeHTML")
         + _const(PREV, "runRowHTML") + _fn(PREV, "pvRunLine") + "\n"
         "const out = {};\n"
         "pvRun = {running: true, steps: [{label: 'Routing', state: 'running'}], progress: {what_now: 'Routed 15 of 32 nets (segment 3)', done: 15, total: 32, unit: 'nets'}};\n"
@@ -160,6 +161,8 @@ def test_the_row_shows_done_of_total_a_bar_width_and_the_sentence_only_in_detail
         "out.staged = pvRunLine();\n"
         "pvRun = {running: true, steps: [{label: 'Routing', state: 'running'}], progress: {what_now: 'Starting'}};\n"
         "out.none = pvRunLine();\n"
+        "pvRun = {running: true, steps: [{label: 'Routing', state: 'running'}], progress: {what_now: 'Routed 0 of 0 nets', done: 0, total: 0, unit: 'nets'}};\n"
+        "out.zero = pvRunLine();\n"
         "console.log(JSON.stringify(out));")
     (tmp_path / "t.js").write_text(script, encoding="utf-8")
     r = subprocess.run([shutil.which("node"), str(tmp_path / "t.js")], capture_output=True, text=True, encoding="utf-8")
@@ -172,6 +175,7 @@ def test_the_row_shows_done_of_total_a_bar_width_and_the_sentence_only_in_detail
     assert out["open"].count("Altium will flash") == 1                                                          # said once, in Details
     assert "width:40.0%" in out["staged"] and 'aria-valuenow="40"' in out["staged"]                              # stage 3 of 5
     assert "run-bar-indet" in out["none"] and "aria-valuenow" not in out["none"]                                 # nothing counted: a thin moving bar
+    assert "0 of 0" not in out["zero"] and "Starting" in out["zero"] and "run-bar-indet" in out["zero"]          # item 5: total 0 is "Starting", never "0 of 0"
 
 
 # ---- review fixes: no stale record, a true clock, Stop for Place ----
@@ -205,3 +209,18 @@ def test_the_clock_reads_the_servers_start_and_never_sticks_at_zero():
 def test_place_offers_stop_for_the_next_chunk_and_other_last_steps_keep_the_icon():
     stop = _fn(PREV, "pvStopBtn")
     assert "&& pvBusy !== 'place'" in stop and "PV_NOSTOP" in stop and "next group of parts" in stop
+
+
+def test_the_latest_history_line_wraps_to_two_lines_with_the_full_text_in_the_title():
+    rule = re.search(r"\.pv-run-hist\{([^}]*)\}", CSS).group(1)
+    assert "line-clamp:2" in rule and "text-overflow" not in rule and "white-space:nowrap" not in rule
+    assert 'title="${esc(hist[hist.length - 1].text)}"' in PREV
+
+
+def test_a_resize_reads_the_state_again_so_the_chip_and_the_header_are_right_at_once():
+    after = _fn(PREV, "pcbAfterResize")
+    assert "refresh(true)" in after and "delete pvNote.pcb" in after and "loadPcb()" in after
+    for act in ("pcb-size-set", "pcb-outline-resize"):
+        body = PREV[PREV.index(f"onAct('{act}'"):]
+        body = body[:body.index("\n});")]
+        assert "pcbAfterResize()" in body, act
