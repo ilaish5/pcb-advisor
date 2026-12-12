@@ -197,7 +197,7 @@ function diffHTML(p) {
   const short = (p.role_finding ? `<p class="why" dir="auto">${tag('Check qty', 'warn')} ${esc(p.role_finding)}</p>` : '') +
     (p.role_finding && p.role_missing > 0 && p.line ? `<div class="acts">${btn('Propose the missing refs', {kind: 'line', size: 'sm', act: 'bom-propose-missing', line: p.line, title: 'Raises this card with the missing refs. You approve it as usual.'})}</div>` : '') +
     (p.linked_note ? `<p class="why" dir="auto">${tag('One move', 'warn')} ${esc(p.linked_note)}</p>` : '') +
-    (p.count_warning ? `<p class="why" dir="auto">${tag('Check qty', 'warn')} ${esc(p.count_warning)}</p><div class="acts">${btn('Ask the agent to fix the quantity', {kind: 'line', size: 'sm', act: 'prop-fix-qty', pid: p.id, line: p.line, title: 'Asks the agent in the chat to correct this card. You approve it as usual.'})}</div>` : '');       // R3: the role suggests more parts than the card has: a warning, the card is not blocked
+    (p.count_warning ? `<p class="why" dir="auto">${tag('Check qty', 'warn')} ${esc(p.count_warning)}</p>${fixQtyBtn(p.id, p.line)}` : '');       // R3: the role suggests more parts than the card has: a warning, the card is not blocked
   const ck = p.checks || {};   // R3 / W13: the datasheet-mandated checks (crystal gm_crit, regulator Tj); they inform, Approve stays available
   const checks = (ck.flags || []).map(t => `<p class="why" dir="auto">${tag('Fails a datasheet check', 'warn')} ${esc(t)}</p>`).join('') +
     (ck.not_determined || []).map(t => `<p class="why" dir="auto">${tag('Not checked', '')} ${esc(t)}</p>`).join('');
@@ -275,7 +275,7 @@ function propRowOf(p, extra) {
   const same = !p.new && (!c.mpn || c.mpn === known.mpn);
   const g = k => (c[k] === undefined && same && known[k] != null ? propShow(known[k], k) : f(k));
   return {id: p.id, ref: refsLabel(refs), qty: refs.length, isNew: !!p.new, mpn: g('mpn'), manufacturer: g('manufacturer'), package: g('package'), lcsc, value: g('value'),
-    role: g('role'), reason: p.reason, nosrc: propNoSource(p), short: p.role_finding, warns: [p.count_warning], unverified: propIsUnverified(p), checked: propTicked(p.id), ...extra};
+    role: g('role'), reason: p.reason, nosrc: propNoSource(p), short: p.role_finding, warns: [p.count_warning], fixQty: !!p.count_warning, line: p.line, unverified: propIsUnverified(p), checked: propTicked(p.id), ...extra};
 }
 /* pending list: one row per proposal, with its tick */
 function propListHTML(ps, cls) { return proposalTable(ps.map(p => propRowOf(p)), {cls, stack: true}); }

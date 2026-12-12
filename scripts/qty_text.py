@@ -8,7 +8,10 @@ _W = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7
 _N = r"(?:\d{1,2}|" + "|".join(_W) + r")"
 _VALUE = re.compile(r"(?<![\w.])\d+(?:[.,]\d+)?(?:[kKMuµnpR]\d*|[kKMuµnpm]?[FHΩ]|\s?ohms?|\s?%|\s?[mk]?[VAW]|\s?[kM]?Hz)(?![A-Za-z])|(?<![\w.])\d+[kKMuµnpR]\d+", re.I)
 _RATIO = re.compile(r"gain|attenuat|oversampl|multipli|safety|mains|class\s*[XY]", re.I)
-_PAIR = re.compile(r"(?<!differential )(?<!diff )(?<!twisted )\b(?:pair|both)\b", re.I)
+_NOUN = (r"(?:resistors?|caps?|capacitors?|leds?|diodes?|buttons?|switches|inductors?|ferrites?|beads?|"
+         r"pull[- ]?(?:up|down)s?|crystals?|fuses?)")
+# "pair" / "both" count only when tied to a part noun: "pair of resistors", "pull-downs pair", "both caps"; "a USB data pair" or "both channels" are not
+_PAIR = re.compile(rf"(?<!differential )(?<!diff )(?<!twisted )\bpair of\s+(?:[\w-]+\s+){{0,2}}?{_NOUN}\b|\b{_NOUN}\s+pair\b|\bboth\s+(?:[\w-]+\s+){{0,2}}?{_NOUN}\b", re.I)
 _TIMES = (re.compile(r"(?<![\w.])(" + _N + r")\s*[x×]\s+(?=[A-Za-z])", re.I),
           re.compile(r"(?<![\w.])[x×]\s?(\d{1,2})(?![\w.])"))
 _TWO = re.compile(r"\b(two|three|four|five|six)\s+(?:[\w.\-]+\s+){0,2}?(?:resistors?|caps?|capacitors?|leds?|diodes?|buttons?|switches|inductors?|"

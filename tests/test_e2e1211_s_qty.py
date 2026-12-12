@@ -14,7 +14,8 @@ def test_count_patterns(text, n):
 
 
 @pytest.mark.parametrize("text", ["per datasheet", "5.1k per JLC", "2.2k pull-up", "0.1uF", "100nF, 10uF", "one per supply pin", "per datasheet, 2 pins",
-                                  "gain x2", "", None])
+                                  "gain x2", "", None,
+                                  "Common-mode choke on the USB D+/D- pair", "ESD protection for both USB data lines", "Dual op-amp, both channels used"])
 def test_no_count_or_values_say_nothing(text):
     assert qty_text.text_count(text) is None
 
@@ -35,5 +36,39 @@ def test_proposal_path_warns_and_action_is_wired(empty):
     assert "count_warning" not in rec
     rec = store.propose_bom(empty, "R9", {"refs": ["R9"], "value": "5.1k", "role": "pull-up per datasheet"}, new=True)
     assert "count_warning" not in rec
-    js = open("ui/js/chat.js", encoding="utf-8").read() + open("ui/js/views/bom.js", encoding="utf-8").read()
-    assert "Ask the agent to fix the quantity" in js and "onAct('prop-fix-qty'" in js
+
+
+def test_a_note_on_the_card_is_read(empty):
+    rec = store.propose_bom(empty, "R1", {"refs": ["R1"], "value": "5.1k", "role": "CC pull-downs", "note": "pull-downs pair"}, new=True)
+    assert "2 parts" in rec["count_warning"]
+
+
+def _render(body):
+    import shutil
+    import subprocess
+    import tempfile
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node is not installed")
+    from ui_whole import ui_source
+    src = ui_source("js/kit.js", "js/core.js", "js/chat.js") + body
+    with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False, encoding="utf-8") as fh:
+        fh.write(src)
+    r = subprocess.run([node, fh.name], capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    return r.stdout.strip()
+
+
+def test_the_action_shows_on_a_lone_card_and_in_a_list():
+    out = _render("""
+const mkc = (id, line, w) => ({id, kind: 'bom', status: 'pending', line, new: true, changes: {refs: [line], value: '5.1k', role: 'x'}, reason: 'r', count_warning: w});
+const warned = mkc('p1', 'R1', 'says 2');
+const a = diffHTML(warned);
+const b = propListHTML([warned, mkc('p2', 'R2', '')]);
+const c = propListHTML([mkc('p2', 'R2', '')]);
+console.log(JSON.stringify([a.includes('data-act="prop-fix-qty"'), b.includes('data-act="prop-fix-qty"'), (b.match(/prop-fix-qty/g) || []).length, c.includes('prop-fix-qty'), b.includes('data-line="R1"')]));
+""")
+    assert out == "[true,true,1,false,true]"
+    bom = open("ui/js/views/bom.js", encoding="utf-8").read()
+    h = bom[bom.index("onAct('prop-fix-qty'"):]
+    assert "d.line" in h.split("onAct('check-all'")[0] and "send(text" in h

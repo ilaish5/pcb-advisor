@@ -267,6 +267,7 @@ function propNoSource(p) {
 }
 const NO_SOURCE_TIP = 'The card states a figure but names no datasheet page or Idea requirement: check it before you approve.';
 function noSourceTag(on) { return on ? tag('Value not backed by a datasheet', 'warn', NO_SOURCE_TIP) : ''; }       // says what is missing, in plain words
+function fixQtyBtn(pid, line) { return `<div class="acts">${btn('Ask the agent to fix the quantity', {kind: 'line', size: 'sm', act: 'prop-fix-qty', pid, line, title: 'Asks the agent in the chat to correct this card. You approve it as usual.'})}</div>`; }
 function proposalRow(r, decided, stack) {
   const cells = PTBL_COLS.map(([k, , c]) => `<td class="${c}" dir="auto">${r[k] || r[k] === 0 ? `<span class="${k === 'mpn' || k === 'lcsc' ? 'm' : ''}">${kesc(r[k])}</span>` : '<span class="muted">·</span>'}</td>`).join('');
   const flag = r.unverified ? '<span class="tag warn ptr-flag" title="The agent could not confirm this part number. Check it before you approve.">Unverified</span>' : '';
@@ -276,6 +277,7 @@ function proposalRow(r, decided, stack) {
   if (stack) {       // the narrow chat card: what the student must read goes on a line of its own under the part, wrapped, never in a column that scrolls away
     const cols = PTBL_COLS.length + 2 + (decided ? 1 : 0);
     const notes = [...new Set([r.short, ...(r.warns || [])].filter(Boolean))].map(t => `<p class="ptr-warn" dir="auto"><span class="tag warn ptr-flag">Check qty</span> <span>${kesc(t)}</span></p>`).join('') +
+      (r.fixQty ? fixQtyBtn(r.id, r.line) : '') +
       (r.unverified ? '<p class="ptr-warn" dir="auto"><span class="tag warn ptr-flag">Unverified</span> <span>The agent could not confirm this part number. Check it before you approve.</span></p>' : '') +
       (r.reason ? `<p class="ptr-reason muted" dir="auto">${kesc(r.reason)}</p>` : '');
     const cells2 = PTBL_COLS.map(([k, , c]) => `<td class="${c}" dir="auto">${r[k] || r[k] === 0 ? `<span class="${k === 'mpn' || k === 'lcsc' ? 'm' : ''}">${kesc(r[k])}</span>` : '<span class="muted">·</span>'}</td>`).join('');
