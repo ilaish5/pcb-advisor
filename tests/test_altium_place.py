@@ -709,3 +709,15 @@ def test_a_busy_altium_refuses_resize_and_place_before_anything_changes(empty, w
     finally:
         serve.STEP_LOCK.release()
     assert code == 409 and seen["lock"] == [] and seen["restored"] == []
+
+
+def test_resize_and_place_puts_the_ideas_size_back_too_when_place_is_refused(empty, world, monkeypatch):
+    import serve
+    import store
+    seen = _resize_then_place_env(monkeypatch, empty, world)
+    store.set_board_size(empty, 100, 80)
+    monkeypatch.setattr(serve, "step_refusal", lambda p, step: "A planning error.")
+    code, body, _ = serve.run_step_button(empty, None, "place", {}, resize={"width": 60, "height": 50, "set_idea": True})
+    board = (store.load_idea_working(empty) or {}).get("board") or {}
+    assert code == 400 and seen["restored"] == ["BK"] and body["resize_undone"] is True
+    assert (board.get("width_mm"), board.get("height_mm")) == (100, 80)        # the idea and the board agree again

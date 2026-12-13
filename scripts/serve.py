@@ -2436,8 +2436,10 @@ def resize_board(proj, bridge, data):
                      hold=False)      # no run line and no Stop on this button: a window of Altium's is refused at once, never waited for
         if _truthy(data.get("set_idea")) and not res.get("problems"):
             import idea_stale
+            old_board = dict((store.load_idea_working(proj) or {}).get("board") or {})
             before = idea_stale.want_size(store.load_idea_working(proj))
-            store.set_board_size(proj, w, h)      # a recommended size the student took is the idea's size too
+            store.set_board_size(proj, w, h)
+            res["idea_before"] = {"board": old_board, "size": before, "new": idea_stale.want_size(store.load_idea_working(proj))}      # a recommended size the student took is the idea's size too
             store.align_size_text(proj, owned_only=True, old=before)      # and the size words of the text the system wrote follow in the same step
     return res
 
@@ -2449,6 +2451,14 @@ def _undo_resize(project, bridge, resized, body):
         back = bool(resized.get("backup")) and bridge._restore(bridge._linked(project), bridge._project_pcb(project), resized["backup"])
     except Exception:       # noqa: BLE001
         back = False
+    ib = resized.get("idea_before")
+    if back and ib:          # the idea's size had followed the resize: it goes back too, so the idea and the board agree again
+        try:
+            ob = ib.get("board") or {}
+            store.set_board_size(project, ob.get("width_mm") or None, ob.get("height_mm") or None)
+            store.align_size_text(project, owned_only=True, old=ib.get("new"))
+        except Exception:       # noqa: BLE001
+            pass
     old = resized.get("old_box") or [0, 0, 0, 0]
     said = (f"The board was put back as it was before you clicked (the old size, {old[2] - old[0]:g} x {old[3] - old[1]:g} mm); the resize was undone."
             if back else f"The resize could not be undone by itself: the board before it is in {resized.get('backup') or 'the .advisor-backup folder'}.")
