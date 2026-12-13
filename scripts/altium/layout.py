@@ -42,6 +42,8 @@ BULK_F = 10e-6           # a cap above this is bulk, not decoupling: placed near
 XTAL_RELAX_MM = 3.0      # a crystal that finds no place within XTAL_NEAR_MM beside the others is also offered the places up to this much beyond it
 XTAL_RELAX_PLACES = 60   # ... but only the nearest this many of them (by the farthest pad)
 XTAL_NEAR_MM = 5.0       # a crystal farther than this from the MCU oscillator pins gets a finding (placement guideline, ST AN2867)
+SPREAD_FILL = 1.0       # the ICs (with their caps and room to route) are spread over this share of the board
+SPREAD_MAX_MM = 12.0     # the largest extra margin round an IC for that
 MAX_FILL = 0.55         # courtyard area / board area above which we refuse: nothing is left for routing
 MIL = 0.0254
 HOLE_RULE_MAX_MM = 6.3    # JLC drills up to this (jlc_preset Hole Size maximum): the board's rule is never set lower
@@ -1008,11 +1010,19 @@ def _plan_placement(parts, footprints, outline, clearance_mm, keep, connector_di
                  key=lambda r: -_area(info[r]))
     rest = [r for r in todo if r not in conns and r not in ics]
     cx, cy = (outline[0] + outline[2]) / 2, (outline[1] + outline[3]) / 2
-    roomy = area < 0.25 * board
+    # spread: the search for a free place runs outwards from the target and takes the nearest one, so with nothing else pulling, the
+    # parts pack tight round the first placed (a connector on an edge) and leave the rest of the board empty, and the router has no
+    # channels. Two pulls: targets are drawn towards the board middle (half way, always), and every IC keeps a margin round it that
+    # grows with the free area per IC (SPREAD_FILL of the board shared by the ICs), up to SPREAD_MAX_MM.
+    ic_cell = board * SPREAD_FILL / max(1, len(ics))
 
     def toward_middle(tgt):
-        """While the board is roomy the cluster is drawn towards its middle instead of crowding the connector."""
-        return ((tgt[0] + cx) / 2, (tgt[1] + cy) / 2) if roomy else tgt
+        """The cluster is drawn towards the middle of the board instead of crowding the connector."""
+        return (tgt[0] + cx) / 2, (tgt[1] + cy) / 2
+
+    def spread_mm(ref):
+        """Extra margin round an IC: half the difference between the side of its share of the board and its own side."""
+        return min(SPREAD_MAX_MM, max(0.0, (math.sqrt(ic_cell) - math.sqrt(_area(info[ref]))) / 2))
 
     # 1. connectors: flush with an edge, centred along it, opening turned outwards, pads kept edge_copper_mm from the edge
     sides = [("B", 270), ("L", 180), ("R", 0), ("T", 90)]
@@ -1909,7 +1919,8 @@ def _plan_placement(parts, footprints, outline, clearance_mm, keep, connector_di
         if checked_ic(ref) and any(is_rail(n) and pin_ok(ref, pad) and info[ref]["names"].get(pad, "").strip()
                                    for pad, (_, _, n) in info[ref]["pads"].items()):
             b = placed[ref]["box"]
-            halos.append([b[0] - HALO_MM, b[1] - HALO_MM, b[2] + HALO_MM, b[3] + HALO_MM])
+            h = HALO_MM + spread_mm(ref)
+            halos.append([b[0] - h, b[1] - h, b[2] + h, b[3] + h])
             add_obstacle(halos[-1])
     place_crystals(force=True)
     place_loads()
