@@ -302,7 +302,12 @@ def test_inner_copper_is_refused_on_two_layers_and_only_the_planes_pours_are_all
     base = {"pads": [pad("R1", "1", 5, 5, "A")]}
     assert route.capability_check(dict(base, regions=[pour])) and "inner layers" in route.capability_check(dict(base, regions=[pour]))[0]
     assert not route.capability_check(dict(base, regions=[pour]), layers=4)             # the plane's own pour
-    assert "inner layers" in route.capability_check(dict(base, regions=[pour], tracks=[track]), layers=4)[0]
+    # a net's own track on Mid-Layer 2 is what the router draws there (a partly routed 4 layer board is finished, AG): no refusal;
+    # a track without a net, or on Mid-Layer 1, is hand copper
+    assert not route.capability_check(dict(base, regions=[pour], tracks=[track]), layers=4)
+    assert "inner layers" in route.capability_check(dict(base, regions=[pour], tracks=[dict(track, net="")]), layers=4)[0]
+    assert "inner layers" in route.capability_check(dict(base, regions=[pour], tracks=[dict(track, layer=2)]), layers=4)[0]
+    assert "inner layers" in route.capability_check(dict(base, tracks=[track]))[0]                 # two layers: any inner copper
     assert "inner layers" in route.capability_check(dict(base, regions=[dict(pour, layer=4)]), layers=4)[0]
 
 
