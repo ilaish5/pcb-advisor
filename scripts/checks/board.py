@@ -32,7 +32,7 @@ from typing import Any
 REPO = pathlib.Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(REPO / "scripts"))
 import oscompat  # noqa: E402
-from altium.layout import is_linear_in_out  # noqa: E402
+from altium.layout import _abs_pad_rect, is_linear_in_out, real_body_boxes  # noqa: E402
 from altium.pcbdoc import read_pcbdoc  # noqa: E402
 from checks.orientation import check_passive_orientation  # noqa: E402
 from checks.silkscreen import check_silkscreen  # noqa: E402
@@ -128,8 +128,9 @@ def derive_opening_direction(comp: dict[str, Any], pads: list[dict[str, Any]]) -
         return None
     px = sum(x for x, _ in pts) / len(pts)
     py = sum(y for _, y in pts) / len(pts)
-    for source, key in (("3D body", "body_bbox_mm"), ("outline", "outline_bbox_mm")):
-        box = _box(comp.get(key))
+    body, outline = real_body_boxes(comp, [_abs_pad_rect(p) for p in pads if "x_mm" in p])        # a stray 3D body is not the part (as the placer plans)
+    for source, key, val in (("3D body", "body_bbox_mm", body), ("outline", "outline_bbox_mm", outline)):
+        box = _box(val)
         if box is None:
             continue
         bx, by = (box[0] + box[2]) / 2.0, (box[1] + box[3]) / 2.0
