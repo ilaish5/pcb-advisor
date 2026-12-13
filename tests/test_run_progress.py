@@ -223,4 +223,5 @@ def test_a_resize_reads_the_state_again_so_the_chip_and_the_header_are_right_at_
     for act in ("pcb-size-set", "pcb-outline-resize"):
         body = PREV[PREV.index(f"onAct('{act}'"):]
         body = body[:body.index("\n});")]
-        assert "pcbAfterResize()" in body, act
+        assert "pcbResize(el" in body, act
+    assert "pcbAfterResize()" in _fn(PREV, "pcbResize")
