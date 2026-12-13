@@ -2426,6 +2426,22 @@ def _ops_end(project, kind, t0, ok, only_if_running=False):
         print(f"(ops: end failed: {exc})", file=sys.stderr)
 
 
+def resize_board(proj, bridge, data):
+    """The board-size change of the Layout page (STEP_LOCK held by the caller): the PcbDoc's outline, and the idea's size when asked.
+    data["replace"]: copper outside the new outline does not refuse, the Place (Replace) that follows removes it."""
+    with project_busy(proj):
+        w, h = data.get("width"), data.get("height")
+        res = _gated(proj, bridge, "altium.resize_outline",
+                     lambda: bridge.resize_outline(proj, w, h, replace=True) if _truthy(data.get("replace")) else bridge.resize_outline(proj, w, h),
+                     hold=False)      # no run line and no Stop on this button: a window of Altium's is refused at once, never waited for
+        if _truthy(data.get("set_idea")) and not res.get("problems"):
+            import idea_stale
+            before = idea_stale.want_size(store.load_idea_working(proj))
+            store.set_board_size(proj, w, h)      # a recommended size the student took is the idea's size too
+            store.align_size_text(proj, owned_only=True, old=before)      # and the size words of the text the system wrote follow in the same step
+    return res
+
+
 def run_step_button(project, sess, step, data):
     """The Draw / Place / Route buttons: the click is the consent, so no wording check. Runs by itself what the step needs first
     (step_plan), all under one hold of STEP_LOCK. Returns (status, body, run id for step_ack)."""
@@ -5650,6 +5666,17 @@ class Handler(BaseHTTPRequestHandler):
         if path in ("/api/altium/draw-schematic", "/api/altium/place", "/api/altium/route", "/api/altium/import-rules", "/api/altium/run-outjob", "/api/altium/drc", "/api/altium/erc"):
             name = path.rsplit("/", 1)[1]
             step = {"draw-schematic": "draw", "import-rules": "rules", "run-outjob": "outputs"}.get(name, name)
+            if step == "place" and isinstance(data.get("resize"), dict):      # "Resize and place again": the resize (copper may lie outside), then Place (Replace), one click
+                from altium import bridge
+                if not STEP_LOCK.acquire(blocking=False):
+                    return self._send(409, {"error": "Altium is busy with another step; try again when it is done."})
+                try:
+                    resize_board(proj, bridge, {**data["resize"], "replace": True})
+                except bridge.BridgeError as exc:
+                    return self._send(409, {"error": str(exc)})
+                finally:
+                    STEP_LOCK.release()
+                data = {**data, "replace": True}
             code, body, run_id = run_step_button(proj, sess, step, data)
             self._send(code, body)
             step_ack(proj, run_id)        # this run's record only; a page that was reloaded mid-run finds "finished" or nothing, and says so
@@ -5660,14 +5687,9 @@ class Handler(BaseHTTPRequestHandler):
             if not STEP_LOCK.acquire(blocking=False):      # one Altium step at a time, the same lock the step buttons take
                 return self._send(409, {"error": "Altium is busy with another step; try again when it is done."})
             try:
-                with project_busy(proj):
-                    res = _gated(proj, bridge, "altium.resize_outline", lambda: bridge.resize_outline(proj, data.get("width"), data.get("height")),
-                                 hold=False)      # no run line and no Stop on this button: a window of Altium's is refused at once, never waited for
-                    if _truthy(data.get("set_idea")) and not res.get("problems"):
-                        import idea_stale
-                        before = idea_stale.want_size(store.load_idea_working(proj))
-                        store.set_board_size(proj, data.get("width"), data.get("height"))      # a recommended size the student took is the idea's size too
-                        store.align_size_text(proj, owned_only=True, old=before)      # and the size words of the text the system wrote follow in the same step
+                res = resize_board(proj, bridge, data)
+            except bridge.ResizeNeedsPlace as exc:      # copper would lie outside: nothing was changed, the page offers "resize and place again"
+                return self._send(409, {"error": str(exc), "resize_needs_place": True})
             except bridge.BridgeError as exc:
                 return self._send(409, {"error": str(exc)})
             finally:

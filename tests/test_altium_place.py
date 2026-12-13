@@ -625,3 +625,26 @@ def test_stop_between_chunks_closes_the_unsaved_board_and_runs_nothing_more(tmp_
         bridge._run_place_chunks(tmp_path / "a.PrjPcb", tmp_path / "a.PcbDoc", _place_cmds(10), ph)
     assert len(sent) == 3 and "REVERT" in sent[-1]
     assert not any("PCBSAVE" in s for s in sent)
+
+
+def test_resize_outline_with_replace_goes_ahead_when_copper_would_lie_outside(tmp_path, monkeypatch):
+    import altium.pcbdoc as pcbdoc
+    sent, shape = _resize_fakes(monkeypatch, tmp_path)
+    orig = pcbdoc.read_pcbdoc
+    extra = {"layer": 1, "x1_mm": 10.0, "y1_mm": 10.0, "x2_mm": 90.0, "y2_mm": 10.0, "in_component": False}
+    monkeypatch.setattr(pcbdoc, "read_pcbdoc", lambda p, geometry=False: {**orig(p, geometry), "tracks": list(orig(p, geometry).get("tracks", [])) + [extra]})
+    with pytest.raises(bridge.ResizeNeedsPlace):            # the refusal carries the flag the page turns into one confirm
+        bridge.resize_outline("p", 60, 50)
+    res = bridge.resize_outline("p", 60, 50, replace=True)
+    assert res["box"] == [0.0, 0.0, 60.0, 50.0] and "OUTLINERESIZE" in [x for run in sent for x in run]
+
+
+def test_resize_and_place_again_is_one_click_wired_through_serve_and_the_page():
+    root = pathlib.Path(bridge.__file__).resolve().parents[2]
+    srv = (root / "scripts" / "serve.py").read_text(encoding="utf-8")
+    assert '"resize_needs_place": True' in srv and 'data.get("resize")' in srv and "resize_board(proj, bridge, {**data[\"resize\"], \"replace\": True})" in srv
+    assert srv.index('data.get("resize")') < srv.index("code, body, run_id = run_step_button(proj, sess, step, data)")
+    js = (root / "ui" / "js" / "views" / "previews.js").read_text(encoding="utf-8")
+    assert "r.resize_needs_place" in js and "Resizing takes up the routing and places the parts again. Resize and place again?" in js
+    assert "pvRunStep('place', true, false, false," in js        # Place (Replace) with the progress row, one run
+    assert "function askConfirm(" in (root / "ui" / "js" / "core.js").read_text(encoding="utf-8")

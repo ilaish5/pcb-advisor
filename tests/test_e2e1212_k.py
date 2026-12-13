@@ -255,6 +255,8 @@ def test_d6_every_button_route_goes_through_gated():
     for route, call in (("/api/library/build", "bridge.build_library("), ("/api/altium/outline-resize", "bridge.resize_outline(")):
         i = src.index(f'if path == "{route}"')
         seg = src[i:src.index("\n        if path ==", i + 10)]
+        if "resize_board(" in seg:      # the endpoint calls the shared function that holds the gate
+            seg = src[src.index("def resize_board("):src.index("def run_step_button(")]
         assert call in seg and "_gated(" in seg and seg.index("_gated(") < seg.index(call), route     # the call is inside the gate's lambda
     run = src[src.index("def _run_step("):src.index("def _uses_altium(")]
     assert "_gated(project, bridge, _STEP_KEY[step], the_step)" in run

@@ -837,7 +837,7 @@ function pvCompact(text, warnings) {
   const sp = t.lastIndexOf(' ', max);
   return {head: t.slice(0, sp) + ' ...', rest: t.slice(sp).trim(), warnings: warns};
 }
-async function pvRunStep(step, replace, partial, closeAltium) {
+async function pvRunStep(step, replace, partial, closeAltium, resize) {
   const c = PV_STEPS[step];
   if (pvBusy) return;
   pvBusy = step;
@@ -846,7 +846,7 @@ async function pvRunStep(step, replace, partial, closeAltium) {
   renderCenter(true);
   pvPollStart(false);
   let r = null, lost = false;
-  try { r = await api(c.url, {replace: !!replace, ...(partial ? {keep_partial: true} : {}), ...(closeAltium ? {close_altium: true} : {})}, {soft: true}); } catch (err) { lost = true; }
+  try { r = await api(c.url, {replace: !!replace, ...(partial ? {keep_partial: true} : {}), ...(closeAltium ? {close_altium: true} : {}), ...(resize ? {resize} : {})}, {soft: true}); } catch (err) { lost = true; }
   pvPollStop();
   await pvFinish(step, r, lost, {replace: !!replace, partial: !!partial});
 }
@@ -1320,27 +1320,34 @@ async function pcbAfterResize() {       // a resize changes what the stages and 
   try { await refresh(true); } catch (e) { /* the toast already said it */ }
   await loadPcb();
 }
+/* One resize path for both buttons. A board with routing that the new outline would cut refuses and changes nothing; the student gets ONE
+   confirm, and the click resizes and places again (Replace) in one run with the progress row. */
+async function pcbResize(el, w, h, setIdea) {
+  el.disabled = true;
+  try {
+    const r = await api('/api/altium/outline-resize', {width: w, height: h, ...(setIdea ? {set_idea: true} : {})}, {soft: true});
+    if (r.resize_needs_place) {
+      el.disabled = false;
+      if (await askConfirm({title: 'Resize the board', text: 'Resizing takes up the routing and places the parts again. Resize and place again?', confirm: 'Resize and place again'})) {
+        await pvRunStep('place', true, false, false, {width: w, height: h, ...(setIdea ? {set_idea: true} : {})});       // the run's own answer replaces the old notice and reads the state again
+      }
+    } else if (r.error) { toast(r.error, null, {bad: true}); el.disabled = false; }       // a refusal is always a failure toast: it stays until dismissed, never a success-looking notice
+    else {
+      toast(r.warnings && r.warnings.length ? 'Board resized. ' + r.warnings[0] : 'Board resized to ' + w + ' × ' + h + ' mm');
+      await pcbAfterResize();
+    }
+  } catch (err) { toast(err.message || 'The board could not be resized', null, {bad: true}); el.disabled = false; }
+  await loadPcbOutline();
+}
 onAct('pcb-size-set', async (el, d) => {       // the recommended size: the same resize path, and the idea takes the size too
   const w = Number(d.w), h = Number(d.h);
   if (!(w > 0 && h > 0)) return;
-  el.disabled = true;
-  try {
-    const r = await api('/api/altium/outline-resize', {width: w, height: h, set_idea: true});
-    toast(r.warnings && r.warnings.length ? 'Board resized. ' + r.warnings[0] : 'Board resized to ' + w + ' × ' + h + ' mm');
-    await pcbAfterResize();
-  } catch (err) { toast(err.message || 'The board could not be resized', null, {bad: true}); el.disabled = false; }       // a refusal is always a failure toast: it stays until dismissed, never a success-looking notice
-  await loadPcbOutline();
+  await pcbResize(el, w, h, true);
 });
 onAct('pcb-outline-resize', async (el) => {
   const o = pcbOutline;
   if (!o || !o.idea) return;
-  el.disabled = true;
-  try {
-    const r = await api('/api/altium/outline-resize', {width: o.idea[0], height: o.idea[1]});
-    toast(r.warnings && r.warnings.length ? 'Board resized. ' + r.warnings[0] : 'Board resized to ' + o.idea[0] + ' × ' + o.idea[1] + ' mm');
-    await pcbAfterResize();                     // the picture and the state are read again
-  } catch (err) { toast(err.message || 'The board could not be resized', null, {bad: true}); el.disabled = false; }       // a refusal is always a failure toast: it stays until dismissed, never a success-looking notice
-  await loadPcbOutline();
+  await pcbResize(el, o.idea[0], o.idea[1], false);
 });
 function afterPcb() {
   loadPcbOutline();
