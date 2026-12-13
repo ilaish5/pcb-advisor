@@ -110,7 +110,8 @@ def test_the_server_carries_the_size_offer_of_a_refused_step(empty):
 def test_the_running_line_says_how_long_it_can_take(tmp_path, monkeypatch):
     c = route.Clock(120, 1200, None, t0=1000.0, total=5)
     assert c.text().endswith("This can take up to about 20 min") and c.snapshot()["text"].startswith("Routing: 0 of 5")
-    assert route.Clock(20, None, None, t0=1.0).text().endswith("up to about 1 min")
+    assert route.Clock(20, None, None, t0=1.0, total=5).text().endswith("up to about 1 min")
+    assert route.Clock(20, None, None, t0=1.0).text() == "Starting"      # before the nets are counted the row says only that (W)
     _route_fakes(monkeypatch, tmp_path)
     events = []
     with bridge.progress_to(events.append):

@@ -18,7 +18,7 @@ def test_superseded_card_reads_replaced(tmp_path):
     i = chat.index("function diffHTML"); j = chat.index("\n}\n", i) + 3
     k = chat.index("function propsHTML"); m = chat.index("\n}\n", k) + 3
     js = ("const esc = s => String(s ?? ''), icon = n => '<i ' + n + '>', btn = () => '', tag = () => '', chip = () => '';\n"
-          "const propChangedKeys = () => ['mpn'], propDelete = () => null, propLabel = k => k, propLower = s => s, propPlural = () => '', lineByKey = () => null, propDeleteHTML = () => '';\n"
+          "const propChangedKeys = () => ['mpn'], propDelete = () => null, propLabel = k => k, propLower = s => s, propPlural = () => '', lineByKey = () => null, propDeleteHTML = () => '', propKeyLabel = (p, k) => k;\n"
           + chat[i:j] + "\nlet S = {proposals: []}; const propDelete2 = 0;\n"
           "const one = {id: 'p1', status: 'rejected', decided_by: 'superseded', line: 'SW1', new: true, changes: {}};\n"
           "const human = {id: 'p2', status: 'rejected', decided_by: 'student', line: 'D1', new: true, changes: {}};\n"

@@ -117,9 +117,9 @@ def _fn(name, upto):
 
 
 def test_hebrew_chips_warning_header_and_retry_follow_the_chat_language():
-    src = (_is_he() + _fn("chatActGroupChip", "onAct('chat-act-notes'") + _fn("chatActChip", "function chatActGroupChip") +
+    src = (_is_he() + _fn("chatActGroupChip", "onAct('chat-act-notes'") + _fn("chatIdeaLink", "function chatActChip") + _fn("chatActChip", "function chatActGroupChip") +
            "const CHAT_DONE_HE" + CHAT_JS.split("const CHAT_DONE_HE", 1)[1].split("/* A notice about files", 1)[0] + _fn("chatWarnHTML", "/* which engine"))
-    js = ("() => { let CONFIG = {user: {language: 'auto'}}; const esc = t => String(t); const CHAT_KEPT = /x^/, CHAT_ACT_REF = /x^/, CHAT_ACT_NOTES = /x^/;"
+    js = ("() => { let CONFIG = {user: {language: 'auto'}}; const esc = t => String(t); const CHAT_KEPT = /x^/, CHAT_ACT_REF = /x^/, CHAT_ACT_NOTES = /x^/, CHAT_ACT_IDEA = /x^/;"
           "const chatActVerb = () => '', CHAT_ACT_VERB_MANY = {}, CHAT_ACT_MANY = {}, CHAT_ACT_VERB_MANY_HE = {}, CHAT_ACT_MANY_HE = {}, CHAT_SAVE_HE = ''; const CHAT_ACT_LABELS = {'library.build': 'Library built'};" + src +
           "const g = k => ({a: k, n: 1, all: [k], key: k});"
           "const out = {chip: chatActGroupChip(g('idea.describe'), true), many: chatActGroupChip({a: 'idea.propose: x', n: 4, all: [], key: 'idea.propose'}, true),"

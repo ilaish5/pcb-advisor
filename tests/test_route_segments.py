@@ -199,7 +199,8 @@ def test_a_router_that_reaches_the_longest_time_keeps_what_it_routed_and_names_t
 
 def test_the_first_state_comes_at_once_and_there_is_never_a_gap_over_ten_seconds(clock):
     res, events, spent, _ = _run(clock, 10 ** 9, None)
-    assert events and events[0]["done"] == 0 and events[0]["text"].startswith("Routing: 0 of")
+    events = [e for e in events if "elapsed" in e]      # the progress records; a result line the router also reports ({"event": ...}) has no clock
+    assert events and events[0]["done"] == 0 and events[0]["text"] == events[0]["what_now"] == "Starting"
     stamps = [e["elapsed"] for e in events]
     assert stamps[0] <= 2 and max(b - a for a, b in zip(stamps, stamps[1:])) <= 10, stamps
     assert events[-1]["done"] >= events[0]["done"] and all(e["total"] for e in events[1:])
@@ -238,7 +239,7 @@ def test_route_on_passes_the_segment_and_the_ceiling_and_the_callback(tmp_path, 
         bridge.route_on(tmp_path / "P.PrjPcb", tmp_path / "B.PcbDoc")
     assert got["seconds"] == route.SEGMENT_S == 120.0 and got["max_seconds"] == route.SECONDS_MAX
     assert callable(got["progress"])
-    assert any(e.get("text", "").startswith("Routing: ") for e in events), events
+    assert any(e.get("text") == "Starting" and e.get("segment") == 1 and e.get("ceiling_s") for e in events), events      # the router's own progress record (W shape: what_now + text)
     got.clear()
     bridge.route_on(tmp_path / "P.PrjPcb", tmp_path / "B.PcbDoc", seconds=20)       # a caller that names seconds names the cap
     assert got["seconds"] == 20 and got["max_seconds"] is None and got["progress"] is None

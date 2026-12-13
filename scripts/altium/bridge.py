@@ -2531,14 +2531,14 @@ def draw_schematic(project, sheet=None, replace=False, _split=True):
         phs = _placeholder_reasons(sh, syms, lib_why)
         by_ref = {p.get("ref"): p for p in sh.get("parts", []) if isinstance(p, dict)}
         names, mine = set(draft_names), {}
-        for ref, ph in phs.items():
+        for ref, pl in phs.items():
             name, n = draw.placeholder_name(ref), 1
             while name in names:
                 n += 1
                 name = f"{draw.placeholder_name(ref)}_{n}"
             names.add(name)
-            ph["name"], ph["schlib"], ph["sheet"] = name, str(draft_library_path(project)), sid
-            mine[name] = draw.placeholder(by_ref[ref], ph["why"], name)
+            pl["name"], pl["schlib"], pl["sheet"] = name, str(draft_library_path(project)), sid
+            mine[name] = draw.placeholder(by_ref[ref], pl["why"], name)
         plan = draw.plan_sheet(sh, syms, lp["schlib"], doc, replace=replace and doc not in adopted,
                                aliases=aliases, placeholders=phs)      # a sheet taken over as empty is never wiped: anything on it stops the draw
         if plan["errors"]:
@@ -2567,7 +2567,7 @@ def draw_schematic(project, sheet=None, replace=False, _split=True):
             raise Fixable(plan["fix_code"], msg) if plan.get("fix_code") in NEUTRAL_CODES else BridgeError(msg)
         draft_names |= set(mine)
         draft_items.update(mine)
-        plan["draft"] = [{"sheet": sid, "ref": r, "why": ph["why"], "detail": ph["detail"]} for r, ph in phs.items()]
+        plan["draft"] = [{"sheet": sid, "ref": r, "why": pl["why"], "detail": pl["detail"]} for r, pl in phs.items()]
         # a footprint link is checked on the sheet only for a part that has one: a placeholder has none, and a footprint in error was never
         # written to the PcbLib (the part's schematic symbol is fine; the placement refuses it)
         plans.append((sid, doc, plan, {r: (None if r in phs or r in fp_bad else (manifest.get(key.get(r)) or {}).get("footprint")) for r in key}))

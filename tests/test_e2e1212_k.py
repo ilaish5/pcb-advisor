@@ -153,7 +153,7 @@ def test_k2_rendered_stop_button_while_waiting(tmp_path):
         "const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');\n"
         "globalThis.addEventListener = () => {}; globalThis.document = {addEventListener() {}};\n"
         + (REPO / "ui" / "js" / "kit.js").read_text(encoding="utf-8") + "\n"
-        "let pvStopping = false, pvRun = null;\n" + _fn(PREV, "pvStopBtn") + "\n"
+        "let pvStopping = false, pvRun = null, pvBusy = '';\n" + PREV[PREV.index("const PV_NOSTOP"):PREV.index(";\n", PREV.index("const PV_NOSTOP")) + 2] + _fn(PREV, "pvStopBtn") + "\n"
         "const out = {};\n"
         "pvRun = {running: true, steps: [{label: 'Checking the board', state: 'running'}]};\n"
         "out.quiet = pvStopBtn();\n"
