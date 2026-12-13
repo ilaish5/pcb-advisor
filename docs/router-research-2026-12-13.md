@@ -318,6 +318,60 @@ What the numbers show:
 - The router change in Q2 makes the edge cases recoverable without a bigger board. It does not make up for a long-wired placement.
 - A cheap generic hint for the placer batch: report HPWL after placing, and prefer the candidate with the lower HPWL.
 
+## Q5 (added at the owner's request). Can Altium's own autorouter (Situs) do the first pass?
+
+Live test, 13/12 09:46–10:20, on a copy of the 60×60 31/32 board (`20261213-013342`). The copy lives in
+`C:\Users\Public\Documents\Altium\situs-test-1213\`. The project files were not touched, and the Altium lock was held for the
+whole test.
+
+**How it ran:**
+
+1. `RunProcess('PCB:AutoRoute')` with `Action=All`, from a sandbox script. It opens the modal `TSitusSetup` dialog ("Situs
+   Routing Strategies") and waits. This confirms the 23/10 note.
+2. `BM_CLICK` on the dialog's "Route All" button does nothing, because `TXPBitBtn` ignores it.
+3. A posted `WM_LBUTTONDOWN` / `WM_LBUTTONUP` addressed to that button works. This is the same way the MCP server's `run_drc`
+   presses "Run" (`altium-mcp/server/drc.py`). No real mouse is used, and nothing outside Altium is touched.
+4. Situs routed for about 2 minutes. `RunProcess` then returned, and the script ended normally.
+
+**Result:**
+
+| check | result |
+|---|---|
+| Signal nets | all routed, BOOT0 included (13 tracks). `get_unrouted_connections` reported 0 before the repour |
+| Clearance, short circuit, width (Altium DRC) | 0, 0, 0 |
+| Vias inside SMD pads | 0. No via touches a pad edge either |
+| Vias | 39, down from 96 |
+| Tracks per layer | top 280, bottom 28, **mid1 (GND plane) 7, mid2 (+3V3 plane) 5** |
+| Plane nets after the repour | **51 open connections**: GND 33, +3V3 18. The +3V3 pour on mid2 poured 0 regions |
+| Silk to solder mask | 16 hits, from new vias and tracks near reference designators |
+
+**Why the plane nets break:** "Lock All Pre-routes" is off by default, so Situs ripped up the drop vias that join the GND and
++3V3 pads to their planes; only 2 GND and 0 +3V3 vias are left. It treats the unrepoured pours as if they still connected those
+pads, and it routes signal tracks through both plane layers. Until the pours are repoured, the board looks complete
+(`get_unrouted_connections` = 0). After the repour, the planes are cut off.
+
+**What this means:**
+
+- Situs can be started from a script, using the same dialog press the MCP server already uses for DRC. The claim that it
+  "cannot run from a script" no longer holds. It does need a modal dialog pressed from outside, which is less robust than our own
+  router.
+- It closed the net our router could not close, at the same placement, in about 2 minutes, with clean clearances and no via in a
+  pad.
+- It does not respect our plane model. A first pass by Situs would need, before it runs:
+  - the planes kept off the routing layers, either as plane layers in the stack or with a routing-layers rule that excludes mid1
+    and mid2;
+  - the drop vias locked as pre-routes.
+  
+  After it runs, our own steps would follow: repour, check that every plane still reaches all its pads (`solid_cut` /
+  `pour_cut`), add missing drop vias, then run DRC.
+- **Not tested yet:**
+  - a run from a board with no copper;
+  - a run with mid1 and mid2 kept off the routing layers;
+  - how stable the result is from run to run;
+  - whether Situs ever puts a via in a pad on denser boards.
+
+  These are the next live checks, if this path is taken.
+
 ## Appendix: experiment scripts (not committed)
 
 Copies are in the shared notes folder of this group of sessions, under `router-research-1213-scripts/`, with the JSON outputs of
