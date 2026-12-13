@@ -2133,7 +2133,7 @@ def _run_progress(project, info):
             return
         if run and run.get("running"):
             run["progress"] = {"text": str(info.get("text", ""))[:200], "at": time.time(),
-                                **{k: info[k] for k in ("elapsed", "done", "total", "unit", "what_now", "phases", "open", "segment", "phase", "stopped", "quiet_s") if k in info}}
+                                **{k: info[k] for k in ("elapsed", "done", "total", "unit", "what_now", "phases", "open", "segment", "phase", "stopped", "quiet_s", "ceiling_s") if k in info}}
 
 
 LIB_PROGRESS = {}        # project -> what the running library build says it is doing (read by /api/library/progress)

@@ -124,14 +124,14 @@ def rebase_after_rules(project, old_sha, note="the design rules were written int
         newest = {}
         for i, r in enumerate(recs):
             op = r.get("op")
-            if op in OPS:
+            if op in OPS and op != "drc":      # Apply rules changes exactly what the rule check checks: a DRC result is never carried over
                 if r.get("pcb_sha256") == old_sha:
                     newest[op] = (i, r)
                 else:
                     newest.pop(op, None)       # a newer record made on another file: that op is already out of date
         n = 0
         for _, r in sorted(newest.values(), key=lambda t: t[0]):
-            store.append(project, LOG, {**{k: v for k, v in r.items() if k not in ("seq", "stale")}, "ts": store.now_ms(), "pcb": pcb,
+            store.append(project, LOG, {**{k: v for k, v in r.items() if k not in ("seq", "stale", "drc")}, "drc": None, "ts": store.now_ms(), "pcb": pcb,
                                         "pcb_sha256": sha, "warnings": list(r.get("warnings") or []) + [note]})
             n += 1
         return n

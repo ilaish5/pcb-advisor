@@ -725,7 +725,7 @@ function pvResultChip(page) {
   const grouped = n.seeded && !n.step && page === 'pcb' && S && S.board_check && S.board_check.total ? `<p class="muted">${esc(plural(S.board_check.total, 'violation'))} in all, counted by who rejects them at JLC. The Findings under the drawing are the open findings (one per cause): a different count.</p>` : '';
   const so = pvSaveOffer(n, pvBusy);       // the refusal "the board was not saved" carries its one click beside the chip, not only inside it
   const soBtn = so ? btn(so.label, {size: 'sm', kind: 'pri', act: 'altium-save-board', step: so.step, replace: so.replace, partial: so.partial, title: so.title}) : '';
-  return {k: page + ':step', fact: n.step === 'erc' ? 'erc' : undefined, type: 'check', tone, label, title: c.head, acts: (soBtn + (n.ignoreHand ? pvIgnoreBtn(n.ignoreHand) : '') + pvUnsyncedBtns(n)) || undefined, panel: `<p>${esc(c.head)}</p>${rest}${n.diff ? `<p class="muted">${esc(`The last placement had ${plural(n.diff.was, 'warning')}, this one has ${n.diff.now}: parts you moved by hand stay where you put them and the others are placed around them, so the distances can differ.`)}</p>` : ''}${warns}${grouped}${pvHistListHTML(n.history)}<div class="acts">${acts}</div>`};
+  return {k: page + ':step', fact: n.step === 'erc' ? 'erc' : undefined, type: 'check', tone, label, title: c.head, acts: (soBtn + (n.ignoreHand ? pvIgnoreBtn(n.ignoreHand) : '') + pvUnsyncedBtns(n)) || undefined, panel: `<p>${esc(c.head)}</p>${rest}${n.diff ? `<p class="muted">${esc(`The last placement had ${plural(n.diff.was, 'warning')}, this one has ${n.diff.now}: ${n.diff.hand ? 'parts you moved by hand stay where you put them and the others are placed around them, so the distances can differ.' : 'the placement was made anew, so the distances can differ.'}`)}</p>` : ''}${warns}${grouped}${pvHistListHTML(n.history)}<div class="acts">${acts}</div>`};
 }
 /* Layout's notes, all as chips of one status row (never banners above the drawing): constraints to settle, the Update PCB hint, the routing audit,
    the board-size offer and the last step's answer. */
@@ -799,7 +799,7 @@ document.addEventListener('toggle', e => { const k = e.target && e.target.datase
 const PV_WARN_KINDS = ['requirement', 'needs_parts', 'decap_distance', 'regression', 'holes', 'unchecked', 'chance', 'other'];       // mirrors layout.WARNING_KINDS (tests compare the two)
 const PV_WARN_GROUPS = [['requirement', 'Requirements not met'], ['needs_parts', 'Parts to add to the BOM'], ['decap_distance', 'Decoupling distance'],
   ['regression', 'Worse than the previous placement'], ['other', 'Other']];       // holes, unchecked and chance have no group of their own: listed under Other
-let pvPlaceWarned = null;       // the number of warnings of this page's last Place answer
+let pvPlaceWarned = null;       // {project, n}: the number of warnings of this project's last Place answer
 const PV_WARN_ROWS = 5;
 const PV_WARN_INFORM = ['decap_distance', 'holes', 'chance'];       // these only inform: a Place answer with nothing else is not orange
 function pvWarnNeedsYou(items) { return (items || []).some(it => !PV_WARN_INFORM.includes(it && typeof it === 'object' && it.kind ? it.kind : 'other')); }
@@ -896,7 +896,7 @@ async function pvRunStep(step, replace, partial, closeAltium, resize, ignoreHand
     pvBusy = ''; pvStartedAt = 0; pvStopping = false;
     renderCenter(true);
     const found = String(r.error || '').replace(/^Altium refused a step: /, '').replace(/; nothing was changed[^]*$/, '').split('. ')[0].replace(/\.$/, '');
-    const what = step === 'route' ? (pvKeepsHand() ? 'Route again, keep my hand routing' : 'Route again, remove hand routing') : step === 'place' ? 'Replace the placement, keep my hand moves' : 'Replace the drawing, lose my hand edits';
+    const what = step === 'route' ? (pvKeepsHand() && !ignoreHand ? 'Route again, keep my hand routing' : 'Route again, remove hand routing') : step === 'place' ? (ignoreHand ? 'Replace the placement, move every part anew' : 'Replace the placement, keep my hand moves') : 'Replace the drawing, lose my hand edits';
     const first = r.done_first ? r.done_first + ' ' : '';
     const ans = await askConfirm({title: step === 'route' ? 'Route the board again?' : step === 'place' ? 'Place the parts again?' : 'Draw again?',
       text: first + (found ? found.charAt(0).toUpperCase() + found.slice(1) + '. ' : '') + pvAskOf(step), confirm: what});
@@ -939,8 +939,8 @@ async function pvFinish(step, r, lost, flags) {      // the answer of a step (fr
     else pvNote[c.page] = {kind: pvResultTone(step, r), text: 'Altium: ' + (pvPrepNames(r) ? pvPrepNames(r) + ', then: ' : '') + (r.summary || 'done.'), warnings: r.warnings || [], fix: r.warning_fix, items: Array.isArray(r.warning_items) ? r.warning_items : undefined, sizeOffer: Array.isArray(r.size_offer) && r.size_offer.length === 2 ? r.size_offer : undefined, from: c.page === 'outputs' ? 0 : c.page === 'rules' ? 999 : undefined, step};       // outputs: all warnings are listed; rules: the summary already says each one, so the list adds none
     if (pvNote[c.page] && step === 'place' && r && !r.error && !r.needs_replace) {       // C28: the count of warnings of the last placement; a different count after Place again is explained, not left as a riddle
       const now = Array.isArray(r.warning_items) ? r.warning_items.length : (r.warnings || []).length;
-      if (typeof pvPlaceWarned === 'number' && pvPlaceWarned !== now) pvNote[c.page].diff = {was: pvPlaceWarned, now};
-      pvPlaceWarned = now;
+      if (pvPlaceWarned && pvPlaceWarned.project === PROJECT && pvPlaceWarned.n !== now) pvNote[c.page].diff = {was: pvPlaceWarned.n, now, hand: Array.isArray(r.kept_by_hand) && r.kept_by_hand.length > 0};
+      pvPlaceWarned = {project: PROJECT, n: now};
     }
     if (pvNote[c.page] && step === 'draw' && r && r.unsynced_offer) Object.assign(pvNote[c.page], {kind: 'warn', unsyncedOffer: true});       // saved edits in Altium not taken in: refused before any confirm; Update from Altium, or Draw anyway
     if (pvNote[c.page] && (step === 'place' || step === 'route') && r && !r.error && Array.isArray(r.kept_by_hand) && r.kept_by_hand.length) pvNote[c.page].ignoreHand = step;       // hand work was kept: one secondary button to do it all anew

@@ -101,7 +101,7 @@ def test_d2_stall_words_only_for_the_router_heartbeat():
 def test_d3_place_chip_says_which_warnings_are_in_findings_and_why_the_count_moves():
     label = PREV[PREV.index("function pvWarnLabel"):PREV.index("function pvWarnGroupsHTML")]
     assert "also in Findings" in label and "PV_WARN_IN_FINDINGS" in PREV and "for information" in label
-    assert "pvPlaceWarned" in PREV and "n.diff" in PREV and "parts you moved by hand stay where you put them" in PREV
+    assert "pvPlaceWarned" in PREV and "n.diff" in PREV and "parts you moved by hand stay where you put them" in PREV and "pvPlaceWarned.project === PROJECT" in PREV and "n.diff.hand" in PREV
 
 
 def test_d4_next_runs_only_from_rules_and_outputs_and_not_while_amber():
@@ -132,3 +132,22 @@ def test_d5_chat_route_says_how_long_too():
     assert "_summary_with_time(said, time.time() - t_step)" in srv
     import serve
     assert " in 1 s" not in serve._summary_with_time("4 nets routed with 9 tracks and 1 vias, saved", 0.4)       # an instant fake run says nothing
+
+
+def test_e1_rebase_never_carries_a_rule_check(empty, monkeypatch):
+    import board_results as br
+    cur = {"v": "aaa"}
+    monkeypatch.setattr(br, "_pcb", lambda project: ("x.PcbDoc", cur["v"]))
+    br.record(empty, "place", {"placed": ["R1"]})
+    br.record(empty, "route", {"routed": ["N1"], "failed": [], "drc_total": 0, "drc_clean": True})
+    br.record(empty, "drc", {"total": 0, "clean": True})
+    cur["v"] = "bbb"
+    assert br.rebase_after_rules(empty, "aaa") == 2         # place and route only; the DRC record is not carried
+    recs = [r for r in br.records(empty) if r["pcb_sha256"] == "bbb"]
+    assert [r["op"] for r in recs] == ["place", "route"] and all(not r.get("drc") for r in recs)
+
+
+def test_e2_ceiling_s_reaches_the_page_and_hand_labels_follow_ignore_hand():
+    srv = (REPO / "scripts" / "serve.py").read_text(encoding="utf-8")
+    assert '"quiet_s", "ceiling_s")' in srv
+    assert "ignoreHand ? 'Replace the placement, move every part anew'" in PREV and "pvKeepsHand() && !ignoreHand" in PREV
