@@ -42,7 +42,7 @@ BULK_F = 10e-6           # a cap above this is bulk, not decoupling: placed near
 XTAL_RELAX_MM = 3.0      # a crystal that finds no place within XTAL_NEAR_MM beside the others is also offered the places up to this much beyond it
 XTAL_RELAX_PLACES = 60   # ... but only the nearest this many of them (by the farthest pad)
 XTAL_NEAR_MM = 5.0       # a crystal farther than this from the MCU oscillator pins gets a finding (placement guideline, ST AN2867)
-SPREAD_FILL = 1.0       # the ICs (with their caps and room to route) are spread over this share of the board
+SPREAD_FILL = 1.0       # the ICs (with their caps and room to route) are spread over this share of the board; a smaller share packs the ICs and leaves a tight board without room for the last
 SPREAD_MAX_MM = 12.0     # the largest extra margin round an IC for that
 MAX_FILL = 0.55         # courtyard area / board area above which we refuse: nothing is left for routing
 MIL = 0.0254
@@ -832,7 +832,8 @@ def _plan_placement(parts, footprints, outline, clearance_mm, keep, connector_di
     connector_dirs: {ref: degrees} which way the opening faces at rotation 0 (0 = +x); else read from the footprint (opening_dir).
     Order: connectors flush with an edge (centred along it, turned so the opening faces out, their pads edge_copper_mm inside the
     outline), ICs largest first, then decoupling caps beside the supply pin they serve, then every other part beside the parts it
-    shares signal nets with, pulled towards the middle of the board while the board is roomy. Readable, not optimal.
+    shares signal nets with, pulled towards the middle of the board while the board has free area (the ICs are spread out, each keeping a
+    halo that only keeps the OTHER ICs away: it never blocks that IC's own caps and crystal, nor the placing of the parts after the ICs). Readable, not optimal.
     Crystals (a Y part, or crystal/xtal/resonator/MHz in its BOM text, whose nets reach MCU oscillator pins by pin name) are placed
     right after the ICs as close as possible to those pins, their load caps (crystal net to GND) next to them; the crystal-to-pin
     distance is reported in "crystals" and a finding says so above XTAL_NEAR_MM (ST AN2867; the threshold is this tool's).
@@ -1885,6 +1886,8 @@ def _plan_placement(parts, footprints, outline, clearance_mm, keep, connector_di
         for pose in ic_poses(ic, *tgt, EDGE_MM + 0.5, needs, band, beside):
             if len(tried) >= IC_TRIES:
                 break
+            if in_halo(ic, pose[2], pose[0], pose[1]):
+                continue
             if any(q[2] == pose[2] and q[3] == pose[3] and math.hypot(q[0] - pose[0], q[1] - pose[1]) < IC_TRY_APART_MM for q in tried):
                 continue
             tried.append(pose)
@@ -1899,19 +1902,36 @@ def _plan_placement(parts, footprints, outline, clearance_mm, keep, connector_di
             restore(base)
             settle(ic, best[1])
 
+    def in_halo(ic, rot, x, y):
+        """True when the IC at this place and turn stands in the halo of an IC placed before it (halos keep ICs apart, nothing else)."""
+        rb = rboxes.get((ic, rot))
+        if rb is None:
+            rb = rboxes[ic, rot] = rot_box(info[ic]["box"], rot)
+        return any(rb[0] + x < h[2] and h[0] < rb[2] + x and rb[1] + y < h[3] and h[1] < rb[3] + y for h in halos)
+
+    def find_ic(ref, tgt):
+        """The nearest free place for an IC outside the halos; with none, any free place (the halos are dropped, the caps make do)."""
+        if halos:
+            for h in halos:
+                add_obstacle(h)
+            try:
+                hit = find(ref, *tgt, edge=EDGE_MM + 0.5)
+            finally:
+                for h in halos:
+                    drop_obstacle(h)
+            if hit is not None:
+                return hit
+            halos.clear()
+        return find(ref, *tgt, edge=EDGE_MM + 0.5)
+
     for ref in ics:
         tgt = toward_middle(_target(ref, info, placed, centre, (cx, cy)))
         hit = None
         if ref in last_pose and any(pr[0] == ref for pr in prior.values()):     # where it stood, when it still can: its caps' offsets hold there
             lx, ly, lrot = last_pose[ref]
             side = free(ref, lrot, lx, ly, EDGE_MM + 0.5)
-            hit = (lx, ly, lrot, side) if side else None
-        hit = hit or find(ref, *tgt, edge=EDGE_MM + 0.5)
-        if hit is None and halos:                       # no room outside the halos: the caps will have to make do
-            for h in halos:
-                drop_obstacle(h)
-            halos.clear()
-            hit = find(ref, *tgt, edge=EDGE_MM + 0.5)
+            hit = (lx, ly, lrot, side) if side and not in_halo(ref, lrot, lx, ly) else None
+        hit = hit or find_ic(ref, tgt)
         if hit is None:
             errors.append(f"{ref}: no free place inside the board; make the board bigger{figures}")
             continue
@@ -1920,12 +1940,10 @@ def _plan_placement(parts, footprints, outline, clearance_mm, keep, connector_di
                                    for pad, (_, _, n) in info[ref]["pads"].items()):
             b = placed[ref]["box"]
             h = HALO_MM + spread_mm(ref)
-            halos.append([b[0] - h, b[1] - h, b[2] + h, b[3] + h])
-            add_obstacle(halos[-1])
+            halos.append([b[0] - h, b[1] - h, b[2] + h, b[3] + h])      # not an obstacle: only find_ic and the tries of settle_best look at it
+    halos.clear()           # the halos are gone before the deferred crystals and load caps are placed
     place_crystals(force=True)
     place_loads()
-    for h in halos:
-        drop_obstacle(h)
 
     # 3. decoupling caps first (beside the supply pin), then the others by how tied they are to placed parts
     others.sort(key=lambda r: -len(_shared(r, info, placed)))
