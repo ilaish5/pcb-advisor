@@ -128,6 +128,30 @@ def sheet_docs(project):
     return {k: v for k, v in _sheet_doc_records(project)[0].items() if k in live}
 
 
+def undrawn_sheets(project):
+    """([sheet ids of the design with no good drawing], [those a draw could not draw]), from the draw records of altium-log.jsonl
+    ("draw-schematic" / "draw-skipped"). A sheet counts as drawn when its recorded SchDoc was drawn by a record that found no problem
+    on it and no later draw skipped it. ([], []) when no draw was ever recorded (nothing to hold the sheets against)."""
+    good, skipped, seen = {}, set(), False
+    for e in read_jsonl(pdir(project) / "altium-log.jsonl"):
+        if e.get("op") not in ("draw-schematic", "draw-skipped") or e.get("error") or e.get("restored") or e.get("failed"):
+            continue
+        seen = True
+        probs = [str(p) for p in e.get("problems") or []]
+        for sid, doc in (e.get("sheet_docs") or {}).items():
+            good[str(doc).lower()] = not any(p.startswith(f"sheet {sid}:") for p in probs)
+            skipped.discard(str(sid))
+        for x in e.get("skipped") or []:
+            skipped.add(str(x.get("sheet")))
+            if x.get("doc"):
+                good[str(x["doc"]).lower()] = False
+    if not seen:
+        return [], []
+    docs = sheet_docs(project)
+    missing = [s for s in sheet_ids(project) if s in skipped or not good.get(str(docs.get(s) or "").lower())]
+    return missing, [s for s in missing if s in skipped]
+
+
 def sheet_docs_reset(project):
     """Sheet ids made anew after a sheet of that id was removed, not drawn since: a file of the old sheet is theirs only when empty."""
     return _sheet_doc_records(project)[1]

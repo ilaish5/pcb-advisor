@@ -1723,7 +1723,17 @@ def _drawn(bridge, project, sheet, replace, discard_unsynced=False):
     """The draw, after the stored sheets were fitted to the library; what was renumbered is said in the result's summary.
     Runs the offline MCP second-opinion checks on the saved SchDocs afterwards (information only, never blocking)."""
     fitted = fit_sheets_to_library(project, sheet)
-    res = bridge.draw_schematic(project, sheet, replace=replace, **({"discard_unsynced": True} if discard_unsynced else {}))
+    prior = store.sheet_docs(project)
+    try:
+        res = bridge.draw_schematic(project, sheet, replace=replace, **({"discard_unsynced": True} if discard_unsynced else {}))
+    except bridge.BridgeError as exc:
+        if getattr(exc, "code", None) == "sheet.too_big":       # not one sheet could be drawn: recorded, so no older drawing stays green
+            try:
+                too_big = [{"sheet": f["sheet"]} for f in bridge.sheet_fit(project, sheet) if f.get("fits") is False]
+            except Exception:  # noqa: BLE001 - the refusal itself is the answer
+                too_big = []
+            _log_not_drawn(project, too_big, prior, after_draw=False)
+        raise
     if isinstance(res, dict):
         if fitted:
             res["fitted"] = fitted
@@ -1732,7 +1742,22 @@ def _drawn(bridge, project, sheet, replace, discard_unsynced=False):
             res["mcp_checks"] = mcp_runner.record_after_draw(project, res.get("sheets") or [])
         except Exception:  # noqa: BLE001 - offline second opinion never fails or blocks a draw
             pass
+        if skipped := res.get("skipped"):          # a planned sheet is missing: the draw failed, even when every other sheet is fine
+            _log_not_drawn(project, skipped, prior, after_draw=True)
+            one = len(skipped) == 1
+            raise bridge.BridgeError(
+                f"{'Sheet' if one else 'Sheets'} {', '.join(str(x['sheet']) for x in skipped)} {'was' if one else 'were'} NOT drawn, so the "
+                f"schematic is not complete (the other {len(res.get('sheets') or [])} sheet(s), {res.get('parts', 0)} parts, were drawn and "
+                "saved). " + " | ".join(str(x.get("why") or "") for x in skipped))
     return res
+
+
+def _log_not_drawn(project, skipped, prior, after_draw):
+    """The "draw-skipped" record of altium-log.jsonl: the sheets a draw could not draw, with the SchDoc each had before. after_draw:
+    the draw-schematic record just before it is not a success (model.altium_ok). store.undrawn_sheets reads both."""
+    if skipped:
+        store.append(project, "altium-log.jsonl", {"ts": store.now(), "by": "advisor", "op": "draw-skipped", "after_draw": after_draw,
+                     "skipped": [{"sheet": str(x["sheet"]), **({"doc": prior[str(x["sheet"])]} if str(x["sheet"]) in prior else {})} for x in skipped]})
 
 
 # what the progress line says while a slow action runs (the engine's turn is already over by then)
@@ -1790,6 +1815,17 @@ def library_build_summary(project, res):
     issues = library_issue_count(project)
     return (f"{res['built']} of {res['lines']} lines built, IntLib installed" + (f" ({issues} with issues)" if issues else "")
             + "".join(" " + n for n in res.get("notices", [])) + pad_note(project))
+
+
+def fit_note(project, sheet):
+    """"Sheet ... does not fit ..." or "": the draw's own layout check (bridge.sheet_fit, no Altium call) on a sheet just written, so
+    a sheet that cannot be drawn is said now and not minutes into a draw."""
+    try:
+        from altium import bridge
+        bad = [f for f in bridge.sheet_fit(project, sheet) if f.get("fits") is False]
+    except Exception:       # noqa: BLE001  no linked project yet, or a sheet that cannot be read: the draw checks it again
+        return ""
+    return " ".join(f"Sheet {f['sheet']} does NOT fit even on A3 and cannot be drawn until it is split: {f['message']}" for f in bad)
 
 
 def pad_note(project):
@@ -3006,6 +3042,8 @@ def _apply_actions(project, actions, sess=None, last_user="", meta=None, turn_st
                     # pin numbers filled from the library symbol are how it is meant to work, not a warning: one short remark, no amber chip
                     filled = [n.split(":")[0] for n in notes if "matched by pin name" in n]
                     warns = [*(n for n in notes if "matched by pin name" not in n), *(res.get("warnings") or [])]
+                    if fit := fit_note(project, res["sheet"]):
+                        warns.insert(0, fit)
                     if pad_note(project):
                         warns.append(pad_note(project).strip())
                     note = (f", pin numbers of {', '.join(filled[:12])}{' ...' if len(filled) > 12 else ''} matched by pin name to the library symbols" if filled else "") + (f" (warnings: {'; '.join(warns[:8])})" if warns else "")
