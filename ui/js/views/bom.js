@@ -166,7 +166,7 @@ function bomHeader(t) {
   const lib = S.library || [];
   const check = btn(bomChecking ? 'Checking…' : 'Check stock', {kind: 'line', act: 'check-all', disabled: bomChecking || !t.lines, title: t.lines ? 'Look up stock and prices for every line' : 'Nothing to check yet: the BOM has no parts'});
   // an empty BOM has nothing to build: both stay (disabled, outlined) and the empty state's own button is the one filled button
-  const build = btn(libBusyNow() === 'build' ? 'Building…' : 'Build library', {kind: t.lines ? 'pri' : 'line', act: 'libbuild', disabled: !!libBusyNow() || !t.lines,
+  const build = btn(libBusyNow() === 'build' ? 'Building…' : 'Build library', {kind: t.lines ? 'pri' : 'line', act: 'libbuild', disabled: !!libBusyNow() || !t.lines || (typeof altiumCreating !== 'undefined' && altiumCreating),
     title: !t.lines ? 'Nothing to build yet: the BOM has no parts' : impInfo && !impInfo.linked ? 'Create the Altium project first (see the notice under the title)' : 'Download, convert and generate the models, compile the IntLib in Altium and install it'});
   if (!t.lines) return viewHeader({title: 'BOM', actions: check, primary: build});
   const fee = t.extended_fee || 0, cost = t.cost_per_board ?? t.cost ?? 0;
@@ -223,7 +223,9 @@ function bomBuildLine() {       // the library build: the same run row as every 
 function bomLive() {       // the live lines: the library build in Altium, the stock check
   const build = libBusyNow() === 'build'
     ? bomBuildLine() : '';
-  return build + bomStockRunLine();
+  const creating = typeof altiumCreating !== 'undefined' && altiumCreating
+    ? `<div class="pv-note pv-run bom-live"><div class="loading" role="status"><span class="spin" aria-hidden="true"></span><span>Opening Altium, creating the project. This can take a minute.</span></div></div>` : '';
+  return creating + build + bomStockRunLine();
 }
 function bomTop() {
   const pend = bomPending();

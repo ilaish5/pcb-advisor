@@ -558,10 +558,12 @@ async function libRun(kind, path, done) {         // build or prepare (the BOM p
 function libIssueGroupsText(groups) {
   return (groups || []).map(g => `${refsLabel(g.refs)}: ${g.what}`).join('; ');
 }
-onAct('libbuild', async (el, d, e) => {
-  await libRun('build', '/api/library/build', r => `Library built: ${r.built} of ${r.lines} lines, IntLib installed in Altium` +
+const libBuildRun = () => libRun('build', '/api/library/build', r => `Library built: ${r.built} of ${r.lines} lines, IntLib installed in Altium` +
     (r.issues_lines ? `. Check ${libIssueGroupsText(r.issue_groups) || r.issues_lines + (r.issues_lines === 1 ? ' line' : ' lines')} (see ${r.issues_lines === 1 ? 'its' : 'their'} Status).` : '.') +
     (r.notices && r.notices.length ? ' ' + r.notices.join(' ') : ''));
+onAct('libbuild', async (el, d, e) => {
+  if (altiumCreating) { toast('The Altium project is still being created. Wait for it to finish.'); return; }
+  await libBuildRun();
 });
 onAct('libprepare', async (el, d, e) => {
   await libRun('prepare', '/api/library/prepare', m => `Library data ready for ${Object.keys(m).length} lines. Press Build library to put it in Altium.`);
@@ -647,9 +649,12 @@ onAct('altium-browse', async (el, d, e) => {
 });
 let altiumCreating = false;       // Altium is making the project now: the row says so (it stays "Not linked" for ~30 s otherwise), also after a redraw
 onAct('altium-create', async (el, d, e) => {
-  if (el.disabled) return;
+  if (el.disabled || altiumCreating) return;
   el.disabled = true;
   altiumCreating = true;
+  // the click answers a refused Build library: the build the student asked for goes on by itself once the project is there
+  const resume = !!(libNote && /No Altium project is linked/.test(libNote.text));
+  if (typeof renderCenter === 'function') renderCenter(true);       // the BOM page shows its lasting "creating" row at once (bomLive)
   const was = el.innerHTML, row = el.parentElement, note = row && row.querySelector('.muted'), noteWas = note ? note.textContent : '';
   el.textContent = 'Creating the Altium project...';
   if (note) note.textContent = 'Creating in Altium...';
@@ -668,6 +673,7 @@ onAct('altium-create', async (el, d, e) => {
     if (note && note.isConnected) note.textContent = noteWas;
   }
   await pgLinkChanged();
+  if (resume && ALTIUM_DATA && ALTIUM_DATA.linked && ALTIUM_DATA.linked.project_file) await libBuildRun();
 });
 onAct('altium-unlink', async (el, d, e) => {
   ALTIUM_DATA = await api('/api/altium/unlink', {});
