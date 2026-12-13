@@ -1507,7 +1507,11 @@ def run_commands(commands, start_timeout=45, stall_timeout=60, total_timeout=300
     project = getattr(runlog.ctx, "project", "") or ""
     try:
         with macro_budget():           # at most two RunMacro for this batch, its cleanup included
-            log = _run_commands(commands, start_timeout, stall_timeout, total_timeout)
+            try:
+                log = _run_commands(commands, start_timeout, stall_timeout, total_timeout)
+            finally:                   # what this run wrote is the tool's, not a change the student saved (altium_watch)
+                import altium_watch
+                altium_watch.adopt_after_run(commands, t0, project)
     except BaseException as exc:
         foreground.stop()              # the student may now be told to go to Altium: nothing pulls the window back
         runlog.event("altium", commands=names, args=_cmd_args(commands), project=project, seconds=round(time.time() - t0, 1), ok=False,
@@ -2508,6 +2512,7 @@ def draw_schematic(project, sheet=None, replace=False, _split=True):
     plans, existing, new_docs, adopted = [], [], [], set()
     draft_items, draft_names = {}, set()
     skipped = []             # [(sheet id, why)]: sheets too big even for A3, not drawn
+    hand_redraw = []         # sheets edited by hand and taken in with Update from Altium: their wiring is in the netlist, their layout is redrawn
     # one drawn name per net for the whole design (a net on two sheets keeps one name; two names never share one)
     aliases = drawn_names(project)
     for sid, title, sh in planned:
@@ -2527,6 +2532,15 @@ def draw_schematic(project, sheet=None, replace=False, _split=True):
             if have and not replace:
                 raise BridgeError(f"{doc.name} already has {have} objects (parts, wires, labels). I never wipe a drawing: say so if it "
                                   "should be redrawn (replace), the old file is kept in .advisor-backup.")
+            if have:
+                import altium_watch
+                hand = altium_watch.hand_edit(project, doc)
+                if hand and hand["edited"] and not hand["taken_in"]:       # a redraw now would drop wiring the netlist does not have
+                    raise BridgeError(f"{doc.name} was edited by hand in Altium and saved, and those edits are not in the system yet: a redraw "
+                                      "now would lose them. Press Update from Altium first (the banner at the top of the page), so the netlist "
+                                      "keeps your wiring and parts, then draw again. Nothing was changed.")
+                if hand and hand["edited"]:
+                    hand_redraw.append(doc.name)
         syms = _sheet_symbols(project, sh, lib_symbols)
         phs = _placeholder_reasons(sh, syms, lib_why)
         by_ref = {p.get("ref"): p for p in sh.get("parts", []) if isinstance(p, dict)}
@@ -2618,6 +2632,9 @@ def draw_schematic(project, sheet=None, replace=False, _split=True):
     warnings = [f"{m} The sheet was NOT drawn; the other sheets were." for _s, m in skipped]
     big = {sid: plan.get("sheet_size") for sid, _d, plan, _fp in plans if plan.get("sheet_size") not in (None, "A4")}
     warnings += [f"sheet {sid} is drawn on an {size} sheet (its parts do not fit on A4)" for sid, size in big.items()]
+    if hand_redraw:
+        warnings.append(f"{', '.join(hand_redraw)} had hand edits that you took in with Update from Altium: the wiring and parts are kept (they "
+                        "are in the netlist), the layout of the sheet is drawn anew.")
     ph.go("Reading the saved sheets back", done=0, total=len(plans), unit="sheets")
     for n_read, (sid, doc, plan, fps) in enumerate(plans):
         ph.count_in_stage(f"Checked {n_read} of {len(plans)} sheets against the netlist", n_read, len(plans), "sheets")
@@ -3461,6 +3478,53 @@ def _new_distance_lines(told, found):
     return [w for w in found if w not in same and not ((m := _DISTANCE_LINE.match(w)) and m.group(1) in capped)]
 
 
+PLACED_POSES = ".advisor-placed-poses.json"      # beside the PcbDoc: where the tool's last placement put each part, as saved
+HAND_TOL_MM = 0.05
+
+
+def _pose(c):
+    """(x, y, rot, layer) of a read_pcbdoc component, None when its place is not known."""
+    if not isinstance(c.get("x_mm"), (int, float)) or not isinstance(c.get("y_mm"), (int, float)):
+        return None
+    return (round(c["x_mm"], 4), round(c["y_mm"], 4), int(round(c.get("rotation") or 0)) % 360, str(c.get("layer") or "TOP").upper())
+
+
+def record_placed_poses(pcb, saved, refs):
+    """Keep where the tool's placement put `refs` on the saved board (saved = read_pcbdoc dict), so a later Place can tell the parts the
+    student moved by hand. Never raises: without the record a later Place keeps nothing, as before."""
+    try:
+        poses = {c["ref"]: list(_pose(c)) for c in saved.get("components", []) if c.get("ref") in set(refs) and _pose(c)}
+        pathlib.Path(pcb).with_name(PLACED_POSES).write_text(json.dumps({"poses": poses}, indent=1), encoding="utf-8")
+    except (OSError, TypeError, ValueError):
+        pass
+
+
+def hand_moved(pcb, refs=None):
+    """({ref: (x, y, rot)} of the parts on the saved board that are not where the tool's last placement put them (moved or turned by
+    hand in Altium and saved), [refs moved to the bottom side]). Only parts of `refs` (all when None). ({}, []) when the tool has no
+    record of its placement or the board cannot be read: nothing is kept that is not known."""
+    from altium.pcbdoc import read_pcbdoc
+    try:
+        rec = json.loads(pathlib.Path(pcb).with_name(PLACED_POSES).read_text(encoding="utf-8")).get("poses") or {}
+        doc = read_pcbdoc(pathlib.Path(pcb), geometry=True)
+    except Exception:          # noqa: BLE001  no record, or a board that cannot be read
+        return {}, []
+    moved, flipped = {}, []
+    for c in doc.get("components", []):
+        ref = c.get("ref")
+        was, now = rec.get(ref), _pose(c)
+        if not ref or not was or not now or (refs is not None and ref not in refs):
+            continue
+        same = abs(now[0] - was[0]) <= HAND_TOL_MM and abs(now[1] - was[1]) <= HAND_TOL_MM and now[2] == int(was[2]) and now[3] == str(was[3]).upper()
+        if same:
+            continue
+        if now[3] != "TOP":
+            flipped.append(ref)
+        elif now[2] in (0, 90, 180, 270):
+            moved[ref] = (now[0], now[1], now[2])
+    return moved, sorted(flipped)
+
+
 def _previous_board(pcb, parts, replace):
     """(records, poses) of the placement that is on the board now: layout.constraint_records of the saved PcbDoc and {IC ref: (x, y, rot)}
     of its U/IC parts, so the student's own moves count and a record file of an older version without offsets does no harm. When
@@ -3560,7 +3624,7 @@ def _run_place_chunks(prj, pcb, cmds, ph):
 
 
 def place_on(prj, pcb, pcblib, parts, size=None, clearance_mm=0.0, replace=False, connector_dirs=None, edge_copper_mm=0.3,
-             constraint_items=None, refs_lines=None, layers=2):
+             constraint_items=None, refs_lines=None, layers=2, keep_hand=True):
     """Place `parts` ([{ref, footprint, lib_ref, pins}]) from the PcbLib on the PcbDoc, create the outline from `size` when the board
     only has the placeholder outline of a new PcbDoc (an outline somebody drew is kept), save, and read the file back.
     Refuses a board that already has parts or copper unless replace is true; the PcbDoc is copied to .advisor-backup first.
@@ -3595,8 +3659,8 @@ def place_on(prj, pcb, pcblib, parts, size=None, clearance_mm=0.0, replace=False
             # the refusal says what is lost, in numbers: the one confirm (Replace) is then an informed one
             said = re.sub(r"(the board already has \d+ parts or copper objects)",
                           rf"\1, among them routing of {routed} that placing again deletes", str(exc), count=1)
-            raise BridgeError(said + ". Replacing deletes that routing and places every part anew; the student's own edits in "
-                                     "Altium are lost with it (the board file is copied to a backup first).") from exc
+            raise BridgeError(said + ". Replacing deletes that routing and places the parts anew; a part the student moved by hand in "
+                                     "Altium and saved stays where they put it (the board file is copied to a backup first).") from exc
         raise
     info = _pcbcheck_info(log)
     if info is None:
@@ -3634,6 +3698,18 @@ def place_on(prj, pcb, pcblib, parts, size=None, clearance_mm=0.0, replace=False
     # W20: the board on the table is only compared with (regression_warnings below), never started from. A plan that starts from
     # the last board's caps and IC poses drifts: the same BOM placed twice gave caps 2.5 -> 7.3 mm from their pin (live 11/12).
     previous, _poses = _previous_board(pcb, parts, replace)
+    kept = {}
+    if replace and keep_hand:      # a part the student moved by hand (and saved) stays where they put it: it is placed first, as it is
+        moved, flipped = hand_moved(pcb, {p["ref"] for p in parts})
+        kept = {r: pose for r, pose in moved.items() if r not in rules["fixed"]}
+        rules["fixed"].update(kept)
+        if kept:
+            warnings.append(layout.Warn("other", f"Kept {len(kept)} part{'s' if len(kept) != 1 else ''} where you moved {'them' if len(kept) != 1 else 'it'} "
+                                        f"by hand in Altium: {', '.join(sorted(kept)[:12])}{' ...' if len(kept) > 12 else ''}. The other parts were placed around "
+                                        f"{'them' if len(kept) != 1 else 'it'}."))
+        if flipped:
+            warnings.append(layout.Warn("other", f"{', '.join(flipped[:8])} {'were' if len(flipped) != 1 else 'was'} moved to the bottom side by hand: "
+                                        "this placement works on the top side, so they were placed again on top. Move them back in Altium if they belong underneath."))
     ph.go(f"Planning where the {len(parts)} parts go")
     plan = layout.plan_placement(parts + holes, fps, outline, clearance_mm=clearance_mm, connector_dirs=connector_dirs,
                                  edge_copper_mm=edge_copper_mm, rules=rules)
@@ -3719,13 +3795,15 @@ def place_on(prj, pcb, pcblib, parts, size=None, clearance_mm=0.0, replace=False
         restored = _restore(prj, pcb, backup)
     warnings = list(dict.fromkeys(warnings))             # the planner and the check of the saved board can say the same thing: once, order kept
     mech = {p["ref"] for p in holes + keepouts}
+    if not problems:                                     # where this placement put each part: what a later Place compares with (hand_moved)
+        record_placed_poses(pcb, saved, [p["ref"] for p in plan["places"] if p["ref"] not in mech])
     return {"placed": [p["ref"] for p in plan["places"] if p["ref"] not in mech], "outline": outline, "outline_created": create,
             "warnings": warnings, "warning_items": layout.warning_items(warnings), "backup": backup, "problems": problems, "pads": len(saved.get("pads", [])), "restored": restored,
-            "places": plan["places"], "drill_findings": drills,
+            "places": plan["places"], "drill_findings": drills, "kept_by_hand": sorted(kept),
             "mechanical": {"holes": [h["ref"] for h in holes], "keepouts": [k["ref"] for k in keepouts]}}
 
 
-def place_pcb(project, replace=False):
+def place_pcb(project, replace=False, keep_hand=True):
     """altium.place_pcb: the netlist's parts on the project's PcbDoc (footprints from the project PcbLib, linked and netted like
     Update PCB does it), board outline from the idea's board size when the PcbDoc has none yet."""
     prj = _linked(project)
@@ -3757,7 +3835,8 @@ def place_pcb(project, replace=False):
     items = constraints.confirmed(store.load_idea(project))      # the SAVED idea: only what the student confirmed with Save
     import project as projects_mod
     res = place_on(prj, pcb, lp["pcblib"], parts, size=_board_size(project), clearance_mm=_clearance_mm(project), replace=replace,
-                   layers=projects_mod.layers(project), constraint_items=items, refs_lines=constraints.known_refs(project) if items else None)
+                   layers=projects_mod.layers(project), constraint_items=items, refs_lines=constraints.known_refs(project) if items else None,
+                   keep_hand=keep_hand)
     if not res["problems"]:
         facts = _record_board_facts(project, pcb, outline=res["outline"])
         res["warnings"] = _unmet_requirements(project, facts) + list(res["warnings"])

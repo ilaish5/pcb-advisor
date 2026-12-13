@@ -2585,7 +2585,7 @@ def _run_step(project, sess, step, data, bridge):
             if step == "draw":
                 return _drawn(bridge, project, data.get("sheet") or None, replace)
             if step == "place":
-                return bridge.place_pcb(project, replace=replace)
+                return bridge.place_pcb(project, replace=replace, keep_hand=not _truthy(data.get("ignore_hand")))
             if step == "rules":
                 return bridge.import_rules(project)
             if step == "outputs":
@@ -4284,6 +4284,12 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/altium/reach":           # read only, never run on page load: can Altium take a step now? (the one "not reachable" state)
             from altium import bridge
             return self._send(200, bridge.reach())
+        if path == "/api/altium/sync":            # read only: what "Update from Altium" would take into the netlist from the saved SchDocs
+            proj = self.project()
+            if not project_mod.exists(proj):
+                return self._send(404, {"error": f"no such project: {proj}"})
+            import altium_sync
+            return self._send(200, altium_sync.preview(proj))
         if path == "/api/altium/open-status":     # read only: has the project that "Open in Altium" asked for come up in Altium yet?
             from altium import bridge
             prj = project_mod.altium_link(self.project()).get("project_file") or ""
@@ -5673,6 +5679,23 @@ class Handler(BaseHTTPRequestHandler):
             finally:
                 STEP_LOCK.release()
             return self._send(200, res)
+
+        if path == "/api/altium/sync":            # "Update from Altium": the saved SchDocs into the netlist, the saved files taken in (the click is the consent)
+            import altium_sync
+            if STEP_LOCK.locked():                 # a step writes the files right now: what is read could be half of it
+                return self._send(409, {"error": "Altium is busy with another step; press Update from Altium again when it is done."})
+            with TURNS_LOCK:
+                talking = any(k[0] == proj for k in TURNS)
+            if talking:                            # the agent may be writing the same netlist sheets
+                return self._send(409, {"error": "The agent is answering. Press Update from Altium again when it is done."})
+            with project_busy(proj):
+                res = altium_sync.apply(proj)
+            runlog.usage(proj, "altium-sync", ok=bool(res.get("ok")), pins=len(res.get("pins") or []), added=len(res.get("added") or []),
+                         removed=len(res.get("removed") or []))
+            if not res.get("ok"):
+                return self._send(409, {**res, "error": res.get("why") or "Nothing was changed."})
+            say(proj, sess, {"ts": now(), "role": "agent", "by": "button", "applied": [f"altium.sync: {res['note']}"], "text": res["note"]})
+            return self._send(200, {**res, "state": state()})
 
         if path == "/api/altium/save-board":      # "Save in Altium": the board is open there with unsaved changes (the click is the consent)
             from altium import bridge

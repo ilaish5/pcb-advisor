@@ -39,6 +39,8 @@
     <main class="pane work" id="work" aria-label="Workspace">
       <!-- the readiness note sits in the flow above the sheet, so it can never cover the header's buttons -->
       <div class="ready" id="ready" hidden></div>
+      <!-- files saved in Altium that the system has not taken in yet (altiumsync.js): shows by itself, no reload -->
+      <div class="ready alt-host" id="altium-changes" hidden></div>
       <div class="view" id="view"></div>
       <aside class="detail" id="detail" hidden></aside>
     </main>
@@ -109,6 +111,7 @@
 <script src="/ui/js/views/gerbview.js"></script>
 <script src="/ui/js/update.js"></script>
 <script src="/ui/js/ready.js"></script>
+<script src="/ui/js/altiumsync.js"></script>
 <script src="/ui/js/markdown.js"></script>
 <script src="/ui/js/viewer.js"></script>
 <script src="/ui/js/palette.js"></script>

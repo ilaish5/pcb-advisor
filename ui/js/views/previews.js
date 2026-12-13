@@ -333,7 +333,7 @@ const pvZoomHTML = kind => `<div class="pv-zoom" role="group" aria-label="Zoom">
 const PV_STEPS = {
   draw: {url: '/api/altium/draw-schematic', page: 'sch', doing: 'Drawing', ask: 'Replacing redraws every sheet that already has a drawing, from the netlist; each file as it is now is copied to .advisor-backup first.', label: 'Draw in Altium', again: 'Replace the existing drawing', busy: 'Altium is drawing the schematic. It may take a minute and flash while it works.',
          title: 'Altium draws the netlist on the schematic sheet, with the parts from the project library, and the saved sheet is checked against the netlist. Any file it changes is copied to .advisor-backup first.'},
-  place: {url: '/api/altium/place', page: 'pcb', doing: 'Placing', ask: 'Replacing removes the parts and copper on the board, including any part you moved by hand, and places again from the plan; the file as it is now is copied to .advisor-backup first.', label: 'Place parts', again: 'Replace the existing placement', busy: 'Altium is placing the parts. It may take a minute and flash while it works.',
+  place: {url: '/api/altium/place', page: 'pcb', doing: 'Placing', ask: 'Replacing removes the copper on the board and places the parts again from the plan. A part you moved by hand in Altium and saved stays where you put it; the others are placed around it. The file as it is now is copied to .advisor-backup first.', label: 'Place parts', again: 'Replace the existing placement', busy: 'Altium is placing the parts. It may take a minute and flash while it works.',
           title: 'Altium places the parts of the netlist on the PcbDoc, and makes the board outline from the board size when there is none. The saved board is checked. The PcbDoc is copied to .advisor-backup first.'},
   route: {url: '/api/altium/route', page: 'pcb', doing: 'Routing', ask: 'Replacing removes the tracks, vias and pours and routes again; the file as it is now is copied to .advisor-backup first.', label: 'Route board', again: 'Replace the existing routes', busy: 'Altium is routing the board. Altium will flash while it works.',
           title: 'Draws the tracks and vias on the placed board, plus a ground pour when it can, then checks the result with the design rule check. The PcbDoc is copied to .advisor-backup before it draws, and put back if a check fails.'},
@@ -469,7 +469,7 @@ function pvAltiumLinked() {       // only when an Altium project is linked; the 
 /* "Replace the existing ..." as a visible button next to the step's own button (not only inside the note's chip panel): the step answered that something
    is already there and a replace is the one way on. Its words say what is lost (W20: Place is deterministic, so a replace drops hand moves). */
 const PV_REPLACE_WORDS = {
-  place: 'Replace the placement (hand moves are lost)',
+  place: 'Replace the placement (routing is lost, parts you moved by hand stay)',
   draw: 'Replace the drawing (hand edits are lost)',
   route: 'Replace the routes (hand-routed tracks are lost)',
 };

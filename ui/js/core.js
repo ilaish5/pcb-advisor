@@ -306,6 +306,7 @@ function render(force) {
   document.title = S.title + ' · PCB Advisor';
   renderNav();
   if (typeof readyShow === 'function') readyShow();
+  if (typeof altiumChangesShow === 'function') altiumChangesShow();
   renderChat(force);
   const key = JSON.stringify([S.bom, S.proposals, S.library, S.sources, S.sheets, S.idea, S.idea_draft, S.totals, S.memory, S.exports, S.checks, S.stages, S.draft, S.board_check, S.erc, S.pin_decisions, S.mcp_checks, page, tab, mainKey(), sideKey(), libExport, sheetId, impInfo, impSel, impReport, impBusy, libBusy, libNote, libProg, S.ops]);
   if (force || key !== lastCenterKey) { lastCenterKey = key; renderCenter(force); }

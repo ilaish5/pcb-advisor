@@ -153,6 +153,15 @@ def _summary(model):
     if reference:
         s["reference_library"] = (f"{len(reference)} course, JLC and IPC files in <repo>/shared/reference/, citable by their path "
                                   "there; open its AGENTS.md (the topic index) to find one")
+    alt = model.get("altium_changes") or {}
+    if alt.get("changed"):
+        # files the student saved in Altium that the system has not taken in: the netlist and the last checks are older than them
+        s["altium_saved_not_taken_in"] = {
+            "files": [c["file"] for c in alt["changed"]], "kinds": alt.get("kinds") or [],
+            "say": ("The student saved changes in Altium that the system has not taken in yet. The netlist sheets and the last check "
+                    "results may be out of date for these files: before you answer about wiring, parts or violations in them, tell "
+                    "the student to press Update from Altium (the banner at the top), or say that your answer is about the design "
+                    "as it was before their edit.")}
     advice = _size_advice(model)
     if advice:
         s["board_size_advice"] = advice      # the system's board-size number (layout.recommend_size): every size you name is this one
