@@ -752,7 +752,7 @@ class Negotiator:
         clock, cap0 = self.deadline, self.cap
         if off and (self.spent > self.cap or R.late(clock)):          # the plan's time or cells ended the rounds: the nets that are off now were not given up on,
             self.cap = max(self.cap, self.spent + int(LEGALISE_SHARE * cap0))      # so each keeps a search of its own (time and cells), not a dropped "ran out of time"
-        extra = time.time() + LEGALISE_S if off and R.late(clock) else None       # one extra segment for all of them, not one each
+        extra = R.Extra(clock, LEGALISE_S * R.WALL_SAFETY) if off and R.late(clock) else None       # one extra segment for all of them, not one each
         for net in sorted(off, key=lambda n: (len(self.pads[n.name]), R._hpwl(self.pads[n.name]), n.name)):
             if extra is not None:
                 self.deadline = extra
@@ -979,6 +979,27 @@ class Negotiator:
         return left
 
 
+def _escapes(ng, objs, options):
+    """route.escapes for the negotiated engine: per net the least over its pads of route.reach_count within ESC_R mm (free cells on every layer at
+    the net's narrowest width, via sites), capped at ESC_TIGHT. Counted once per plan, from the fixed copper."""
+    out, steps = {}, [dx * ng.H + dy for dx in (-1, 0, 1) for dy in (-1, 0, 1) if dx or dy]
+    for o in objs:
+        if o.kind == "drop":
+            continue
+        c = round(min(w for w, _neck in options[o.name]), 4)
+        blk = [ng.blocked(c, l, o.nid) for l in range(ng.L)]
+        via = ng.blocked("via", 0, o.nid)
+        best = R.ESC_TIGHT
+        for p in ng.pads[o.name]:
+            allowed = {j for j, _d in ng._cells_near(("rect", (p["x"], p["y"], p["x"], p["y"])), R.ESC_R)}
+            starts = [(l, j) for l in p["layers"] for j in p["cells"]]
+            own = {j for _l, j in starts}
+            best = min(best, R.reach_count(starts, allowed - own, lambda l, j: not blk[l][j], steps,
+                                           lambda j: bool(via) and not via[j] and all(not b[j] for b in blk), ng.L))
+        out[o.name] = best
+    return out
+
+
 def plan(doc, box, rules=None, pitch=0.1, seconds=600.0, only=None, pour_net=None, planes=None, layers=2, log=None, expansions=None, clock=None, fixed=(), pour_kept=False):
     """Route a placed board; the arguments and the result are those of route.plan_routes. layers=4: Mid-Layer 2 is a third routing
     layer unless a plane lies on it (R02): then signals stay on top and bottom, and only when that leaves nets unrouted is the plane
@@ -1085,9 +1106,11 @@ def _plan(doc, box, rules, pitch, seconds, only, pour_net, planes, layers, log, 
             o.tied = [(cells, t["pads"])]
         objs.append(o)
 
+    esc = _escapes(ng, objs, options)                  # the nets whose hardest pin is walled in go first of their kind
+
     def order(o):
         pads = ng.pads[o.name]
-        return (0 if o.kind == "drop" else 1, R._hpwl(pads), o.name)
+        return (0 if o.kind == "drop" else 1, esc.get(o.name, R.ESC_TIGHT), R._hpwl(pads), o.name)
     objs.sort(key=order)
     rounds = ng.negotiate(objs, log=log)
 

@@ -4097,7 +4097,7 @@ def route_on(prj, pcb, replace=False, seconds=None, keep_partial=False, pitch=0.
     # The ground is planned as poured (each pad dropped to the pour by a short stub and a via) only when the pour is certain to be drawn
     # as planned: a board shape that has to be rewritten first could fail, and then the ground would have no copper; that board is
     # planned with the ground routed by tracks (the pour is still drawn on top).
-    ph.go(f"Planning the routes. This can take up to about {route.bound_minutes(seconds or route.SECONDS_MAX)} min", elapsed=0)
+    ph.go(f"Planning the routes. {route.bound_words(seconds or route.SECONDS_MAX, route.WALL_SAFETY if not seconds else 1.0)}", elapsed=0)
     # seconds is one SEGMENT of 120 s; the routing goes on in further segments while nets are still closing, up to route.SECONDS_MAX, and
     # stops sooner only when a whole segment brought nothing (the nets left open then say so). A caller that names `seconds` names the cap.
     only = {n for n in rest_nets if n in doc.get("nets", ())} or None if rest_nets else None
