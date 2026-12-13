@@ -1959,6 +1959,8 @@ def _plan_placement(parts, footprints, outline, clearance_mm, keep, connector_di
         return sum((b[2] - b[0]) + (b[3] - b[1]) for b in spans.values())
 
     block = [r for r in placed if r not in conns and r not in keep and r not in fixed and r not in cap_of_conn and r not in esd_on_path]
+    if any(r in last_pose for r in block):     # an IC put back where it stood (poses) keeps that spot and its caps' recorded offsets: no block move
+        block = []
     if block:
         wire0 = hpwl()
         bb = _union([placed[r]["box"] for r in block])

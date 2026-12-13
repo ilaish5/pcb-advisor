@@ -14,7 +14,7 @@ assert.strictEqual(o.replace, '');
 const r = pvSaveOffer({saveOffer: {step: 'place', replace: true, partial: false}}, '');
 assert.strictEqual(r.replace, '1');
 assert.strictEqual(pvSaveOffer({saveOffer: {step: 'route', replace: false, partial: true}}, '').partial, '1');
-assert(/pvRunStep\(d\.step, d\.replace === '1', d\.partial === '1'\)/.test(js), 'the handler re-runs with the same flags');
+assert(/pvRunStep\(d\.step, d\.replace === '1', d\.partial === '1', false, last\.resize, /.test(js), 'the handler re-runs with the same flags (and, since AG, the resize and ignoreHand of the refused click)');
 assert(/pvFinish\(step, r, lost, \{replace: !!replace, partial: !!partial\}\)/.test(js), 'the flags reach the note');
 assert(/Save in Altium/.test(o.label));
 // the page wires it: the note keeps the offer, the action and its endpoint exist

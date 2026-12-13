@@ -53,7 +53,9 @@ def test_f1_a_resize_whose_readback_is_still_the_old_outline_fails_with_a_reason
 
 def test_f1_the_page_shows_a_refused_resize_as_a_failure():
     js = (ROOT / "ui/js/views/previews.js").read_text(encoding="utf-8")
-    assert js.count("'The board could not be resized', null, {bad: true}") == 2
+    # AF: both resize buttons (the idea's size, the recommended size) go through the one pcbResize, so the failure toast is written once
+    assert js.count("'The board could not be resized', null, {bad: true}") == 1
+    assert "pcbResize(el, w, h, true)" in js and "pcbResize(el, o.idea[0], o.idea[1], false)" in js
 
 
 # ---- F2: one coverage
