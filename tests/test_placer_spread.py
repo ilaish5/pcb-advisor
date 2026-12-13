@@ -121,3 +121,34 @@ def test_a_tight_board_still_places_with_no_new_error_finding():
     plan = layout.plan_placement(parts, FPS, [0, 0, 36, 36])
     assert not plan["errors"], plan["errors"]
     assert not [f for f in plan["findings"] if f["level"] == "error"], plan["findings"]
+
+
+def test_load_caps_stay_within_their_rule_of_the_crystal_on_a_60_board():
+    parts = mcu_board()
+    plan = layout.plan_placement(parts, FPS, [0, 0, 60, 60])
+    assert not plan["errors"], plan["errors"]
+    for c, net in (("C95", "1"), ("C96", "1")):
+        cx, cy = _pad(plan, parts, c, net)
+        y = min(math.hypot(cx - _pad(plan, parts, "Y1", p)[0], cy - _pad(plan, parts, "Y1", p)[1]) for p in ("1", "2"))
+        assert y <= layout.LOAD_NEAR_MM + 2.0, (c, y)
+    assert plan["crystals"][0]["max_mm"] <= layout.XTAL_NEAR_MM
+
+
+def test_connector_side_parts_stay_near_the_connector():
+    parts = board() + [part("D1", "R", ["IO1", "GND"], value="TVS ESD")]
+    plan = layout.plan_placement(parts, FPS, [0, 0, 60, 60])
+    assert not plan["errors"], plan["errors"]
+    jx, jy = _pad(plan, parts, "J1", "1")
+    dx, dy = _pad(plan, parts, "D1", "1")
+    assert layout.esd_paths(parts), "the test part must be read as an ESD part"
+    assert math.hypot(jx - dx, jy - dy) <= layout.ESD_NEAR_MM + 3.0
+    assert not [f for f in plan["findings"] if f["level"] == "error"]
+
+
+def test_cluster_is_centred_on_a_60_board():
+    parts = mcu_board(nic=4)
+    plan = layout.plan_placement(parts, FPS, [0, 0, 60, 60])
+    assert not plan["errors"], plan["errors"]
+    bx = {r: b for r, b in boxes(plan, parts).items() if r != "J1"}
+    assert abs((max(b[2] for b in bx.values()) + min(b[0] for b in bx.values())) / 2 - 30) <= 4.0
+    assert abs((max(b[3] for b in bx.values()) + min(b[1] for b in bx.values())) / 2 - 30) <= 4.0
