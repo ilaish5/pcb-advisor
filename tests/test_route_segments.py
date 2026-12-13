@@ -187,13 +187,13 @@ def test_a_router_still_making_progress_at_the_segment_edge_continues_and_finish
 
 
 def test_a_router_that_reaches_the_longest_time_keeps_what_it_routed_and_names_the_open_nets(clock, monkeypatch):
-    monkeypatch.setattr(route, "WALL_SAFETY", 1.0)          # this one tests the wall clock as the cap itself (virtual time); production leaves it a safety at 3x
+    monkeypatch.setattr(route, "WALL_SAFETY", 1.0)          # this one tests the wall clock as the cap itself (virtual time); production leaves it a safety at 1.5x
     whole, _, spent, _ = _run(clock, 10 ** 9, None)
     res, _events, _, (doc, box, r) = _run(clock, spent / 8, spent / 4)
     assert res["stats"]["stopped"] in ("ceiling", "stall")
     assert res["failed"], "nets are left open"
     out_of_time = [why for _n, why in res["failed"] if "ran out of time" in why]
-    assert out_of_time and all(("longest routing time" in w) if res["stats"]["stopped"] == "ceiling" else ("no net was closed" in w) for w in out_of_time)
+    assert out_of_time and all(("this computer was slower than expected; the run stopped at the time limit" in w) if res["stats"]["stopped"] == "ceiling" else ("no net was closed" in w) for w in out_of_time)
     assert res["routed"], "what was routed is kept"
     assert route.violations(doc, res["items"], r, box) == []
 
@@ -351,3 +351,19 @@ def test_a_dense_two_layer_board_is_routed_by_the_negotiated_engine_through_the_
     assert res["stats"]["stopped"] == "" and not res["failed"], (res["stats"], res["failed"])
     assert sorted(res["routed"]) == sorted(free["routed"]) and res["stats"]["expansions"] == free["stats"]["expansions"]
     assert route.violations(doc, res["items"], r, box) == []
+
+
+def test_the_safety_cap_says_the_computer_was_slow_and_work_says_the_effort_was_reached(clock):
+    c = route.Clock(10, 100, None, t0=clock.t, work_per_s=1000, wall_factor=1.5)       # work ceiling 100000; the clock ends at 150 s
+    c.note(0, total=5, work=0)
+    clock.t += 151                                          # a slow machine: the time ran out, the work did not
+    c.note(0, work=500)
+    assert c.expired() and c.stop == "ceiling" and c.stop_by == "time"
+    why = c.reason()
+    assert "this computer was slower than expected; the run stopped at the time limit (3 min)" in why and "1200" not in why
+    w = route.Clock(10, 100, None, t0=clock.t, work_per_s=1000, wall_factor=1.5)
+    w.note(0, total=5, work=0)
+    w.note(0, work=100_000)
+    assert w.expired() and w.stop_by == "work" and "slower than expected" not in w.reason() and "longest routing effort" in w.reason()
+    assert w.text().startswith("Routing stopped")
+    assert "on a typical computer (it stops at 3 min at the latest)" in route.Clock(10, 100, None, t0=clock.t, total=3, work_per_s=1000, wall_factor=1.5).text()

@@ -1331,8 +1331,8 @@ def _width_report(nets, plan_w, routed):
     return out
 
 
-WORK_PER_S = 100_000        # expansions a normal machine does per second: the longest routing time (SECONDS_MAX) is also a count of work, WORK_PER_S * seconds
-WALL_SAFETY = 3.0           # ... and the wall clock is only a safety cap at this many times the longest time (a machine far slower than normal), never the rule between two plans
+WORK_PER_S = 60_000         # expansions per second, measured 13/12 on the reference PC (medians of 3: real 4-layer board 80 k, dense synthetic 64 k; rounded down): the longest routing time (SECONDS_MAX) is also a count of work, WORK_PER_S * seconds
+WALL_SAFETY = 1.5           # ... and the wall clock is only a safety cap at this many times the longest time (a machine slower than the reference PC), never the rule between two plans
 STALL_WORK = 8_000_000      # the least number of expansions without progress after which a search that has no budget of its own is stalled (see Clock.track)
 
 
@@ -1356,7 +1356,9 @@ class Clock:
         self.end = self.t0 + self.seg_s
         self.ceiling_s = max(float(ceiling or 0.0), self.seg_s)
         self.work_ceiling = int(work_per_s * self.ceiling_s) if work_per_s and self.ceiling_s > self.seg_s + 1e-9 else None    # the longest time as WORK: the same board ends at the same count on any machine
-        self.ceiling = self.t0 + self.ceiling_s * (wall_factor if self.work_ceiling else 1.0)       # with a work ceiling the wall clock is a safety cap only
+        self.wall_factor = wall_factor if self.work_ceiling else 1.0
+        self.ceiling = self.t0 + self.ceiling_s * self.wall_factor       # with a work ceiling the wall clock is a safety cap only
+        self.stop_by = ""                # "work" or "time": which of the two ended the run at the ceiling
         self.segment = 1
         self.done, self.total = 0, total
         self.best = None                 # (nets routed, fewer clashes): the best seen in this attempt
@@ -1447,8 +1449,10 @@ class Clock:
                 self._segment_ended()
                 self.segment = seg
                 self._emit(True)
-        if now >= self.ceiling or (self.work_ceiling and self.work_known and self.work >= self.work_ceiling):
-            self.stop = "ceiling"
+        if self.work_ceiling and self.work_known and self.work >= self.work_ceiling:
+            self.stop, self.stop_by = "ceiling", "work"
+        elif now >= self.ceiling:
+            self.stop, self.stop_by = "ceiling", "time"
         elif self.extendable() and self.work_known and self.work - self.work_prog >= self.stall_work:
             self.stop = "stall"                                    # no progress for a whole budget of expansions, however long that took
         if self.stop:
@@ -1471,7 +1475,14 @@ class Clock:
         """Why the routing stopped, in words (only when the time was extendable: the plain cap keeps its old, short words)."""
         if self.stop == "stall":
             return (f"no net was closed in the last {self.stall_work:,} steps of the search, however long that took, so the search stopped")
-        return (f"the longest routing time, {self.ceiling_s:g} s, was reached while the search was still making progress; "
+        if self.stop_by == "time" and not self.work_ceiling:
+            return (f"the longest routing time, {self.ceiling_s:g} s, was reached while the search was still making progress; "
+                    "run the route again to continue, or move parts to give it room")
+        if self.stop_by == "time":
+            return ("this computer was slower than expected; the run stopped at the time limit "
+                    f"({bound_minutes(self.ceiling_s * self.wall_factor)} min) while the search was still making progress; "
+                    "run the route again to continue, or move parts to give it room")
+        return ("the longest routing effort was reached while the search was still making progress; "
                 "run the route again to continue, or move parts to give it room")
 
     def reason(self):
@@ -1500,7 +1511,7 @@ class Clock:
 
     def bound_text(self):
         """The longest this routing will take, in words: a student tells a normal long run from a stuck one by it (no hard cut is made here)."""
-        return f". This can take up to about {bound_minutes(self.ceiling_s)} min"
+        return ". " + bound_words(self.ceiling_s, self.wall_factor)
 
     def snapshot(self, now=None):
         now = now or time.time()
@@ -2019,6 +2030,15 @@ SECONDS_MAX = 1200.0      # ... up to this long in all
 
 EVENT_S = 30.0            # a long attempt adds a line to the run's history at least this often (a moving line, see Clock._moving_event)
 HEARTBEAT_S = 2.0         # seconds between two reports of the routing's state (the UI wants one at least every 10)
+
+
+def bound_words(seconds, wall_factor=None):
+    """The longest routing time in words: the expected length on a typical PC, and the safety limit of a slower one."""
+    wf = WALL_SAFETY if wall_factor is None else wall_factor
+    if wf > 1.0 + 1e-9:
+        return (f"This can take up to about {bound_minutes(seconds)} min on a typical computer "
+                f"(it stops at {bound_minutes(seconds * wf)} min at the latest)")
+    return f"This can take up to about {bound_minutes(seconds)} min"
 
 
 def bound_minutes(seconds):
