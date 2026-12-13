@@ -74,6 +74,7 @@ Sign In is Altium's own retry timer, not something the app triggers. With the ap
 - The board-size text: the size chip popup shows no percent or recommendation, and the basis is "library footprints" (O3 F2 partial).
 
 Closing note: batch T (one Altium/Sign In state) was dropped. The second review found two regressions in the Sign In display, and fixing them would grow the code, so main keeps the live-verified Sign In behaviour. Final CI on main 1356b59: green.
+Final CI after batches U-AB: the first run on 69d4a08 had 32 failures (one real bug: the schematic draw shadowed its progress object; the rest were tests of designs that W-AB changed on purpose). Fixed in claude/local-ci-fix; CI on it (run 49046689128): green; merged to main.
 
 ## Batches U to AB (12-13/12): run progress, Route the rest, end of the student path
 The owner asked that the student see every heavy Altium run as a bar with a live count and a history of what went well and what failed. They also asked that the student be aware of each routing round.
