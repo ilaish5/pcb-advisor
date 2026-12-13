@@ -11,7 +11,7 @@ def _idea(project):
     idea = store.load_idea(project)
     idea["goal"] = "Sensor-hub board, 60 x 60 mm"
     idea["agreed"] = [{"topic": "Board", "text": "Board 60 x 60 mm, 2 layers", "status": "confirmed", "by": "agent"},
-                      {"topic": "Mine", "text": "I want 60x60 mm please", "status": "confirmed", "by": "student"}]
+                      {"topic": "Mine", "text": "I want a 60x60 mm board please", "status": "confirmed", "by": "student"}]
     idea["goal_by"] = "agent"
     store.save_idea(project, idea)
 
@@ -23,7 +23,7 @@ def test_system_size_change_updates_only_its_own_texts(empty):
     idea = store.load_idea_working(empty)
     assert idea["goal"] == "Sensor-hub board, 70 x 70 mm"
     assert idea["agreed"][0]["text"] == "Board 70 x 70 mm, 2 layers"
-    assert idea["agreed"][1]["text"] == "I want 60x60 mm please"          # the student's own words stay
+    assert idea["agreed"][1]["text"] == "I want a 60x60 mm board please"          # the student's own words stay
     marks = [m for m in idea_stale.marks(empty) if m.get("fix") == "size"]
     assert [m["field"] for m in marks] == ["requirement Mine"] and marks[0]["now"] == "70 x 70 mm"
 
@@ -33,8 +33,30 @@ def test_update_the_text_replaces_only_the_size_words(empty):
     store.set_board_size(empty, 70, 70)
     store.align_size_text(empty)
     idea = store.load_idea_working(empty)
-    assert idea["agreed"][1]["text"] == "I want 70 x 70 mm please"
+    assert idea["agreed"][1]["text"] == "I want a 70 x 70 mm board please"
     assert not [m for m in idea_stale.marks(empty) if m.get("fix") == "size"]
+
+
+def test_only_board_size_phrases_change():
+    idea = {"board": {"width_mm": 70, "height_mm": 70}}
+    for t in ("M3x10mm standoffs", "QFN 5 x 5 mm", "OLED 27 x 27 mm", "60 mA", "Use M60 x 60 mm bolts"):
+        assert idea_stale.rewrite_size(t, idea) == t
+        assert idea_stale.rewrite_size(t, idea, [60, 60]) == t or t.startswith("Use")
+    assert idea_stale.rewrite_size("OLED 60 x 60 mm", idea) == "OLED 60 x 60 mm"
+    assert idea_stale.rewrite_size("Board 60 x 60 mm", idea) == "Board 70 x 70 mm"
+    assert idea_stale.rewrite_size("Sensor-hub board, 60 x 60 mm", idea) == "Sensor-hub board, 70 x 70 mm"
+    assert idea_stale.rewrite_size("The panel is 60 x 60 mm", idea, [60, 60]) == "The panel is 70 x 70 mm"
+    assert idea_stale.rewrite_size("OLED 27 x 27 mm", idea, [60, 60]) == "OLED 27 x 27 mm"
+
+
+def test_diagram_size_marks_have_no_fix(empty):
+    _idea(empty)
+    idea = store.load_idea(empty)
+    idea["diagram"] = {"shapes": [{"id": "s1", "x": 0, "y": 0, "w": 100, "h": 50, "text": "Board 60 x 60 mm"}]}
+    store.save_idea(empty, idea)
+    store.set_board_size(empty, 70, 70)
+    ms = [m for m in idea_stale.marks(empty) if m["kind"] == "board size" and m["field"].startswith("diagram")]
+    assert ms and not any(m.get("fix") for m in ms)
 
 
 def test_ui_has_the_one_click_and_the_zip_is_read_again_when_remade():

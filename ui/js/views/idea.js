@@ -241,8 +241,8 @@ function descStaleHTML() {       // the description's words that name a part the
 function sizeStaleHTML() {       // the size words of the description or a requirement that the board's size no longer matches: ONE click puts the board's size in
   const ms = (((S && S.idea_stale) || {}).marks || []).filter(m => m.fix === 'size');
   if (!ms.length) return '';
-  const name = f => f === 'goal' ? 'The idea text' : 'The text of ' + f.replace(/^requirement /, '');
-  return '<p class="desc-stale" data-stale="size">' + tag('Out of date', 'warn') + ' ' + ms.map(m => esc(`${name(m.field)} says ${m.said}; the board is now ${m.now}`)).join('; ') + ' ' +
+  const name = f => f === 'goal' ? 'The description' : 'Requirement "' + f.replace(/^requirement /, '') + '"';
+  return '<p class="desc-stale" data-stale="size">' + tag('Out of date', 'warn') + ' ' + ms.map(m => esc(`${name(m.field)} says ${m.said}, but the board is now ${m.now}.`)).join(' ') + ' ' +
     btn('Update the text', {size: 'sm', kind: 'line', act: 'stale-size', title: 'Replaces only the size words in these texts with the board size'}) + '</p>';
 }
 function ideaNotices() {
@@ -251,7 +251,7 @@ function ideaNotices() {
     ? {k: 'idea:saved', type: 'info', label: `Saved · version ${v[0].n}`, title: 'The idea is saved; the previous version can come back as a draft',
       panel: `<p>Saved · version ${esc(String(v[0].n))}. The previous saved version can be brought back as a draft.</p><div class="acts">${btn('Previous version', {size: 'sm', act: 'idea-restore', n: v[1].n, title: 'Bring the previous saved version back as a draft'})}</div>`} : null;
   const diag = diagStaleHTML(), goal = descStaleHTML() + sizeStaleHTML();
-  const nStale = ((((S && S.idea_stale) || {}).marks) || []).length;
+  const nStale = ((((S && S.idea_stale) || {}).marks) || []).filter(m => String(m.field).indexOf('diagram') === 0 || m.field === 'goal' || m.fix === 'size').length;      // the marks the panel shows
   const stale = diag || goal ? {k: 'idea:stale', type: 'problem', tone: 'warn', label: nStale === 1 ? '1 text is out of date' : `${nStale} texts are out of date`, title: 'Words in the idea or the diagram name a part the BOM no longer has', panel: goal + diag} : null;
   const cs = (((S && S.idea_conflicts) || {}).items || []);
   const conflicts = cs.length ? {k: 'idea:conflicts', type: 'problem', tone: 'warn', label: cs.length === 1 ? '1 conflict between requirements' : `${cs.length} conflicts between requirements`, title: 'Requirements that cannot both hold (Confirm stays available)', panel: ideaConflictsHTML()} : null;

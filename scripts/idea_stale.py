@@ -14,7 +14,7 @@ import re
 
 import store
 
-SIZE = re.compile(r"(\d+(?:[.,]\d+)?)\s*(mm|cm)?\s*(?:x|×|by)\s*(\d+(?:[.,]\d+)?)\s*(mm|cm)\b", re.I)    # "45 x 35 mm", "45x35mm", "45 mm x 35 mm", "4.5 by 3.5 cm"
+SIZE = re.compile(r"(?<![\w.,])(\d+(?:[.,]\d+)?)\s*(mm|cm)?\s*(?:x|×|by)\s*(\d+(?:[.,]\d+)?)\s*(mm|cm)\b", re.I)    # "45 x 35 mm", "45x35mm", "45 mm x 35 mm", "4.5 by 3.5 cm"
 MIN_FAMILY = 5                   # an MPN family is named by at least this many leading characters
 LAYERS = re.compile(r"\b(\d{1,2})\s*-?\s*layers?\b", re.I)
 
@@ -27,6 +27,15 @@ def _size_mm(m):
     k2 = 10.0 if m.group(4).lower() == "cm" else 1.0
     k1 = (10.0 if m.group(2).lower() == "cm" else 1.0) if m.group(2) else k2
     return sorted([round(_num(m.group(1)) * k1, 1), round(_num(m.group(3)) * k2, 1)])
+
+
+def about_board(text, m, old=None):
+    """True when the size phrase m is about the board: its numbers equal the OLD board size (when that is known), else the word "board" stands within 4 words before or 3 after."""
+    if old:
+        return _size_mm(m) == sorted(old)
+    before = re.findall(r"\w+", text[:m.start()])[-4:]
+    after = re.findall(r"\w+", text[m.end():])[:3]
+    return any("board" in w.lower() for w in before + after)
 
 
 def texts(idea):
@@ -57,14 +66,15 @@ def want_size(idea):
     return None
 
 
-def rewrite_size(text, idea):
-    """The text with every size that differs from the idea's board size replaced by the board's size, in the same unit words (mm). Only the size words change."""
+def rewrite_size(text, idea, old=None):
+    """The text with each board-size phrase that differs from the idea's board size replaced by the board's size (mm). A phrase counts as the board's only
+    when its numbers equal the old board size `old` (sorted [a, b] mm, when known), else when "board" stands next to it. Any other number pair stays."""
     want = want_size(idea)
     if not want:
         return text
     b = idea["board"]
     new = f"{b['width_mm']:g} x {b['height_mm']:g} mm"
-    return SIZE.sub(lambda m: m.group(0) if _size_mm(m) == want else new, text)
+    return SIZE.sub(lambda m: m.group(0) if _size_mm(m) == want or not about_board(text, m, old) else new, text)
 
 
 def _mpn_history(project):
@@ -154,9 +164,11 @@ def marks(project, idea=None):
                 out.append({"field": field, "kind": "choice made", "said": said, "now": f"the requirements say {chosen}"})
         if want:
             for m in SIZE.finditer(text):
-                if _size_mm(m) != want:
-                    out.append({"field": field, "kind": "board size", "said": m.group(0), "now": f"{board['width_mm']:g} x {board['height_mm']:g} mm",
-                                "fix": "size", "text_field": field})
+                if _size_mm(m) != want and about_board(text, m):
+                    mark = {"field": field, "kind": "board size", "said": m.group(0), "now": f"{board['width_mm']:g} x {board['height_mm']:g} mm"}
+                    if field == "goal" or field.startswith("requirement "):          # only the texts align_size_text can update get the one-click fix
+                        mark.update(fix="size", text_field=field)
+                    out.append(mark)
         if want_layers:
             for m in LAYERS.finditer(text):
                 if int(m.group(1)) in (2, 4) and int(m.group(1)) != want_layers:
