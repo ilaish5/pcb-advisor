@@ -111,7 +111,7 @@ def test_ok_at_jlc_items_stay_amber_like_the_chip(empty, pcb, monkeypatch):
     assert s["state"] == "issues" and s["severity"] == "warn" and s["open"] == 0 and "5 OK at JLC" in s["reason"]
 
 
-def test_a_stale_check_keeps_the_plain_count_like_the_chip(empty, pcb, monkeypatch):
+def test_a_stale_check_is_amber_check_again_not_a_count(empty, pcb, monkeypatch):
     import readiness
     monkeypatch.setattr(readiness, "usual_board", lambda p: True)
     board_results.record(empty, "place", {"placed": ["R1"]})
@@ -119,4 +119,5 @@ def test_a_stale_check_keeps_the_plain_count_like_the_chip(empty, pcb, monkeypat
                                           "drc_total": 9, "drc_clean": False, "drc_complete": True})
     pcb.write_bytes(b"edited in altium")
     s = _stage(empty)
-    assert s["open"] == 9 and "9 violations" in s["reason"]
+    # AJ (intended): a stale check says "check again" in amber, never a red count of old violations
+    assert s["open"] == 1 and s["severity"] == "warn" and "changed since the last check" in s["reason"]

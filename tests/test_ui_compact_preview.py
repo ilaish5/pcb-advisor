@@ -170,7 +170,7 @@ def test_findings_are_one_chip_and_the_notes_are_one_status_row():
     out = (REPO / "ui" / "js" / "views" / "outputs.js").read_text(encoding="utf-8")
     assert "function ledgerChip(page)" in led and "ledgerLimits" in led
     assert "ledgerCardHTML('pcb')" not in pv                                             # Layout gets its chip from noticeArea, like Schematic
-    assert "pvStatusRow('sch', [pvDraftNote(), ercHTML(), mcpChecksHTML()" in pv and "data-act=\"pv-chip\"" in pv and "aria-expanded=" in pv
+    assert "pvStatusRow('sch', [pvDraftNote(), pvRedrawNote(sheets), ercHTML(), mcpChecksHTML()" in pv and "data-act=\"pv-chip\"" in pv and "aria-expanded=" in pv
     assert "if (where === 'sch')" in out and "function outNcChip" in out and "outNcChip()" in pv     # the gate on Schematic is a chip, never a banner; the NC proposal is its own chip
     assert "pvSheetOrder(S.sheets" in pv                                                 # the main sheet first, one naming style
     NOTICES = (REPO / "ui" / "styles" / "notices.css").read_text(encoding="utf-8")       # the chip row's CSS is the shared notice area's (notices.css), not the previews'
