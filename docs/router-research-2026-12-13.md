@@ -446,7 +446,7 @@ ticked.
 | Short circuit / clearance (DRC) | **0 / 0** | **0 / 0** | 5 / 6 |
 | Un-routed (DRC after the repour) | 5 connections | 5 connections | 0 |
 | Open signal nets (our `unrouted`) | HSE_OUT, NRST, OSC32_IN, OSC32_OUT | same | none |
-| Net antennae (dangling stubs left by the rip-up) | 9 | 9 | 0 |
+| Net antennae (dangling stubs) | 9: 7 on the 4 open nets, 2 on locked GND copper | 9 | not recorded |
 | Planes after the repour | GND 1 piece, +3V3 1 piece | same | same |
 | Locked plane copper kept | 151 of 151 | 151 of 151 | 151 of 151 |
 | Tracks on mid1 / mid2 | 0 / 0 | 0 / 0 | 0 / 0 |
@@ -459,7 +459,9 @@ ticked.
 **Reading the table:**
 
 - **The shorts are gone.** With the box ticked, Situs takes up the routes that break a rule instead of leaving them. The 4 nets
-  that had been shorted around U1, Y1 and Y2 are now open, each with leftover stubs (the 9 net antennae).
+  that had been shorted around U1, Y1 and Y2 are now open, with leftover stubs: 7 of the 9 net antennae are on them. The other 2
+  are GND tracks of our locked plane copper (one top, one bottom, near x 2034–2068 mil), which a rip-up of signal nets does not
+  touch. Step 5 must therefore count net antennae too.
   - An open net is a safe state: our rest path knows how to finish it. A short is not safe: it has to be found and taken up first.
 - **Our router closes the rest at once.** Offline, on `situs60d`, the 4 open nets were ripped up (their stubs too) and
   negotiated again with `e5_rip.py`, with all other Situs copper and the locked planes fixed. All 4 routed in 2.0 s, using 0.1 M
@@ -467,7 +469,7 @@ ticked.
   - This was planned offline only, not drawn. It was not passed through `_violations` or Altium's DRC.
 - **Stable and faster.** The two runs gave identical results, and each took under 2 minutes instead of 6–7.
   - Part of the speed-up may come from the fresh Altium instance; the earlier runs were in an Altium that had been open for hours.
-- **Same cost as before.** About 45 % more signal wire than our router (1157 mm against 801–822 mm), and 33 silk-to-mask hits.
+- **Same cost as before.** About 41–44 % more signal wire than our router (1157 mm against 801–822 mm; approximate, as it counts the stubs and misses the 4 open nets), and 33 silk-to-mask hits.
 - **Side effect.** The check box stays ticked in this user's Altium. That is the better setting, but the system must set it on
   purpose, not inherit it.
 
@@ -490,7 +492,7 @@ nets open. It is worth having as the recovery when our router leaves nets open, 
 | 2 | Dialog presser: a thread that waits up to 60 s for `TSitusSetup` of the Altium process. It makes sure "Rip-up Violations After Routing" is ticked and "Lock All Pre-routes" is off; both are toggles whose state Altium remembers, so it reads them first and clicks only to change them. Then it posts `WM_LBUTTONDOWN` / `WM_LBUTTONUP` to "Route All". On a timeout it closes the dialog (WM_CLOSE = Cancel) and reports "not started" | `bridge.py` (new helper, same pattern as altium-mcp `drc.py`) | ~60 |
 | 3 | `route_on(..., engine="situs")`: plan and draw the planes and drop vias first (the existing planes-only path), then send `SITUS` with the presser running and a timeout of ~15 min. The UI shows elapsed time every 10 s, as the 120 s segment rule asks | `bridge.py` | ~60 |
 | 4 | Cleanup: read the board back and list the open signal nets with our `unrouted`. Run the rest path on them: their leftover stubs are ripped up and they are rerouted by our router, with all other copper fixed (Q2 steps 1–5). Any short or clearance pair Altium's DRC still reports is mapped to its nets and treated the same way, as a safety net | `bridge.py`, `route.py` | ~40, on top of Q2 steps 1–5 |
-| 5 | Accept only when Altium's DRC shows 0 un-routed, 0 short circuits and 0 clearance errors, each plane is one piece after the repour, and no via sits on an SMD pad. Otherwise restore the backup and fall back | `bridge.py` | ~25 |
+| 5 | Accept only when Altium's DRC shows 0 un-routed, 0 short circuits, 0 clearance errors and 0 net antennae, each plane is one piece after the repour, and no via sits on an SMD pad. Otherwise restore the backup and fall back | `bridge.py` | ~25 |
 | 6 | Offer: "Route with Altium's router" only for a board our router left open, or as an engine choice. Never silently | `stages.py`, UI | ~20 |
 | 7 | Tests (stubbed `run_commands` and presser): dialog found and pressed; dialog not found, so Cancel and fall back; shorts handed to the rest path; acceptance gate | `tests/test_route_situs.py` | ~120 |
 
