@@ -152,7 +152,7 @@ def test_c10_the_refusal_chip_draws_the_save_button_beside_it(tmp_path):
              "const btn=(l,o)=>`<button data-act=\"${o.act}\" data-step=\"${o.step||''}\">${l}</button>`;"
              "let S={},pvBusy='',pvNote={pcb:{kind:'bad',text:'Altium refused a step: the board is open in Altium with unsaved changes.',warnings:[],step:'place',"
              "saveOffer:{step:'place',replace:true}}};const pvResume=()=>{};const PV_STEPS={};const pvLaterOk=()=>false,pvCauseGone=()=>false;"
-             "const pvNoteActs=()=>'';const pvCompact=(t,w)=>({head:t,rest:'',warnings:w});const groupWarnings=()=>[];const pvSeedNote=()=>null;const plural=(n,w)=>n+' '+w;const pvMoreOpen={};")
+             "const pvNoteActs=()=>'';const pvCompact=(t,w)=>({head:t,rest:'',warnings:w});const groupWarnings=()=>[];const pvSeedNote=()=>null;const plural=(n,w)=>n+' '+w;const pvMoreOpen={};const pvHistListHTML=()=>'';")
     out = _run(stubs + code + ";process.stdout.write(JSON.stringify(noticeArea('pcb',[pvResultChip('pcb')])));", tmp_path)
     acts = out[out.index('pv-chip-acts'):]
     assert 'data-act="altium-save-board"' in acts[:acts.index("</span>")]

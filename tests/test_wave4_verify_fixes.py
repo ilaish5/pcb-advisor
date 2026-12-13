@@ -176,7 +176,9 @@ def test_drc_started_from_rules_shows_the_elapsed_clock():
     assert "pvBusy === 'drc'" in row and "pvStepNote('pcb', true)" in row
     prev = _src("js/views/previews.js")
     note = _fn(prev, "pvStepNote")
-    assert "busyOnly" in note and "pvElapsedHTML()" in note
+    assert "busyOnly" in note and "pvRunLine()" in note      # the live line is the one run row (W): its clock is the row's own pvTimeHTML, m:ss, ticking
+    row = prev[prev.index("const pvTimeHTML"):prev.index("const pvTimeHTML") + 400]
+    assert "pv-elapsed" in row and "pvClock(" in row
     # every step's page draws its live line (spinner + m:ss) through pvStepNote, or the Rules row does it for the Layout step
     block = prev[prev.index("const PV_STEPS = {"):]
     pages = set(re.findall(r"\bpage: '(\w+)'", block[:block.index("\n};")]))

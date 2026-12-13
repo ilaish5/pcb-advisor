@@ -74,11 +74,11 @@ def test_collapsed_the_run_is_one_line_with_the_count_and_stop_and_opens_to_the_
         "const plural = (n, one, many) => `${n} ${n === 1 ? one : (many || one + 's')}`;\n"
         "globalThis.addEventListener = () => {}; globalThis.document = {addEventListener() {}};\n"
         + (REPO / "ui" / "js" / "kit.js").read_text(encoding="utf-8") + "\n"
-        "const PV_STEPS = {place: {busy: 'Altium is placing the parts. It may take a minute and flash while it works.'}};\n"
-        "let S = {}; let pvBusy = 'place', pvStartedAt = 0, pvStopping = false, pvRun = null, pvRunOpen = false;\n"
+        "const PV_STEPS = {place: {busy: 'Altium is placing the parts. It may take a minute and flash while it works.'}, draw: {busy: 'Altium is drawing. It may take a minute and flash while it works.'}};\n"
+        "let S = {}; let pvBusy = 'place', pvStartedAt = 0, libStartedAt = 0, pvStopping = false, pvRun = null, pvRunOpen = false;\n"
         "const pvClock = () => '0:35', pvDetailHTML = () => '';\n"
-        + _const(PREV, "opsSay") + _const(PREV, "pvElapsedHTML") + _fn(PREV, "pvStepText") + _fn(PREV, "pvStepLine") + _const(PREV, "PV_NOSTOP") + _fn(PREV, "pvStopBtn")
-        + _fn(PREV, "pvBarFrac") + _const(PREV, "pvBarHTML2") + _const(PREV, "pvRunWords") + _const(PREV, "pvUsualShort") + _const(PREV, "pvTimeHTML")
+        + _const(PREV, "opsSay") + _const(PREV, "PV_MARK") + _const(PREV, "pvHistSecs") + _const(PREV, "pvHistLine") + _const(PREV, "pvHistLatestHTML") + _const(PREV, "pvHistListHTML") + _const(PREV, "pvElapsedHTML") + _fn(PREV, "pvStepText") + _fn(PREV, "pvStepLine") + _const(PREV, "PV_NOSTOP") + _fn(PREV, "pvStopBtn")
+        + _fn(PREV, "pvBarFrac") + _const(PREV, "pvBarHTML2") + _const(PREV, "pvStartingWords") + _const(PREV, "pvStartOf") + _const(PREV, "pvRunWords") + _const(PREV, "pvUsualShort") + _const(PREV, "pvTimeHTML")
         + _const(PREV, "runRowHTML") + _fn(PREV, "pvRunLine") + "\nconst pvRunSlim = pvRunLine;\n"
         "const out = {};\n"
         "pvRun = {running: true, steps: [{label: 'Building the library', state: 'done', note: 'ok'}, {label: 'Placing the parts', state: 'running'},"
@@ -86,7 +86,7 @@ def test_collapsed_the_run_is_one_line_with_the_count_and_stop_and_opens_to_the_
         "out.closed = pvRunSlim();\n"
         "pvRunOpen = true; out.open = pvRunSlim(); pvRunOpen = false;\n"
         "pvRun = {running: true, steps: [{label: 'a', state: 'done'}, {label: 'b', state: 'running'}]};\n"
-        "out.last = pvRunSlim();\n"
+        "pvBusy = 'draw'; out.last = pvRunSlim(); pvBusy = 'place';\n"       # a step that cannot be cut short (place and route take Stop now: at the next chunk / the planning ends)
         "pvStopping = true; out.stopping = pvRunSlim();\n"
         "console.log(JSON.stringify(out));")
     (tmp_path / "t.js").write_text(script, encoding="utf-8")

@@ -340,7 +340,7 @@ def test_b12_button_in_the_browser_keeps_a_proposed_description_proposed(server,
 def test_b12_staleFixText_is_exact():
     src = (ROOT / "ui/js/views/idea.js").read_text(encoding="utf-8")
     a = src.index("function staleFixText")
-    code = src[a:src.index("onAct('stale-fix'", a)] + "\nconsole.log(JSON.stringify([staleFixText('ME6211 or ME6211C33, not XME6211', 'ME6211', 'NEW1'), staleFixText('a.b', '.', 'x')]));"
+    code = src[a:src.index("\n}\n", a) + 3] + "\nconsole.log(JSON.stringify([staleFixText('ME6211 or ME6211C33, not XME6211', 'ME6211', 'NEW1'), staleFixText('a.b', '.', 'x')]));"
     out = subprocess.run([NODE, "-e", code], capture_output=True, text=True, timeout=30)
     assert json.loads(out.stdout) == ["NEW1 or ME6211C33, not XME6211", "a.b"], out.stderr + out.stdout
 

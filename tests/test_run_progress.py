@@ -148,10 +148,10 @@ def test_the_row_shows_done_of_total_a_bar_width_and_the_sentence_only_in_detail
         + (REPO / "ui" / "js" / "kit.js").read_text(encoding="utf-8") + "\n"
         "const BUSY = 'Altium is routing the board. Altium will flash while it works.';\n"
         "const PV_STEPS = {route: {busy: BUSY, doing: 'Routing', label: 'Route board'}};\n"
-        "let S = {ops: {route: {say: 'usually 12 min to 17 min (last 4 runs)'}}}; let pvBusy = 'route', pvStartedAt = 1, pvStopping = false, pvRun = null, pvRunOpen = false;\n"
+        "let S = {ops: {route: {say: 'usually 12 min to 17 min (last 4 runs)'}}}; let pvBusy = 'route', pvStartedAt = 1, libStartedAt = 0, pvStopping = false, pvRun = null, pvRunOpen = false;\n"
         "const pvClock = () => '4:10', pvDetailHTML = () => '';\n"
-        + _const(PREV, "opsSay") + _const(PREV, "pvElapsedHTML") + _fn(PREV, "pvStepText") + _fn(PREV, "pvStepLine") + _const(PREV, "PV_NOSTOP") + _fn(PREV, "pvStopBtn")
-        + _fn(PREV, "pvBarFrac") + _const(PREV, "pvBarHTML2") + _const(PREV, "pvStartingWords") + _const(PREV, "pvRunWords") + _const(PREV, "pvUsualShort") + _const(PREV, "pvTimeHTML")
+        + _const(PREV, "opsSay") + _const(PREV, "PV_MARK") + _const(PREV, "pvHistSecs") + _const(PREV, "pvHistLine") + _const(PREV, "pvHistLatestHTML") + _const(PREV, "pvHistListHTML") + _const(PREV, "pvElapsedHTML") + _fn(PREV, "pvStepText") + _fn(PREV, "pvStepLine") + _const(PREV, "PV_NOSTOP") + _fn(PREV, "pvStopBtn")
+        + _fn(PREV, "pvBarFrac") + _const(PREV, "pvBarHTML2") + _const(PREV, "pvStartingWords") + _const(PREV, "pvStartOf") + _const(PREV, "pvRunWords") + _const(PREV, "pvUsualShort") + _const(PREV, "pvTimeHTML")
         + _const(PREV, "runRowHTML") + _fn(PREV, "pvRunLine") + "\n"
         "const out = {};\n"
         "pvRun = {running: true, steps: [{label: 'Routing', state: 'running'}], progress: {what_now: 'Routed 15 of 32 nets (segment 3)', done: 15, total: 32, unit: 'nets'}};\n"
@@ -171,7 +171,7 @@ def test_the_row_shows_done_of_total_a_bar_width_and_the_sentence_only_in_detail
     c = out["counted"]
     assert c.count("pv-run-line") == 1 and "Routed 15 of 32 nets (segment 3)" in c and 'aria-valuenow="47"' in c and "width:46.9%" in c
     assert "4:10" in c and "usually 12-17 min" in c and "(last 4" not in c                                       # one short muted string
-    assert "Altium will flash" not in c and "This step cannot be cut short" in c                                 # the sentence is not on the row; the note is a tooltip
+    assert "Altium will flash" not in c and ">Stop<" in c and "cannot be cut short" not in c        # the sentence is not on the row; a route is stoppable now (its planning ends, nothing is drawn): Stop, not the muted note
     assert out["open"].count("Altium will flash") == 1                                                          # said once, in Details
     assert "width:40.0%" in out["staged"] and 'aria-valuenow="40"' in out["staged"]                              # stage 3 of 5
     assert "run-bar-indet" in out["none"] and "aria-valuenow" not in out["none"]                                 # nothing counted: a thin moving bar

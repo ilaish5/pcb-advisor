@@ -223,7 +223,7 @@ def test_r01_not_the_same_layer_is_not_called_a_pair_and_layers_are_named():
 def test_r02_the_plane_retry_is_kept_only_if_it_routes_more_nets(monkeypatch):
     calls = []
 
-    def fake(doc, box, rules_, pitch, seconds, only, pour, planes, layers, log, exp, clock, mid_for_signals=True):
+    def fake(doc, box, rules_, pitch, seconds, only, pour, planes, layers, log, exp, clock, fixed=(), mid_for_signals=True):
         calls.append((seconds, mid_for_signals))
         return {"failed": [("A", "x")] if not mid_for_signals else [("A", "x"), ("B", "y")], "items": [], "routed": [], "tag": mid_for_signals}
     monkeypatch.setattr(negotiate, "_plan", fake)
