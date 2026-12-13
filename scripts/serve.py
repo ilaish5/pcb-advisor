@@ -1749,11 +1749,27 @@ def _drawn(bridge, project, sheet, replace, discard_unsynced=False):
         if skipped := res.get("skipped"):          # a planned sheet is missing: the draw failed, even when every other sheet is fine
             _log_not_drawn(project, skipped, prior, after_draw=True)
             one = len(skipped) == 1
-            raise bridge.BridgeError(
+            kept = skipped_result_notes(res)          # what the drawn sheets found is not lost with the one that was skipped
+            exc = bridge.BridgeError(
                 f"{'Sheet' if one else 'Sheets'} {', '.join(str(x['sheet']) for x in skipped)} {'was' if one else 'were'} NOT drawn, so the "
                 f"schematic is not complete (the other {len(res.get('sheets') or [])} sheet(s), {res.get('parts', 0)} parts, were drawn and "
-                "saved). " + " | ".join(str(x.get("why") or "") for x in skipped))
+                "saved). " + " | ".join(str(x.get("why") or "") for x in skipped) + kept)
+            exc.result = res            # problems, warnings (hand_redraw) and fitted of the drawn sheets, for whoever reports the error
+            raise exc
     return res
+
+
+def skipped_result_notes(res):
+    """" | ..." lines for a draw that skipped a sheet: the problems found on the sheets that were drawn, the hand-edit redraw warning and
+    the sheets fitted to the library. "" when there is none."""
+    out = []
+    probs = [str(p) for p in res.get("problems") or []]
+    if probs:
+        out.append("Found on the drawn sheets: " + "; ".join(probs[:6]) + (f" (+{len(probs) - 6} more)" if len(probs) > 6 else ""))
+    out += [str(w) for w in res.get("warnings") or [] if "hand edits" in str(w)]
+    if res.get("fitted"):
+        out.append(f"Pin numbers of {', '.join(res['fitted'][:12])} were matched by pin name to the library symbols")
+    return "".join(f" | {x}" for x in out)
 
 
 def _log_not_drawn(project, skipped, prior, after_draw):

@@ -2672,6 +2672,7 @@ def draw_schematic(project, sheet=None, replace=False, _split=True, discard_unsy
     if new_docs:
         ensure_sheets_in_project(prj, new_docs)      # every new sheet, not only the first one, must be in the saved project
     problems, parts, nets = [], 0, set()
+    check_problems = []          # the part of problems that is a check_schematic finding on a sheet that WAS drawn and saved
     warnings = [f"{m} The sheet was NOT drawn; the other sheets were." for _s, m in skipped]
     big = {sid: plan.get("sheet_size") for sid, _d, plan, _fp in plans if plan.get("sheet_size") not in (None, "A4")}
     warnings += [f"sheet {sid} is drawn on an {size} sheet (its parts do not fit on A4)" for sid, size in big.items()]
@@ -2693,7 +2694,9 @@ def draw_schematic(project, sheet=None, replace=False, _split=True, discard_unsy
         if str(sid).strip():
             from checks.schematic import check_schematic
             found = [f for f in check_schematic(doc)["findings"] if f.get("severity") == "error"]
-            problems += [f"sheet {sid}: {f['message']}" for f in found[:5]]
+            here = [f"sheet {sid}: {f['message']}" for f in found[:5]]
+            check_problems += here
+            problems += here
     draft = {sid: [{"ref": x["ref"], "why": x["why"], "detail": x["detail"]} for x in plan["draft"]] for sid, _d, plan, _fp in plans}
     drafted = [x for _sid, _d, plan, _fp in plans for x in plan["draft"]]
     fp_listed = sorted(p["ref"] for _sid, _d, plan, _fp in plans for p in plan["parts"] if p["ref"] in fp_bad)
@@ -2701,7 +2704,7 @@ def draw_schematic(project, sheet=None, replace=False, _split=True, discard_unsy
         warnings.append(f"{', '.join(fp_listed[:12])}: the library footprint is in error, so the part has no footprint to place yet "
                         "(drawn with its symbol; fix the footprint and build the library)")
     _log(project, "draw-schematic", sheets=[str(d) for _, d, _, _ in plans], parts=parts, nets=len(nets), replace=bool(replace),
-         created=[str(d) for d in new_docs], backup=backup, problems=problems, warnings=warnings,
+         created=[str(d) for d in new_docs], backup=backup, problems=problems, check_problems=check_problems, warnings=warnings,
          sheet_docs={sid: d.name for sid, d, _, _ in plans}, draft=draft, footprint_errors=fp_listed)
     if saved_first:
         warnings.insert(0, f"saved {', '.join(saved_first)} before drawing (it had unsaved changes in Altium)")

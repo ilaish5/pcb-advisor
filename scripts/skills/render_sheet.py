@@ -24,6 +24,7 @@ Two-pin parts: pins[0] is the top (or left) end, pins[1] the bottom (or right) e
 """
 import html
 import pathlib
+import re
 import sys
 import textwrap
 
@@ -233,8 +234,9 @@ def part_conn(p, sub):
 
 
 _BY_PREFIX = {"C": "cap", "D": "diode", "LED": "diode", "J": "conn", "P": "conn", "CN": "conn", "CON": "conn", "TP": "tp",
-              "Q": "q", "R": "res", "U": "ic", "IC": "ic", "SW": "switch", "S": "switch", "BTN": "switch",
-              "Y": "xtal", "X": "xtal", "XTAL": "xtal"}
+              "Q": "q", "R": "res", "U": "ic", "IC": "ic", "SW": "switch", "S": "switch", "BTN": "switch"}
+# no crystal by designator: X is a connector or terminal block in IEC 81346 and Y is not always a crystal; a crystal is drawn when its
+# kind or its footprint says so
 KINDS = {"ic", "res", "cap", "tvs", "diode", "tp", "q", "conn", "switch", "xtal", "box"}
 _KIND_ALIAS = {"led": "diode", "sw": "switch", "button": "switch", "btn": "switch", "pushbutton": "switch",
                "crystal": "xtal", "resonator": "xtal"}
@@ -253,8 +255,8 @@ def part_kind(p):
     by_ref = _BY_PREFIX.get(letters)
     if by_ref == "tp" and not n:
         by_ref = None
-    if by_ref == "xtal" and n != 2:       # a 4-pin crystal or an oscillator: a box with its pin names
-        by_ref = "ic"
+    if n == 2 and re.search(r"xtal|crystal|hc-?49|hc-?[34]5|resonator", str(p.get("footprint") or ""), re.I):
+        by_ref = "xtal"
     return by_ref or ("ic" if n > 3 else "box" if n == 2 else "q")
 
 

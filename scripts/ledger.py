@@ -448,10 +448,11 @@ def track_message(project, text, ts="", source="agent", page="", live=True):
         steps = hand_steps(text)
         if not steps:
             return None
-        if all(_is_join_check(x) for x in steps):
+        if any(_is_join_check(x) for x in steps):         # a reply that asks for the joins (alone or among other steps) is the one sheets:joins item, never a msg: item with the agent's partial list
             full = sync_sheets(project)
             if full:
                 return full
+            steps = [x for x in steps if not _is_join_check(x)] or steps
         refs, filtered = _known_refs(project, sorted(set(_REFS.findall(plain(text)))))
         key = "msg:" + hashlib.sha1(text.encode("utf-8", "replace")).hexdigest()[:14]
         base = step_title(steps, text)
@@ -1336,6 +1337,9 @@ def cross_sheet_nets(project):
 _CHECK_WORD = re.compile(r"\b(?:check|confirm|verify|compile|inspect|make sure)\w*\b|\bAlt\s*\+\s*Click", re.I)
 
 
+_JOIN_REPLACED_KEYS = ("adv:", "msg:", "sk:hand_step:netlist")      # the ways an older item of the same "check the joins" step was keyed
+
+
 def _is_join_check(text):
     """A step that only asks to CHECK the joins; "add a port so NRST connects across sheets" is another step and stays."""
     return bool(_JOIN_STEP.search(text) and _CHECK_WORD.search(text))
@@ -1376,7 +1380,7 @@ def sync_sheets(project):
                 it.pop("accepted_sha256", None)
         it.update(title=title, detail=detail, nets=nets)           # the whole list: add() would cut a long one
         for old in doc["items"]:
-            if old["key"].startswith("adv:") and old["kind"] == "hand_step" and old["state"] in OPEN_STATES and _is_join_check(old["title"]):
+            if old["key"].startswith(_JOIN_REPLACED_KEYS) and old["kind"] == "hand_step" and old["state"] in OPEN_STATES and _is_join_check(old["title"]):
                 _hist(old, "closed", f"replaced by {it['id']}, which lists every net that crosses sheets")
         _save(project, doc)
         return it

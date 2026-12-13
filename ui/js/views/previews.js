@@ -1136,8 +1136,8 @@ const pvDraftNote = () => S && S.draft && S.draft.text ? {k: 'sch:draft', tone: 
 // a drawn sheet whose title note about pins no longer matches the data (store.redraw_needed)
 function pvRedrawNote(sheets) {
   const old = sheets.filter(s => s.redraw_needed).map(s => s.id);
-  const t = `${old.length === 1 ? 'Sheet' : 'Sheets'} ${old.join(', ')}: redraw needed. The note about pins on the drawn sheet is out of date.`;
-  return old.length ? {k: 'sch:redraw', tone: 'warn', label: 'Redraw needed', title: t, panel: `<p>${esc(t)}</p>`} : null;
+  const t = `${old.length === 1 ? 'Sheet' : 'Sheets'} ${old.join(', ')}: the pin note in the title block is out of date. It changes the next time the sheet is drawn; nothing needs redrawing for it.`;
+  return old.length ? {k: 'sch:redraw', tone: '', label: 'Pin note out of date', title: t, panel: `<p>${esc(t)}</p>`} : null;
 }
 // S.rev changes with every file the picture is drawn from (the netlist, the BOM log, the proposals): an approved card redraws "pending approval" away
 const pvSheetKey = () => sheetId + '|' + ((S && S.rev) || '') + '|' + JSON.stringify(lines().map(l => [l.key, l.mpn, l.value, l.dnp])) + JSON.stringify((S.sheets || []).map(s => Object.keys(s.parts || {}).length));

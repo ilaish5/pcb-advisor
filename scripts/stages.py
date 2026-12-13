@@ -172,9 +172,8 @@ def sch_stage(project, model):
     if missing:
         return {**_stage("sch", "in_progress", f"{'Sheet' if len(missing) == 1 else 'Sheets'} {', '.join(missing)} not drawn in Altium yet",
                          "warn", len(missing), next_={"label": "Draw in Altium", "act": "go:sch"}), "undrawn": True}
-    if old := store.redraw_needed(project):          # the drawn title note about pins says something that is no longer so
-        return _stage("sch", "in_progress", f"{'Sheet' if len(old) == 1 else 'Sheets'} {', '.join(old)}: redraw needed (the pin note is out of date)",
-                      "warn", len(old), next_={"label": "Draw again", "act": "go:sch"})
+    # a drawn title note about pins that is out of date never turns the stage amber or offers "Draw again" (a redraw would lay out a
+    # hand-edited sheet anew): it is a quiet chip on the sheet (model.sheets "redraw_needed", ui pvRedrawNote)
     drawn = bool(store.sheet_docs(project))
     if not drawn:
         if not store.sheet_ids(project):       # the same condition the bridge refuses on (no netlist sheet): never offer Draw with nothing to draw

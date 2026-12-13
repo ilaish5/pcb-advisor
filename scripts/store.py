@@ -130,14 +130,15 @@ def sheet_docs(project):
 
 def undrawn_sheets(project):
     """([sheet ids of the design with no good drawing], [those a draw could not draw]), from the draw records of altium-log.jsonl
-    ("draw-schematic" / "draw-skipped"). A sheet counts as drawn when its recorded SchDoc was drawn by a record that found no problem
-    on it and no later draw skipped it. ([], []) when no draw was ever recorded (nothing to hold the sheets against)."""
+    ("draw-schematic" / "draw-skipped"). A sheet counts as drawn when its recorded SchDoc was drawn by a record that found no mismatch with the netlist
+    on it (check_schematic findings, "check_problems", are findings on a drawn sheet, not a missing drawing) and no later draw skipped it. ([], []) when no draw was ever recorded (nothing to hold the sheets against)."""
     good, skipped, seen = {}, set(), False
     for e in read_jsonl(pdir(project) / "altium-log.jsonl"):
         if e.get("op") not in ("draw-schematic", "draw-skipped") or e.get("error") or e.get("restored") or e.get("failed"):
             continue
         seen = True
-        probs = [str(p) for p in e.get("problems") or []]
+        found = {str(p) for p in e.get("check_problems") or []}          # check_schematic findings: the sheet is drawn and saved, they are findings on it
+        probs = [str(p) for p in e.get("problems") or [] if str(p) not in found]
         for sid, doc in (e.get("sheet_docs") or {}).items():
             good[str(doc).lower()] = not any(p.startswith(f"sheet {sid}:") for p in probs)
             skipped.discard(str(sid))

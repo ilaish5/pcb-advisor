@@ -59,11 +59,13 @@ def _y(ref, kind=None):
 
 
 def test_a_two_pin_crystal_is_drawn_as_a_crystal_not_a_resistor():
-    assert render_sheet.part_kind(_y("Y2")) == "xtal"
+    assert render_sheet.part_kind(_y("Y2")) == "box"                                # no designator guess
+    assert render_sheet.part_kind(_y("X1")) == "box"
+    y2 = lambda: _y("Y2", "crystal")
     for word in ("xtal", "crystal", "Resonator"):
         assert render_sheet.part_kind(_y("U9", word)) == "xtal", word
     bom = {"value": "32.768 kHz 7 pF", "mpn": "SC-32S"}
-    svg, w, h = render_sheet.render_part(_y("Y2"), None, bom)
+    svg, w, h = render_sheet.render_part(y2(), None, bom)
     assert "<polyline" not in svg                                                  # no zigzag
     for text in ("Y2", "32.768 kHz 7 pF", "LSE_IN", "LSE_OUT", "1", "2"):
         assert f">{text}</text>" in svg, text
@@ -71,7 +73,7 @@ def test_a_two_pin_crystal_is_drawn_as_a_crystal_not_a_resistor():
     ys = {m[1]: float(m[0]) for m in re.findall(r'y="([\d.]+)"[^>]*>([^<]+)</text>', svg)}
     assert ys["Y2"] < ys["LSE_IN"] - 10 and ys["32.768 kHz 7 pF"] > 42
     long = "SC-32S32.768kHz20PPM7pF-and-a-much-longer-tail"
-    svg, w, h = render_sheet.render_part(_y("Y2"), None, {"value": long})
+    svg, w, h = render_sheet.render_part(y2(), None, {"value": long})
     mid = float(re.search(rf'x="([\d.]+)"[^>]*>{re.escape(long)}</text>', svg)[1])
     half = len(long) * render_sheet.CW / 2
     assert mid - half >= 0 and mid + half <= w

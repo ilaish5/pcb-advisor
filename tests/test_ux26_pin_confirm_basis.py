@@ -110,6 +110,6 @@ def test_a_sheet_note_that_no_longer_matches_asks_for_a_redraw(empty):
     assert model.sheets(empty)[0]["redraw_needed"] is True
     store.append(empty, "altium-log.jsonl", {"ts": store.now(), "op": "draw-schematic", "sheet_docs": {"01": "Main.SchDoc"}})
     st = stages.sch_stage(empty, {"sheets": model.sheets(empty)})
-    assert st["state"] != "clean"
+    assert "redraw" not in st["reason"].lower() and st["next"]["label"] != "Draw again" and st["severity"] != "warn"
     serve._drawn(_Bridge, empty, None, True)
     assert store.redraw_needed(empty) == [] and "redraw_needed" not in model.sheets(empty)[0]
