@@ -212,7 +212,8 @@ def test_actions_route_to_the_bridge(lte, fake):
         {"type": "altium.create_project"}, {"type": "altium.add_sheet", "name": "Extra"},
         {"type": "altium.skeleton"}, {"type": "altium.add_pcb"}])
     assert not refused and not proposals
-    assert applied[:2] == ["altium.create_project", "altium.add_sheet:Extra"]
+    assert applied[0].startswith("altium.create_project: ") and "no confirmed board size" in applied[0]      # the new board's notes reach the student (C23)
+    assert applied[1:3] == ["altium.create_project", "altium.add_sheet:Extra"]
     assert "altium.skeleton" in applied and "altium.add_pcb" in applied
 
 
@@ -229,7 +230,7 @@ def test_a_skeleton_that_stalls_still_leaves_the_project_created_and_linked(lte,
     for f in pathlib.Path(res["project_file"]).parent.glob("*.PrjPcb"):
         f.unlink()
     applied, _, refused = serve.apply_actions(lte, [{"type": "altium.create_project"}])
-    assert applied == ["altium.create_project"] and refused[0].startswith("altium.skeleton:")
+    assert applied[-1] == "altium.create_project" and applied[0].startswith("altium.create_project: ") and refused[0].startswith("altium.skeleton:")
 
 
 def test_an_action_without_a_project_is_refused_not_raised(lte, fake):
@@ -675,3 +676,60 @@ def test_a_bom_that_cannot_be_made_is_a_warning(lte, tmp_path, monkeypatch):
     monkeypatch.setattr(export_bom, "export", lambda *a, **k: (_ for _ in ()).throw(OSError("disk full")))
     added, notes = bridge._bom_into_outputs(lte, [tmp_path], [str(tmp_path / "Gerber" / "a.GTL")])
     assert added == [] and "disk full" in notes[0] and "BOM page" in notes[0]
+
+
+def test_c39_a_batch_ends_by_focusing_the_projects_document():
+    prj, pcb, sch = r"C:\A\Board\Board.PrjPcb", r"C:\A\Board\Board.PcbDoc", r"C:\A\Board\01 Main.SchDoc"
+    out = bridge._with_focus([("PROJECT", prj), ("PCBBEGIN", pcb, "0"), ("PCBSAVE", pcb)])
+    assert out[-1] == ("FOCUSDOC", pcb) and len(out) == 4
+    out = bridge._with_focus([("PROJECT", prj), ("PLACE", sch, "R1"), ("SAVE", sch)])
+    assert out[-1] == ("FOCUSDOC", sch)
+    for same in ([("PROJECT", prj), ("DOCSTATE", pcb)],                                   # a read of the state shows nothing
+                 [("PROJECT", prj), ("PCBSAVE", pcb), ("REVERT", pcb)],                    # the document was closed last
+                 [("PCBSAVE", pcb)],                                                       # no project of its own
+                 [("PROJECT", prj), ("PCBSAVE", r"C:\Other\Test.PcbDoc")]):                # not a document of this project's folder
+        assert bridge._with_focus(same) == same
+    assert "FOCUSDOC" in bridge.READ_ONLY
+
+
+def test_c23_new_project_makes_the_pcbdoc_as_the_idea_says(lte, fake, monkeypatch):
+    """The PcbDoc made with the project gets the Idea's layer stack and outline too, not only the one add_pcb makes."""
+    seen = []
+
+    def spec(project, prj, target):
+        seen.append(target)
+        return ({"layers": 4, "layers_source": "idea", "size_mm": [50, 50], "size_source": "idea"}, ["a note"], True)
+    monkeypatch.setattr(bridge, "_apply_new_board_spec", spec)
+    res = bridge.new_project(lte)
+    assert seen == [pathlib.Path(res["pcb_file"])]
+    assert res["layers"] == 4 and res["size_applied"] is True and res["size_mm"] == [50, 50] and res["notes"] == ["a note"]
+
+
+def test_c39_a_document_in_a_sub_folder_of_the_project_is_focused_too():
+    prj = r"C:\A\Board\Board.PrjPcb"
+    sub = r"C:\A\Board\Sheets\01 Main.SchDoc"
+    assert bridge._with_focus([("PROJECT", prj), ("SAVE", sub)])[-1] == ("FOCUSDOC", sub)
+    assert bridge._with_focus([("PROJECT", prj), ("PCBSAVE", r"C:\A\Board2\X.PcbDoc")])[-1][0] != "FOCUSDOC"      # a sibling folder is not below it
+
+
+def test_c23_the_new_board_is_closed_before_its_shape_is_written_in_the_file(lte, fake, monkeypatch):
+    """plan_commands leaves the PcbDoc open (saved): a REVERT must run before _write_shape writes the file, or Altium's next save puts the default shape back."""
+    order = []
+    monkeypatch.setattr(bridge, "new_board_spec", lambda project: {"layers": 2, "layers_source": "idea", "size_mm": [50, 50], "size_source": "idea", "notes": []})
+    monkeypatch.setattr(bridge, "run_commands", lambda cmds, *a, **k: order.append([str(c[0]) for c in cmds]) or [])
+    monkeypatch.setattr(bridge, "_write_shape", lambda pcb, box: order.append("write") or "")
+    spec, notes, applied = bridge._apply_new_board_spec(lte, pathlib.Path("C:/x/a.PrjPcb"), pathlib.Path("C:/x/a.PcbDoc"))
+    assert applied is True and order[-1] == "write" and order[-2] == ["PROJECT", "REVERT"]
+
+
+def test_c23_the_create_warning_carries_the_new_boards_notes():
+    import serve
+    assert serve.create_warning({"skeleton_error": "no frames", "notes": ["The Idea has no confirmed board size."]}) == "no frames The Idea has no confirmed board size."
+    assert serve.create_warning({"notes": ["a note"]}) == "a note" and serve.create_warning({}) == ""
+
+
+def test_c23_the_agents_create_reports_the_new_boards_notes(lte, fake, monkeypatch):
+    import serve
+    monkeypatch.setattr(bridge, "create", lambda project: {"notes": ["The Idea has no confirmed board size: the new board keeps Altium's placeholder outline."]})
+    applied, _, refused = serve.apply_actions(lte, [{"type": "altium.create_project"}])
+    assert any(a.startswith("altium.create_project: The Idea has no confirmed board size") for a in applied) and not refused

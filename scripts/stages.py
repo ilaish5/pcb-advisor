@@ -301,12 +301,22 @@ def pcb_stage(project, model, lt):
         head = ("The last route was rejected and the board was put back as it was: still routed" if was_routed
                 else "The last route was rejected and the board was put back unrouted")
         return _stage("pcb", "issues", head + (f": {why[:240]}" if why else ""), "warn", 1, next_={"label": "Route the board" if not was_routed else "See the problems", "act": "go:pcb"})
+    # the newest step's record was made on another PcbDoc than the one on disk now (an outline resize, a hand edit in Altium): amber, never the hollow
+    # "in progress" dot, so the Layout page is not read as untouched (C31)
+    newest = max((r for r in (place, route, lt.get("drc")) if r and r.get("ok")), key=lambda r: r.get("seq", -1), default=None)
+    changed = bool(newest and newest.get("stale"))
     if not routed:
+        if changed:
+            return _stage("pcb", "issues", "The board changed since the last step (the outline was resized or the board was edited): look at the parts, place them again if they do not fit, then route",
+                          "warn", 1, next_={"label": "Route the board", "act": "go:pcb"})
         return _stage("pcb", "in_progress", "Placed, not routed yet", next_={"label": "Route the board", "act": "go:pcb"})
     open_nets = list(((route or {}).get("summary") or {}).get("open_nets") or []) if route and route.get("ok") else []
     if open_nets:
         return _stage("pcb", "issues", f"{_plural(len(open_nets), 'net')} left open: {', '.join(open_nets[:6])}", "bad", len(open_nets), next_={"label": "Finish the routing", "act": "go:pcb"})
     if not chk:
+        if changed:
+            return _stage("pcb", "issues", "The board changed since the last step (the outline was resized or the board was edited): check it again", "warn", 1,
+                          next_={"label": "Check the board", "act": "go:pcb"})
         return _stage("pcb", "in_progress", "Routed, board check not run", next_={"label": "Check the board", "act": "go:pcb"})
     if not chk["complete"]:
         return _stage("pcb", "in_progress", "The board check stopped at Altium's violation limit: fix some, check again" if chk.get("stopped") else "The board check report was incomplete: run it again", "warn", 0, next_={"label": "Check the board", "act": "go:pcb"})

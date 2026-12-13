@@ -42,6 +42,7 @@ import configparser
 import datetime as dt
 import json
 import math
+import ntpath
 import os
 import pathlib
 import re
@@ -1080,7 +1081,7 @@ def _stat(path):
         return None
 
 
-READ_ONLY = {"PING", "PROJECT", "PCBCHECK", "PCBEXTENT", "FPINFO", "DRAWCHECK", "CHECKINST", "DRC", "DOCSTATE", "STACKINFO", "STACKDIEL"}   # all other commands change Altium
+READ_ONLY = {"PING", "PROJECT", "PCBCHECK", "PCBEXTENT", "FPINFO", "DRAWCHECK", "CHECKINST", "DRC", "DOCSTATE", "STACKINFO", "STACKDIEL", "FOCUSDOC"}   # all other commands change Altium
 _server = False
 
 
@@ -1507,10 +1508,41 @@ def _warn_near_limits(pids):
             runlog.event("altium-limit", project=note[0], pid=pid, text=text)
 
 
+_FOCUS_SKIP = {"PROJECT", "DOCSTATE", "PING", "FOCUSDOC"}      # a batch of only these changes and shows nothing: no focus is taken
+_FOCUS_CLOSES = {"REVERT"}                                      # the document is closed by this command: nothing to focus after it
+_DOC_SUFFIXES = (".pcbdoc", ".schdoc")
+
+
+def _in_tree(folder, home):
+    """True when normalised `folder` is `home` or a folder below it (a project's documents may sit in sub-folders)."""
+    return folder == home or folder.startswith(home.rstrip("\\") + "\\")
+
+
+def _with_focus(commands):
+    """`commands` plus, at the end, FOCUSDOC for the project's PcbDoc or SchDoc the batch worked on last (a document of the folder of the
+    batch's own PROJECT), so after an app action Altium shows the project's document, not the board that was open last (C39). Unchanged when
+    the batch has no PROJECT, only reads the state, or ends with a command that closes that document. Works on any document, never on a name."""
+    cmds = [tuple(c) for c in commands]
+    prj = next((str(c[1]) for c in cmds if c and str(c[0]).upper() == "PROJECT" and len(c) > 1), "")
+    if not prj or all(str(c[0]).upper() in _FOCUS_SKIP for c in cmds):
+        return commands
+    home = ntpath.normcase(ntpath.dirname(prj.replace("/", "\\")))
+    last = None
+    for c in cmds:
+        for f in c[1:]:
+            f = str(f)
+            if f.lower().endswith(_DOC_SUFFIXES) and _in_tree(ntpath.normcase(ntpath.dirname(f.replace("/", "\\"))), home):
+                last = (f, str(c[0]).upper())
+    if not last or last[1] in _FOCUS_CLOSES:
+        return commands
+    return cmds + [("FOCUSDOC", last[0])]
+
+
 def run_commands(commands, start_timeout=45, stall_timeout=60, total_timeout=300, on_sent=None):
     """_run_commands, with one run-log record per batch: the commands with their fields, seconds, ok or the full error (it carries the dialog
     texts), the script's last log lines, and the project it ran for (when the server set one)."""
     t0 = time.time()
+    commands = _with_focus(commands)
     names = [str(c[0]) for c in commands]
     project = getattr(runlog.ctx, "project", "") or ""
     try:
@@ -2010,12 +2042,16 @@ def new_project(project):
         raise BridgeError("Altium ran the script but the project does not list all its documents: "
                           f"{summary['documents']}. Check Altium for a dialog box.")
     project_mod.set_altium_link(project, project_file=str(prj), pcb_file=str(pcb))
+    spec, board_notes, size_applied = _apply_new_board_spec(project, prj, pcb)          # the PcbDoc starts as the Idea says (size, layers)
     intlib = library_paths(project)["intlib"]
     lib_in = add_intlib_to_project(prj, intlib) if intlib.is_file() else None      # a library built before the project existed
     if lib_in:
         summary = read_prjpcb(prj)
-    _log(project, "new-project", project_file=str(prj), documents=summary["documents"], library_in_project=lib_in)
-    return {"project_file": str(prj), "pcb_file": str(pcb), "documents": summary["documents"]}
+    _log(project, "new-project", project_file=str(prj), documents=summary["documents"], library_in_project=lib_in,
+         layers=spec["layers"], layers_source=spec["layers_source"], size_applied=size_applied)
+    return {"project_file": str(prj), "pcb_file": str(pcb), "documents": summary["documents"], "layers": spec["layers"],
+            "layers_source": spec["layers_source"], "size_mm": spec["size_mm"], "size_source": spec["size_source"],
+            "size_applied": size_applied, "notes": board_notes}
 
 
 def _planned_sheet(project, name):
@@ -2068,6 +2104,36 @@ def add_sheet(project, name):
     return {"file": str(target), "backup": backup}
 
 
+def _apply_new_board_spec(project, prj, target):
+    """Make the new PcbDoc `target` what the Idea says: its layer stack and its outline (Altium's placeholder is 152 x 101 mm, 2 layers).
+    Used by new_project and add_pcb alike, so a fresh board never differs from the Idea. Never raises for the board's sake: a step that
+    fails is a note. Returns (spec, notes, size_applied)."""
+    spec = new_board_spec(project)
+    notes = list(spec["notes"])
+    if spec["layers"] == 4:          # the Idea's layer count is set on the new board now, not only when the parts are placed
+        try:
+            ensure_stack(prj, target, 4)
+        except (BridgeError, AltiumReadError, OSError) as exc:     # never blocks: placing the parts sets the stack-up again and says what is wrong then
+            notes.append(f"The 4 layer stack-up could not be set on the new board yet ({exc}); it is set again when the parts are placed.")
+    size_applied = False
+    if spec["size_mm"]:              # the Idea's outline is drawn on the new board now (Altium's placeholder is 152 x 101 mm)
+        from altium import layout
+        box = layout.plan_outline(tuple(spec["size_mm"]))
+        try:
+            if box is None:
+                raise BridgeError("the size is outside 10 to 500 mm")
+            run_commands([("PROJECT", str(prj))] + layout.plan_commands(target, box, True, [], {}, [], None))
+            run_commands([("PROJECT", str(prj)), ("REVERT", str(target))])      # closed: the board shape is written in the file, and Altium's next save cannot overwrite it
+            why = _write_shape(target, box)
+            if why:
+                raise BridgeError(why)
+            size_applied = True
+        except (BridgeError, AltiumReadError, OSError) as exc:
+            notes.append(f"The board outline is drawn to {spec['size_mm'][0]:g} x {spec['size_mm'][1]:g} mm when the parts are placed "
+                         f"(it could not be drawn on the new board yet: {exc}).")
+    return spec, notes, size_applied
+
+
 def add_pcb(project):
     prj = _linked(project)
     n = len(read_prjpcb(prj)["pcbs"])
@@ -2080,28 +2146,7 @@ def add_pcb(project):
         raise BridgeError("Altium ran the script but did not write the PCB. Check Altium for a dialog box.")
     if not project_mod.altium_link(project).get("pcb_file"):
         project_mod.set_altium_link(project, project_file=str(prj), pcb_file=str(target))
-    spec = new_board_spec(project)
-    notes = list(spec["notes"])
-    if spec["layers"] == 4:          # the Idea's layer count is set on the new board now, not only when the parts are placed
-        try:
-            ensure_stack(prj, target, 4)
-        except BridgeError as exc:     # never blocks: placing the parts sets the stack-up again and says what is wrong then
-            notes.append(f"The 4 layer stack-up could not be set on the new board yet ({exc}); it is set again when the parts are placed.")
-    size_applied = False
-    if spec["size_mm"]:              # the Idea's outline is drawn on the new board now (Altium's placeholder is 152 x 101 mm)
-        from altium import layout
-        box = layout.plan_outline(tuple(spec["size_mm"]))
-        try:
-            if box is None:
-                raise BridgeError("the size is outside 10 to 500 mm")
-            run_commands([("PROJECT", str(prj))] + layout.plan_commands(target, box, True, [], {}, [], None))
-            why = _write_shape(target, box)
-            if why:
-                raise BridgeError(why)
-            size_applied = True
-        except (BridgeError, AltiumReadError, OSError) as exc:
-            notes.append(f"The board outline is drawn to {spec['size_mm'][0]:g} x {spec['size_mm'][1]:g} mm when the parts are placed "
-                         f"(it could not be drawn on the new board yet: {exc}).")
+    spec, notes, size_applied = _apply_new_board_spec(project, prj, target)
     _log(project, "add-pcb", file=str(target), backup=backup, layers=spec["layers"], layers_source=spec["layers_source"],
          size_applied=size_applied)
     return {"file": str(target), "backup": backup, "layers": spec["layers"], "layers_source": spec["layers_source"],
@@ -2286,10 +2331,15 @@ def save_open_sheets(prj, docs, by_hand=None):
     if not dirty:
         return []
     before = {d: _file_sig(d) for d in dirty}
-    run_commands([("PROJECT", str(prj))] + [("SAVE", str(d)) for d in dirty])
-    again = run_commands([("PROJECT", str(prj))] + [("DOCSTATE", str(d)) for d in dirty])
-    still = [d for d, l in zip(dirty, [l for l in again if l.startswith("docstate ")]) if "modified=1" in l]
-    unchanged = [d for d in dirty if _file_sig(d) == before[d]]
+    todo = dirty
+    for attempt in range(2):       # one more try by the tool itself before the student is asked to press Ctrl+S (a save sent at a busy moment is lost)
+        run_commands([("PROJECT", str(prj))] + [("SAVE", str(d)) for d in todo])
+        again = run_commands([("PROJECT", str(prj))] + [("DOCSTATE", str(d)) for d in dirty])
+        still = [d for d, l in zip(dirty, [l for l in again if l.startswith("docstate ")]) if "modified=1" in l]
+        unchanged = [d for d in dirty if _file_sig(d) == before[d]]
+        if not (still or unchanged):
+            break
+        todo = still or unchanged
     if still or unchanged:
         names = ", ".join(d.name for d in (still or unchanged))
         raise BridgeError(f"I tried to save {names} in Altium but the save did not happen. " + (by_hand or SAVE_BY_HAND))

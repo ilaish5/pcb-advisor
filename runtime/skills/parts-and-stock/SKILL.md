@@ -32,7 +32,7 @@ description: Checks BOM lines against JLC: stock, price at quantity, Basic/Exten
    Before proposing a part with a non-generated package (IC, connector, module), run `python <repo>/scripts/partlib.py model <LCSC code>`
    (EasyEDA symbol, footprint, 3D); prefer a part that has a model. Not checked: say so in the proposal note.
 8a. Needed parts, proposed in the first parts turn as cards (`role` starting "needed:", one line of why). The idea not naming them is
-    no reason to skip a card or to ask first: the student rejects what they do not want. Only what the idea needs, and one card per part:
+    no reason to skip a card or to ask first: the student rejects what they do not want. What the idea needs, and one card per part:
     - an MCU: a programming header (SWD, UPDI or UART, from its datasheet), not when the MCU or module loads firmware over a USB port
       on this board (RP2040, ESP32-S3, STM32 DFU, a dev module);
     - a rechargeable cell (LiPo, Li-ion): a charger IC with its charge input connector, and cell protection (over-discharge, short);
@@ -43,6 +43,9 @@ description: Checks BOM lines against JLC: stock, price at quantity, Basic/Exten
     - every regulator on this board (not one inside a module): its input AND output cap, one card each: C1 "needed: U3 input cap",
       C2 "needed: U3 output cap"; values from the regulator's datasheet, else marked "(assumed)" (an AMS1117-type LDO needs more on the output);
     - a protection IC and its MOSFET are two cards, each with its own ref.
+    - the passives each IC's datasheet makes mandatory, as value lines with refs for the full count: the two load caps of every crystal
+      (from its load capacitance and the datasheet formula, "(assumed)" if not read), and the boot / reset strap resistors the datasheet or
+      reference design requires (a BOOT0 pull-down, the NRST cap, and the like).
     This list adds to the usual per-IC decoupling, never replaces it. A USB-powered board with no cell gets only the header and the
     regulator caps from it. The "needed:" lines are value-only: the next parts turn searches JLC for them and the reply's Next says so.
 9. For "Standard only" or any assembly-service question say what is known: the scripts do not return that field. Tell the student where

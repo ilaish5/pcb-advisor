@@ -141,7 +141,7 @@ def preview(project):
     """What "Update from Altium" would change in the netlist, read from the saved SchDocs. Changes nothing."""
     import altium_watch
     st = altium_watch.status(project)
-    base = {"ok": False, "why": "", "pins": [], "added": [], "removed": [], "values": [], "untracked": [], "unannotated": [],
+    base = {"ok": False, "why": "", "pins": [], "added": [], "removed": [], "values": [], "values_before": [], "untracked": [], "unannotated": [],
             "files": [c["file"] for c in st.get("changed", [])], "board_changed": "board" in st.get("kinds", []), "count": 0}
     tracked = _tracked(project)
     if not tracked:
@@ -208,6 +208,10 @@ def preview(project):
         item = {"ref": ref, "sheet": sid, "file": f, "comment": str(c.get("comment") or ""), "footprint": str(c.get("footprint") or ""),
                 "symbol": str(c.get("lib_ref") or ""), "pins": pins, "in_bom": ref in bom}
         (out["added"] if sid else out["untracked"]).append(item)
+    seen = altium_watch.values_seen(project)
+    if seen is not None:        # a difference the student already saw (same Altium value, same BOM value) is old: it is the student's change only when it is new
+        out["values_before"] = [v for v in out["values"] if seen.get(v["ref"]) == [v["altium"], v["bom"]]]
+        out["values"] = [v for v in out["values"] if seen.get(v["ref"]) != [v["altium"], v["bom"]]]
     out["ok"] = True
     out["count"] = len(out["pins"]) + len(out["added"]) + len(out["removed"])
     return out
@@ -298,6 +302,7 @@ def apply(project):
             except (KeyError, ValueError):
                 pass
     synced = altium_watch.sync(project)
+    altium_watch.remember_values(project, pv["values"] + pv["values_before"])
     res = {**pv, "ok": True, "sheets": written, "bom_cards": cards, "synced": synced,
            "not_in_bom": [a["ref"] for a in pv["added"] if not a["in_bom"]]}
     res["note"] = note_text(res)
