@@ -154,7 +154,7 @@ def test_a_netlist_without_kinds_draws_parts_by_their_designator():
     from skills import render_sheet as rs
     two = [{"name": "1", "num": "1", "net": "A"}, {"name": "2", "num": "2", "net": "GND"}]
     kinds = {ref: rs.part_kind({"ref": ref, "pins": two}) for ref in ("C1", "D1", "LED2", "J1", "P3", "TP1", "R1", "L1")}
-    assert kinds == {"C1": "cap", "D1": "diode", "LED2": "diode", "J1": "conn", "P3": "conn", "TP1": "tp", "R1": "res", "L1": "res"}
+    assert kinds == {"C1": "cap", "D1": "diode", "LED2": "diode", "J1": "conn", "P3": "conn", "TP1": "tp", "R1": "res", "L1": "box"}      # nothing names an L: a plain box, not a resistor
     assert rs.part_kind({"ref": "X1", "pins": two * 2}) == "ic" and rs.part_kind({"ref": "D1", "kind": "led", "pins": two}) == "diode"
     assert rs.part_kind({"ref": "C1", "kind": "res", "pins": two}) == "res"           # a kind written wins
 
