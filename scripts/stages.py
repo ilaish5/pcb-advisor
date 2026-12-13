@@ -165,6 +165,15 @@ def sch_stage(project, model):
         return _stage("sch", "in_progress", f"Draft: {_plural(len(draft), 'placeholder part')} ({', '.join(x['ref'] for x in draft[:4])}"
                       f"{' ...' if len(draft) > 4 else ''}), no real library symbol yet", "warn", len(draft),
                       next_={"label": "Build the library, draw again", "act": "go:sch"})
+    missing, failed = store.undrawn_sheets(project)
+    if failed:          # a draw that missed a planned sheet failed: never green on the sheets that did get drawn
+        return {**_stage("sch", "issues", f"{'Sheet' if len(failed) == 1 else 'Sheets'} {', '.join(failed)} could not be drawn", "bad",
+                         len(failed), next_={"label": "Fix the schematic", "act": "go:sch"}), "undrawn": True}
+    if missing:
+        return {**_stage("sch", "in_progress", f"{'Sheet' if len(missing) == 1 else 'Sheets'} {', '.join(missing)} not drawn in Altium yet",
+                         "warn", len(missing), next_={"label": "Draw in Altium", "act": "go:sch"}), "undrawn": True}
+    # a drawn title note about pins that is out of date never turns the stage amber or offers "Draw again" (a redraw would lay out a
+    # hand-edited sheet anew): it is a quiet chip on the sheet (model.sheets "redraw_needed", ui pvRedrawNote)
     drawn = bool(store.sheet_docs(project))
     if not drawn:
         if not store.sheet_ids(project):       # the same condition the bridge refuses on (no netlist sheet): never offer Draw with nothing to draw

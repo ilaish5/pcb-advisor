@@ -1651,6 +1651,7 @@ def netlist_symbol_errors(project, data, notes=None):
     (a note goes to `notes`). A symbol built for an older MPN/LCSC of the line is skipped."""
     import partlib
     import pin_model
+    import pinnames
     from altium import draw
     spec = partlib._spec_symbols(partlib.library_dir(project) / "build" / "symbols_spec.txt")
     if not spec:
@@ -1669,7 +1670,7 @@ def netlist_symbol_errors(project, data, notes=None):
         line = lines.get(part.get("ref")) or {}
         if any(entry.get(f) and line.get(f) and str(entry[f]).strip().lower() != str(line[f]).strip().lower() for f in ("mpn", "lcsc")):
             continue                  # the part changed since the build: the symbol is stale, library.build comes first
-        symbol = {"name": name, "pins": [{"number": p["num"], "name": p["name"]} for p in spec[name]["pins"]]}
+        symbol = {"name": name, "pins": [{"number": p["num"], "name": pinnames.shown(p["name"])} for p in spec[name]["pins"]]}
         if partlib.symbol_from_netlist(entry):
             # a symbol generated from the netlist gets the pins the netlist names at the next build: a pad of the built footprint it
             # does not show yet (an exposed pad, a shell leg) may be listed now, or the netlist could never name it
@@ -1722,7 +1723,19 @@ def _drawn(bridge, project, sheet, replace, discard_unsynced=False):
     """The draw, after the stored sheets were fitted to the library; what was renumbered is said in the result's summary.
     Runs the offline MCP second-opinion checks on the saved SchDocs afterwards (information only, never blocking)."""
     fitted = fit_sheets_to_library(project, sheet)
-    res = bridge.draw_schematic(project, sheet, replace=replace, **({"discard_unsynced": True} if discard_unsynced else {}))
+    store.recheck_stale_pins(project)          # sheets written before the datasheet or the numbers were there are checked now
+    prior = store.sheet_docs(project)
+    notes = {s: store.pin_note_marks(project, s) for s in store.sheet_ids(project)}      # what the draw is about to write on each sheet
+    try:
+        res = bridge.draw_schematic(project, sheet, replace=replace, **({"discard_unsynced": True} if discard_unsynced else {}))
+    except bridge.BridgeError as exc:
+        if getattr(exc, "code", None) == "sheet.too_big":       # not one sheet could be drawn: recorded, so no older drawing stays green
+            try:
+                too_big = [{"sheet": f["sheet"]} for f in bridge.sheet_fit(project, sheet) if f.get("fits") is False]
+            except Exception:  # noqa: BLE001 - the refusal itself is the answer
+                too_big = []
+            _log_not_drawn(project, too_big, prior, after_draw=False)
+        raise
     if isinstance(res, dict):
         if fitted:
             res["fitted"] = fitted
@@ -1731,7 +1744,40 @@ def _drawn(bridge, project, sheet, replace, discard_unsynced=False):
             res["mcp_checks"] = mcp_runner.record_after_draw(project, res.get("sheets") or [])
         except Exception:  # noqa: BLE001 - offline second opinion never fails or blocks a draw
             pass
+        written = {str(x).replace("\\", "/").rsplit("/", 1)[-1].lower() for x in res.get("sheets") or []}
+        store.record_pin_notes(project, {s: notes[s] for s, d in store.sheet_docs(project).items() if s in notes and d.lower() in written})
+        if skipped := res.get("skipped"):          # a planned sheet is missing: the draw failed, even when every other sheet is fine
+            _log_not_drawn(project, skipped, prior, after_draw=True)
+            one = len(skipped) == 1
+            kept = skipped_result_notes(res)          # what the drawn sheets found is not lost with the one that was skipped
+            exc = bridge.BridgeError(
+                f"{'Sheet' if one else 'Sheets'} {', '.join(str(x['sheet']) for x in skipped)} {'was' if one else 'were'} NOT drawn, so the "
+                f"schematic is not complete (the other {len(res.get('sheets') or [])} sheet(s), {res.get('parts', 0)} parts, were drawn and "
+                "saved). " + " | ".join(str(x.get("why") or "") for x in skipped) + kept)
+            exc.result = res            # problems, warnings (hand_redraw) and fitted of the drawn sheets, for whoever reports the error
+            raise exc
     return res
+
+
+def skipped_result_notes(res):
+    """" | ..." lines for a draw that skipped a sheet: the problems found on the sheets that were drawn, the hand-edit redraw warning and
+    the sheets fitted to the library. "" when there is none."""
+    out = []
+    probs = [str(p) for p in res.get("problems") or []]
+    if probs:
+        out.append("Found on the drawn sheets: " + "; ".join(probs[:6]) + (f" (+{len(probs) - 6} more)" if len(probs) > 6 else ""))
+    out += [str(w) for w in res.get("warnings") or [] if "hand edits" in str(w)]
+    if res.get("fitted"):
+        out.append(f"Pin numbers of {', '.join(res['fitted'][:12])} were matched by pin name to the library symbols")
+    return "".join(f" | {x}" for x in out)
+
+
+def _log_not_drawn(project, skipped, prior, after_draw):
+    """The "draw-skipped" record of altium-log.jsonl: the sheets a draw could not draw, with the SchDoc each had before. after_draw:
+    the draw-schematic record just before it is not a success (model.altium_ok). store.undrawn_sheets reads both."""
+    if skipped:
+        store.append(project, "altium-log.jsonl", {"ts": store.now(), "by": "advisor", "op": "draw-skipped", "after_draw": after_draw,
+                     "skipped": [{"sheet": str(x["sheet"]), **({"doc": prior[str(x["sheet"])]} if str(x["sheet"]) in prior else {})} for x in skipped]})
 
 
 # what the progress line says while a slow action runs (the engine's turn is already over by then)
@@ -1789,6 +1835,17 @@ def library_build_summary(project, res):
     issues = library_issue_count(project)
     return (f"{res['built']} of {res['lines']} lines built, IntLib installed" + (f" ({issues} with issues)" if issues else "")
             + "".join(" " + n for n in res.get("notices", [])) + pad_note(project))
+
+
+def fit_note(project, sheet):
+    """"Sheet ... does not fit ..." or "": the draw's own layout check (bridge.sheet_fit, no Altium call) on a sheet just written, so
+    a sheet that cannot be drawn is said now and not minutes into a draw."""
+    try:
+        from altium import bridge
+        bad = [f for f in bridge.sheet_fit(project, sheet) if f.get("fits") is False]
+    except Exception:       # noqa: BLE001  no linked project yet, or a sheet that cannot be read: the draw checks it again
+        return ""
+    return " ".join(f"Sheet {f['sheet']} does NOT fit even on A3 and cannot be drawn until it is split: {f['message']}" for f in bad)
 
 
 def pad_note(project):
@@ -3005,6 +3062,8 @@ def _apply_actions(project, actions, sess=None, last_user="", meta=None, turn_st
                     # pin numbers filled from the library symbol are how it is meant to work, not a warning: one short remark, no amber chip
                     filled = [n.split(":")[0] for n in notes if "matched by pin name" in n]
                     warns = [*(n for n in notes if "matched by pin name" not in n), *(res.get("warnings") or [])]
+                    if fit := fit_note(project, res["sheet"]):
+                        warns.insert(0, fit)
                     if pad_note(project):
                         warns.append(pad_note(project).strip())
                     note = (f", pin numbers of {', '.join(filled[:12])}{' ...' if len(filled) > 12 else ''} matched by pin name to the library symbols" if filled else "") + (f" (warnings: {'; '.join(warns[:8])})" if warns else "")
@@ -3497,6 +3556,10 @@ def _bom_facts(project):
     try:
         facts["prices"] = [{"unit_price": s.get("unit_price"), "qty_break": s.get("qty_break"), "mpn": next((l.get("mpn") for l in store.bom_lines(project) if l["key"] == k), "")}
                            for k, sup in store.supply_for(project).items() for s in sup.values()]
+    except Exception:
+        pass
+    try:
+        facts["pins_unchecked"] = [r for row in store.pins_to_resolve(project) for r in row.get("refs") or []]      # UX 25
     except Exception:
         pass
     try:

@@ -20,6 +20,7 @@ import re
 
 import partlib_convert as pc
 import partlib_land as land
+import pinnames
 
 MM_PER_MIL = 0.0254
 MAX_MODEL_BYTES = 40 * 1024 * 1024
@@ -167,7 +168,7 @@ def _symbol_dict(name, pins, gfx, source):
     for p in pins:
         dx, dy = pc.DIRS.get(p["orient"], (1, 0))
         ln = _num(p["len"])
-        out_pins.append({"num": str(p["num"]), "name": str(p["name"]), "type": str(p.get("type", "")), "x": _num(p["x"]), "y": _num(p["y"]),
+        out_pins.append({"num": str(p["num"]), "name": pinnames.shown(p["name"]), "type": str(p.get("type", "")), "x": _num(p["x"]), "y": _num(p["y"]),
                          "cx": _num(p["x"]) + dx * ln, "cy": _num(p["y"]) + dy * ln, "dx": dx, "dy": dy, "len": ln})
     items = [i for i in (_gfx(g) for g in gfx) if i]
     xs, ys = [], []

@@ -67,9 +67,11 @@ def _judge(project, line, ds):
         link = ""
     if not any(sources.mentions_part(head, n) or (link and sources.mentions_part(link, n)) for n in names):
         return {"verify": "unchecked", "issues": f"{ds} does not mention {names[0]}: it may be the datasheet of another part"}
-    parts = [(ref, pins) for ref, pins in _pins_of(project, line) if pins]
+    placed = _pins_of(project, line)
+    parts = [(ref, pins) for ref, pins in placed if pins]
     if not parts:
-        return {"verify": "unchecked", "issues": "no pins of this part on a sheet to check"}
+        return {"verify": "unchecked", "issues": "the pins on the sheet lack a number or a name, so there is nothing to compare" if placed
+                else store.NO_SHEET_PINS}
     layout = sources.layout_text_of(ds, folder)
     try:
         import partlib
@@ -91,7 +93,9 @@ def _judge(project, line, ds):
     bad = [(ref, r) for ref, r in results if r["verify"] == "mismatch"]
     if bad:
         issues = [f"{ref}: {i}" for ref, r in bad for i in r["issues"]]
-        return {"verify": "mismatch", "issues": "not as in the datasheet's pin table: " + "; ".join(issues[:12])}
+        said = "not as in the datasheet's pin table: " + "; ".join(issues[:12])
+        # names_only holds the sentence it speaks of, so it dies with it when anything else rewrites the issues
+        return {"verify": "mismatch", "issues": said, "names_only": said if all(r.get("names_only") for _, r in bad) else ""}
     weak = [(ref, r) for ref, r in results if r["verify"] != "pass"]
     if weak:
         return {"verify": "unchecked", "issues": "; ".join(f"{ref}: {i}" for ref, r in weak for i in r["issues"])[:600]}
@@ -144,7 +148,7 @@ def verify(project, key):
         return {"line": key, "verify": "unchecked", "issues": "polarity of a diode/LED is confirmed by the student, not by text matching"}
     ds = line.get("datasheet") or sources.find_for(project, line.get("mpn"))
     result = _judge(project, line, ds) if ds else {"verify": "unchecked", "issues": "no datasheet stored for this part"}
-    changes = {"datasheet_unreadable": False, **result, "verified_at": store.now()}     # B15: the row's "Datasheet unreadable" mark lasts until a check reads it
+    changes = {"datasheet_unreadable": False, **result, "verified_at": store.now(), "checked_pins": store.sheet_pins_digest(project, line)}     # B15: the row's "Datasheet unreadable" mark lasts until a check reads it
     if result["verify"] != "pass":
         changes["accepted"] = False          # a part that fails is no longer accepted
         changes["method"] = ""               # the earlier pass's method and evidence do not describe this result

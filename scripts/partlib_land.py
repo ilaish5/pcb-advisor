@@ -3,7 +3,9 @@
   * a real courtyard on Mechanical Layer 15: one closed rectangle around all pad copper and the part's body (3D model and
     drawn outline) plus the IPC-7351B Level B excess (shared/reference/standards/ipc-7351b-courtyard.en.md);
   * a reduced paste opening on every exposed / thermal pad (a PASTE spec line right after its PAD line);
-  * the offsets of the pad-box centre from the library origin and of the body centre from the pad-box centre.
+  * the offsets of the pad-box centre from the library origin and of the body centre from the pad-box centre;
+  * before all of these, a 3D model with legs or pegs is checked against the footprint's holes and moved only when exactly one
+    position puts every leg in a hole (a STEP file's own origin need not be the footprint origin).
 
 Imported geometry is not trusted: what cannot be read is said to be not read, never assumed. Spec lines are in mil
 (see partlib_convert), results in mm. Applying finish() twice changes nothing (MARK).
@@ -29,6 +31,9 @@ MARK = "COURTYARD|1"                # a finished footprint (the bridge ignores a
 COURT, FAB = "Mechanical Layer 15", "Mechanical Layer 13"
 COURT_WIDTH = 2                     # mil
 MAX_STEP = 40_000_000
+LEG_DEPTH = 0.2                     # mm: model geometry this far below the board is a leg or a peg
+HOLE_SLOP = 0.15                    # mm a leg may stick out of its hole's outline (drawing tolerance, our choice)
+SAME_PLACE = 0.2                    # mm: two positions this close are one answer
 
 
 # ------------------------------------------------------------------ pads and drawn outlines
@@ -244,9 +249,8 @@ def step_points(text):
     return [(p[0] * scale, p[1] * scale, p[2] * scale) for p in pts], ""
 
 
-def body_box(points, model):
-    """The body's box (mm) in footprint coordinates: turned by the model's rx, ry, rz, then moved by its dx, dy (mil)."""
-    m = model or {}
+def _turned(points, m):
+    """The points turned by the model's rx, ry, rz."""
     for axis, key in ((0, "rx"), (1, "ry"), (2, "rz")):
         a = math.radians(float(m.get(key) or 0))
         if not a:
@@ -259,22 +263,112 @@ def body_box(points, model):
             q[u], q[v] = p[u] * c - p[v] * s, p[u] * s + p[v] * c
             turned.append(q)
         points = turned
+    return points
+
+
+def body_box(points, model):
+    """The body's box (mm) in footprint coordinates: turned by the model's rx, ry, rz, then moved by its dx, dy (mil)."""
+    m = model or {}
+    points = _turned(points, m)
     dx, dy = float(m.get("dx") or 0) / MM, float(m.get("dy") or 0) / MM
     return (min(p[0] for p in points) + dx, min(p[1] for p in points) + dy,
             max(p[0] for p in points) + dx, max(p[1] for p in points) + dy)
 
 
-def read_body(step_path, model):
-    """(box mm or None, why not)."""
+def _read_points(step_path):
+    """(points, "") of a STEP file, or ([], why)."""
     try:
         with open(step_path, "r", encoding="latin-1") as fh:
             text = fh.read(MAX_STEP + 1)
     except OSError as exc:
-        return None, f"the STEP file could not be opened ({type(exc).__name__})"
+        return [], f"the STEP file could not be opened ({type(exc).__name__})"
     if len(text) > MAX_STEP:
-        return None, "the STEP file is too large to read"
-    points, why = step_points(text)
+        return [], "the STEP file is too large to read"
+    return step_points(text)
+
+
+def read_body(step_path, model):
+    """(box mm or None, why not)."""
+    points, why = _read_points(step_path)
     return (body_box(points, model), "") if points else (None, why)
+
+
+# ------------------------------------------------------------------ the model against the holes
+
+def _holes(lines):
+    """[(cx, cy, half width, half height)] mm of every drilled hole or slot."""
+    out = []
+    for ln in lines:
+        f = ln.split("|")
+        if f[0] != "PAD" or len(f) < 14 or not float(f[7] or 0):
+            continue
+        hole, slot = float(f[7]) / MM, float(f[9] or 0) / MM
+        along = slot if f[8] == "2" and slot else hole
+        turned = float(f[10] or 0) % 180 != 0
+        out.append((float(f[2]) / MM, float(f[3]) / MM, (hole if turned else along) / 2, (along if turned else hole) / 2))
+    return out
+
+
+def _clusters(points, join):
+    """Boxes (x0, y0, x1, y1) of the groups of points no more than `join` apart; the order of the points does not matter."""
+    boxes = [(x, y, x, y) for x, y in sorted(set(points))]
+    merged = True
+    while merged:
+        merged, out = False, []
+        for b in boxes:
+            near = [o for o in out if b[0] <= o[2] + join and o[0] <= b[2] + join and b[1] <= o[3] + join and o[1] <= b[3] + join]
+            for o in near:
+                out.remove(o)
+                merged = True
+            out.append(_union([b] + near))
+        boxes = out
+    return boxes
+
+
+def _hole_of(box, holes, dx, dy):
+    """The index of the hole that holds the box moved by (dx, dy), or None."""
+    for i, (cx, cy, hx, hy) in enumerate(holes):
+        if (box[0] + dx >= cx - hx - HOLE_SLOP and box[2] + dx <= cx + hx + HOLE_SLOP
+                and box[1] + dy >= cy - hy - HOLE_SLOP and box[3] + dy <= cy + hy + HOLE_SLOP):
+            return i
+    return None
+
+
+def align_model(lines, points, model):
+    """(state, model). The model's legs and pegs (its geometry below the board) against the footprint's holes:
+      None        nothing to check (no holes, or the model has nothing below the board); the model is untouched
+      "fits"      everything below the board is already inside a hole
+      "moved"     it is not, and exactly one x / y move puts every leg in a hole, two or more of them in different holes; the
+                  returned model has that dx, dy (mil)
+      "unaligned" neither: the model is untouched and its position must be said to be wrong or unknown (never guessed)
+    Rotation is never searched."""
+    holes = _holes(lines)
+    if not holes:
+        return None, model
+    m = model or {}
+    low = [(p[0], p[1]) for p in _turned(points, m) if p[2] < -LEG_DEPTH]
+    if not low:
+        return None, model
+    dx, dy = float(m.get("dx") or 0) / MM, float(m.get("dy") or 0) / MM
+    if all(_hole_of((x, y, x, y), holes, dx, dy) is not None for x, y in low):
+        return "fits", model
+    legs = _clusters(low, 2 * min(max(h[2], h[3]) for h in holes))    # one leg is no wider than the smallest hole is long
+    found = []
+    for leg in legs:
+        for hole in holes:
+            tx, ty = hole[0] - _centre(leg)[0], hole[1] - _centre(leg)[1]
+            used = [_hole_of(b, holes, tx, ty) for b in legs]
+            if None in used or len(set(used)) < 2:
+                continue
+            # the middle of what every matched pair says
+            tx = sum(holes[i][0] - _centre(b)[0] for b, i in zip(legs, used)) / len(legs)
+            ty = sum(holes[i][1] - _centre(b)[1] for b, i in zip(legs, used)) / len(legs)
+            if all(_hole_of(b, holes, tx, ty) is not None for b in legs):
+                found.append((tx, ty))
+    if not found or any(math.dist(found[0], other) > SAME_PLACE for other in found):
+        return "unaligned", model
+    tx, ty = found[0]
+    return "moved", {**m, "dx": round(tx * MM, 3) + 0.0, "dy": round(ty * MM, 3) + 0.0}
 
 
 # ------------------------------------------------------------------ exposed pads and paste
@@ -431,15 +525,18 @@ def offsets(lines, body):
             "body_to_pad_centre_mm": [r(_centre(body)[0] - px), r(_centre(body)[1] - py)] if body else None}
 
 
-def offset_findings(name, off):
+def offset_findings(name, off, model_state=None):
     """Production (CPL / DFM) findings of a footprint's offsets: any beyond OFFSET_MM moves the pick-and-place point. The body is
-    also compared with the origin (two small offsets can add up); said once, when neither of the other two already is."""
+    also compared with the origin (two small offsets can add up); said once, when neither of the other two already is. A model checked
+    against the holes (align_model) says nothing about its body: a connector is naturally off its pads."""
     out = []
     pad, body = (off or {}).get("origin_to_pad_centre_mm"), (off or {}).get("body_to_pad_centre_mm")
     total = [round(pad[0] + body[0], 3) + 0.0, round(pad[1] + body[1], 3) + 0.0] if pad and body else None
     for key, v, what in (("origin_to_pad_centre_mm", pad, "the pad centre is off the footprint origin"),
                          ("body_to_pad_centre_mm", body, "the 3D model's body is off the pad centre"),
                          ("origin_to_body_centre_mm", total, "the 3D model's body is off the footprint origin")):
+        if model_state and "body" in key:
+            continue
         if key.startswith("origin_to_body") and out:
             continue
         if v and math.hypot(*v) > OFFSET_MM + 1e-6:
@@ -469,14 +566,23 @@ def orientation_findings(name, lines, body):
 
 
 def finish(fpentry):
-    """Finish one built footprint (partlib.Build.footprints[name]) in place. Returns {"offsets", "findings", "issues", "paste"}
-    (paste: None, or what was done to the exposed pads and on what basis)."""
+    """Finish one built footprint (partlib.Build.footprints[name]) in place. Returns {"offsets", "findings", "issues", "paste",
+    "model3d"} (paste: None, or what was done to the exposed pads and on what basis; model3d: align_model's state)."""
     fp, source = fpentry["fp"], fpentry.get("source", "")
     name = fp.get("name") or "?"
-    body, why = None, "no 3D model"
+    body, why, state = None, "no 3D model", None
     if fpentry.get("steps"):
-        body, why = read_body(fpentry["steps"][0], fpentry.get("model") or fp.get("model"))
+        points, why = _read_points(fpentry["steps"][0])
+        if points:
+            model = fpentry.get("model") or fp.get("model")
+            state, aligned = align_model(fp["lines"], points, model)
+            if state == "moved":
+                fpentry["model"] = model = aligned          # partlib writes this one into parts.json, so into Altium
+            body = body_box(points, model)
     issues = []
+    if state == "unaligned":
+        issues.append(f"footprint {name}: the 3D model's position is wrong or cannot be trusted: its legs do not line up with the "
+                      "holes, and the right position could not be worked out. Do not use the 3D view for board edge or clearance")
     if body is None and fpentry.get("steps"):
         issues.append(f"footprint {name}: the body size was not read from its model ({why}); the courtyard is from the pads and "
                       "the drawn outline only")
@@ -484,7 +590,7 @@ def finish(fpentry):
         issues.append(f"footprint {name}: the body size was not read (no 3D model, no drawn outline); the courtyard covers the pads only")
     fp["lines"] = finish_lines(fp["lines"], body, source)
     off = offsets(fp["lines"], body)
-    findings = offset_findings(name, off) + orientation_findings(name, fp["lines"], body)
+    findings = offset_findings(name, off, state) + orientation_findings(name, fp["lines"], body)
     pads = sum(ln.startswith("PASTE|") for ln in fp["lines"])
     paste = {"pads": pads, "coverage": PASTE_COVERAGE, "basis": PASTE_NOTE} if pads else None
-    return {"offsets": off, "findings": findings, "issues": issues + [f["text"] for f in findings], "paste": paste}
+    return {"offsets": off, "findings": findings, "issues": issues + [f["text"] for f in findings], "paste": paste, "model3d": state}

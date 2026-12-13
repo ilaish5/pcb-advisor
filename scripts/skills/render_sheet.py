@@ -15,14 +15,16 @@ netlist/<sheet>.json
      "parts": [{"ref": "U4", "section": "A", "kind": "ic",
                 "pins": [{"name": "VBAT", "num": "55", "net": "+3V8", "side": "left"}]}],
      "notes": [{"section": "A", "text": "Every GND pin gets its own symbol."}]}
-kind: ic | res | cap | tvs | diode (led) | tp | q | conn | switch (sw, button). A kind this file does not know is
+kind: ic | res | cap | tvs | diode (led) | tp | q | conn | switch (sw, button) | xtal (crystal, resonator) | box. A kind this file does not know is
 treated as no kind. Without one it comes from the designator (C cap, D/LED diode, J/P/CN
-conn, SW/S switch, TP tp, Q q, R res), else ic for 4+ pins, res for 2, q for 3.
+conn, SW/S switch, TP tp, Q q, R res, Y/X/XTAL xtal when it has two pins, else ic), else ic for 4+ pins, a plain box
+for 2, q for 3. A two-pin part nothing names is never drawn as a resistor.
 Pins of an ic go to "side" left/right, else alternate left/right in order.
 Two-pin parts: pins[0] is the top (or left) end, pins[1] the bottom (or right) end.
 """
 import html
 import pathlib
+import re
 import sys
 import textwrap
 
@@ -209,6 +211,22 @@ def part_switch(p, sub):
     return s, x + 42 + rw + 6, 54
 
 
+def part_xtal(p, sub):
+    """A two-pin crystal: two plates around the quartz between its two nets; the reference above, the value below (clear of
+    the net names, which sit beside the pins), and the width covers both texts."""
+    a, b = p["pins"][0], p["pins"][1]
+    lw, rw = label_w(a["net"]), label_w(b["net"])
+    half = max(len(str(p["ref"])), len(str(sub or ""))) * (CW + 0.6) / 2
+    x = max(lw + 6, half - 20 + 4)
+    s = L(x - 6, 30, x + 12, 30) + net_end(x - 6, 30, a["net"], -1)
+    s += L(x + 12, 21, x + 12, 39) + L(x + 28, 21, x + 28, 39)
+    s += L(x + 16, 19, x + 24, 19) + L(x + 24, 19, x + 24, 41) + L(x + 24, 41, x + 16, 41) + L(x + 16, 41, x + 16, 19)
+    s += L(x + 28, 30, x + 46, 30) + net_end(x + 46, 30, b["net"], 1)
+    s += T(x + 4, 27, a.get("num", ""), "pnum", "middle") + T(x + 36, 27, b.get("num", ""), "pnum", "middle")
+    s += T(x + 20, 11, p["ref"], "refd", "middle") + T(x + 20, 55, sub or "", "mpn", "middle")
+    return s, max(x + 46 + rw + 6, x + 20 + half + 4), 62
+
+
 def part_conn(p, sub):
     # a connector is a one-sided IC
     pins = [dict(q, side="left") for q in p["pins"]]
@@ -217,14 +235,17 @@ def part_conn(p, sub):
 
 _BY_PREFIX = {"C": "cap", "D": "diode", "LED": "diode", "J": "conn", "P": "conn", "CN": "conn", "CON": "conn", "TP": "tp",
               "Q": "q", "R": "res", "U": "ic", "IC": "ic", "SW": "switch", "S": "switch", "BTN": "switch"}
-KINDS = {"ic", "res", "cap", "tvs", "diode", "tp", "q", "conn", "switch"}
-_KIND_ALIAS = {"led": "diode", "sw": "switch", "button": "switch", "btn": "switch", "pushbutton": "switch"}
+# no crystal by designator: X is a connector or terminal block in IEC 81346 and Y is not always a crystal; a crystal is drawn when its
+# kind or its footprint says so
+KINDS = {"ic", "res", "cap", "tvs", "diode", "tp", "q", "conn", "switch", "xtal", "box"}
+_KIND_ALIAS = {"led": "diode", "sw": "switch", "button": "switch", "btn": "switch", "pushbutton": "switch",
+               "crystal": "xtal", "resonator": "xtal"}
 _CATHODE, _ANODE = {"K", "C", "-", "CATHODE"}, {"A", "+", "ANODE"}
 
 
 def part_kind(p):
     """The drawing a part gets: its "kind", else the one its designator letters name (a netlist written without kinds drew
-    every two-pin part as a resistor), else ic for 4+ pins, res for 2 and q for 3."""
+    every two-pin part as a resistor), else ic for 4+ pins, box for 2 and q for 3."""
     kind = (p.get("kind") or "").lower()
     kind = _KIND_ALIAS.get(kind, kind)
     if kind in KINDS:
@@ -234,7 +255,9 @@ def part_kind(p):
     by_ref = _BY_PREFIX.get(letters)
     if by_ref == "tp" and not n:
         by_ref = None
-    return by_ref or ("ic" if n > 3 else "res" if n == 2 else "q")
+    if n == 2 and re.search(r"xtal|crystal|hc-?49|hc-?[34]5|resonator", str(p.get("footprint") or ""), re.I):
+        by_ref = "xtal"
+    return by_ref or ("ic" if n > 3 else "box" if n == 2 else "q")
 
 
 def render_part(p, line, bom_line, bom_status=None):
@@ -258,6 +281,8 @@ def render_part(p, line, bom_line, bom_status=None):
         body = part_res_h(p, value)
     elif kind == "switch" and len(p["pins"]) == 2:
         body = part_switch(p, sub)
+    elif kind == "xtal" and len(p["pins"]) == 2:
+        body = part_xtal(p, value or sub)
     elif kind == "conn":
         body = part_conn(p, sub)
     else:
@@ -271,6 +296,10 @@ def render_part(p, line, bom_line, bom_status=None):
         svg += (f'<g class="unv acc"><title>Pins accepted by you, not verified against a datasheet: DFM > Unverified parts can undo it</title>'
                 f'<text x="{max(w - 4, 0):g}" y="-2" text-anchor="end" font-size="9" fill="#6b7280" '
                 f'font-style="italic">accepted, not verified</text></g>')
+    elif p.get("pins_source") == "student_page":
+        svg += (f'<g class="unv acc"><title>Pins checked by you against a datasheet page: DFM &gt; Unverified parts can undo it</title>'
+                f'<text x="{max(w - 4, 0):g}" y="-2" text-anchor="end" font-size="9" fill="#6b7280" '
+                f'font-style="italic">checked by you</text></g>')
     if bom_status:
         what = "waits for approval" if bom_status == "pending" else "not in the BOM yet"
         svg = (f'<g class="pend"><title>{esc(ref)}: {what}</title>{svg}'

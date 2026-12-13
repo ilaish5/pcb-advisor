@@ -128,6 +128,31 @@ def sheet_docs(project):
     return {k: v for k, v in _sheet_doc_records(project)[0].items() if k in live}
 
 
+def undrawn_sheets(project):
+    """([sheet ids of the design with no good drawing], [those a draw could not draw]), from the draw records of altium-log.jsonl
+    ("draw-schematic" / "draw-skipped"). A sheet counts as drawn when its recorded SchDoc was drawn by a record that found no mismatch with the netlist
+    on it (check_schematic findings, "check_problems", are findings on a drawn sheet, not a missing drawing) and no later draw skipped it. ([], []) when no draw was ever recorded (nothing to hold the sheets against)."""
+    good, skipped, seen = {}, set(), False
+    for e in read_jsonl(pdir(project) / "altium-log.jsonl"):
+        if e.get("op") not in ("draw-schematic", "draw-skipped") or e.get("error") or e.get("restored") or e.get("failed"):
+            continue
+        seen = True
+        found = {str(p) for p in e.get("check_problems") or []}          # check_schematic findings: the sheet is drawn and saved, they are findings on it
+        probs = [str(p) for p in e.get("problems") or [] if str(p) not in found]
+        for sid, doc in (e.get("sheet_docs") or {}).items():
+            good[str(doc).lower()] = not any(p.startswith(f"sheet {sid}:") for p in probs)
+            skipped.discard(str(sid))
+        for x in e.get("skipped") or []:
+            skipped.add(str(x.get("sheet")))
+            if x.get("doc"):
+                good[str(x["doc"]).lower()] = False
+    if not seen:
+        return [], []
+    docs = sheet_docs(project)
+    missing = [s for s in sheet_ids(project) if s in skipped or not good.get(str(docs.get(s) or "").lower())]
+    return missing, [s for s in missing if s in skipped]
+
+
 def sheet_docs_reset(project):
     """Sheet ids made anew after a sheet of that id was removed, not drawn since: a file of the old sheet is theirs only when empty."""
     return _sheet_doc_records(project)[1]
@@ -432,10 +457,14 @@ def _bom(project, write):
         l["library"] = manifest_status(library_status(l, entry), man.get(l["key"]))
         l["library_entry"] = ui_entry(entry)
         l["pins_status"], l["pins_issues"] = pins_status(l, entry, project, wired=wired)
+        # a conflict of names alone (verify_part): the tag says so; it stays a mismatch with its own look everywhere
+        l["pins_names_only"] = l["pins_status"] == "mismatch" and bool(l["pins_issues"]) and (entry or {}).get("names_only") == l["pins_issues"]
         l["pins_basis"] = pins_basis(project, l, entry, l["pins_status"])
         l["pins_evidence"] = (pins_evidence(project, l, entry)[0] if l["pins_status"] == "verified" and l["pins_basis"] == "datasheet" else None)
         l["pin_decision"] = _decision_view(project, l, entry) if l["pins_status"] == "accepted" else None
         l["on_sheet"] = sorted({sheets[r][0] + ":" + (sheets[r][1] or "") for r in l.get("refs", []) if r in sheets})
+        if l["on_sheet"] and (l["library_entry"] or {}).get("issues") == NO_SHEET_PINS:
+            l["library_entry"] = {**l["library_entry"], "issues": STALE_CHECK}
         # refs no netlist sheet places, while sheets exist: an orphan line shows "not on any sheet" with Delete at hand
         l["off_sheet"] = [r for r in l.get("refs", []) if r not in sheets] if sheets else []
         l["role"] = l.get("role") or ""
@@ -992,6 +1021,8 @@ def propose_bom(project, line, changes, reason="", sources=(), library=None, ses
     rec = {"id": pid, "ts": now_ms(), "kind": "bom", "line": line, "new": bool(new and line not in existing),
            "changes": changes, "before": before, "reason": reason, "sources": list(sources),
            "library": library or None, "session": session, "status": "pending"}
+    if "role" in changes and line in existing:
+        rec["line_refs"] = list(existing[line].get("refs") or [])        # classify_proposal: is the line a capacitor, whatever its key is
     if needs:
         rec["needs"] = needs
     if older:           # what the replaced cards set, so the agent (and the student) can ask for it again
@@ -1707,9 +1738,19 @@ def _part_changed(project, before_line, changes):
         old, new = (before_line or {}).get("mpn"), (changes or {}).get("mpn")
         if old and new and old != new:
             import idea_cites
-            idea_cites.part_changed(project, old, new, (before_line or {}).get("refs") or (), (before_line or {}).get("role") or (changes or {}).get("role") or "")
+            idea_cites.part_changed(project, old, new, (before_line or {}).get("refs") or (), (before_line or {}).get("role") or (changes or {}).get("role") or "",
+                                   (before_line or {}).get("key") or "")
     except Exception as exc:
         print(f"idea cites after a part change: {exc}", file=sys.stderr)
+
+
+def _idea_reconcile(project):
+    """C65 / C66: the swap flags follow the BOM (undo, delete, swap back). A failure here never undoes the BOM change."""
+    try:
+        import idea_cites
+        idea_cites.reconcile(project)
+    except Exception as exc:
+        print(f"idea cites after a BOM change: {exc}", file=sys.stderr)
 
 
 def decide(project, pid, decision, by="student"):
@@ -1721,7 +1762,10 @@ def decide(project, pid, decision, by="student"):
     with _DECIDE_LOCKS_GUARD:
         lock = _DECIDE_LOCKS.setdefault(project, threading.RLock())
     with lock:
-        return _decide(project, pid, decision, by)
+        out = _decide(project, pid, decision, by)
+        if decision == "approved" and not out.get("already"):
+            _idea_reconcile(project)
+        return out
 
 
 def _decide(project, pid, decision, by, grouped=False):
@@ -1858,6 +1902,7 @@ def autonomy():
 # BOM fields that only describe a line: a change to one of them alters neither what is built nor how it is
 # connected. Every other field a BOM proposal touches (value, package, mpn, lcsc, manufacturer, refs, qty, dnp,
 # nobuy, library, footprint_lock, a rating such as voltage or tolerance, anything unknown) is "important".
+# "role" is descriptive except on a capacitor (classify_proposal).
 BOM_DESCRIPTIVE = ("description", "note", "notes", "datasheet", "role", "sheet",
                    "stock", "unit_price", "library_type", "datasheet_url")
 # a card may carry only a field the BOM stores: BOM_FIELDS, BOM_DESCRIPTIVE, the quantity (which the refs hold) and the ratings of a part.
@@ -1898,6 +1943,11 @@ def classify_proposal(prop):
             return "important"
         if "cpl_rotation" in ch and not _same_field("cpl_rotation", ch["cpl_rotation"], before.get("cpl_rotation")):
             return "critical"                # changes what the factory places: always the student's click, in every mode
+        if "role" in ch and not _same_field("role", ch["role"], before.get("role")):
+            refs = [*(prop.get("line_refs") or []), *(ch.get("refs") or []), *(before.get("refs") or [])] or [prop.get("line")]
+            kinds = [re.fullmatch(r"([A-Z]{1,3})\d+", str(r or ""), re.I) for r in refs]
+            if any(not m or m.group(1).upper() == "C" for m in kinds):
+                return "important"           # a cap's role says which pin it serves: the student's click; unknown refs count as a cap
         for key, val in ch.items():          # a real change to anything that is built or connected
             if key not in BOM_DESCRIPTIVE and not _same_field(key, val, before.get(key)):
                 return "important"
@@ -1989,6 +2039,7 @@ def undo_proposal(project, pid, by="student", grouped=False):
             gone = superseded_by_delete(project, prop)        # read before the undo: what the delete threw out, still not asked again
             _undo_bom_delete(project, entry)
             append(project, "proposals.jsonl", {"id": pid, "ts": now_ms(), "status": "undone", "by": by})
+            _idea_reconcile(project)
             return {**prop, "superseded": gone}
         cur = next((l for l in bom_lines(project) if l["key"] == entry["line"]), None)
         if cur is None:
@@ -2011,6 +2062,7 @@ def undo_proposal(project, pid, by="student", grouped=False):
             append(project, "library-log.jsonl", {"ts": now_ms(), "by": "undo", "line": entry["line"], "undoes": pid,
                                                   "changes": {k: None for k in prop["library"]}})
     append(project, "proposals.jsonl", {"id": pid, "ts": now_ms(), "status": "undone", "by": by})
+    _idea_reconcile(project)
     return prop
 
 
@@ -2038,13 +2090,23 @@ def _sheet_hash(sheet):
     return hashlib.sha1(json.dumps(sheet, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
 
 
+def _core_hash(sheet):
+    """_sheet_hash without the derived `pins_source` marks: a pin check that ran after a write is not a later write."""
+    parts = [{k: v for k, v in p.items() if k != "pins_source"} for p in (sheet or {}).get("parts", [])]
+    return _sheet_hash({**(sheet or {}), "parts": parts})
+
+
 def write_sheet_logged(project, sheet_id, sheet, by="agent"):
     """write_sheet, plus a sheet-log.jsonl entry holding the sheet as it was, so the write can be undone."""
     sid = workspace.safe_name(sheet_id)
     before = load_sheet(project, sid) or None
     res = write_sheet(project, sheet_id, sheet)
     if res.get("ok"):
+        checked = recheck_stale_pins(project)   # a pin check made before these pins were on the sheet says nothing about them
         after = load_sheet(project, res["sheet"])
+        _restate_guess(project, res, after)
+        if differ := [r for c in checked if c["verify"] == "mismatch" for r in c["refs"]]:
+            res["warnings"] = res.get("warnings", []) + [f"pins of {', '.join(differ[:8])} differ from the datasheet: look at them and confirm or fix them"]
         if after != before:
             cid = _log_sheet_change(project, res["sheet"], before, after, by)
             res["change"] = cid
@@ -2058,7 +2120,7 @@ def _log_sheet_change(project, sheet, before, after, by, **extra):
     while cid in taken:
         cid, n = f"{base}-{n}", n + 1
     append(project, "sheet-log.jsonl", {"id": cid, "ts": now_ms(), "kind": "sheet", "sheet": sheet, "before": before,
-                                        "after_hash": _sheet_hash(after), "by": by, **extra})
+                                        "after_hash": _sheet_hash(after), "after_core": _core_hash(after), "by": by, **extra})
     return cid
 
 
@@ -2125,7 +2187,8 @@ def undo_sheet_write(project, cid, by="student"):
     if ch["status"] == "undone":
         raise UndoRefused("this change is already undone")
     path = netlist_dir(project) / f"{ch['sheet']}.json"
-    if _sheet_hash(load_sheet(project, ch["sheet"])) != ch["after_hash"]:
+    current = load_sheet(project, ch["sheet"])
+    if _sheet_hash(current) != ch["after_hash"] and _core_hash(current) != ch.get("after_core"):
         raise UndoRefused(f"sheet {ch['sheet']} was written again after this; undo that later change first")
     doc = ch.get("doc")
     others = {k for k, v in sheet_docs(project).items() if v == doc and k != ch["sheet"]} if doc else set()
@@ -2263,6 +2326,7 @@ def edit_bom(project, line, field, value):
         "ts": now_ms(), "by": "student", "line": line, "changes": changes,
         "before": {k: existing[line].get(k) for k in changes}})
     _part_changed(project, existing[line], changes)
+    _idea_reconcile(project)
     if lib:
         add_library(project, line, lib, by="student")
     return rec
@@ -2812,6 +2876,12 @@ def delete_idea_item(project, index=None, topic=None):
     return deleted
 
 
+def _drop_swap_flag(item):
+    """"Still true": the student checked it, so what flagged it is forgotten."""
+    for k in ("unverified_reason", "swap_causes", "swap_cleared"):
+        item.pop(k, None)
+
+
 def confirm_idea_item(project, index=None, topic=None):
     """Confirm a specific requirement item (or all if none specified)."""
     idea = load_idea_working(project)
@@ -2822,6 +2892,7 @@ def confirm_idea_item(project, index=None, topic=None):
         agreed[index]["status"] = "confirmed"
         agreed[index]["by"] = "student"
         clear_assumed(agreed[index])              # the student's own click on this item is the explicit confirmation
+        _drop_swap_flag(agreed[index])
         agreed[index]["ts"] = now_ms()
     elif topic:
         item = next((it for it in agreed if it.get("topic") == topic), None)
@@ -2832,6 +2903,7 @@ def confirm_idea_item(project, index=None, topic=None):
         item["status"] = "confirmed"
         item["by"] = "student"
         clear_assumed(item)
+        _drop_swap_flag(item)
         item["ts"] = now_ms()
     else:
         for it in agreed:
@@ -3800,13 +3872,23 @@ def write_sheet(project, sheet_id, sheet):
     sheet["parts"] = mark_bom_status(project, _mark_pins_source(project, parts))
     guess = [p["ref"] for p in sheet["parts"] if p.get("pins_source") == "agent" and before.get(p["ref"]) != p["pins"]]
     if guess:       # ledger 20: a pinout nobody checked against a datasheet is drawn; it is never a silent fact
-        warnings = warnings + _unchecked_pins_warnings(project, sheet, guess)
+        guess_said = _unchecked_pins_warnings(project, sheet, guess)
+        warnings = warnings + guess_said
     d = netlist_dir(project)
     d.mkdir(parents=True, exist_ok=True)
     if not (d / f"{sheet['id']}.json").exists():
         _drop_sheet_doc(project, sheet["id"])       # a new sheet with the id of a removed one: the old sheet's file is not its own
     _write_text(d / f"{sheet['id']}.json", json.dumps(sheet, ensure_ascii=False, indent=2))
-    return {"ok": True, "sheet": sheet["id"], "warnings": warnings}
+    return {"ok": True, "sheet": sheet["id"], "warnings": warnings, **({"guess": guess, "guess_said": guess_said} if guess else {})}
+
+
+def _restate_guess(project, res, sheet):
+    """The unchecked-pins warnings of a write, said again from the marks the sheet carries after the pin checks ran."""
+    guess, said = res.pop("guess", None), res.pop("guess_said", None) or []
+    if not guess:
+        return
+    still = [p["ref"] for p in sheet.get("parts", []) if p.get("pins_source") == "agent" and p.get("ref") in guess]
+    res["warnings"] = [w for w in res.get("warnings", []) if w not in said] + (_unchecked_pins_warnings(project, sheet, still) if still else [])
 
 
 # ---------------------------------------------------------------- unverified pins
@@ -3930,6 +4012,8 @@ def pins_status(line, entry, project=None, wired=None, check_wired=True):
         why = f"{note}: {why}" if why else note
     if not st:
         return _silent_pins(line)
+    if st == "verified" and project and passed_by_table(entry) and entry.get("checked_pins") not in (None, sheet_pins_digest(project, line)):
+        return "unverified", "the pins on the sheet changed since they were checked against the datasheet: press Re-check datasheets"
     if st == "verified" and not _model_basis(line, entry):
         # green needs a read-back (A10/A11): the datasheet file as it is on disk now, the page, and every pin of the symbol compared
         ev, why_ev = pins_evidence(project, line, entry)
@@ -4164,6 +4248,8 @@ def _unchecked_reason(line, entry):
     """Why a part whose datasheet check could not decide stays unverified: the check's own reason (library entry `issues`), said
     the same way on every page (DFM Unverified parts, the BOM tag, the datasheet-link toast)."""
     ds = line.get("datasheet")
+    if entry["issues"] == NO_SHEET_PINS:      # said only of a part that is wired on a sheet by now: the old reason is not true any more
+        return (f"{ds}: " if ds else "") + STALE_CHECK
     return (f"{ds} is linked, but its pins could not be checked against it: " if ds else "") + str(entry["issues"])
 
 
@@ -4187,11 +4273,90 @@ def _mark_pins_source(project, parts):
             if not st and ln:
                 st = "verified"          # a connector / diode the checker passed without a decision: nothing to mark
             if st in ("verified", "accepted"):
-                part["pins_source"] = ("library" if pins_basis(project, ln, lib.get(ln["key"]), st) == "library_model" else "datasheet") if st == "verified" else "student"
+                if st == "verified":
+                    part["pins_source"] = "library" if pins_basis(project, ln, lib.get(ln["key"]), st) == "library_model" else "datasheet"
+                else:               # the student's decision: "student_page" when they compared with a datasheet page, "student" on their word
+                    dec = _decision_view(project, ln, lib.get(ln["key"]))
+                    part["pins_source"] = "student_page" if (dec or {}).get("basis") == "datasheet_page" else "student"
             else:
                 part["pins_source"] = "agent"
         out.append(part)
     return out
+
+
+NO_SHEET_PINS = "no pins of this part on a sheet to check"      # verify_part's reason; events.skipped_reason reads it too
+STALE_CHECK = "the pins were not checked against it since the sheet was written: press Re-check datasheets"
+
+
+# ---------------------------------------------------------------- the pin note a drawn sheet carries
+
+_NOTED_MARKS = ("agent", "student", "student_page")     # the marks altium.draw writes in a sheet's title note
+
+
+def pin_note_marks(project, sid):
+    """[[ref, mark]] of the sheet's parts that its drawn title note names, from the netlist as it is now."""
+    return sorted([str(p.get("ref")), p["pins_source"]] for p in load_sheet(project, sid).get("parts", []) if p.get("pins_source") in _NOTED_MARKS)
+
+
+def _drawn_notes(project):
+    try:
+        got = json.loads((pdir(project) / "drawn-pin-notes.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return got if isinstance(got, dict) else {}
+
+
+def record_pin_notes(project, marks):
+    """Keep what the sheets just drawn say about pins: {sheet id: pin_note_marks as they were when it was drawn}."""
+    if marks:
+        _write_text(pdir(project) / "drawn-pin-notes.json", json.dumps({**_drawn_notes(project), **marks}, indent=2))
+
+
+def redraw_needed(project):
+    """The drawn sheets whose title note about pins no longer matches the data. A sheet drawn before notes were recorded is not listed."""
+    drawn, docs = _drawn_notes(project), sheet_docs(project)
+    return [s for s in sheet_ids(project) if s in docs and s in drawn and drawn[s] != pin_note_marks(project, s)]
+
+
+def sheet_pins_digest(project, line):
+    """What a datasheet pin check judges: every (ref, pin numbers and names) of the line's parts on the sheets, nets left out."""
+    import lineage
+    refs = set(line.get("refs") or [])
+    rows = [[p.get("ref"), sorted([str(x.get("num") or "").strip(), str(x.get("name") or "").strip()] for x in p.get("pins", []))]
+            for sh in sheet_ids(project) for p in load_sheet(project, sh).get("parts", []) if p.get("ref") in refs]
+    return lineage._digest(sorted(rows))
+
+
+def recheck_stale_pins(project):
+    """After sheets are written or drawn: verify again every line on a sheet whose datasheet check was made for other pins (or never).
+    Local files only, no fetch. A standing student decision, and a pin the student marked wrong, are left alone.
+    Returns [{line, refs, verify}]; never raises (a check that cannot run leaves the part unverified)."""
+    done = []
+    try:
+        skills = str(pathlib.Path(__file__).resolve().parent / "skills")
+        if skills not in sys.path:
+            sys.path.append(skills)
+        import pin_decisions
+        import sources
+        import verify_part
+        refresh_pins_source(project)
+        lib = library_parts(project)
+        for l in bom(project, write=False):
+            entry = lib.get(l["key"]) or {}
+            if (not l.get("on_sheet") or _polarised_only(l) or l.get("pins_status") not in ("unverified", "mismatch")
+                    or str(entry.get("issues") or "").startswith("you marked pin") or pin_decisions.state(project, l, entry)[0]
+                    or not (l.get("datasheet") or sources.find_for(project, l.get("mpn")))
+                    or entry.get("checked_pins") == sheet_pins_digest(project, l)):
+                continue
+            try:
+                r = verify_part.verify(project, l["key"])
+            except (Exception, SystemExit) as exc:        # noqa: BLE001 - one unreadable document must not lose the write
+                print(f"(pin check of {l['key']} failed: {exc})")
+                continue
+            done.append({"line": l["key"], "refs": l.get("refs", []), "verify": r.get("verify")})
+    except Exception as exc:            # noqa: BLE001 - the sheet is written; the parts stay unverified
+        print(f"(pin re-check failed: {exc})")
+    return done
 
 
 def refresh_pins_source(project):
@@ -4438,7 +4603,7 @@ def _pin_gaps(project):
                 continue
             for pin in sym["pins"]:
                 if str(pin["num"]).strip().casefold() not in listed:
-                    out["unlisted"].append({"sheet": sh, "ref": ref, "num": str(pin["num"]).strip(), "name": pin.get("name", "")})
+                    out["unlisted"].append({"sheet": sh, "ref": ref, "num": str(pin["num"]).strip(), "name": pinnames.shown(pin.get("name", ""))})
     return out
 
 
@@ -4533,6 +4698,7 @@ def mark_pins_nc(project, items=None, net="NC"):
         res = write_sheet(project, sh, sheet)
         if not res.get("ok"):
             raise ValueError("; ".join(res.get("errors") or ["the sheet could not be written"]))
+    recheck_stale_pins(project)             # the added pins are checked too
     return {"marked": marked, "sheets": sorted(by_sheet)}
 
 
@@ -5039,6 +5205,8 @@ def library_view(project):
             extra["findings"] = m["findings"]
         if m.get("paste"):
             extra["paste"] = _paste_row(project, m)
+        if m.get("model3d"):                     # the 3D model against the footprint's holes (partlib_land.align_model)
+            extra["model3d"] = m["model3d"]
         rows.append({**extra, "line": l["key"], "refs": l.get("refs", []), "mpn": l.get("mpn"),
                      "symbol": bool(m.get("symbol") or e.get("symbol")), "footprint": bool(m.get("footprint") or e.get("footprint")),
                      "step": bool(m.get("step") or e.get("step")), "model_source": e.get("model_source", ""),

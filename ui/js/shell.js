@@ -122,7 +122,10 @@ function stageNextBtn(id) {
   const n = nextStepOf();
   if (!n || n.to === id) return '';
   const here = stageOf(id);
-  return btn(n.label, {kind: here && here.state === 'not_started' ? 'pri' : 'line', act: 'stage-next', stage: id, to: n.to, title: runBusyWhy() || n.why || n.label});
+  // after a finished build the way on is the filled button (the BOM stage may read done, so nothing else on the page is filled)
+  const rows = id === 'bom' && S && Array.isArray(S.bom) ? S.bom.filter(l => l && !l.dnp && !l.nobuy) : [];
+  const built = n.to === 'sch' && rows.length > 0 && rows.every(l => l.library === 'ok' || l.library === 'std') && !(typeof libBusyNow === 'function' && libBusyNow());
+  return btn(n.label, {kind: (here && here.state === 'not_started') || built ? 'pri' : 'line', act: 'stage-next', stage: id, to: n.to, title: runBusyWhy() || n.why || n.label});
 }
 onAct('stage-next', (el, d) => { if (d.to && STAGE_TITLES[d.to]) go('workspace', d.to); });
 

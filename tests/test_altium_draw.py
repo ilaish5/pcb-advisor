@@ -4,7 +4,9 @@ import pathlib
 
 import pytest
 
+import model
 import serve
+import stages
 import store
 import workspace
 from altium import bridge, draw
@@ -951,6 +953,50 @@ def test_the_fit_check_reports_each_sheet_before_draw(drawn, monkeypatch):
     assert fit["01"]["size"] == "A4" and fit["03"]["size"] == "A3" and fit["03"]["fits"] is True
     assert [f["sheet"] for f in bridge.sheet_fit(project, "03")] == ["03"]
     assert not [c for c in fake.flat() if c[0] in ("DRAWBEGIN", "PLACE")]          # the check never touches Altium
+
+
+def _huge_second_sheet(project, monkeypatch):
+    huge = {"id": "02", "title": "Huge", "sections": [{"id": "H", "title": "Huge"}],
+            "parts": [{"ref": f"R{i}", "section": "H", "pins": [{"num": "1", "net": f"LONG_NET_NUMBER_{i}_LONG"}, {"num": "2", "net": "GND"}]}
+                      for i in range(10, 700)]}
+    store.write_sheet(project, "02", huge)
+    refs = ["U1", "R1", "R2"] + [p["ref"] for p in huge["parts"]]
+    monkeypatch.setattr(store, "bom_lines", lambda project: [{"key": r, "refs": [r]} for r in refs])
+    monkeypatch.setattr(store, "library_manifest", lambda project: {r: {"symbol": (SYMS.get(r) or SYMS["R1"])["name"], "footprint": "FP"} for r in refs})
+    return huge
+
+
+def test_a_draw_that_misses_a_planned_sheet_is_a_failure(drawn, monkeypatch):
+    project, fake, saved = drawn
+    _huge_second_sheet(project, monkeypatch)
+    with pytest.raises(bridge.BridgeError) as err:
+        serve._drawn(bridge, project, None, False)
+    said = str(err.value)
+    assert said.startswith("Sheet 02 was NOT drawn") and "Sheet 02 cannot be drawn" in said and "saved and checked" not in said
+    assert [c[0] for c in fake.flat()].count("PLACE") == 3                # sheet 01 was still drawn
+    assert [e["op"] for e in store.read_jsonl(store.pdir(project) / "altium-log.jsonl")].count("draw-skipped") == 1
+    assert store.undrawn_sheets(project) == (["02"], ["02"])
+    ok = model.altium_ok(project)
+    assert "draw-schematic" not in ok and ok["draw_sheets"] == []         # the page keeps its failure note
+    monkeypatch.setattr(store, "pin_gaps", lambda p: {"open": [], "unlisted": []})
+    monkeypatch.setattr(store, "pad_gaps", lambda p: {"pads": [], "nopad": []})
+    monkeypatch.setattr(store, "draft_parts", lambda p: [])
+    rows = {"sheets": [{"id": "01"}, {"id": "02"}]}
+    st = stages.sch_stage(project, rows)
+    assert st["state"] == "issues" and "02" in st["reason"] and st["next"]["label"] != "Next: Layout" and st["undrawn"] is True
+    store.append(project, "altium-log.jsonl", {"ts": store.now(), "op": "draw-schematic", "sheet_docs": {"02": "02 Huge.SchDoc"}, "problems": []})
+    assert store.undrawn_sheets(project) == ([], [])
+    again = stages.sch_stage(project, rows)
+    assert not again.get("undrawn") and again["state"] != "issues" and model.altium_ok(project)["draw-schematic"]      # (main goes on to ERC after the draw)
+
+
+def test_writing_a_sheet_that_cannot_be_drawn_says_so_at_once(drawn, monkeypatch):
+    project, fake, saved = drawn
+    huge = _huge_second_sheet(project, monkeypatch)
+    applied, _p, refused = serve.apply_actions(project, [{"type": "netlist.write", "sheet": "02", "data": huge}])
+    assert any(x.startswith("netlist.write:02") and "does NOT fit" in x for x in applied), (applied, refused)
+    assert serve.fit_note(project, "01") == ""
+    assert not [c for c in fake.flat() if c[0] == "PLACE"]
 
 
 def test_one_sheet_too_big_even_for_a3_does_not_block_the_others(drawn, monkeypatch):

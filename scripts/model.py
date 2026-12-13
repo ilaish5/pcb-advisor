@@ -206,10 +206,20 @@ def anchors(project=None):
 def altium_ok(project):
     """{op: time of the newest altium-log entry that ended well} for the three steps whose note the page keeps (a record with an error,
     problems, a restore or failed nets is not a success), and "draw_sheets": [{ts, sheets: [file stems]}] of the good draws, so a
-    note about some sheets is dropped only by a draw that drew those sheets. The page drops a failure note once the step has succeeded."""
+    note about some sheets is dropped only by a draw that drew those sheets. The page drops a failure note once the step has succeeded.
+    A draw followed by a "draw-skipped" record missed a planned sheet: it is not a success."""
     out, draws = {}, []
     try:
-        for r in store.read_jsonl(store.pdir(project) / "altium-log.jsonl"):
+        records = store.read_jsonl(store.pdir(project) / "altium-log.jsonl")
+        partial, last = set(), None
+        for i, r in enumerate(records):
+            if r.get("op") == "draw-schematic":
+                last = i
+            elif r.get("op") == "draw-skipped" and r.get("after_draw") and last is not None:
+                partial.add(last)
+        for i, r in enumerate(records):
+            if i in partial:
+                continue
             if r.get("op") in ("draw-schematic", "place-pcb", "route-pcb") and store.log_ok(r) and r.get("ts"):
                 out[r["op"]] = r["ts"]
                 if r["op"] == "draw-schematic":
@@ -223,9 +233,10 @@ def altium_ok(project):
 
 def sheets(project):
     out = []
+    old = set(store.redraw_needed(project))
     for sid in store.sheet_ids(project):
         s = store.load_sheet(project, sid)
-        out.append({"id": sid, "title": s.get("title", ""),
+        out.append({"id": sid, "title": s.get("title", ""), **({"redraw_needed": True} if sid in old else {}),
                     "sections": s.get("sections", []),
                     "parts": {p["ref"]: {"section": p.get("section"),
                                          "nets": store.nets_of(project, p["ref"])}

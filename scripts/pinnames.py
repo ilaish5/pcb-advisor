@@ -15,9 +15,23 @@ ALIASES = [{"RST", "RESET"}, {"CTRL", "CONT", "CV", "CONTROL"}, {"THR", "THRES",
 POLARITY = [{"A", "ANODE", "+"}, {"K", "CATHODE", "-"}]
 
 
+# an overlined run: Altium's C\S\ (a library symbol) or KiCad's ~{CS} (a download)
+_OVERBAR = re.compile(r"~\{([^{}]*)\}|((?:[^\\]\\)+)")
+
+
+def plain(name):
+    """The name without overbar markup."""
+    return _OVERBAR.sub(lambda m: m[1] if m[1] is not None else m[2].replace("\\", ""), str(name or ""))
+
+
+def shown(name):
+    """The name for the student's eyes and for text matching: an overlined run is written with a leading ~ (~CS)."""
+    return _OVERBAR.sub(lambda m: "~" + (m[1] if m[1] is not None else m[2].replace("\\", "")), str(name or ""))
+
+
 def bare(name):
     """The name without an active-low mark."""
-    out = re.sub(r"^[~/!]|#$|_[Nn]$", "", str(name or "").strip())
+    out = re.sub(r"^[~/!]|#$|_[Nn]$", "", plain(name).strip())
     return re.sub(r"^n(?=[A-Z]{2})", "", out)
 
 
@@ -34,8 +48,8 @@ def spellings(name):
 
 def forms(name, two_pin=False):
     """Every upper-case spelling a pin name stands for, itself included (for comparing two names)."""
-    up = str(name or "").strip().upper()
-    out = {up} | {s.upper() for s in spellings(str(name or "").strip())}
+    up = plain(name).strip().upper()
+    out = {up} | {s.upper() for s in spellings(plain(name).strip())}
     if two_pin:
         for group in POLARITY:
             if up in group:
@@ -46,8 +60,8 @@ def forms(name, two_pin=False):
 def forms_among(name, names, two_pin=False):
     """forms() of a pin on a part whose pins are `names`: a _N pin with a _P twin is the negative side of a differential
     pair (CLK_N, CLK_P), not an active-low CLK, so it stands only for itself."""
-    up = str(name or "").strip().upper()
-    if re.search(r"_N$", up) and up[:-2] + "_P" in {str(n or "").strip().upper() for n in names}:
+    up = plain(name).strip().upper()
+    if re.search(r"_N$", up) and up[:-2] + "_P" in {plain(n).strip().upper() for n in names}:
         return {up}
     return forms(name, two_pin)
 

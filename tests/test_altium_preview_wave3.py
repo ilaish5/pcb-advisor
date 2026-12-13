@@ -49,3 +49,43 @@ def test_a_two_pin_switch_draws_its_contact_and_both_labels():
     svg, w, h = render_sheet.render_part(_part("SW1"), None, {"mpn": "TS-1187", "value": "TS-1187"})
     assert "SW1" in svg and "TS-1187" in svg and "<line" in svg and w > 0 and h > 0
     assert "BTN" in svg and "GND" in svg                                           # both nets are shown
+
+
+def _y(ref, kind=None):
+    p = {"ref": ref, "section": "C", "pins": [{"num": "1", "net": "LSE_IN"}, {"num": "2", "net": "LSE_OUT"}]}
+    if kind:
+        p["kind"] = kind
+    return p
+
+
+def test_a_two_pin_crystal_is_drawn_as_a_crystal_not_a_resistor():
+    assert render_sheet.part_kind(_y("Y2")) == "box"                                # no designator guess
+    assert render_sheet.part_kind(_y("X1")) == "box"
+    y2 = lambda: _y("Y2", "crystal")
+    for word in ("xtal", "crystal", "Resonator"):
+        assert render_sheet.part_kind(_y("U9", word)) == "xtal", word
+    bom = {"value": "32.768 kHz 7 pF", "mpn": "SC-32S"}
+    svg, w, h = render_sheet.render_part(y2(), None, bom)
+    assert "<polyline" not in svg                                                  # no zigzag
+    for text in ("Y2", "32.768 kHz 7 pF", "LSE_IN", "LSE_OUT", "1", "2"):
+        assert f">{text}</text>" in svg, text
+    # ref and value sit above and below the net names' line, and the width holds the whole value
+    ys = {m[1]: float(m[0]) for m in re.findall(r'y="([\d.]+)"[^>]*>([^<]+)</text>', svg)}
+    assert ys["Y2"] < ys["LSE_IN"] - 10 and ys["32.768 kHz 7 pF"] > 42
+    long = "SC-32S32.768kHz20PPM7pF-and-a-much-longer-tail"
+    svg, w, h = render_sheet.render_part(y2(), None, {"value": long})
+    mid = float(re.search(rf'x="([\d.]+)"[^>]*>{re.escape(long)}</text>', svg)[1])
+    half = len(long) * render_sheet.CW / 2
+    assert mid - half >= 0 and mid + half <= w
+
+
+def test_a_four_pin_crystal_keeps_its_box_and_an_unnamed_two_pin_part_is_not_a_resistor():
+    four = {"ref": "Y1", "pins": [{"num": str(i), "name": n, "net": net} for i, (n, net) in
+                                  enumerate((("OSC1", "HSE_IN"), ("GND", "GND"), ("OSC2", "HSE_OUT"), ("GND", "GND")), 1)]}
+    assert render_sheet.part_kind(four) == "ic"
+    assert "OSC2" in render_sheet.render_part(four, None, None)[0]
+    for ref in ("L1", "FB1", "F1", "BT1"):
+        assert render_sheet.part_kind(_y(ref)) == "box", ref
+        svg = render_sheet.render_part(_y(ref), None, None)[0]
+        assert "<polyline" not in svg and 'class="body"' in svg and "LSE_OUT" in svg, ref
+    assert "<polyline" in render_sheet.render_part(_y("R3"), None, None)[0]        # a resistor stays a zigzag

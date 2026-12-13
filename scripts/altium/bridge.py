@@ -2672,6 +2672,7 @@ def draw_schematic(project, sheet=None, replace=False, _split=True, discard_unsy
     if new_docs:
         ensure_sheets_in_project(prj, new_docs)      # every new sheet, not only the first one, must be in the saved project
     problems, parts, nets = [], 0, set()
+    check_problems = []          # the part of problems that is a check_schematic finding on a sheet that WAS drawn and saved
     warnings = [f"{m} The sheet was NOT drawn; the other sheets were." for _s, m in skipped]
     big = {sid: plan.get("sheet_size") for sid, _d, plan, _fp in plans if plan.get("sheet_size") not in (None, "A4")}
     warnings += [f"sheet {sid} is drawn on an {size} sheet (its parts do not fit on A4)" for sid, size in big.items()]
@@ -2693,7 +2694,9 @@ def draw_schematic(project, sheet=None, replace=False, _split=True, discard_unsy
         if str(sid).strip():
             from checks.schematic import check_schematic
             found = [f for f in check_schematic(doc)["findings"] if f.get("severity") == "error"]
-            problems += [f"sheet {sid}: {f['message']}" for f in found[:5]]
+            here = [f"sheet {sid}: {f['message']}" for f in found[:5]]
+            check_problems += here
+            problems += here
     draft = {sid: [{"ref": x["ref"], "why": x["why"], "detail": x["detail"]} for x in plan["draft"]] for sid, _d, plan, _fp in plans}
     drafted = [x for _sid, _d, plan, _fp in plans for x in plan["draft"]]
     fp_listed = sorted(p["ref"] for _sid, _d, plan, _fp in plans for p in plan["parts"] if p["ref"] in fp_bad)
@@ -2701,7 +2704,7 @@ def draw_schematic(project, sheet=None, replace=False, _split=True, discard_unsy
         warnings.append(f"{', '.join(fp_listed[:12])}: the library footprint is in error, so the part has no footprint to place yet "
                         "(drawn with its symbol; fix the footprint and build the library)")
     _log(project, "draw-schematic", sheets=[str(d) for _, d, _, _ in plans], parts=parts, nets=len(nets), replace=bool(replace),
-         created=[str(d) for d in new_docs], backup=backup, problems=problems, warnings=warnings,
+         created=[str(d) for d in new_docs], backup=backup, problems=problems, check_problems=check_problems, warnings=warnings,
          sheet_docs={sid: d.name for sid, d, _, _ in plans}, draft=draft, footprint_errors=fp_listed)
     if saved_first:
         warnings.insert(0, f"saved {', '.join(saved_first)} before drawing (it had unsaved changes in Altium)")
@@ -3756,7 +3759,7 @@ def _run_place_chunks(prj, pcb, cmds, ph):
 
 
 def place_on(prj, pcb, pcblib, parts, size=None, clearance_mm=0.0, replace=False, connector_dirs=None, edge_copper_mm=0.3,
-             constraint_items=None, refs_lines=None, layers=2, keep_hand=True):
+             constraint_items=None, refs_lines=None, layers=2, keep_hand=True, model_said=()):
     """Place `parts` ([{ref, footprint, lib_ref, pins}]) from the PcbLib on the PcbDoc, create the outline from `size` when the board
     only has the placeholder outline of a new PcbDoc (an outline somebody drew is kept), save, and read the file back.
     Refuses a board that already has parts or copper unless replace is true; the PcbDoc is copied to .advisor-backup first.
@@ -3773,6 +3776,9 @@ def place_on(prj, pcb, pcblib, parts, size=None, clearance_mm=0.0, replace=False
     if bad:
         raise BridgeError("; ".join(bad[:6]))
     fps = {f["name"]: f for f in read_pcblib(pcblib)["footprints"]}
+    for name in model_said:                    # the library line already says this footprint's 3D model is in the wrong place (one rule, one finding)
+        if name in fps:
+            fps[name]["model_said"] = True
     missing = sorted({p["ref"] for p in parts if p.get("footprint") not in fps})
     if missing:
         raise Fixable("prereq.library_not_built", f"No footprint in the project library for {', '.join(missing[:8])}: run library.build first.")
@@ -3969,7 +3975,9 @@ def place_pcb(project, replace=False, keep_hand=True):
     import project as projects_mod
     res = place_on(prj, pcb, lp["pcblib"], parts, size=_board_size(project), clearance_mm=_clearance_mm(project), replace=replace,
                    layers=projects_mod.layers(project), constraint_items=items, refs_lines=constraints.known_refs(project) if items else None,
-                   keep_hand=keep_hand)
+                   keep_hand=keep_hand,
+                   model_said={m.get("footprint") for m in store.library_manifest(project).values()
+                               if isinstance(m, dict) and m.get("model3d") == "unaligned" and m.get("footprint")})
     if not res["problems"]:
         facts = _record_board_facts(project, pcb, outline=res["outline"])
         res["warnings"] = _unmet_requirements(project, facts) + list(res["warnings"])

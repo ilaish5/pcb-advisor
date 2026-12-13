@@ -167,6 +167,34 @@ def parse_name_first(line):
     return {"nums": cells, "name": toks[0][0], "type": typ, "rest": " ".join(t for t, _ in toks[i:])}
 
 
+# a pin's other name wrapped under its row: one word in brackets that can be a name (`(IO3)`; never `(1)` or a phrase)
+_WRAP = re.compile(r"^(\s*)\(([~/#]?[A-Z][A-Z0-9_/#]{1,15})\)(?:\s+(\S+).*)?\s*$")
+
+
+def _fold_wrap(row, row_line, line):
+    """`7  /HOLD or /RESET  I/O ...` followed by `(IO3)`: the bracket is the rest of the name cell, so it is added to the row's
+    name. Only the line directly under the row counts, and only where it cannot be the description's wrap: alone and left of
+    the column where the row's own text after the name starts, or (plain text) under a row that ends at its name, followed by
+    nothing but the pin type."""
+    m = _WRAP.match(line)
+    if not m or m.group(2) in TYPES:
+        return
+    after, tail = m.group(3), row["rest"].split()
+    if after is None:
+        if tail:          # layout text only: a column break ends the name cell, and the bracket starts inside that cell
+            if not row["isolated"]:
+                return
+            line_read = re.sub(r"(?<=\d)\s*,\s+(?=\d)", ",", row_line)          # as parse_number_first cut it into words
+            starts = [t.start() for t in re.finditer(r"\S+", line_read)]
+            if not starts[-len(tail) - len(row["name"].split())] <= len(m.group(1)) < starts[-len(tail)]:
+                return
+    elif tail or after.upper() not in TYPES:
+        return
+    else:
+        row["type"] = after.upper()
+    row["name"] += f" ({m.group(2)})"
+
+
 # ------------------------------------------------------------------ packages
 
 def _canon(label):
@@ -342,14 +370,19 @@ def find_tables(text):
                 continue
             if j in seen:
                 break
-            rows, gap, k = [], 0, j
+            rows, gap, k, last = [], 0, j, j
             while k < len(lines) and gap <= MAX_GAP:
                 r = parse(lines[k])
                 if r:
                     rows.append(r)
-                    gap = 0
+                    gap, last = 0, k
                 else:
                     gap += 1
+                    if rows and k == last + 1 and parse is parse_number_first:
+                        _fold_wrap(rows[-1], lines[last], lines[k])
+                    m = _WRAP.match(lines[k])          # a bracketed name close under a row, folded or not (see names_only)
+                    if rows and m and k - last <= 3:
+                        rows[-1].setdefault("below", set()).add(_squash(m.group(2)))
                     if k > j and SECTION_END.search(lines[k]):
                         break
                 k += 1
@@ -671,7 +704,7 @@ def _evaluate(col, pins, pads):
     """One numbering column against the part's pins: {"conflict": [...], "absent": [...], "notes": [...], "count": n|None, "pins": n}."""
     nums = _numbers(col)
     label = col["label"] or (col["scope"][0] if len(col["scope"]) == 1 else "")
-    out = {"conflict": [], "absent": [], "notes": [], "count": None, "label": label, "nums": nums}
+    out = {"conflict": [], "absent": [], "notes": [], "count": None, "label": label, "nums": nums, "name_only": set()}
     complete = _complete(list(dict.fromkeys(nums)) if col.get("variants") else nums)     # variant rows: each pin once
     top = max(int(n) for n in nums if n.isdigit()) if complete else 0
     ep_rows = [r for r in col["rows"] if _is_ep_row(r)]
@@ -740,8 +773,15 @@ def _evaluate(col, pins, pads):
                     out["absent"].append(f"pin {num} {name}: the datasheet calls pin {num} {near[0]['name']}, which may be "
                                          f"another spelling of {name}")
                     continue
-                out["conflict"].append(f"pin {num} {name}: the datasheet calls pin {num} {' / '.join(dict.fromkeys(r['name'] for r in hits))}"
-                                       + (f" and puts {name} on pin {', '.join(dict.fromkeys(others))}" if others else ""))
+                said = (f"pin {num} {name}: the datasheet calls pin {num} {' / '.join(dict.fromkeys(r['name'] for r in hits))}"
+                        + (f" and puts {name} on pin {', '.join(dict.fromkeys(others))}" if others else ""))
+                # still a conflict, but one the text itself points to as a naming one: the symbol's name stands in brackets just
+                # under this very row, on no row of the table, and neither side is a supply or ground
+                if (not others and any(_squash(name) in r.get("below", ()) for r in hits)
+                        and not any(_nets_in(t) != (set(), set()) for t in [name] + [r["name"] for r in hits])):
+                    said += f"; {name} is written just under that row, so only the name may differ"
+                    out["name_only"].add(said)
+                out["conflict"].append(said)
             continue
         note = _type_note(name, good[0]["type"])
         if note:
@@ -863,6 +903,8 @@ def _apply_ordering_notes(results, notes, pins):
 def check(texts, pins, package="", pads=None, mpn=""):
     """texts: the document's text, best layout first ([layout, plain]); pins: [(number, name)]. Answer:
     {"verify": "pass"|"mismatch"|"unchecked", "issues": [...], "notes": [...], "evidence": str}."""
+    # a netlist that copied the library symbol's overbar notation (C\S\) is read as ~CS
+    pins = [(num, pinnames.shown(name) if "\\" in name else name) for num, name in pins]
     # The first text (layout, then plain) with a table that can be this part's decides. A table that names fewer than half of
     # the part's pins (at any number) is not this part's pin table (a register map, a function-select or a partial list):
     # what it says at a number is no evidence against the part, so it is passed over, never a conflict. A part with swapped
@@ -902,7 +944,9 @@ def check(texts, pins, package="", pads=None, mpn=""):
                             + (f", {', '.join(names)}" if names else "") + ")"}
     if len(bad) == len(results):
         first = min(bad, key=lambda r: len(r["conflict"]))
-        return {"verify": "mismatch", "issues": first["conflict"][:12], "notes": first["notes"], "evidence": ""}
+        return {"verify": "mismatch", "issues": first["conflict"][:12], "notes": first["notes"], "evidence": "",
+                # every conflict of every candidate column is a naming one: a count, number or function conflict anywhere is not
+                "names_only": all(c in r["name_only"] for r in bad for c in r["conflict"])}
     if clean and len(units) > 1:
         labels = sorted({lb for u in units for lb in u["scope"]}) or [f"{len(units)} tables"]
         return {"verify": "unchecked", "notes": [], "evidence": "",
