@@ -80,3 +80,13 @@ def test_board_requirement_is_marked_shown_and_updated(empty):
     got = [i["text"] for i in store.load_idea_working(empty)["agreed"]]
     assert got == [texts["Board"].replace("60 x 60", "70 x 70"), "70 x 70 mm, 4 layers, 4 x M3 holes; OLED 27 x 27 mm"]
     assert not [m for m in idea_stale.marks(empty) if m.get("fix") == "size"]
+
+
+def test_a_board_topic_with_a_part_size_and_the_outline_is_never_rewritten():
+    import idea_stale as st
+    txt = "OLED 27 x 27 mm on a 70 x 70 mm outline"
+    ms = list(st.SIZE.finditer(txt))
+    assert not any(st.about_board(txt, m, None, "Board") for m in ms)
+    one = "QFN 5 x 5 mm"
+    assert not st.about_board(one, st.SIZE.search(one), None, "Parts")
+    assert st.about_board("60 x 60 mm, 4 layers", st.SIZE.search("60 x 60 mm, 4 layers"), None, "Board")

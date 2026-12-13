@@ -31,15 +31,17 @@ def _size_mm(m):
 
 def about_board(text, m, old=None, topic=""):
     """True when the size phrase m is about the board: its numbers equal the OLD board size (when that is known), else the word "board" stands within 4 words
-    before or 3 after, else the requirement's topic names the board ("Board": "60 x 45 mm, 4 layers") and m is the first size phrase of the text."""
+    before or 3 after, else the requirement's topic names the board ("Board": "60 x 45 mm, 4 layers") and m is the first size phrase of the text with no part named before it."""
     if old:
         return _size_mm(m) == sorted(old)
     before = re.findall(r"\w+", text[:m.start()])[-4:]
     after = re.findall(r"\w+", text[m.end():])[:3]
-    if any("board" in w.lower() for w in before + after):
+    if any(w.lower() in ("board", "boards", "pcb") for w in before + after):
         return True
-    first = SIZE.search(text)
-    return "board" in str(topic).lower() and first is not None and first.start() == m.start()
+    first = SIZE.search(text)      # the topic alone says it only for the text's first size phrase, and only when nothing names a part before it
+    lead = re.findall(r"\w+", text[:m.start()])          # "OLED 27 x 27 mm on a 70 x 70 mm outline": 27 x 27 is the OLED's
+    return (bool(re.search(r"\b(board|pcb)\b", str(topic), re.I)) and first is not None and first.start() == m.start()
+            and all(w.lower() in ("size", "outline", "about", "approx", "approximately", "max", "maximum") for w in lead))
 
 
 def _topic(field):
