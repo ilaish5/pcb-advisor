@@ -4102,8 +4102,10 @@ def route_on(prj, pcb, replace=False, seconds=None, keep_partial=False, pitch=0.
     # stops sooner only when a whole segment brought nothing (the nets left open then say so). A caller that names `seconds` names the cap.
     only = {n for n in rest_nets if n in doc.get("nets", ())} or None if rest_nets else None
     kept = None
+    # an open net that has hand copper: the redraw (ROUTEBEGIN 1) would delete it, so the run is add-only and nothing is ever removed
+    open_hand = {n for n in (only or ()) if n in (hand or ()) and n in pre_nets} if rest_nets else set()
     if rest_nets and only:
-        kept = route.plan_from_board(doc, [n for n in rest_nets if n in doc.get("nets", ())], planes, pour_net, hand=hand)[0]      # the board's own copper as a kept plan
+        kept = None if open_hand else route.plan_from_board(doc, [n for n in rest_nets if n in doc.get("nets", ())], planes, pour_net, hand=hand)[0]      # the board's own copper as a kept plan
         if kept:        # drawn like a full route: everything is removed and drawn again, the planes and the pour poured again
             doc = dict(doc, tracks=[t for t in doc.get("tracks", []) if t.get("in_component")],
                        arcs=[a for a in doc.get("arcs", []) if a.get("in_component")], vias=[],
@@ -4354,7 +4356,9 @@ def route_on(prj, pcb, replace=False, seconds=None, keep_partial=False, pitch=0.
         res["restored"] = _restore(prj, pcb, res["backup"])
     if ckey and plan["failed"]:     # the board now has other bytes than the plan was made from: keep the plan under the key of the board as it stands, so the rest click finds it
         route_cache.keep_after_draw(plan_cache, pcb, rules, plan, **kin)
-    keep_rec = set(held_hand) if kept else set(pre_nets) if rest_nets else set()     # copper this run did not draw stays as the record had it
+    # copper this run did not draw stays as the record had it; a net the tool itself routed now gets a fresh record; an open net that
+    # had hand copper keeps the old one (its hand copper is still the student's)
+    keep_rec = set(held_hand) if kept else (set(pre_nets) - set(only or ()) | open_hand) if rest_nets else set()
     if res["written"] and not res["restored"]:
         record_routed_copper(pcb, saved, keep=keep_rec)
     res["kept_by_hand"] = [names.get(n, n) for n in held_hand]
@@ -4632,6 +4636,8 @@ def route_pcb(project, replace=False, keep_partial=False, keep_hand=True):
             raise BridgeError(got["no_rest"] + " Nothing was changed.")
         rest = got.get("open") or None
     hand = _hand_copper_nets(pcb) if keep_hand else []
+    if hand and replace and not rest and _inner_copper_refused(project):      # the rest run refuses this board: the normal full route, hand copper is not kept
+        hand = []
     if hand and replace and not rest:      # a full route would delete the student's copper (ROUTEBEGIN 1 removes every track): only the open nets are routed
         rest = _open_nets_on_board(pcb, projects_mod.layers(project), projects_mod.plane_nets(project)) or None
         if rest:
@@ -4699,6 +4705,16 @@ def route_pcb(project, replace=False, keep_partial=False, keep_hand=True):
         res["summary"] += "; PARTIAL ROUTE, left open: " + ", ".join(f"{n} ({why[n]})" if n in why else n for n in open_nets)
         res["warnings"] = [f"open nets, not routed: {', '.join(open_nets)}"] + [f"route check: {m}" for m in res["problems"] if not m.startswith("not routed")] + res["warnings"]
     return res
+
+
+def _inner_copper_refused(project):
+    """True when the board has copper on inner layers the router cannot see: the same check (stages.inner_copper) as board_results._route_rest's
+    no_rest, so a full route turned into a rest run is refused like the rest offer is."""
+    try:
+        import stages
+        return bool(stages.inner_copper(project))
+    except Exception:      # noqa: BLE001 - the router's own capability check still refuses what it cannot draw
+        return False
 
 
 def _nothing_to_route(hand):

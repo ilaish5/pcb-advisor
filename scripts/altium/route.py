@@ -2130,8 +2130,9 @@ def plan_rest(doc, box, rules, kept, pitch=0.1, seconds=SEGMENT_S, max_seconds=N
                 progress({"event": {"text": text, "ok": None}})
             clock.attempt_begin(f"rest, retry {made}", unit=(len(set(cur["routed"]) - rip), len(set(cur["routed"]) | {n for n, _ in cur["failed"]})))
             fixed = [i for i in cur["items"] if i["net"] not in rip]
+            keep_pour = bool(pour_net and pour_net not in rip and (cur.get("pour") or {}).get("mode") == "drops")      # its pads are joined by the pour alone: a new via may not cut one off
             res = negotiate.plan(doc, box, rules, pitch=pitch, seconds=seconds, only=rip, pour_net=pour_net, planes=planes, layers=layers,
-                                 expansions=(max_expansions or negotiate.EXPANSIONS) * REST_BUDGET, clock=clock, fixed=fixed)
+                                 expansions=(max_expansions or negotiate.EXPANSIONS) * REST_BUDGET, clock=clock, fixed=fixed, pour_kept=keep_pour)
             left = [n for n, _ in res["failed"] if only is None or n in only]
             lost = (set(cur["routed"]) & rip) - set(res["routed"])             # a net that was routed before and is not now
             worse = {n for n, _ in res["failed"]} - {n for n, _ in cur["failed"]}          # a net (or the plane / pour) newly open, or a plane pad cut off
@@ -2167,7 +2168,7 @@ def _merge(cur, res, rip, fixed):
     pairs = list(res.get("pairs") or []) + [p for p in (cur.get("pairs") or []) if not set(p["nets"]) & rip]
     blockers = {**{k: v for k, v in (cur.get("blockers") or {}).items() if k not in rip}, **(res.get("blockers") or {})}
     return dict(cur, blockers=blockers, items=items, routed=sorted((set(cur["routed"]) - rip) | set(res["routed"])), failed=list(res["failed"]) + [f for f in cur["failed"] if f[0] not in rip], widths=widths,
-                width_problems=netcurrent.width_problems(widths), planes=res["planes"], pour=res.get("pour"), pairs=pairs,
+                width_problems=netcurrent.width_problems(widths), planes=res["planes"], pour=res.get("pour") or cur.get("pour"), pairs=pairs,
                 plane_signals=({"layer": "Mid-Layer 2", "nets": len({i["net"] for i in segs}), "segments": len(segs)} if segs else None), stats=stats)
 
 

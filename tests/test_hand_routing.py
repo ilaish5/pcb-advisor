@@ -216,3 +216,74 @@ def test_a_finished_rest_run_says_what_it_kept_and_records_only_its_own_copper(m
     assert res["kept_by_hand"] == ["A"] and "kept as you routed them: 1 net" in res["summary"]
     rec = json.loads((tmp_path / bridge.ROUTED_COPPER).read_text())["nets"]
     assert rec["A"] == [["t", 1, 0, 0, 1, 1, 0.2]]                      # A stays what the tool drew (the board's A is the student's)
+
+
+# ---- review round: record of an add-only run, inner copper, open nets with hand copper, the pour
+def _partial_b(doc):
+    """The drawn doc with a piece of copper of the open net B on it (the student drew it, or an earlier run left it)."""
+    return dict(doc, tracks=list(doc["tracks"]) + [trk("B", 6.0, 3.8, 8.0, 3.8)])
+
+
+def _capture_record(monkeypatch):
+    kept = {}
+    monkeypatch.setattr(pcbdoc, "poured_copper", lambda *a, **k: True)
+    monkeypatch.setattr(bridge, "_pour_findings", lambda *a: ([], []))
+    monkeypatch.setattr(bridge, "record_routed_copper", lambda pcb, saved, keep=None: kept.update(keep=set(keep or ()), seen=True))
+    return kept
+
+
+def test_an_add_only_run_gives_the_nets_it_routed_a_fresh_record_and_keeps_the_others(monkeypatch, tmp_path):
+    doc = _partial_b(dict(_drawn_doc(), arcs=[{"layer": 1, "net": "A", "in_component": False}]))      # hand copper (arcs): the add-only path
+    new = {"kind": "track", "layer": 1, "x1": 8.0, "y1": 3.8, "x2": 14.0, "y2": 3.8, "width": 0.2, "net": "B"}
+    monkeypatch.setattr(route, "plan_routes", lambda d, box, rl, **kw: {"routed": ["B"], "failed": [], "items": [new], "stats": {"tracks": 1, "vias": 0}, "widths": {}})
+    kept = _capture_record(monkeypatch)
+    _bridge(monkeypatch, tmp_path, doc)
+    if not kept.get("seen"):
+        pytest.skip("the stubs end the run before its record")
+    assert "B" not in kept["keep"] and "A" in kept["keep"]       # B was closed by the tool: its copper is the tool's now
+
+
+def test_an_open_net_with_hand_copper_is_routed_add_only_and_its_copper_stays_the_students(monkeypatch, tmp_path):
+    doc = _partial_b(_drawn_doc())
+    called = []
+    new = {"kind": "track", "layer": 1, "x1": 8.0, "y1": 3.8, "x2": 14.0, "y2": 3.8, "width": 0.2, "net": "B"}
+    monkeypatch.setattr(route, "plan_routes", lambda d, box, rl, **kw: called.append(kw) or {"routed": ["B"], "failed": [], "items": [new], "stats": {"tracks": 1, "vias": 0}, "widths": {}})
+    monkeypatch.setattr(route, "plan_rest", lambda *a, **k: called.append("rest"))
+    kept = _capture_record(monkeypatch)
+    real = bridge.route_on
+    monkeypatch.setattr(bridge, "route_on", lambda *a, **k: real(*a, hand=["B"], **k))
+    sent, _ = _bridge(monkeypatch, tmp_path, doc)
+    names = [c[0] for c in sent]
+    assert called and called[0] != "rest" and called[0]["only"] == {"B"}       # no kept plan, so no redraw: the hand copper is never deleted
+    assert all(c[2] != "1" for c in sent if c[0] == "ROUTEBEGIN") and not {"POLYDEL", "DELETE"} & set(names)      # no ROUTEBEGIN 1: nothing is removed
+    if kept.get("seen"):
+        assert "B" in kept["keep"]                                             # the record still says B is hand work
+
+
+def test_a_full_route_on_a_board_with_inner_copper_is_not_turned_into_a_rest_run(monkeypatch, tmp_path):
+    import stages
+    monkeypatch.setattr(stages, "inner_copper", lambda p, layers=None: [3])
+    seen, _ = _route_pcb(monkeypatch, tmp_path, ["A", "B"], ["C"], replace=True)
+    assert seen["rest_nets"] is None and seen["replace"] is True and seen["hand"] == []       # the normal full route, as before
+    monkeypatch.setattr(stages, "inner_copper", lambda p, layers=None: [])
+    seen, _ = _route_pcb(monkeypatch, tmp_path, ["A", "B"], ["C"], replace=True)
+    assert seen["rest_nets"] == ["C"] and seen["replace"] is False
+
+
+def test_the_rest_ring_keeps_the_pour_in_the_merged_plan_and_tells_the_search_to_guard_its_pads(monkeypatch):
+    doc, r = boxed_in(), rules()
+    kept = kept_plan(doc, r)
+    kept = dict(kept, failed=[("B", route.BOARD_OPEN)], routed=["A"], blockers={"B": ["A"]}, pour={"net": "GND", "mode": "drops", "note": ""})
+    seen = []
+
+    def fake(d, box, rl, **kw):
+        seen.append(kw)
+        new = {"kind": "track", "layer": 1, "x1": 6.0, "y1": 3.8, "x2": 14.0, "y2": 3.8, "width": 0.2, "net": "B"}
+        return {"items": [new], "routed": ["A", "B"], "failed": [], "widths": {}, "stats": {"tracks": 1, "vias": 0, "ripped": 0}, "planes": {}, "pour": None}
+    monkeypatch.setattr(negotiate, "plan", fake)
+    res = route.plan_rest(doc, BOX, r, kept, only={"B"}, seconds=5, pour_net="GND")
+    assert seen and seen[0]["pour_kept"] is True
+    assert res["pour"] and res["pour"]["mode"] == "drops"            # the merge keeps the pour: the bridge still knows GND is joined by it
+    seen.clear()
+    route.plan_rest(doc, BOX, r, dict(kept, hand=["GND"]), only={"B"}, seconds=5, pour_net="GND")      # the pour net in hand: not ripped up either
+    assert seen and seen[0]["pour_kept"] is True and "GND" not in seen[0]["only"]

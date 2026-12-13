@@ -166,7 +166,8 @@ def test_the_pages_have_the_buttons_and_hit_the_endpoints():
     # replace is sent only by the Replace button of the note, never by the header button
     assert "replace(/^Altium refused a step: /, '')" in run and "nothing was changed" in run      # the note drops the script's step log
     assert "refresh(true)" in run and "loadAltium(true)" in run and "Lost contact with the server" in run
-    assert "pvRunStep(d.step, d.replace === '1', d.partial === '1')" in js
+    assert "pvRunStep(d.step, d.replace === '1', d.partial === '1', false, last.resize, d.ignorehand === '1' || !!last.ignoreHand)" in js      # the retry after Save board keeps resize and ignoreHand
+    assert "pvLastRun[step] = {resize: resize || null, ignoreHand: !!ignoreHand}" in js
     header = js[js.index("function pvStepBtn"):js.index("function pvNoteActs")]
     # confusion 5 (11/12): while a replace is on offer the header shows ONE button, labelled as the replace (what is lost, what stays),
     # instead of the step's own button; it never replaces under the step's own label

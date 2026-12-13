@@ -979,19 +979,20 @@ class Negotiator:
         return left
 
 
-def plan(doc, box, rules=None, pitch=0.1, seconds=600.0, only=None, pour_net=None, planes=None, layers=2, log=None, expansions=None, clock=None, fixed=()):
+def plan(doc, box, rules=None, pitch=0.1, seconds=600.0, only=None, pour_net=None, planes=None, layers=2, log=None, expansions=None, clock=None, fixed=(), pour_kept=False):
     """Route a placed board; the arguments and the result are those of route.plan_routes. layers=4: Mid-Layer 2 is a third routing
     layer unless a plane lies on it (R02): then signals stay on top and bottom, and only when that leaves nets unrouted is the plane
     layer used for signals as well (the plane is poured around the tracks). The result's "plane_signals" says so:
     {"layer", "nets", "segments"}, None when no signal lies on a plane layer. Mid-Layer 1 is never used.
-    fixed: route items of nets that stay as they are (the rest run, route.plan_rest): other copper that the nets of `only` keep away from."""
+    fixed: route items of nets that stay as they are (the rest run, route.plan_rest): other copper that the nets of `only` keep away from.
+    pour_kept: the net of `pour_net` is not planned again but its pads are joined by the bottom pour (drops): the new copper may not cut one off."""
     plane_on_mid2 = layers == 4 and any(v == "mid2" for v in (planes or {}).values())
     t0 = time.time()
     first = seconds * 0.6 if plane_on_mid2 and clock is None else seconds        # the retry keeps a share of the budget
-    res = _plan(doc, box, rules, pitch, first, only, pour_net, planes, layers, log, expansions, clock, fixed, mid_for_signals=not plane_on_mid2)
+    res = _plan(doc, box, rules, pitch, first, only, pour_net, planes, layers, log, expansions, clock, fixed, mid_for_signals=not plane_on_mid2, pour_kept=pour_kept)
     if plane_on_mid2 and res["failed"]:
         left = max(1.0, seconds - (time.time() - t0))
-        res2 = _plan(doc, box, rules, pitch, left, only, pour_net, planes, layers, log, expansions, clock, fixed, mid_for_signals=True)
+        res2 = _plan(doc, box, rules, pitch, left, only, pour_net, planes, layers, log, expansions, clock, fixed, mid_for_signals=True, pour_kept=pour_kept)
         if len(res2["failed"]) < len(res["failed"]):                 # the plane layer is used only when it routes more nets
             res = res2
     plane_nets = set((planes or {}).keys())
@@ -1001,7 +1002,7 @@ def plan(doc, box, rules=None, pitch=0.1, seconds=600.0, only=None, pour_net=Non
     return res
 
 
-def _plan(doc, box, rules, pitch, seconds, only, pour_net, planes, layers, log, expansions, clock, fixed=(), mid_for_signals=True):
+def _plan(doc, box, rules, pitch, seconds, only, pour_net, planes, layers, log, expansions, clock, fixed=(), mid_for_signals=True, pour_kept=False):
     from altium import netcurrent, pair as _pair
     t0 = time.time()
     rules = rules or R.rules_from_doc(doc)
@@ -1137,6 +1138,17 @@ def _plan(doc, box, rules, pitch, seconds, only, pour_net, planes, layers, log, 
         cut = (ng.pour_cut(o, layer) if layer is not None else ng.solid_cut(o, holes))[0]
         if cut:
             failed.append((n, f"pad(s) {', '.join(cut[:6])} would be cut off from the {n} plane"))
+
+    # the same for the bottom pour of a net that is not planned again: its drop vias and stubs are fixed, the pour joins its pads
+    mine = [it for it in fixed if it["net"] == pour_net] if pour_kept and pour_net and pour_net not in nets and pour_net in ng.nid else []
+    if mine:
+        o = _Net(pour_net, ng.nid[pour_net])
+        o.vias = [ng.cell_of(it["x"], it["y"]) for it in mine if it["kind"] == "via"]
+        o.paths = [[({1: R.TOP, 32: R.BOT}.get(it["layer"], MID), ng.cell_of(it["x1"], it["y1"])), ({1: R.TOP, 32: R.BOT}.get(it["layer"], MID), ng.cell_of(it["x2"], it["y2"]))]
+                   for it in mine if it["kind"] == "track"]
+        cut = ng.pour_cut(o, R.BOT)[0]
+        if cut:
+            failed.append((pour_net, f"pad(s) {', '.join(cut[:6])} would be cut off from the {pour_net} pour"))
 
     # the exact check of what is about to be drawn: whatever it finds too close is taken off and named
     repaired = 0

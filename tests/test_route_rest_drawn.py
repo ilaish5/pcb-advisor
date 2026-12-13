@@ -192,3 +192,20 @@ def test_a_board_with_hand_copper_takes_the_add_only_path(monkeypatch, tmp_path)
     monkeypatch.setattr(route, "plan_rest", lambda *a, **k: called.append("rest"))
     sent, _ = _bridge(monkeypatch, tmp_path, doc)
     assert called and called[0] != "rest" and called[0]["only"] == {"B"} and "ROUTEBEGIN" not in [c[0] for c in sent]
+
+
+# ---- the pour cut-off check of a retry (the pour net is not planned again)
+def test_a_retry_that_cuts_a_pour_pad_off_is_reported_as_the_pour_net_newly_open(monkeypatch):
+    doc, r = boxed_in(), rules()
+    doc["pads"] += [pad("G1", "1", 2.0, 10.0, "G"), pad("G2", "1", 4.0, 10.0, "G")]
+    doc["nets"] = doc["nets"] + ["G"]
+    drop = [i for x in (2.0, 4.0) for i in ({"kind": "via", "x": x, "y": 11.0, "dia": 0.6, "hole": 0.3, "net": "G"},
+                                              {"kind": "track", "layer": 1, "x1": x, "y1": 10.0, "x2": x, "y2": 11.0, "width": 0.2, "net": "G"})]
+    monkeypatch.setattr(negotiate.Negotiator, "pour_cut", lambda self, net, layer: ([], ["G1-1", "G2-1"]))
+    ok = negotiate.plan(doc, BOX, r, seconds=60, only={"B"}, pour_net="G", pour_kept=True, fixed=drop)
+    assert "G" not in dict(ok["failed"])
+    monkeypatch.setattr(negotiate.Negotiator, "pour_cut", lambda self, net, layer: (["G1-1"], []))
+    res = negotiate.plan(doc, BOX, r, seconds=60, only={"B"}, pour_net="G", pour_kept=True, fixed=drop)
+    assert "cut off from the G pour" in dict(res["failed"])["G"]
+    res = negotiate.plan(doc, BOX, r, seconds=60, only={"B"}, pour_net="G", fixed=drop)           # not a pour that joins pads: no such check
+    assert "G" not in dict(res["failed"])
