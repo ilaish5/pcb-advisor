@@ -1723,6 +1723,7 @@ def _drawn(bridge, project, sheet, replace, discard_unsynced=False):
     """The draw, after the stored sheets were fitted to the library; what was renumbered is said in the result's summary.
     Runs the offline MCP second-opinion checks on the saved SchDocs afterwards (information only, never blocking)."""
     fitted = fit_sheets_to_library(project, sheet)
+    store.recheck_stale_pins(project)          # sheets written before the datasheet or the numbers were there are checked now
     prior = store.sheet_docs(project)
     try:
         res = bridge.draw_schematic(project, sheet, replace=replace, **({"discard_unsynced": True} if discard_unsynced else {}))
@@ -3536,6 +3537,10 @@ def _bom_facts(project):
     try:
         facts["prices"] = [{"unit_price": s.get("unit_price"), "qty_break": s.get("qty_break"), "mpn": next((l.get("mpn") for l in store.bom_lines(project) if l["key"] == k), "")}
                            for k, sup in store.supply_for(project).items() for s in sup.values()]
+    except Exception:
+        pass
+    try:
+        facts["pins_unchecked"] = [r for row in store.pins_to_resolve(project) for r in row.get("refs") or []]      # UX 25
     except Exception:
         pass
     try:

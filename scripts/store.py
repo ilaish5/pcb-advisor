@@ -460,6 +460,8 @@ def _bom(project, write):
         l["pins_evidence"] = (pins_evidence(project, l, entry)[0] if l["pins_status"] == "verified" and l["pins_basis"] == "datasheet" else None)
         l["pin_decision"] = _decision_view(project, l, entry) if l["pins_status"] == "accepted" else None
         l["on_sheet"] = sorted({sheets[r][0] + ":" + (sheets[r][1] or "") for r in l.get("refs", []) if r in sheets})
+        if l["on_sheet"] and (l["library_entry"] or {}).get("issues") == NO_SHEET_PINS:
+            l["library_entry"] = {**l["library_entry"], "issues": STALE_CHECK}
         # refs no netlist sheet places, while sheets exist: an orphan line shows "not on any sheet" with Delete at hand
         l["off_sheet"] = [r for r in l.get("refs", []) if r not in sheets] if sheets else []
         l["role"] = l.get("role") or ""
@@ -2085,13 +2087,23 @@ def _sheet_hash(sheet):
     return hashlib.sha1(json.dumps(sheet, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
 
 
+def _core_hash(sheet):
+    """_sheet_hash without the derived `pins_source` marks: a pin check that ran after a write is not a later write."""
+    parts = [{k: v for k, v in p.items() if k != "pins_source"} for p in (sheet or {}).get("parts", [])]
+    return _sheet_hash({**(sheet or {}), "parts": parts})
+
+
 def write_sheet_logged(project, sheet_id, sheet, by="agent"):
     """write_sheet, plus a sheet-log.jsonl entry holding the sheet as it was, so the write can be undone."""
     sid = workspace.safe_name(sheet_id)
     before = load_sheet(project, sid) or None
     res = write_sheet(project, sheet_id, sheet)
     if res.get("ok"):
+        checked = recheck_stale_pins(project)   # a pin check made before these pins were on the sheet says nothing about them
         after = load_sheet(project, res["sheet"])
+        _restate_guess(project, res, after)
+        if differ := [r for c in checked if c["verify"] == "mismatch" for r in c["refs"]]:
+            res["warnings"] = res.get("warnings", []) + [f"pins of {', '.join(differ[:8])} differ from the datasheet: look at them and confirm or fix them"]
         if after != before:
             cid = _log_sheet_change(project, res["sheet"], before, after, by)
             res["change"] = cid
@@ -2105,7 +2117,7 @@ def _log_sheet_change(project, sheet, before, after, by, **extra):
     while cid in taken:
         cid, n = f"{base}-{n}", n + 1
     append(project, "sheet-log.jsonl", {"id": cid, "ts": now_ms(), "kind": "sheet", "sheet": sheet, "before": before,
-                                        "after_hash": _sheet_hash(after), "by": by, **extra})
+                                        "after_hash": _sheet_hash(after), "after_core": _core_hash(after), "by": by, **extra})
     return cid
 
 
@@ -2172,7 +2184,8 @@ def undo_sheet_write(project, cid, by="student"):
     if ch["status"] == "undone":
         raise UndoRefused("this change is already undone")
     path = netlist_dir(project) / f"{ch['sheet']}.json"
-    if _sheet_hash(load_sheet(project, ch["sheet"])) != ch["after_hash"]:
+    current = load_sheet(project, ch["sheet"])
+    if _sheet_hash(current) != ch["after_hash"] and _core_hash(current) != ch.get("after_core"):
         raise UndoRefused(f"sheet {ch['sheet']} was written again after this; undo that later change first")
     doc = ch.get("doc")
     others = {k for k, v in sheet_docs(project).items() if v == doc and k != ch["sheet"]} if doc else set()
@@ -3856,13 +3869,23 @@ def write_sheet(project, sheet_id, sheet):
     sheet["parts"] = mark_bom_status(project, _mark_pins_source(project, parts))
     guess = [p["ref"] for p in sheet["parts"] if p.get("pins_source") == "agent" and before.get(p["ref"]) != p["pins"]]
     if guess:       # ledger 20: a pinout nobody checked against a datasheet is drawn; it is never a silent fact
-        warnings = warnings + _unchecked_pins_warnings(project, sheet, guess)
+        guess_said = _unchecked_pins_warnings(project, sheet, guess)
+        warnings = warnings + guess_said
     d = netlist_dir(project)
     d.mkdir(parents=True, exist_ok=True)
     if not (d / f"{sheet['id']}.json").exists():
         _drop_sheet_doc(project, sheet["id"])       # a new sheet with the id of a removed one: the old sheet's file is not its own
     _write_text(d / f"{sheet['id']}.json", json.dumps(sheet, ensure_ascii=False, indent=2))
-    return {"ok": True, "sheet": sheet["id"], "warnings": warnings}
+    return {"ok": True, "sheet": sheet["id"], "warnings": warnings, **({"guess": guess, "guess_said": guess_said} if guess else {})}
+
+
+def _restate_guess(project, res, sheet):
+    """The unchecked-pins warnings of a write, said again from the marks the sheet carries after the pin checks ran."""
+    guess, said = res.pop("guess", None), res.pop("guess_said", None) or []
+    if not guess:
+        return
+    still = [p["ref"] for p in sheet.get("parts", []) if p.get("pins_source") == "agent" and p.get("ref") in guess]
+    res["warnings"] = [w for w in res.get("warnings", []) if w not in said] + (_unchecked_pins_warnings(project, sheet, still) if still else [])
 
 
 # ---------------------------------------------------------------- unverified pins
@@ -3986,6 +4009,8 @@ def pins_status(line, entry, project=None, wired=None, check_wired=True):
         why = f"{note}: {why}" if why else note
     if not st:
         return _silent_pins(line)
+    if st == "verified" and project and passed_by_table(entry) and entry.get("checked_pins") not in (None, sheet_pins_digest(project, line)):
+        return "unverified", "the pins on the sheet changed since they were checked against the datasheet: press Re-check datasheets"
     if st == "verified" and not _model_basis(line, entry):
         # green needs a read-back (A10/A11): the datasheet file as it is on disk now, the page, and every pin of the symbol compared
         ev, why_ev = pins_evidence(project, line, entry)
@@ -4220,6 +4245,8 @@ def _unchecked_reason(line, entry):
     """Why a part whose datasheet check could not decide stays unverified: the check's own reason (library entry `issues`), said
     the same way on every page (DFM Unverified parts, the BOM tag, the datasheet-link toast)."""
     ds = line.get("datasheet")
+    if entry["issues"] == NO_SHEET_PINS:      # said only of a part that is wired on a sheet by now: the old reason is not true any more
+        return (f"{ds}: " if ds else "") + STALE_CHECK
     return (f"{ds} is linked, but its pins could not be checked against it: " if ds else "") + str(entry["issues"])
 
 
@@ -4248,6 +4275,51 @@ def _mark_pins_source(project, parts):
                 part["pins_source"] = "agent"
         out.append(part)
     return out
+
+
+NO_SHEET_PINS = "no pins of this part on a sheet to check"      # verify_part's reason; events.skipped_reason reads it too
+STALE_CHECK = "the pins were not checked against it since the sheet was written: press Re-check datasheets"
+
+
+def sheet_pins_digest(project, line):
+    """What a datasheet pin check judges: every (ref, pin numbers and names) of the line's parts on the sheets, nets left out."""
+    import lineage
+    refs = set(line.get("refs") or [])
+    rows = [[p.get("ref"), sorted([str(x.get("num") or "").strip(), str(x.get("name") or "").strip()] for x in p.get("pins", []))]
+            for sh in sheet_ids(project) for p in load_sheet(project, sh).get("parts", []) if p.get("ref") in refs]
+    return lineage._digest(sorted(rows))
+
+
+def recheck_stale_pins(project):
+    """After sheets are written or drawn: verify again every line on a sheet whose datasheet check was made for other pins (or never).
+    Local files only, no fetch. A standing student decision, and a pin the student marked wrong, are left alone.
+    Returns [{line, refs, verify}]; never raises (a check that cannot run leaves the part unverified)."""
+    done = []
+    try:
+        skills = str(pathlib.Path(__file__).resolve().parent / "skills")
+        if skills not in sys.path:
+            sys.path.append(skills)
+        import pin_decisions
+        import sources
+        import verify_part
+        refresh_pins_source(project)
+        lib = library_parts(project)
+        for l in bom(project, write=False):
+            entry = lib.get(l["key"]) or {}
+            if (not l.get("on_sheet") or _polarised_only(l) or l.get("pins_status") not in ("unverified", "mismatch")
+                    or str(entry.get("issues") or "").startswith("you marked pin") or pin_decisions.state(project, l, entry)[0]
+                    or not (l.get("datasheet") or sources.find_for(project, l.get("mpn")))
+                    or entry.get("checked_pins") == sheet_pins_digest(project, l)):
+                continue
+            try:
+                r = verify_part.verify(project, l["key"])
+            except (Exception, SystemExit) as exc:        # noqa: BLE001 - one unreadable document must not lose the write
+                print(f"(pin check of {l['key']} failed: {exc})")
+                continue
+            done.append({"line": l["key"], "refs": l.get("refs", []), "verify": r.get("verify")})
+    except Exception as exc:            # noqa: BLE001 - the sheet is written; the parts stay unverified
+        print(f"(pin re-check failed: {exc})")
+    return done
 
 
 def refresh_pins_source(project):
@@ -4589,6 +4661,7 @@ def mark_pins_nc(project, items=None, net="NC"):
         res = write_sheet(project, sh, sheet)
         if not res.get("ok"):
             raise ValueError("; ".join(res.get("errors") or ["the sheet could not be written"]))
+    recheck_stale_pins(project)             # the added pins are checked too
     return {"marked": marked, "sheets": sorted(by_sheet)}
 
 
