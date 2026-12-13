@@ -2491,6 +2491,36 @@ def plural_sheets(n):
     return f"{n} sheet" + ("" if n == 1 else "s")
 
 
+def unsynced_draw_words(doc_name):
+    """The refusal of a draw over saved edits the netlist does not have (one sentence for draw_schematic and for serve.step_refusal)."""
+    return ("Your saved changes in Altium are not taken in yet. Click Update from Altium first, or Draw anyway "
+            f"(your changes are lost). {doc_name} was edited and saved in Altium. Nothing was changed.")
+
+
+def draw_unsynced_refusal(project, sheet=None):
+    """The words of the refusal when a sheet to draw holds saved edits in Altium that the netlist does not have, else "". Read-only: nothing is
+    adopted, saved or built, so the step's plan can ask it before any preparation (library build, sheet fitting) runs."""
+    from altium.schdoc import read_schdoc
+    import altium_watch
+    try:
+        prj = _linked(project)
+        planned = _sheets(project)
+        if sheet is not None:
+            want = {str(x) for x in (sheet if isinstance(sheet, (list, tuple, set)) else [sheet])}
+            planned = [x for x in planned if x[0] in want]
+        taken = []
+        for sid, _title, _sh in planned:
+            doc = _sheet_doc(project, prj, sid, taken=taken, adopt=False)
+            if doc is None or not doc.is_file():
+                continue
+            taken.append(doc)
+            if sum(len(read_schdoc(doc).get(k, [])) for k in DRAWN_KINDS) and altium_watch.unsynced(project, doc):
+                return unsynced_draw_words(doc.name)
+    except Exception:      # noqa: BLE001 - only a preview: the draw itself asks again and raises its own errors
+        return ""
+    return ""
+
+
 def draw_schematic(project, sheet=None, replace=False, _split=True, discard_unsynced=False):
     """Draw the netlist sheet(s) of the project in Altium: every part from the project SchLib, a wire stub on every connected pin
     ending in a power port or a net label, a No ERC cross on NC pins. Then the saved SchDoc is read back and compared with the netlist.
@@ -2544,8 +2574,7 @@ def draw_schematic(project, sheet=None, replace=False, _split=True, discard_unsy
                 import altium_watch
                 unsynced = altium_watch.unsynced(project, doc)
                 if unsynced and not discard_unsynced:       # BEFORE any "replace" question: a redraw now would drop wiring the netlist does not have
-                    err = BridgeError("Your saved changes in Altium are not taken in yet. Click Update from Altium first, or Draw anyway "
-                                      f"(your changes are lost). {doc.name} was edited and saved in Altium. Nothing was changed.")
+                    err = BridgeError(unsynced_draw_words(doc.name))
                     err.unsynced_offer = True
                     raise err
             if have and not replace:
@@ -4669,7 +4698,7 @@ def route_pcb(project, replace=False, keep_partial=False, keep_hand=True):
         got = _no_rest_refusal(project)       # decided from the same layer facts the rest run checks: refused now, not after a minute of work
         rest = got.get("open") or None
     hand = _hand_copper_nets(pcb) if keep_hand else []
-    if hand and replace and not rest and _inner_copper_refused(project):      # the rest run refuses this board: the normal full route, hand copper is not kept
+    if hand and replace and not rest and _inner_copper_refused(project):      # the rest run refuses this board: the normal full route, hand copper is removed (the page's gate and buttons say so: S.route_keeps_hand false)
         hand = []
     if hand and replace and not rest:      # a full route would delete the student's copper (ROUTEBEGIN 1 removes every track): only the open nets are routed
         rest = _open_nets_on_board(pcb, projects_mod.layers(project), projects_mod.plane_nets(project)) or None
@@ -4913,7 +4942,10 @@ def _nothing_to_route(hand, project=None, prj=None, pcb=None):
     d = (chk or {}).get("drc") or {}
     if chk and not chk.get("stale") and d.get("complete"):
         # the file is the one the check was made on: that result stands (it stays the board's check in the log, no new record is needed)
-        res["drc_line"] = drc_line({"rules": d.get("rules"), "total": d.get("total"), "complete": True, "stopped": d.get("stopped")}) + " (as last checked: the board is unchanged)"
+        kept_chk = {"rules": d.get("rules"), "total": d.get("total"), "complete": True, "stopped": d.get("stopped")}
+        res["drc_line"] = drc_line(kept_chk) + " (as last checked: the board is unchanged)"
+        res.update(drc_rules=dict(d.get("rules") or {}), drc_total=d.get("total"), drc_complete=True, drc_clean=drc_clean(kept_chk), drc_stopped=bool(d.get("stopped")),
+               drc_violations=list(d.get("violations") or [])[:3000])       # the numbers too: the page's tone reads them, not the line
         return res
     if not (prj and pcb):
         return res

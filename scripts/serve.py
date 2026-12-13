@@ -2003,8 +2003,12 @@ def _with_pins_warning(project, res):
     return res
 
 
-def step_refusal(project, step):
-    """Why a step must not start at all (checked at plan time, before anything runs), or "". Outputs: store.manufacturing_block (an unrouted board, an unfinished design); unverified pins only warn."""
+def step_refusal(project, step, data=None):
+    """Why a step must not start at all (checked at plan time, before anything runs), or "". Outputs: store.manufacturing_block (an unrouted board, an unfinished design); unverified pins only warn.
+    Draw: saved edits in Altium the netlist does not have (unless the student chose Draw anyway), before the library is built or the sheets are fitted."""
+    if step == "draw" and not _truthy((data or {}).get("discard_unsynced")):
+        from altium import bridge
+        return bridge.draw_unsynced_refusal(project, (data or {}).get("sheet") or None)
     if step == "place":            # a confirmed constraint that names no one part is settled before anything runs
         import constraints            # reads only (names resolve in memory); place_pcb does the binding
         return button_words(constraints.blocking(project))
@@ -2609,10 +2613,12 @@ _STEP_KEY = {"draw": "altium.draw_schematic", "place": "altium.place_pcb", "rout
 def _run_step(project, sess, step, data, bridge):
     final, done, current = _CONSENT_ACTION[step], [], _CONSENT_ACTION[step]
     replace = _truthy(data.get("replace"))        # for the step itself: a preparation never replaces anything
-    why = step_refusal(project, step)         # a refusal at plan time: nothing runs, and it is an answer, not a crash
+    why = step_refusal(project, step, data)         # a refusal at plan time: nothing runs, and it is an answer, not a crash
     if why:
         _run_begin(project, step, [final])
         body = {"error": why}
+        if step == "draw":
+            body["unsynced_offer"] = True       # the only refusal of a draw at plan time: saved edits not taken in (Update from Altium, or Draw anyway)
         _run_mark(project, final, "failed", why)
         _run_end(project, **body)
         return 400, body

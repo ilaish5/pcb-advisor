@@ -36,6 +36,45 @@ def test_route_gate_says_hand_routed_nets_are_kept():
     m = PREV.index("const PV_REPLACE_WORDS")
     words = PREV[m:PREV.index("};", m)]
     assert "Route again (nets you routed by hand are kept)" in words and "hand-routed tracks are lost" not in words
+    assert "Replacing removes the tracks" not in PREV and "Replace the existing routes" not in PREV
+
+
+def _gate_script(s_state):
+    steps = PREV[PREV.index("const PV_STEPS = {"):PREV.index("\n};\n", PREV.index("const PV_STEPS = {")) + 4]
+    helpers = "\n".join(ln for ln in PREV.splitlines() if ln.startswith(("const pvKeepsHand", "const pvAskOf", "const pvAgainOf")))
+    return ("const S=" + s_state + ";\nlet pvBusy='';\n" + steps + helpers
+            + "\nconsole.log(JSON.stringify({ask: pvAskOf('route'), again: pvAgainOf('route'), placeAsk: pvAskOf('place')}));")
+
+
+def test_the_route_gate_and_both_buttons_say_the_same_about_hand_routing(tmp_path):
+    out = _node(_gate_script("{}"), tmp_path)
+    assert "kept" in out["ask"] and "removes the tracks" not in out["ask"] and out["again"] == "Route again (nets you routed by hand are kept)"
+    for state in ('{route_keeps_hand: false}', '{route_rest: {open: ["A"], routed: 3, no_rest: "inner copper"}}'):       # a board that cannot keep them says "removed", in the gate and the button
+        out = _node(_gate_script(state), tmp_path)
+        assert "removes every track" in out["ask"] and "included" in out["ask"] and out["again"] == "Route again (nets you routed by hand are removed)"
+    assert "kept" not in out["again"] and out["placeAsk"].startswith("Replacing removes the copper")
+
+
+def test_the_server_says_when_a_full_route_cannot_keep_hand_routing(monkeypatch):
+    import board_results
+    import stages
+    monkeypatch.setattr(stages, "inner_copper", lambda p: [2])
+    assert board_results._route_keeps_hand("p", {}) == {"route_keeps_hand": False}
+    monkeypatch.setattr(stages, "inner_copper", lambda p: [])
+    assert board_results._route_keeps_hand("p", {}) == {}
+
+
+def test_each_action_is_in_one_place_only(tmp_path):
+    script = ("const esc=x=>String(x), btn=(l,o)=>'['+l+']'; let pvBusy='';\nconst PV_STEPS={route:{again:'again'},draw:{again:'again'}};\n"
+              + _fn("pvIgnoreBtn") + _fn("pvUnsyncedBtns") + _fn("pvSaveOffer") + _fn("pvNoteActs")
+              + "const n={kind:'warn', unsyncedOffer:true, ignoreHand:'route', saveOffer:{step:'route'}};\n"
+              "console.log(JSON.stringify({row: pvNoteActs(n,'pcb'), panel: pvNoteActs(n,'pcb',true)}));")
+    out = _node(script, tmp_path)
+    for label in ("Update from Altium", "Draw anyway", "ignoring my hand routing", "Save in Altium and run again"):
+        assert label in out["row"] and label not in out["panel"], label
+    assert "Dismiss" in out["panel"]
+    chip = PREV[PREV.index("function pvResultChip"):PREV.index("function pcbStatusHTML")]
+    assert "pvNoteActs(n, page, true)" in chip and "pvNoteActs(n, page)" in PREV[PREV.index("function pvStepNote"):PREV.index("let pvRunOpen")]
 
 
 # 2. visibility
@@ -71,6 +110,12 @@ def test_same_value_ignores_marks_units_case_and_spaces(ref, a, b, same):
     assert altium_sync.same_value(ref, a, b) is same
 
 
+@pytest.mark.parametrize("ref,a,b,same", [("C1", "100nF 16V", "100nF 50V", False), ("C1", "100nF 16V", "0.1uF 16V", True), ("R1", "10k 1%", "10k 5%", False),
+                                          ("R1", "10k 1%", "10 kOhm 1%", True), ("C1", "100nF X7R", "100nF X5R", False), ("R1", "10k 1%", "10k", False)])
+def test_same_value_compares_the_whole_value_tolerance_and_voltage_included(ref, a, b, same):
+    assert altium_sync.same_value(ref, a, b) is same
+
+
 def test_clean_value_drops_the_assumed_mark():
     assert altium_sync.clean_value("100nF (assumed)") == "100nF" and altium_sync.clean_value(" 10k  ") == "10k"
 
@@ -82,7 +127,17 @@ def test_nothing_to_route_keeps_a_check_made_on_this_file(monkeypatch):
     monkeypatch.setattr(board_results, "latest", lambda p: {"board_check": chk})
     monkeypatch.setattr(bridge, "run_drc", lambda *a: pytest.fail("the board is unchanged: no new check"))
     res = bridge._nothing_to_route(["LED1"], "p", "prj", "pcb")
-    assert res["kept_by_hand"] == ["LED1"] and "as last checked" in res["drc_line"] and "drc_total" not in res
+    assert res["kept_by_hand"] == ["LED1"] and "as last checked" in res["drc_line"]
+    # the numbers travel with the line: the page's tone (pvResultTone) reads them, not the sentence
+    assert res["drc_total"] == 0 and res["drc_complete"] is True and res["drc_clean"] is True
+
+
+def test_a_kept_check_with_violations_keeps_its_total_so_the_chip_is_not_green(monkeypatch):
+    import board_results
+    chk = {"stale": False, "drc": {"rules": {"Clearance Constraint": 5}, "total": 5, "complete": True}}
+    monkeypatch.setattr(board_results, "latest", lambda p: {"board_check": chk})
+    res = bridge._nothing_to_route(["LED1"], "p", "prj", "pcb")
+    assert res["drc_total"] == 5 and res["drc_complete"] is True and res["drc_clean"] is False and "total 5" in res["drc_line"]
 
 
 def test_nothing_to_route_checks_a_changed_board(monkeypatch, tmp_path):
@@ -112,6 +167,28 @@ def test_draw_refuses_before_the_replace_confirm(drawn, monkeypatch):
         bridge.draw_schematic(name, replace=False)
     assert "not taken in yet" in str(e.value) and "Draw anyway" in str(e.value) and getattr(e.value, "unsynced_offer", False)
     assert "already has" not in str(e.value)
+
+
+def test_the_unsynced_refusal_is_a_plan_time_step_refusal_before_any_preparation(drawn, monkeypatch):
+    import serve
+    name, doc = drawn
+    sheet = {"id": "01", "title": "IO", "parts": [{"ref": "R1", "pins": [{"num": "1", "name": "1", "net": "A"}, {"num": "2", "name": "2", "net": "B"}]}]}
+    import store
+    assert store.write_sheet(name, "01", sheet)["ok"]
+    import altium.schdoc as schdoc
+    monkeypatch.setattr(schdoc, "read_schdoc", lambda p: {k: [1] * 5 for k in bridge.DRAWN_KINDS})
+    monkeypatch.setattr(bridge, "_linked", lambda project: doc.parent / "x.PrjPcb")
+    monkeypatch.setattr(bridge, "_sheet_doc", lambda project, prj, sid, taken=(), adopt=True, how=None: doc)
+    _save_by_hand(doc)
+    why = serve.step_refusal(name, "draw", {})
+    assert "not taken in yet" in why and "Draw anyway" in why and doc.name in why
+    assert serve.step_refusal(name, "draw", {"discard_unsynced": True}) == ""       # Draw anyway: the click is the consent
+    assert serve.step_refusal(name, "place", {}) != why
+    run = serve._run_step.__code__.co_names
+    src = pathlib.Path(serve.__file__).read_text(encoding="utf-8")
+    body = src[src.index("def _run_step"):]
+    assert body.index("step_refusal(project, step, data)") < body.index("step_plan(project, step)") and "unsynced_offer" in body[:body.index("step_plan(project, step)")]
+    assert run
 
 
 def test_unsynced_follows_the_banner_even_without_a_tool_record(empty, tmp_path):

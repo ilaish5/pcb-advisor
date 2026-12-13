@@ -308,6 +308,17 @@ def _route_rest(project, out):
         return {}
 
 
+@ext.register("model")
+def _route_keeps_hand(project, out):
+    """route_keeps_hand: False when a full route on this board cannot keep the nets routed by hand (copper on inner layers the rest run refuses,
+    the same stages.inner_copper check as bridge.route_pcb); the page then words the gate and its buttons as "removed", not "kept". Absent otherwise."""
+    try:
+        import stages
+        return {"route_keeps_hand": False} if stages.inner_copper(project) else {}
+    except Exception:       # noqa: BLE001 - a wording hint only
+        return {}
+
+
 @ext.register("summary")
 def _agent_summary(project, s):
     """What the agent may say about the last Place / Route / Check board: the record's own numbers and words (the same ones the Layout

@@ -335,7 +335,7 @@ const PV_STEPS = {
          title: 'Altium draws the netlist on the schematic sheet, with the parts from the project library, and the saved sheet is checked against the netlist. Any file it changes is copied to .advisor-backup first.'},
   place: {url: '/api/altium/place', page: 'pcb', doing: 'Placing', ask: 'Replacing removes the copper on the board and places the parts again from the plan. A part you moved by hand in Altium and saved stays where you put it; the others are placed around it. The file as it is now is copied to .advisor-backup first.', label: 'Place parts', again: 'Replace the existing placement', busy: 'Altium is placing the parts. It may take a minute and flash while it works.',
           title: 'Altium places the parts of the netlist on the PcbDoc, and makes the board outline from the board size when there is none. The saved board is checked. The PcbDoc is copied to .advisor-backup first.'},
-  route: {url: '/api/altium/route', page: 'pcb', doing: 'Routing', ask: 'Replacing removes the tracks, vias and pours and routes again; the file as it is now is copied to .advisor-backup first.', label: 'Route board', again: 'Replace the existing routes', busy: 'Altium is routing the board. Altium will flash while it works.',
+  route: {url: '/api/altium/route', page: 'pcb', doing: 'Routing', ask: 'Routes again: the nets you routed by hand in Altium and saved are kept, the others are routed anew; the file as it is now is copied to .advisor-backup first.', askLose: 'Routes again and removes every track, via and pour, the nets you routed by hand included (on this board the rest cannot be routed around them); the file as it is now is copied to .advisor-backup first.', label: 'Route board', again: 'Route again (nets you routed by hand are kept)', againLose: 'Route again (nets you routed by hand are removed)', busy: 'Altium is routing the board. Altium will flash while it works.',
           title: 'Draws the tracks and vias on the placed board, plus a ground pour when it can, then checks the result with the design rule check. The PcbDoc is copied to .advisor-backup before it draws, and put back if a check fails.'},
   drc: {url: '/api/altium/drc', page: 'pcb', doing: 'Checking', label: 'Check board', busy: 'Altium is checking the board against every design rule. It may take a minute and flash while it works.',
          title: "Runs Altium's design rule check on the PcbDoc and keeps the answer. Nothing on the board is changed."},
@@ -473,9 +473,14 @@ const PV_REPLACE_WORDS = {
   draw: 'Replace the drawing (hand edits are lost)',
   route: 'Route again (nets you routed by hand are kept)',
 };
+/* ONE saying of what a route again does with the hand-routed nets, for the gate's text, the top button and the secondary button: kept, except on a
+   board whose rest cannot be routed (copper on inner layers; the server says it in S.route_rest.no_rest and S.route_keeps_hand): then removed. */
+const pvKeepsHand = () => !(S && (S.route_keeps_hand === false || (S.route_rest && S.route_rest.no_rest)));
+const pvAskOf = step => step === 'route' && !pvKeepsHand() ? PV_STEPS.route.askLose : PV_STEPS[step].ask;
+const pvAgainOf = step => step === 'route' && !pvKeepsHand() ? PV_STEPS.route.againLose : PV_STEPS[step].again;
 function pvReplaceAction(step, note, busy) {
   if (!note || note.replace !== step || busy || !PV_REPLACE_WORDS[step]) return null;
-  return {label: PV_REPLACE_WORDS[step]};
+  return {label: step === 'route' ? pvAgainOf('route') : PV_REPLACE_WORDS[step]};
 }
 /* REPLACE-ACTION END */
 /* A partly routed board (the server reads it from the saved route plan and the board: S.route_rest = {open, routed}): "Route the rest" is the
@@ -503,7 +508,7 @@ function pvStepBtn(step, o) {       // o.disabled / o.title: the page can hold t
   const rest = step === 'route' && !pvBusy && pvAltiumLinked() ? pvRestOk() : null;
   if (rest) return pvRestBtn(rest.open, 'pri') + pvSitusBtn(rest) + btn(c.label, {kind: 'line', act: 'altium-step', step, title: c.title});       // the rest first; the full route asks once (the click handler)
   const rep = pvAltiumLinked() ? pvReplaceAction(step, pvNote[c.page], pvBusy) : null;       // the replace is offered where the step is offered
-  if (rep) return btn(rep.label, {kind: 'pri', act: 'altium-step', step, replace: '1', title: c.ask, disabled: o.disabled ? true : undefined});       // INSTEAD of the step's own button: pressing that again would only repeat the refusal
+  if (rep) return btn(rep.label, {kind: 'pri', act: 'altium-step', step, replace: '1', title: pvAskOf(step), disabled: o.disabled ? true : undefined});       // INSTEAD of the step's own button: pressing that again would only repeat the refusal
   return pvAltiumLinked() ? btn(pvBusy === step ? c.doing : c.label, {kind: o.kind || 'line', act: 'altium-step', step, title: o.title || c.title, disabled: pvBusy || o.disabled ? true : undefined}) : '';
 }
 function pvStepText(st, i, all) {       // the words of one step of the live list
@@ -584,18 +589,18 @@ function pvSizeBtn(size, primary) {
   return btn(`Set board to ${w} × ${h} mm`, {size: 'sm', kind: primary ? 'pri' : 'line', act: 'pcb-size-set', w: String(w), h: String(h), disabled: pvBusy ? true : undefined,
     title: 'Changes the board outline in the PcbDoc to the size the system recommends and sets the idea to it; the file is backed up first and the parts stay where they are'});
 }
-function pvNoteActs(n, page) {       // the buttons of a step's answer
-  const so = pvSaveOffer(n, pvBusy);
-  return pvUnsyncedBtns(n) + (n.reloadOffer ? btn(n.reloadOffer === 'sheet' ? 'Reload the sheets from disk' : 'Reload the board from disk', {size: 'sm', kind: 'pri', act: 'altium-reload-board', kind2: n.reloadOffer, disabled: pvBusy ? true : undefined,
+function pvNoteActs(n, page, inRow) {       // the buttons of a step's answer; inRow: the chip's row already shows Save and run again, the ignore button and the unsynced pair: its panel does not repeat them
+  const so = inRow ? null : pvSaveOffer(n, pvBusy);
+  return (inRow ? '' : pvUnsyncedBtns(n)) + (n.reloadOffer ? btn(n.reloadOffer === 'sheet' ? 'Reload the sheets from disk' : 'Reload the board from disk', {size: 'sm', kind: 'pri', act: 'altium-reload-board', kind2: n.reloadOffer, disabled: pvBusy ? true : undefined,
     title: 'Altium closes the board without saving and opens the same file again: every unsaved change to it in Altium is discarded; the file on disk is kept'}) : '') +
     (so ? btn(so.label, {size: 'sm', kind: 'pri', act: 'altium-save-board', step: so.step, replace: so.replace, partial: so.partial, title: so.title}) : '') +
     (n.partial ? btn('Route the rest and leave ' + n.partial.join(', ') + ' open', {size: 'sm', kind: 'line', act: 'altium-step', step: 'route', partial: '1', disabled: pvBusy ? true : undefined,
       title: 'Routes every net that can be routed, keeps those tracks, and leaves ' + n.partial.join(', ') + ' unrouted for you to finish in Altium'}) : '') +
     (n.sizeOffer ? pvSizeBtn(n.sizeOffer, n.sizePrimary) : '') +
-    (n.replace ? btn(n.againLabel || PV_STEPS[n.replace].again, {size: 'sm', kind: 'line', act: 'altium-step', step: n.replace, replace: '1', disabled: pvBusy ? true : undefined}) : '') +
+    (n.replace ? btn(n.againLabel || pvAgainOf(n.replace), {size: 'sm', kind: 'line', act: 'altium-step', step: n.replace, replace: '1', disabled: pvBusy ? true : undefined}) : '') +
     (n.closeOffer && n.step ? btn('Close Altium and retry', {size: 'sm', kind: 'pri', act: 'altium-close-retry', step: n.step, docs: (n.closeOffer.docs || []).join('|'), pid: n.closeOffer.pid || '', known: n.closeOffer.docs_known ? '1' : '', disabled: pvBusy ? true : undefined,
       title: 'Closes the stuck Altium (anything unsaved in it is lost), opens it again and runs this step again'}) : '') +
-    (n.ignoreHand ? pvIgnoreBtn(n.ignoreHand) : '') +
+    (n.ignoreHand && !inRow ? pvIgnoreBtn(n.ignoreHand) : '') +
     btn(n.replace ? 'Keep it' : 'Dismiss', {size: 'sm', kind: n.replace ? 'pri' : 'line', act: 'altium-step-dismiss', page});
 }
 function pvStepNote(page, busyOnly, slim) {       // under the header: Altium is working, or what the last step answered
@@ -682,7 +687,7 @@ function pvResultChip(page) {
   if (pvNote[page] && pvNote[page].kind !== 'ok' && (pvLaterOk(pvNote[page]) || pvCauseGone(pvNote[page]))) delete pvNote[page];
   const n = pvNote[page] || pvSeedNote(page);
   if (!n) return null;
-  const acts = pvNoteActs(n, page), tone = n.kind === 'ok' ? 'ok' : n.kind === 'bad' ? 'bad' : n.kind === 'warn' ? 'warn' : '';
+  const acts = pvNoteActs(n, page, true), tone = n.kind === 'ok' ? 'ok' : n.kind === 'bad' ? 'bad' : n.kind === 'warn' ? 'warn' : '';
   if (n.outcome) {
     const o = n.outcome, full = [n.raw, ...(n.warnings || [])].filter(Boolean);
     const next = (o.next || []).map(x => x.id === 'findings' ? btn(x.label, {size: 'sm', kind: 'pri', act: 'ledger-show', page})
@@ -889,7 +894,7 @@ async function pvFinish(step, r, lost, flags) {      // the answer of a step (fr
   if (r && r.needs_replace) {
     // never replaced without a second click: the note says what is there and offers it. The first sentence says what is there; the rest is worded for the chat
     const found = r.error.replace(/^Altium refused a step: /, '').replace(/; nothing was changed[^]*$/, '').split('. ')[0].replace(/\.$/, '');       // without the script's own step log
-    pvNote[c.page] = {kind: 'warn', text: first + found.charAt(0).toUpperCase() + found.slice(1) + '. ' + c.ask, replace: step};
+    pvNote[c.page] = {kind: 'warn', text: first + found.charAt(0).toUpperCase() + found.slice(1) + '. ' + pvAskOf(step), replace: step};
   } else {
     if (lost) pvNote[c.page] = {kind: 'bad', text: 'Lost contact with the server while Altium was working. The step may still be running or may have finished: look at the board in Altium, and at the chat for its result, before starting it again.'};
     else if (r && r.gone) pvNote[c.page] = {kind: 'warn', text: 'The step ended while this page was loading, and its answer went to the page that started it. Look at the board in Altium, and at the chat, before starting it again.'};       // ended, not "succeeded": this page never saw the answer

@@ -676,7 +676,7 @@ def test_resize_and_place_holds_the_lock_across_both_steps_and_keeps_the_new_siz
 def test_resize_and_place_puts_the_board_back_when_place_is_refused(empty, world, monkeypatch):
     import serve
     seen = _resize_then_place_env(monkeypatch, empty, world)
-    monkeypatch.setattr(serve, "step_refusal", lambda p, step: "A planning error.")
+    monkeypatch.setattr(serve, "step_refusal", lambda p, step, data=None: "A planning error.")
     code, body, _ = serve.run_step_button(empty, None, "place", {}, resize={"width": 60, "height": 50})
     assert code == 400 and "A planning error." in body["error"] and "put back as it was before you clicked" in body["error"]
     assert seen["restored"] == ["BK"] and body["resize_undone"] is True and not serve.STEP_LOCK.locked()
@@ -716,7 +716,7 @@ def test_resize_and_place_puts_the_ideas_size_back_too_when_place_is_refused(emp
     import store
     seen = _resize_then_place_env(monkeypatch, empty, world)
     store.set_board_size(empty, 100, 80)
-    monkeypatch.setattr(serve, "step_refusal", lambda p, step: "A planning error.")
+    monkeypatch.setattr(serve, "step_refusal", lambda p, step, data=None: "A planning error.")
     code, body, _ = serve.run_step_button(empty, None, "place", {}, resize={"width": 60, "height": 50, "set_idea": True})
     board = (store.load_idea_working(empty) or {}).get("board") or {}
     assert code == 400 and seen["restored"] == ["BK"] and body["resize_undone"] is True

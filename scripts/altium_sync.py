@@ -35,9 +35,16 @@ def clean_value(v):
     return re.sub(r"\s+", " ", _ASSUMED.sub(" ", str(v or ""))).strip()
 
 
+def _same_figures(x, y):
+    """Two lists of rating figures (numbers, or dielectric class names) are one: the same count, each figure equal."""
+    if len(x) != len(y):
+        return False
+    return all(abs(p - q) <= 1e-9 * max(abs(p), abs(q), 1e-12) if isinstance(p, float) and isinstance(q, float) else p == q for p, q in zip(sorted(x), sorted(y)))
+
+
 def same_value(ref, a, b):
     """True when two value texts are one value: the "(assumed)" mark, case, spaces and units do not count (100nF = 100 nF = 0.1uF, 4K7 = 4.7k).
-    Resistors, capacitors and inductors compare by number; any other text compares as text without case, spaces and the mu sign."""
+    Resistors, capacitors and inductors compare by number and by every rating the text states (voltage, power, current, tolerance, dielectric); any other text compares as text without case, spaces and the mu sign."""
     a, b = clean_value(a), clean_value(b)
     prefix = re.match(r"[A-Za-z]+", str(ref or ""))
     prefix = prefix.group(0).upper() if prefix else ""
@@ -45,7 +52,8 @@ def same_value(ref, a, b):
         import partlib_match
         x, y = partlib_match.value(prefix, a), partlib_match.value(prefix, b)
         if x is not None and y is not None:
-            return partlib_match.same_value(x, y)
+            # the whole value, not its first number: "100nF 16V" is not "100nF 50V", "10k 1%" is not "10k 5%" (voltage, watts, amps, tolerance, dielectric)
+            return partlib_match.same_value(x, y) and all(_same_figures(partlib_match.ratings(r, a), partlib_match.ratings(r, b)) for r in ("volts", "watts", "amps", "tol", "diel"))
     norm = lambda t: re.sub(r"\s+", "", t.lower().replace("\u00b5", "u").replace("\u03bc", "u"))      # noqa: E731
     return norm(a) == norm(b)
 
