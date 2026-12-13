@@ -110,7 +110,7 @@ console.log(JSON.stringify(out));
 def test_create_shows_progress_while_altium_works_and_restores_after(tmp_path):
     """A5: the row said 'Not linked' for ~30 s while Altium created the project."""
     pages = _src("js/views/pages.js")
-    code = _STUBS + "var altiumCreating = false; var ALTIUM_DATA = null, ALTIUM_ERR = null; var pgBase = s => s; var pgLinkChanged = async () => {};\n" \
+    code = _STUBS + "var altiumCreating = false; var libNote = null; var libBuildRun = async () => {}; var ALTIUM_DATA = null, ALTIUM_ERR = null; var pgBase = s => s; var pgLinkChanged = async () => {};\n" \
         + pages[pages.index("onAct('altium-create'"):pages.index("onAct('altium-unlink'")]
     script = code + r"""
 (async () => {

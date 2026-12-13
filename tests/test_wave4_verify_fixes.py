@@ -141,17 +141,18 @@ def test_all_view_headers_pass_titles_the_next_button_knows():
     assert seen - stage_titles <= {"Library", "Sources", "Settings"}, seen
 
 
-def test_the_schematic_next_is_blocked_while_a_planned_sheet_is_not_drawn(tmp_path):
+def test_the_next_button_follows_the_servers_now_while_a_planned_sheet_is_not_drawn(tmp_path):
+    """UX 23 (port, intended): the old Next: Layout gate is not ported. Next is the server's now[0]; an undrawn planned sheet makes the Schematic stage a
+    bad issue (stages.py, tests/test_altium_draw.py), so the Next of another page names the schematic fix and the Schematic page itself has no second button."""
     script = _header_harness() + r"""
-const sch = extra => ({stages: [{id: 'sch', state: 'issues', reason: 'Sheet 02 could not be drawn', next: {label: 'Fix the schematic', act: 'go:sch'}, ...extra}]});
 const out = {};
-S = sch({undrawn: true}); out.blocked = stageNextBtn('sch');
-S = sch({}); out.open = stageNextBtn('sch');
+S = {stages: [{id: 'sch', state: 'issues', reason: 'Sheet 02 could not be drawn'}], now: [{id: 'stage:sch', what: 'Fix the schematic', page: 'sch', blocks: true}]};
+out.other = stageNextBtn('bom'); out.own = stageNextBtn('sch');
 console.log(JSON.stringify(out));
 """
     out = _run(script, tmp_path)
-    assert "Next: Layout" in out["blocked"] and "disabled" in out["blocked"] and "Sheet 02 could not be drawn" in out["blocked"]
-    assert "Next: Layout" in out["open"] and "disabled" not in out["open"]
+    assert "Fix the schematic" in out["other"] and 'data-to="sch"' in out["other"] and "Next: Layout" not in out["other"]
+    assert out["own"] == ""
 
 
 # ---------------------------------------------------------------- 3. Revert restores the canvas
