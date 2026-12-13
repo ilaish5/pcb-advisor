@@ -448,6 +448,10 @@ def track_message(project, text, ts="", source="agent", page="", live=True):
         steps = hand_steps(text)
         if not steps:
             return None
+        if all(_is_join_check(x) for x in steps):
+            full = sync_sheets(project)
+            if full:
+                return full
         refs, filtered = _known_refs(project, sorted(set(_REFS.findall(plain(text)))))
         key = "msg:" + hashlib.sha1(text.encode("utf-8", "replace")).hexdigest()[:14]
         base = step_title(steps, text)
@@ -1153,6 +1157,10 @@ def view(project):
             backfill(project)
         except Exception as exc:       # noqa: BLE001
             print(f"(ledger: backfill failed: {type(exc).__name__}: {exc})", file=sys.stderr)
+        try:
+            sync_sheets(project)
+        except Exception as exc:       # noqa: BLE001
+            print(f"(ledger: sheet nets not listed: {type(exc).__name__}: {exc})", file=sys.stderr)
         doc = load(project)
         cur = _pcb_sha(project)
         changed = False
@@ -1288,11 +1296,90 @@ def _action(project, a, ctx):
     title = str(a.get("title") or "").strip()
     if not title:
         raise ValueError("ledger.track needs a title")
+    full = sync_sheets(project) if _is_join_check(title) else None
+    if full:               # the agent's list of crossing nets is never kept beside (or instead of) the complete one
+        return f"ledger.track:{full['id']}"
     sk = stable_key("hand_step", title, str(a.get("detail") or ""))
     chk = str(a.get("check") or "")
     it = add(project, sk or key_of(title), "hand_step", title, str(a.get("detail") or ""), page=str(a.get("page") or ""), source="agent",
              check={"type": chk} if chk in DATA_CHECKS else None, extra={"skey": sk} if sk else None)       # an unknown name is no check: the step stays manual
     return f"ledger.track:{it['id']}"
+
+
+# ---------------------------------------------------------------- nets that cross sheets
+
+# The tool draws no ports: netlist sheets join only through equal net names, which only Altium's compile proves. The list of nets to check is
+# made here from EVERY netlist sheet (drawn or not), never typed by the agent (it listed 11 of 22).
+SHEETS_KEY = "sheets:joins"
+_JOIN_STEP = re.compile(r"\b(?:join|connect|highlight|link)\w*\b[^.\n]{0,40}\b(?:across|between|on both|on every)\b[^.\n]{0,20}\bsheets?\b|"
+                        r"\bcross[- ]sheet\b[^.\n]{0,40}\b(?:nets?|joins?|connections?)\b", re.I)
+
+
+def cross_sheet_nets(project):
+    """({signal net: [sheet ids]} for the nets on two or more netlist sheets, [sheet ids that could not be read]).
+    Ground and supply nets (power ports) and no-connects are not counted."""
+    from altium import draw
+    where, names, unread = {}, {}, []
+    for sid in store.sheet_ids(project):
+        try:
+            for part in store.load_sheet(project, sid)["parts"]:
+                for pin in part["pins"]:
+                    net = str(pin.get("net") or "").strip()
+                    if net and not draw.is_nc(net) and draw.net_kind(net) == "label":
+                        names.setdefault(net.upper(), net)           # Altium net names ignore case
+                        where.setdefault(net.upper(), set()).add(sid)
+        except (KeyError, TypeError, AttributeError, OSError, ValueError):
+            unread.append(sid)
+    return {names[k]: sorted(v) for k, v in sorted(where.items()) if len(v) > 1}, unread
+
+
+_CHECK_WORD = re.compile(r"\b(?:check|confirm|verify|compile|inspect|make sure)\w*\b|\bAlt\s*\+\s*Click", re.I)
+
+
+def _is_join_check(text):
+    """A step that only asks to CHECK the joins; "add a port so NRST connects across sheets" is another step and stays."""
+    return bool(_JOIN_STEP.search(text) and _CHECK_WORD.search(text))
+
+
+def sync_sheets(project):
+    """The one item that lists every net crossing sheets, kept equal to the netlist. A crossing the student has not seen (a new net, or a
+    net on one more sheet) opens it again; no crossing left closes it. The agent's own list of the same step is closed in its favour.
+    Returns the item, or None when there is nothing to check."""
+    nets, unread = cross_sheet_nets(project)
+    with _LOCK:
+        doc = load(project)
+        it = next((i for i in doc["items"] if i["key"] == SHEETS_KEY), None)
+        if not nets:
+            if it and it["state"] != "closed" and not unread:
+                it["nets"] = {}
+                _hist(it, "closed", "no signal net is on two netlist sheets now")
+                _save(project, doc)
+            return None
+        groups = {}
+        for net, sids in nets.items():
+            groups.setdefault(" + ".join(sids), []).append(net)
+        title = f"Check in Altium that {len(nets)} {'net joins' if len(nets) == 1 else 'nets join'} across sheets"
+        detail = ("The tool draws no ports: sheets join only by equal net names. Compile the project, then Alt+Click each net below and "
+                  "check it highlights on every sheet named.\n"
+                  + "\n".join(f"Sheets {g}: {', '.join(n)}." for g, n in sorted(groups.items())))
+        if unread:
+            detail += f"\nNOT complete: sheet {', '.join(unread)} could not be read, so its nets are not listed."
+        if it is None:
+            it = add(project, SHEETS_KEY, "hand_step", title, page="sch", source="netlist sheets")
+            doc = load(project)
+            it = _find(doc, it["id"])
+        else:
+            seen = it.get("nets") or {}
+            new = [n for n, sids in nets.items() if set(sids) - set(seen.get(n, []))]
+            if it["state"] == "closed" or (new and it["state"] != "open"):
+                _hist(it, "open", "the sheets changed: " + (", ".join(new) or "nets cross sheets again"))
+                it.pop("accepted_sha256", None)
+        it.update(title=title, detail=detail, nets=nets)           # the whole list: add() would cut a long one
+        for old in doc["items"]:
+            if old["key"].startswith("adv:") and old["kind"] == "hand_step" and old["state"] in OPEN_STATES and _is_join_check(old["title"]):
+                _hist(old, "closed", f"replaced by {it['id']}, which lists every net that crosses sheets")
+        _save(project, doc)
+        return it
 
 
 # ---------------------------------------------------------------- the chat

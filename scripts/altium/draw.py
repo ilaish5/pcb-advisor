@@ -891,7 +891,7 @@ def _too_big_message(cells, sections, texts=None, sizes=SHEET_ORDER):
         msg += f"Section {', '.join(label(x) for x in cut)} is too big for one sheet, so it is cut by parts above. "
     msg += ("The tool does not yet draw the nets that run between sheets (that needs ports), so write the netlist as separate "
             "sheets (one per group above) and draw them one by one"
-            + (f". Nets that would cross: {', '.join(shared[:8])}" if shared else "") + ".")
+            + (f". Nets that would cross: {', '.join(shared)}" if shared else "") + ".")
     return msg
 
 
