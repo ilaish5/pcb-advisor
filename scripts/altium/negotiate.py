@@ -51,6 +51,7 @@ class _Net:
         self.stamp = None               # [(array, set)] added to the congestion counts
         self.joined = ""                # "a to b" of the connection that failed
         self.why = None
+        self.blockers = []              # names of the nets whose copper made it fail (when it failed with "without crossing the tracks of")
         self.hist_key = 0
         self.tied = []                  # [(cells set, (tag, tag))] copper laid before routing that joins two pads
         self.plane_layer = None         # drop nets: the layer of the pour (None: a solid inner plane that no track enters)
@@ -136,7 +137,7 @@ class Negotiator:
 
     # ---- fixed copper
     def _layers_of(self, s):
-        return tuple(range(self.L)) if len(s["layers"]) == 2 else s["layers"]
+        return tuple(range(self.L)) if len(s["layers"]) == 2 else tuple(l for l in s["layers"] if l < self.L)      # Mid-Layer 2 copper is no layer of a 2 layer round
 
     def _build_fixed(self):
         """fix[class][layer] = (occupied bytearray, {net id: cells only that net may use}); fix["via"] has one layer."""
@@ -766,6 +767,7 @@ class Negotiator:
             if status not in ("time", "budget") and self.route(net, 2.0) is None:       # what would it have to cross?
                 names = self._crossed(net, wides, live)
             net.paths, net.vias = [], []
+            net.blockers = names
             net.why = (f"{why}" if status in ("time", "budget") else
                        f"no way from {joined} without crossing the tracks of {', '.join(names[:6]) or 'other nets'}"
                        f" ({rounds} rounds of rip-up and reroute did not make room)")
@@ -977,19 +979,20 @@ class Negotiator:
         return left
 
 
-def plan(doc, box, rules=None, pitch=0.1, seconds=600.0, only=None, pour_net=None, planes=None, layers=2, log=None, expansions=None, clock=None, fixed=()):
+def plan(doc, box, rules=None, pitch=0.1, seconds=600.0, only=None, pour_net=None, planes=None, layers=2, log=None, expansions=None, clock=None, fixed=(), pour_kept=False):
     """Route a placed board; the arguments and the result are those of route.plan_routes. layers=4: Mid-Layer 2 is a third routing
     layer unless a plane lies on it (R02): then signals stay on top and bottom, and only when that leaves nets unrouted is the plane
     layer used for signals as well (the plane is poured around the tracks). The result's "plane_signals" says so:
     {"layer", "nets", "segments"}, None when no signal lies on a plane layer. Mid-Layer 1 is never used.
-    fixed: route items of nets that stay as they are (the rest run, route.plan_rest): other copper that the nets of `only` keep away from."""
+    fixed: route items of nets that stay as they are (the rest run, route.plan_rest): other copper that the nets of `only` keep away from.
+    pour_kept: the net of `pour_net` is not planned again but its pads are joined by the bottom pour (drops): the new copper may not cut one off."""
     plane_on_mid2 = layers == 4 and any(v == "mid2" for v in (planes or {}).values())
     t0 = time.time()
     first = seconds * 0.6 if plane_on_mid2 and clock is None else seconds        # the retry keeps a share of the budget
-    res = _plan(doc, box, rules, pitch, first, only, pour_net, planes, layers, log, expansions, clock, fixed, mid_for_signals=not plane_on_mid2)
+    res = _plan(doc, box, rules, pitch, first, only, pour_net, planes, layers, log, expansions, clock, fixed, mid_for_signals=not plane_on_mid2, pour_kept=pour_kept)
     if plane_on_mid2 and res["failed"]:
         left = max(1.0, seconds - (time.time() - t0))
-        res2 = _plan(doc, box, rules, pitch, left, only, pour_net, planes, layers, log, expansions, clock, fixed, mid_for_signals=True)
+        res2 = _plan(doc, box, rules, pitch, left, only, pour_net, planes, layers, log, expansions, clock, fixed, mid_for_signals=True, pour_kept=pour_kept)
         if len(res2["failed"]) < len(res["failed"]):                 # the plane layer is used only when it routes more nets
             res = res2
     plane_nets = set((planes or {}).keys())
@@ -999,7 +1002,7 @@ def plan(doc, box, rules=None, pitch=0.1, seconds=600.0, only=None, pour_net=Non
     return res
 
 
-def _plan(doc, box, rules, pitch, seconds, only, pour_net, planes, layers, log, expansions, clock, fixed=(), mid_for_signals=True):
+def _plan(doc, box, rules, pitch, seconds, only, pour_net, planes, layers, log, expansions, clock, fixed=(), mid_for_signals=True, pour_kept=False):
     from altium import netcurrent, pair as _pair
     t0 = time.time()
     rules = rules or R.rules_from_doc(doc)
@@ -1007,7 +1010,8 @@ def _plan(doc, box, rules, pitch, seconds, only, pour_net, planes, layers, log, 
     rt = R.Router(doc, box, rules, pitch, R.SAMPLING_TIGHT)
     rt.cap = R.DEFAULT_EXPANSIONS
     nets = sorted(n for n, ps in rt.pads.items() if len(ps) >= 2 and (only is None or n in only))
-    planes = {n: v for n, v in (planes or {}).items() if n in nets}
+    planes_all = dict(planes or {})
+    planes = {n: v for n, v in planes_all.items() if n in nets}
     pour = pour_net if pour_net in nets and not planes else None
     nl = 3 if layers == 4 and mid_for_signals else 2
 
@@ -1016,8 +1020,6 @@ def _plan(doc, box, rules, pitch, seconds, only, pour_net, planes, layers, log, 
     pair_state = _pair.pre_route(rt, rules, nets, deadline if clock is not None else t0 + min(30.0, seconds), doc)
     _pair.fallback_ties(rt, rules, pair_state)
     fixed_items = [it for n in sorted(rt.routed) for it in rt.routed[n]["items"]] + [it for n in sorted(rt.tie) for it in rt.tie[n]["items"]] + list(fixed)
-    if nl == 2:             # no Mid-Layer 2 in this round: copper already on it blocks nothing here (the plane's own pour keeps clear of it)
-        fixed_items = [it for it in fixed_items if not (it["kind"] == "track" and it["layer"] == R.PLANE_CODES["mid2"])]
     done = set(pair_state["done"])
 
     plan_w = netcurrent.net_widths(nets, rules, rules.get("net_current"), rules.get("net_estimate"), rules.get("copper_oz") or 1.0,
@@ -1122,6 +1124,32 @@ def _plan(doc, box, rules, pitch, seconds, only, pour_net, planes, layers, log, 
         items += its
         routed[n] = {"items": its, "width": rt.routed[n]["width"], "necks": rt.routed[n].get("necks") or []}
 
+    # a plane net that is not planned again keeps its drop vias (fixed): a via of another net may not cut one of its pads off the plane
+    holes = [(v, other.name) for other in objs if not other.why for v in other.vias] + [(ng.cell_of(it["x"], it["y"]), it["net"]) for it in fixed if it["kind"] == "via"]
+    for n, name in sorted(planes_all.items()):
+        mine = [it for it in fixed if it["net"] == n]
+        if n in planes or n not in ng.nid or not mine:
+            continue
+        o = _Net(n, ng.nid[n])
+        o.vias = [ng.cell_of(it["x"], it["y"]) for it in mine if it["kind"] == "via"]
+        o.paths = [[({1: R.TOP, 32: R.BOT}.get(it["layer"], MID), ng.cell_of(it["x1"], it["y1"])), ({1: R.TOP, 32: R.BOT}.get(it["layer"], MID), ng.cell_of(it["x2"], it["y2"]))]
+                   for it in mine if it["kind"] == "track"]
+        layer = MID if name == "mid2" and nl == 3 else None
+        cut = (ng.pour_cut(o, layer) if layer is not None else ng.solid_cut(o, holes))[0]
+        if cut:
+            failed.append((n, f"pad(s) {', '.join(cut[:6])} would be cut off from the {n} plane"))
+
+    # the same for the bottom pour of a net that is not planned again: its drop vias and stubs are fixed, the pour joins its pads
+    mine = [it for it in fixed if it["net"] == pour_net] if pour_kept and pour_net and pour_net not in nets and pour_net in ng.nid else []
+    if mine:
+        o = _Net(pour_net, ng.nid[pour_net])
+        o.vias = [ng.cell_of(it["x"], it["y"]) for it in mine if it["kind"] == "via"]
+        o.paths = [[({1: R.TOP, 32: R.BOT}.get(it["layer"], MID), ng.cell_of(it["x1"], it["y1"])), ({1: R.TOP, 32: R.BOT}.get(it["layer"], MID), ng.cell_of(it["x2"], it["y2"]))]
+                   for it in mine if it["kind"] == "track"]
+        cut = ng.pour_cut(o, R.BOT)[0]
+        if cut:
+            failed.append((pour_net, f"pad(s) {', '.join(cut[:6])} would be cut off from the {pour_net} pour"))
+
     # the exact check of what is about to be drawn: whatever it finds too close is taken off and named
     repaired = 0
     shapes = ng.shapes
@@ -1147,7 +1175,7 @@ def _plan(doc, box, rules, pitch, seconds, only, pour_net, planes, layers, log, 
         pour_info = {"net": pour, "mode": "drops" if pour in routed else None, "note": dict(failed).get(pour, "")}
     rep = R._width_report(nets, plan_w, routed)
     return {"pairs": _pair.report(rt, rules, pair_state, items), "items": items, "routed": sorted(n for n in routed if n not in partial),
-            "failed": failed, "widths": rep, "width_problems": netcurrent.width_problems(rep),
+            "failed": failed, "blockers": {o.name: o.blockers for o in objs if o.why and o.blockers}, "widths": rep, "width_problems": netcurrent.width_problems(rep),
             "planes": {n: planes[n] for n in sorted(planes)}, "pour": pour_info,
             "stats": {"nets": len(nets), "tracks": sum(1 for i in items if i["kind"] == "track"),
                       "vias": sum(1 for i in items if i["kind"] == "via"), "seconds": round(time.time() - t0, 1), "ripped": rounds,

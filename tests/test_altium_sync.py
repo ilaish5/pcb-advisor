@@ -1,0 +1,114 @@
+"""altium_sync: the student's saved schematic edits go back into the netlist sheets; the preview changes nothing."""
+import shutil
+
+import pytest
+
+FIX = __import__("pathlib").Path(__file__).resolve().parent / "fixtures" / "altium" / "project"
+
+
+def _sheet():
+    return {"id": "01", "title": "Blink", "sections": [{"id": "A", "title": "All"}],
+            "parts": [{"ref": "R1", "section": "A", "pins": [{"num": "1", "name": "1", "net": "VCC"}, {"num": "2", "name": "2", "net": "LED_A"}]},
+                      {"ref": "D1", "section": "A", "pins": [{"num": "1", "name": "A", "net": "LED_A"}, {"num": "2", "name": "K", "net": "GND"}]},
+                      {"ref": "C1", "section": "A", "pins": [{"num": "1", "name": "1", "net": "VCC"}, {"num": "2", "name": "2", "net": "GND"}]}]}
+
+
+def _altium(nets, comps):
+    """A joined SchDoc netlist as checks.schematic returns it: every net named by a label."""
+    return ({"nets": nets, "labels_by_sheet": {n: ["01 Blink.SchDoc"] for n in nets if not n.startswith("Net")},
+             "ports_by_net": {}, "power_ports_by_net": {}, "auto_nets": [n for n in nets if n.startswith("Net")], "unannotated": []},
+            {"01 Blink.SchDoc": comps}, "")
+
+
+def _comp(ref, nums, comment=""):
+    return {"ref": ref, "comment": comment, "footprint": "", "lib_ref": "X", "current_part_id": 1,
+            "pins": [{"number": n, "name": n, "part_id": 1} for n in nums]}
+
+
+@pytest.fixture
+def drawn(empty, tmp_path, monkeypatch):
+    import project
+    import store
+    root = tmp_path / "alt"
+    shutil.copytree(FIX, root)
+    project.set_altium_link(empty, project_file=str(root / "WCTopping.PrjPcb"))
+    assert store.write_sheet(empty, "01", _sheet())["ok"]
+    store.append(empty, "altium-log.jsonl", {"ts": store.now(), "op": "draw-schematic", "sheet_docs": {"01": "01 Blink.SchDoc"}})
+    return empty
+
+
+def _use(monkeypatch, nets, comps):
+    import altium_sync
+    monkeypatch.setattr(altium_sync, "_read", lambda project: _altium(nets, comps))
+
+
+def test_same_design_no_change(drawn, monkeypatch):
+    import altium_sync
+    _use(monkeypatch, {"VCC": ["R1-1", "C1-1"], "LED_A": ["R1-2", "D1-1"], "GND": ["D1-2", "C1-2"]},
+         [_comp("R1", ["1", "2"]), _comp("D1", ["1", "2"]), _comp("C1", ["1", "2"])])
+    pv = altium_sync.preview(drawn)
+    assert pv["ok"] and pv["count"] == 0
+
+
+def test_rewire_add_and_delete(drawn, monkeypatch):
+    import altium_sync
+    import store
+    # the student moved C1 pin 1 to LED_A, deleted D1, added R2 between LED_A and GND
+    _use(monkeypatch, {"VCC": ["R1-1"], "LED_A": ["R1-2", "C1-1", "R2-1"], "GND": ["C1-2", "R2-2"]},
+         [_comp("R1", ["1", "2"]), _comp("C1", ["1", "2"]), _comp("R2", ["1", "2"], "10k")])
+    pv = altium_sync.preview(drawn)
+    assert [(p["ref"], p["pin"], p["before"], p["after"]) for p in pv["pins"]] == [("C1", "1", "VCC", "LED_A")]
+    assert [r["ref"] for r in pv["removed"]] == ["D1"]
+    assert [a["ref"] for a in pv["added"]] == ["R2"] and pv["added"][0]["sheet"] == "01"
+    assert store.load_sheet(drawn, "01") == {**store.load_sheet(drawn, "01")}       # preview wrote nothing
+    assert {p["ref"] for p in store.load_sheet(drawn, "01")["parts"]} == {"R1", "D1", "C1"}
+
+    res = altium_sync.apply(drawn)
+    assert res["ok"] and res["sheets"] == ["01"]
+    parts = {p["ref"]: p for p in store.load_sheet(drawn, "01")["parts"]}
+    assert set(parts) == {"R1", "C1", "R2"}
+    assert {p["num"]: p["net"] for p in parts["C1"]["pins"]} == {"1": "LED_A", "2": "GND"}
+    assert {p["num"]: p["net"] for p in parts["R2"]["pins"]} == {"1": "LED_A", "2": "GND"}
+    assert res["not_in_bom"] == ["R2"]
+    assert "R2" in res["note"] and "D1" in res["note"]
+    log = store.read_jsonl(store.pdir(drawn) / "sheet-log.jsonl")
+    assert log[-1]["by"] == "altium-sync"          # undoable like any sheet write
+
+
+def test_unconnected_pin_is_open_not_a_change_for_nc(drawn, monkeypatch):
+    import altium_sync
+    import store
+    sh = _sheet()
+    sh["parts"][2]["pins"][0]["net"] = "NC"
+    store.write_sheet(drawn, "01", sh)
+    _use(monkeypatch, {"LED_A": ["R1-2", "D1-1"], "GND": ["D1-2", "C1-2"], "VCC": ["R1-1"], "NetC1_1": ["C1-1"]},
+         [_comp("R1", ["1", "2"]), _comp("D1", ["1", "2"]), _comp("C1", ["1", "2"])])
+    assert altium_sync.preview(drawn)["count"] == 0
+
+
+def test_removed_part_in_bom_gets_a_card(drawn, monkeypatch):
+    import altium_sync
+    import store
+    store.append(drawn, "bom-log.jsonl", {"line": "D1", "changes": {"refs": ["D1"], "value": "red"}})
+    _use(monkeypatch, {"VCC": ["R1-1", "C1-1"], "GND": ["C1-2"], "NetR1_2": ["R1-2"]},
+         [_comp("R1", ["1", "2"]), _comp("C1", ["1", "2"])])
+    res = altium_sync.apply(drawn)
+    assert res["ok"] and len(res["bom_cards"]) == 1
+    card = [p for p in store.proposals(drawn) if p["id"] == res["bom_cards"][0]][0]
+    assert card["status"] == "pending" and card["line"] == "D1"
+    assert any(l["key"] == "D1" for l in store.bom_lines(drawn))        # the BOM itself waits for the approval
+
+
+def test_unannotated_refuses(drawn):
+    import altium_sync
+    import store
+    store.append(drawn, "altium-log.jsonl", {"ts": store.now(), "op": "x", "sheet_docs": {"01": "Power Supply.SchDoc"}})
+    pv = altium_sync.preview(drawn)       # the real fixture: its parts are not annotated
+    assert not pv["ok"] and pv["unannotated"] and "Annotat" in pv["why"]
+    assert not altium_sync.apply(drawn)["ok"]
+
+
+def test_nothing_drawn(empty):
+    import altium_sync
+    pv = altium_sync.preview(empty)
+    assert pv["ok"] and pv["count"] == 0

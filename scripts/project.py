@@ -413,7 +413,7 @@ def reset(name):
     d = dir_of(name)
     if not d.exists():
         raise SystemExit(f"no such project: {name}")
-    for f in LOGS + ("design-model.json", "bom.json", "idea.json"):
+    for f in LOGS + ("design-model.json", "bom.json", "idea.json", "altium-seen.json"):
         with project_guard.writing(d / f):
             (d / f).unlink(missing_ok=True)
     for f in sorted((d / "netlist").glob("*")) if (d / "netlist").is_dir() else []:

@@ -28,8 +28,9 @@ def test_the_rest_run_is_refused_at_once_with_a_whole_sentence(monkeypatch, tmp_
 
 def test_inner_copper_is_one_function_for_the_check_and_the_offer():
     doc = {"tracks": [{"layer": 3, "net": "A"}], "regions": [{"layer": 2, "polygon": True}]}
-    assert route.inner_copper(doc, 4) == [3] and route.inner_copper(doc, 2) == [2, 3]
-    assert any("inner layers" in t for t in route.capability_check(doc, layers=4))
+    assert route.inner_copper(doc, 4) == [] and route.inner_copper(doc, 2) == [2, 3]       # the router's own track on Mid-Layer 2 and the plane pour are no refusal on 4 layers
+    hand = {"tracks": [{"layer": 5, "net": "A"}]}
+    assert route.inner_copper(hand, 4) == [5] and any("inner layers" in t for t in route.capability_check(hand, layers=4))
 
 
 def test_routed_is_all_nets_minus_open(monkeypatch, tmp_path):
