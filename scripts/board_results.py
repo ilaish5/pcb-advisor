@@ -112,6 +112,38 @@ def rebase_check(project, old_sha, note="the outline was drawn on Mechanical 1 o
         return None
 
 
+def rebase_after_rules(project, old_sha, note="the design rules were written into the board"):
+    """Apply rules writes rules into the PcbDoc and touches no part, track or via: every step record made on the PcbDoc `old_sha`
+    still holds. A copy of the newest record of each op is recorded against the file as it is now, in the original order, so the
+    Layout page is not marked 'changed' after Apply rules. Returns the number of copies (0: nothing to do)."""
+    try:
+        recs = records(project)
+        pcb, sha = _pcb(project)
+        if not old_sha or not sha or sha == old_sha:
+            return 0
+        newest = {}
+        for i, r in enumerate(recs):
+            op = r.get("op")
+            if op in OPS and op != "drc":      # Apply rules changes exactly what the rule check checks: a DRC result is never carried over
+                if r.get("pcb_sha256") == old_sha:
+                    newest[op] = (i, r)
+                else:
+                    newest.pop(op, None)       # a newer record made on another file: that op is already out of date
+        n = 0
+        for _, r in sorted(newest.values(), key=lambda t: t[0]):
+            store.append(project, LOG, {**{k: v for k, v in r.items() if k not in ("seq", "stale", "drc")}, "drc": None, "ts": store.now_ms(), "pcb": pcb,
+                                        "pcb_sha256": sha, "warnings": list(r.get("warnings") or []) + [note]})
+            n += 1
+        return n
+    except Exception:       # noqa: BLE001
+        return 0
+
+
+def pcb_sha(project):
+    """The sha of the linked PcbDoc now ('' when there is none)."""
+    return _pcb(project)[1]
+
+
 def records(project):
     try:
         return store.read_jsonl(store.pdir(project) / LOG)
@@ -363,3 +395,39 @@ def _agent_summary(project, s):
             # the newest route step failed before the router wrote a record (rules missing, Altium down): these are an earlier run's
             out["earlier_route"] = numbers
     return {"last_board_runs": out} if out else {}
+
+
+def parts_block(project):
+    """Where the placed parts lie on the board (C30): {"box": parts' box, "outline": board box, "margins": {left, right, bottom, top} in mm, "fill": share of the
+    board's area the parts' box covers, "off_centre": bool, "empty": bool, "hint": bool}; None when no board or no parts can be read. Generic: only the
+    saved PcbDoc's pads and outline. hint = the block is off centre by more than a fifth of the board on an axis, or covers under 40% of the board."""
+    try:
+        import pathlib
+        from altium import bridge
+        from altium.pcbdoc import board_shape_box, read_pcbdoc
+        pcb = bridge._project_pcb(project)
+        if not pcb or not pathlib.Path(pcb).is_file():
+            return None
+        box = board_shape_box(pcb)
+        boxes = bridge._footprint_boxes(read_pcbdoc(pathlib.Path(pcb)))
+        if not box or not boxes:
+            return None
+        return block_geometry(box, list(boxes.values()))
+    except Exception:       # noqa: BLE001 - a status line must never stop a page
+        return None
+
+
+def block_geometry(outline, boxes):
+    """The pure part of parts_block: outline [x0, y0, x1, y1] and part boxes in the same units."""
+    ox0, oy0, ox1, oy1 = outline
+    w, h = ox1 - ox0, oy1 - oy0
+    if w <= 0 or h <= 0 or not boxes:
+        return None
+    px0, py0 = min(b[0] for b in boxes), min(b[1] for b in boxes)
+    px1, py1 = max(b[2] for b in boxes), max(b[3] for b in boxes)
+    m = {"left": px0 - ox0, "right": ox1 - px1, "bottom": py0 - oy0, "top": oy1 - py1}
+    fill = max(0.0, (px1 - px0) * (py1 - py0)) / (w * h)
+    off = abs(m["left"] - m["right"]) > 0.2 * w or abs(m["bottom"] - m["top"]) > 0.2 * h
+    empty = fill < 0.4
+    return {"box": [round(v, 2) for v in (px0, py0, px1, py1)], "outline": [round(v, 2) for v in outline], "margins": {k: round(v, 2) for k, v in m.items()},
+            "fill": round(fill, 3), "off_centre": off, "empty": empty, "hint": bool(off or empty)}

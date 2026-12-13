@@ -49,8 +49,8 @@ def test_no_offer_without_copper_without_open_nets_or_after_a_clean_check(monkey
 def test_the_page_offers_the_rest_first_and_asks_before_routing_all_again():
     assert "const pvRest = () => (S && S.route_rest" in PREV
     assert "if (rest) return pvRestBtn(rest.open, 'pri')" in PREV
-    assert "This takes up the ${rest.routed} routed nets and routes all again (about 20 min). Route the rest instead?" in PREV
-    assert "againLabel: 'Route all again'" in PREV
+    assert "Route the rest keeps the routed nets" in PREV and "routes everything anew (about 20 min)" in PREV
+    assert "alt: 'Route all again'" in PREV
 
 
 def test_stop_is_offered_during_a_route_and_ends_the_planning():

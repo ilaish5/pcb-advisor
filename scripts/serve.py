@@ -2133,7 +2133,7 @@ def _run_progress(project, info):
             return
         if run and run.get("running"):
             run["progress"] = {"text": str(info.get("text", ""))[:200], "at": time.time(),
-                                **{k: info[k] for k in ("elapsed", "done", "total", "unit", "what_now", "phases", "open", "segment", "phase", "stopped", "quiet_s") if k in info}}
+                                **{k: info[k] for k in ("elapsed", "done", "total", "unit", "what_now", "phases", "open", "segment", "phase", "stopped", "quiet_s", "ceiling_s") if k in info}}
 
 
 LIB_PROGRESS = {}        # project -> what the running library build says it is doing (read by /api/library/progress)
@@ -2593,6 +2593,9 @@ def run_step_button(project, sess, step, data, resize=None):
             hist = list((STEP_RUNS.get(project) or {}).get("history") or [])
         if hist and isinstance(body, dict):        # what happened during the run stays with its answer (the result notice's Details)
             body["history"] = hist
+        if step == "route" and code == 200 and isinstance(body, dict) and not body.get("stopped") and not body.get("error"):
+            body["took_s"] = round(time.time() - t0, 1)
+            body["summary"] = _summary_with_time(body.get("summary"), body["took_s"])       # C34: how long the run took, said in the answer
         _log_step_end(project, step, code, body, t0)
         _ops_end(project, step, t0, code == 200 and not body.get("stopped") and not body.get("error"))
         _record_board(project, step, body if code == 200 and not body.get("stopped") else None, code, body)
@@ -2604,6 +2607,30 @@ def run_step_button(project, sess, step, data, resize=None):
             if run and run.get("running"):
                 run.update(running=False, error="The step stopped without an answer; look at the file in Altium and at the chat before trying again.")
         STEP_LOCK.release()
+
+
+def _import_rules_kept(project, bridge):
+    """bridge.import_rules, then the step records made on the PcbDoc as it was are carried over to the file with the rules in it (the rules touch
+    no part or copper), so a Place -> Rules -> Route path never shows the Layout step as 'the board changed' (C31)."""
+    import board_results
+    before = board_results.pcb_sha(project)
+    res = bridge.import_rules(project)
+    board_results.rebase_after_rules(project, before)
+    return res
+
+
+def took_words(seconds):
+    """"5 min 40 s", "42 s": how long a run took, for the answer."""
+    sec = max(0, int(round(float(seconds))))
+    return f"{sec // 60} min {sec % 60} s" if sec >= 60 else f"{sec} s"
+
+
+def _summary_with_time(summary, seconds):
+    """A route summary "27 nets routed with 409 tracks and 89 vias, ..." gains " in 5 min 40 s" after its first clause; other words are left as they are."""
+    text = str(summary or "")
+    if not seconds or seconds < 2 or re.match(r"^\d+ nets? routed with \d+ tracks? and \d+ vias? in \d+ (?:min \d+ )?s\b", text):       # already says it (the first stamp is the one kept)
+        return summary
+    return re.sub(r"^(\d+ nets? routed with \d+ tracks? and \d+ vias?)", lambda m: f"{m.group(1)} in {took_words(seconds)}", text, count=1)
 
 
 def _record_board(project, step, res, code=200, body=None):
@@ -2707,7 +2734,7 @@ def _run_step(project, sess, step, data, bridge):
             elif current == "outjob.generate":
                 res = _gated(project, bridge, current, lambda: bridge.add_outjob(project))
             else:
-                res = _gated(project, bridge, current, lambda: bridge.import_rules(project))
+                res = _gated(project, bridge, current, lambda: _import_rules_kept(project, bridge))
             said = _prep_said(project, current, res)
             done.append((current, said))
             _run_mark(project, current, "done", said or pathlib.Path(str((res or {}).get("file") or "")).name)
@@ -2719,7 +2746,7 @@ def _run_step(project, sess, step, data, bridge):
                     return bridge.place_pcb(project, replace=replace, keep_hand=False)
                 return bridge.place_pcb(project, replace=replace)
             if step == "rules":
-                return bridge.import_rules(project)
+                return _import_rules_kept(project, bridge)
             if step == "outputs":
                 return bridge.run_outjob(project)
             if step == "drc":
@@ -2793,6 +2820,11 @@ def _run_step(project, sess, step, data, bridge):
     if step == "outputs":
         res = _with_pins_warning(project, res)
     summary = STEP_SUMMARY[step](res)
+    if step == "route" and not res.get("stopped") and not res.get("error"):       # C34: the time is in the summary BEFORE _run_end keeps it, so a reload or the chat path reads it too
+        with RUNS_LOCK:
+            began = (STEP_RUNS.get(project) or {}).get("started")
+        if began:
+            summary = _summary_with_time(summary, time.time() - began)
     # the agent reads this conversation on its next turn: a note there says the step is done, so it does not offer it again.
     # "applied" makes it an applied action like the chat's: consent given in words before it is used up (earlier_student_messages)
     _step_note(project, sess, step, done, summary=summary)
@@ -3150,6 +3182,7 @@ def _apply_actions(project, actions, sess=None, last_user="", meta=None, turn_st
                     if not replace_confirm(step, a, last_user, meta, project, previous_agent_text(chat, last_user)):       # an ambiguous yes gets a one-click confirm, not a silent refusal
                         _action_confirm(step, a, last_user, meta)
                     continue
+                t_step = time.time()
                 try:
                     if step == "place":
                         res = gated(kind, lambda: bridge.place_pcb(project, replace=_truthy(a.get("replace"))))
@@ -3168,7 +3201,8 @@ def _apply_actions(project, actions, sess=None, last_user="", meta=None, turn_st
                     # the route did not take: it is NOT a change of this turn. The end line says it did not run, with the cause and the restore.
                     refused.append(f"{kind}: " + str((res.get("outcome") or {}).get("message") or STEP_SUMMARY[step](res)))
                     continue
-                applied.append(f"{kind}: " + STEP_SUMMARY[step](res))
+                said = STEP_SUMMARY[step](res)
+                applied.append(f"{kind}: " + (_summary_with_time(said, time.time() - t_step) if step == "route" else said))       # C34: the chat's route says how long it took too
             elif kind in ALTIUM_ACTIONS:
                 from altium import bridge
                 # routine: new files only, and whatever it modifies is copied to .advisor-backup first
@@ -3197,7 +3231,7 @@ def _apply_actions(project, actions, sess=None, last_user="", meta=None, turn_st
                                        f"{len(done.get('updated', []))} updated)")
                         continue
                     try:
-                        res = gated(kind, lambda: bridge.import_rules(project))
+                        res = gated(kind, lambda: _import_rules_kept(project, bridge))
                     except (bridge.BridgeError, bridge.AltiumReadError) as exc:
                         refused.append(f"{kind}: {exc}")
                         note_fix(kind, exc, a)
@@ -4446,7 +4480,8 @@ class Handler(BaseHTTPRequestHandler):
             from altium import bridge
             try:
                 if path.endswith("/outline"):
-                    return self._send(200, bridge.outline_status(proj))
+                    import board_results
+                    return self._send(200, {**bridge.outline_status(proj), "parts_block": board_results.parts_block(proj)})       # parts_block: where the parts lie on the board (C30)
                 return self._send(200, {"sheets": bridge.sheet_fit(proj, self.query("sheet") or None)})
             except bridge.BridgeError as exc:
                 return self._send(409, {"error": str(exc)})
