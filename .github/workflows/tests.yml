@@ -11,7 +11,7 @@ on:
 jobs:
   portable:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
 
@@ -30,7 +30,7 @@ jobs:
       - run: pip install -r requirements.txt -r requirements-dev.txt
 
       - name: pytest (not windows, not altium)
-        run: python -m pytest -q -rfE -m "not windows and not altium" -o faulthandler_timeout=600 --junitxml=pytest-junit.xml < /dev/null
+        run: python -m pytest -q -rfE -m "not windows and not altium" -o faulthandler_timeout=600 --durations=25 --junitxml=pytest-junit.xml < /dev/null
 
       - name: upload junit xml
         if: always()
