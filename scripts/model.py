@@ -273,6 +273,15 @@ def part_context(project, ref):
 
 # ---------------------------------------------------------------- build
 
+def _altium_changes(project):
+    """Files the student saved in Altium since the system last took them in (altium_watch.status); never takes the state down."""
+    try:
+        import altium_watch
+        return altium_watch.status(project)
+    except Exception as exc:      # noqa: BLE001
+        return {"linked": False, "busy": False, "changed": [], "kinds": [], "error": f"could not look at the Altium files: {exc}"}
+
+
 def _design_findings(project):
     """Interface pins left NC and Idea requirements whose parts are on no sheet (checks.coverage), with the student's "intended" marks."""
     from checks import coverage
@@ -367,6 +376,7 @@ def _build(project=None, session=None):
         "autonomy": store.autonomy(),
         "sheets": sheets(project),
         "altium_ok": altium_ok(project),
+        "altium_changes": _altium_changes(project),
         "sheet_gaps": store.sheet_gaps(project),
         "bom_count_check": store.bom_design_count(project),
         "design_findings": _design_findings(project),
