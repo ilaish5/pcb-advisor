@@ -1330,20 +1330,23 @@ async function pcbAfterResize() {       // a resize changes what the stages and 
    confirm, and the click resizes and places again (Replace) in one run with the progress row. */
 async function pcbResize(el, w, h, setIdea) {
   if (pcbOutline && pcbOutline.parts > 0) {       // parts are placed: ONE confirm, the resize and the Place again in one run, or only the outline
-    const ans = await askConfirm({title: 'Resize the board', text: 'The board already has placed parts. Resize and place them again for the new size, or only change the outline and leave the parts where they are?',
-      confirm: 'Resize and place again', alt: 'Only resize'});
+    const ans = await askConfirm({title: 'Resize the board', text: 'The board already has placed parts. Place all parts again for the new size? Every part moves, also the ones you moved by hand, and the routing is removed. Or only change the outline: the parts stay where they are, and any that end up outside the new outline are listed afterwards.',
+      confirm: 'Place all parts again (removes routing)', alt: 'Only change the outline'});
     if (!ans) return;
     if (ans === true) {
       await pvRunStep('place', true, false, false, {width: w, height: h, ...(setIdea ? {set_idea: true} : {})});
       return;
     }
   }
+  const onlyOutline = !!(pcbOutline && pcbOutline.parts > 0);       // the student already chose "Only change the outline": never asked a second time
   el.disabled = true;
   try {
     const r = await api('/api/altium/outline-resize', {width: w, height: h, ...(setIdea ? {set_idea: true} : {})}, {soft: true});
     if (r.resize_needs_place) {
       el.disabled = false;
-      if (await askConfirm({title: 'Resize the board', text: 'Resizing takes up the routing and places the parts again. Resize and place again?', confirm: 'Resize and place again'})) {
+      if (onlyOutline) {
+        toast('Copper would be outside the new outline, so only Place all parts again (removes routing) can do this');
+      } else if (await askConfirm({title: 'Resize the board', text: 'Resizing takes up the routing and places the parts again. Place all parts again (removes routing)?', confirm: 'Place all parts again (removes routing)'})) {
         await pvRunStep('place', true, false, false, {width: w, height: h, ...(setIdea ? {set_idea: true} : {})});       // the run's own answer replaces the old notice and reads the state again
       }
     } else if (r.error) { toast(r.error, null, {bad: true}); el.disabled = false; }       // a refusal is always a failure toast: it stays until dismissed, never a success-looking notice

@@ -455,20 +455,56 @@ def _touches(a, b, gap):
     return a[0] - gap <= b[2] and b[0] - gap <= a[2] and a[1] - gap <= b[3] and b[1] - gap <= a[3]
 
 
-def _extent_boxes(fp):
-    """The boxes (mm, relative to the origin) a footprint takes room with: pads, silkscreen, mechanical outlines, 3D body. A 3D body that
-    stands apart from the pads and the silkscreen (STRAY_BODY_MM) is an offset model, not the part (a library import that put the model
-    beside the footprint), and the mechanical outline that wraps it (a generated courtyard) goes with it: counted, they wall off an
-    area several times the part's own (a SIM socket of 47 x 26 mm round a 15 mm part), and no board is placed round that."""
+def stray_body(pads, silk, mech, body, gap=STRAY_BODY_MM):
+    """True when a 3D body box is a model that sits beside its part, not the part: it does not come within `gap` of the pad box AND a
+    silkscreen or mechanical outline stands elsewhere (one that does not touch the body: the part's own outline is there, so the body is
+    not what the part is drawn round). A part with no outline other than the body's (a lying TO-220 with no silk) keeps its body, and so
+    does one whose courtyard holds both the pads and the body. All boxes in one frame (mm)."""
+    if not body or not pads or _touches(pads, body, gap):
+        return False
+    return any(b and not _touches(b, body, 0.0) for b in [silk] + list(mech))
+
+
+def stray_wrappers(mech, body):
+    """The mechanical layers that are a wrapper round a stray body: their box touches the body. A layer's own courtyard on a layer of
+    its own, away from the body, stays (stray_body already needs one outline that does not touch the body)."""
+    return [m for m in mech if _touches(m, body, 0.0)]
+
+
+def stray_body_mm(fp):
+    """How far (mm) the 3D body of a read_pcblib footprint sits from its pads when it is a stray model (stray_body), else None."""
     ext = fp.get("extent") or {}
-    core = _union([pads_box(fp), _silk_box(fp)])
+    pads, silk = pads_box(fp), _silk_box(fp)
     body = [v * MIL for v in ext["body"]] if ext.get("body") else None
     mech = ([[v * MIL for v in b] for b in fp["mech_layers"].values()] if fp.get("mech_layers")
             else [[v * MIL for v in ext["mech"]]] if ext.get("mech") else [])
-    if body and core and not _touches(core, body, STRAY_BODY_MM):
-        mech = [m for m in mech if not _touches(m, body, 0.0)]
+    if not stray_body(pads, silk, mech, body):
+        return None
+    return round(max(0.0, max(pads[0] - body[2], body[0] - pads[2]), max(pads[1] - body[3], body[1] - pads[3])), 1)
+
+
+def stray_body_text(name, mm):
+    """The one library finding for a footprint whose 3D model sits away from its pads."""
+    return (f"{name}: its 3D model sits {mm:g} mm away from its pads, so the tool leaves it out of the part's size. In Altium's PCB Library "
+            "select the 3D body of this footprint and move it onto the pads (or delete it) and save the library: otherwise the board's "
+            "Component Clearance check will flag it where it lies")
+
+
+def _extent_boxes(fp):
+    """The boxes (mm, relative to the origin) a footprint takes room with: pads, silkscreen, mechanical outlines, 3D body. A 3D body that
+    stands apart from the pads (stray_body) is an offset model, not the part (a library import that put the model beside the footprint),
+    and the mechanical outline that wraps it alone (a generated courtyard) goes with it: counted, they wall off an area several times the
+    part's own (a SIM socket of 47 x 26 mm round a 15 mm part), and no board is placed round that."""
+    ext = fp.get("extent") or {}
+    pads, silk = pads_box(fp), _silk_box(fp)
+    body = [v * MIL for v in ext["body"]] if ext.get("body") else None
+    mech = ([[v * MIL for v in b] for b in fp["mech_layers"].values()] if fp.get("mech_layers")
+            else [[v * MIL for v in ext["mech"]]] if ext.get("mech") else [])
+    if stray_body(pads, silk, mech, body):
+        gone = stray_wrappers(mech, body)
+        mech = [m for m in mech if m not in gone]
         body = None
-    return [pads_box(fp), _silk_box(fp)] + mech + [body]
+    return [pads, silk] + mech + [body]
 
 
 def _silk_box(fp):
@@ -1388,7 +1424,11 @@ def _plan_placement(parts, footprints, outline, clearance_mm, keep, connector_di
             u, v = e[7], f[7]
             if u[0] >= v[2] + gap or v[0] >= u[2] + gap or u[1] >= v[3] + gap or v[1] >= u[3] + gap:
                 return False
-            return _hit(e[5], f[5], gap) or _hit(e[5], f[6], gap) or _hit(e[6], f[5], gap) or _hit(e[6], f[6], gap)
+            for a, al in ([(e[5], e[6])] + [(q[5], q[6]) for q in e[8]]) if len(e) > 8 else [(e[5], e[6])]:       # a group (a crystal with its load caps)
+                for b, bl in ([(f[5], f[6])] + [(q[5], q[6]) for q in f[8]]) if len(f) > 8 else [(f[5], f[6])]:     # is every box of it
+                    if _hit(a, b, gap) or _hit(a, bl, gap) or _hit(al, b, gap) or _hit(al, bl, gap):
+                        return True
+            return False
 
         skipped, best_all = set(), {}
         for _ in range(len(doms) + 1):
@@ -1481,6 +1521,8 @@ def _plan_placement(parts, footprints, outline, clearance_mm, keep, connector_di
                         if len(dom) >= CSP_DOMAIN:
                             break
             xt[yref] = (links, targets)
+            if dom and any(cy == yref for cy, _, _ in loads.values()):
+                dom = group_domain(yref, links, dom) + dom          # the crystal with its load caps first, the crystal alone after (its caps then come later)
             if dom:
                 item = ("x", yref, links)
                 parts_out.append(item)
@@ -1645,14 +1687,20 @@ def _plan_placement(parts, footprints, outline, clearance_mm, keep, connector_di
         """neighbourhood_solution() put on the board. When it leaves a crystal beyond XTAL_NEAR_MM, the same search is made again with the
         crystal and the caps allowed to stand IC_GAP_MM from the courtyard of the IC (instead of GAP_MM); that answer is taken when fewer
         crystals are then too far (or as many, and more parts placed). Returns how many of the crystals and caps found no place."""
+        def load_bad(found, plist):
+            """How many mm the load caps of the crystals in this solution stand beyond their crystal pad, seen from the IC pin (a crystal placed
+            alone counts LOAD_NEAR_MM for each of its caps: they are placed after it, wherever there is room)."""
+            return round(sum((e[9] if len(e) > 9 else LOAD_NEAR_MM * len(loads_of(plist[i][1], plist[i][2]))) for i, e in found.items() if plist[i][0] == "x"), 1)
+
         sol, used_parts, wanted, far = neighbourhood_solution(ic)
-        if far:
+        bad = load_bad(sol, used_parts)
+        if far or bad:          # the crystal or a load cap does not stand where it should: again with the courtyard of the IC allowed IC_GAP_MM close
             near_box[0] = placed[ic]["box"]
             try:
                 sol2, parts2, _, far2 = neighbourhood_solution(ic)
             finally:
                 near_box[0] = None
-            if (far2, -len(sol2)) < (far, -len(sol)):
+            if (far2, load_bad(sol2, parts2), -len(sol2)) < (far, bad, -len(sol)):
                 sol, used_parts = sol2, parts2
         for i, e in sorted(sol.items()):
             kind, ref, extra = used_parts[i]
@@ -1663,44 +1711,105 @@ def _plan_placement(parts, footprints, outline, clearance_mm, keep, connector_di
                 pin_caps[extra] = pin_caps.get(extra, 0) + 1
             else:
                 done_x.add(ref)
+                for q in (e[8] if len(e) > 8 else ()):          # the load caps that were chosen with the crystal
+                    commit(q[0], q[1], q[2], q[3], side=q[4])
                 record_crystal(ref, extra)
         return wanted - len(sol)
 
     def net_of(c):
         return _decap_rail(info[c])
 
+    def pick_load(c, yref, links, ypad, sig, lnet, strict=False):
+        """(place, excess) of a load cap beside its crystal pad: the place within reach of the pad that is nearest to the IC's oscillator pin
+        (the first one no farther out than the crystal pad stops the search: a shorter oscillator loop). `excess` = how much farther from
+        that pin than the crystal pad the cap's pad stands (mm; 0 = on the IC side; None: no IC pin is placed). Nothing within reach: the
+        usual place near the crystal (find_near, then, unless strict, the nearest free one anywhere)."""
+        tg = [(sig, pad_xy(yref, ypad))]
+        ic_pin = next(((o, opad) for pad, o, opad, n in links if n == lnet and o in placed), None)
+        h, excess = None, None
+        if ic_pin:
+            yx_, yy_ = pad_xy(yref, ypad)
+            ix_, iy_ = pad_xy(*ic_pin)
+            y_ic = math.hypot(yx_ - ix_, yy_ - iy_)
+            best = None
+            for cand in near_places(c, tg, LOAD_NEAR_MM - 1.0, all_sides=False):      # every place beside the crystal pad, nearest first
+                cx_, cy_ = pad_abs(c, sig, cand[0], cand[1], cand[2])
+                d_ic = math.hypot(cx_ - ix_, cy_ - iy_)
+                if best is None or d_ic < best[0] - 1e-9:
+                    h, best = cand, (d_ic,)
+                if d_ic <= y_ic + DECAP_TOL_MM:                         # no farther out than the crystal: good, stop
+                    break
+            if best:
+                excess = max(0.0, best[0] - y_ic - DECAP_TOL_MM)
+        if h is None:
+            h = find_near(c, tg, 6.0)
+        if h is None and not strict:
+            h = find(c, *pad_xy(yref, ypad))
+        return h, excess
+
+    def loads_of(yref, links):
+        """[(cap, crystal pad, cap signal pad, net)] the load caps of a crystal."""
+        out = []
+        for c, (cy_ref, sig, lnet) in loads.items():
+            ypad = next((p for p, _, _, n in links if n == lnet), None) if cy_ref == yref else None
+            if ypad is not None:
+                out.append((c, ypad, sig, lnet))
+        return out
+
+    GROUP_SCAN, GROUP_KEEP = 400, 40        # crystal places tried with their load caps, groups kept
+
+    def group_domain(yref, links, dom):
+        """The crystal's candidate places (dom) that leave room for its load caps beside its pads on the IC side, each with its caps' places:
+        entries (..., [(cap, x, y, rot, side, box, label box)]). The caps are chosen with the crystal, before the decoupling caps take the
+        room between the oscillator pins and the crystal; a place where every cap stands beside its pad on the IC side comes first."""
+        mine = loads_of(yref, links)
+        out = []
+        ics = [info_box for info_box in (placed[o]["box"] for _, o, _, _ in links if o in placed)]
+        need = min(min_dim(c) for c, *_ in mine) + (ic_gap if near_box[0] is not None else gap) + gap       # the slot between the IC's courtyard and the crystal's
+        seen = set()
+        for e in dom[:GROUP_SCAN]:
+            if e[1:4] in seen:
+                continue            # the same place with the designator on another side: one group
+            seen.add(e[1:4])
+            if ics and min(_box_gap(e[5], b) for b in ics) < need - 1e-6:
+                continue            # no room between the IC and the crystal for a cap: its caps can only stand beside it, as when they are placed after it
+            commit(yref, e[1], e[2], e[3], side=e[4])           # tried in place: the crystal and each cap found are taken away again below
+            tried, got, bad = [yref], [], 0
+            try:
+                for c, ypad, sig, lnet in mine:
+                    h, excess = pick_load(c, yref, links, ypad, sig, lnet, strict=True)
+                    if h is None:
+                        got = None
+                        break
+                    commit(c, *h[:3], side=h[3])
+                    tried.append(c)
+                    got.append((c, h, excess))
+                    bad += excess if excess is not None else LOAD_NEAR_MM
+            finally:
+                for r in tried:
+                    drop_obstacle(placed[r]["box"])
+                    drop_obstacle(placed[r]["label"])
+                    del placed[r]
+            if got is None:
+                continue
+            extras = []
+            for c, h, _ in got:
+                b, lab = full_box(c, h[2], h[0], h[1], h[3])
+                extras.append((c, h[0], h[1], h[2], h[3], b, lab))
+            g = tuple(e[:7]) + (_union([e[7]] + [_union([q[5], q[6]]) for q in extras]), extras, bad)
+            out.append((round(bad, 1), e[0], len(out), g))
+            if sum(1 for q in out if q[0] <= 0.0) >= GROUP_KEEP:
+                break
+        return [q[3] for q in sorted(out)[:GROUP_KEEP]]
+
     def place_loads():
-        """The load caps of the crystals placed so far, beside their crystal pad."""
+        """The load caps of the crystals placed so far (those not chosen with the crystal), beside their crystal pad."""
         while todo_loads:
             yref, links = todo_loads.pop(0)
-            for c, (cy_ref, sig, lnet) in loads.items():
-                if cy_ref != yref:
+            for c, ypad, sig, lnet in loads_of(yref, links):
+                if c in placed:
                     continue
-                ypad = next((p for p, _, _, n in links if n == lnet), None)
-                if ypad is None:
-                    continue
-                tg = [(sig, pad_xy(yref, ypad))]
-                ic_pin = next(((o, opad) for pad, o, opad, n in links if n == lnet and o in placed), None)
-                h = None
-                if ic_pin:           # next to the crystal and on its IC side: not farther out than the crystal (a shorter oscillator loop)
-                    yx_, yy_ = pad_xy(yref, ypad)
-                    ix_, iy_ = pad_xy(*ic_pin)
-                    y_ic = math.hypot(yx_ - ix_, yy_ - iy_)
-                    best_ic = None
-                    for cand in near_places(c, tg, LOAD_NEAR_MM - 1.0, all_sides=False):      # every place beside the crystal pad, nearest first
-                        cx_, cy_ = pad_abs(c, sig, cand[0], cand[1], cand[2])
-                        d_ic = math.hypot(cx_ - ix_, cy_ - iy_)
-                        if best_ic is None or d_ic < best_ic[0] - 1e-9:
-                            h, best_ic = cand, (d_ic,)
-                        if d_ic <= y_ic + DECAP_TOL_MM:                         # no farther out than the crystal: good, stop
-                            break
-                    if best_ic and best_ic[0] > y_ic + DECAP_TOL_MM:
-                        h = None            # no place on the IC side: the usual place beside the crystal (a worse place that only moves the cap
-                                            # takes room from the parts placed after it and gains nothing: the finding is made either way)
-                if h is None:
-                    h = find_near(c, tg, 6.0)
-                if h is None:
-                    h = find(c, *pad_xy(yref, ypad))
+                h, _ = pick_load(c, yref, links, ypad, sig, lnet)
                 if h is None:
                     errors.append(f"{c}: no free place inside the board; make the board bigger{figures}")
                     continue
@@ -2156,6 +2265,15 @@ def _plan_placement(parts, footprints, outline, clearance_mm, keep, connector_di
             else:
                 warnings.append(Warn("other", f"{ref}: connector turned to open out of the board edge (opening read from the "
                                 f"{'footprint outline' if src == 'outline' else src}, {deg} deg): check the mating face in 3D"))
+    seen_fp = set()
+    for ref in sorted(placed):          # a library footprint whose 3D model sits away from its pads: one finding per footprint (Altium's own checks see that body)
+        name = info[ref]["fp"]
+        mm = stray_body_mm(footprints[name]) if name not in seen_fp else None
+        seen_fp.add(name)
+        if mm is not None:
+            text = stray_body_text(name, mm)
+            findings.append({"level": "warning", "ref": ref, "text": text, "library": True})
+            warnings.append(Warn("other", text))
     # every role-based "near X" constraint, all at once, from the final positions (P04): the same checks as the read-back of the saved board
     near = role_near_findings(parts, lambda r, n: placed_pad(r, str(n)) if r in placed and str(n) in info[r]["pads"] else None,
                               lambda r: _shrunk(placed[r]["box"], COURT_MM) if r in placed else None,
@@ -2802,6 +2920,19 @@ def _pad_rects(doc):
     return {(p.get("ref"), str(p.get("name"))): _abs_pad_rect(p) for p in doc.get("pads", []) if isinstance(p, dict) and p.get("ref") and "x_mm" in p}
 
 
+def real_body_boxes(comp, pad_rects, fp=None):
+    """(body, outline) of a PcbDoc component (body_bbox_mm, outline_bbox_mm; absolute mm) with a stray 3D body left out, by the rule the
+    placer plans with (stray_body): the library footprint `fp`, when given, tells it (its body is stray: the board's body and the outline
+    that touches it go); without it the body is stray when it keeps away from the pads and the outline stands elsewhere. Planning, the
+    read-back (verify_layout) and the opening direction of a connector (checks/board.py) all take their body from here."""
+    body, outline = comp.get("body_bbox_mm"), comp.get("outline_bbox_mm")
+    pads = _union(pad_rects)
+    stray = (stray_body_mm(fp) is not None) if fp is not None and body else stray_body(pads, None, [outline] if outline else [], body)
+    if stray:
+        return None, (None if outline and _touches(outline, body, 0.0) else outline)
+    return body, outline
+
+
 def real_boxes(doc, footprints=None):
     """{ref: [x0, y0, x1, y1]} the real extent of every part of a saved board (read_pcbdoc with geometry=True gives the body and the
     silkscreen box): pads (turned as they are), 3D body, silkscreen / mechanical outline, and, when `footprints` ({name: read_pcblib
@@ -2809,9 +2940,9 @@ def real_boxes(doc, footprints=None):
     out = {}
     for c in doc.get("components", []):
         ref = c.get("ref")
-        boxes = [_abs_pad_rect(p) for p in doc.get("pads", []) if p.get("ref") == ref and "x_mm" in p]
-        boxes += [c.get("body_bbox_mm"), c.get("outline_bbox_mm")]
+        pad_rects = [_abs_pad_rect(p) for p in doc.get("pads", []) if p.get("ref") == ref and "x_mm" in p]
         fp = (footprints or {}).get(c.get("pattern"))
+        boxes = pad_rects + list(real_body_boxes(c, pad_rects, fp))
         if fp is not None and footprint_extent(fp):
             rot = round(float(c.get("rotation") or 0)) % 360
             if rot % 90 == 0:
