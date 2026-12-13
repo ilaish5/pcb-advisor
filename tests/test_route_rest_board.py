@@ -28,7 +28,7 @@ def _model(monkeypatch, tmp_path, unrouted=1, stale=False, violations=(UNROUTED,
 
 
 def test_a_fresh_check_with_one_open_connection_gets_the_offer_without_a_plan_file(monkeypatch, tmp_path):
-    assert _model(monkeypatch, tmp_path) == {"route_rest": {"open": ["BOOT0"], "routed": 31, "size": [70, 70]}}
+    assert _model(monkeypatch, tmp_path) == {"route_rest": {"open": ["BOOT0"], "routed": 31, "size": [70, 70], "situs": "Try Altium's autorouter on the 1 open net"}}
 
 
 def test_a_stale_check_a_clean_check_or_no_copper_get_no_offer(monkeypatch, tmp_path):
@@ -70,7 +70,7 @@ def test_route_on_lets_a_board_with_copper_through_the_check_when_it_is_a_rest_r
 
 
 def test_route_board_asks_once_before_any_run_and_the_header_shows_the_open_nets_and_the_size_button():
-    assert "const rest = d.step === 'route' && d.partial !== '1' && d.replace !== '1' ? pvRestOk() : null;" in PREV
+    assert "const rest = d.step === 'route' && d.partial !== '1' && d.replace !== '1' && d.situs !== '1' ? pvRestOk() : null;" in PREV
     assert "againLabel: 'Route all again'" in PREV
     seed = PREV[PREV.index("function pvSeedNote"):PREV.index("function drcChip")]
     assert "pvRest()" in seed and "rest.no_rest ? undefined : rest.open" in seed and "sizeOffer: rest.size" in seed and "rest.open.join(', ')" in seed

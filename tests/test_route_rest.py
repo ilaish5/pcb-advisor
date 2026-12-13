@@ -88,12 +88,21 @@ def test_a_retry_that_closes_a_net_but_breaks_a_routed_one_is_not_taken(monkeypa
     assert res["routed"] == kept["routed"] and [n for n, _ in res["failed"]] == ["B"]
 
 
+def _merge_pour_of_retry_wins():
+    cur = {"items": [], "routed": [], "failed": [], "widths": {}, "planes": {}, "pour": {"net": "G", "mode": "old"}, "pairs": [], "stats": {}}
+    res = dict(cur, pour={"net": "G", "mode": "drops"})
+    return route._merge(cur, res, set(), [])["pour"]["mode"] == "drops"
+
+
 def test_the_merged_report_comes_from_the_accepted_result_only():
     cur = {"items": [], "routed": ["A"], "failed": [("B", "x")], "widths": {}, "planes": {}, "pour": {"net": "G", "mode": "old"},
            "pairs": [{"nets": ["A", "C"]}], "plane_signals": {"layer": "Mid-Layer 2", "nets": 9, "segments": 9}, "stats": {}}
     res = {"items": [], "routed": ["B"], "failed": [], "widths": {}, "planes": {}, "pour": None, "pairs": [], "stats": {}}
     out = route._merge(cur, res, {"B"}, [])
-    assert out["plane_signals"] is None and out["pour"] is None
+    # AG: the ground pour of the kept plan stays in the merged plan (a retry that did not plan the pour net has none of its own);
+    # the plane signals and pairs still come from the accepted result only
+    assert out["plane_signals"] is None and out["pour"] == {"net": "G", "mode": "old"}
+    assert _merge_pour_of_retry_wins()
     assert out["pairs"] == [{"nets": ["A", "C"]}]
 
 

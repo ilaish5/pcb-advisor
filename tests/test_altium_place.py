@@ -646,7 +646,7 @@ def test_resize_and_place_again_is_one_click_wired_through_serve_and_the_page():
     assert '"resize_needs_place": True' in srv and 'data.get("resize")' in srv and "run_step_button(proj, sess, step, data, resize=resize)" in srv
     assert "resize_board(project, bridge, {**resize, \"replace\": True})" in srv        # inside run_step_button, under its hold of STEP_LOCK
     js = (root / "ui" / "js" / "views" / "previews.js").read_text(encoding="utf-8")
-    assert "r.resize_needs_place" in js and "Resizing takes up the routing and places the parts again. Resize and place again?" in js
+    assert "r.resize_needs_place" in js and "Resizing takes up the routing and places the parts again. Place all parts again (removes routing)?" in js
     assert "pvRunStep('place', true, false, false," in js        # Place (Replace) with the progress row, one run
     assert "function askConfirm(" in (root / "ui" / "js" / "core.js").read_text(encoding="utf-8")
 

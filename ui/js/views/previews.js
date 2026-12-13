@@ -494,12 +494,14 @@ function pvUnsyncedBtns(n) {       // the refusal of Draw with saved edits not t
     btn('Draw anyway (your changes are lost)', {size: 'sm', kind: 'line', act: 'altium-step', step: 'draw', replace: '1', discardunsynced: '1', disabled: pvBusy ? true : undefined,
       title: 'Draws the schematic again from the system\'s netlist: the changes you saved in Altium are not in it and are lost (the old file is kept in .advisor-backup)'});
 }
+const pvSitusBtn = rest => rest.situs ? btn(rest.situs, {kind: 'line', act: 'altium-step', step: 'route', situs: '1', disabled: pvBusy ? true : undefined,
+  title: "Altium's own autorouter routes the open nets with everything already routed locked; our router then closes what it leaves. If the result is not clean (open nets, shorts, clearance, planes), your board is put back as it is now."}) : '';
 function pvStepBtn(step, o) {       // o.disabled / o.title: the page can hold the button back with its reason (Outputs: unverified pins)
   const c = PV_STEPS[step];
   o = o || {};
   if (step === 'place' && typeof constraintTargetsOpen === 'function' && constraintTargetsOpen().length) o = {...o, disabled: true, title: 'Pick the part of each constraint listed on the Layout page first'};
   const rest = step === 'route' && !pvBusy && pvAltiumLinked() ? pvRestOk() : null;
-  if (rest) return pvRestBtn(rest.open, 'pri') + btn(c.label, {kind: 'line', act: 'altium-step', step, title: c.title});       // the rest first; the full route asks once (the click handler)
+  if (rest) return pvRestBtn(rest.open, 'pri') + pvSitusBtn(rest) + btn(c.label, {kind: 'line', act: 'altium-step', step, title: c.title});       // the rest first; the full route asks once (the click handler)
   const rep = pvAltiumLinked() ? pvReplaceAction(step, pvNote[c.page], pvBusy) : null;       // the replace is offered where the step is offered
   if (rep) return btn(rep.label, {kind: 'pri', act: 'altium-step', step, replace: '1', title: c.ask, disabled: o.disabled ? true : undefined});       // INSTEAD of the step's own button: pressing that again would only repeat the refusal
   return pvAltiumLinked() ? btn(pvBusy === step ? c.doing : c.label, {kind: o.kind || 'line', act: 'altium-step', step, title: o.title || c.title, disabled: pvBusy || o.disabled ? true : undefined}) : '';
@@ -849,7 +851,7 @@ function pvCompact(text, warnings) {
   return {head: t.slice(0, sp) + ' ...', rest: t.slice(sp).trim(), warnings: warns};
 }
 const pvLastRun = {};       // per step: the resize and ignoreHand of its last run, so that the retry after "Save board" is the same click
-async function pvRunStep(step, replace, partial, closeAltium, resize, ignoreHand, discardUnsynced) {
+async function pvRunStep(step, replace, partial, closeAltium, resize, ignoreHand, discardUnsynced, situs) {
   const c = PV_STEPS[step];
   if (pvBusy) return;
   pvLastRun[step] = {resize: resize || null, ignoreHand: !!ignoreHand, discardUnsynced: !!discardUnsynced};
@@ -859,7 +861,7 @@ async function pvRunStep(step, replace, partial, closeAltium, resize, ignoreHand
   renderCenter(true);
   pvPollStart(false);
   let r = null, lost = false;
-  try { r = await api(c.url, {replace: !!replace, ...(partial ? {keep_partial: true} : {}), ...(closeAltium ? {close_altium: true} : {}), ...(resize ? {resize} : {}), ...(ignoreHand ? {ignore_hand: true} : {}), ...(discardUnsynced ? {discard_unsynced: true} : {})}, {soft: true}); } catch (err) { lost = true; }
+  try { r = await api(c.url, {replace: !!replace, ...(partial ? {keep_partial: true} : {}), ...(closeAltium ? {close_altium: true} : {}), ...(resize ? {resize} : {}), ...(ignoreHand ? {ignore_hand: true} : {}), ...(discardUnsynced ? {discard_unsynced: true} : {}), ...(situs ? {situs: true} : {})}, {soft: true}); } catch (err) { lost = true; }
   pvPollStop();
   await pvFinish(step, r, lost, {replace: !!replace, partial: !!partial});
 }
@@ -928,13 +930,13 @@ async function pvResume() {       // once per page load: a step started before a
 }
 onAct('altium-step', async (el, d, e) => {
   if (el.disabled || !PV_STEPS[d.step]) return;
-  const rest = d.step === 'route' && d.partial !== '1' && d.replace !== '1' ? pvRestOk() : null;
+  const rest = d.step === 'route' && d.partial !== '1' && d.replace !== '1' && d.situs !== '1' ? pvRestOk() : null;
   if (rest) {       // routing all again on a partly routed board: ask once, one click each way, no typed reason
     pvNote.pcb = {kind: 'warn', text: `This takes up the ${rest.routed} routed nets and routes all again (about 20 min). Route the rest instead?`, partial: rest.open, replace: 'route', againLabel: 'Route all again', step: 'route'};
     renderCenter(true);
     return;
   }
-  await pvRunStep(d.step, d.replace === '1', d.partial === '1', false, null, d.ignorehand === '1', d.discardunsynced === '1');
+  await pvRunStep(d.step, d.replace === '1', d.partial === '1', false, null, d.ignorehand === '1', d.discardunsynced === '1', d.situs === '1');
 });
 onAct('alt-update-now', () => { const b = document.querySelector('[data-alt-update]'); if (b) b.click(); else toast('The saved changes show in the bar at the top: press Update from Altium there.'); });       // the banner's own button (altiumsync.js)
 onAct('altium-save-board', async (el, d) => {       // the click is the consent: Altium saves the board (nothing is lost), then the step runs again
@@ -1340,12 +1342,24 @@ async function pcbAfterResize() {       // a resize changes what the stages and 
 /* One resize path for both buttons. A board with routing that the new outline would cut refuses and changes nothing; the student gets ONE
    confirm, and the click resizes and places again (Replace) in one run with the progress row. */
 async function pcbResize(el, w, h, setIdea) {
+  if (pcbOutline && pcbOutline.parts > 0) {       // parts are placed: ONE confirm, the resize and the Place again in one run, or only the outline
+    const ans = await askConfirm({title: 'Resize the board', text: 'The board already has placed parts. Place all parts again for the new size? Every part moves, also the ones you moved by hand, and the routing is removed. Or only change the outline: the parts stay where they are, and any that end up outside the new outline are listed afterwards.',
+      confirm: 'Place all parts again (removes routing)', alt: 'Only change the outline'});
+    if (!ans) return;
+    if (ans === true) {
+      await pvRunStep('place', true, false, false, {width: w, height: h, ...(setIdea ? {set_idea: true} : {})});
+      return;
+    }
+  }
+  const onlyOutline = !!(pcbOutline && pcbOutline.parts > 0);       // the student already chose "Only change the outline": never asked a second time
   el.disabled = true;
   try {
     const r = await api('/api/altium/outline-resize', {width: w, height: h, ...(setIdea ? {set_idea: true} : {})}, {soft: true});
     if (r.resize_needs_place) {
       el.disabled = false;
-      if (await askConfirm({title: 'Resize the board', text: 'Resizing takes up the routing and places the parts again. Resize and place again?', confirm: 'Resize and place again'})) {
+      if (onlyOutline) {
+        toast('Copper would be outside the new outline, so only Place all parts again (removes routing) can do this');
+      } else if (await askConfirm({title: 'Resize the board', text: 'Resizing takes up the routing and places the parts again. Place all parts again (removes routing)?', confirm: 'Place all parts again (removes routing)'})) {
         await pvRunStep('place', true, false, false, {width: w, height: h, ...(setIdea ? {set_idea: true} : {})});       // the run's own answer replaces the old notice and reads the state again
       }
     } else if (r.error) { toast(r.error, null, {bad: true}); el.disabled = false; }       // a refusal is always a failure toast: it stays until dismissed, never a success-looking notice

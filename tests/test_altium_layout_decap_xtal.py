@@ -400,3 +400,20 @@ def test_a_buck_converter_vin_cap_at_4_5_mm_is_still_reported_on_the_read_back()
         out = layout.decap_distance_warnings(doc, [buck, cap])
         assert out and any("C2" in w and "U2" in w for w in out), (role, out)
         assert layout.decap_distance_warnings(doc, [dict(buck, bom_description="LDO voltage regulator"), cap]) == [], role
+
+
+def test_load_caps_are_placed_with_the_crystal_on_the_ic_side_of_its_pads():
+    """The crystal and its two load caps are one group: the caps take the slot between the oscillator pins and the crystal pads before the
+    decoupling caps can fill it, and the crystal stays within XTAL_NEAR_MM. No load-cap finding on the read-back, and each cap's pad is
+    no farther from the IC's oscillator pin than the crystal pad it belongs to."""
+    parts = [mcu(osc=("OSC_IN", "OSC_OUT")), part("Y1", "XTAL", ["OSC_IN", "OSC_OUT"], value="8MHz"),
+             part("C5", "C0402", ["OSC_IN", "GND"], value="12pF"), part("C6", "C0402", ["OSC_OUT", "GND"], value="12pF")]
+    parts += [part(f"C{10 + i}", "C0402", ["+3V3", "GND"], value="100nF") for i in range(4)]
+    plan = layout.plan_placement(parts, FPS, OUT)
+    assert not plan["errors"] and plan["crystals"][0]["max_mm"] <= layout.XTAL_NEAR_MM
+    loads = [f for f in plan["findings"] if f["ref"] in ("C5", "C6")]
+    print(f"\nload-cap findings: {len(loads)}", [f["text"][:90] for f in loads])
+    assert loads == []
+    pins = {p["pin"]: p for p in plan["crystals"][0]["pins"]}
+    for cap, pin in (("C5", "14"), ("C6", "15")):
+        assert d(plan, parts, cap, "1", "U1", pin) <= d(plan, parts, "Y1", pins[pin]["pad"], "U1", pin) + layout.DECAP_TOL_MM

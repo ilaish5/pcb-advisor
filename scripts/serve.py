@@ -2658,6 +2658,8 @@ def _run_step(project, sess, step, data, bridge):
             if step == "erc":
                 import erc_results
                 return erc_results.run_erc(project, bridge)
+            if _truthy(data.get("situs")):        # the one-click "Try Altium's autorouter on the N open nets" (only offered while nets are open)
+                return bridge.route_situs(project)
             # keep_partial only from the "Route the rest and leave X open" button (its click is the consent; the agent's chat path asks for words instead)
             if _truthy(data.get("ignore_hand")):       # the student asked to route everything anew, hand routing included
                 return bridge.route_pcb(project, replace=replace, keep_partial=_truthy(data.get("keep_partial")), keep_hand=False)

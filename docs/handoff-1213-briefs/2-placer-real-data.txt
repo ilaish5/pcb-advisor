@@ -1,0 +1,30 @@
+You are fixing the PCB Advisor placer. Work in the current folder, branch claude/local-batch-ai, from main.
+Rules:
+- Generic code only: never special-case any part, net, designator or board name. Python 3.10.
+- Do not touch tests/acceptance/, shared/reference/ or any hidden corpus. Do NOT run tests/test_step_stop*.py.
+- Run ruff and the placement test files by file.
+- Commit with "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>" and git push -u origin claude/local-batch-ai.
+PROBLEM: AD and AF changed scripts/altium/layout.py (pull to the middle, IC halos, the block move to the centre with an HPWL guard, anchored parts not pulled). Their synthetic tests pass, but LIVE NOTHING CHANGED (docs/e2e-2026-12-08/WIN-RUN-1211.md, section "Live run 13/12 (batches AF AG + Altium sync)"):
+- at 60x60 the left third and the upper-left are empty, and the parts sit in the right two thirds and the bottom;
+- at 70x70 the parts cluster in the top ~40% and the lower half is empty;
+- the same 8 warnings: crystal load caps farther than their crystal, an ESD part 6.9 mm from its connector, decoupling 3 of 5 pins.
+STEP 1, reproduce offline on the REAL project data. The live project is the one whose name is "Final-E2E-1212": look in projects/*/ (project.json or the idea), probably Final-E2E-4L-R2. Find the offline entry point that plans a placement from the project's netlist and footprints without Altium (the code that bridge.place_pcb calls to build the plan, layout.plan... ; also tests that call it), and run it for 60x60 and 70x70. Print:
+- the part bounding box against the board;
+- whether the block move ran or was rejected, and why (HPWL guard? fits? keep-outs?);
+- the load-cap-to-crystal and ESD-to-connector distances.
+STEP 2: find the real cause. Likely candidates:
+- the code paths of AD/AF are not used for this board (another branch of the planner);
+- the guard rejects every move;
+- fixed parts (connectors on edges, mounting holes) pin the cluster;
+- the warnings come from a later step that moves the parts again.
+Fix the cause, not the symptom.
+Expected result on the real data:
+- the parts' bounding box roughly centred, with the spread using the board;
+- the load caps beside their crystal within the rule;
+- the ESD/filter parts within their connector rule;
+- 6 warnings or fewer at 60x60.
+STEP 3: add a test that runs the offline plan on a COPY of that project's data, built as a small fixture in tests/ from the netlist/footprint data (only the data the planner needs, no personal data). It asserts the above and fails on today's main.
+STEP 4, resize friction (live: resizing a placed board whose copper fits was a separate step from Place): when the board already has placed parts, "Set board to W x H" offers ONE confirm:
+- primary: "Resize and place again", the existing resize-then-Place run (run_step_button resize=);
+- secondary: "Only resize".
+Summary in 8 lines, with the before/after numbers from step 1.

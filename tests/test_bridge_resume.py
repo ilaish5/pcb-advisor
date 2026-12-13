@@ -4,12 +4,15 @@ that resumes the paused run, Stop, and the request.txt a run consumes. The bridg
 
 What must hold: a request runs at most ONCE; the answer read is this request's own (never the old run's response.txt / end flag);
 RunMacro is sent only with evidence of a pause and at most twice per call; a sign-in box on a cold start is not a pause."""
+import os
 import threading
 import time
 
 import pytest
 
 from altium import bridge
+
+_REAL_SLEEP = time.sleep          # the fixture caps time.sleep (the same module object as bridge.time): the fake executor keeps real time
 
 
 class Altium:
@@ -106,12 +109,19 @@ class Altium:
             return
         steps = int(self.slow / 0.15)
 
-        def end():
-            (self.dir / "response.txt").write_text("START\nOK 0\nDONE\n")
-            (self.dir / f"end-{tok}.flag").write_text("x")
-        for i in range(1, steps + 1):
-            self.later(0.15 * i, lambda i=i: (self.dir / "log.txt").write_text(f"step {i}\n"))
-        self.later(0.15 * steps + 0.1, end)
+        def put(path, text):               # atomic: a reader never sees the file between the truncate and the write
+            tmp = path.with_name(path.name + ".tmp")
+            tmp.write_text(text)
+            os.replace(tmp, path)
+
+        def sequence():                    # ONE thread, so a late timer on a loaded machine cannot put the end before a step
+            for i in range(1, steps + 1):
+                _REAL_SLEEP(0.15)
+                put(self.dir / "log.txt", f"step {i}\n")
+            _REAL_SLEEP(0.1)
+            put(self.dir / "response.txt", "START\nOK 0\nDONE\n")
+            put(self.dir / f"end-{tok}.flag", "x")
+        self.later(0.0, sequence)
 
     def popen(self, cmd, *a, **k):
         self.cmds.append(cmd)

@@ -1,0 +1,19 @@
+You are fixing PCB Advisor UX findings from a live run. Work in the current folder, branch claude/local-batch-aj, from main.
+Read docs/e2e-2026-12-08/WIN-RUN-1211.md, section "Live run 13/12 (batches AF AG + Altium sync)", and docs/ALTIUM-SYNC.md.
+Rules:
+- Generic code only. Python 3.10.
+- Do not touch tests/acceptance/ or shared/reference/. Do NOT run tests/test_step_stop*.py.
+- Do not edit scripts/altium/layout.py (another batch does).
+- Run ruff and the test files you touch, by file.
+- Commit with "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>" and git push -u origin claude/local-batch-aj.
+Fix each finding with a test:
+1. Wording. The Route gate says "Replace the routes (hand-routed tracks are lost)", but the run keeps hand-routed nets by default. Make the gate text match what the run does: "Route again (nets you routed by hand are kept)". The ignore option is the only one that says the hand routing is replaced.
+2. Visibility. After a Route that kept hand-routed nets, the toolbar line said "nothing to route: every net is already connected", while "kept as you routed them: N nets" and the button "Route again, ignoring my hand routing" were only inside a collapsed chip. Put the kept count in the toolbar line, and put the ignore button in the step's own action row (the one notice area), not hidden.
+3. A Route that routed nothing (all connected) left the board DRC "unchecked (not run)", and the Layout dot red "Fix the board". When nothing was drawn, the board is unchanged: keep the earlier DRC result if the board fingerprint is unchanged; otherwise run the check as a full route does.
+4. After a pure "Set board size", the Layout dot went red "Fix the board" because the DRC is stale. A stale check is not a fault: show amber "Check the board again" with the Check board action, never red. Find where the dot colour comes from (scripts/stages.py or similar) and make stale differ from failing.
+5. The "Update from Altium" preview listed "Value differs from the BOM (not changed): C13 100nF (assumed) (BOM 100nF) ... and 8 more". These are the same value, and the "(assumed)" mark or format differences make noise.
+   - Compare normalised values: strip the assumed marks, and normalise units, case and spaces, so 100nF = 100 nF = 0.1uF.
+   - List only real differences.
+6. Draw with unsynced saved schematic edits (the banner is showing) did not refuse: it offered "Replace the drawing (hand edits are lost)". Per docs/ALTIUM-SYNC.md it must refuse BEFORE any confirm, with "Your saved changes in Altium are not taken in yet. Click Update from Altium first, or Draw anyway (your changes are lost)". The Draw-anyway path is a secondary one-click.
+   - Find why the existing check (the cloud session's altium_watch / hand edits) did not fire. Likely it only checks some files, or the status cache, or the step gate order. Fix the cause.
+Summary in 6 lines.

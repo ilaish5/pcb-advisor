@@ -157,12 +157,14 @@ def _blocks(d, i, n):
 def _footprint_objects(d):
     """Walk a footprint's Data stream: {"pads", "tracks", "arcs", "regions", "texts", "fills", "vias", "bodies"}."""
     res = {"pads": [], "tracks": 0, "arcs": 0, "regions": 0, "texts": 0, "fills": 0, "vias": 0, "bodies": [], "layers": {},
-           "extent": {}}
+           "extent": {}, "mech_layers": {}}
     ext = res["extent"]            # {"silk" | "mech" | "body": [x0, y0, x1, y1] in mils, relative to the footprint origin}
+    per_layer = res["mech_layers"]   # {mechanical layer code: [x0, y0, x1, y1] mil}: the same boxes one layer at a time (a stray outline is told apart)
 
-    def grow(kind, x, y):
-        b = ext.setdefault(kind, [x, y, x, y])
-        b[0], b[1], b[2], b[3] = min(b[0], x), min(b[1], y), max(b[2], x), max(b[3], y)
+    def grow(kind, x, y, layer=None):
+        for box in ((ext.setdefault(kind, [x, y, x, y]),) if layer is None or kind != "mech"
+                    else (ext.setdefault(kind, [x, y, x, y]), per_layer.setdefault(layer, [x, y, x, y]))):
+            box[0], box[1], box[2], box[3] = min(box[0], x), min(box[1], y), max(box[2], x), max(box[3], y)
 
     def layer_kind(layer):
         return "silk" if layer in (33, 34) else "mech" if 57 <= layer <= 72 else None
@@ -195,13 +197,13 @@ def _footprint_objects(d):
                 if len(blk) >= 33 and layer_kind(blk[0]):
                     x1, y1, x2, y2 = struct.unpack("<4i", blk[13:29])
                     for x, y in ((x1, y1), (x2, y2)):
-                        grow(layer_kind(blk[0]), x / MIL, y / MIL)
+                        grow(layer_kind(blk[0]), x / MIL, y / MIL, blk[0])
             elif kind == 1:
                 res["arcs"] += 1
                 if len(blk) >= 41 and layer_kind(blk[0]):
                     cx, cy, r = struct.unpack("<3i", blk[13:25])
                     for x, y in ((cx - r, cy - r), (cx + r, cy + r)):          # the full circle: never smaller than the arc
-                        grow(layer_kind(blk[0]), x / MIL, y / MIL)
+                        grow(layer_kind(blk[0]), x / MIL, y / MIL, blk[0])
             elif kind == 11:
                 res["regions"] += 1
             elif kind == 6:
