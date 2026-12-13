@@ -1329,6 +1329,15 @@ async function pcbAfterResize() {       // a resize changes what the stages and 
 /* One resize path for both buttons. A board with routing that the new outline would cut refuses and changes nothing; the student gets ONE
    confirm, and the click resizes and places again (Replace) in one run with the progress row. */
 async function pcbResize(el, w, h, setIdea) {
+  if (pcbOutline && pcbOutline.parts > 0) {       // parts are placed: ONE confirm, the resize and the Place again in one run, or only the outline
+    const ans = await askConfirm({title: 'Resize the board', text: 'The board already has placed parts. Resize and place them again for the new size, or only change the outline and leave the parts where they are?',
+      confirm: 'Resize and place again', alt: 'Only resize'});
+    if (!ans) return;
+    if (ans === true) {
+      await pvRunStep('place', true, false, false, {width: w, height: h, ...(setIdea ? {set_idea: true} : {})});
+      return;
+    }
+  }
   el.disabled = true;
   try {
     const r = await api('/api/altium/outline-resize', {width: w, height: h, ...(setIdea ? {set_idea: true} : {})}, {soft: true});

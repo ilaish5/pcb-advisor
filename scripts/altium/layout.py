@@ -42,6 +42,8 @@ BULK_F = 10e-6           # a cap above this is bulk, not decoupling: placed near
 XTAL_RELAX_MM = 3.0      # a crystal that finds no place within XTAL_NEAR_MM beside the others is also offered the places up to this much beyond it
 XTAL_RELAX_PLACES = 60   # ... but only the nearest this many of them (by the farthest pad)
 XTAL_NEAR_MM = 5.0       # a crystal farther than this from the MCU oscillator pins gets a finding (placement guideline, ST AN2867)
+MIDDLE_PULL = 0.4       # how far (share of the way) an IC's target is drawn towards the middle of the board: half way left a ground pad of the
+                        # 60-part STM32 board no room for its drop via to the pour (tests/test_stm32_board_offline.py); 0.4 keeps it
 SPREAD_FILL = 1.0       # the ICs (with their caps and room to route) are spread over this share of the board; a smaller share packs the ICs and leaves a tight board without room for the last
 SPREAD_MAX_MM = 12.0     # the largest extra margin round an IC for that
 MAX_FILL = 0.55         # courtyard area / board area above which we refuse: nothing is left for routing
@@ -443,8 +445,30 @@ def footprint_extent(fp):
     """The real extent of a read_pcblib footprint, mm, relative to its origin: the union of its pads (turned as they are), its
     silkscreen, its mechanical layers (courtyard, assembly) and the outline of its 3D body. A part is as big as the biggest of them,
     not as its pads: a connector's shell and plug end are far outside its pads. None when there is nothing."""
+    return _union(_extent_boxes(fp))
+
+
+STRAY_BODY_MM = 3.0     # a 3D body outline farther than this from the part's own copper and silkscreen is a model that sits beside the part
+
+
+def _touches(a, b, gap):
+    return a[0] - gap <= b[2] and b[0] - gap <= a[2] and a[1] - gap <= b[3] and b[1] - gap <= a[3]
+
+
+def _extent_boxes(fp):
+    """The boxes (mm, relative to the origin) a footprint takes room with: pads, silkscreen, mechanical outlines, 3D body. A 3D body that
+    stands apart from the pads and the silkscreen (STRAY_BODY_MM) is an offset model, not the part (a library import that put the model
+    beside the footprint), and the mechanical outline that wraps it (a generated courtyard) goes with it: counted, they wall off an
+    area several times the part's own (a SIM socket of 47 x 26 mm round a 15 mm part), and no board is placed round that."""
     ext = fp.get("extent") or {}
-    return _union([pads_box(fp)] + [[v * MIL for v in ext[k]] for k in ("silk", "mech", "body") if ext.get(k)])
+    core = _union([pads_box(fp), _silk_box(fp)])
+    body = [v * MIL for v in ext["body"]] if ext.get("body") else None
+    mech = ([[v * MIL for v in b] for b in fp["mech_layers"].values()] if fp.get("mech_layers")
+            else [[v * MIL for v in ext["mech"]]] if ext.get("mech") else [])
+    if body and core and not _touches(core, body, STRAY_BODY_MM):
+        mech = [m for m in mech if not _touches(m, body, 0.0)]
+        body = None
+    return [pads_box(fp), _silk_box(fp)] + mech + [body]
 
 
 def _silk_box(fp):
@@ -465,8 +489,8 @@ def opening_dir(fp):
     """The way a connector footprint opens (degrees, 0 = +x, 90 = +y, rotation 0), from where the part reaches out from its pads:
     the silkscreen and mechanical outline (the plug side) against the centre of the copper. None when it cannot be told (the outline
     is centred on the pads, less than OPEN_MIN_MM off)."""
-    pb, ext = pads_box(fp), fp.get("extent") or {}
-    outline = _union([[v * MIL for v in ext[k]] for k in ("silk", "mech") if ext.get(k)])
+    pb = pads_box(fp)
+    outline = _union(_extent_boxes(fp)[1:-1])         # silkscreen and mechanical outlines, a stray 3D body's wrapper left out
     if pb is None or outline is None:
         return None
     pads = [_pad_rect(p) for p in fp.get("pads", []) if "x" in p]
@@ -533,9 +557,9 @@ def opening_guess(fp, part=None):
     px = sum((b[0] + b[2]) / 2 for b in pads) / len(pads)
     py = sum((b[1] + b[3]) / 2 for b in pads) / len(pads)
     axis, rows = _pad_rows(fp)
-    body = (fp.get("extent") or {}).get("body")
+    body = _extent_boxes(fp)[-1]            # mm; None for a body that stands apart from its pads (an offset model tells nothing)
     if body:
-        bx, by = (body[0] + body[2]) / 2 * MIL - px, (body[1] + body[3]) / 2 * MIL - py
+        bx, by = (body[0] + body[2]) / 2 - px, (body[1] + body[3]) / 2 - py
         if axis and rows:                   # a part with pad rows opens across them: the body offset along the rows tells nothing
             bx, by = (0.0, by) if axis == "x" else (bx, 0.0)
         if math.hypot(bx, by) >= OPEN_MIN_MM:
@@ -1013,13 +1037,13 @@ def _plan_placement(parts, footprints, outline, clearance_mm, keep, connector_di
     cx, cy = (outline[0] + outline[2]) / 2, (outline[1] + outline[3]) / 2
     # spread: the search for a free place runs outwards from the target and takes the nearest one, so with nothing else pulling, the
     # parts pack tight round the first placed (a connector on an edge) and leave the rest of the board empty, and the router has no
-    # channels. Two pulls: targets are drawn towards the board middle (half way, always), and every IC keeps a margin round it that
+    # channels. Two pulls: targets are drawn towards the board middle (MIDDLE_PULL of the way, always), and every IC keeps a margin round it that
     # grows with the free area per IC (SPREAD_FILL of the board shared by the ICs), up to SPREAD_MAX_MM.
     ic_cell = board * SPREAD_FILL / max(1, len(ics))
 
     def toward_middle(tgt):
         """The cluster is drawn towards the middle of the board instead of crowding the connector."""
-        return (tgt[0] + cx) / 2, (tgt[1] + cy) / 2
+        return tgt[0] + (cx - tgt[0]) * MIDDLE_PULL, tgt[1] + (cy - tgt[1]) * MIDDLE_PULL
 
     def spread_mm(ref):
         """Extra margin round an IC: half the difference between the side of its share of the board and its own side."""
@@ -1958,39 +1982,55 @@ def _plan_placement(parts, footprints, outline, clearance_mm, keep, connector_di
                     b[0], b[1], b[2], b[3] = min(b[0], x), min(b[1], y), max(b[2], x), max(b[3], y)
         return sum((b[2] - b[0]) + (b[3] - b[1]) for b in spans.values())
 
-    block = [r for r in placed if r not in conns and r not in keep and r not in fixed and r not in cap_of_conn and r not in esd_on_path]
-    if any(r in last_pose for r in block):     # an IC put back where it stood (poses) keeps that spot and its caps' recorded offsets: no block move
-        block = []
-    if block:
+    def centre_block():
+        """Moves the cluster of the parts placed so far (not the connectors, nor the parts tied to one, nor those the student fixed) as one piece so
+        that its box is centred on the board, as far as it can go (see the shifts below)."""
+        block = [r for r in placed if r not in conns and r not in keep and r not in fixed and r not in cap_of_conn and r not in esd_on_path]
+        if not block or any(r in last_pose for r in block):     # an IC put back where it stood (poses) keeps that spot and its caps' recorded offsets: no block move
+            return
         wire0 = hpwl()
         bb = _union([placed[r]["box"] for r in block])
-        for f in (1.0, 0.5):
-            dx = round(f * (cx - (bb[0] + bb[2]) / 2) / STEP_MM) * STEP_MM
-            dy = round(f * (cy - (bb[1] + bb[3]) / 2) / STEP_MM) * STEP_MM
-            if not (dx or dy):
-                break
+        want_x, want_y = cx - (bb[0] + bb[2]) / 2, cy - (bb[1] + bb[3]) / 2
+        tried = set()
+        shifts = []         # the whole way first, then shorter ones, then one axis at a time: a dense block rarely has room to move both ways
+        for f in (1.0, 0.75, 0.5, 0.25):
+            for ax, ay in ((1, 1), (1, 0), (0, 1)):
+                sx = round(f * ax * want_x / STEP_MM) * STEP_MM
+                sy = round(f * ay * want_y / STEP_MM) * STEP_MM
+                if (sx or sy) and (sx, sy) not in tried:
+                    tried.add((sx, sy))
+                    shifts.append((sx, sy))
+        for dx, dy in shifts:
             old = {r: placed[r] for r in block}
             for r in block:
                 drop_obstacle(old[r]["box"])
                 drop_obstacle(old[r]["label"])
-            ok = True
-            for r in block:
-                o = old[r]
-                side = free(r, o["rot"], o["x"] + dx, o["y"] + dy, EDGE_MM + 0.5)
-                if not side:
-                    ok = False
+            # the block moves as one piece, so its members keep their gaps to each other (a crystal stands closer to its IC than `gap`
+            # and each keeps its designator side): every box and label is moved as it is and judged against the parts that stay
+            # (and the board edge) with the block off the board, and only then are they all put down
+            ox0, oy0, ox1, oy1 = outline[0] + EDGE_MM + 0.5, outline[1] + EDGE_MM + 0.5, outline[2] - EDGE_MM - 0.5, outline[3] - EDGE_MM - 0.5
+            moved = {r: (_moved(old[r]["box"], dx, dy), _moved(old[r]["label"], dx, dy)) for r in block}
+            ok = all(
+                all(ox0 <= q[0] and q[2] <= ox1 and oy0 <= q[1] and q[3] <= oy1 and not blocked(*q) for q in pair)
+                and all(not (o2 and _box_gap(pair[0], o2["box"]) < mm) for other, mm in apart_of.get(r, ())
+                        for o2 in [placed.get(other)] if other not in block)
+                for r, pair in moved.items())
+            if ok:
+                for r in block:
+                    nb, nl = moved[r]
+                    add_obstacle(nb)
+                    add_obstacle(nl)
+                    placed[r] = {"x": old[r]["x"] + dx, "y": old[r]["y"] + dy, "rot": old[r]["rot"], "box": nb, "label": nl}
+                if hpwl() <= wire0 * 1.02 + 1e-9:      # centring never lengthens the wiring (parts tied to a connector at the edge stay near it)
                     break
-                commit(r, o["x"] + dx, o["y"] + dy, o["rot"], side)
-            if ok and hpwl() <= wire0 * 1.02 + 1e-9:      # centring never lengthens the wiring (parts tied to a connector at the edge stay near it)
-                break
-            ok = False
-            for r in block:
-                if placed[r] is not old[r]:
+                for r in block:                        # too much wire: this shift is taken back
                     drop_obstacle(placed[r]["box"])
                     drop_obstacle(placed[r]["label"])
+            for r in block:
                 placed[r] = old[r]
                 add_obstacle(old[r]["box"])
                 add_obstacle(old[r]["label"])
+    centre_block()
 
     # 3. decoupling caps first (beside the supply pin), then the others by how tied they are to placed parts
     others.sort(key=lambda r: -len(_shared(r, info, placed)))
@@ -2092,6 +2132,9 @@ def _plan_placement(parts, footprints, outline, clearance_mm, keep, connector_di
             errors.append(f"{ref}: no free place inside the board; make the board bigger{figures}")
             continue
         commit(ref, *hit[:3], side=hit[3])
+    for r in bands:         # nothing is placed any more: the fan-out bands wall off nothing
+        drop_obstacle(r)
+    centre_block()          # the parts placed since are inside the cluster now: the whole of it is centred again, as far as it can go
     for ref in placed:
         if ref in keep and ref not in fixed:
             continue

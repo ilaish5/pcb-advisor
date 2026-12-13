@@ -459,9 +459,9 @@ function askConfirm(o) {
     dlg.className = 'dlg';
     dlg.setAttribute('aria-labelledby', 'dlg-title');
     dlg.innerHTML = `<form method="dialog"><h2 id="dlg-title">${esc(o.title || '')}</h2><p>${esc(o.text || '')}</p>
-      <div class="acts"><button type="button" class="btn" data-cancel>Cancel</button><button type="submit" class="btn pri" value="ok">${esc(o.confirm || 'OK')}</button></div></form>`;
+      <div class="acts"><button type="button" class="btn" data-cancel>Cancel</button>${o.alt ? `<button type="submit" class="btn" value="alt">${esc(o.alt)}</button>` : ''}<button type="submit" class="btn pri" value="ok">${esc(o.confirm || 'OK')}</button></div></form>`;
     dlg.querySelector('[data-cancel]').addEventListener('click', () => dlg.close('cancel'));
-    dlg.addEventListener('close', () => { const ok = dlg.returnValue === 'ok'; dlg.remove(); resolve(ok); });
+    dlg.addEventListener('close', () => { const v = dlg.returnValue; dlg.remove(); resolve(v === 'ok' ? true : v === 'alt' ? 'alt' : false); });       // o.alt (a second choice) answers 'alt', only when asked for
     document.body.appendChild(dlg);
     dlg.showModal();
   });
