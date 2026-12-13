@@ -93,7 +93,9 @@ def _judge(project, line, ds):
     bad = [(ref, r) for ref, r in results if r["verify"] == "mismatch"]
     if bad:
         issues = [f"{ref}: {i}" for ref, r in bad for i in r["issues"]]
-        return {"verify": "mismatch", "issues": "not as in the datasheet's pin table: " + "; ".join(issues[:12])}
+        said = "not as in the datasheet's pin table: " + "; ".join(issues[:12])
+        # names_only holds the sentence it speaks of, so it dies with it when anything else rewrites the issues
+        return {"verify": "mismatch", "issues": said, "names_only": said if all(r.get("names_only") for _, r in bad) else ""}
     weak = [(ref, r) for ref, r in results if r["verify"] != "pass"]
     if weak:
         return {"verify": "unchecked", "issues": "; ".join(f"{ref}: {i}" for ref, r in weak for i in r["issues"])[:600]}

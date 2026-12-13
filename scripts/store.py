@@ -456,6 +456,8 @@ def _bom(project, write):
         l["library"] = manifest_status(library_status(l, entry), man.get(l["key"]))
         l["library_entry"] = ui_entry(entry)
         l["pins_status"], l["pins_issues"] = pins_status(l, entry, project, wired=wired)
+        # a conflict of names alone (verify_part): the tag says so; it stays a mismatch with its own look everywhere
+        l["pins_names_only"] = l["pins_status"] == "mismatch" and bool(l["pins_issues"]) and (entry or {}).get("names_only") == l["pins_issues"]
         l["pins_basis"] = pins_basis(project, l, entry, l["pins_status"])
         l["pins_evidence"] = (pins_evidence(project, l, entry)[0] if l["pins_status"] == "verified" and l["pins_basis"] == "datasheet" else None)
         l["pin_decision"] = _decision_view(project, l, entry) if l["pins_status"] == "accepted" else None

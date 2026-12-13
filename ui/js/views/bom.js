@@ -86,6 +86,7 @@ function bomStatus(l) {
     return {text: 'Missing', tone: 'bad', say: 'The library build made no model for this part.'};
   }
   if (bs === 'error' || l.library === 'error') return {text: 'Footprint error', tone: 'bad', say: 'The footprint has errors, so it is not drawn, placed or made.'};
+  if (l.pins_status === 'mismatch' && l.pins_names_only) return {text: 'Names differ', tone: 'warn', say: 'Look and confirm: ' + l.pins_issues};
   if (l.pins_status === 'mismatch') return {text: 'Pins conflict', tone: 'bad', say: 'The pins differ from the datasheet: look at them and confirm or fix them.'};
   // B15: a datasheet is linked but the check could not read it (a scan, a table that reads as noise): said on the row, with what to do
   if (r && r.ds_unreadable && (l.pins_status === 'unverified' || l.pins_status === 'not_checked'))
