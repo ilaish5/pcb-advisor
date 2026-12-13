@@ -5405,6 +5405,9 @@ class Handler(BaseHTTPRequestHandler):
             from altium import layout
             size = layout.board_size({"goal": str(data.get("text") or "")[:3000]})
             return self._send(200, {"width_mm": size[0], "height_mm": size[1]} if size else {})
+        if path == "/api/idea/size-text":      # "Update the text": the size words of the idea's texts take the board's size (nothing else changes)
+            store.align_size_text(proj)
+            return self._send(200, state())
         if path == "/api/idea/layers":      # the copper layer count chosen in the Idea: 2 or 4, anything else is refused with the reason
             try:
                 project_mod.set_layers(proj, data.get("layers"))
@@ -5661,7 +5664,10 @@ class Handler(BaseHTTPRequestHandler):
                     res = _gated(proj, bridge, "altium.resize_outline", lambda: bridge.resize_outline(proj, data.get("width"), data.get("height")),
                                  hold=False)      # no run line and no Stop on this button: a window of Altium's is refused at once, never waited for
                     if _truthy(data.get("set_idea")) and not res.get("problems"):
+                        import idea_stale
+                        before = idea_stale.want_size(store.load_idea_working(proj))
                         store.set_board_size(proj, data.get("width"), data.get("height"))      # a recommended size the student took is the idea's size too
+                        store.align_size_text(proj, owned_only=True, old=before)      # and the size words of the text the system wrote follow in the same step
             except bridge.BridgeError as exc:
                 return self._send(409, {"error": str(exc)})
             finally:

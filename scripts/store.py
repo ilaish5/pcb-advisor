@@ -2893,6 +2893,27 @@ def set_board_size(project, width, height, unit="mm"):
     return size
 
 
+def align_size_text(project, owned_only=False, old=None):
+    """Replace only the size words ("60 x 60 mm") that differ from the idea's board size, in the description and the requirement texts.
+    owned_only: only text the system wrote (agent's description, agent's requirements); otherwise also the student's own words (their click).
+    old: the board size before the change, sorted [a, b] mm, when known. Returns how many texts changed."""
+    import idea_stale
+    idea = load_idea_working(project)
+    n = 0
+    if idea.get("goal") and (not owned_only or idea.get("goal_by") == "agent"):
+        new = idea_stale.rewrite_size(idea["goal"], idea, old)
+        if new != idea["goal"]:
+            idea["goal"], n = new, n + 1
+    for it in idea.get("agreed") or []:
+        if isinstance(it, dict) and it.get("text") and (not owned_only or it.get("by") == "agent"):
+            new = idea_stale.rewrite_size(str(it["text"]), idea, old)
+            if new != it["text"]:
+                it["text"], n = new, n + 1
+    if n:
+        save_idea_draft(project, idea)
+    return n
+
+
 def confirm_idea(project):
     """Confirm the idea: the draft (if any) is saved first, then the saved idea is marked confirmed."""
     idea = load_idea_working(project)
