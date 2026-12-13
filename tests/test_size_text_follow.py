@@ -90,3 +90,43 @@ def test_a_board_topic_with_a_part_size_and_the_outline_is_never_rewritten():
     one = "QFN 5 x 5 mm"
     assert not st.about_board(one, st.SIZE.search(one), None, "Parts")
     assert st.about_board("60 x 60 mm, 4 layers", st.SIZE.search("60 x 60 mm, 4 layers"), None, "Board")
+
+
+def test_c29_size_fields_make_the_system_description_follow_even_without_the_word_board(empty):
+    idea = store.load_idea(empty)
+    idea["goal"] = "A small sensor node, about 50x50 mm, powered by USB"
+    idea["goal_by"] = "agent"
+    idea["agreed"] = [{"topic": "Mine", "text": "I want about 50x50 mm", "status": "confirmed", "by": "student"}]
+    store.save_idea(empty, idea)
+    store.set_board_size(empty, 50, 50)
+    store.set_board_size_following(empty, 60, 60)
+    got = store.load_idea_working(empty)
+    assert got["goal"] == "A small sensor node, about 60 x 60 mm, powered by USB"
+    assert got["agreed"][0]["text"] == "I want about 50x50 mm"          # the student's words stay (their one click)
+    assert store.set_board_size_following(empty, 60, 60) == {"width_mm": 60.0, "height_mm": 60.0}
+
+
+def test_c29_a_size_typed_in_the_field_leaves_a_confirmed_idea_with_nothing_pending(empty):
+    """The size and the system's text move together in the SAVED idea: no draft, no "changes pending", nothing for Revert to undo."""
+    _idea(empty)
+    idea = store.load_idea(empty)
+    idea["confirmed"] = True
+    store.save_idea(empty, idea)
+    assert store.set_board_size_following(empty, 70, 70)
+    assert not store.has_idea_draft(empty)
+    assert store.idea_draft_info(empty)["changes"] == 0
+    saved = store.load_idea(empty)
+    assert saved["goal"] == "Sensor-hub board, 70 x 70 mm" and saved["agreed"][0]["text"] == "Board 70 x 70 mm, 2 layers"
+    assert saved["agreed"][1]["text"] == "I want a 60x60 mm board please"            # the student's own words stay
+    assert saved.get("confirmed") and not saved.get("changed_since_confirm")
+
+
+def test_c29_with_a_draft_open_the_draft_and_the_saved_idea_both_follow(empty):
+    _idea(empty)
+    draft = store.load_idea(empty)
+    draft["agreed"].append({"topic": "Extra", "text": "Needs a USB port", "status": "proposed", "by": "student"})
+    store.save_idea_draft(empty, draft)
+    store.set_board_size_following(empty, 70, 70)
+    assert store.load_idea(empty)["goal"].endswith("70 x 70 mm")
+    assert store.load_idea_working(empty)["goal"].endswith("70 x 70 mm") and store.has_idea_draft(empty)
+    assert store.idea_draft_info(empty)["changes"] == 1                              # only the student's own requirement is pending
