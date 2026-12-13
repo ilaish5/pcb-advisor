@@ -18,7 +18,7 @@ reach it.
   beside the PcbDoc). A replace placement compares the saved board with that record: a part you moved or turned on the top side stays
   exactly where you put it and the others are placed around it (`bridge.hand_moved`). A part moved to the bottom side is placed on top
   again, with a warning. `ignore_hand` in the Place request places everything anew.
-- **Draw again does not lose wiring.** A redraw of a sheet you edited by hand and saved, and did not take in, is refused: press Update
+- **Draw again does not lose wiring.** A redraw of a sheet you edited by hand and saved, and did not take in, is refused, before any "replace?" question (the refusal comes first, the page offers Update from Altium and, as a second click, "Draw anyway (your changes are lost)"): press Update
   from Altium first. After the update the redraw keeps your wiring and parts (they are in the netlist) and lays the sheet out anew.
 
 - **Route again keeps hand routing.** After every route the tool records the tracks, arcs and vias it drew, per net

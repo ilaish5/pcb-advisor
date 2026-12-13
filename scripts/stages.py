@@ -301,8 +301,10 @@ def pcb_stage(project, model, lt):
         return _stage("pcb", "in_progress", "Routed, board check not run", next_={"label": "Check the board", "act": "go:pcb"})
     if not chk["complete"]:
         return _stage("pcb", "in_progress", "The board check stopped at Altium's violation limit: fix some, check again" if chk.get("stopped") else "The board check report was incomplete: run it again", "warn", 0, next_={"label": "Check the board", "act": "go:pcb"})
+    if chk["stale"]:       # a check that is out of date (a resize, a hand edit) is not a fault: amber, one click to check again, never "Fix the board"
+        return _stage("pcb", "issues", "The board changed since the last check: check it again", "warn", 1, next_={"label": "Check the board again", "act": "go:pcb"})
     if chk["total"]:
-        extra = "; the board changed since" if chk["stale"] else ""
+        extra = ""
         split = _drc_split(project, chk)
         if split and split["not_routed"]:       # no copper yet: the unrouted nets are said first, never hidden in a "0 to fix"
             n = split["not_routed"]
@@ -317,8 +319,6 @@ def pcb_stage(project, model, lt):
             return _stage("pcb", "issues", "Board check: " + words + extra, "bad" if split["fix"] else "warn", split["fix"],
                           next_={"label": "Fix the board" if split["fix"] else "See the board check", "act": "go:pcb"})
         return _stage("pcb", "issues", "Board check: " + _drc_words(chk) + extra, "bad", chk["total"], next_={"label": "Fix the board", "act": "go:pcb"})
-    if chk["stale"]:
-        return _stage("pcb", "issues", "The board changed since the last check: check it again", "warn", 1, next_={"label": "Check the board", "act": "go:pcb"})
     if _routing_unchecked(project):       # the check did not run the Un-Routed Net rule: "clean" would say the copper is complete, which nothing on record says
         return _stage("pcb", "issues", "Board check: routing completeness not checked", "warn", 1, next_={"label": "Check the board", "act": "go:pcb"})
     return _stage("pcb", "clean", "Board check clean", next_=_go("rules", "Next: Rules"))
