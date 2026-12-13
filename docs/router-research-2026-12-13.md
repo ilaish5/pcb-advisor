@@ -1,0 +1,274 @@
+# Router research: finishing a partly routed 4-layer board (13/12/2026)
+
+Branch: `claude/epic-lichterman-ff9c81` (research only, nothing merged). Base: main at `e112d65` (0939a27 + the live run log).
+Method: code reading plus offline Python experiments on the real board files of the 13/12 live run (`Final-E2E-1212`, its
+`.advisor-backup/` copies). Altium was not run. Every number below comes from a script run here; the scripts live in the session
+scratchpad and are described in the appendix, so they can be run again.
+
+## Summary
+
+1. **The 4-layer refusal is a false positive.** `capability_check` refuses because of 8 *cut-out* regions (`kind` 1, no copper)
+   that the tool itself draws on Mid-Layer 1 and 2 around the board's 4 unplated holes. It does not refuse because of inner tracks
+   (there were none), because planes are missing from the model, or because the negotiated engine uses `nl=2`.
+2. **Removing the gate is not enough.** Three problems sit behind it, found by reading the code:
+   - (a) The drawing step sends `ROUTEBEGIN <doc> 0`. Altium refuses that on a board that already has copper, so a rest run that
+     closes a net cannot draw it.
+   - (b) A rest run on a drawn board never rips anything up. `plan_rest` only runs on the kept in-memory plan; otherwise the open
+     nets are routed around all the copper as fixed obstacles.
+   - (c) Nothing is poured again, so a new via or Mid-Layer 2 track would sit inside the existing plane copper.
+3. **The open net in the live run cannot be closed without rip-up.** The search covered every reachable cell and found no way
+   from SW2-1 to U1-44 around the drawn copper. That held on 2 layers, on 3 layers (Mid-Layer 2 opened for signals), and with
+   vias allowed inside the net's own pads. A neck is already used (the board's minimum is 0.127 mm), via-in-pad does not fit a
+   0.5 mm-pitch LQFP pin, and an extra layer needs a via that the enclosed pin cannot reach. The one generic lever is **rip-up**:
+   moving the tracks that wall the pin in.
+4. **Placement is the bigger lever.** The 60×60 placement that left the net open is *the same placement* that once routed 32/32
+   (no part moved). The 70×70 placement that routed in about 7.5 min is *more compact* than the 60×60 one:
+   - spread of the pads: 44×38 mm against 53×47 mm;
+   - total signal wirelength (HPWL): 544 mm against 907 mm (40 % less);
+   - distance between the open net's two pins: 19 mm against 35 mm.
+
+   The extra room at 70×70 did not do it. The shorter wiring did.
+
+**Recommendation:**
+- Do steps 1, 2 and 4 of the plan below (about 60 lines of Python, no new Pascal). With them, "Route the rest" on a 4-layer board
+  rips up the neighbours of the open net, redraws the whole route with `ROUTEBEGIN 1` and pours the planes again, exactly as a full
+  route does.
+- Treat placement wirelength as the main fix for "at 60×60 one net stays open". That work belongs to the placer batch running in
+  parallel; nothing here touches the placer.
+
+---
+
+## Q1. Why exactly does the rest path refuse 4-layer boards?
+
+### Evidence
+
+Backup `20261213-013342` is the 60×60 board, 31/32 routed with BOOT0 open, just before the 01:32 refusal. `read_pcbdoc` lists these
+objects on inner layers (codes 2–31 and 39–54), outside any footprint:
+
+| layer | object | polygon | kind | net | bbox (mm) |
+|---|---|---|---|---|---|
+| 2 (Mid-Layer 1) | region | yes | 0 (copper) | pour GND | 25.7–85.1 × 25.7–85.1 |
+| 2 | region ×4 | no | **1 (cut-out)** | – | 1.8 × 1.8 and 1.5 × 1.5 squares at the 4 NPTH holes |
+| 3 (Mid-Layer 2) | region | yes | 0 | pour +3V3 | the same |
+| 3 | region ×4 | no | **1 (cut-out)** | – | the same 4 squares |
+
+There are no tracks, arcs, fills or vias on layers 2 or 3. All 483 tracks are on layer 1 or 32, and vias carry no layer code.
+
+`route.inner_copper(doc, layers=4)` (`scripts/altium/route.py:2467`) exempts only regions with `polygon` true on the two plane
+layers. The 8 cut-outs have `polygon` false, so it returns `[2, 3]`. `capability_check` then says "the board has copper on inner
+layers (layer codes 2, 3): this router draws two copper layers only", which is the text seen live.
+
+The cut-outs come from the tool itself. `route_commands` → `_pour_lines` sends one `CUTOUT` per keep-out before each `POLY`, and
+`npth_keepouts` makes one keep-out per unplated hole. **Every 4-layer board with a mounting hole is therefore refused**, from the
+first rest click on. The same refusal reaches the page through `stages.inner_copper` → `board_results._route_rest` → `no_rest`
+(commit 52aac47), so the page now hides "Route the rest" on such boards rather than fixing the cause.
+
+With one changed condition (a region of `kind` ≠ 0 is not copper) the same file gives `inner_copper(doc, 4) == []`. That was
+checked on the real file.
+
+### Are the other suspected causes real?
+
+- **Inner-layer copper not read as fixed obstacles:** true, but it was not the cause here. `fixed_shapes` maps layers with
+  `_both()`, and `_both(2) == _both(3) == ()`. Tracks, arcs and fills on Mid-Layer 2 are dropped, not treated as obstacles. That
+  matters as soon as a full route has put signals on Mid-Layer 2 (`plane_signals`). On this board there were none.
+- **Plane layers not modelled:** the planes are modelled in the planner (`planes`, drop vias, `pour_cut` / `solid_cut`). With
+  `pour_fixed`, a pour on layer 2 or 3 is still dropped by `_both()`, so in a rest run the inner pours are not obstacles. That is
+  right only if the planes are poured again afterwards, which the rest run does not do (see Q2 c).
+- **negotiate working with `nl=2`:** not a cause. `negotiate.plan` with `layers=4` and a plane on mid2 first runs `nl=2`, then
+  `nl=3` (Mid-Layer 2 for signals) when nets stay open (`negotiate.py:980`). The rest call passes `layers` through.
+
+## Q2. What is the smallest sound change?
+
+### What sits behind the gate (by reading; not seen live, because no 4-layer rest run has ever got past the gate)
+
+- **(a) Drawing refuses to add copper.**
+  - For a rest run `route_on` calls `route.route_commands(pcb, items, replace=False, …)`, which starts with
+    `("ROUTEBEGIN", doc, "0")`.
+  - `PcbRouteBegin` (`AdvisorBridge.pas:2326`) answers `ERR the board already has N tracks, vias or pours; nothing was changed`
+    whenever the board has copper and replace is not 1.
+  - `run_commands` turns any `ERR` into `BridgeError`, and `route_on` restores the backup. The same Altium text was seen in the
+    5/12 cloud walk (`docs/cloud-2026-12-05/walks/w3-timeline.txt:563`), there from PCBCHECK.
+  - So a rest run that *does* close a net would still end in "Altium refused a step". That holds on 2-layer boards too.
+  - The rest runs seen live all closed nothing, so they returned before drawing ("a rest run that closed nothing draws nothing",
+    `bridge.py:3986`). That is why the problem never showed.
+- **(b) No rip-up on a drawn board.**
+  - With `rest_nets` the cache key is `""` (`bridge.py:3952`), so the kept plan is never used and `plan_rest` is never called.
+  - Instead `route.plan_routes(only=rest)` routes the open nets with every existing track as a fixed shape.
+  - The rip-up that `plan_rest` does (rings of 4 mm, then 10 mm, then every net) exists only for "Route the rest and leave X open"
+    right after a failed full route, when nothing is drawn yet.
+  - There is also no "delete the copper of net N" command in `AdvisorBridge.pas`.
+- **(c) No repour.**
+  - The rest run sends `planes=None` and `pour_net=None` to `route_commands`, so no `POLY` is sent.
+  - A new via of the rest net through Mid-Layer 1 and 2, or a new Mid-Layer 2 track, would sit inside copper that was poured
+    before it existed: a short in the DRC, then a restore.
+  - The `P.Rebuild` calls in the .pas follow `POLY` (`AdvisorBridge.pas:2470`) and `SETSHAPE`. There is no command that pours an
+    existing polygon again.
+- **(d) Mid-Layer 2 copper not seen as an obstacle** (`_both(3) == ()` in `fixed_shapes`, see Q1). `_violations` does know
+  layer 3 (`lay = {1: TOP, 32: BOT, 3: 2}`), so the final exact check would catch a clash, but only by dropping the net.
+
+### Recommended plan (smallest sound change)
+
+The idea is to rebuild the kept plan from the board's own copper and reuse the full-route drawing. A rest run on a drawn board then
+becomes: read the copper as a plan → `plan_rest` (rip-up, accepted only if no routed net is lost) → if better, redraw everything
+with `ROUTEBEGIN 1` and the plane `POLY`s, exactly as a full route draws. No new Pascal. The repour problem disappears because the
+planes are poured fresh.
+
+**Step 1 – gate** (`route.inner_copper`, about 4 lines):
+- Ignore regions whose `kind` ≠ 0 (cut-outs are not copper), on every layer.
+- With `layers == 4`, also accept tracks and arcs on code 3 that carry a net. The router drew them, and step 2 reads them.
+- Keep refusing anything else on inner layers (copper on Mid-Layer 1, layers 4–31, internal planes 39–54).
+- The page-side check (`stages.inner_copper`) uses the same function, so the button comes back with no further change.
+
+**Step 2 – Mid-Layer 2 copper as an obstacle** (`fixed_shapes`, `negotiate._layers_of` / `_build_fixed`, `Router`; about 8 lines):
+- Map layer 3 to the negotiated engine's layer index 2 (`MID`).
+- In `Negotiator`, skip any layer index ≥ `self.L`. In the `nl=2` round that layer does not exist; this is the same rule
+  `negotiate._plan` already applies to fixed *items* on mid2.
+- In the greedy `Router`, skip shapes on layer 2. It routes top and bottom only.
+
+**Step 3 – kept plan from the board** (new `route.plan_from_board(doc, rest, planes)`, about 30 lines):
+- Make route items from the doc:
+  - tracks on 1, 32 and 3: `kind="track"`, layer, `x1…y2`, `width`, `net`;
+  - vias: `x`, `y`, `dia`, `hole`, `net`.
+- Fill in the plan fields:
+  - `routed` = nets with copper that the board check does not list as open;
+  - `failed` = `[(n, "open on the board") for n in rest]`;
+  - `widths` from the tracks; `planes`; `pairs = []`; `stats`.
+- Pass `plan_rest` the doc *without* routing copper, as `replace=True` builds it (`bridge.py:3870`). The board's copper then exists
+  only as `kept["items"]`, so `plan_rest`'s `fixed` decides what stays and what is ripped up.
+- Refuse the rip-up path, and fall back to the add-only path, when the board holds copper the router could not have drawn: arcs,
+  fills, or copper regions outside footprints and polygons. That is hand-drawn work which `ROUTEBEGIN 1` would remove.
+
+**Step 4 – draw like a full route** (`bridge.route_on` rest branch, about 15 lines):
+- When `plan_rest` returned a better plan, send `route_commands(pcb, plan["items"], replace=True, planes=planes,
+  pour_net=pour_net, …)`, the same lines as a full route, after the same `REVERT`.
+- Drop `pour_fixed` on this path, because the pours are made again.
+- The checks after drawing (our `unrouted()` and Altium's DRC against `drc_before`) stay as they are; a failure restores the backup.
+- When nothing improved, draw nothing (as today).
+
+| step | files | lines (est.) | new Pascal |
+|---|---|---|---|
+| 1 gate | route.py | 4 | no |
+| 2 mid2 obstacles | route.py, negotiate.py | 8 | no |
+| 3 plan from board | route.py | 30 | no |
+| 4 rest draw = full draw | bridge.py | 15 | no |
+| total | | **≈ 60** | **none** |
+
+### Risks
+
+- **Time.** `plan_rest` negotiates the open net and its ripped neighbours with `REST_BUDGET` = 4× the full-route cell budget per
+  retry. Live, retry 1 (13 neighbours) ran about 23 min and closed nothing (WIN-RUN-1211, line 321). The plan should:
+  - cap the rest run at one `SECONDS_MAX` in all, as now;
+  - say at the start "this can take up to N min".
+- **Redraw cost.** Drawing about 480 tracks and 100 vias again takes the same time as after a full route (minutes in Altium). The
+  student sees the same progress rows.
+- **Lost hand work.** Covered by the refusal in step 3. The test below proves it.
+- **Mid-Layer 2 signals and the +3V3 plane.** When the rest net ends up on Mid-Layer 2, the plane is poured around it
+  (`plane_signals` notice). That is the same behaviour as a full route.
+- **Not proven here:** that `ROUTEBEGIN 1` followed by `POLY` gives the same planes as the first full route. It is the full-route
+  path, but it needs **one live check** on a 4-layer board with mounting holes.
+- **Determinism.** The same placement gave 32/32 once and 31/32 four times (WIN-RUN-1211, lines 266, 275, 287, 308, 316), although
+  `plan_routes` says "the result is the same for the same board". The segment clock (wall-time stall and segment ends) is the
+  likely source. A rest run inherits this. It does not block the plan, but the report of a rest run should not promise
+  repeatability.
+
+### Simpler alternative (add-only, no rip-up)
+
+- Step 1 plus a Pascal `ROUTEBEGIN <doc> 2` ("add, remove nothing") plus a `REPOUR` command that runs `Rebuild` on every polygon,
+  about 25 lines of Pascal.
+- It closes only nets that already have a free way. The 13/12 net had none (Q3), so this alternative would not have helped the
+  live case. It is worth having as the fallback for boards with hand-drawn copper.
+
+### Tests that prove it
+
+**Synthetic tests (pure Python, CI):**
+1. `inner_copper` on a doc with polygon pours plus `kind` 1 cut-out regions on layers 2 and 3, with `layers=4`, returns `[]`. A
+   copper region of `kind` 0 on layer 2 that is not a polygon still refuses. A track on layer 5 still refuses.
+2. `fixed_shapes` with a layer-3 track gives a shape on the `MID` layer. A `Negotiator` with `L=2` built from it does not fail,
+   and with `L=3` it blocks those cells for other nets.
+3. `plan_from_board`:
+   - the items round-trip (count and nets);
+   - a board with a fill or arc outside footprints returns "has hand copper" and the bridge takes the add-only path.
+4. Rest on a drawn board (bridge test with stubbed `run_commands`, like `tests/test_route_rest_pour.py`):
+   - the commands are `ROUTEBEGIN … 1`, then every kept plus new item, then the plane `POLY`s;
+   - with a plan that loses a routed net, nothing is sent;
+   - with no improvement, nothing is sent.
+5. A small synthetic board where one 2-pad net is walled in by another net's track: the add-only route fails, and `plan_rest` with
+   rip-up closes it with both nets routed. A 10×10 mm grid with two parallel pads keeps this fast.
+
+**One live check** (owner's Altium run):
+- On a 60×60 4-layer board with mounting holes and one open net: "Route the rest" draws, the DRC count does not grow, and both
+  planes are poured.
+
+## Q3. Would via-in-pad, a narrower neck or one more signal layer have closed the open net?
+
+Setup: on `20261213-013342` (60×60, 31/32), BOOT0 (SW2-1 at (60.75, 40.58) → U1-44 at (71.75, 73.55); U1-44 is a 0.9 × 0.28 mm
+LQFP pin) was routed alone by `negotiate._plan` with every drawn track and via fixed. The rules match `route_on`'s rest run:
+`pour_fixed`, NPTH keep-outs, planes GND mid1 and +3V3 mid2. Not mirrored: the student's own keep-outs (`python_keepouts`) and the
+current and estimate inputs (BOOT0 has none).
+
+| variant | result | cells searched | time |
+|---|---|---|---|
+| top + bottom (nl=2) | open: "search limit reached … blocked by fixed copper" | 2,174,976 | 16 s |
+| + Mid-Layer 2 for signals (nl=3) | open, same reason | 3,256,320 | 27 s |
+| nl=2 + via allowed in BOOT0's own SMD pads | open | 2,174,976 | 16 s |
+| nl=3 + via in pad | open | 3,256,320 | 27 s |
+
+The cells searched are about (grid cells × layers × 3 width options), so each search **exhausted the reachable area**. It did not
+run out of budget.
+
+FLOOD_PLACEHOLDER
+
+What each lever is worth here:
+- **Narrower neck:** already in use. The board's `width_min` is 0.127 mm (`NECK_MIN`), and BOOT0's options already include
+  `(0.2032, neck 0.127)`. No lever is left.
+- **Via-in-pad:** no effect in the experiment. A 0.61 mm via plus 0.152 mm clearance needs 0.457 mm from the via centre to the
+  next pin. The next LQFP pin edge is 0.36 mm from the pin centre (0.5 mm pitch, 0.28 mm pins), so a through via cannot sit in
+  such a pin. It would need a laser microvia, which is a cost step at JLC (HDI) and outside a student board. At the switch end it
+  would fit, but that end was not the closed one.
+- **One more signal layer:** no effect. A track reaches Mid-Layer 2 only through a via, and the walled-in pin has no via site it
+  can reach. More layers help only where congestion is between pins, not at a pin's own exit.
+- **Rip-up (moving the tracks that wall the pin in):** the only lever that acts here. Evidence: with *no part moved*, the full
+  route of 20:27 (`20261212-202208`) routed BOOT0 in 9 tracks with 2 vias, 36.9 mm on top and bottom. The way exists; the other
+  nets took it.
+
+**Most important generic lever: rip-up of the walling tracks in the rest run, i.e. steps 2–4 above.** A second, cheaper one for
+the full route is to give a fine-pitch pin's escape priority: lay the first few cells out of each fine-pitch pin before long
+nets, so a long net cannot seal a pin off. That is a change to the order of the full route, not to the rest run, and it is not
+sized here.
+
+## Q4. Is placement density the bigger lever?
+
+| board | pads | pad spread | share of the board | pads per third of the height (bottom, middle, top) | signal HPWL | BOOT0 pin distance | route |
+|---|---|---|---|---|---|---|---|
+| 60×60 (`20261213-013342`) | 189 | 53 × 47 mm | 69 % | 18 / 29 / 142 | 907 mm | 34.8 mm | 31/32 after 23–29 min (4 of 5 runs); 32/32 once |
+| 70×70, resized, same placement (`20261213-013515`) | 189 | 53 × 47 mm | 50 % | 22 / 36 / 131 | 907 mm | 34.8 mm | not routed |
+| 70×70, placed again (now) | 189 | 44 × 38 mm | 34 % | 167 / 22 / 0 | **544 mm** | **19.1 mm** | 32/32 in about 7.5 min |
+
+HPWL is the half-perimeter wirelength of every net except GND and +3V3. Thirds run from the board's lower y edge.
+
+What the numbers show:
+- The 60×60 and 70×70 placements are two different placements. The one that routed fast needs **40 % less wire** and fits in a
+  44 × 38 mm area, which is smaller than the 53 × 47 mm the 60×60 placement spread over.
+- Both placements crowd one side: three quarters of the pads in one third of the board. At 60×60, the long nets run from that dense
+  band to the far third. At 70×70 the band is compact and the nets are short.
+- The placement of 202208 and 225136 is identical (0 of 32 parts moved; also 0 between 225136 and 013342). So "60×60 cannot route"
+  is wrong: that placement is *on the edge*, and the outcome depends on the search order and the clock.
+
+**Conclusion:**
+- Placement quality, measured as total wirelength, is the bigger lever: about 40 % less wire turned a 23–29 min, 31/32 route into
+  a 7.5 min, 32/32 one.
+- A placement as compact as the 70×70 one would very likely route at 60×60 too. That is not proven here, because it would need a
+  placer run.
+- The router change in Q2 makes the edge cases recoverable without a bigger board. It does not make up for a long-wired placement.
+- A cheap generic hint for the placer batch: report HPWL after placing, and prefer the candidate with the lower HPWL.
+
+## Appendix: experiment scripts (scratchpad, not committed)
+
+- `survey_layers.py`: object counts per layer and `inner_copper(doc, 2|4)` for every backup.
+- `files.py`: board size, routed nets and tracks per backup; finds the 60×60 31/32 and 32/32 copies.
+- `e1.py`: the inner-layer objects of `20261213-013342`, the patched `inner_copper`, the rules, the placement diff and the BOOT0 pads.
+- `e2.py <board> nl2|nl3 0|1`: the open nets routed alone against the drawn copper with `negotiate._plan` (Q3 table).
+- `e3.py`: placement density and HPWL (Q4 table).
+- `e4_flood.py <board> 0|1`: flood fill of the open net's reachable cells per layer, with and without via-in-pad.
+
+All are read-only. They read the board files with `altium.pcbdoc.read_pcbdoc` and write nothing to the project.
