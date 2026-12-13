@@ -128,7 +128,7 @@ class World:
     """Altium and the bridge as stubs; `calls` is the order of everything that happened."""
 
     def __init__(self, open_nets=("N1", "N2"), left=(), final_open=(), stubs=(), drc=None, planes=(), situs_log=None, win=None,
-                 busy_runs=0, unsaved=False, bad=()):
+                 busy_runs=0, unsaved=False, bad=(), slow_start=0.0, docs=None, student=False, drc_busy=0, hold=1.0):
         self.calls, self.events, self.restored = [], [], False
         self.open_nets, self.left, self.final_open, self.stubs = list(open_nets), list(left), list(final_open), list(stubs)
         self.drc_counts = drc or {}
@@ -139,6 +139,7 @@ class World:
         self.reads = 0
         self.bad = list(bad)
         self.rest_nets = None
+        self.slow_start, self.docs, self.student, self.drc_busy, self.ran, self.hold = slow_start, docs, student, drc_busy, False, hold
 
     def run(self, commands, **kw):
         names = [c[0] for c in commands]
@@ -151,16 +152,25 @@ class World:
             if self.busy_runs:
                 self.busy_runs -= 1
                 raise bridge.BridgeError(bridge.BUSY)
+            time.sleep(self.slow_start)           # Altium is slow: the bridge's own waits before the script is sent
+            if kw.get("on_sent"):
+                kw["on_sent"]()                   # the script is running in Altium
             self.win.live = True                  # the run is in Altium: its dialog opens and blocks until it is answered
-            for _ in range(500):
-                if self.win.pressed or self.win.closed:
+            end = time.time() + self.hold
+            while time.time() < end:
+                if self.win.pressed or self.win.closed or self.student:
                     break
                 time.sleep(0.002)
+            self.ran = True
             return self.situs_log
         return []
 
     def read(self):
         self.reads += 1
+        if self.student and self.ran:             # the student pressed Route All themselves: there is new copper
+            return {"tracks": [trk("N1", 0, 0, 5, 0)], "vias": []}
+        if self.docs:
+            return self.docs[min(self.reads - 1, len(self.docs) - 1)]
         return {"read": self.reads}
 
     def env(self):
@@ -169,9 +179,16 @@ class World:
         return situs.Env(
             run=self.run, report=self.events.append, backup=lambda: "bk", restore=self._restore, read=self.read,
             drawn_nets=lambda doc: ["P1", "P2", "N1", "N2"], open_nets=lambda doc: next(stages), lock_nets=lambda doc, o: ["P1", "P2", "GND"],
-            drc=lambda: (w.calls.append(("DRC",)) or w.drc_counts), plane_problems=lambda doc: w.planes, rest=self._rest,
+            drc=self._drc, plane_problems=lambda doc: w.planes, rest=self._rest,
             bad_nets=lambda doc: (w.calls.append(("BADCHECK",)) or list(w.bad)), pids=lambda: {1}, busy=bridge._situs_busy, win=self.win, pour_nets={"GND"}, off_layers=["mid1", "mid2"],
             sleep=lambda s: time.sleep(0.001), dialog_wait=0.4, settle=0)
+
+    def _drc(self):
+        self.calls.append(("DRC",))
+        if self.drc_busy:
+            self.drc_busy -= 1
+            raise bridge.BridgeError(bridge.BUSY)
+        return self.drc_counts
 
     def _restore(self, b):
         self.calls.append(("RESTORE", b))
@@ -283,7 +300,7 @@ def test_a_missing_dialog_cancels_and_keeps_our_own_board():
     w = World(win=FakeWin(shown=False))
     res = go(w)
     assert res["status"] == "not_started" and w.restored
-    assert "did not appear" in res["summary"] and "PCBSAVE" not in [c[0] for c in w.calls]
+    assert "did not appear" in res["summary"] and "TRACKDEL" not in [c[0] for c in w.calls] and "REST" not in [c[0] for c in w.calls]
 
 
 def test_a_dialog_that_cannot_be_set_up_is_closed_and_nothing_is_kept():
@@ -383,6 +400,8 @@ def test_the_bridge_only_takes_a_board_our_router_has_already_routed(monkeypatch
     import readiness
     monkeypatch.setattr(bridge, "_linked", lambda p: "p.PrjPcb")
     monkeypatch.setattr(bridge, "_project_pcb", lambda p: "b.PcbDoc")
+    monkeypatch.setattr(bridge, "_route_refusals", lambda p: None)
+    monkeypatch.setattr(bridge, "_no_rest_refusal", lambda p: {})
     monkeypatch.setattr(bridge.project_mod, "layers", lambda p: 2)
     monkeypatch.setattr(bridge.project_mod, "plane_nets", lambda p: {})
     monkeypatch.setattr(readiness, "board_has_copper", lambda p: False)
@@ -491,6 +510,8 @@ def test_the_order_our_router_first_is_enforced(monkeypatch):
     calls = []
     monkeypatch.setattr(bridge, "_linked", lambda p: "p.PrjPcb")
     monkeypatch.setattr(bridge, "_project_pcb", lambda p: "b.PcbDoc")
+    monkeypatch.setattr(bridge, "_route_refusals", lambda p: None)
+    monkeypatch.setattr(bridge, "_no_rest_refusal", lambda p: {})
     monkeypatch.setattr(bridge.project_mod, "layers", lambda p: 2)
     monkeypatch.setattr(bridge.project_mod, "plane_nets", lambda p: {})
     monkeypatch.setattr(readiness, "board_has_copper", lambda p: True)
@@ -505,7 +526,7 @@ def test_the_order_our_router_first_is_enforced(monkeypatch):
 
 def test_our_router_counts_as_tried_only_when_it_ran_last_and_left_these_nets_open(monkeypatch, tmp_path):
     monkeypatch.setattr(bridge.store, "pdir", lambda p: tmp_path)
-    log = [{"op": "route-pcb", "failed": ["N1", "N2"]}]
+    log = [{"op": "route-pcb", "failed": ["N1", "N2"], "open_nets": ["N1", "N2"], "rest": True, "restored": False}]
     monkeypatch.setattr(bridge.store, "read_jsonl", lambda path: log)
     assert bridge._rest_tried("x", ["N1"]) and bridge._rest_tried("x", ["N1", "N2"])
     assert not bridge._rest_tried("x", ["N3"])                    # a net our router did not leave open: it has not tried that one
@@ -513,3 +534,226 @@ def test_our_router_counts_as_tried_only_when_it_ran_last_and_left_these_nets_op
     assert not bridge._rest_tried("x", ["N1"])                    # Altium's autorouter came after: our router goes first again
     log[:] = []
     assert not bridge._rest_tried("x", ["N1"])
+
+
+# ---- review fixes: dialog clock, busy waits, honest restore, via in SMD pad, refusals, order check ----
+
+def test_the_dialogs_clock_starts_when_the_script_is_sent_not_before():
+    w = World(slow_start=0.6)                   # Altium (or the bridge's waits) takes longer than the dialog wait (0.4 s) before the send
+    res = go(w)
+    assert res["status"] == "accepted" and w.win.pressed
+
+
+def test_press_dialog_does_not_count_time_before_it_is_armed():
+    import threading
+    ev, t = threading.Event(), {"now": 0.0}
+    win = FakeWin()
+    win.live = False
+
+    def sleep(s):
+        t["now"] += 100                         # a long wait before the send
+        if t["now"] >= 300:
+            ev.set()
+            win.live = True
+    got = situs.press_dialog(win, {1}, wait=60, settle=0, sleep=sleep, clock=lambda: t["now"], armed=ev)
+    assert got["state"] == "pressed"
+
+
+def test_a_dialog_that_opens_after_the_press_gave_up_is_cancelled_not_left_for_40_minutes(monkeypatch):
+    monkeypatch.setattr(situs, "BEAT_S", 0.01)
+
+    class Late(FakeWin):
+        def __init__(self):
+            super().__init__(shown=False)
+            self.t0 = time.time()
+
+        def find_dialog(self, pids):
+            if time.time() - self.t0 > 1.2 and not self.closed and not self.pressed:
+                return 7
+            return None
+    win = Late()
+    w = World(win=win, hold=6.0)
+    env = w.env()
+    env.dialog_wait = 0.05
+    res = go_env(w, env)
+    assert win.closed and res["status"] == "not_started"
+
+
+def test_an_own_dialog_left_open_at_the_end_is_cancelled():
+    class Stuck(FakeWin):
+        def find_dialog(self, pids):
+            return None if self.closed else 7
+    win = Stuck()
+    env = situs.Env(win=win, pids=lambda: {1})
+    situs._cancel_dialog(env)
+    assert win.closed
+
+
+def test_a_student_press_result_is_taken_when_the_board_checks_out():
+    w = World(win=FakeWin(shown=False), student=True)
+    res = go(w)
+    assert res["status"] == "accepted" and any("by you" in n for n in res["notes"])
+
+
+def test_a_busy_altium_during_the_check_is_waited_for_not_failed():
+    w = World(drc_busy=2)
+    clock = {"t": 0.0}
+    env = w.env()
+    env.clock = lambda: clock["t"]
+    env.sleep = lambda s: clock.__setitem__("t", clock["t"] + s)
+    res = go_env(w, env)
+    assert res["status"] == "accepted" and not w.restored
+    assert any("waiting for Altium" in str(e.get("text")) for e in w.events)
+
+
+def test_a_busy_altium_during_the_bad_net_check_is_waited_for_not_failed():
+    w = World()
+    clock = {"t": 0.0}
+    env = w.env()
+    env.clock = lambda: clock["t"]
+    env.sleep = lambda s: clock.__setitem__("t", clock["t"] + s)
+    state = {"n": 2}
+    inner = env.bad_nets
+
+    def bad(doc):
+        if state["n"]:
+            state["n"] -= 1
+            raise bridge.BridgeError(bridge.BUSY)
+        return inner(doc)
+    env.bad_nets = bad
+    res = go_env(w, env)
+    assert res["status"] == "accepted"
+
+
+def test_a_restore_that_fails_says_so_and_tells_the_student_to_close_without_saving():
+    w = World(final_open=["N2"])                 # gate fails: the backup is to be put back
+    clock = {"t": 0.0}
+    env = w.env()
+    env.clock = lambda: clock["t"]
+    env.sleep = lambda s: clock.__setitem__("t", clock["t"] + s * 100)
+
+    def boom(b):
+        raise bridge.BridgeError(bridge.BUSY)
+    env.restore = boom
+    res = go_env(w, env)
+    assert res["status"] == "kept_ours" and res["restored"] is False and res["needs_close"] is True
+    assert "back as our router left it" not in res["summary"]
+    assert "close the PcbDoc WITHOUT saving" in res["summary"] and "bk" in res["summary"]
+
+
+def test_a_restore_that_waited_for_altium_and_worked_says_it_is_back():
+    w = World(final_open=["N2"])
+    clock = {"t": 0.0}
+    env = w.env()
+    env.clock = lambda: clock["t"]
+    env.sleep = lambda s: clock.__setitem__("t", clock["t"] + s)
+    real, state = env.restore, {"n": 2}
+
+    def slow(b):
+        if state["n"]:
+            state["n"] -= 1
+            raise bridge.BridgeError(bridge.BUSY)
+        return real(b)
+    env.restore = slow
+    res = go_env(w, env)
+    assert res["restored"] is True and "back as our router left it" in res["summary"]
+
+
+def test_the_bridge_restore_raises_a_failed_revert_when_strict_and_still_puts_the_file_back(monkeypatch, tmp_path):
+    bk = tmp_path / "bk"
+    bk.mkdir()
+    (bk / "b.PcbDoc").write_text("ours")
+    pcb = tmp_path / "b.PcbDoc"
+    pcb.write_text("situs")
+
+    def run(cmds, **kw):
+        raise bridge.BridgeError(bridge.BUSY)
+    monkeypatch.setattr(bridge, "run_commands", run)
+    with pytest.raises(bridge.BridgeError):
+        bridge._restore("p", pcb, bk, strict=True)
+    assert pcb.read_text() == "ours"
+    pcb.write_text("situs")
+    assert bridge._restore("p", pcb, bk) is True             # the placement callers keep their old behaviour
+
+
+def test_a_via_on_an_smd_pad_fails_the_gate_but_a_via_beside_it_or_one_that_was_there_before_does_not():
+    base = board()
+    on_pad = dict(base, vias=[{"net": "A", "x_mm": 0.1, "y_mm": 0.0, "dia_mm": 0.6}])
+    beside = dict(base, vias=[{"net": "A", "x_mm": 3, "y_mm": 3, "dia_mm": 0.6}])
+    assert len(situs.new_vias_in_smd_pads(on_pad, base)) == 1
+    assert situs.new_vias_in_smd_pads(beside, base) == []
+    assert situs.new_vias_in_smd_pads(on_pad, on_pad) == []
+    why = situs.gate([], [], {}, [], situs.new_vias_in_smd_pads(on_pad, base))
+    assert why and "on an SMD pad" in why[0] and "R1-1" in why[0]
+    th = dict(base, pads=[dict(p, hole_mm=0.8) for p in base["pads"]], vias=on_pad["vias"])        # a through-hole pad is not an SMD pad
+    assert situs.new_vias_in_smd_pads(th, base) == []
+
+
+def test_the_run_restores_when_situs_left_a_via_on_an_smd_pad():
+    base = board()
+    after = dict(base, vias=[{"net": "A", "x_mm": 0.0, "y_mm": 0.0, "dia_mm": 0.6}])
+    w = World(docs=[base, base, after, after, after])
+    res = go(w)
+    assert res["status"] == "kept_ours" and "on an SMD pad" in res["summary"] and w.restored
+
+
+def _bridge_ready(monkeypatch, refusals=None):
+    import readiness
+    monkeypatch.setattr(bridge, "_linked", lambda p: "p.PrjPcb")
+    monkeypatch.setattr(bridge, "_project_pcb", lambda p: "b.PcbDoc")
+    monkeypatch.setattr(bridge.project_mod, "layers", lambda p: 2)
+    monkeypatch.setattr(bridge.project_mod, "plane_nets", lambda p: {})
+    monkeypatch.setattr(readiness, "board_has_copper", lambda p: True)
+    monkeypatch.setattr(bridge, "_open_nets_on_board", lambda *a: ["N1"])
+    monkeypatch.setattr(bridge, "_no_rest_refusal", lambda p: {})
+    monkeypatch.setattr(bridge, "_route_refusals", refusals or (lambda p: None))
+    ran = []
+    monkeypatch.setattr(situs, "run", lambda *a, **k: ran.append(1) or {"status": "accepted"})
+    return ran
+
+
+@pytest.mark.parametrize("exc", [bridge.Refusal("2 parts lie off the board. Nothing was changed."),
+                                 bridge.Fixable("prereq.rules_not_imported", "Import the JLC rules first. Nothing was changed.")])
+def test_our_routers_refusals_stop_the_situs_step_with_the_same_message(monkeypatch, exc):
+    ran = _bridge_ready(monkeypatch)
+    monkeypatch.setattr(bridge, "_rest_tried", lambda p, o: False)
+    monkeypatch.setattr(bridge, "route_pcb", lambda p, keep_partial=False: (_ for _ in ()).throw(exc))
+    with pytest.raises(type(exc)) as got:
+        bridge.route_situs("x")
+    assert str(got.value) == str(exc) and not ran
+
+
+def test_the_refusals_are_checked_up_front_even_when_the_rip_up_already_ran(monkeypatch):
+    def refuse(p):
+        raise bridge.Refusal("2 parts lie off the board. Nothing was changed.")
+    ran = _bridge_ready(monkeypatch, refuse)
+    monkeypatch.setattr(bridge, "_rest_tried", lambda p, o: True)
+    with pytest.raises(bridge.Refusal):
+        bridge.route_situs("x")
+    assert not ran
+
+
+def test_a_route_that_failed_is_not_a_refusal_and_situs_goes_on(monkeypatch):
+    _bridge_ready(monkeypatch)
+    monkeypatch.setattr(bridge, "_rest_tried", lambda p, o: False)
+    monkeypatch.setattr(bridge, "route_pcb", lambda p, keep_partial=False: (_ for _ in ()).throw(bridge.BridgeError("The route does not check out")))
+    import altium.pcbdoc as pcbdoc
+
+    def past(*a, **k):
+        raise RuntimeError("past the refusal gate")
+    monkeypatch.setattr(pcbdoc, "read_pcbdoc", past)
+    with pytest.raises(RuntimeError, match="past the refusal gate"):      # went on to Situs's own set-up: a failed route is not a refusal
+        bridge.route_situs("x")
+
+
+def test_a_restored_full_run_or_a_run_without_rest_has_not_tried_the_rip_up(monkeypatch, tmp_path):
+    monkeypatch.setattr(bridge.store, "pdir", lambda p: tmp_path)
+    log = [{"op": "route-pcb", "failed": ["N1"], "open_nets": ["N1"], "rest": False, "restored": True, "keep_partial": False}]
+    monkeypatch.setattr(bridge.store, "read_jsonl", lambda path: log)
+    assert not bridge._rest_tried("x", ["N1"])                        # a full route that failed and was put back
+    log[:] = [{"op": "route-pcb", "failed": ["N1"], "rest": False, "restored": False, "keep_partial": True}]
+    assert not bridge._rest_tried("x", ["N1"])                        # no rest run at all
+    log[:] = [{"op": "route-pcb", "failed": ["N1"], "open_nets": ["N1"], "rest": True, "restored": True}]
+    assert not bridge._rest_tried("x", ["N1"])                        # the rest run itself was put back
+    log[:] = [{"op": "route-pcb", "failed": ["N1"], "open_nets": ["N1"], "rest": True, "restored": False}]
+    assert bridge._rest_tried("x", ["N1"])
