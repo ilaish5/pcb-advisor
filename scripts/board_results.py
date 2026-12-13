@@ -266,7 +266,7 @@ def rest_refusal(names, inner, size=None):
     """The whole sentence of why "Route the rest" cannot run on this board, naming the open nets, with the next step."""
     open_ = ", ".join(map(str, names[:5])) + (f" and {len(names) - 5} more" if len(names) > 5 else "")
     return (f"{open_} {'stays' if len(names) == 1 else 'stay'} open: the board has copper on inner layers (layer codes {', '.join(map(str, inner))}) "
-            "and the rest run draws on two copper layers only. "
+            "that this tool did not draw, so the router cannot work around it. "
             + (f"Set the board to {size[0]:g} × {size[1]:g} mm, then Place and Route again." if size
                else "Route the board again from Place, or finish these nets by hand in Altium."))
 

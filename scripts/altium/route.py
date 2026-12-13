@@ -30,7 +30,7 @@ try:
 except ImportError:                                      # pragma: no cover - run outside the package
     _arc_extent_points = None
 
-TOP, BOT = 0, 1
+TOP, BOT, MID2 = 0, 1, 2          # layer indexes: top, bottom, Mid-Layer 2 (a 4 layer board; the greedy router has the first two only)
 LAYER_CODE = {TOP: 1, BOT: 32}
 TRACK_LAYERS = {1: "top", 32: "bottom", 3: "mid2"}      # a track item's layer code in the script's words (3: 4 layer boards only)
 KEEPOUT_LAYER = 56
@@ -192,7 +192,7 @@ def _pts_rect(pts):
 
 
 def _both(layer):
-    return (TOP,) if layer == 1 else (BOT,) if layer == 32 else (TOP, BOT) if layer == KEEPOUT_LAYER else ()
+    return (TOP,) if layer == 1 else (BOT,) if layer == 32 else (TOP, BOT) if layer == KEEPOUT_LAYER else (MID2,) if layer == 3 else ()
 
 
 def _pour_strips(g, step=0.1):
@@ -278,7 +278,7 @@ def fixed_shapes(doc, rules):
     if rules.get("pour_fixed"):       # a run that does not pour again (the rest run): the copper as poured is there, other nets keep off it
         for g in doc.get("regions", []):
             lay = _both(g.get("layer"))
-            if lay and lay != (TOP, BOT) and g.get("polygon") and not g.get("in_component") and g.get("kind", 0) == 0 and len(g.get("points_mm") or ()) > 2:
+            if lay and g.get("layer") in (1, 32) and g.get("polygon") and not g.get("in_component") and g.get("kind", 0) == 0 and len(g.get("points_mm") or ()) > 2:
                 net = g.get("polygon_net") or g.get("net")
                 for r in _pour_strips(g):
                     out.append({"kind": "copper", "tag": "pour", "net": net, "layers": lay, "smd": False, "geo": ("rect", r)})
@@ -436,6 +436,8 @@ class Router:
         owner = self._owner(s["net"])
         r = self.clear + self.wb / 2 + self.q
         for l in s["layers"]:
+            if l >= 2:                                    # Mid-Layer 2 copper: this router draws top and bottom only
+                continue
             for j in self._cells_within(s["geo"], r):
                 self._mark(True, l, j, owner)
 
@@ -2056,6 +2058,7 @@ def _with_clock_stats(res, clock):
     return res
 
 
+REST_TARGET_MM = 1.5                # the first ring: the nets whose copper lies this near an open net's pads (and the nets the last failure named), planes not replanned
 REST_RADII = (4.0, 10.0, None)      # mm round a still-open net's pads: the routed nets with copper that near are ripped up and laid again with it; None: every routed net
 REST_BUDGET = 4                     # the rest run's cell budget per retry, times the full route's (negotiate.EXPANSIONS)
 
@@ -2100,37 +2103,47 @@ def plan_rest(doc, box, rules, kept, pitch=0.1, seconds=SEGMENT_S, max_seconds=N
     from . import negotiate
     clock = Clock(seconds, max_seconds, progress, t0=time.time())
     end_beat = _heartbeat(clock)
-    cur, tries, seen = kept, [], set()
+    cur, tries, seen, made = kept, [], set(), 0
     try:
-        for step, radius in enumerate(REST_RADII, 1):
+        for radius in ("targeted",) + REST_RADII:
             failed = [n for n, _ in cur["failed"] if only is None or n in only]
             if not failed or clock.stop:
                 break
-            ring = {i["net"] for i in cur["items"] if i["kind"] in ("track", "via") and i["net"] not in failed
-                    and (radius is None or _near([p for p in doc.get("pads", []) if p.get("net") in failed], [i], radius))}
-            rip = set(failed) | ring | {n for n in (planes or {}) if only is None or n in only} | ({pour_net} if pour_net else set())
+            targeted = radius == "targeted"
+            pads = [p for p in doc.get("pads", []) if p.get("net") in failed]
+            named = {b for n in failed for b in (cur.get("blockers") or {}).get(n, ())}
+            skip = set(failed) | ((set(planes or {}) | ({pour_net} if pour_net else set())) if targeted else set())      # the first ring leaves the planes as drawn
+            ring = {i["net"] for i in cur["items"] if i["kind"] in ("track", "via") and i["net"] not in skip
+                    and ((targeted and i["net"] in named) or radius is None or _near(pads, [i], REST_TARGET_MM if targeted else radius))}
+            if targeted and not ring:
+                continue
+            rip = set(failed) | ring | (set() if targeted else {n for n in (planes or {}) if only is None or n in only} | ({pour_net} if pour_net else set()))
             if frozenset(rip) in seen:
                 continue
             seen.add(frozenset(rip))
+            made += 1
             names = ", ".join(sorted(failed)[:3]) + (f" and {len(failed) - 3} more" if len(failed) > 3 else "")
-            text = f"{names}: retry {step} with rip-up of {len(ring)} neighbour{'s' if len(ring) != 1 else ''}" + (" (every routed net)" if radius is None else "")
+            text = f"{names}: retry {made} with rip-up of {len(ring)} neighbour{'s' if len(ring) != 1 else ''}" + (" (every routed net)" if radius is None else "")
             if progress:
                 progress({"event": {"text": text, "ok": None}})
-            clock.attempt_begin(f"rest, retry {step}", unit=(len(set(cur["routed"]) - rip), len(set(cur["routed"]) | {n for n, _ in cur["failed"]})))
+            clock.attempt_begin(f"rest, retry {made}", unit=(len(set(cur["routed"]) - rip), len(set(cur["routed"]) | {n for n, _ in cur["failed"]})))
             fixed = [i for i in cur["items"] if i["net"] not in rip]
             res = negotiate.plan(doc, box, rules, pitch=pitch, seconds=seconds, only=rip, pour_net=pour_net, planes=planes, layers=layers,
                                  expansions=(max_expansions or negotiate.EXPANSIONS) * REST_BUDGET, clock=clock, fixed=fixed)
             left = [n for n, _ in res["failed"] if only is None or n in only]
             lost = (set(cur["routed"]) & rip) - set(res["routed"])             # a net that was routed before and is not now
-            worse = {n for n, _ in res["failed"]} - {n for n, _ in cur["failed"]}          # a net (or the plane / pour) newly open
+            worse = {n for n, _ in res["failed"]} - {n for n, _ in cur["failed"]}          # a net (or the plane / pour) newly open, or a plane pad cut off
             better = len(left) < len(failed) and not lost and not worse
-            tries.append({"retry": step, "ripped": len(ring), "open_before": len(failed), "open_after": len(left)})
+            tries.append({"retry": made, "ripped": len(ring), "open_before": len(failed), "open_after": len(left)})
             if progress:
-                progress({"event": {"text": f"{names}: retry {step} " + (f"closed {len(failed) - len(left)} net{'s' if len(failed) - len(left) != 1 else ''}"
+                progress({"event": {"text": f"{names}: retry {made} " + (f"closed {len(failed) - len(left)} net{'s' if len(failed) - len(left) != 1 else ''}"
                                                                          f" ({len(left)} still open)" if better else ("closed none, the routing before it is kept" if len(left) >= len(failed) else "closed some but broke " + ", ".join(sorted(lost | worse)[:3]) + ", the routing before it is kept")),
                                     "ok": True if better and not left else (None if better else False)}})
             if better:
                 cur = _merge(cur, res, rip, fixed)
+            else:                      # the plan stays; an open net that only says "open on the board" takes the reason the search found
+                why = dict(res["failed"])
+                cur = dict(cur, failed=[(n, why.get(n, w) if w == BOARD_OPEN else w) for n, w in cur["failed"]])
     finally:
         end_beat()
     cur = dict(cur, failed=[(n, next_step(doc, n, why) if "Next step" not in why else why) for n, why in cur["failed"]])
@@ -2150,7 +2163,8 @@ def _merge(cur, res, rip, fixed):
     plane_nets = set(res["planes"])
     segs = [i for i in items if i["kind"] == "track" and i["layer"] == mid2 and i["net"] not in plane_nets and not cur["planes"].get(i["net"])]
     pairs = list(res.get("pairs") or []) + [p for p in (cur.get("pairs") or []) if not set(p["nets"]) & rip]
-    return dict(cur, items=items, routed=sorted((set(cur["routed"]) - rip) | set(res["routed"])), failed=list(res["failed"]) + [f for f in cur["failed"] if f[0] not in rip], widths=widths,
+    blockers = {**{k: v for k, v in (cur.get("blockers") or {}).items() if k not in rip}, **(res.get("blockers") or {})}
+    return dict(cur, blockers=blockers, items=items, routed=sorted((set(cur["routed"]) - rip) | set(res["routed"])), failed=list(res["failed"]) + [f for f in cur["failed"] if f[0] not in rip], widths=widths,
                 width_problems=netcurrent.width_problems(widths), planes=res["planes"], pour=res.get("pour"), pairs=pairs,
                 plane_signals=({"layer": "Mid-Layer 2", "nets": len({i["net"] for i in segs}), "segments": len(segs)} if segs else None), stats=stats)
 
@@ -2465,11 +2479,68 @@ def width_infeasible(doc, box, rules=None, pitch=0.1):
 
 
 def inner_copper(doc, layers=2):
-    """Sorted Altium layer codes of the copper this router cannot draw around on the inner layers (layers=4: the two plane pours are none)."""
+    """Sorted Altium layer codes of the copper this router cannot draw around on the inner layers. A cut-out region (kind not 0) is no
+    copper. layers=4: the two plane pours and the nets' own tracks on Mid-Layer 2 (what this router draws there) are none."""
     plane_codes = set(PLANE_CODES.values()) if layers == 4 else set()
+    ours = lambda k, o: (k == "regions" and (o.get("kind", 0) != 0 or (o.get("polygon") and o.get("layer") in plane_codes))      # noqa: E731
+                         or (k == "tracks" and layers == 4 and o.get("layer") == PLANE_CODES["mid2"] and bool(o.get("net"))))
     return sorted({o.get("layer") for k in ("pads", "tracks", "arcs", "vias", "fills", "regions") for o in (doc or {}).get(k, [])
-                   if isinstance(o, dict) and o.get("layer") in _INNER_COPPER and not o.get("in_component")
-                   and not (o.get("layer") in plane_codes and k == "regions" and o.get("polygon"))})
+                   if isinstance(o, dict) and o.get("layer") in _INNER_COPPER and not o.get("in_component") and not ours(k, o)})
+
+
+BOARD_OPEN = "open on the board"
+_COPPER_CODES = {1, 32} | _INNER_COPPER
+
+
+def plan_from_board(doc, rest, planes=None, pour_net=None):
+    """(plan, "") : the copper drawn on the board (read_pcbdoc dict) as a kept plan in the shape of plan_routes, the nets of `rest` (the open
+    ones, from the board's own check) failed with BOARD_OPEN and every other net with two pads routed; plan_rest can rip up from it and the
+    result is drawn like a full route (ROUTEBEGIN 1 removes every track, via and pour first). (None, why) when that would destroy work this
+    router did not draw: arcs, fills, copper regions or pours that are not the plane / ground pours of `planes` / `pour_net`, tracks on
+    other layers than top, bottom and (4 layers) Mid-Layer 2, copper without a net. Also (None, ...) when no track or via is on the board."""
+    planes, own = planes or {}, []
+    for k in ("arcs", "fills"):
+        if any(not o.get("in_component") and o.get("layer") in _COPPER_CODES | {KEEPOUT_LAYER} for o in doc.get(k, [])):
+            return None, f"has hand copper ({k} outside footprints)"
+    for g in doc.get("regions", []):
+        if g.get("in_component") or g.get("kind", 0) != 0 or g.get("layer") not in _COPPER_CODES | {KEEPOUT_LAYER}:
+            continue
+        net = g.get("polygon_net") or g.get("net")
+        pours = g.get("polygon") and ((planes.get(net) and PLANE_CODES[planes[net]] == g["layer"]) or (g["layer"] == 32 and net == pour_net))
+        if not pours:
+            return None, "has hand copper (copper regions or pours that are not the planes this tool draws)"
+    codes = {1, 32, PLANE_CODES["mid2"]}
+    for t in doc.get("tracks", []):
+        if not t.get("in_component") and (t.get("layer") not in codes or not t.get("net")):
+            return None, "has hand copper (tracks on other layers or without a net)"
+        if not t.get("in_component"):
+            own.append({"kind": "track", "layer": t["layer"], "x1": t["x1_mm"], "y1": t["y1_mm"], "x2": t["x2_mm"], "y2": t["y2_mm"],
+                        "width": t.get("width_mm") or 0.0, "net": t["net"]})
+    for v in doc.get("vias", []):
+        if v.get("in_component"):
+            continue
+        if not v.get("net"):
+            return None, "has hand copper (a via without a net)"
+        own.append({"kind": "via", "x": v["x_mm"], "y": v["y_mm"], "dia": v.get("dia_mm") or 0.0, "hole": v.get("hole_mm") or 0.0, "net": v["net"]})
+    if not own:
+        return None, "has no routed copper"
+    cnt = {}
+    for p in doc.get("pads", []):
+        if p.get("net") and p.get("ref"):
+            cnt[p["net"]] = cnt.get(p["net"], 0) + 1
+    rest = set(rest)
+    widths = {}
+    for i in own:
+        if i["kind"] == "track":
+            w = widths.setdefault(i["net"], {"width_mm": 0.0, "wanted_mm": None, "current_a": None, "source": "board", "note": "", "necks": []})
+            w["width_mm"] = max(w["width_mm"], i["width"])
+    for w in widths.values():
+        w["wanted_mm"] = w["width_mm"]
+    routed = sorted(n for n, c in cnt.items() if c >= 2 and n not in rest)
+    return {"items": own, "routed": routed, "failed": [(n, BOARD_OPEN) for n in sorted(rest)], "widths": widths, "width_problems": [],
+            "planes": dict(planes), "pour": None, "pairs": [], "plane_signals": None,
+            "stats": {"nets": len(routed) + len(rest), "tracks": sum(1 for i in own if i["kind"] == "track"),
+                      "vias": sum(1 for i in own if i["kind"] == "via"), "ripped": 0, "engine": "board"}}, ""
 
 
 def capability_check(doc, rules=None, box=None, pitch=0.1, warnings=None, layers=2):

@@ -3848,8 +3848,11 @@ def route_on(prj, pcb, replace=False, seconds=None, keep_partial=False, pitch=0.
     """Route the placed PcbDoc with the agent's own router (scripts/altium/route.py; Altium's autorouter cannot be run from a
     script), draw the tracks and vias, save, then check the saved file two ways: our own unrouted() on the read-back file and
     Altium's batch design rule check (no new clearance / short / width / un-routed violations over the check made before routing).
-    rest_nets (the open nets of a partly routed board, read from the board's own check): only those nets are routed, with every track, via and
-    pour already on the board as fixed obstacles (nothing is ripped up, nothing existing is redrawn); a net still closed off is said with its reason.
+    rest_nets (the open nets of a partly routed board, read from the board's own check): the copper on the board is read as a kept plan
+    (route.plan_from_board) and route.plan_rest rips up the nets that wall the open ones in; a plan that closes a net without losing one
+    is drawn like a full route (ROUTEBEGIN 1, every track and via, the planes and the pour poured again). A board with copper this tool
+    did not draw (hand work) is not redrawn: the open nets are then routed with all existing copper as fixed obstacles (nothing is
+    ripped up, nothing is redrawn). A net still closed off is said with its reason.
     A net that cannot be routed is reported with the reason; without keep_partial nothing is drawn then. Any failed check puts the
     backed-up file back. Returns {routed, failed, tracks, vias, problems, restored, backup, drc_before, drc_after, summary, ...}."""
     import tempfile
@@ -3925,7 +3928,7 @@ def route_on(prj, pcb, replace=False, seconds=None, keep_partial=False, pitch=0.
     pour_net = route.pour_net_for(doc) if pour and not planes else None      # (the bottom layer then carries signals only)
     if layers == 4 and not planes:
         cap_warn.append("no ground net with 3 pads or more, so the inner layers have no ground plane (Mid-Layer 1 is left empty; Mid-Layer 2 holds only tracks)")
-    shape = _shape_differs(pcb, box) if (pour_net or planes) and not rest_nets else None      # the rest run leaves the board shape and its pours as they are      # a pour is clipped to the board shape Altium holds: set it to the outline below
+    shape = _shape_differs(pcb, box) if (pour_net or planes) and not rest_nets else None      # a pour is clipped to the board shape Altium holds: set it to the outline below (a rest run: see below)
     # The ground is planned as poured (each pad dropped to the pour by a short stub and a via) only when the pour is certain to be drawn
     # as planned: a board shape that has to be rewritten first could fail, and then the ground would have no copper; that board is
     # planned with the ground routed by tracks (the pour is still drawn on top).
@@ -3933,9 +3936,18 @@ def route_on(prj, pcb, replace=False, seconds=None, keep_partial=False, pitch=0.
     # seconds is one SEGMENT of 120 s; the routing goes on in further segments while nets are still closing, up to route.SECONDS_MAX, and
     # stops sooner only when a whole segment brought nothing (the nets left open then say so). A caller that names `seconds` names the cap.
     only = {n for n in rest_nets if n in doc.get("nets", ())} or None if rest_nets else None
-    if rest_nets:      # nothing is poured again: the pour as it is stays, is an obstacle to every other net, joins no net, and is never deleted
-        rules = dict(rules, pour_fixed=True)
-        pour_net, shape = None, None
+    kept = None
+    if rest_nets and only:
+        kept = route.plan_from_board(doc, [n for n in rest_nets if n in doc.get("nets", ())], planes, pour_net)[0]      # the board's own copper as a kept plan
+        if kept:        # drawn like a full route: everything is removed and drawn again, the planes and the pour poured again
+            doc = dict(doc, tracks=[t for t in doc.get("tracks", []) if t.get("in_component")],
+                       arcs=[a for a in doc.get("arcs", []) if a.get("in_component")], vias=[],
+                       fills=[f for f in doc.get("fills", []) if f.get("in_component")],
+                       regions=[g for g in doc.get("regions", []) if g.get("in_component")])
+            shape = _shape_differs(pcb, box) if (pour_net or planes) else None
+        else:           # hand work stays: nothing is poured again, the pour as it is stays, is an obstacle to every other net, joins no net, and is never deleted
+            rules = dict(rules, pour_fixed=True)
+            pour_net = None
     if rest_nets and not only:
         raise BridgeError("The open nets (" + ", ".join(map(str, rest_nets[:5])) + ") are not nets of the board file: nothing was changed. Check the board again, then route the rest.")
     if stuck and not rest_nets:          # the student agreed to leave nets open: these stay open, they are never drawn narrower than their rule
@@ -3960,6 +3972,9 @@ def route_on(prj, pcb, replace=False, seconds=None, keep_partial=False, pitch=0.
             if len(better["failed"]) < len(plan["failed"]):
                 route_cache.save(plan_cache, ckey, better, bfp) if better["failed"] else route_cache.clear(plan_cache)
             plan = better
+    elif kept:      # a rest run on a drawn board: rip-up of the nets that wall the open ones in, the first ring without the planes
+        plan = route.plan_rest(doc, box, rules, kept, only=only, pitch=pitch, seconds=seconds or route.SEGMENT_S, max_seconds=None if seconds else route.SECONDS_MAX,
+                               progress=progress_fn(), pour_net=None if shape else pour_net, planes=planes, layers=layers)
     else:
         plan = route.plan_routes(doc, box, rules, only=only, pitch=pitch, seconds=seconds or route.SEGMENT_S, max_seconds=None if seconds else route.SECONDS_MAX,
                                  progress=progress_fn(), pour_net=None if shape else pour_net, planes=planes, layers=layers)
@@ -3968,8 +3983,10 @@ def route_on(prj, pcb, replace=False, seconds=None, keep_partial=False, pitch=0.
                 route_cache.save(plan_cache, ckey, plan, bfp)
             else:
                 route_cache.clear(plan_cache)
+    no_gain = bool(kept) and len(plan["failed"]) >= len(kept["failed"])      # the rest run closed no net: the board is left as it is
     if stuck:
-        plan["failed"] = list(plan["failed"]) + [f for f in stuck if f[0] not in {n for n, _ in plan["failed"]}]
+        why_stuck = dict(stuck)
+        plan["failed"] = [(n, why_stuck.get(n, w)) for n, w in plan["failed"]] + [f for f in stuck if f[0] not in {n for n, _ in plan["failed"]}]
     pour_dep = bool(plan.get("pour") and plan["pour"].get("mode") == "drops")       # some ground pad is joined by the pour alone
     names = names or {}                  # {drawn name: netlist name}: the PcbDoc carries the drawn names, the student knows the netlist's
     shown = {names.get(n, n): w for n, w in plan["widths"].items()}
@@ -3983,7 +4000,7 @@ def route_on(prj, pcb, replace=False, seconds=None, keep_partial=False, pitch=0.
     if plan.get("plane_signals"):             # R02: said once, with the words route_outcome.attach uses (its duplicate check then matches)
         import route_outcome
         cap_warn.extend(route_outcome.plane_notices(plan))
-    if plan["failed"] and (not keep_partial or (rest_nets and not plan["items"])):      # a rest run that closed nothing draws nothing
+    if plan["failed"] and (not keep_partial or (rest_nets and (not plan["items"] or no_gain))):      # a rest run that closed nothing draws nothing
         res["summary"] = route_failure_words(plan["routed"], plan["failed"], names)
         res["board_mm"] = [round(box[2] - box[0], 3), round(box[3] - box[1], 3)]
         return res
@@ -4031,9 +4048,9 @@ def route_on(prj, pcb, replace=False, seconds=None, keep_partial=False, pitch=0.
                ok=not plan["failed"])
         ph.go(f"Drawing {plan['stats']['tracks']} tracks and {plan['stats']['vias']} vias in Altium ({n_done} of {n_all} nets routed)",
               done=n_done, total=n_all, unit="nets", open=n_all - n_done)
-        run_commands([("PROJECT", str(prj))] + route.route_commands(pcb, plan["items"], replace, pour_net=None if rest_nets else pour_net, box=box,
+        run_commands([("PROJECT", str(prj))] + route.route_commands(pcb, plan["items"], bool(replace or kept), pour_net=pour_net, box=box,
                                                                      edge=rules["edge"], keepouts=_footprint_keepouts(doc) + py_keepouts + npth,
-                                                                     planes=None if rest_nets else planes), total_timeout=1500)
+                                                                     planes=None if rest_nets and not kept else planes), total_timeout=1500)
     except BridgeError as exc:
         if str(exc).startswith("The board is open in Altium with unsaved changes"):      # nothing was drawn: leave the student's edits alone
             raise
