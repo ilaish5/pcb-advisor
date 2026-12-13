@@ -2112,12 +2112,14 @@ def plan_rest(doc, box, rules, kept, pitch=0.1, seconds=SEGMENT_S, max_seconds=N
             targeted = radius == "targeted"
             pads = [p for p in doc.get("pads", []) if p.get("net") in failed]
             named = {b for n in failed for b in (cur.get("blockers") or {}).get(n, ())}
-            skip = set(failed) | ((set(planes or {}) | ({pour_net} if pour_net else set())) if targeted else set())      # the first ring leaves the planes as drawn
+            hold = set(cur.get("hand") or ())          # the student's own routing is a wall, never a neighbour to rip up
+            skip = set(failed) | hold | ((set(planes or {}) | ({pour_net} if pour_net else set())) if targeted else set())      # the first ring leaves the planes as drawn
             ring = {i["net"] for i in cur["items"] if i["kind"] in ("track", "via") and i["net"] not in skip
                     and ((targeted and i["net"] in named) or radius is None or _near(pads, [i], REST_TARGET_MM if targeted else radius))}
             if targeted and not ring:
                 continue
             rip = set(failed) | ring | (set() if targeted else {n for n in (planes or {}) if only is None or n in only} | ({pour_net} if pour_net else set()))
+            rip -= hold
             if frozenset(rip) in seen:
                 continue
             seen.add(frozenset(rip))
@@ -2492,12 +2494,14 @@ BOARD_OPEN = "open on the board"
 _COPPER_CODES = {1, 32} | _INNER_COPPER
 
 
-def plan_from_board(doc, rest, planes=None, pour_net=None):
+def plan_from_board(doc, rest, planes=None, pour_net=None, hand=None):
     """(plan, "") : the copper drawn on the board (read_pcbdoc dict) as a kept plan in the shape of plan_routes, the nets of `rest` (the open
     ones, from the board's own check) failed with BOARD_OPEN and every other net with two pads routed; plan_rest can rip up from it and the
     result is drawn like a full route (ROUTEBEGIN 1 removes every track, via and pour first). (None, why) when that would destroy work this
     router did not draw: arcs, fills, copper regions or pours that are not the plane / ground pours of `planes` / `pour_net`, tracks on
-    other layers than top, bottom and (4 layers) Mid-Layer 2, copper without a net. Also (None, ...) when no track or via is on the board."""
+    other layers than top, bottom and (4 layers) Mid-Layer 2, copper without a net. Also (None, ...) when no track or via is on the board.
+    hand (the nets the student routed or changed by hand, bridge.hand_routed): the complete ones among them are fixed in the plan (plan["hand"]):
+    plan_rest never rips them up, and the redraw puts their copper back as it was. Copper that cannot be drawn again is still a refusal."""
     planes, own = planes or {}, []
     for k in ("arcs", "fills"):
         if any(not o.get("in_component") and o.get("layer") in _COPPER_CODES | {KEEPOUT_LAYER} for o in doc.get(k, [])):
@@ -2537,7 +2541,7 @@ def plan_from_board(doc, rest, planes=None, pour_net=None):
     for w in widths.values():
         w["wanted_mm"] = w["width_mm"]
     routed = sorted(n for n, c in cnt.items() if c >= 2 and n not in rest)
-    return {"items": own, "routed": routed, "failed": [(n, BOARD_OPEN) for n in sorted(rest)], "widths": widths, "width_problems": [],
+    return {"items": own, "routed": routed, "hand": sorted(n for n in (hand or ()) if n in routed), "failed": [(n, BOARD_OPEN) for n in sorted(rest)], "widths": widths, "width_problems": [],
             "planes": dict(planes), "pour": None, "pairs": [], "plane_signals": None,
             "stats": {"nets": len(routed) + len(rest), "tracks": sum(1 for i in own if i["kind"] == "track"),
                       "vias": sum(1 for i in own if i["kind"] == "via"), "ripped": 0, "engine": "board"}}, ""

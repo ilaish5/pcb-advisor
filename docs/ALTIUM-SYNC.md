@@ -21,7 +21,14 @@ reach it.
 - **Draw again does not lose wiring.** A redraw of a sheet you edited by hand and saved, and did not take in, is refused: press Update
   from Altium first. After the update the redraw keeps your wiring and parts (they are in the netlist) and lays the sheet out anew.
 
-Not covered: routing. Route again still replaces hand-routed tracks, as before (Route the rest keeps what is routed).
+- **Route again keeps hand routing.** After every route the tool records the tracks, arcs and vias it drew, per net
+  (`.advisor-routed-copper.json` beside the PcbDoc; a new placement removes it). A net whose saved copper differs from that record was
+  routed, moved or deleted by hand (`bridge.hand_routed`). A full Route (and the rest run) keeps the complete hand-routed nets as they are:
+  they are fixed obstacles and are never ripped up. Because Altium's script can only clear all copper or none, a full Route on such a board
+  becomes a rest run: it routes the nets still open, adds to what is there, and says "kept as you routed them: N nets". A hand net that is
+  still open is routed on like any open net. With nothing open it draws nothing and says so. Copper the tool cannot draw again (arcs,
+  other layers) takes the add-only path, nothing is redrawn. The button "Route again, ignoring my hand routing" (and "Place again,
+  ignoring my hand moves" for parts) routes or places everything anew; both buttons show only when hand work was kept.
 
 ## Test on Windows with Altium
 
@@ -36,3 +43,7 @@ Not covered: routing. Route again still replaces hand-routed tracks, as before (
 9. Ask the agent about the pin you rewired: it answers with the new net.
 10. Altium's own autosave (Preferences > System > Backup) must not show a banner: it writes to the backup folder, not to the document.
     If a banner shows without a save, tell us.
+11. Route the board. In Altium move or add a track of one net, **save**. Press Route again (replace): the answer says "kept as you routed
+    them: 1 net", the track is where you put it, no open nets and the DRC is as before.
+12. Press "Route again, ignoring my hand routing": the whole board is routed anew and your track is gone.
+13. Place again after a hand move: the notice shows "Place again, ignoring my hand moves"; it places every part anew.

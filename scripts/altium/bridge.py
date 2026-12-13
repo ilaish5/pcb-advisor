@@ -3525,6 +3525,83 @@ def hand_moved(pcb, refs=None):
     return moved, sorted(flipped)
 
 
+ROUTED_COPPER = ".advisor-routed-copper.json"      # beside the PcbDoc: the tracks, arcs and vias per net as the tool's last route left them, as saved
+
+
+def _copper_items(doc):
+    """{net: [item]} of the copper on a read_pcbdoc dict that belongs to no footprint: a track [t, layer, x1, y1, x2, y2, width] (ends in a
+    fixed order), an arc [a, layer, cx, cy, r, a1, a2, width], a via [v, 0, x, y, dia]. Copper without a net is not told apart per net."""
+    out = {}
+    for t in doc.get("tracks", []):
+        if t.get("net") and not t.get("in_component") and t.get("x1_mm") is not None:
+            a, b = sorted(((round(t["x1_mm"], 4), round(t["y1_mm"], 4)), (round(t["x2_mm"], 4), round(t["y2_mm"], 4))))
+            out.setdefault(t["net"], []).append(["t", t.get("layer"), *a, *b, round(t.get("width_mm") or 0.0, 4)])
+    for a in doc.get("arcs", []):
+        if a.get("net") and not a.get("in_component") and a.get("cx_mm") is not None:
+            out.setdefault(a["net"], []).append(["a", a.get("layer"), a["cx_mm"], a["cy_mm"], a.get("r_mm") or 0.0, a.get("a1") or 0.0, a.get("a2") or 0.0,
+                                                 a.get("width_mm") or 0.0])
+    for v in doc.get("vias", []):
+        if v.get("net") and not v.get("in_component") and v.get("x_mm") is not None:
+            out.setdefault(v["net"], []).append(["v", 0, v["x_mm"], v["y_mm"], v.get("dia_mm") or 0.0])
+    return out
+
+
+def _same_item(a, b):
+    """The same copper, within HAND_TOL_MM (angles within half a degree): what Altium rounds on save is no hand edit."""
+    return (len(a) == len(b) and a[:2] == b[:2]
+            and all(abs(x - y) <= (0.5 if a[0] == "a" and i in (5, 6) else HAND_TOL_MM) for i, (x, y) in enumerate(zip(a[2:], b[2:]), 2)))
+
+
+def _net_differs(was, now):
+    free = list(was)
+    for it in now:
+        k = next((i for i, w in enumerate(free) if _same_item(it, w)), None)
+        if k is None:
+            return True
+        free.pop(k)
+    return bool(free)
+
+
+def record_routed_copper(pcb, saved, keep=()):
+    """Keep the copper of the saved board (read_pcbdoc dict) per net as what the tool's route left, so a later Route can tell the nets the
+    student routed or changed by hand. The nets of `keep` stay as the record had them (hand work the run did not touch is no tool copper).
+    Never raises: without the record a later Route keeps nothing, as before."""
+    try:
+        path = pathlib.Path(pcb).with_name(ROUTED_COPPER)
+        try:
+            old = json.loads(path.read_text(encoding="utf-8")).get("nets") or {}
+        except (OSError, ValueError):
+            old = {}
+        nets = {n: it for n, it in _copper_items(saved).items() if n not in keep}
+        nets.update({n: old[n] for n in keep if n in old})
+        path.write_text(json.dumps({"nets": nets}, indent=1), encoding="utf-8")
+    except (OSError, TypeError, ValueError):
+        pass
+
+
+def forget_routed_copper(pcb):
+    """A new placement removes the routing: the record of it goes too."""
+    try:
+        pathlib.Path(pcb).with_name(ROUTED_COPPER).unlink()
+    except OSError:
+        pass
+
+
+def hand_routed(pcb, doc=None):
+    """[nets] whose copper on the saved board (`doc`: its read_pcbdoc dict, read from `pcb` when not given) differs from what the tool's last
+    route recorded: copper added, moved or deleted by hand in Altium and saved. [] when the tool has no record of a route or the board
+    cannot be read: nothing is kept that is not known."""
+    from altium.pcbdoc import read_pcbdoc
+    try:
+        rec = json.loads(pathlib.Path(pcb).with_name(ROUTED_COPPER).read_text(encoding="utf-8")).get("nets")
+        if not isinstance(rec, dict):
+            return []
+        now = _copper_items(doc if doc is not None else read_pcbdoc(pathlib.Path(pcb), geometry=True))
+    except Exception:          # noqa: BLE001  no record, or a board that cannot be read
+        return []
+    return sorted(n for n in set(rec) | set(now) if _net_differs(rec.get(n) or [], now.get(n) or []))
+
+
 def _previous_board(pcb, parts, replace):
     """(records, poses) of the placement that is on the board now: layout.constraint_records of the saved PcbDoc and {IC ref: (x, y, rot)}
     of its U/IC parts, so the student's own moves count and a record file of an older version without offsets does no harm. When
@@ -3796,6 +3873,7 @@ def place_on(prj, pcb, pcblib, parts, size=None, clearance_mm=0.0, replace=False
     warnings = list(dict.fromkeys(warnings))             # the planner and the check of the saved board can say the same thing: once, order kept
     mech = {p["ref"] for p in holes + keepouts}
     if not problems:                                     # where this placement put each part: what a later Place compares with (hand_moved)
+        forget_routed_copper(pcb)                        # the placement removed the routing: nothing is left of what a route drew
         record_placed_poses(pcb, saved, [p["ref"] for p in plan["places"] if p["ref"] not in mech])
     return {"placed": [p["ref"] for p in plan["places"] if p["ref"] not in mech], "outline": outline, "outline_created": create,
             "warnings": warnings, "warning_items": layout.warning_items(warnings), "backup": backup, "problems": problems, "pads": len(saved.get("pads", [])), "restored": restored,
@@ -3923,7 +4001,7 @@ def route_failed_for_space(failed):
 
 
 def route_on(prj, pcb, replace=False, seconds=None, keep_partial=False, pitch=0.1, pour=True, currents=None, estimates=None, copper=None, names=None, stale_library=None,
-             keepout_fn=None, layers=2, crystal_refs=None, plane_assign=None, plan_cache=None, rest_nets=None):
+             keepout_fn=None, layers=2, crystal_refs=None, plane_assign=None, plan_cache=None, rest_nets=None, hand=None):
     """Route the placed PcbDoc with the agent's own router (scripts/altium/route.py; Altium's autorouter cannot be run from a
     script), draw the tracks and vias, save, then check the saved file two ways: our own unrouted() on the read-back file and
     Altium's batch design rule check (no new clearance / short / width / un-routed violations over the check made before routing).
@@ -3932,6 +4010,8 @@ def route_on(prj, pcb, replace=False, seconds=None, keep_partial=False, pitch=0.
     is drawn like a full route (ROUTEBEGIN 1, every track and via, the planes and the pour poured again). A board with copper this tool
     did not draw (hand work) is not redrawn: the open nets are then routed with all existing copper as fixed obstacles (nothing is
     ripped up, nothing is redrawn). A net still closed off is said with its reason.
+    hand (nets the student routed or changed by hand, hand_routed): the complete ones keep their copper and are never ripped up or routed again;
+    the answer says "kept as you routed them: N nets" (res["kept_by_hand"]).
     A net that cannot be routed is reported with the reason; without keep_partial nothing is drawn then. Any failed check puts the
     backed-up file back. Returns {routed, failed, tracks, vias, problems, restored, backup, drc_before, drc_after, summary, ...}."""
     import tempfile
@@ -3954,6 +4034,7 @@ def route_on(prj, pcb, replace=False, seconds=None, keep_partial=False, pitch=0.
         board_bytes = None
     # the plan key is made from the bytes read here with the document, not from the file as the checks leave it
     doc = read_pcbdoc(pcb)
+    pre_nets = set(_copper_items(doc))        # the nets that have copper before this run
     if replace:      # the copper that is about to be removed is no obstacle: only what belongs to a footprint stays
         doc = dict(doc, tracks=[t for t in doc.get("tracks", []) if t.get("in_component")],
                    arcs=[a for a in doc.get("arcs", []) if a.get("in_component")], vias=[],
@@ -4017,7 +4098,7 @@ def route_on(prj, pcb, replace=False, seconds=None, keep_partial=False, pitch=0.
     only = {n for n in rest_nets if n in doc.get("nets", ())} or None if rest_nets else None
     kept = None
     if rest_nets and only:
-        kept = route.plan_from_board(doc, [n for n in rest_nets if n in doc.get("nets", ())], planes, pour_net)[0]      # the board's own copper as a kept plan
+        kept = route.plan_from_board(doc, [n for n in rest_nets if n in doc.get("nets", ())], planes, pour_net, hand=hand)[0]      # the board's own copper as a kept plan
         if kept:        # drawn like a full route: everything is removed and drawn again, the planes and the pour poured again
             doc = dict(doc, tracks=[t for t in doc.get("tracks", []) if t.get("in_component")],
                        arcs=[a for a in doc.get("arcs", []) if a.get("in_component")], vias=[],
@@ -4062,6 +4143,7 @@ def route_on(prj, pcb, replace=False, seconds=None, keep_partial=False, pitch=0.
                 route_cache.save(plan_cache, ckey, plan, bfp)
             else:
                 route_cache.clear(plan_cache)
+    held_hand = sorted(plan.get("hand") or ()) if kept else sorted(n for n in (hand or ()) if n in pre_nets and n not in (only or ()))
     no_gain = bool(kept) and len(plan["failed"]) >= len(kept["failed"])      # the rest run closed no net: the board is left as it is
     if stuck:
         why_stuck = dict(stuck)
@@ -4267,12 +4349,17 @@ def route_on(prj, pcb, replace=False, seconds=None, keep_partial=False, pitch=0.
         res["restored"] = _restore(prj, pcb, res["backup"])
     if ckey and plan["failed"]:     # the board now has other bytes than the plan was made from: keep the plan under the key of the board as it stands, so the rest click finds it
         route_cache.keep_after_draw(plan_cache, pcb, rules, plan, **kin)
+    keep_rec = set(held_hand) if kept else set(pre_nets) if rest_nets else set()     # copper this run did not draw stays as the record had it
+    if res["written"] and not res["restored"]:
+        record_routed_copper(pcb, saved, keep=keep_rec)
+    res["kept_by_hand"] = [names.get(n, n) for n in held_hand]
     res["summary"] = (f"{len(plan['routed'])} nets routed with {res['tracks']} tracks and {res['vias']} vias"
                       + (f", {pour_net} poured on the bottom layer" if res["pour"] else "")
                       + (", planes: " + ", ".join(f"{n} on {pl}" for n, pl in sorted(planes.items(), key=lambda kv: kv[1])) if planes else "") + f", saved; own check: "
                       f"{'no open nets' if not open_nets else str(len(open_nets)) + ' open nets'}; Altium DRC: "
                       f"{res['drc_line']} ({drc_before.get('Clearance Constraint', 0)} clearance before routing)"
-                      + ("; " + wl if (wl := _width_line(shown)) else ""))
+                      + ("; " + wl if (wl := _width_line(shown)) else "")
+                      + (f"; kept as you routed them: {len(held_hand)} net{'s' if len(held_hand) != 1 else ''}" if held_hand else ""))
     return res
 
 
@@ -4487,9 +4574,35 @@ def _size_offer(project, res):
         return None
 
 
-def route_pcb(project, replace=False, keep_partial=False):
+def _hand_copper_nets(pcb):
+    """hand_routed nets that still have copper on the saved board: a net the student deleted has nothing to keep and is routed as any open net."""
+    from altium.pcbdoc import read_pcbdoc
+    hand = hand_routed(pcb)
+    if not hand:
+        return []
+    try:
+        have = set(_copper_items(read_pcbdoc(pathlib.Path(pcb), geometry=True)))
+    except Exception:      # noqa: BLE001
+        return []
+    return [n for n in hand if n in have]
+
+
+def _open_nets_on_board(pcb, layers, plane_assign):
+    """[nets] that tracks and vias do not join on the saved board; the plane nets and the pour net are joined by their pour and not listed."""
+    from altium import layout, route
+    from altium.pcbdoc import read_pcbdoc
+    doc = read_pcbdoc(pathlib.Path(pcb), geometry=True)
+    planes = route.plane_nets_for(doc, assign=plane_assign) if layers == 4 else {}
+    pour = route.pour_net_for(doc) if not planes else None
+    return [n for n, _ in layout.unrouted(doc) if n not in planes and n != pour]
+
+
+def route_pcb(project, replace=False, keep_partial=False, keep_hand=True):
     """altium.route_pcb: the placed board routed by the agent's router (see route_on). Raises BridgeError with the reason when it did
-    not end up with a fully routed, rule-clean board; the file is then as it was (backup kept)."""
+    not end up with a fully routed, rule-clean board; the file is then as it was (backup kept).
+    keep_hand (default): the nets the student routed or changed by hand in Altium and saved (hand_routed) keep their copper. A full route
+    (replace) then becomes a rest run: only the nets still open are routed, the hand-routed ones are fixed and never ripped up. keep_hand=False
+    ("Route again, ignoring my hand routing") routes everything anew."""
     prj = _linked(project)
     pcb = _project_pcb(project)
     off = off_board_line(parts_off_board(project))      # no Altium run is spent on a board whose parts lie off the outline
@@ -4513,7 +4626,14 @@ def route_pcb(project, replace=False, keep_partial=False):
         if got.get("no_rest"):       # decided from the same layer facts the rest run checks: refused now, not after a minute of work
             raise BridgeError(got["no_rest"] + " Nothing was changed.")
         rest = got.get("open") or None
-    res = route_on(prj, pcb, replace=replace, keep_partial=keep_partial, rest_nets=rest, stale_library=stale, layers=projects_mod.layers(project), plane_assign=projects_mod.plane_nets(project),
+    hand = _hand_copper_nets(pcb) if keep_hand else []
+    if hand and replace and not rest:      # a full route would delete the student's copper (ROUTEBEGIN 1 removes every track): only the open nets are routed
+        rest = _open_nets_on_board(pcb, projects_mod.layers(project), projects_mod.plane_nets(project)) or None
+        if rest:
+            replace = False
+        else:
+            return _nothing_to_route(hand)
+    res = route_on(prj, pcb, replace=replace, keep_partial=keep_partial, rest_nets=rest, hand=hand, stale_library=stale, layers=projects_mod.layers(project), plane_assign=projects_mod.plane_nets(project),
                    plan_cache=store.pdir(project), **net_current_inputs(project),
                    keepout_fn=lambda box, doc: python_keepouts(project, doc, box), crystal_refs=crystal_mod.refs_from_bom(store.bom_lines(project)))
     if caps is not None and not caps.get("keepout_layer", True) and res.get("keepouts_held"):
@@ -4574,6 +4694,17 @@ def route_pcb(project, replace=False, keep_partial=False):
         res["summary"] += "; PARTIAL ROUTE, left open: " + ", ".join(f"{n} ({why[n]})" if n in why else n for n in open_nets)
         res["warnings"] = [f"open nets, not routed: {', '.join(open_nets)}"] + [f"route check: {m}" for m in res["problems"] if not m.startswith("not routed")] + res["warnings"]
     return res
+
+
+def _nothing_to_route(hand):
+    """The answer of a route that has nothing to do: every net is joined and the nets the student routed stay as they are (nothing is drawn,
+    Altium is not run)."""
+    kept = sorted(hand)
+    said = (f"nothing to route: every net is already connected; kept as you routed them: {len(kept)} net{'s' if len(kept) != 1 else ''}. "
+            "To route all again, use Route again, ignoring my hand routing.")
+    return {"routed": [], "failed": [], "tracks": 0, "vias": 0, "stats": {}, "rules": {}, "widths": {}, "backup": "", "problems": [], "restored": False,
+            "drc_before": {}, "drc_after": {}, "drc_line": "unchecked (not run)", "drc_clean": False, "drills": [], "written": False, "pour": None,
+            "pour_warning": "", "pour_warnings": [], "warnings": [], "kept_by_hand": kept, "summary": said, "unchanged": True}
 
 
 def _crystal_findings(project, res):

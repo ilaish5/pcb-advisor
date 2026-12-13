@@ -2599,6 +2599,8 @@ def _run_step(project, sess, step, data, bridge):
                 import erc_results
                 return erc_results.run_erc(project, bridge)
             # keep_partial only from the "Route the rest and leave X open" button (its click is the consent; the agent's chat path asks for words instead)
+            if _truthy(data.get("ignore_hand")):       # the student asked to route everything anew, hand routing included
+                return bridge.route_pcb(project, replace=replace, keep_partial=_truthy(data.get("keep_partial")), keep_hand=False)
             return bridge.route_pcb(project, replace=replace, keep_partial=_truthy(data.get("keep_partial")))
         current = final
         _stop_check(project)
