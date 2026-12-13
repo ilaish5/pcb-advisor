@@ -9,7 +9,8 @@ assert.strictEqual(pvReplaceAction('place', {replace: 'route'}, ''), null, 'anot
 assert.strictEqual(pvReplaceAction('place', {replace: 'place'}, 'place'), null, 'not while a step runs');
 const a = pvReplaceAction('place', {replace: 'place'}, '');
 assert(a && /moved by hand stay/.test(a.label), 'the label says parts moved by hand stay');
-assert(Object.keys(PV_REPLACE_WORDS).every(k => /lost/.test(PV_REPLACE_WORDS[k])), 'every replace says what is lost');
+assert(Object.keys(PV_REPLACE_WORDS).every(k => /lost|kept|stay/.test(PV_REPLACE_WORDS[k])), 'every replace says what is lost or kept');
+assert(!/lost/.test(PV_REPLACE_WORDS.route) && /kept/.test(PV_REPLACE_WORDS.route), 'Route again keeps hand-routed nets: it does not say they are lost');
 // the step text itself says it too
 assert(/A part you moved by hand in Altium and saved stays where you put it/.test(js), 'the Place ask names hand moves');
 // one way forward, one button: the replace button stands in for the step's own button

@@ -198,6 +198,21 @@ def hand_edit(project, path):
     return {"edited": True, "taken_in": bool(rec.get("known")) and rec["known"][0] == sha}
 
 
+def unsynced(project, path):
+    """True when `path` holds saved changes the system has not taken in (the banner's rule: its content is not one the system knows), or the
+    tool's own write on record differs from it and the student did not take it in. A file never seen, or no change, is False."""
+    try:
+        sha = _sha(path)
+    except OSError:
+        return False
+    rec = _load(project)["files"].get(_key(path)) or {}
+    known = [k for k in rec.get("known") or [] if isinstance(k, str)]
+    if known and sha not in known:
+        return True
+    hand = hand_edit(project, path)
+    return bool(hand and hand["edited"] and not hand["taken_in"])
+
+
 def sync(project):
     """"Update from Altium": every file as it is now is what the system knows. Returns the names that were new to it."""
     took = _take(project, lambda p, known, sha: True)

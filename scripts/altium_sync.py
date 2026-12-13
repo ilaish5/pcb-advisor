@@ -18,6 +18,7 @@ approves). A part added in Altium joins the netlist sheet of the file it is on; 
 "not in the BOM yet", like any other part. The sheet writes are logged (sheet-log.jsonl), so each can be undone.
 """
 import pathlib
+import re
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
@@ -25,6 +26,36 @@ import project as project_mod  # noqa: E402
 import store                   # noqa: E402
 
 BY = "altium-sync"
+
+_ASSUMED = re.compile(r"\s*\(\s*assumed\s*\)|\bassumed\b", re.I)
+
+
+def clean_value(v):
+    """A value as the student reads it: without the "(assumed)" mark and the spaces around it."""
+    return re.sub(r"\s+", " ", _ASSUMED.sub(" ", str(v or ""))).strip()
+
+
+def _same_figures(x, y):
+    """Two lists of rating figures (numbers, or dielectric class names) are one: the same count, each figure equal."""
+    if len(x) != len(y):
+        return False
+    return all(abs(p - q) <= 1e-9 * max(abs(p), abs(q), 1e-12) if isinstance(p, float) and isinstance(q, float) else p == q for p, q in zip(sorted(x), sorted(y)))
+
+
+def same_value(ref, a, b):
+    """True when two value texts are one value: the "(assumed)" mark, case, spaces and units do not count (100nF = 100 nF = 0.1uF, 4K7 = 4.7k).
+    Resistors, capacitors and inductors compare by number and by every rating the text states (voltage, power, current, tolerance, dielectric); any other text compares as text without case, spaces and the mu sign."""
+    a, b = clean_value(a), clean_value(b)
+    prefix = re.match(r"[A-Za-z]+", str(ref or ""))
+    prefix = prefix.group(0).upper() if prefix else ""
+    if prefix in ("R", "C", "L"):
+        import partlib_match
+        x, y = partlib_match.value(prefix, a), partlib_match.value(prefix, b)
+        if x is not None and y is not None:
+            # the whole value, not its first number: "100nF 16V" is not "100nF 50V", "10k 1%" is not "10k 5%" (voltage, watts, amps, tolerance, dielectric)
+            return partlib_match.same_value(x, y) and all(_same_figures(partlib_match.ratings(r, a), partlib_match.ratings(r, b)) for r in ("volts", "watts", "amps", "tol", "diel"))
+    norm = lambda t: re.sub(r"\s+", "", t.lower().replace("\u00b5", "u").replace("\u03bc", "u"))      # noqa: E731
+    return norm(a) == norm(b)
 
 
 def _is_nc(net):
@@ -165,8 +196,8 @@ def preview(project):
                 out["pins"].append({"ref": ref, "pin": n, "name": str(comp_pin.get("name") or ""), "sheet": sid, "before": "", "after": after, "new_pin": True})
         val = str(where[ref][1].get("comment") or "").strip()
         bval = str((bom.get(ref) or {}).get("value") or "").strip()
-        if val and bval and val.lower() != bval.lower() and not val.startswith("="):
-            out["values"].append({"ref": ref, "bom": bval, "altium": val})
+        if val and bval and not val.startswith("=") and not same_value(ref, val, bval):
+            out["values"].append({"ref": ref, "bom": clean_value(bval), "altium": clean_value(val)})
     for ref, (f, c) in sorted(where.items()):
         if ref in every_ref:
             continue

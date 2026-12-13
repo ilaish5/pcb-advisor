@@ -157,7 +157,7 @@ def test_the_pages_have_the_buttons_and_hit_the_endpoints():
     assert "pvStepBtn('draw')" in js and "pvStepBtn('place')" in js and "pvStepBtn('route')" in js
     assert "onAct('altium-step'" in js and "act: 'altium-step'" in js
     for label in ("Draw in Altium", "Place parts", "Route board", "Replace the existing drawing", "Replace the existing placement",
-                  "Replace the existing routes"):
+                  "Route again (nets you routed by hand are kept)"):
         assert f"'{label}'" in js
     assert "ALTIUM_DATA.linked.project_file" in js[js.index("function pvAltiumLinked"):js.index("function pvStepBtn")]     # only when linked
     run = js[js.index("async function pvRunStep"):js.index("onAct('altium-step'")]
@@ -166,8 +166,8 @@ def test_the_pages_have_the_buttons_and_hit_the_endpoints():
     # replace is sent only by the Replace button of the note, never by the header button
     assert "replace(/^Altium refused a step: /, '')" in run and "nothing was changed" in run      # the note drops the script's step log
     assert "refresh(true)" in run and "loadAltium(true)" in run and "Lost contact with the server" in run
-    assert "pvRunStep(d.step, d.replace === '1', d.partial === '1', false, last.resize, d.ignorehand === '1' || !!last.ignoreHand)" in js      # the retry after Save board keeps resize and ignoreHand
-    assert "pvLastRun[step] = {resize: resize || null, ignoreHand: !!ignoreHand}" in js
+    assert "pvRunStep(d.step, d.replace === '1', d.partial === '1', false, last.resize, d.ignorehand === '1' || !!last.ignoreHand, !!last.discardUnsynced, !!last.situs)" in js      # the retry after Save board keeps resize and ignoreHand
+    assert "pvLastRun[step] = {resize: resize || null, ignoreHand: !!ignoreHand, discardUnsynced: !!discardUnsynced, situs: !!situs}" in js
     header = js[js.index("function pvStepBtn"):js.index("function pvNoteActs")]
     # confusion 5 (11/12): while a replace is on offer the header shows ONE button, labelled as the replace (what is lost, what stays),
     # instead of the step's own button; it never replaces under the step's own label
@@ -175,7 +175,7 @@ def test_the_pages_have_the_buttons_and_hit_the_endpoints():
     assert sends and all("rep.label" in ln and ln.strip().startswith("if (rep)") for ln in sends), sends
     note = js[js.index("function pvNoteActs"):js.index("async function pvRunStep")]
     assert "pvNoteActs(n, page)" in js[js.index("function pvStepNote"):js.index("async function pvRunStep")]          # the banner and the chip build their buttons from the same function
-    assert "pvNoteActs(n, page)" in js[js.index("function pvResultChip"):js.index("function pcbStatusHTML")]
+    assert "pvNoteActs(n, page, true)" in js[js.index("function pvResultChip"):js.index("function pcbStatusHTML")]
     assert "replace: '1'" in note and "'Keep it'" in note and "pvBarHTML('sch')" in js and "pvBarHTML('pcb'" in js and "pvStepNote('pcb')" in js      # the pages show the step on the canvas bar; the empty Layout page keeps it under its header
     assert "pvRunLine()" in js[js.index("function pvStepNote"):js.index("let pvRunOpen")] and "pvTimeHTML(" in js      # the working line (with its clock) stays while Altium runs
     assert "disabled: pvBusy || o.disabled ? true : undefined" in header         # no second step while one runs

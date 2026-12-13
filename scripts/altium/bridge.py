@@ -2491,7 +2491,37 @@ def plural_sheets(n):
     return f"{n} sheet" + ("" if n == 1 else "s")
 
 
-def draw_schematic(project, sheet=None, replace=False, _split=True):
+def unsynced_draw_words(doc_name):
+    """The refusal of a draw over saved edits the netlist does not have (one sentence for draw_schematic and for serve.step_refusal)."""
+    return ("Your saved changes in Altium are not taken in yet. Click Update from Altium first, or Draw anyway "
+            f"(your changes are lost). {doc_name} was edited and saved in Altium. Nothing was changed.")
+
+
+def draw_unsynced_refusal(project, sheet=None):
+    """The words of the refusal when a sheet to draw holds saved edits in Altium that the netlist does not have, else "". Read-only: nothing is
+    adopted, saved or built, so the step's plan can ask it before any preparation (library build, sheet fitting) runs."""
+    from altium.schdoc import read_schdoc
+    import altium_watch
+    try:
+        prj = _linked(project)
+        planned = _sheets(project)
+        if sheet is not None:
+            want = {str(x) for x in (sheet if isinstance(sheet, (list, tuple, set)) else [sheet])}
+            planned = [x for x in planned if x[0] in want]
+        taken = []
+        for sid, _title, _sh in planned:
+            doc = _sheet_doc(project, prj, sid, taken=taken, adopt=False)
+            if doc is None or not doc.is_file():
+                continue
+            taken.append(doc)
+            if sum(len(read_schdoc(doc).get(k, [])) for k in DRAWN_KINDS) and altium_watch.unsynced(project, doc):
+                return unsynced_draw_words(doc.name)
+    except Exception:      # noqa: BLE001 - only a preview: the draw itself asks again and raises its own errors
+        return ""
+    return ""
+
+
+def draw_schematic(project, sheet=None, replace=False, _split=True, discard_unsynced=False):
     """Draw the netlist sheet(s) of the project in Altium: every part from the project SchLib, a wire stub on every connected pin
     ending in a power port or a net label, a No ERC cross on NC pins. Then the saved SchDoc is read back and compared with the netlist.
     Always a DRAFT when it has to be: a part the library has no symbol for (or none was built, or its symbol does not fit the
@@ -2539,16 +2569,19 @@ def draw_schematic(project, sheet=None, replace=False, _split=True):
         elif doc.is_file():
             existing.append(doc)
             have = sum(len(read_schdoc(doc).get(k, [])) for k in DRAWN_KINDS)
+            unsynced = False
+            if have:
+                import altium_watch
+                unsynced = altium_watch.unsynced(project, doc)
+                if unsynced and not discard_unsynced:       # BEFORE any "replace" question: a redraw now would drop wiring the netlist does not have
+                    err = BridgeError(unsynced_draw_words(doc.name))
+                    err.unsynced_offer = True
+                    raise err
             if have and not replace:
                 raise BridgeError(f"{doc.name} already has {have} objects (parts, wires, labels). I never wipe a drawing: say so if it "
                                   "should be redrawn (replace), the old file is kept in .advisor-backup.")
-            if have:
-                import altium_watch
+            if have and not unsynced:
                 hand = altium_watch.hand_edit(project, doc)
-                if hand and hand["edited"] and not hand["taken_in"]:       # a redraw now would drop wiring the netlist does not have
-                    raise BridgeError(f"{doc.name} was edited by hand in Altium and saved, and those edits are not in the system yet: a redraw "
-                                      "now would lose them. Press Update from Altium first (the banner at the top of the page), so the netlist "
-                                      "keeps your wiring and parts, then draw again. Nothing was changed.")
                 if hand and hand["edited"]:
                     hand_redraw.append(doc.name)
         syms = _sheet_symbols(project, sh, lib_symbols)
@@ -2574,7 +2607,7 @@ def draw_schematic(project, sheet=None, replace=False, _split=True):
                 if done:
                     new_ids, crossing = done
                     again = [s_[0] for s_ in planned] + new_ids if sheet is not None else None
-                    res = draw_schematic(project, again, replace, _split=False)
+                    res = draw_schematic(project, again, replace, _split=False, discard_unsynced=discard_unsynced)
                     note = (f"Sheet {sid} did not fit on one sheet, so it is now {len(new_ids) + 1} sheets ({', '.join([sid] + new_ids)}). "
                             + (f"Nets that run between them: {', '.join(crossing[:8])}." if crossing else "No net runs between them."))
                     res["warnings"] = [note] + list(res.get("warnings") or [])
@@ -4665,14 +4698,14 @@ def route_pcb(project, replace=False, keep_partial=False, keep_hand=True):
         got = _no_rest_refusal(project)       # decided from the same layer facts the rest run checks: refused now, not after a minute of work
         rest = got.get("open") or None
     hand = _hand_copper_nets(pcb) if keep_hand else []
-    if hand and replace and not rest and _inner_copper_refused(project):      # the rest run refuses this board: the normal full route, hand copper is not kept
+    if hand and replace and not rest and _inner_copper_refused(project):      # the rest run refuses this board: the normal full route, hand copper is removed (the page's gate and buttons say so: S.route_keeps_hand false)
         hand = []
     if hand and replace and not rest:      # a full route would delete the student's copper (ROUTEBEGIN 1 removes every track): only the open nets are routed
         rest = _open_nets_on_board(pcb, projects_mod.layers(project), projects_mod.plane_nets(project)) or None
         if rest:
             replace = False
         else:
-            return _nothing_to_route(hand)
+            return _nothing_to_route(hand, project, prj, pcb)
     res = route_on(prj, pcb, replace=replace, keep_partial=keep_partial, rest_nets=rest, hand=hand, stale_library=stale, layers=projects_mod.layers(project), plane_assign=projects_mod.plane_nets(project),
                    plan_cache=store.pdir(project), **net_current_inputs(project),
                    keepout_fn=lambda box, doc: python_keepouts(project, doc, box), crystal_refs=crystal_mod.refs_from_bom(store.bom_lines(project)))
@@ -4889,15 +4922,46 @@ def _inner_copper_refused(project):
         return False
 
 
-def _nothing_to_route(hand):
-    """The answer of a route that has nothing to do: every net is joined and the nets the student routed stay as they are (nothing is drawn,
-    Altium is not run)."""
+def _nothing_to_route(hand, project=None, prj=None, pcb=None):
+    """The answer of a route that has nothing to do: every net is joined and the nets the student routed stay as they are (nothing is drawn).
+    The board is as it was, so its design rule check is kept when it was made on this very file (same fingerprint); a board that changed since
+    (a hand edit saved in Altium, a resize) gets the check as a full route does, so the page never reads "unchecked" after a run that was fine."""
     kept = sorted(hand)
     said = (f"nothing to route: every net is already connected; kept as you routed them: {len(kept)} net{'s' if len(kept) != 1 else ''}. "
             "To route all again, use Route again, ignoring my hand routing.")
-    return {"routed": [], "failed": [], "tracks": 0, "vias": 0, "stats": {}, "rules": {}, "widths": {}, "backup": "", "problems": [], "restored": False,
-            "drc_before": {}, "drc_after": {}, "drc_line": "unchecked (not run)", "drc_clean": False, "drills": [], "written": False, "pour": None,
-            "pour_warning": "", "pour_warnings": [], "warnings": [], "kept_by_hand": kept, "summary": said, "unchanged": True}
+    res = {"routed": [], "failed": [], "tracks": 0, "vias": 0, "stats": {}, "rules": {}, "widths": {}, "backup": "", "problems": [], "restored": False,
+           "drc_before": {}, "drc_after": {}, "drc_line": "unchecked (not run)", "drc_clean": False, "drills": [], "written": False, "pour": None,
+           "pour_warning": "", "pour_warnings": [], "warnings": [], "kept_by_hand": kept, "summary": said, "unchanged": True}
+    if not project:
+        return res
+    try:
+        import board_results
+        chk = board_results.latest(project).get("board_check")
+    except Exception:       # noqa: BLE001 - no record read: the check is run below
+        chk = None
+    d = (chk or {}).get("drc") or {}
+    if chk and not chk.get("stale") and d.get("complete"):
+        # the file is the one the check was made on: that result stands (it stays the board's check in the log, no new record is needed)
+        kept_chk = {"rules": d.get("rules"), "total": d.get("total"), "complete": True, "stopped": d.get("stopped")}
+        res["drc_line"] = drc_line(kept_chk) + " (as last checked: the board is unchanged)"
+        res.update(drc_rules=dict(d.get("rules") or {}), drc_total=d.get("total"), drc_complete=True, drc_clean=drc_clean(kept_chk), drc_stopped=bool(d.get("stopped")),
+               drc_violations=list(d.get("violations") or [])[:3000])       # the numbers too: the page's tone reads them, not the line
+        return res
+    if not (prj and pcb):
+        return res
+    tmp = pathlib.Path(tempfile.mkdtemp(prefix="advisor-drc-"))
+    try:
+        drc = run_drc(prj, pcb, tmp / "after.txt")
+    except BridgeError as exc:
+        res["warnings"].append(f"the board check could not be run: {exc}")
+        return res
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    res.update(drc_rules=dict(drc.get("rules") or {}), drc_total=drc.get("total"), drc_clean=drc_clean(drc), drc_complete=bool(drc.get("complete")),
+               drc_stopped=bool(drc.get("stopped")), drc_line=drc_line(drc), drc_violations=list(drc.get("violations") or [])[:3000], drc_after=_drc_counts(drc))
+    if drc.get("complete") and not drc.get("stopped"):
+        _record_board_facts(project, pcb, drc_total=drc.get("total"))
+    return res
 
 
 def _crystal_findings(project, res):

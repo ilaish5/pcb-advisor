@@ -1718,11 +1718,11 @@ def fit_sheets_to_library(project, sheet=None):
     return fitted
 
 
-def _drawn(bridge, project, sheet, replace):
+def _drawn(bridge, project, sheet, replace, discard_unsynced=False):
     """The draw, after the stored sheets were fitted to the library; what was renumbered is said in the result's summary.
     Runs the offline MCP second-opinion checks on the saved SchDocs afterwards (information only, never blocking)."""
     fitted = fit_sheets_to_library(project, sheet)
-    res = bridge.draw_schematic(project, sheet, replace=replace)
+    res = bridge.draw_schematic(project, sheet, replace=replace, **({"discard_unsynced": True} if discard_unsynced else {}))
     if isinstance(res, dict):
         if fitted:
             res["fitted"] = fitted
@@ -2003,8 +2003,12 @@ def _with_pins_warning(project, res):
     return res
 
 
-def step_refusal(project, step):
-    """Why a step must not start at all (checked at plan time, before anything runs), or "". Outputs: store.manufacturing_block (an unrouted board, an unfinished design); unverified pins only warn."""
+def step_refusal(project, step, data=None):
+    """Why a step must not start at all (checked at plan time, before anything runs), or "". Outputs: store.manufacturing_block (an unrouted board, an unfinished design); unverified pins only warn.
+    Draw: saved edits in Altium the netlist does not have (unless the student chose Draw anyway), before the library is built or the sheets are fitted."""
+    if step == "draw" and not _truthy((data or {}).get("discard_unsynced")):
+        from altium import bridge
+        return bridge.draw_unsynced_refusal(project, (data or {}).get("sheet") or None)
     if step == "place":            # a confirmed constraint that names no one part is settled before anything runs
         import constraints            # reads only (names resolve in memory); place_pcb does the binding
         return button_words(constraints.blocking(project))
@@ -2397,6 +2401,8 @@ def _step_failed(project, sess, step, done, current, exc, unexpected):
     offer = None if unexpected else getattr(exc, "close_offer", None)
     if offer:
         body["close_offer"] = offer         # a stuck Altium the guard did not close: the page offers "Close Altium and retry" (the click is the consent)
+    if not unexpected and getattr(exc, "unsynced_offer", False):
+        body["unsynced_offer"] = True       # saved edits in Altium the system has not taken in: the page offers Update from Altium, and Draw anyway (the click is the consent)
     if not unexpected and getattr(exc, "save_offer", False):
         body["save_offer"] = True           # the board is open with unsaved changes: the page offers Save in Altium, then runs the step again (the click is the consent)
     if not unexpected and getattr(exc, "reload_offer", False):
@@ -2607,10 +2613,12 @@ _STEP_KEY = {"draw": "altium.draw_schematic", "place": "altium.place_pcb", "rout
 def _run_step(project, sess, step, data, bridge):
     final, done, current = _CONSENT_ACTION[step], [], _CONSENT_ACTION[step]
     replace = _truthy(data.get("replace"))        # for the step itself: a preparation never replaces anything
-    why = step_refusal(project, step)         # a refusal at plan time: nothing runs, and it is an answer, not a crash
+    why = step_refusal(project, step, data)         # a refusal at plan time: nothing runs, and it is an answer, not a crash
     if why:
         _run_begin(project, step, [final])
         body = {"error": why}
+        if step == "draw":
+            body["unsynced_offer"] = True       # the only refusal of a draw at plan time: saved edits not taken in (Update from Altium, or Draw anyway)
         _run_mark(project, final, "failed", why)
         _run_end(project, **body)
         return 400, body
@@ -2641,7 +2649,7 @@ def _run_step(project, sess, step, data, bridge):
             _run_mark(project, current, "done", said or pathlib.Path(str((res or {}).get("file") or "")).name)
         def the_step():
             if step == "draw":
-                return _drawn(bridge, project, data.get("sheet") or None, replace)
+                return _drawn(bridge, project, data.get("sheet") or None, replace, _truthy(data.get("discard_unsynced")))
             if step == "place":
                 if _truthy(data.get("ignore_hand")):       # the student asked to place everything anew, hand moves included
                     return bridge.place_pcb(project, replace=replace, keep_hand=False)
