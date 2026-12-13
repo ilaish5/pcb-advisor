@@ -129,3 +129,37 @@ def test_c37_value_the_student_changed_is_new_and_old_differences_are_before(dra
     pv = altium_sync.preview(drawn)
     assert [v["ref"] for v in pv["values"]] == ["C1"]                                        # the student's new change comes first
     assert [v["ref"] for v in pv["values_before"]] == ["R1"]                                  # the old difference is its own group
+
+
+def test_c37_the_first_update_already_knows_what_the_system_drew(drawn, monkeypatch):
+    """The baseline is taken when the system itself drew the schematic: at the student's FIRST Update from Altium their own change comes
+    first and the older difference is the folded group (nothing had to be applied before)."""
+    import altium_sync
+    import altium_watch
+    import store
+    monkeypatch.setattr(store, "bom_lines", lambda p: [{"key": "a", "refs": ["R1"], "value": "10k"}, {"key": "b", "refs": ["C1"], "value": "100n"},
+                                                       {"key": "c", "refs": ["D1"], "value": "LED"}])
+    nets = {"VCC": ["R1-1", "C1-1"], "LED_A": ["R1-2", "D1-1"], "GND": ["D1-2", "C1-2"]}
+    _use(monkeypatch, nets, [_comp("R1", ["1", "2"], "4k7"), _comp("D1", ["1", "2"], "LED"), _comp("C1", ["1", "2"], "100n")])
+    assert altium_watch.values_seen(drawn) is None
+    assert altium_watch.baseline_values(drawn) is True                      # the system's own run ended: R1 4k7 vs 10k is old
+    _use(monkeypatch, nets, [_comp("R1", ["1", "2"], "4k7"), _comp("D1", ["1", "2"], "LED"), _comp("C1", ["1", "2"], "47n")])
+    pv = altium_sync.preview(drawn)                                         # no Apply happened yet
+    assert [v["ref"] for v in pv["values"]] == ["C1"] and [v["ref"] for v in pv["values_before"]] == ["R1"]
+
+
+def test_c37_a_run_of_the_tool_never_hides_a_change_the_student_has_not_taken_in(drawn, monkeypatch):
+    import altium_watch
+    monkeypatch.setattr(altium_watch, "unsynced", lambda project, path: True)
+    assert altium_watch.baseline_values(drawn) is False
+    assert altium_watch.values_seen(drawn) is None
+
+
+def test_c37_only_a_run_that_touches_a_schematic_takes_the_baseline(drawn, monkeypatch):
+    import altium_watch
+    calls = []
+    monkeypatch.setattr(altium_watch, "baseline_values", lambda p: calls.append(p))
+    altium_watch.adopt_after_run([("PROJECT", "C:/x/a.PrjPcb"), ("PCBSAVE", "C:/x/a.PcbDoc")], 0, drawn)
+    assert calls == []
+    altium_watch.adopt_after_run([("PROJECT", "C:/x/a.PrjPcb"), ("SAVE", "C:/x/01 Main.SchDoc")], 0, drawn)
+    assert calls == [drawn]

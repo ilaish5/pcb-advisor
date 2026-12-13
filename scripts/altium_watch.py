@@ -260,7 +260,28 @@ def adopt_after_run(commands, since, project=""):
         if not names:
             prj = next((c[1] for c in commands if len(c) > 1 and str(c[0]).upper() == "PROJECT"), "")
             names = projects_of(prj) if prj else []
+        sch = any(str(f).lower().endswith(".schdoc") for c in commands for f in c[1:])
         for n in names:
             adopt(n, since)
+            if sch:
+                baseline_values(n)
     except Exception:          # noqa: BLE001
         pass
+
+
+def baseline_values(project):
+    """The system itself just drew or changed a schematic: every value difference between Altium and the BOM that exists now is old (the
+    student has not made it), so the student's FIRST Update from Altium already tells their own change from these. Only when every watched
+    file is taken in (a change the student saved by hand and has not taken in is never made "old" by a later run of the tool).
+    Never raises."""
+    try:
+        if any(unsynced(project, p) for p in docs(project)):
+            return False
+        import altium_sync
+        pv = altium_sync.preview(project)
+        if not pv.get("ok") or pv.get("why"):          # no sheet drawn yet: nothing to compare
+            return False
+        remember_values(project, pv["values"] + pv["values_before"])
+        return True
+    except Exception:          # noqa: BLE001
+        return False

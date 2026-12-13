@@ -2654,6 +2654,13 @@ def add_pcb_said(res):
     return " ".join(notes)
 
 
+def create_warning(res):
+    """What the student must read after Create: the skeleton error first, then the new board's notes (no size in the Idea, default layers,
+    outline not drawn yet), the same sentence a new board from "Add PCB" gets. "" when everything was taken from the Idea."""
+    res = res or {}
+    return " ".join(x for x in [str(res.get("skeleton_error") or "")] + [str(n) for n in res.get("notes") or []] if x)
+
+
 def _prep_said(project, kind, res):
     """The sentence for a preparation that ran. Never raises: the preparation worked, a sentence that cannot be made is no failure."""
     try:
@@ -3167,6 +3174,9 @@ def _apply_actions(project, actions, sess=None, last_user="", meta=None, turn_st
                 # routine: new files only, and whatever it modifies is copied to .advisor-backup first
                 if kind == "altium.create_project":
                     res = gated(kind, lambda: bridge.create(project))
+                    said = add_pcb_said(res)
+                    if said:
+                        applied.append(f"{kind}: {said}")
                     if res.get("skeleton_error"):
                         applied.append(kind)
                         refused.append(f"altium.skeleton: {res['skeleton_error']}")
@@ -5786,7 +5796,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(400, {"error": str(exc)})
             finally:
                 STEP_LOCK.release()
-            return self._send(200, {**_altium_state(proj), "warning": res.get("skeleton_error", "")})
+            return self._send(200, {**_altium_state(proj), "warning": create_warning(res)})
 
         if path in ("/api/altium/draw-schematic", "/api/altium/place", "/api/altium/route", "/api/altium/import-rules", "/api/altium/run-outjob", "/api/altium/drc", "/api/altium/erc"):
             name = path.rsplit("/", 1)[1]

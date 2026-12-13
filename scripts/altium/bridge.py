@@ -1513,6 +1513,11 @@ _FOCUS_CLOSES = {"REVERT"}                                      # the document i
 _DOC_SUFFIXES = (".pcbdoc", ".schdoc")
 
 
+def _in_tree(folder, home):
+    """True when normalised `folder` is `home` or a folder below it (a project's documents may sit in sub-folders)."""
+    return folder == home or folder.startswith(home.rstrip("\\") + "\\")
+
+
 def _with_focus(commands):
     """`commands` plus, at the end, FOCUSDOC for the project's PcbDoc or SchDoc the batch worked on last (a document of the folder of the
     batch's own PROJECT), so after an app action Altium shows the project's document, not the board that was open last (C39). Unchanged when
@@ -1526,7 +1531,7 @@ def _with_focus(commands):
     for c in cmds:
         for f in c[1:]:
             f = str(f)
-            if f.lower().endswith(_DOC_SUFFIXES) and ntpath.normcase(ntpath.dirname(f.replace("/", "\\"))) == home:
+            if f.lower().endswith(_DOC_SUFFIXES) and _in_tree(ntpath.normcase(ntpath.dirname(f.replace("/", "\\"))), home):
                 last = (f, str(c[0]).upper())
     if not last or last[1] in _FOCUS_CLOSES:
         return commands
@@ -2118,6 +2123,7 @@ def _apply_new_board_spec(project, prj, target):
             if box is None:
                 raise BridgeError("the size is outside 10 to 500 mm")
             run_commands([("PROJECT", str(prj))] + layout.plan_commands(target, box, True, [], {}, [], None))
+            run_commands([("PROJECT", str(prj)), ("REVERT", str(target))])      # closed: the board shape is written in the file, and Altium's next save cannot overwrite it
             why = _write_shape(target, box)
             if why:
                 raise BridgeError(why)
