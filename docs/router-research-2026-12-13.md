@@ -43,7 +43,11 @@ appendix, so they can be run again.
    - The result was the same in 2 runs.
    - It left 5 short circuits and 6 clearance errors around the crystals, and 47 % more signal wire than our router.
 
-   A hybrid works if our own checker and our targeted rip-up clean up after it. See the integration plan in Q5.
+   **Ticking "Rip-up Violations After Routing" removes the shorts** (third test, 2 runs):
+   - 0 short circuits and 0 clearance errors, in under 2 min per run.
+   - Situs leaves 4 nets open instead. Our router closed them offline in 2 s.
+
+   A hybrid works if our rest path finishes after it. See the integration plan in Q5.
 
 **Recommendation:**
 - Do steps 1–5 of the plan below (about 85 lines of Python in all, no new Pascal). With them, "Route the rest" on a 4-layer board:
@@ -425,29 +429,74 @@ board was saved and checked.
   shows requests picked up late ("No request file found"). The window still answered window messages, and the next try worked.
   An integration must wait for Altium to come back, not treat this as a failure.
 
+### Third test: the hybrid with "Rip-up Violations After Routing" ticked
+
+13/12 16:23–16:32, at the owner's decision. Altium had been restarted, so it ran as a fresh instance (PID 8280). Two fresh copies
+(`situs60d`, `situs60e`) of the same 60×60 board were prepared exactly as in the second test: 428 signal objects deleted, 151
+plane objects locked, and the plane layers switched off in `RoutingLayers`.
+
+In run 1 the presser clicked the "Rip-up Violations After Routing" check box (posted button messages, as for "Route All"),
+captured the dialog, then pressed "Route All". The capture shows the box ticked, with the strategy "Default Multi Layer Board" and
+"Lock All Pre-routes" off. Altium keeps that choice, so run 2 only captured the dialog and pressed "Route All": the box was still
+ticked.
+
+| check | run 1 (`situs60d`) | run 2 (`situs60e`) | second test, for comparison |
+|---|---|---|---|
+| Situs time (RunProcess) | **117 s** | **113 s** | 339 / 436 s |
+| Short circuit / clearance (DRC) | **0 / 0** | **0 / 0** | 5 / 6 |
+| Un-routed (DRC after the repour) | 5 connections | 5 connections | 0 |
+| Open signal nets (our `unrouted`) | HSE_OUT, NRST, OSC32_IN, OSC32_OUT | same | none |
+| Net antennae (dangling stubs) | 9: 7 on the 4 open nets, 2 on locked GND copper | 9 | not recorded |
+| Planes after the repour | GND 1 piece, +3V3 1 piece | same | same |
+| Locked plane copper kept | 151 of 151 | 151 of 151 | 151 of 151 |
+| Tracks on mid1 / mid2 | 0 / 0 | 0 / 0 | 0 / 0 |
+| Vias (signal) | 84 (26) | 84 (26) | 85 (26) |
+| Vias on or touching an SMD pad | 0 | 0 | 0 |
+| Width / hole-to-hole / mask sliver | 0 / 1 / 1 | 0 / 1 / 1 | 0 / 1 / 1 |
+| Silk to solder mask | 33 | 33 | 33 |
+| Signal wire length | 1157 mm | 1157 mm | 1174 mm |
+
+**Reading the table:**
+
+- **The shorts are gone.** With the box ticked, Situs takes up the routes that break a rule instead of leaving them. The 4 nets
+  that had been shorted around U1, Y1 and Y2 are now open, with leftover stubs: 7 of the 9 net antennae are on them. The other 2
+  are GND tracks of our locked plane copper (one top, one bottom, near x 2034–2068 mil), which a rip-up of signal nets does not
+  touch. Step 5 must therefore count net antennae too.
+  - An open net is a safe state: our rest path knows how to finish it. A short is not safe: it has to be found and taken up first.
+- **Our router closes the rest at once.** Offline, on `situs60d`, the 4 open nets were ripped up (their stubs too) and
+  negotiated again with `e5_rip.py`, with all other Situs copper and the locked planes fixed. All 4 routed in 2.0 s, using 0.1 M
+  expansions and nothing on Mid-Layer 2, and no net was lost.
+  - This was planned offline only, not drawn. It was not passed through `_violations` or Altium's DRC.
+- **Stable and faster.** The two runs gave identical results, and each took under 2 minutes instead of 6–7.
+  - Part of the speed-up may come from the fresh Altium instance; the earlier runs were in an Altium that had been open for hours.
+- **Same cost as before.** About 41–44 % more signal wire than our router (1157 mm against 801–822 mm; approximate, as it counts the stubs and misses the 4 open nets), and 33 silk-to-mask hits.
+- **Side effect.** The check box stays ticked in this user's Altium. That is the better setting, but the system must set it on
+  purpose, not inherit it.
+
 ### Conclusion and integration plan
 
 **Conclusion:** a hybrid works.
 1. Our planner lays down the planes and drop vias.
-2. They are locked, and Situs routes the signals on top and bottom only.
-3. Our checker and rip-up clean up after Situs.
+2. They are locked, and Situs routes the signals on top and bottom only, with "Rip-up Violations After Routing" ticked.
+3. Our rest path closes the few nets Situs leaves open.
 
-It is not a replacement for our router. On its own, Situs leaves shorts, so it must never be the final word. It is worth having
-as a first pass or as a recovery when our router leaves nets open.
+With the box ticked, Situs left no short and no clearance error in two runs. On this board, the 4 nets it left open were closed
+by our router in 2 s, offline. It is still not a replacement for our router, because of the wire length and because it leaves
+nets open. It is worth having as the recovery when our router leaves nets open, which is the case of the live run.
 
 **Steps:**
 
 | # | step | file | size |
 |---|---|---|---|
 | 1 | `SITUS` command: lock the plane-net copper, switch the plane layers off in `RoutingLayers`, `RunProcess('PCB:AutoRoute')`, put the rule back, repour, save. Answer `OK <seconds>` | `bridge/AdvisorBridge.pas` | ~45 |
-| 2 | Dialog presser: a thread that waits up to 60 s for `TSitusSetup` of the Altium process and posts `WM_LBUTTONDOWN` / `WM_LBUTTONUP` to "Route All". On a timeout it closes the dialog (WM_CLOSE = Cancel) and reports "not started" | `bridge.py` (new helper, same pattern as altium-mcp `drc.py`) | ~45 |
+| 2 | Dialog presser: a thread that waits up to 60 s for `TSitusSetup` of the Altium process. It makes sure "Rip-up Violations After Routing" is ticked and "Lock All Pre-routes" is off; both are toggles whose state Altium remembers, so it reads them first and clicks only to change them. Then it posts `WM_LBUTTONDOWN` / `WM_LBUTTONUP` to "Route All". On a timeout it closes the dialog (WM_CLOSE = Cancel) and reports "not started" | `bridge.py` (new helper, same pattern as altium-mcp `drc.py`) | ~60 |
 | 3 | `route_on(..., engine="situs")`: plan and draw the planes and drop vias first (the existing planes-only path), then send `SITUS` with the presser running and a timeout of ~15 min. The UI shows elapsed time every 10 s, as the 120 s segment rule asks | `bridge.py` | ~60 |
-| 4 | Cleanup: read the board back, map Altium's DRC short-circuit and clearance pairs, and our `unrouted`, to nets. Run the rest path with only those nets ripped up and rerouted by our router (the targeted rip-up of Q2 step 5) | `bridge.py`, `route.py` | ~40, on top of Q2 steps 1–5 |
-| 5 | Accept only when Altium's DRC shows 0 un-routed, 0 short circuits and 0 clearance errors, each plane is one piece after the repour, and no via sits on an SMD pad. Otherwise restore the backup and fall back | `bridge.py` | ~25 |
+| 4 | Cleanup: read the board back and list the open signal nets with our `unrouted`. Run the rest path on them: their leftover stubs are ripped up and they are rerouted by our router, with all other copper fixed (Q2 steps 1–5). Any short or clearance pair Altium's DRC still reports is mapped to its nets and treated the same way, as a safety net | `bridge.py`, `route.py` | ~40, on top of Q2 steps 1–5 |
+| 5 | Accept only when Altium's DRC shows 0 un-routed, 0 short circuits, 0 clearance errors and 0 net antennae, each plane is one piece after the repour, and no via sits on an SMD pad. Otherwise restore the backup and fall back | `bridge.py` | ~25 |
 | 6 | Offer: "Route with Altium's router" only for a board our router left open, or as an engine choice. Never silently | `stages.py`, UI | ~20 |
 | 7 | Tests (stubbed `run_commands` and presser): dialog found and pressed; dialog not found, so Cancel and fall back; shorts handed to the rest path; acceptance gate | `tests/test_route_situs.py` | ~120 |
 
-That is about 235 lines of Python and 45 of Pascal, on top of the Q2 plan, which step 4 needs.
+That is about 250 lines of Python and 45 of Pascal, on top of the Q2 plan, which step 4 needs.
 
 **Risks:**
 
@@ -455,12 +504,15 @@ That is about 235 lines of Python and 45 of Pascal, on top of the Q2 plan, which
   another version. The fallback: if the dialog is not seen within 60 s, or Situs does not return within the limit, close the
   dialog with WM_CLOSE (Cancel), restore the backup and run our own router. No dialog is ever left open.
 - **Situs settings are per user.** The strategy, "Lock All Pre-routes" and "Rip-up Violations" come from the user's last choice in
-  the dialog. The test used the default strategy. Turning on "Rip-up Violations After Routing" may remove the shorts. That needs one
-  check box pressed the same way, and it is untested.
-- **Run time.** 6–7 min on this board, in one blocking `RunProcess`, so it cannot be split into 120 s steps. Progress can only be
-  elapsed time. Altium can then stay slow for minutes, so the next command has to wait and retry.
-- **Wire length and silk.** 47 % more signal wire, and double the silk-to-mask hits. For a student board that is acceptable but
-  not good, and our router's result should be preferred when both finish.
+  the dialog. The tests used the default strategy, "Default Multi Layer Board". The third test showed that ticking "Rip-up
+  Violations" by a posted click removes the shorts.
+  - The check box is a toggle. Reading its state (`TXPCheckBox`) without a capture is not tested yet.
+  - If its state cannot be read reliably, the acceptance gate in step 5 still catches a short, and step 4 treats it as an open net.
+- **Run time.** 2 min with a fresh Altium, 6–7 min in one that had been open for hours. It runs in one blocking `RunProcess`, so
+  it cannot be split into 120 s steps, and progress can only be elapsed time. Altium can then stay slow for minutes, so the next
+  command has to wait and retry.
+- **Wire length and silk.** About 45 % more signal wire, and double the silk-to-mask hits. For a student board that is
+  acceptable but not good, and our router's result should be preferred when both finish.
 - **Not yet tested:**
   - a 2-layer board with a bottom GND pour;
   - a denser board, where a via in a pad could appear;
