@@ -3326,17 +3326,22 @@ def _copper_outside(tracks, vias, polys, box):
             if any(not (x0 - 0.01 <= px <= x1 + 0.01 and y0 - 0.01 <= py <= y1 + 0.01) for px, py in pts)]
 
 
+class ResizeNeedsPlace(BridgeError):
+    """The new outline would cut copper off: nothing was changed. The page offers one confirm that resizes and places again."""
+
+
 def _copper_refusal(n, w, h):
-    return (f"The board has routing outside {w:g} x {h:g} mm ({n} track, via or pour item{'s' if n != 1 else ''} would lie beyond the edge): "
+    return ResizeNeedsPlace(f"The board has routing outside {w:g} x {h:g} mm ({n} track, via or pour item{'s' if n != 1 else ''} would lie beyond the edge): "
             "place the parts again first (Place, Replace: the routing is removed), then set the size. Nothing was changed.")
 
 
-def resize_outline(project, width_mm=None, height_mm=None):
+def resize_outline(project, width_mm=None, height_mm=None, replace=False):
     """Change the board outline of the project's existing PcbDoc to width x height mm (default: the idea's board size), the lower
     left corner stays where it is. The PcbDoc is copied to .advisor-backup first; a board that is open in Altium with unsaved changes
     is refused (nothing is changed); parts stay where they are and those that fall outside the new outline are named in `warnings`.
     The four outline corners and the outline drawing on Mechanical 1 (when it is our own four tracks) are set in Altium, the board
     shape a pour is clipped to is written in the closed file (_write_shape), then the file is read back.
+    replace=True: copper that would lie outside does not refuse (the Place, Replace that follows removes the routing).
     Returns {"box", "old_box", "backup", "outside", "warnings", "problems", "restored"}."""
     from altium import layout
     from altium.pcbdoc import board_shape_box, read_pcbdoc
@@ -3356,8 +3361,8 @@ def resize_outline(project, width_mm=None, height_mm=None):
         shape = board_shape_box(pcb)
         if shape:
             early = _copper_outside(*_copper_of(pcb), [shape[0], shape[1], round(shape[0] + w, 3), round(shape[1] + h, 3)])
-            if early:
-                raise BridgeError(_copper_refusal(len(early), w, h))
+            if early and not replace:
+                raise _copper_refusal(len(early), w, h)
     except (AltiumReadError, OSError, KeyError):
         pass                    # the full check after the board state is read says it again
     state = run_commands([("PROJECT", str(prj)), ("DOCSTATE", str(pcb))])
@@ -3387,8 +3392,8 @@ def resize_outline(project, width_mm=None, height_mm=None):
         tracks, vias, polys = [], [], []
         warnings.append("the copper of the board could not be read to check it against the new outline: look at the board")
     out_copper = _copper_outside(tracks, vias, polys, box)
-    if out_copper:         # tracks and pours do not move with the outline: a smaller outline would leave copper beyond the board edge
-        raise BridgeError(_copper_refusal(len(out_copper), w, h))
+    if out_copper and not replace:         # tracks and pours do not move with the outline: a smaller outline would leave copper beyond the board edge
+        raise _copper_refusal(len(out_copper), w, h)
     if tracks or vias or polys:
         warnings.append("the board is already routed or poured: its copper stays as it is and a pour keeps its old shape; "
                         "route again (Replace) after the new size so the pours and the clearances to the edge are redone")

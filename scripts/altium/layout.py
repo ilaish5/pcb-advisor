@@ -1262,7 +1262,7 @@ def _plan_placement(parts, footprints, outline, clearance_mm, keep, connector_di
             pins = [p for p in pins if p[2] == only[0] and only[1] in (None, p[3])]
             others_ = []
         if not pins:
-            return None, (None if only else find(ref, *toward_middle(_target(ref, info, placed, centre, (cx, cy)))))
+            return None, (None if only else find(ref, *_target(ref, info, placed, centre, (cx, cy))))
         if ref in prior:                 # it was within reach of this pin last time: the same offset first, the usual search only when that is taken
             fewest = min(pin_caps.get((i, p), 0) for _, _, i, p in pins)      # but not while another pin of the cap has fewer caps (a bare pin first)
             for _, _, ic, pad in pins:
@@ -1945,6 +1945,51 @@ def _plan_placement(parts, footprints, outline, clearance_mm, keep, connector_di
     place_crystals(force=True)
     place_loads()
 
+    # the placed cluster (ICs with their caps, crystals and loads, but not the connectors nor their role parts) is moved as one block so
+    # that its box is centred on the board, when it still fits there (the connectors stay at their edges)
+    def hpwl():
+        """Total half-perimeter wirelength (mm) of the nets over the pads placed so far."""
+        spans = {}
+        for r in placed:
+            for pad, (_, _, n) in info[r]["pads"].items():
+                if n:
+                    x, y = pad_xy(r, pad)
+                    b = spans.setdefault(n, [x, y, x, y])
+                    b[0], b[1], b[2], b[3] = min(b[0], x), min(b[1], y), max(b[2], x), max(b[3], y)
+        return sum((b[2] - b[0]) + (b[3] - b[1]) for b in spans.values())
+
+    block = [r for r in placed if r not in conns and r not in keep and r not in fixed and r not in cap_of_conn and r not in esd_on_path]
+    if block:
+        wire0 = hpwl()
+        bb = _union([placed[r]["box"] for r in block])
+        for f in (1.0, 0.5):
+            dx = round(f * (cx - (bb[0] + bb[2]) / 2) / STEP_MM) * STEP_MM
+            dy = round(f * (cy - (bb[1] + bb[3]) / 2) / STEP_MM) * STEP_MM
+            if not (dx or dy):
+                break
+            old = {r: placed[r] for r in block}
+            for r in block:
+                drop_obstacle(old[r]["box"])
+                drop_obstacle(old[r]["label"])
+            ok = True
+            for r in block:
+                o = old[r]
+                side = free(r, o["rot"], o["x"] + dx, o["y"] + dy, EDGE_MM + 0.5)
+                if not side:
+                    ok = False
+                    break
+                commit(r, o["x"] + dx, o["y"] + dy, o["rot"], side)
+            if ok and hpwl() <= wire0 * 1.02 + 1e-9:      # centring never lengthens the wiring (parts tied to a connector at the edge stay near it)
+                break
+            ok = False
+            for r in block:
+                if placed[r] is not old[r]:
+                    drop_obstacle(placed[r]["box"])
+                    drop_obstacle(placed[r]["label"])
+                placed[r] = old[r]
+                add_obstacle(old[r]["box"])
+                add_obstacle(old[r]["label"])
+
     # 3. decoupling caps first (beside the supply pin), then the others by how tied they are to placed parts
     others.sort(key=lambda r: -len(_shared(r, info, placed)))
     for ref in sorted(caps, key=lambda r: r not in prior):        # a cap with a place from the last placement first: a cap without one cannot take it
@@ -2034,7 +2079,7 @@ def _plan_placement(parts, footprints, outline, clearance_mm, keep, connector_di
             continue
         if place_role(ref):                # a role-bound part whose connector was not placed yet (a pin header goes where its nets are)
             continue
-        tgt = toward_middle(_target(ref, info, placed, centre, (cx, cy)))
+        tgt = _target(ref, info, placed, centre, (cx, cy))         # tied to a placed part: its place is relative to that part, never pulled to the middle
         hit = find(ref, *tgt)
         if hit is None and bands:
             for r in bands:
