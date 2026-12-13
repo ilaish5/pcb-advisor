@@ -300,6 +300,9 @@ def _route_rest(project, out):
         inner = stages.inner_copper(project)
         if inner:       # the rest run refuses this board: the page offers the board size, not "Route the rest"
             res["no_rest"] = rest_refusal(got[0], inner, size)
+        else:        # Altium's own autorouter is the next step when our router and its rip-up left nets open (never silently)
+            from altium import situs
+            res["situs"] = situs.offer(len(got[0]))
         return {"route_rest": res}
     except Exception:       # noqa: BLE001 - an offer is a convenience
         return {}

@@ -166,6 +166,11 @@ NEUTRAL_CODES = frozenset({"pins.unmapped", "sheet.too_big", "prereq.library_not
                            "prereq.rules_not_imported"})
 
 
+class Refusal(BridgeError):
+    """The router refused before it touched the board (parts off the board, no inner-layer rest run): a caller that wants to go on with another
+    engine must stop on it and show the same message."""
+
+
 class Fixable(BridgeError):
     """A refusal with a server-assigned code from NEUTRAL_CODES: the fix changes how the action runs, not what or whether."""
 
@@ -361,6 +366,9 @@ def _x2_windows():
         return []
 
 
+_OWN_DIALOGS = ("TSitusSetup",)       # the autorouter's dialog is pressed by altium/situs.py a moment after it opens: not a window that blocks the step
+
+
 def modal_blocker(windows):
     """The plain sentence for a window of Altium that blocks it, or "". Narrow on purpose (a false positive blocks every step; when in doubt
     it says nothing): a modal is a visible, enabled, titled window OWNED BY a visible top-level Altium window that is disabled. A window
@@ -375,7 +383,7 @@ def modal_blocker(windows):
         return ""
     off = {w["hwnd"] for w in windows if w.get("visible") and not w.get("enabled", True) and not w.get("owner") and w.get("title")}
     owned = [w for w in windows if w.get("visible") and w.get("enabled", True) and w.get("owner") in off and w.get("title")
-             and not w.get("tool")]
+             and not w.get("tool") and w.get("cls") not in _OWN_DIALOGS]
     for w in owned:
         if w["title"].strip().lower() == "sign in":
             return SIGN_IN_OPEN
@@ -1499,7 +1507,7 @@ def _warn_near_limits(pids):
             runlog.event("altium-limit", project=note[0], pid=pid, text=text)
 
 
-def run_commands(commands, start_timeout=45, stall_timeout=60, total_timeout=300):
+def run_commands(commands, start_timeout=45, stall_timeout=60, total_timeout=300, on_sent=None):
     """_run_commands, with one run-log record per batch: the commands with their fields, seconds, ok or the full error (it carries the dialog
     texts), the script's last log lines, and the project it ran for (when the server set one)."""
     t0 = time.time()
@@ -1508,7 +1516,7 @@ def run_commands(commands, start_timeout=45, stall_timeout=60, total_timeout=300
     try:
         with macro_budget():           # at most two RunMacro for this batch, its cleanup included
             try:
-                log = _run_commands(commands, start_timeout, stall_timeout, total_timeout)
+                log = _run_commands(commands, start_timeout, stall_timeout, total_timeout, on_sent)
             finally:                   # what this run wrote is the tool's, not a change the student saved (altium_watch)
                 import altium_watch
                 altium_watch.adopt_after_run(commands, t0, project)
@@ -1523,7 +1531,7 @@ def run_commands(commands, start_timeout=45, stall_timeout=60, total_timeout=300
     return log
 
 
-def _run_commands(commands, start_timeout=45, stall_timeout=60, total_timeout=300):
+def _run_commands(commands, start_timeout=45, stall_timeout=60, total_timeout=300, on_sent=None):
     """Send command lines (tab separated fields) to Altium, wait for DONE. Returns the script's log lines.
     Raises BridgeError with the last step when the script does not start, stops logging or reports an error.
     While the script runs we only look at whether our start / end flag exist and whether log.txt grows. The request carries a token
@@ -1594,6 +1602,8 @@ def _run_commands(commands, start_timeout=45, stall_timeout=60, total_timeout=30
                     if started:
                         if released:
                             _note_release(released)         # the run that was paused is gone: this script started
+                        if on_sent:
+                            on_sent()                       # the script is running in Altium: whatever waits for what it opens (a dialog) starts its clock now
                         break
                     # a paused executor ignores new scripts: release it and try once more. Only an OK-only error box on a running Altium
                     # (not a cold start: there it is a sign-in or licence box) counts as a pause.
@@ -3137,20 +3147,27 @@ def reload_board(project, kind="board"):
     return True
 
 
-def _restore(prj, pcb, backup):
+def _restore(prj, pcb, backup, strict=False):
     """Put the backed-up PcbDoc back after a placement that did not verify: Altium closes the board without saving, then the file
-    is copied back. True when the file on disk is the backup again."""
+    is copied back. True when the file on disk is the backup again. strict: the REVERT's BridgeError is raised (after the file is copied, so
+    the disk is right at once) instead of swallowed, so the caller can wait for Altium and try again, or say honestly that the open document
+    still holds what was rejected."""
     saved = pathlib.Path(backup) / pathlib.Path(pcb).name
     if not saved.is_file():
         return False
+    failed = None
     try:
         run_commands([("PROJECT", str(prj)), ("REVERT", str(pcb))])
-    except BridgeError:
-        pass
+    except BridgeError as exc:
+        if not strict:
+            pass
+        failed = exc
     try:
         shutil.copy2(saved, pcb)
     except OSError:
         return False
+    if failed is not None and strict:
+        raise failed
     return True
 
 
@@ -4606,6 +4623,27 @@ def _open_nets_on_board(pcb, layers, plane_assign):
     return [n for n, _ in layout.unrouted(doc) if n not in planes and n != pour]
 
 
+def _route_refusals(project):
+    """What stops any routing of this board, before anything is touched: parts off the outline, JLC rules not imported. Raises Refusal / Fixable
+    with the router's own message (route_pcb and the Situs fallback both ask it first)."""
+    off = off_board_line(parts_off_board(project))      # no Altium run is spent on a board whose parts lie off the outline
+    if off:
+        raise Refusal(off + ". Nothing was changed.")
+    missing = rules_missing(project)      # widths, clearances and vias come from the board rules: Altium's defaults are not JLC's
+    if missing:
+        raise Fixable("prereq.rules_not_imported", "Import the JLC rules first (altium.import_rules), then route: the board does not have "
+                      + ", ".join(missing[:6]) + (" ..." if len(missing) > 6 else "") + ". Nothing was changed.")
+
+
+def _no_rest_refusal(project):
+    """Raises Refusal when the rest run is refused for this board (copper on inner layers it cannot read): the same sentence as route_pcb's."""
+    import board_results
+    got = board_results._route_rest(project, {}).get("route_rest") or {}
+    if got.get("no_rest"):
+        raise Refusal(got["no_rest"] + " Nothing was changed.")
+    return got
+
+
 def route_pcb(project, replace=False, keep_partial=False, keep_hand=True):
     """altium.route_pcb: the placed board routed by the agent's router (see route_on). Raises BridgeError with the reason when it did
     not end up with a fully routed, rule-clean board; the file is then as it was (backup kept).
@@ -4614,13 +4652,7 @@ def route_pcb(project, replace=False, keep_partial=False, keep_hand=True):
     ("Route again, ignoring my hand routing") routes everything anew."""
     prj = _linked(project)
     pcb = _project_pcb(project)
-    off = off_board_line(parts_off_board(project))      # no Altium run is spent on a board whose parts lie off the outline
-    if off:
-        raise BridgeError(off + ". Nothing was changed.")
-    missing = rules_missing(project)      # widths, clearances and vias come from the board rules: Altium's defaults are not JLC's
-    if missing:
-        raise Fixable("prereq.rules_not_imported", "Import the JLC rules first (altium.import_rules), then route: the board does not have "
-                      + ", ".join(missing[:6]) + (" ..." if len(missing) > 6 else "") + ". Nothing was changed.")
+    _route_refusals(project)
     try:
         stale = partlib.converter_stale(project)        # tells the silk-to-mask finding whether "rebuild the library" is true
     except Exception:
@@ -4630,10 +4662,7 @@ def route_pcb(project, replace=False, keep_partial=False, keep_hand=True):
     from altium import crystal as crystal_mod
     rest = None
     if keep_partial and not replace:       # a partly routed board: the open nets come from the board's own check (or its kept plan), no file of the last run is needed
-        import board_results
-        got = board_results._route_rest(project, {}).get("route_rest") or {}
-        if got.get("no_rest"):       # decided from the same layer facts the rest run checks: refused now, not after a minute of work
-            raise BridgeError(got["no_rest"] + " Nothing was changed.")
+        got = _no_rest_refusal(project)       # decided from the same layer facts the rest run checks: refused now, not after a minute of work
         rest = got.get("open") or None
     hand = _hand_copper_nets(pcb) if keep_hand else []
     if hand and replace and not rest and _inner_copper_refused(project):      # the rest run refuses this board: the normal full route, hand copper is not kept
@@ -4650,13 +4679,13 @@ def route_pcb(project, replace=False, keep_partial=False, keep_hand=True):
     if caps is not None and not caps.get("keepout_layer", True) and res.get("keepouts_held"):
         res.setdefault("capability_warnings", []).append(keepout_notice(caps))
     from altium import netcurrent
+    open_nets = list(dict.fromkeys([n for n, _ in res["failed"]] + list(res.get("saved_open") or []) + [n for n, _ in vp.unrouted(res.get("drc_violations"))]))     # every open net, not only the ones the plan failed on
     _log(project, "route-pcb", pcb=str(pcb), routed=res["routed"], failed=[n for n, _ in res["failed"]], tracks=res["tracks"],
          vias=res["vias"], replace=bool(replace), keep_partial=bool(keep_partial), backup=res["backup"], problems=res["problems"],
-         restored=res["restored"], drc_before=res["drc_before"], drc_after=res["drc_after"],
+         restored=res["restored"], rest=bool(rest), open_nets=open_nets, drc_before=res["drc_before"], drc_after=res["drc_after"],
          drawn_widths={n: w["width_mm"] for n, w in res["widths"].items() if w["width_mm"] is not None},
          plane_assign=project_mod.plane_nets(project),
          plane_warnings=[w for w in res.get("capability_warnings", []) if str(w).startswith("plane choice")])
-    open_nets = list(dict.fromkeys([n for n, _ in res["failed"]] + list(res.get("saved_open") or []) + [n for n, _ in vp.unrouted(res.get("drc_violations"))]))     # every open net, not only the ones the plan failed on
     why = dict(res["failed"])
     partial_kept = bool(keep_partial and open_nets and res["written"] and not res["restored"] and res["problems"]
                         and all(_partial_ok(p) for p in res["problems"]))        # the student asked for it: tracks stay, the answer names the open nets
@@ -4705,6 +4734,149 @@ def route_pcb(project, replace=False, keep_partial=False, keep_hand=True):
         res["summary"] += "; PARTIAL ROUTE, left open: " + ", ".join(f"{n} ({why[n]})" if n in why else n for n in open_nets)
         res["warnings"] = [f"open nets, not routed: {', '.join(open_nets)}"] + [f"route check: {m}" for m in res["problems"] if not m.startswith("not routed")] + res["warnings"]
     return res
+
+
+def _situs_busy(exc):
+    """Altium's own "not answering" / "did not start the script" errors: nothing was sent, so waiting and sending again is safe."""
+    text = str(exc)
+    return isinstance(exc, BridgeError) and (text.startswith((BUSY, NOT_STARTED, BLOCKED, SIGN_IN_OPEN)) or "window open that blocks it" in text)
+
+
+def _rest_tried(project, open_now):
+    """True when our router's own REST run (route_pcb on the open nets, with their rip-up; the log says `rest`, and not `restored`) was the last
+    to touch the board and left these nets open (`open_nets`): Altium's autorouter is the step after it, never before."""
+    try:
+        alog = store.read_jsonl(store.pdir(project) / "altium-log.jsonl")
+    except Exception:       # noqa: BLE001 - no log: our router has not been seen to run
+        return False
+    last = next((e for e in reversed(alog) if e.get("op") in ("route-pcb", "route-situs")), None)
+    if not last or last.get("op") != "route-pcb":
+        return False
+    if not last.get("rest") or last.get("restored"):       # a full route (even a failed one that was put back) has not tried the rip-up of the rest path
+        return False
+    left = set(last.get("open_nets") or last.get("failed") or [])
+    return bool(left) and set(open_now) <= left
+
+
+def route_situs(project):
+    """altium.route_pcb with situs=true: Altium's own autorouter (Situs) on the nets our router and its rip-up left open, as a fallback and
+    never the first pass (altium/situs.py has the order and the gate). Raises BridgeError with a plain message when the board is not taken
+    (our own result is then back as it was); returns a route-shaped result when it is: 0 open nets, 0 shorts, 0 clearance errors, 0 dead
+    stubs, planes whole. res["engines"] says which engine routed which nets."""
+    from altium import route, situs
+    from altium.pcbdoc import poured_copper, read_pcbdoc
+    import readiness
+    prj, pcb = _linked(project), _project_pcb(project)
+    layers, plane_assign = project_mod.layers(project), project_mod.plane_nets(project)
+    if not readiness.board_has_copper(project):
+        raise BridgeError("Altium's autorouter is only offered after our router has run and left nets open: route the board first. Nothing was changed.")
+    _route_refusals(project)          # our router's own refusals (parts off the board, JLC rules not imported, inner copper): shown as they are, Situs never runs after them
+    open_now = _open_nets_on_board(pcb, layers, plane_assign)
+    if not open_now:
+        raise BridgeError("No net is open on the board, so there is nothing for Altium's autorouter to do. Nothing was changed.")
+    _no_rest_refusal(project)
+    if not _rest_tried(project, open_now):          # the order is our router, its rip-up, then Altium's: the rip-up runs here when it has not run on these nets
+        report_progress(progress.make("Our router tries the open nets first, with rip-up of their neighbours", phase=1, phases=5))
+        try:
+            ours = route_pcb(project, keep_partial=True)
+        except (Refusal, Fixable):
+            raise          # our router refused the board: its message, and Situs never runs on it
+        except BridgeError as exc:
+            report_progress(progress.event(f"Our router's rip-up could not close them: {str(exc)[:140]}", False))
+        else:
+            open_now = _open_nets_on_board(pcb, layers, plane_assign)
+            if not open_now:
+                return ours
+    hand = _hand_copper_nets(pcb)            # the student's own copper, as it is before Situs: our router keeps it
+    doc0 = read_pcbdoc(pcb, geometry=True)
+    planes = route.plane_nets_for(doc0, assign=plane_assign) if layers == 4 else {}
+    pour_net = route.pour_net_for(doc0) if not planes else None
+    tmp = pathlib.Path(tempfile.mkdtemp(prefix="advisor-situs-"))
+    fn = progress_fn()
+
+    def report(info):
+        try:
+            if fn:
+                fn(info)
+        except progress.Cancelled:
+            raise
+        except Exception:       # noqa: BLE001 - showing progress never stops the work
+            pass
+
+    kept_drc = {}
+
+    def checked(name):
+        run_commands([("PROJECT", str(prj)), ("REVERT", str(pcb))])          # Altium checks what it loaded: read the file again
+        res = run_drc(prj, pcb, tmp / name)
+        if res.get("stopped") or not res.get("complete"):
+            raise BridgeError("Altium's design rule check could not be read in full")
+        kept_drc["res"] = res
+        return res
+
+    def drc_counts():
+        return _drc_counts(checked("situs-final.txt"))
+
+    lock_all = {n for n in _copper_items(doc0) if n not in open_now}
+
+    def bad_nets(doc):         # nets of the shorts and clearance errors the check names, taken up like open nets (the locked ones never)
+        return situs.violation_nets(checked("situs-mid.txt").get("violations"), doc, skip=lock_all)
+
+    def plane_problems(doc):
+        out = []
+        for net, layer in sorted(planes.items(), key=lambda kv: kv[1]):
+            try:
+                filled = poured_copper(pcb, layer=route.PLANE_CODES[layer])
+            except (AltiumReadError, OSError):
+                filled = None
+            out += [f"the {net} plane on {layer.replace('mid', 'Mid-Layer ')} is not poured"] if not filled else _pour_findings(doc, net)[0]
+        if pour_net:
+            try:
+                filled = poured_copper(pcb)
+            except (AltiumReadError, OSError):
+                filled = None
+            out += [f"the {pour_net} pour is empty"] if not filled else _pour_findings(doc, pour_net)[0]
+        return out
+
+    def not_open(doc):
+        return [n for n, _ in layout.unrouted(doc) if n not in planes and n != pour_net]
+
+    from altium import crystal as crystal_mod
+    env = situs.Env(
+        run=run_commands, report=report, backup=lambda: _backup(prj, [pcb]), restore=lambda b: _restore(prj, pcb, b, strict=True),
+        read=lambda: read_pcbdoc(pcb, geometry=True), drawn_nets=lambda doc: sorted(_copper_items(doc)), open_nets=not_open,
+        lock_nets=lambda doc, open_: [n for n in _copper_items(doc) if n not in open_], drc=drc_counts, bad_nets=bad_nets, plane_problems=plane_problems,
+        rest=lambda nets: route_on(prj, pcb, keep_partial=True, rest_nets=nets, hand=hand, layers=layers, plane_assign=plane_assign, plan_cache=store.pdir(project),
+                                   **net_current_inputs(project), keepout_fn=lambda box, doc: python_keepouts(project, doc, box),
+                                   crystal_refs=crystal_mod.refs_from_bom(store.bom_lines(project))),
+        pids=lambda: set(_x2_pids() or ()), busy=_situs_busy, win=situs.Win(), pour_nets=set(planes) | ({pour_net} if pour_net else set()),
+        off_layers=["mid1", "mid2"] if layers == 4 else [])
+    res = situs.run(env, prj, pcb, open_now)
+    _log(project, "route-situs", pcb=str(pcb), status=res["status"], engines=res.get("engines"), reasons=res.get("reasons"), restored=res.get("restored"),
+         backup=res.get("backup"), open_before=open_now)
+    if res["status"] != "accepted":
+        err = BridgeError(res["summary"])
+        err.situs_result = res
+        raise err
+    saved = read_pcbdoc(pcb, geometry=True)
+    record_routed_copper(pcb, saved, keep=set(hand))          # Altium's copper is now the tool's own record: a later route does not read it as the student's hand work
+    try:
+        from altium import route_cache
+        route_cache.clear(store.pdir(project))      # the kept plan belongs to the board before Altium's autorouter
+    except Exception:       # noqa: BLE001 - a stale plan is refused by its key anyway
+        pass
+    _record_board_facts(project, pcb)
+    drc = kept_drc.get("res") or {}
+    engines = res["engines"]
+    every = sorted({n for ns in engines.values() for n in ns})
+    return {"routed": every, "failed": [], "tracks": len(_tracks_of(saved)), "vias": sum(1 for v in saved.get("vias", []) if not v.get("in_component")), "stats": {},
+            "rules": {}, "widths": {}, "backup": res["backup"], "problems": [], "restored": False, "drc_before": {}, "drc_after": _drc_counts(drc), "drc_line": drc_line(drc),
+            "drc_rules": dict(drc.get("rules") or {}), "drc_total": drc.get("total"), "drc_clean": drc_clean(drc), "drc_complete": bool(drc.get("complete")),
+            "drc_violations": list(drc.get("violations") or [])[:3000], "drills": [], "written": True, "pour": pour_net, "pour_warning": "", "pour_warnings": [], "warnings": [], "layers": layers,
+            "engines": engines, "summary": res["summary"]}
+
+
+def _tracks_of(doc):
+    return [t for t in doc.get("tracks", []) if not t.get("in_component")]
 
 
 def _inner_copper_refused(project):
