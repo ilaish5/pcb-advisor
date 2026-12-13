@@ -1092,7 +1092,7 @@ function schHTML(container) {
     `<button type="button" role="tab" class="pv-tab" aria-selected="${s.id === sheetId}" tabindex="${s.id === sheetId ? 0 : -1}" data-act="sch-sheet" data-sheet="${esc(s.id)}" title="${esc(pvSheetLabel(s) + (s.altium ? ' (read from Altium)' : ' (plan)'))}">${esc(pvTabLabel(s, sheets))}</button>`).join('')}</div>` : '';
   return `<div class="pv" data-pv="sch">` +
     viewHeader({title: 'Schematic', meta: metaLine([{n: pvRealSheets(sheets), label: pvRealSheets(sheets) === 1 ? 'sheet' : 'sheets'}, ...(S.net_count ? [{n: S.net_count, label: (S.net_count === 1 ? 'net' : 'nets') + (S.net_has_nc ? ' (incl. NC)' : ''), title: S.net_has_nc ? 'One of the nets is the no-connect name NC' : ''}] : [])]), actions: pvDrawActions() + pvStepBtn('erc')}) +
-    pvStatusRow('sch', [pvDraftNote(), ercHTML(), mcpChecksHTML(), typeof outBlockNote === 'function' ? outBlockNote('sch') : null, typeof outNcChip === 'function' ? outNcChip() : null, pvResultChip('sch')], '× = no connect') + tabs +
+    pvStatusRow('sch', [pvDraftNote(), pvRedrawNote(sheets), ercHTML(), mcpChecksHTML(), typeof outBlockNote === 'function' ? outBlockNote('sch') : null, typeof outNcChip === 'function' ? outNcChip() : null, pvResultChip('sch')], '× = no connect') + tabs +
     `<div class="pv-stage"><div class="pv-canvas sch-canvas" id="schwrap" tabindex="0" aria-label="Schematic sheet ${esc(sheetId)}, drawn from the netlist (a grey cross on a pin means no connect). Ctrl+scroll or the + and - buttons zoom, drag to pan.">${inner}</div>${pvZoomHTML('sch')}${pvBarHTML('sch')}</div></div>`;
 }
 /* Offline second-opinion schematic checks (S.mcp_checks, ported from altium-mcp: drafting, hierarchy, netlist diff).
@@ -1133,6 +1133,12 @@ function mcpChecksHTML() {       // the chip of the offline check
 }
 // a drawn sheet that holds placeholder parts (a rectangle with the netlist's pins, no library symbol yet): one line, the same words as the stage's
 const pvDraftNote = () => S && S.draft && S.draft.text ? {k: 'sch:draft', tone: 'warn', label: 'Placeholder parts', title: S.draft.text, panel: `<p>${esc(S.draft.text)}. Build the library, then draw again to replace them.</p>`} : null;
+// a drawn sheet whose title note about pins no longer matches the data (store.redraw_needed)
+function pvRedrawNote(sheets) {
+  const old = sheets.filter(s => s.redraw_needed).map(s => s.id);
+  const t = `${old.length === 1 ? 'Sheet' : 'Sheets'} ${old.join(', ')}: redraw needed. The note about pins on the drawn sheet is out of date.`;
+  return old.length ? {k: 'sch:redraw', tone: 'warn', label: 'Redraw needed', title: t, panel: `<p>${esc(t)}</p>`} : null;
+}
 // S.rev changes with every file the picture is drawn from (the netlist, the BOM log, the proposals): an approved card redraws "pending approval" away
 const pvSheetKey = () => sheetId + '|' + ((S && S.rev) || '') + '|' + JSON.stringify(lines().map(l => [l.key, l.mpn, l.value, l.dnp])) + JSON.stringify((S.sheets || []).map(s => Object.keys(s.parts || {}).length));
 async function loadSheet(container) {

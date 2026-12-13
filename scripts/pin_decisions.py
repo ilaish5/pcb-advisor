@@ -281,6 +281,8 @@ def _accept(project, key, evidence=None, reason="", wrong=None, basis=None):
     if claims_datasheet(reason) and not evidence:
         return {"ok": False, "line": key, "decision": None, "changed": False,
                 "why": "a datasheet pin page is needed to say the pins match a datasheet: pick a page of the datasheet, or say it is your own knowledge"}
+    if upgrade:
+        reason = ""                  # the earlier "on your word" reason does not describe a page check
     if evidence and not str(reason or "").strip():          # the reason of a datasheet-backed accept is what the evidence says, never made up
         reason = _evidence_reason(evidence)
     dec = {"id": f"pd-{store.now_ms()}", "status": "accepted", "basis": basis if basis in BASES else _basis(line, evidence),
@@ -604,6 +606,19 @@ def pad_check(project, line):
     return {"symbol_pins": len(spins), "pads": pads, "rows": rows, "note": note}
 
 
+def _cite_why(project, name, path, key):
+    """Why no page of this document can be recorded as evidence (valid_evidence refuses it), in plain words for the dialog."""
+    if path is None:
+        return "its file is not on this computer"
+    if path.suffix.lower() != ".pdf":
+        return "it is not a PDF, so it has no page numbers"
+    if "/" in name or "\\" in name or not _is_parts_datasheet(project, key, name):
+        return "it is not recorded as the datasheet of this part"
+    if not _page_count(path):
+        return "the tool cannot open this PDF to read its pages (it may be encrypted or damaged)"
+    return "the tool cannot read the file"
+
+
 def confirm_data(project, key):
     """Everything the confirm modal needs: the pins, and the datasheet with the pages to look at."""
     import sources
@@ -629,7 +644,7 @@ def confirm_data(project, key):
         dpath = sources.document_path(project, ds)
         dsha = (_sha256(dpath) if dpath else "") or meta.get("sha256", "")
         citable = bool(pin_page_evidence(project, [{"doc": ds, "sha256": dsha, "page": 1}], line["key"]))      # a page of it can stand as evidence
-        docs.append({"name": ds, "sha256": dsha, "citable": citable, "pages": (_page_count(dpath) if dpath else None), "url": "/api/source/" + ds,
+        docs.append({"name": ds, "sha256": dsha, "citable": citable, "cite_why": "" if citable else _cite_why(project, ds, dpath, line["key"]), "pages": (_page_count(dpath) if dpath else None), "url": "/api/source/" + ds,
                      "candidate_pages": candidate_pages(text, line.get("package") or "", _pins_of(project, line)), "quality": sources.quality(text),
                      "no_pin_text": _no_pin_text(project, line, ds)})
     st = next((l for l in store.bom(project, write=False) if l["key"] == line["key"]), {})

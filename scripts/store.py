@@ -4270,7 +4270,11 @@ def _mark_pins_source(project, parts):
             if not st and ln:
                 st = "verified"          # a connector / diode the checker passed without a decision: nothing to mark
             if st in ("verified", "accepted"):
-                part["pins_source"] = ("library" if pins_basis(project, ln, lib.get(ln["key"]), st) == "library_model" else "datasheet") if st == "verified" else "student"
+                if st == "verified":
+                    part["pins_source"] = "library" if pins_basis(project, ln, lib.get(ln["key"]), st) == "library_model" else "datasheet"
+                else:               # the student's decision: "student_page" when they compared with a datasheet page, "student" on their word
+                    dec = _decision_view(project, ln, lib.get(ln["key"]))
+                    part["pins_source"] = "student_page" if (dec or {}).get("basis") == "datasheet_page" else "student"
             else:
                 part["pins_source"] = "agent"
         out.append(part)
@@ -4279,6 +4283,36 @@ def _mark_pins_source(project, parts):
 
 NO_SHEET_PINS = "no pins of this part on a sheet to check"      # verify_part's reason; events.skipped_reason reads it too
 STALE_CHECK = "the pins were not checked against it since the sheet was written: press Re-check datasheets"
+
+
+# ---------------------------------------------------------------- the pin note a drawn sheet carries
+
+_NOTED_MARKS = ("agent", "student", "student_page")     # the marks altium.draw writes in a sheet's title note
+
+
+def pin_note_marks(project, sid):
+    """[[ref, mark]] of the sheet's parts that its drawn title note names, from the netlist as it is now."""
+    return sorted([str(p.get("ref")), p["pins_source"]] for p in load_sheet(project, sid).get("parts", []) if p.get("pins_source") in _NOTED_MARKS)
+
+
+def _drawn_notes(project):
+    try:
+        got = json.loads((pdir(project) / "drawn-pin-notes.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return got if isinstance(got, dict) else {}
+
+
+def record_pin_notes(project, marks):
+    """Keep what the sheets just drawn say about pins: {sheet id: pin_note_marks as they were when it was drawn}."""
+    if marks:
+        _write_text(pdir(project) / "drawn-pin-notes.json", json.dumps({**_drawn_notes(project), **marks}, indent=2))
+
+
+def redraw_needed(project):
+    """The drawn sheets whose title note about pins no longer matches the data. A sheet drawn before notes were recorded is not listed."""
+    drawn, docs = _drawn_notes(project), sheet_docs(project)
+    return [s for s in sheet_ids(project) if s in docs and s in drawn and drawn[s] != pin_note_marks(project, s)]
 
 
 def sheet_pins_digest(project, line):

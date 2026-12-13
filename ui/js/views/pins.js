@@ -121,6 +121,11 @@ function pinsOwnLookBtn(key, o) {
    order, so each row can be compared with the page one after the other. */
 const PINS_PDF_PARAMS = 'zoom=page-width&view=FitH&pagemode=none&navpanes=0';
 function pinsDocUrl(doc, page) { return `/api/source/${encodeURIComponent(doc.name)}?${q()}#page=${page || 1}&${PINS_PDF_PARAMS}`; }
+function pinsNoCite(doc) { return `${doc.name} cannot be recorded as evidence: ${doc.cite_why || 'the tool cannot read the file'}.`; }
+/* what the on-your-word question says first: why no datasheet page can be recorded */
+function pinsWordText(doc) {
+  return (doc && doc.citable === false ? pinsNoCite(doc) : 'There is no datasheet page to record.') + ' This is kept as an accepted risk. Pick why it is fine.';
+}
 function pinsDialogHTML(d, page) {
   const doc = (d.docs || [])[0];
   const pages = doc ? doc.candidate_pages : [];
@@ -137,11 +142,13 @@ function pinsDialogHTML(d, page) {
        <p class="muted">Pins match accepts the pins as they are drawn. It is kept as an accepted risk and can be revoked.</p></div>`;
   const rows = (d.pins || []).map(p => `<tr><td class="m">${esc(p.ref)}</td><td class="m">${esc(p.num)}</td><td class="m">${esc(p.name)}</td><td>${p.net ? `<span class="m">${esc(p.net)}</span>` : '<span class="muted">—</span>'}</td>
     <td><label class="pins-wrong"><input type="checkbox" data-pin-wrong="${esc(p.num)}"> wrong</label></td></tr>`).join('');
+  const noCite = doc && doc.citable === false
+    ? `<p class="warn-t pins-note">${esc(pinsNoCite(doc))} Pins match will keep this as an accepted risk, not as a datasheet check.</p>` : '';
   const why = d.polarised ? '<p class="muted pins-note">Diode or LED: check which pin is the anode and which the cathode.</p>' : (d.issues ? `<p class="muted pins-note">${esc(d.issues)}</p>` : '');
   const pc = d.pad_check;
   const pads = pc ? `<div class="pins-pads"><p class="muted pins-note">${esc(pc.note)}</p>${pc.rows.length ? `<ul class="pins-padrows">${pc.rows.map(r => `<li><span class="m">${esc(r.pad)}</span> ${esc(r.why)}</li>`).join('')}</ul>` : ''}</div>` : '';
   return `<form method="dialog"><h2>Confirm pins of ${esc(refsLabel(d.refs))} <span class="muted">${esc(d.mpn)}</span></h2>
-    <div class="pins-body">${left}<div class="pins-tbl-w"><table class="tbl pins-tbl"><thead><tr><th>Part</th><th>Pin</th><th>Name</th><th>Net</th><th></th></tr></thead><tbody>${rows}</tbody></table>${pads}${why}${nopin}${bad}</div></div>
+    <div class="pins-body">${left}<div class="pins-tbl-w"><table class="tbl pins-tbl"><thead><tr><th>Part</th><th>Pin</th><th>Name</th><th>Net</th><th></th></tr></thead><tbody>${rows}</tbody></table>${pads}${why}${nopin}${bad}${noCite}</div></div>
     <div class="acts"><button type="button" class="btn" data-cancel>Cancel</button><button type="submit" class="btn pri" value="ok">Pins match</button></div></form>`;
 }
 /* The reason a risk is accepted is PICKED, never typed (one click); the choice is stored exactly as worded. */
@@ -180,7 +187,7 @@ async function pinsConfirm(key) {
     const ev = doc && doc.citable !== false && !result.wrong.length ? [{doc: doc.name, sha256: doc.sha256, page: result.page}] : [];     // a file the server will not take as evidence goes through the one-click reason
     let reason = '';
     if (!ev.length && !result.wrong.length) {        // no datasheet page to cite: the student's own sentence is the record
-      reason = await askPick({title: `Accept ${refsLabel(d.refs)} on your word?`, text: 'Pick why it is fine.', choices: PINS_WHY});
+      reason = await askPick({title: `Accept ${refsLabel(d.refs)} on your word?`, text: pinsWordText(doc), choices: PINS_WHY});
       if (!reason) return;
     }
     const r = await pinsWhile(async () => { const x = await api('/api/pins/confirm', {line: key, evidence: ev, wrong: result.wrong, ...(reason ? {reason} : {}), ...(reason === PINS_KNOW ? {basis: 'user_knowledge'} : {})}); await refresh(true); return x; });

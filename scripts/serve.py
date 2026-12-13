@@ -1725,6 +1725,7 @@ def _drawn(bridge, project, sheet, replace, discard_unsynced=False):
     fitted = fit_sheets_to_library(project, sheet)
     store.recheck_stale_pins(project)          # sheets written before the datasheet or the numbers were there are checked now
     prior = store.sheet_docs(project)
+    notes = {s: store.pin_note_marks(project, s) for s in store.sheet_ids(project)}      # what the draw is about to write on each sheet
     try:
         res = bridge.draw_schematic(project, sheet, replace=replace, **({"discard_unsynced": True} if discard_unsynced else {}))
     except bridge.BridgeError as exc:
@@ -1743,6 +1744,8 @@ def _drawn(bridge, project, sheet, replace, discard_unsynced=False):
             res["mcp_checks"] = mcp_runner.record_after_draw(project, res.get("sheets") or [])
         except Exception:  # noqa: BLE001 - offline second opinion never fails or blocks a draw
             pass
+        written = {str(x).replace("\\", "/").rsplit("/", 1)[-1].lower() for x in res.get("sheets") or []}
+        store.record_pin_notes(project, {s: notes[s] for s, d in store.sheet_docs(project).items() if s in notes and d.lower() in written})
         if skipped := res.get("skipped"):          # a planned sheet is missing: the draw failed, even when every other sheet is fine
             _log_not_drawn(project, skipped, prior, after_draw=True)
             one = len(skipped) == 1

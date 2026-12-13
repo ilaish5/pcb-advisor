@@ -1041,6 +1041,7 @@ def plan_sheet(sheet, symbols, schlib, doc, replace=False, aliases=None, placeho
             drafted[p["ref"]] = ph["why"]
         c["unverified"] = p.get("pins_source") == "agent"
         c["accepted"] = p.get("pins_source") == "student"
+        c["checked"] = p.get("pins_source") == "student_page"
         warnings += c["warnings"]
         errors += c["errors"]
         if c["pin_errors"]:
@@ -1076,6 +1077,11 @@ def plan_sheet(sheet, symbols, schlib, doc, replace=False, aliases=None, placeho
         if c.get("accepted"):
             accepted.setdefault(sid, []).append(c["ref"])
     out["accepted_pins"] = sorted(r for refs in accepted.values() for r in refs)
+    checked = {}
+    for sid, c in cells:                        # compared by the student with a datasheet page: said as that, not as "not verified"
+        if c.get("checked"):
+            checked.setdefault(sid, []).append(c["ref"])
+    out["checked_pins"] = sorted(r for refs in checked.values() for r in refs)
     texts = {}
     draft = {}
     for sid, c in cells:                        # a draft sheet says so in the heading of the section that holds a placeholder
@@ -1087,6 +1093,9 @@ def plan_sheet(sheet, symbols, schlib, doc, replace=False, aliases=None, placeho
         acc = accepted.get(sid) or []
         if acc:
             note += f" | pins accepted by student, not verified: {', '.join(acc[:6])}" + (f" +{len(acc) - 6}" if len(acc) > 6 else "")
+        chk = checked.get(sid) or []
+        if chk:
+            note += f" | pins checked by student against datasheet: {', '.join(chk[:6])}" + (f" +{len(chk) - 6}" if len(chk) > 6 else "")
         dr = draft.get(sid) or []
         if dr:
             note += f" | DRAFT, placeholder parts: {', '.join(dr[:6])}" + (f" +{len(dr) - 6}" if len(dr) > 6 else "")
