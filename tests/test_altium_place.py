@@ -5,6 +5,7 @@ import pytest
 
 import serve
 from altium import bridge
+from test_step_buttons import spy, world  # noqa: F401
 
 
 def test_place_consent():
@@ -642,9 +643,69 @@ def test_resize_outline_with_replace_goes_ahead_when_copper_would_lie_outside(tm
 def test_resize_and_place_again_is_one_click_wired_through_serve_and_the_page():
     root = pathlib.Path(bridge.__file__).resolve().parents[2]
     srv = (root / "scripts" / "serve.py").read_text(encoding="utf-8")
-    assert '"resize_needs_place": True' in srv and 'data.get("resize")' in srv and "resize_board(proj, bridge, {**data[\"resize\"], \"replace\": True})" in srv
-    assert srv.index('data.get("resize")') < srv.index("code, body, run_id = run_step_button(proj, sess, step, data)")
+    assert '"resize_needs_place": True' in srv and 'data.get("resize")' in srv and "run_step_button(proj, sess, step, data, resize=resize)" in srv
+    assert "resize_board(project, bridge, {**resize, \"replace\": True})" in srv        # inside run_step_button, under its hold of STEP_LOCK
     js = (root / "ui" / "js" / "views" / "previews.js").read_text(encoding="utf-8")
     assert "r.resize_needs_place" in js and "Resizing takes up the routing and places the parts again. Resize and place again?" in js
     assert "pvRunStep('place', true, false, false," in js        # Place (Replace) with the progress row, one run
     assert "function askConfirm(" in (root / "ui" / "js" / "core.js").read_text(encoding="utf-8")
+
+
+# ---- "Resize and place again": one hold of STEP_LOCK; a Place that does not complete puts the board back
+def _resize_then_place_env(monkeypatch, empty, world):
+    import serve
+    seen = {"restored": [], "lock": []}
+    res = {"box": [0, 0, 60, 50], "old_box": [0, 0, 100, 80], "backup": "BK", "outside": [], "warnings": [], "problems": [], "restored": False}
+
+    def resize(p, w=None, h=None, replace=False):
+        seen["lock"].append(("resize", serve.STEP_LOCK.locked(), replace))
+        return dict(res)
+    monkeypatch.setattr(bridge, "resize_outline", resize)
+    monkeypatch.setattr(bridge, "_restore", lambda prj, pcb, backup: seen["restored"].append(backup) or True)
+    return seen
+
+
+def test_resize_and_place_holds_the_lock_across_both_steps_and_keeps_the_new_size_when_place_completes(empty, world, monkeypatch):
+    import serve
+    seen = _resize_then_place_env(monkeypatch, empty, world)
+    code, body, _ = serve.run_step_button(empty, None, "place", {}, resize={"width": 60, "height": 50})
+    assert code == 200 and seen["restored"] == [] and "resize_undone" not in body
+    assert seen["lock"] == [("resize", True, True)] and world["log"][-1] == ("place_pcb", True, True) and not serve.STEP_LOCK.locked()
+
+
+def test_resize_and_place_puts_the_board_back_when_place_is_refused(empty, world, monkeypatch):
+    import serve
+    seen = _resize_then_place_env(monkeypatch, empty, world)
+    monkeypatch.setattr(serve, "step_refusal", lambda p, step: "A planning error.")
+    code, body, _ = serve.run_step_button(empty, None, "place", {}, resize={"width": 60, "height": 50})
+    assert code == 400 and "A planning error." in body["error"] and "put back as it was before you clicked" in body["error"]
+    assert seen["restored"] == ["BK"] and body["resize_undone"] is True and not serve.STEP_LOCK.locked()
+
+
+def test_resize_and_place_puts_the_board_back_when_place_fails(empty, world, monkeypatch):
+    import serve
+    seen = _resize_then_place_env(monkeypatch, empty, world)
+    world["fail"]["place_pcb"] = "Altium would not place."
+    code, body, _ = serve.run_step_button(empty, None, "place", {}, resize={"width": 60, "height": 50})
+    assert code != 200 and "Altium would not place." in body["error"] and "100 x 80 mm" in body["error"]
+    assert seen["restored"] == ["BK"] and not serve.STEP_LOCK.locked()
+
+
+def test_resize_and_place_when_stopped_or_restore_fails_says_so(empty, world, monkeypatch):
+    import serve
+    _resize_then_place_env(monkeypatch, empty, world)
+    monkeypatch.setattr(bridge, "place_pcb", lambda p, replace=False: serve.step_stop(empty) and {"placed": [], "problems": ["x"], "warnings": [], "backup": ""})
+    monkeypatch.setattr(bridge, "_restore", lambda prj, pcb, backup: False)
+    code, body, _ = serve.run_step_button(empty, None, "place", {}, resize={"width": 60, "height": 50})
+    assert body.get("resize_undone") is False and any("could not be undone by itself" in w for w in body.get("warnings", [])) or "could not be undone by itself" in body.get("error", "")
+
+
+def test_a_busy_altium_refuses_resize_and_place_before_anything_changes(empty, world, monkeypatch):
+    import serve
+    seen = _resize_then_place_env(monkeypatch, empty, world)
+    serve.STEP_LOCK.acquire()
+    try:
+        code, body, _ = serve.run_step_button(empty, None, "place", {}, resize={"width": 60, "height": 50})
+    finally:
+        serve.STEP_LOCK.release()
+    assert code == 409 and seen["lock"] == [] and seen["restored"] == []

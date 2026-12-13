@@ -1947,8 +1947,20 @@ def _plan_placement(parts, footprints, outline, clearance_mm, keep, connector_di
 
     # the placed cluster (ICs with their caps, crystals and loads, but not the connectors nor their role parts) is moved as one block so
     # that its box is centred on the board, when it still fits there (the connectors stay at their edges)
+    def hpwl():
+        """Total half-perimeter wirelength (mm) of the nets over the pads placed so far."""
+        spans = {}
+        for r in placed:
+            for pad, (_, _, n) in info[r]["pads"].items():
+                if n:
+                    x, y = pad_xy(r, pad)
+                    b = spans.setdefault(n, [x, y, x, y])
+                    b[0], b[1], b[2], b[3] = min(b[0], x), min(b[1], y), max(b[2], x), max(b[3], y)
+        return sum((b[2] - b[0]) + (b[3] - b[1]) for b in spans.values())
+
     block = [r for r in placed if r not in conns and r not in keep and r not in fixed and r not in cap_of_conn and r not in esd_on_path]
     if block:
+        wire0 = hpwl()
         bb = _union([placed[r]["box"] for r in block])
         for f in (1.0, 0.5):
             dx = round(f * (cx - (bb[0] + bb[2]) / 2) / STEP_MM) * STEP_MM
@@ -1962,13 +1974,14 @@ def _plan_placement(parts, footprints, outline, clearance_mm, keep, connector_di
             ok = True
             for r in block:
                 o = old[r]
-                side = free(r, o["rot"], o["x"] + dx, o["y"] + dy, EDGE_MM)
+                side = free(r, o["rot"], o["x"] + dx, o["y"] + dy, EDGE_MM + 0.5)
                 if not side:
                     ok = False
                     break
                 commit(r, o["x"] + dx, o["y"] + dy, o["rot"], side)
-            if ok:
+            if ok and hpwl() <= wire0 * 1.02 + 1e-9:      # centring never lengthens the wiring (parts tied to a connector at the edge stay near it)
                 break
+            ok = False
             for r in block:
                 if placed[r] is not old[r]:
                     drop_obstacle(placed[r]["box"])

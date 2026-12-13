@@ -2442,14 +2442,44 @@ def resize_board(proj, bridge, data):
     return res
 
 
-def run_step_button(project, sess, step, data):
+def _undo_resize(project, bridge, resized, body):
+    """The Place after "Resize and place again" did not complete: the PcbDoc is copied back from the resize's backup (STEP_LOCK held), so
+    the board is exactly as before the click, and the answer says so plainly."""
+    try:
+        back = bool(resized.get("backup")) and bridge._restore(bridge._linked(project), bridge._project_pcb(project), resized["backup"])
+    except Exception:       # noqa: BLE001
+        back = False
+    old = resized.get("old_box") or [0, 0, 0, 0]
+    said = (f"The board was put back as it was before you clicked (the old size, {old[2] - old[0]:g} x {old[3] - old[1]:g} mm); the resize was undone."
+            if back else f"The resize could not be undone by itself: the board before it is in {resized.get('backup') or 'the .advisor-backup folder'}.")
+    if body.get("error"):
+        body["error"] = f"{body['error']} {said}"
+    else:
+        body["warnings"] = [*(body.get("warnings") or []), said]
+    body["resize_undone"] = back
+
+
+def run_step_button(project, sess, step, data, resize=None):
     """The Draw / Place / Route buttons: the click is the consent, so no wording check. Runs by itself what the step needs first
-    (step_plan), all under one hold of STEP_LOCK. Returns (status, body, run id for step_ack)."""
+    (step_plan), all under one hold of STEP_LOCK. Returns (status, body, run id for step_ack).
+    resize (Place only): {"width", "height", ...} the board is resized first under the same hold; when the Place that follows does not
+    complete (refused, failed, stopped), the board file is put back from the resize's backup, as it was before the click."""
     from altium import bridge
     data = data if isinstance(data, dict) else {}       # a body that is not an object asks for nothing special
     busy = altium_start(project)
     if busy:
         return 409, {"error": busy}, ""
+    resized = None
+    if resize is not None:
+        try:
+            resized = resize_board(project, bridge, {**resize, "replace": True})
+        except bridge.BridgeError as exc:
+            STEP_LOCK.release()
+            return 409, {"error": str(exc)}, ""
+        except BaseException:
+            STEP_LOCK.release()
+            raise
+        data = {**data, "replace": True}
     t0 = time.time()
     _ops_begin(project, step)
     runlog.event("op", op=f"step.{step}", phase="begin", project=project)
@@ -2484,6 +2514,8 @@ def run_step_button(project, sess, step, data):
             code, body = 500, {"error": f"Altium ran the step but its result could not be read ({type(exc).__name__}: {exc}). Look at the file in Altium before trying again."}
             _run_end(project, **body)
             runlog.exception("exception", exc, where=f"step.{step}", project=project)
+        if resized is not None and isinstance(body, dict) and (code != 200 or body.get("stopped") or body.get("error") or body.get("problems")):
+            _undo_resize(project, bridge, resized, body)
         with RUNS_LOCK:
             hist = list((STEP_RUNS.get(project) or {}).get("history") or [])
         if hist and isinstance(body, dict):        # what happened during the run stays with its answer (the result notice's Details)
@@ -5666,18 +5698,8 @@ class Handler(BaseHTTPRequestHandler):
         if path in ("/api/altium/draw-schematic", "/api/altium/place", "/api/altium/route", "/api/altium/import-rules", "/api/altium/run-outjob", "/api/altium/drc", "/api/altium/erc"):
             name = path.rsplit("/", 1)[1]
             step = {"draw-schematic": "draw", "import-rules": "rules", "run-outjob": "outputs"}.get(name, name)
-            if step == "place" and isinstance(data.get("resize"), dict):      # "Resize and place again": the resize (copper may lie outside), then Place (Replace), one click
-                from altium import bridge
-                if not STEP_LOCK.acquire(blocking=False):
-                    return self._send(409, {"error": "Altium is busy with another step; try again when it is done."})
-                try:
-                    resize_board(proj, bridge, {**data["resize"], "replace": True})
-                except bridge.BridgeError as exc:
-                    return self._send(409, {"error": str(exc)})
-                finally:
-                    STEP_LOCK.release()
-                data = {**data, "replace": True}
-            code, body, run_id = run_step_button(proj, sess, step, data)
+            resize = data.get("resize") if step == "place" and isinstance(data.get("resize"), dict) else None      # "Resize and place again": the resize (copper may lie outside), then Place (Replace), one click, one hold of STEP_LOCK
+            code, body, run_id = run_step_button(proj, sess, step, data, resize=resize)
             self._send(code, body)
             step_ack(proj, run_id)        # this run's record only; a page that was reloaded mid-run finds "finished" or nothing, and says so
             return
