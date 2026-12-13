@@ -449,6 +449,22 @@ function toast(msg, action, opts) {
   t.hidden = false;
   if (opts && opts.fade) toast.h = setTimeout(() => { t.hidden = true; }, TOAST_FADE_MS);
 }
+/* A small dialog with one question and two buttons, instead of confirm(). Resolves to true (the confirm button) or false.
+   askConfirm({title, text, confirm}) */
+function askConfirm(o) {
+  o = o || {};
+  return new Promise(resolve => {
+    const dlg = document.createElement('dialog');
+    dlg.className = 'dlg';
+    dlg.setAttribute('aria-labelledby', 'dlg-title');
+    dlg.innerHTML = `<form method="dialog"><h2 id="dlg-title">${esc(o.title || '')}</h2><p>${esc(o.text || '')}</p>
+      <div class="acts"><button type="button" class="btn" data-cancel>Cancel</button><button type="submit" class="btn pri" value="ok">${esc(o.confirm || 'OK')}</button></div></form>`;
+    dlg.querySelector('[data-cancel]').addEventListener('click', () => dlg.close('cancel'));
+    dlg.addEventListener('close', () => { const ok = dlg.returnValue === 'ok'; dlg.remove(); resolve(ok); });
+    document.body.appendChild(dlg);
+    dlg.showModal();
+  });
+}
 /* A small dialog that asks for one line of text, instead of prompt(). Resolves to the trimmed text, or null when cancelled.
    askText({title, label, value, placeholder, hint, confirm}) */
 function askText(o) {

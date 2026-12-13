@@ -171,7 +171,7 @@ def test_the_resize_click_sets_the_idea_size_and_is_gated_like_the_resize(server
     assert code == 200, body
     assert store.load_idea(empty)["board"]["width_mm"] == 60
     src = (ROOT / "scripts/serve.py").read_text(encoding="utf-8")
-    i = src.index('path == "/api/altium/outline-resize"')
+    i = src.index("def resize_board(")
     assert "hold=False" in src[i:i + 1400] and "set_idea" in src[i:i + 1600]
 
 
