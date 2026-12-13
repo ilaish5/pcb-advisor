@@ -992,6 +992,8 @@ def propose_bom(project, line, changes, reason="", sources=(), library=None, ses
     rec = {"id": pid, "ts": now_ms(), "kind": "bom", "line": line, "new": bool(new and line not in existing),
            "changes": changes, "before": before, "reason": reason, "sources": list(sources),
            "library": library or None, "session": session, "status": "pending"}
+    if "role" in changes and line in existing:
+        rec["line_refs"] = list(existing[line].get("refs") or [])        # classify_proposal: is the line a capacitor, whatever its key is
     if needs:
         rec["needs"] = needs
     if older:           # what the replaced cards set, so the agent (and the student) can ask for it again
@@ -1858,6 +1860,7 @@ def autonomy():
 # BOM fields that only describe a line: a change to one of them alters neither what is built nor how it is
 # connected. Every other field a BOM proposal touches (value, package, mpn, lcsc, manufacturer, refs, qty, dnp,
 # nobuy, library, footprint_lock, a rating such as voltage or tolerance, anything unknown) is "important".
+# "role" is descriptive except on a capacitor (classify_proposal).
 BOM_DESCRIPTIVE = ("description", "note", "notes", "datasheet", "role", "sheet",
                    "stock", "unit_price", "library_type", "datasheet_url")
 # a card may carry only a field the BOM stores: BOM_FIELDS, BOM_DESCRIPTIVE, the quantity (which the refs hold) and the ratings of a part.
@@ -1898,6 +1901,11 @@ def classify_proposal(prop):
             return "important"
         if "cpl_rotation" in ch and not _same_field("cpl_rotation", ch["cpl_rotation"], before.get("cpl_rotation")):
             return "critical"                # changes what the factory places: always the student's click, in every mode
+        if "role" in ch and not _same_field("role", ch["role"], before.get("role")):
+            refs = [*(prop.get("line_refs") or []), *(ch.get("refs") or []), *(before.get("refs") or [])] or [prop.get("line")]
+            kinds = [re.fullmatch(r"([A-Z]{1,3})\d+", str(r or ""), re.I) for r in refs]
+            if any(not m or m.group(1).upper() == "C" for m in kinds):
+                return "important"           # a cap's role says which pin it serves: the student's click; unknown refs count as a cap
         for key, val in ch.items():          # a real change to anything that is built or connected
             if key not in BOM_DESCRIPTIVE and not _same_field(key, val, before.get(key)):
                 return "important"

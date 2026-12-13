@@ -159,6 +159,20 @@ def bom_state_correction(reply, facts, lang="en"):
     return ""
 
 
+# UX 16: "the BOM covers every block" / "nothing is missing": no check proves a BOM complete, so the reply's claim gets one line saying so.
+_COMPLETE = re.compile(r"\bBOM\b[^.!?\n]{0,40}?\b(?:covers?\s+(?:every|all|each)\b|is\s+(?:now\s+)?complete\b)|\bcovers?\s+(?:every|all|each)\s+(?:of\s+the\s+)?blocks?\b"
+                       r"|\bnothing\s+(?:else\s+)?(?:is\s+)?missing\b|מכס(?:ה|ים) את כל ה?(?:בלוקים|בלוק)|לא חסר (?:כלום|שום דבר)", re.I)
+_SCOPE = re.compile(r"\bBOM\b|bill of materials|\b(?:parts?|components?|blocks?)\b|חלק|רכיב|בלוק", re.I)      # "nothing is missing from the outputs" is not about the BOM
+_DOUBT = re.compile(r"\?|\b(?:not|cannot|whether|if|once|when|until|before)\b|n't\b|האם|אם ", re.I)
+
+
+def complete_correction(reply, facts, lang="en"):
+    """'' or one line: the reply says the BOM is complete. facts = the BOM's (no BOM, no line)."""
+    if not (facts or {}).get("lines"):
+        return ""
+    return msg("fix_complete", lang) if any(_COMPLETE.search(s) and _SCOPE.search(s) and not _DOUBT.search(s) for s in _sentences(reply)) else ""
+
+
 # F-D: a price the reply ties to a quantity ("at 5 boards it is $0.41") is the unit price of the break the supply log recorded for it.
 _PRICE = re.compile(r"\$\s?(\d+(?:\.\d+)?)")
 _AT_QTY = re.compile(r"\b(?:at|for|per|x)\s+(\d{1,6})\s*(?:boards?|pcs|pieces?|units?|parts?|pc|sets?|qty)\b|\bqty\s*(?:of\s*)?(\d{1,6})\b|\b(\d{1,6})\s*(?:boards?|pcs|pieces?|units?)\s*(?:price|break)", re.I)
@@ -239,6 +253,8 @@ MSG = {
               "he": "(תיקון: בתור הזה לא נוצרו כרטיסי BOM, לא {said})"},
     "fix_state": {"en": "(Correction: the BOM now has {parts} parts on {lines} lines, not {said} {what}; the BOM page is the truth)",
                   "he": "(תיקון: ב-BOM יש עכשיו {parts} חלקים ב-{lines} שורות, לא {said}; עמוד ה-BOM הוא האמת)"},
+    "fix_complete": {"en": "(Note: no check proves the BOM is complete; a part's support parts are confirmed only where its datasheet was read)",
+                     "he": "(הערה: שום בדיקה לא מוכיחה שה-BOM שלם; רכיבי העזר של חלק מאומתים רק כשדף הנתונים שלו נקרא)"},
     "fix_stale": {"en": "(Correction: not everything is updated; {n} value(s) in the description or diagram are out of date: {what}; the Idea page marks them)",
                   "he": "(תיקון: לא הכול עודכן; {n} ערכים בתיאור או בדיאגרמה לא מעודכנים: {what}; עמוד הרעיון מסמן אותם)"},
     "fix_break": {"en": "(Correction: {price} for {mpn} is the price at a break of {got} pieces in the supply log, not at {asked}; the price at {asked} was not checked)",
@@ -438,7 +454,8 @@ def fact_lines(reply, facts, lang="en"):
     """The corrections of what a reply states about the project's own records (BOM totals, prices by break, a stale description): [] when it agrees.
     A text-only follow-up reply gets these too; cards and promises are about a turn's actions and are not checked there."""
     out = []
-    for fix in (bom_state_correction(reply, facts, lang), price_break_correction(reply, facts, lang), stale_correction(reply, facts, lang)):
+    for fix in (bom_state_correction(reply, facts, lang), price_break_correction(reply, facts, lang), stale_correction(reply, facts, lang),
+                complete_correction(reply, facts, lang)):
         if fix:
             out.append(fix)
     return out
