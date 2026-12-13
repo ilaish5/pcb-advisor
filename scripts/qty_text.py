@@ -14,8 +14,29 @@ _NOUN = (r"(?:resistors?|caps?|capacitors?|leds?|diodes?|buttons?|switches|induc
 _PAIR = re.compile(rf"(?<!differential )(?<!diff )(?<!twisted )\bpair of\s+(?:[\w-]+\s+){{0,2}}?{_NOUN}\b|\b{_NOUN}\s+pair\b|\bboth\s+(?:[\w-]+\s+){{0,2}}?{_NOUN}\b", re.I)
 _TIMES = (re.compile(r"(?<![\w.])(" + _N + r")\s*[x×]\s+(?=[A-Za-z])", re.I),
           re.compile(r"(?<![\w.])[x×]\s?(\d{1,2})(?![\w.])"))
-_TWO = re.compile(r"\b(two|three|four|five|six)\s+(?:[\w.\-]+\s+){0,2}?(?:resistors?|caps?|capacitors?|leds?|diodes?|buttons?|switches|inductors?|"
+_TWO = re.compile(r"(?<![\w.])(?<!\bfor )(?<!\bper )(?<!\beach )(?<!\bof )(?<!\bwith )(?<!\bon )(?<!\bacross )(?<!\bfrom )(?<!\bto )(\d{1,2}|two|three|four|five|six)\s+(?:[\w.\-]+\s+){0,2}?(?:resistors?|caps?|capacitors?|leds?|diodes?|buttons?|switches|inductors?|"
                   r"ferrites?|beads?|parts|pieces|pull[- ]?(?:up|down)s?|crystals?|chips?|connectors?|fuses?)\b", re.I)
+# "CC1/CC2 pull-downs", "pull-ups on SDA+SCL", "SDA+SCL": signal names joined by / + & or "and": one part per name. A name has a digit or is 3+ capitals;
+# a rail (GND, 3V3, 5V) is no signal to count, and "D+/D-" never matches (a pair of a bus, not two parts).
+_SIG = r"(?:[A-Z][A-Za-z]*\d[A-Za-z0-9_]*|[A-Z]{3,}[A-Z0-9_]*)"
+_LIST = re.compile(rf"(?<![\w.+/-])({_SIG}(?:\s*(?:[/+&]|\band\b)\s*{_SIG})+)(?![\w.+/-])")
+_RAIL = re.compile(r"^(?:[ADP]?GND|\d+V\d*|VSS|VCC|VDD|VBUS|VIN|VOUT|VREF|VBAT|\d+V)$", re.I)
+_LIST_NOUN = re.compile(rf"^\s*(?:{_NOUN}|parts|pieces)\b", re.I)
+_LIST_PREP = re.compile(r"\b(?:on|for|to|between)\s+$", re.I)
+
+
+def _list_counts(text):
+    out = set()
+    for m in _LIST.finditer(text):
+        items = [i for i in re.split(r"\s*(?:[/+&]|\band\b)\s*", m.group(1)) if i]
+        if len(items) < 2 or len(set(i.upper() for i in items)) != len(items) or any(_RAIL.match(i) for i in items):
+            continue
+        before, after = text[:m.start()], text[m.end():]
+        if _LIST_NOUN.match(after) or _LIST_PREP.search(before) or not (before.strip() or after.strip()):
+            out.add(len(items))
+    return out
+
+
 _PER = re.compile(r"\b(?:per|each|every)\s+((?:[A-Za-z][\w-]*\s*){1,3})", re.I)
 _NOT_COUNTED = {"datasheet", "jlc", "jlcpcb", "lcsc", "spec", "specification", "design", "request", "requirement", "recommendation", "reference",
                 "note", "standard", "default", "manufacturer", "vendor", "rule", "guide", "guideline", "application", "student", "agent", "unit",
@@ -55,6 +76,7 @@ def text_count(*texts):
     if _PAIR.search(clean):
         found.add(2)
     found |= {_num(m.group(1)) for m in _TWO.finditer(clean)}
+    found |= _list_counts(clean)
     for m in _PER.finditer(clean):
         words = [w.lower() for w in m.group(1).split()]
         if words[0].rstrip("s") in _NOT_COUNTED:

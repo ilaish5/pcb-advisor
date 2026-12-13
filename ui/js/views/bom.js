@@ -316,8 +316,9 @@ function bomPending() { return (S.proposals || []).filter(p => p.status === 'pen
 // same three buttons as the chat card. Ticks are shared with the chat card by proposal id.
 function bomPendingBox(pend, cls) {
   // a delete is never part of Approve all: it gets its own card (Delete / Keep) under the list
+  // C7/C15: the approve buttons come ABOVE the list and stay in view (sticky) while the list scrolls
   const dels = pend.filter(p => propDelete(p)), rest = pend.filter(p => !propDelete(p));
-  const list = rest.length ? `<div class="bom-pend ${cls || ''}" data-pids="${esc(rest.map(p => p.id).join(','))}">${propListHTML(rest)}${propActsHTML(rest.map(p => p.id), true)}</div>` : '';
+  const list = rest.length ? `<div class="bom-pend ${cls || ''}" data-pids="${esc(rest.map(p => p.id).join(','))}">${propActsHTML(rest.map(p => p.id), true)}${propListHTML(rest)}</div>` : '';
   return list + dels.map(diffHTML).join('');
 }
 function bomPendingNote(pend) {

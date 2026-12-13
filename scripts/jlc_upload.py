@@ -565,6 +565,38 @@ def gerber_zip(project: str) -> dict[str, Any]:
     return res
 
 
+def order_zip_path(project: str) -> pathlib.Path:
+    return workspace.project_dir(project) / "exports" / f"{workspace.safe_name(project)}_jlc_order.zip"
+
+
+def order_package(project: str) -> dict[str, Any]:
+    """ONE zip for JLC: the Gerbers and the NC drill (flat, as in the Gerber zip), the JLC BOM csv and the CPL csv. Builds the Gerber zip first
+    (same gate, same checks), then adds the assembly files that exist; says in `missing_assembly` which of them did not. Generic: no part is named."""
+    res = gerber_zip(project)
+    src = _zip_path(project)
+    exports = src.parent
+    name = workspace.safe_name(project)
+    extra = [(f"{name}_BOM_jlc.csv", "BOM"), (f"{name}_cpl.csv", "CPL")]
+    out = order_zip_path(project)
+    tmp = out.with_name(out.name + ".part")
+    added, missing = [], []
+    with zipfile.ZipFile(src) as zin, zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as z:
+        for i in zin.infolist():
+            z.writestr(i.filename, zin.read(i.filename))
+        for fname, what in extra:
+            f = exports / fname
+            if f.is_file():
+                z.write(f, arcname=fname)
+                added.append(fname)
+            else:
+                missing.append(what)
+    os.replace(tmp, out)
+    res["order_zip"] = out.name
+    res["order_zip_files"] = [e["name"] for e in res.get("files", [])] + added
+    res["missing_assembly"] = missing
+    return res
+
+
 # ---------------------------------------------------------------- 2. the report in Downloads
 
 def downloads_dir() -> pathlib.Path:

@@ -112,7 +112,10 @@ function outReadyCard(inPanel) {
     : drc.state !== 'checked'
     ? `DRC: the board check is ${esc(String(drc.state).replace('_', ' '))}. ${esc(drc.why || '')}`
     : `DRC: ${drc.not_routed > 0 ? `${drc.not_routed} not routed yet (press Route board) · ` : ''}${(bc['JLC-reject'] || 0) + (bc.unclassified || 0)} to fix · ${bc['JLC-accept'] || 0} OK at JLC · ${bc.cosmetic || 0} cosmetic${/in all/.test(drc.scope || '') ? '' : ` (${drc.total} violation${drc.total === 1 ? '' : 's'} in all)`}. ${esc(drc.scope || '')}`;       // the same words and numbers as the board-check chip on Layout and Rules
-  const pins = item('unverified_parts'), conds = item('open_conditions');
+  const pins = item('unverified_parts'), conds = item('open_conditions'), nopn = item('no_supplier_pn');
+  // C40: every BOM line with no supplier part number is an open order check (the JLC BOM csv has an empty LCSC Part # for it), with its own action
+  const nopnRow = nopn ? row(true, `${nopn.count} BOM line${nopn.count === 1 ? '' : 's'} without a supplier part number: ${esc((nopn.lines || []).slice(0, 12).join(', '))}. JLC cannot match ${nopn.count === 1 ? 'it' : 'them'} to a part.`,
+    (nopn.lines || []).slice(0, 6).map(k => btn(`Find a part for ${k}`, {kind: 'link', size: 'sm', act: 'bom-find-mpn', line: k, title: 'Ask the agent to propose a part number for this line. You approve it as usual.'})).join(' ') + ' ' + btn('Open BOM', {kind: 'link', size: 'sm', page: 'bom'})) : '';
   const row = (open, html, link, cls) => `<li class="${cls || (open ? 'warn' : 'ok')}"><span class="out-rd-t">${html}</span> <span class="out-rd-acts">${link}</span></li>`;
   const unch = item('route_unchecked');       // the check cannot say whether every net is routed: never a pass; Make anyway is recorded as "not checked"
   const rej = bc['JLC-reject'] || 0;       // listed rejects count whatever the state of the report (a partial read still shows them)
@@ -121,6 +124,7 @@ function outReadyCard(inPanel) {
   return `<section class="out-ready" data-ready="1">${inPanel ? '' : '<h3>Before you order</h3>'}<ul>` +
     (unknown ? row(true, `${esc(unknown.label || 'Readiness could not be worked out')}: ${esc(unknown.why || '')}`, btn('Open DFM', {kind: 'link', size: 'sm', page: 'checks'})) : '') +
     row(!drc.state || !!(item('drc_state') || item('drc_reject') || item('drc_unclassified') || item('drc_cosmetic') || item('not_routed') || unch), drcText + (unch ? ` Not checked: ${esc(unch.why)}${unch.made_anyway ? ' (the files were made anyway)' : ''}.` : ''), btn('Open Layout', {kind: 'link', size: 'sm', page: 'pcb'}) + anyway.trim()) +
+    nopnRow +
     row(!!pins || !!unknown, pins ? `Waiting on DFM: ${pins.count} unverified part${pins.count === 1 ? '' : 's'}: pins not checked against a datasheet (${esc(pins.why)}).` : unknown ? `Unverified parts: not checked. ${esc(unknown.why || '')}` : '0 unverified parts: every part is checked, accepted or has no pins to check.', btn('Open DFM', {kind: 'link', size: 'sm', page: 'checks'}), pins ? 'note' : '') +
     row(!!conds || !!unknown, conds && conds.state === 'not_checked' ? `Open conditions not checked: ${esc(conds.why)}.` : conds ? `${conds.count} open condition${conds.count === 1 ? '' : 's'}: requirements not met or not measured on this board (${esc(conds.why)}).` : unknown ? `Open conditions: not checked. ${esc(unknown.why || '')}` : outNoConditionsText(r, drc), btn('Open Layout', {kind: 'link', size: 'sm', page: 'pcb'})) +
     `</ul></section>`;
@@ -404,14 +408,17 @@ const outOutjobBtn = primary => btn('Generate OutJob', {kind: primary && !outBlo
 function outHeader(files, hasAlt) {
   if (!files.length && !hasAlt) return viewHeader({title: 'Outputs'});
   const linked = outLinked();
-  const actions = (linked ? outOutjobBtn(false) : '') + menu({label: 'Export', iconAfter: 'chev'}, outExportItems());
+  const actions = (linked ? outOutjobBtn(false) + outJlcZipBtn() : '') + menu({label: 'Export', iconAfter: 'chev'}, outExportItems());
   const primary = linked ? outAltiumBtn(true) : outOutjobBtn(true);
   const old = outOld(files).length;
   let meta = metaLine([...(files.length ? [{n: files.length, label: files.length === 1 ? 'file' : 'files'}, {label: 'in exports/', always: true, title: 'The exports folder of this project'}] : []),
     {n: old, label: 'out of date', tone: 'warn', title: 'Made from a design that has changed since, or edited by hand: export again before ordering'}]);
   return viewHeader({title: 'Outputs', meta, actions, primary});
 }
+/* C41: ONE download for JLC: the Gerbers, the drill, the BOM and the CPL in one zip. The files Altium wrote stay "In Altium's outputs folder"; this is the way to take them. */
+const outJlcZipBtn = () => btn('Download for JLC (zip)', {kind: 'line', act: 'jlc-order-zip', disabled: !!outBlockWhy(), title: outBlockWhy() || 'One zip with the Gerbers, the drill file, the BOM and the pick and place file, as JLC wants them'});
 const outExportItems = () => [       // BOM and CPL items: bom.js's one renderer and rule; the Gerber zip reads the header's gate (outBlockWhy)
+  {label: 'Download for JLC (zip)', hint: 'Gerber, drill, BOM, CPL', act: 'jlc-order-zip', disabled: !!outBlockWhy(), why: outBlockWhy()},
   ...exportBomItems(),
   exportCplItem(),
   {label: 'Gerber zip for JLC', hint: outBlockWhy() ? 'blocked' : 'from Altium', act: 'gen-gerber-zip', disabled: !!outBlockWhy(), why: outBlockWhy()},
@@ -545,6 +552,39 @@ onAct('gen-gerber-zip', async (el, d, e) => {     // the newest Gerber and NC dr
   outAltNote = {text: `Gerber zip written, ${r.files.length} files.`, bad: false};     // stays on the page until the next run
   await outWrote(`Gerber zip written, ${r.files.length} files${gaps.length ? `. Missing: ${gaps.join(', ')}` : ''}`, r.zip);
   return;
+});
+/* C43: DFM step 1 only opens Outputs; it must be visible what to press there. The button is flashed and focused, and one notice says so. */
+document.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('[data-hl="out-zip"]');
+  if (!b) return;
+  setTimeout(() => {
+    const t = document.querySelector('[data-act="jlc-order-zip"]');
+    if (t) { t.classList.add('flash'); try { t.scrollIntoView({block: 'center'}); t.focus({preventScroll: true}); } catch (err) { /* focus is a courtesy */ } }
+    toast(t ? 'Press "Download for JLC (zip)" here: it makes the zip that step 1 needs.' : 'The zip is made on this page once the outputs exist.', null, {bad: false});
+  }, 250);
+});
+let outJlcBusy = false;
+onAct('jlc-order-zip', async (el, d, e) => {       // C41: BOM + CPL are made fresh, then the Gerbers + drill + BOM + CPL are zipped once and downloaded
+  const held = outBlockWhy();
+  if (held) { toast(held, null, {bad: true}); return; }
+  if (outJlcBusy) return;
+  outJlcBusy = true;
+  const p = PROJECT;
+  toast('Making the JLC zip…');
+  try {
+    try { await api('/api/skill', {name: 'export_bom', args: ['jlc']}, {soft: true}); } catch (err) { /* the zip names what is missing */ }
+    if (!exportCplWhy()) { try { await api('/api/cpl/export', {}, {soft: true}); } catch (err) { /* same */ } }
+    let r = null, err = '';
+    try { r = await api('/api/jlc/order-zip', {}, {soft: true}); } catch (x) { err = (x && x.message) || ''; }
+    if (p !== PROJECT) return;
+    if (!r || r.error) { toast((r && r.error) || err || "Couldn't make the JLC zip.", null, {bad: true}); return; }
+    await refresh(true);
+    const gaps = (r.missing || []).filter(m => m.level === 'problem').map(m => m.layer.toLowerCase());
+    const miss = r.missing_assembly || [];
+    toast(`JLC zip made: ${(r.order_zip_files || []).length} files${miss.length ? `. Without the ${miss.join(' and ')}: not made yet` : ''}${gaps.length ? `. Gerber layers missing: ${gaps.join(', ')}` : ''}`,
+      {label: 'Download', onClick: () => bomDownload(r.order_zip)}, {bad: !!(miss.length || gaps.length)});
+    bomDownload(r.order_zip);
+  } finally { outJlcBusy = false; }
 });
 onAct('gen-altium-outputs', async (el, d, e) => {      // the palette's way in: the same step button as the header's
   if (outBlockWhy()) { toast(outBlockWhy(), null, {bad: true}); return; }

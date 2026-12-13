@@ -1031,6 +1031,14 @@ def propose_bom(project, line, changes, reason="", sources=(), library=None, ses
         rec["lock_note"] = lock_note
     if locals().get("count_note"):
         rec["count_warning"] = count_note
+    if line in existing and {"lcsc", "package", "mpn", "footprint_lock"} & set(changes):
+        try:                               # C13: a swap says whether the library build is known to make the replacement (cheap, offline); the student sees it on the card
+            import partlib
+            ok, why = partlib.build_known(project, {**existing[line], **{k: v for k, v in changes.items() if k in ("lcsc", "package", "mpn")}})
+            rec["build_known"] = bool(ok)
+            rec["build_note"] = why[0].upper() + why[1:]
+        except Exception:      # noqa: BLE001 - no verdict is better than a wrong one
+            pass
     try:                                   # R3 / W13: the datasheet-mandated checks (crystal gm_crit, regulator Tj) ride on the card; they inform, never refuse
         import part_checks
         pc = part_checks.check_card(project, line, changes, reason)
@@ -5147,6 +5155,20 @@ def _short_note(text, n=60):
     return cut.rstrip(" ,:;(") + "…"
 
 
+_NO_FOOTPRINT = "no footprint could be made from the supplier's data"
+
+
+def plain_library_issue(text):
+    """A library-build note in plain words when it is a raw tool failure (the downloader's "[ERROR]" text, "is not one the tool generates",
+    "no package"): the student reads "no footprint could be made from the supplier's data", the raw text stays in the part's details. Else the text itself."""
+    t = " ".join(str(text).split())
+    low = t.lower()
+    if ("is not one the tool generates" in low or "has no package" in low or "could not run easyeda2kicad" in low
+            or (re.match(r"easyeda \S+: ", low) and re.search(r"error|failed|not found|exit code", low))):
+        return _NO_FOOTPRINT
+    return t
+
+
 def library_issue_labels(m):
     """A manifest entry's notes as short words for the BOM ("3D model offset", else the start of the note): what a status or a banner
     says in a few words; the full text stays in the part panel. [] when the entry has no issue."""
@@ -5156,7 +5178,7 @@ def library_issue_labels(m):
         f = found.get(t)
         w = _OFFSET_WORDS.get((f or {}).get("code"), "") if f else ""
         # only offset findings exist today; a finding of another kind reads "check placement" until it has its own words
-        w = w or (_short_note(t) if not f else "check placement")
+        w = w or (_short_note(plain_library_issue(t)) if not f else "check placement")
         if w and w not in out:
             out.append(w)
     return out
@@ -5214,7 +5236,8 @@ def library_view(project):
                      "issues": "; ".join(issues) if m else e.get("issues", ""), "status": l["library"],
                      "ds_unreadable": _ds_unreadable(project, l, e),
                      "issue_list": issues, "issue_what": library_issue_labels(m), "source": m.get("source", ""), "build_status": m.get("status", ""), "built": bool(m.get("built")),
-                     "vendor_zip": m.get("vendor_zip", ""), "package": l.get("package", "")})
+                     "vendor_zip": m.get("vendor_zip", ""), "package": l.get("package", ""),
+                     "issue_plain": [plain_library_issue(t) for t in issues]})
     return rows
 
 
