@@ -377,3 +377,15 @@ End state: 70x70 board (Idea still 60x60? - the Idea size was not changed: the b
 - Outputs amber: "Pins not checked (the outputs are still made)", "14 open findings, 3 accepted", "Before you order: 2 checks open". Real open items (not inconsistent), though the same "14 parts' pins" reason shows in 4 dots.
 - DFM grey/hollow: no JLC report yet ("No report yet ... you sign in and upload at JLC" - the earlier DFM page also showed "Outputs out of date (1)" and "Gerber zip: 6 problems", which were from the old zip; not re-checked after AA).
 System inconsistencies found: (a) 60 x 60 in the Idea texts (above); (b) the DFM page may still show the old zip's "Gerber zip: 6 problems" until a new DFM check; (c) the 14 pin findings repeat on BOM/Schematic/Outputs/Layout header (one cause, many dots - real item, but noisy).
+
+
+## Live run 13/12 (batch AB) - main 0939a27
+
+Project Final-E2E-1212 (board 70x70, no routing, no Place).
+
+1. PASS (wording) - Idea chip "1 text is out of date" opens ONE notice: "Out of date: The description says 60 x 60 mm, but the board is now 70 x 70 mm." with ONE button "Update the text". Clear for a student; the count (1) equals what is shown (1).
+   FINDING: the requirement "Board 60 x 60 mm, 4 layers: top, GND, power, bottom. JLCPCB fabrication and assembly." was NOT flagged and still says 60 x 60 after the update (only the description is flagged, count 1). The notice never names a requirement text, only the description.
+2. PASS - "Update the text" changed only "60 x 60 mm" to "70 x 70 mm" in the description (before/after compared word for word; 48-pin, 5 V, 3.3 V, SWD etc. unchanged). It first makes a DRAFT ("Idea draft not saved yet", Save / Revert, "Confirm again" button); the notice is gone at once but the text is only kept after "Save" (then "Saved - version 4"). After Save and a full reload: no notice, no chip, description reads 70 x 70.
+   Small point: "Update the text" does not save by itself - a student must also press Save (the draft banner says so).
+3. PASS - DFM now shows "Gerber zip: 2 problems" (NC drill: copper 0.19 mm from a non-plated hole at X 63.20/57.40 mm, Y 32.77 mm, below the 0.20 mm minimum), no "6 problems". Zip on disk written 01:56 = the one made in the AA run ("written 6 h ago"), so these are the problems of the current zip. Step 1 "Make it again on Outputs" is offered although the zip is Done/current (harmless).
+   Note: the page text still contains the sentence "The measured board outline in board_facts is now 60 x 60 mm, so the earlier 70 x 70 reading is out of date" (probably an old chat line, not on a step page).
