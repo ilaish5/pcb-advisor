@@ -2585,7 +2585,9 @@ def _run_step(project, sess, step, data, bridge):
             if step == "draw":
                 return _drawn(bridge, project, data.get("sheet") or None, replace)
             if step == "place":
-                return bridge.place_pcb(project, replace=replace, keep_hand=not _truthy(data.get("ignore_hand")))
+                if _truthy(data.get("ignore_hand")):       # the student asked to place everything anew, hand moves included
+                    return bridge.place_pcb(project, replace=replace, keep_hand=False)
+                return bridge.place_pcb(project, replace=replace)
             if step == "rules":
                 return bridge.import_rules(project)
             if step == "outputs":
