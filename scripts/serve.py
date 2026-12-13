@@ -1191,7 +1191,10 @@ _REPLACE_VERBS = frozenset("replace replacing redo redoing redraw redrawing rero
                            "תחליף תחליפי החלף להחליף תדרוס דרוס".split())      # these say "over what is there" by themselves
 _PLAIN_VERBS = {"place": "place placing תמקם תמקמי מקם למקם".split(), "route": "route routing תנתב תנתבי נתב לנתב".split(),
                 "draw": "draw drawing תשרטט תשרטטי שרטט תצייר צייר".split()}       # these need "again" / "over" / "מחדש" beside them
-_DANGLING = frozenset("the whole entire את כל".split())
+# "replace the drawing ON sheet 02": a bare linking word that only joins the restated action to its target says nothing new
+# (an exception or a condition is still any other word, so it still gets no grant); a message that ends on one is half a sentence
+_LINK_W = frozenset("on of in at".split())
+_DANGLING = frozenset("the whole entire את כל on of in at".split())
 _AGAIN_W = frozenset("again over fresh afresh מחדש שוב".split())
 _OBJ_ANY = frozenset("it that this them the all everything whole entire again over new fresh afresh board pcb "
                      "את הכל כל אותו אותה אותם אותן מחדש שוב".split())
@@ -1218,7 +1221,8 @@ def _bare_affirmative(kind, text, prev_agent="", sheet=""):
     if not toks or toks[-1] in _DANGLING:                # "כן, תחליף את כל": a sentence that stops half way says nothing yet
         return False
     plain = set(_PLAIN_VERBS[kind])
-    allowed = _YES_W | _POLITE_W | _REPLACE_VERBS | plain | _OBJ_ANY | set(_OBJ_KIND[kind].split()) | {x for x in _TOKEN_SPLIT.split(str(sheet).lower()) if x}
+    allowed = (_YES_W | _POLITE_W | _REPLACE_VERBS | plain | _OBJ_ANY | set(_OBJ_KIND[kind].split()) | _LINK_W
+               | {x for x in _TOKEN_SPLIT.split(str(sheet).lower()) if x})
     if not all(x in allowed for x in toks):
         return False
     if any(w.search(str(text)) for k, w in _OTHER_WORK.items() if k != kind):       # names another job as well

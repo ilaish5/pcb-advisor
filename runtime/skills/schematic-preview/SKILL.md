@@ -32,7 +32,7 @@ Asked to DRAW the schematic in Altium: one turn, project, `library.build`, `netl
    open pin) and include parts whose BOM proposals are still pending (shown "pending approval"). The write returns warnings
    (open pins, parts not in the BOM yet); tell the student in one line, e.g. "sheet written, 3 open pins, U5 waits for approval".
 2. Split into blocks, one framed box each: power in, regulators, MCU core, clock and reset, programming/debug, USB,
-   sensors, connectors/UI. Keep a block to about 45 parts or fewer; above that, make a second sheet.
+   sensors, connectors/UI. Keep a block to about 45 parts or fewer; above that, split into sheets yourself in this turn, say so in one line; never ask "split?".
 3. Fix the net names before drawing: one short name per net, rails with a sign (`+3V3`, `+5V`), ground `GND`. Same name = same wire.
 4. Lay out each IC in the middle of its block: inputs/power on the left, outputs on the right, a short stub on EVERY pin.
    Each stub ends in a power port, a GND symbol, a net label, or a No-ERC cross for a pin that is left open on purpose.

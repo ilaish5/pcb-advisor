@@ -645,9 +645,25 @@ const CHAT_NOT_RUN_HE = {
 };
 /* In a Hebrew reply a red box starts with the action in words ("\u05dc\u05d0 \u05e8\u05e5: \u05db\u05ea\u05d9\u05d1\u05ea \u05e8\u05e9\u05d9\u05de\u05ea \u05d4\u05d7\u05d9\u05d1\u05d5\u05e8\u05d9\u05dd (\u05d3\u05e3 Main):"), never the internal id; the tool's own reason
    stays as it is, in a left-to-right isolate so its English is not reordered inside the Hebrew line. */
+/* English: the same rule, the tool id is never shown ("altium.draw_schematic: not run" reads "Drawing the schematic: not run") */
+const CHAT_NOT_RUN_EN = {
+  'altium.route_pcb': 'Routing the board', 'altium.place_pcb': 'Placing the parts', 'altium.draw_schematic': 'Drawing the schematic', 'altium.run_outjob': 'Generating the outputs',
+  'altium.run_drc': 'Checking the board', 'library.build': 'Building the library', 'altium.create_project': 'Creating the Altium project', 'altium.skeleton': 'Drawing the sheet frames',
+  'altium.add_sheet': 'Adding a sheet', 'altium.add_pcb': 'Adding the PcbDoc', 'netlist.write': 'Writing the netlist', 'altium.import_rules': 'Importing the rules',
+  'idea.propose': 'Adding a requirement', 'idea.describe': 'Changing the description', 'idea.confirm': 'Confirming the idea', 'bom.propose': 'Proposing a BOM change',
+  'net.set_current': 'Proposing a net current', 'idea.diagram': 'Proposing a diagram change', 'idea.diagram.edit': 'Editing the diagram', 'outjob.generate': 'Adding the OutJob',
+  'ledger.track': 'Adding a step to your list', 'idea.constrain': 'Proposing a constraint', 'notes.write': 'Writing in notes.md',
+};
 function chatRefusedParts(s, he) {
-  const m = he && /^\s*([a-z_]+(?:\.[a-z_]+)+)\s*:\s*([\s\S]*)$/.exec(s);
-  if (!m || !CHAT_NOT_RUN_HE[m[1]]) return {head: '', why: s};
+  const m = /^\s*([a-z_]+(?:\.[a-z_]+)+)\s*:\s*([\s\S]*)$/.exec(s);
+  if (m && !he && CHAT_NOT_RUN_EN[m[1]]) {
+    let why = m[2].replace(/^not run\.?\s*/i, '');
+    const sh = /^([\w.\-]+) refused:\s*([\s\S]*)$/i.exec(why);
+    const sheet = sh ? sh[1] : '';
+    if (sh) why = sh[2];
+    return {head: CHAT_NOT_RUN_EN[m[1]] + (sheet ? ' (sheet ' + sheet + ')' : '') + ' did not run: ', why: why || 'nothing was changed'};
+  }
+  if (!m || !he || !CHAT_NOT_RUN_HE[m[1]]) return {head: '', why: s};
   let why = m[2].replace(/^not run\.?\s*/i, ''), sheet = '';
   const sh = /^([\w.\-]+) refused:\s*([\s\S]*)$/i.exec(why);
   if (sh) { sheet = sh[1]; why = sh[2]; }
@@ -836,7 +852,9 @@ function msgHTML(m, undoTs) {
       ? `<div class="undo">${btn('Confirm idea', {size: 'sm', kind: 'line', icon: 'check', act: 'chat-confirm-idea', disabled: !((S.idea.agreed || []).length), title: 'Save the draft and mark the idea as agreed'})}</div>` : '';
     // an applied result that carries a warning is amber and shows it in full: "done" must never hide what Altium or a check flagged
     const warned = m.warned || {};
-    const {notices: chatNotices, fails} = chatRefusedSplit(m.refused);
+    // a step held for the student's yes (consent refusal) with the one-click question showing is not a failure: the question is the answer
+    const heldForYes = a => m.ask && m.ask.question && /^\s*(?:altium|library)\.[a-z_]+:\s*not run\./i.test(String(a));
+    const {notices: chatNotices, fails} = chatRefusedSplit((m.refused || []).filter(a => !heldForYes(a)));
     const he = chatIsHe(m.text);
     const done = chatActsGrouped((m.applied || []).filter(a => a !== 'idea.ready'), warned).map(g => warned[g.a]
       ? chatWarnHTML(chatActLabel(g.a.split(/[:( ]/)[0], he), warned[g.a], he)

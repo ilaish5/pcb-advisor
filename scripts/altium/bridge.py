@@ -2286,10 +2286,15 @@ def save_open_sheets(prj, docs, by_hand=None):
     if not dirty:
         return []
     before = {d: _file_sig(d) for d in dirty}
-    run_commands([("PROJECT", str(prj))] + [("SAVE", str(d)) for d in dirty])
-    again = run_commands([("PROJECT", str(prj))] + [("DOCSTATE", str(d)) for d in dirty])
-    still = [d for d, l in zip(dirty, [l for l in again if l.startswith("docstate ")]) if "modified=1" in l]
-    unchanged = [d for d in dirty if _file_sig(d) == before[d]]
+    todo = dirty
+    for attempt in range(2):       # one more try by the tool itself before the student is asked to press Ctrl+S (a save sent at a busy moment is lost)
+        run_commands([("PROJECT", str(prj))] + [("SAVE", str(d)) for d in todo])
+        again = run_commands([("PROJECT", str(prj))] + [("DOCSTATE", str(d)) for d in dirty])
+        still = [d for d, l in zip(dirty, [l for l in again if l.startswith("docstate ")]) if "modified=1" in l]
+        unchanged = [d for d in dirty if _file_sig(d) == before[d]]
+        if not (still or unchanged):
+            break
+        todo = still or unchanged
     if still or unchanged:
         names = ", ".join(d.name for d in (still or unchanged))
         raise BridgeError(f"I tried to save {names} in Altium but the save did not happen. " + (by_hand or SAVE_BY_HAND))
