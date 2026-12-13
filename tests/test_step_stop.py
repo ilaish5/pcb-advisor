@@ -220,7 +220,7 @@ def test_the_page_has_a_stop_button_and_the_rules_and_outputs_step_buttons():
 def test_outputs_primary_is_the_altium_route_and_the_outjob_is_secondary():
     outputs = (REPO / "ui" / "js" / "views" / "outputs.js").read_text(encoding="utf-8")
     head = outputs[outputs.index("function outHeader"):outputs.index("const outExportItems")]
-    assert "const actions = (linked ? outOutjobBtn(false) : '')" in head                  # Generate OutJob moves to the secondary actions
+    assert "const actions = (linked ? outOutjobBtn(false) + outJlcZipBtn() : '')" in head      # Generate OutJob moves to the secondary actions (B3: beside the JLC zip)
     assert "const primary = linked ? outAltiumBtn(true) : outOutjobBtn(true)" in head      # no linked project: the manual route stays primary
     assert "'Generate OutJob'" in outputs and "label: 'Generate outputs in Altium'" not in outputs
     assert "label: 'Generate outputs in Altium'" in ui_js()

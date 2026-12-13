@@ -102,7 +102,7 @@ def test_the_build_button_is_wired_and_its_message_names_the_lines(tmp_path):
     i = PAGES.index("function libIssueGroupsText")
     j = PAGES.index("onAct('libprepare'")
     block = PAGES[i:j]                                       # libIssueGroupsText and the libbuild handler
-    script = ("let done;const altiumCreating=false;const toast=()=>{};const refsLabel=r=>r.join(', ');const onAct=(n,f)=>{if(n==='libbuild')handler=f;};let handler;"
+    script = ("let done;let libNote=null;const altiumCreating=false;const toast=()=>{};const refsLabel=r=>r.join(', ');const onAct=(n,f)=>{if(n==='libbuild')handler=f;};let handler;"
               "const libRun=async(k,p,d)=>{done=d;};" + block +
               "(async()=>{await handler();const a=done({built:24,lines:24,issues_lines:2,issue_groups:[{refs:['J1','J2'],what:'3D model offset'}],notices:['N.']}),"
               "b=done({built:3,lines:3,issues_lines:0,issue_groups:[],notices:[]});process.stdout.write(JSON.stringify([a,b]));})();")

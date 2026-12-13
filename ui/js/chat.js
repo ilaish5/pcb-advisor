@@ -657,7 +657,7 @@ const CHAT_NOT_RUN_EN = {
   'netlist.remove': 'Removing the sheet', 'netlist.rename': 'Renaming the sheet', 'thread.open': 'Opening a part thread', 'library.add': 'Adding to the library',
   'bom.delete': 'Deleting a BOM line', 'board.plane_nets': 'Setting the plane nets', 'part.attach_datasheet': 'Attaching the datasheet',
 };
-/* an id the table does not know yet is never shown either: it reads "A step" ("צעד") */
+/* an id the table does not know yet is never shown either: it reads "A step" */
 function chatStepWords(id, he) {
   if (!he && CHAT_NOT_RUN_EN[id]) return CHAT_NOT_RUN_EN[id];
   if (he && CHAT_NOT_RUN_HE[id]) return CHAT_NOT_RUN_HE[id];

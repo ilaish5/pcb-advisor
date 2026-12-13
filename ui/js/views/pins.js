@@ -248,7 +248,7 @@ onAct('accept-all-pins', async () => {
 
 /* C42: the header's "N parts' pins to check" opens the BOM page with the pins chip already open and flashing: the list of parts, each with its own button, is right there. */
 document.addEventListener('click', e => {
-  const b = e.target.closest && e.target.closest('.vh-now[data-now="bom:pins"] [data-act="stage-next"]');
+  const b = e.target.closest && e.target.closest('.vh-now[data-now="bom:pins"] .vh-now-t.link');
   if (!b) return;
   try { if (typeof NA_OPEN !== 'undefined') NA_OPEN.bom = 'pins:wait'; } catch (err) { /* the chip stays closed */ }
   setTimeout(() => {

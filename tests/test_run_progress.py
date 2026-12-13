@@ -151,7 +151,7 @@ def test_the_row_shows_done_of_total_a_bar_width_and_the_sentence_only_in_detail
         "let S = {ops: {route: {say: 'usually 12 min to 17 min (last 4 runs)'}}}; let pvBusy = 'route', pvStartedAt = 1, libStartedAt = 0, pvStopping = false, pvRun = null, pvRunOpen = false;\n"
         "const pvClock = () => '4:10', pvDetailHTML = () => '';\n"
         + _const(PREV, "opsSay") + _const(PREV, "PV_MARK") + _const(PREV, "pvHistSecs") + _const(PREV, "pvHistLine") + _const(PREV, "pvHistLatestHTML") + _const(PREV, "pvHistListHTML") + _const(PREV, "pvElapsedHTML") + _fn(PREV, "pvStepText") + _fn(PREV, "pvStepLine") + _const(PREV, "PV_NOSTOP") + _fn(PREV, "pvStopBtn")
-        + _fn(PREV, "pvBarFrac") + _const(PREV, "pvBarHTML2") + _const(PREV, "pvStartingWords") + _const(PREV, "pvStartOf") + _const(PREV, "pvRunWords") + _const(PREV, "pvUsualShort") + _const(PREV, "pvTimeHTML")
+        + _fn(PREV, "pvBarFrac") + _const(PREV, "pvBarHTML2") + _const(PREV, "pvStartingWords") + _const(PREV, "pvStartOf") + "let pvStall = {key: '', since: 0};\n" + _fn(PREV, "pvStallWords") + _const(PREV, "pvRunWords") + _const(PREV, "pvUsualShort") + _const(PREV, "pvTimeHTML")
         + _const(PREV, "runRowHTML") + _fn(PREV, "pvRunLine") + "\n"
         "const out = {};\n"
         "pvRun = {running: true, steps: [{label: 'Routing', state: 'running'}], progress: {what_now: 'Routed 15 of 32 nets (segment 3)', done: 15, total: 32, unit: 'nets'}};\n"
