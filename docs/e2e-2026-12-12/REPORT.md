@@ -74,3 +74,27 @@ Sign In is Altium's own retry timer, not something the app triggers. With the ap
 - The board-size text: the size chip popup shows no percent or recommendation, and the basis is "library footprints" (O3 F2 partial).
 
 Closing note: batch T (one Altium/Sign In state) was dropped. The second review found two regressions in the Sign In display, and fixing them would grow the code, so main keeps the live-verified Sign In behaviour. Final CI on main 1356b59: green.
+
+## Batches U to AB (12-13/12): run progress, Route the rest, end of the student path
+The owner asked that the student see every heavy Altium run as a bar with a live count and a history of what went well and what failed. They also asked that the student be aware of each routing round.
+- U: a resize after Place works again (the U1 regression of O3 is removed). Generate outputs closes an unmodified .OutJob. The Layout dot is green when only cosmetic items are left. "Jump to latest" no longer hides the composer. Quantity cards say "quantity A to B".
+- V (live PASS): after a resize leaves parts outside, the header says in red "N parts lie outside the board: place the parts again", and Route refuses at once.
+- W, W4, Y (live PASS):
+  - Place, Draw and Route show one row with a bar and a count ("Placed 12 of 32 parts", "Routed 28 of 32 at best"), updated every 10-30 s.
+  - Details lists each segment, round and retry with ✓ / ↻ / ✗.
+  - The history stays in the result notice. Stop is offered on Place and Route.
+- X, Z, Z3, AA: "Route the rest".
+  - It is offered from the board's own check, with no saved file needed, and survives a restart.
+  - It routes only the open nets around the existing copper (pour included) and never deletes copper. A retry is kept only if no routed net is lost.
+  - "Route board" on a partly routed board asks once (Route the rest / Route all again / Keep it) before any run.
+  - Where the rest run cannot work (4 layers with inner planes), the primary action is "Set board to … mm".
+  - An unroutable net is named with its reason and the next step.
+- Live (13/12, Final-E2E-1212):
+  - At 60x60, BOOT0 stayed open after a full route (~23-29 min) and after a 23 min rest run, and the board stayed at 31/32 with no net lost.
+  - The student path that worked: "Set board to 70 x 70", Place again (~1.5 min), Route (~7.5 min), giving 32/32, 452 tracks and 99 vias.
+  - Check board then showed 1 cosmetic item and the Layout dot was green. Generate outputs wrote 21 files, the zip was made again in the same step (AA), and the .OutJob was closed.
+- AB (merged, not yet seen live): a size change updates the system's own size words. A student's requirement text gets a notice naming it, with a one-click "Update the text" that changes only the old board-size words. The DFM zip problems are re-read when the zip is made again.
+- Still open:
+  - The rest run cannot rip up on 4-layer boards with inner planes (it sends the student to a bigger board instead).
+  - Place left the top third of the 70x70 board empty.
+  - One cause, "14 parts' pins to check", shows on 3 nav dots.
