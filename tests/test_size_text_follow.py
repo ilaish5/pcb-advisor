@@ -90,3 +90,17 @@ def test_a_board_topic_with_a_part_size_and_the_outline_is_never_rewritten():
     one = "QFN 5 x 5 mm"
     assert not st.about_board(one, st.SIZE.search(one), None, "Parts")
     assert st.about_board("60 x 60 mm, 4 layers", st.SIZE.search("60 x 60 mm, 4 layers"), None, "Board")
+
+
+def test_c29_size_fields_make_the_system_description_follow_even_without_the_word_board(empty):
+    idea = store.load_idea(empty)
+    idea["goal"] = "A small sensor node, about 50x50 mm, powered by USB"
+    idea["goal_by"] = "agent"
+    idea["agreed"] = [{"topic": "Mine", "text": "I want about 50x50 mm", "status": "confirmed", "by": "student"}]
+    store.save_idea(empty, idea)
+    store.set_board_size(empty, 50, 50)
+    store.set_board_size_following(empty, 60, 60)
+    got = store.load_idea_working(empty)
+    assert got["goal"] == "A small sensor node, about 60 x 60 mm, powered by USB"
+    assert got["agreed"][0]["text"] == "I want about 50x50 mm"          # the student's words stay (their one click)
+    assert store.set_board_size_following(empty, 60, 60) == {"width_mm": 60.0, "height_mm": 60.0}

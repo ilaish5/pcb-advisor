@@ -675,3 +675,30 @@ def test_a_bom_that_cannot_be_made_is_a_warning(lte, tmp_path, monkeypatch):
     monkeypatch.setattr(export_bom, "export", lambda *a, **k: (_ for _ in ()).throw(OSError("disk full")))
     added, notes = bridge._bom_into_outputs(lte, [tmp_path], [str(tmp_path / "Gerber" / "a.GTL")])
     assert added == [] and "disk full" in notes[0] and "BOM page" in notes[0]
+
+
+def test_c39_a_batch_ends_by_focusing_the_projects_document():
+    prj, pcb, sch = r"C:\A\Board\Board.PrjPcb", r"C:\A\Board\Board.PcbDoc", r"C:\A\Board\01 Main.SchDoc"
+    out = bridge._with_focus([("PROJECT", prj), ("PCBBEGIN", pcb, "0"), ("PCBSAVE", pcb)])
+    assert out[-1] == ("FOCUSDOC", pcb) and len(out) == 4
+    out = bridge._with_focus([("PROJECT", prj), ("PLACE", sch, "R1"), ("SAVE", sch)])
+    assert out[-1] == ("FOCUSDOC", sch)
+    for same in ([("PROJECT", prj), ("DOCSTATE", pcb)],                                   # a read of the state shows nothing
+                 [("PROJECT", prj), ("PCBSAVE", pcb), ("REVERT", pcb)],                    # the document was closed last
+                 [("PCBSAVE", pcb)],                                                       # no project of its own
+                 [("PROJECT", prj), ("PCBSAVE", r"C:\Other\Test.PcbDoc")]):                # not a document of this project's folder
+        assert bridge._with_focus(same) == same
+    assert "FOCUSDOC" in bridge.READ_ONLY
+
+
+def test_c23_new_project_makes_the_pcbdoc_as_the_idea_says(lte, fake, monkeypatch):
+    """The PcbDoc made with the project gets the Idea's layer stack and outline too, not only the one add_pcb makes."""
+    seen = []
+
+    def spec(project, prj, target):
+        seen.append(target)
+        return ({"layers": 4, "layers_source": "idea", "size_mm": [50, 50], "size_source": "idea"}, ["a note"], True)
+    monkeypatch.setattr(bridge, "_apply_new_board_spec", spec)
+    res = bridge.new_project(lte)
+    assert seen == [pathlib.Path(res["pcb_file"])]
+    assert res["layers"] == 4 and res["size_applied"] is True and res["size_mm"] == [50, 50] and res["notes"] == ["a note"]

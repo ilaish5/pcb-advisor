@@ -2965,6 +2965,18 @@ def set_board_size(project, width, height, unit="mm"):
     return size
 
 
+def set_board_size_following(project, width, height, unit="mm"):
+    """set_board_size for the size fields of the Idea page: the size words of the text the system wrote ("about 50x50 mm" in its description
+    or requirements) follow in the same step, found by the OLD size, so a phrase that has no "board" word next to it follows too. The
+    student's own words stay (their one click, "Update the text"). Returns the new size."""
+    import idea_stale
+    before = idea_stale.want_size(load_idea_working(project))
+    size = set_board_size(project, width, height, unit)
+    if size:
+        align_size_text(project, owned_only=True, old=before)
+    return size
+
+
 def align_size_text(project, owned_only=False, old=None):
     """Replace only the size words ("60 x 60 mm") that differ from the idea's board size, in the description and the requirement texts.
     owned_only: only text the system wrote (agent's description, agent's requirements); otherwise also the student's own words (their click).

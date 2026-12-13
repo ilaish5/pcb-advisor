@@ -3113,6 +3113,22 @@ begin
     else Log('docstate open modified=' + IntToStr(DocDirty(Path)));
 end;
 
+{ FOCUSDOC path: brings the document to the front when Altium holds it open (nothing is opened or changed). The tools that act on the
+  focused board (the MCP tools, the student's next click) then act on the project's board, not on the one open last. }
+procedure FocusDoc(Path: String);
+var
+    D : IDispatch;
+begin
+    D := OpenDocOf(Path);
+    if (D = nil) then
+    begin
+        Log('focus: not open ' + Path);
+        Exit;
+    end;
+    D.Focus;
+    Log('focused ' + Path);
+end;
+
 { Walks the layer stack top to bottom and logs "stacklayer <name>" for each copper layer, then "stack <signal layers>". }
 procedure StackWalk(LS: IDispatch);
 var
@@ -3356,6 +3372,7 @@ begin
     end
     else if (Cmd = 'DRC') then PcbDrc(Field(Line, 1), Field(Line, 2))
     else if (Cmd = 'DOCSTATE') then DocState(Field(Line, 1))
+    else if (Cmd = 'FOCUSDOC') then FocusDoc(Field(Line, 1))
     else if (Cmd = 'STACK') then PcbStack(Field(Line, 1), Field(Line, 2))
     else if (Cmd = 'STACKINFO') then PcbStackInfo(Field(Line, 1))
     else if (Cmd = 'STACKDIEL') then PcbStackDiel(Field(Line, 1))

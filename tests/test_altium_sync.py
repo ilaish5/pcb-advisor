@@ -112,3 +112,20 @@ def test_nothing_drawn(empty):
     import altium_sync
     pv = altium_sync.preview(empty)
     assert pv["ok"] and pv["count"] == 0
+
+
+def test_c37_value_the_student_changed_is_new_and_old_differences_are_before(drawn, monkeypatch):
+    """The preview lists the student's own value change as new; a difference the student already saw at the last update is 'before'."""
+    import altium_sync
+    import store
+    monkeypatch.setattr(store, "bom_lines", lambda p: [{"key": "a", "refs": ["R1"], "value": "10k"}, {"key": "b", "refs": ["C1"], "value": "100n"},
+                                                       {"key": "c", "refs": ["D1"], "value": "LED"}])
+    nets = {"VCC": ["R1-1", "C1-1"], "LED_A": ["R1-2", "D1-1"], "GND": ["D1-2", "C1-2"]}
+    _use(monkeypatch, nets, [_comp("R1", ["1", "2"], "4k7"), _comp("D1", ["1", "2"], "LED"), _comp("C1", ["1", "2"], "100n")])
+    pv = altium_sync.preview(drawn)
+    assert [v["ref"] for v in pv["values"]] == ["R1"] and pv["values_before"] == []          # nothing recorded yet: shown in full, none hidden
+    assert altium_sync.apply(drawn)["ok"]
+    _use(monkeypatch, nets, [_comp("R1", ["1", "2"], "4k7"), _comp("D1", ["1", "2"], "LED"), _comp("C1", ["1", "2"], "47n")])
+    pv = altium_sync.preview(drawn)
+    assert [v["ref"] for v in pv["values"]] == ["C1"]                                        # the student's new change comes first
+    assert [v["ref"] for v in pv["values_before"]] == ["R1"]                                  # the old difference is its own group

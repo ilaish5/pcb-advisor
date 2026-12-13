@@ -13,13 +13,17 @@ function altPreviewHTML(pv) {
   for (const p of pv.pins || []) rows.push(`<li><b>${esc(p.ref)}</b> pin ${esc(p.pin)}${p.name && p.name !== p.pin ? ' (' + esc(p.name) + ')' : ''}: ${esc(p.before || 'open')} → <b>${esc(p.after || 'open')}</b></li>`);
   for (const a of pv.added || []) rows.push(`<li><b>${esc(a.ref)}</b> added${a.comment ? ' (' + esc(a.comment) + ')' : ''}${a.in_bom ? '' : ' — not in the BOM yet'}</li>`);
   for (const r of pv.removed || []) rows.push(`<li><b>${esc(r.ref)}</b> deleted${r.in_bom ? ' — its BOM line gets a delete card to approve' : ''}</li>`);
+  // the student's own change comes first and in full: a value they changed in Altium is a row like the others (the BOM keeps its value)
+  for (const v of pv.values || []) rows.push(`<li><b>${esc(v.ref)}</b> value ${esc(v.altium)} in Altium, the BOM says ${esc(v.bom)} (the BOM is not changed)</li>`);
   const extra = [];
-  if ((pv.values || []).length) extra.push('Value differs from the BOM (not changed): ' + esc(altList(pv.values.map(v => `${v.ref} ${v.altium} (BOM ${v.bom})`))));
   if ((pv.untracked || []).length) extra.push('On a sheet the system does not track (not taken in): ' + esc(altList(pv.untracked.map(u => u.ref))));
   if (pv.board_changed) extra.push('The board was saved too: earlier board check results are out of date. Run Check board again after the update.');
   const body = rows.length ? `<p>The netlist will follow the saved schematic:</p><ul class="alt-rows">${rows.join('')}</ul>`
     : '<p>The schematic netlist does not change.</p>';
-  return `<div class="alt-pv">${body}${extra.map(t => `<p class="alt-x">${t}</p>`).join('')}` +
+  const before = (pv.values_before || []).length
+    ? `<details class="alt-before"><summary>Already different before (${pv.values_before.length})</summary><ul class="alt-rows">` +
+      pv.values_before.map(v => `<li><b>${esc(v.ref)}</b> value ${esc(v.altium)} in Altium, the BOM says ${esc(v.bom)}</li>`).join('') + '</ul></details>' : '';
+  return `<div class="alt-pv">${body}${before}${extra.map(t => `<p class="alt-x">${t}</p>`).join('')}` +
     `<div class="acts">${btn('Apply', {kind: 'pri', size: 'sm', 'data-alt-apply': '1'})}${btn('Cancel', {size: 'sm', kind: 'link', 'data-alt-cancel': '1'})}</div></div>`;
 }
 

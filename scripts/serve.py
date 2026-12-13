@@ -5558,7 +5558,7 @@ class Handler(BaseHTTPRequestHandler):
 
         if path == "/api/idea/board":      # the board size typed in directly: no confirmed idea needed (validation in the store)
             try:
-                store.set_board_size(proj, data.get("width"), data.get("height"), data.get("unit") or "mm")
+                store.set_board_size_following(proj, data.get("width"), data.get("height"), data.get("unit") or "mm")
             except ValueError as exc:
                 return self._send(400, {"error": str(exc)})
             return self._send(200, state())

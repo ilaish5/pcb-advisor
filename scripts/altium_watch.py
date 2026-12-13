@@ -221,6 +221,22 @@ def sync(project):
     return took
 
 
+def values_seen(project):
+    """{ref: [altium value, BOM value]} of the value differences the student already saw at the last Update from Altium, or None when
+    none was recorded yet (then nothing can be called old)."""
+    got = _load(project).get("values_seen")
+    return got if isinstance(got, dict) else None
+
+
+def remember_values(project, values):
+    """Record the value differences ([{ref, altium, bom}]) the student has now seen, so the next preview tells a new one (their own change)
+    from one that was there before."""
+    with _LOCK:
+        data = _load(project)
+        data["values_seen"] = {v["ref"]: [v["altium"], v["bom"]] for v in values or [] if v.get("ref")}
+        _save(project, data)
+
+
 def projects_of(prj):
     """The projects linked to Altium project file `prj`."""
     want = _key(prj)
