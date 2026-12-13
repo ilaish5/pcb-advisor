@@ -186,7 +186,8 @@ def test_a_router_still_making_progress_at_the_segment_edge_continues_and_finish
     assert any(e.get("segment", 0) >= 2 and e.get("text", "").startswith("Still routing, segment") for e in events), "the UI is told it carries on"
 
 
-def test_a_router_that_reaches_the_longest_time_keeps_what_it_routed_and_names_the_open_nets(clock):
+def test_a_router_that_reaches_the_longest_time_keeps_what_it_routed_and_names_the_open_nets(clock, monkeypatch):
+    monkeypatch.setattr(route, "WALL_SAFETY", 1.0)          # this one tests the wall clock as the cap itself (virtual time); production leaves it a safety at 3x
     whole, _, spent, _ = _run(clock, 10 ** 9, None)
     res, _events, _, (doc, box, r) = _run(clock, spent / 8, spent / 4)
     assert res["stats"]["stopped"] in ("ceiling", "stall")

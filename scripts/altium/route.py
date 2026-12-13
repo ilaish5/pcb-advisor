@@ -1270,6 +1270,45 @@ def _hpwl(pads):
     return (max(xs) - min(xs)) + (max(ys) - min(ys))
 
 
+ESC_R = 1.0         # mm round a pad in which the free cells and via sites are counted (the pad's way out)
+ESC_TIGHT = 60      # a pin with fewer free cells + via sites than this is walled in: the nets are laid fewest-escapes first below it, the rest keep their order
+
+
+def reach_count(starts, allowed, free, steps, via_ok, layers):
+    """How far a pad can get out: flood from `starts` [(layer, cell)] over the cells of `allowed` that `free(layer, cell)` says a track may use
+    (`steps`: the cell index offsets of the 8 neighbours), changing layer where `via_ok(cell)`. Returns the free track cells reached plus the via
+    sites reached: the pad's escapes. A pin walled in on three sides reaches only the way that is open, however much room lies behind the wall."""
+    seen, todo, vias = set(starts), list(starts), set()
+    while todo:
+        l, j = todo.pop()
+        nxt = [(l, j + d) for d in steps]
+        if via_ok(j):
+            vias.add(j)
+            nxt += [(m, j) for m in range(layers) if m != l]
+        for m, k in nxt:
+            if (m, k) not in seen and k in allowed and free(m, k):
+                seen.add((m, k))
+                todo.append((m, k))
+    return len(seen) - len(starts) + len(vias)
+
+
+def escapes(rt, nets):
+    """{net: the escapes of its hardest pin}: the least over the net's pads of reach_count within ESC_R mm of the pad, capped at ESC_TIGHT.
+    Counted once per plan, before any net is laid, from the fixed copper."""
+    offs, out, ny = rt.offsets(ESC_R), {}, rt.ny
+    steps = [dx * ny + dy for dx in (-1, 0, 1) for dy in (-1, 0, 1) if dx or dy]
+    for n in nets:
+        nid, best = rt.netid[n], ESC_TIGHT
+        for p in rt.pads[n]:
+            ix, iy = rt.cell_of(p["x"], p["y"])
+            allowed = {a * ny + b for dx, dy in offs for a, b in [(ix + dx, iy + dy)] if 0 <= a < rt.nx and 0 <= b < ny}
+            starts = [(l, j) for l, cs in p["cells"].items() for j in cs]
+            own = {j for _l, j in starts}
+            best = min(best, reach_count(starts, allowed - own, lambda l, j: rt.ok(nid, l, j), steps, lambda j: not rt.novia[j] and rt.ok(nid, TOP, j) and rt.ok(nid, BOT, j), 2))
+        out[n] = best
+    return out
+
+
 def _is_gnd(net):
     return bool(re.match(r"^(?:[ADPSEC]?GND\w*|VSS\w*|GROUND)$", str(net), re.I))
 
@@ -1292,6 +1331,8 @@ def _width_report(nets, plan_w, routed):
     return out
 
 
+WORK_PER_S = 100_000        # expansions a normal machine does per second: the longest routing time (SECONDS_MAX) is also a count of work, WORK_PER_S * seconds
+WALL_SAFETY = 3.0           # ... and the wall clock is only a safety cap at this many times the longest time (a machine far slower than normal), never the rule between two plans
 STALL_WORK = 8_000_000      # the least number of expansions without progress after which a search that has no budget of its own is stalled (see Clock.track)
 
 
@@ -1309,12 +1350,13 @@ class Clock:
     The engines report what they have routed with note() and the clock passes that on, at least every 2 s, to `progress` (a callable
     that takes one dict, see snapshot()), the first time at once. expired() is the question the searches ask; it is cheap."""
 
-    def __init__(self, seconds, ceiling=None, progress=None, t0=None, total=0):
+    def __init__(self, seconds, ceiling=None, progress=None, t0=None, total=0, work_per_s=None, wall_factor=1.0):
         self.t0 = t0 or time.time()
         self.seg_s = float(seconds)
         self.end = self.t0 + self.seg_s
         self.ceiling_s = max(float(ceiling or 0.0), self.seg_s)
-        self.ceiling = self.t0 + self.ceiling_s
+        self.work_ceiling = int(work_per_s * self.ceiling_s) if work_per_s and self.ceiling_s > self.seg_s + 1e-9 else None    # the longest time as WORK: the same board ends at the same count on any machine
+        self.ceiling = self.t0 + self.ceiling_s * (wall_factor if self.work_ceiling else 1.0)       # with a work ceiling the wall clock is a safety cap only
         self.segment = 1
         self.done, self.total = 0, total
         self.best = None                 # (nets routed, fewer clashes): the best seen in this attempt
@@ -1405,7 +1447,7 @@ class Clock:
                 self._segment_ended()
                 self.segment = seg
                 self._emit(True)
-        if now >= self.ceiling:
+        if now >= self.ceiling or (self.work_ceiling and self.work_known and self.work >= self.work_ceiling):
             self.stop = "ceiling"
         elif self.extendable() and self.work_known and self.work - self.work_prog >= self.stall_work:
             self.stop = "stall"                                    # no progress for a whole budget of expansions, however long that took
@@ -1528,7 +1570,23 @@ class Clock:
 
 def late(deadline):
     """True once the deadline has passed: a plain time (seconds since the epoch) or a Clock (which may renew itself, see above)."""
-    return deadline.expired() if isinstance(deadline, Clock) else time.time() > deadline
+    if hasattr(deadline, "expired"):
+        return deadline.expired()
+    return time.time() > deadline
+
+
+class Extra:
+    """A later wall-clock end for a piece of work that goes on after the clock ended (negotiate's legalising step): the work is bounded by its
+    cell budget, this is only the safety cap; Stop still reaches it through the clock."""
+
+    def __init__(self, clock, seconds):
+        self.clock, self.until = clock, time.time() + seconds
+
+    def expired(self):
+        if getattr(self.clock, "cancelled", False):
+            import progress as progress_mod
+            raise progress_mod.Cancelled()
+        return time.time() > self.until
 
 
 def _plan_routes_once(doc, box, rules=None, pitch=0.1, seconds=120.0, only=None, rounds=None, pour_net=None, max_expansions=None,
@@ -1564,11 +1622,12 @@ def _plan_routes_once(doc, box, rules=None, pitch=0.1, seconds=120.0, only=None,
     region = [None]
 
     spanning = _spanning_nets(rt.pads) if spans_last else set()
+    esc = escapes(rt, nets)                                    # the nets whose hardest pin is walled in go first of their kind
 
     def key(n):
         if ground_early and _is_gnd(n):
-            return (0.5, _hpwl(rt.pads[n]), n)                 # after the rails, before the signals (see STRATEGIES)
-        return (2 if _is_gnd(n) else 0 if _RAIL.match(n) and n not in spanning else 1, _hpwl(rt.pads[n]), n)
+            return (0.5, esc[n], _hpwl(rt.pads[n]), n)         # after the rails, before the signals (see STRATEGIES)
+        return (2 if _is_gnd(n) else 0 if _RAIL.match(n) and n not in spanning else 1, esc[n], _hpwl(rt.pads[n]), n)
     order = sorted(nets, key=key)
     # --- coupled USB pair hook (logic in pair.py): D+/D- are routed together first and leave the normal order
     from . import pair as _pair
@@ -2004,7 +2063,7 @@ def plan_routes(doc, box, rules=None, pitch=0.1, seconds=120.0, only=None, round
     progress: called with a dict (see Clock.snapshot) at once and at least every 2 s: nets routed of all, the phase, the segment."""
     t0 = time.time()
     rules = rules or rules_from_doc(doc)
-    clock = Clock(seconds, max_seconds, progress, t0=t0)
+    clock = Clock(seconds, max_seconds, progress, t0=t0, work_per_s=WORK_PER_S, wall_factor=WALL_SAFETY)
     end_beat = _heartbeat(clock)
     try:
         return _plan_routes(doc, box, rules, pitch, seconds, only, rounds, pour_net, max_expansions, planes, layers, t0, clock)
@@ -2101,7 +2160,7 @@ def plan_rest(doc, box, rules, kept, pitch=0.1, seconds=SEGMENT_S, max_seconds=N
     Every retry is told to `progress` as a history event. A net still open at the end says why, who hems it in and the one next step.
     Returns the plan in the shape of plan_routes, with stats["rest"] = the retries made."""
     from . import negotiate
-    clock = Clock(seconds, max_seconds, progress, t0=time.time())
+    clock = Clock(seconds, max_seconds, progress, t0=time.time(), work_per_s=WORK_PER_S, wall_factor=WALL_SAFETY)
     end_beat = _heartbeat(clock)
     cur, tries, seen, made = kept, [], set(), 0
     try:
