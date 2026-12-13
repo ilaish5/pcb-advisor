@@ -6,6 +6,8 @@ without support.
   - `part_changed(project, old, new, refs)`: when the MPN of a BOM line changes, each confirmed item that depends on the old part (its text, or a
     cite's file or quote, names the old part or one of the line's refs) and whose cites do not mention the new part becomes "unverified" with a
     reason, in the same write. An item that does not touch the part is left alone. The student's one click "Still true" (Accept) confirms it again.
+  - `reconcile(project)`: the item keeps what caused the flag (`swap_causes`); when that change is undone, swapped back or the line is gone from the
+    BOM, the item is "confirmed" again, and "unverified" again if the change comes back.
 Informs only: nothing here refuses a part change."""
 import re
 
@@ -115,17 +117,28 @@ def _cited(item):
     return " ".join(f"{c.get('file', '')} {c.get('quote', '')}" for c in item.get("cites") or [] if isinstance(c, dict))
 
 
-def _unverify(idea, old, new, refs, role):
+def _unverify(idea, old, new, refs, role, line=""):
     """Mark in `idea` (a dict, changed in place) the confirmed agent items the swap leaves without support; returns their topics."""
     import store
     kind = _kind(role)
     role_words = {w.lower() for w in _KIND_WORDS.findall(str(role or ""))}
     hit = []
     for it in idea.get("agreed", []):
-        if it.get("status") != "confirmed":
+        flagged = it.get("status") == "unverified" and bool(it.get("swap_causes"))     # an earlier swap flagged it: this one adds its own cause
+        if it.get("status") != "confirmed" and not flagged:
             continue
         if it.get("by") == "student" and not it.get("cites") and not it.get("agent_origin"):
             continue                                      # the student's own words are not a claim the agent has to source
+        prior = next((c for c in it.get("swap_causes") or [] if line and c.get("line") == line), None) if flagged else None
+        if prior:                                         # the same line again: its `old` stays the part the item was confirmed against
+            if _alnum(prior.get("old")) != _alnum(new):   # (taken back to that part: reconcile() settles it)
+                it["swap_causes"] = [{**prior, "new": new, "refs": [str(r) for r in refs or []]} if c is prior else c for c in it["swap_causes"]]
+                was = it.get("unverified_reason") or ""
+                it["unverified_reason"] = (re.sub(r"^(.*? was replaced by )[^;:]+", lambda m: m[1] + str(new), was) if was else
+                                           f"{prior.get('old')} was replaced by {new}: check it against the new part, then Still true")
+                it["ts"] = store.now_ms()
+                hit.append(it.get("topic"))
+            continue
         body = _item_text(it)
         names_old = names_series(body, old)
         ref_hit = next((str(r) for r in refs or [] if re.search(rf"(?<![A-Za-z0-9]){re.escape(str(r))}(?![A-Za-z0-9])", body)), "")
@@ -148,6 +161,9 @@ def _unverify(idea, old, new, refs, role):
         if mentions(cited, new):
             continue                                      # its cite is about the new part
         it["status"] = "unverified"
+        it["swap_causes"] = [c for c in it.get("swap_causes") or [] if c.get("line") != line] + [
+            {"line": line, "old": old, "new": new, "refs": [str(r) for r in refs or []], "text": it.get("text")}]
+        it.pop("swap_cleared", None)
         it["unverified_reason"] = (f"{old} was replaced by {new}; {cause}, and " +
                                    ("its cite does not mention the new part" if not no_source else "it has no source (no cite to the new part's datasheet)") +
                                    ": check it against the new part, then Still true")
@@ -156,27 +172,88 @@ def _unverify(idea, old, new, refs, role):
     return hit
 
 
-def part_changed(project, old, new, refs=(), role=""):
-    """Unverify what the change leaves unsupported, in the SAVED idea (what the later stages read) and in the draft when there is one, so that Revert
-    draft cannot bring "confirmed" back. Returns [topics] of the items that became "unverified". Informs only."""
+def _apply(project, change, summary):
+    """Run `change(idea) -> topics` on the SAVED idea (what the later stages read) and on the draft when there is one, so that Revert
+    draft cannot undo it. Returns the topics changed."""
     import store
-    if not old or not new or _alnum(old) == _alnum(new):
-        return []
     hit = []
     if store.idea_exists(project):
         saved = store.load_idea(project)
-        got = _unverify(saved, old, new, refs, role)
+        got = change(saved)
         if got:
             store.save_idea(project, saved)
             try:
-                store._push_idea_version(project, saved, "system", f"{len(got)} item(s) unverified: {old} replaced by {new}")
+                store._push_idea_version(project, saved, "system", summary(len(got)))
             except Exception:       # noqa: BLE001 - the version entry is history, the saved idea is already written
                 pass
             hit += got
     if store.has_idea_draft(project):
         draft = store.load_idea_working(project)
-        got = _unverify(draft, old, new, refs, role)
+        got = change(draft)
         if got:
             store.save_idea_draft(project, draft)
             hit += [t for t in got if t not in hit]
     return hit
+
+
+def part_changed(project, old, new, refs=(), role="", line=""):
+    """Unverify what the change leaves unsupported, in the SAVED idea (what the later stages read) and in the draft when there is one, so that Revert
+    draft cannot bring "confirmed" back. Returns [topics] of the items that became "unverified". Informs only."""
+    if not old or not new or _alnum(old) == _alnum(new):
+        return []
+    return _apply(project, lambda idea: _unverify(idea, old, new, refs, role, line), lambda n: f"{n} item(s) unverified: {old} replaced by {new}")
+
+
+def _reconcile(idea, lines):
+    """Make the swap flags in `idea` (changed in place) follow the BOM `lines`; returns the topics whose status changed."""
+    import store
+    by_key = {l["key"]: l for l in lines}
+    by_ref = {str(r): l for l in lines for r in l.get("refs") or []}
+
+    def live(c):
+        """The line that still carries the change (the line, or the one that now holds one of its refs) with another MPN than the one the item was
+        confirmed against, else None."""
+        for l in [by_key.get(c.get("line"))] + [by_ref.get(r) for r in c.get("refs") or []]:
+            if l is not None and _alnum(l.get("mpn")) != _alnum(c.get("old")):
+                return l
+        return None
+
+    def reason(c, l, text):
+        """The flag's own words, naming the part the line holds now (the cause's `new` is the one the flag was written for)."""
+        mpn = l.get("mpn") or c.get("new")
+        if _alnum(mpn) == _alnum(c.get("new")) and text:
+            return text
+        return re.sub(r"^(.*? was replaced by )[^;:]+", lambda m: m[1] + str(mpn), text) if text else \
+            f"{c.get('old')} was replaced by {mpn}: check it against the new part, then Still true"
+
+    changed = []
+    for it in idea.get("agreed", []):
+        causes = it.get("swap_causes") or []
+        if not causes:
+            continue
+        now = [(c, l) for c in causes for l in [live(c)] if l is not None]
+        if it.get("status") == "unverified" and now:
+            new_reason = reason(*now[0], it.get("unverified_reason"))
+            if new_reason == it.get("unverified_reason"):
+                continue
+            it["unverified_reason"] = new_reason               # the line now holds another part than the one the flag named
+        elif it.get("status") == "unverified":
+            it["status"] = "confirmed"
+            it["swap_cleared"] = True                       # an undone delete can bring the change back
+            it.pop("unverified_reason", None)
+        elif it.get("status") == "confirmed" and it.get("swap_cleared") and now:
+            it.pop("swap_cleared")
+            it["status"] = "unverified"
+            it["unverified_reason"] = reason(*now[0], "")
+        else:
+            continue
+        it["ts"] = store.now_ms()
+        changed.append(it.get("topic"))
+    return changed
+
+
+def reconcile(project):
+    """After any BOM change: a flag whose change was undone (or whose line is gone) is cleared, one that came back is set again."""
+    import store
+    lines = store.bom_lines(project)
+    return _apply(project, lambda idea: _reconcile(idea, lines), lambda n: f"{n} item(s) re-checked against the BOM")

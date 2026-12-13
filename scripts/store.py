@@ -1709,9 +1709,19 @@ def _part_changed(project, before_line, changes):
         old, new = (before_line or {}).get("mpn"), (changes or {}).get("mpn")
         if old and new and old != new:
             import idea_cites
-            idea_cites.part_changed(project, old, new, (before_line or {}).get("refs") or (), (before_line or {}).get("role") or (changes or {}).get("role") or "")
+            idea_cites.part_changed(project, old, new, (before_line or {}).get("refs") or (), (before_line or {}).get("role") or (changes or {}).get("role") or "",
+                                   (before_line or {}).get("key") or "")
     except Exception as exc:
         print(f"idea cites after a part change: {exc}", file=sys.stderr)
+
+
+def _idea_reconcile(project):
+    """C65 / C66: the swap flags follow the BOM (undo, delete, swap back). A failure here never undoes the BOM change."""
+    try:
+        import idea_cites
+        idea_cites.reconcile(project)
+    except Exception as exc:
+        print(f"idea cites after a BOM change: {exc}", file=sys.stderr)
 
 
 def decide(project, pid, decision, by="student"):
@@ -1723,7 +1733,10 @@ def decide(project, pid, decision, by="student"):
     with _DECIDE_LOCKS_GUARD:
         lock = _DECIDE_LOCKS.setdefault(project, threading.RLock())
     with lock:
-        return _decide(project, pid, decision, by)
+        out = _decide(project, pid, decision, by)
+        if decision == "approved" and not out.get("already"):
+            _idea_reconcile(project)
+        return out
 
 
 def _decide(project, pid, decision, by, grouped=False):
@@ -1997,6 +2010,7 @@ def undo_proposal(project, pid, by="student", grouped=False):
             gone = superseded_by_delete(project, prop)        # read before the undo: what the delete threw out, still not asked again
             _undo_bom_delete(project, entry)
             append(project, "proposals.jsonl", {"id": pid, "ts": now_ms(), "status": "undone", "by": by})
+            _idea_reconcile(project)
             return {**prop, "superseded": gone}
         cur = next((l for l in bom_lines(project) if l["key"] == entry["line"]), None)
         if cur is None:
@@ -2019,6 +2033,7 @@ def undo_proposal(project, pid, by="student", grouped=False):
             append(project, "library-log.jsonl", {"ts": now_ms(), "by": "undo", "line": entry["line"], "undoes": pid,
                                                   "changes": {k: None for k in prop["library"]}})
     append(project, "proposals.jsonl", {"id": pid, "ts": now_ms(), "status": "undone", "by": by})
+    _idea_reconcile(project)
     return prop
 
 
@@ -2271,6 +2286,7 @@ def edit_bom(project, line, field, value):
         "ts": now_ms(), "by": "student", "line": line, "changes": changes,
         "before": {k: existing[line].get(k) for k in changes}})
     _part_changed(project, existing[line], changes)
+    _idea_reconcile(project)
     if lib:
         add_library(project, line, lib, by="student")
     return rec
@@ -2820,6 +2836,12 @@ def delete_idea_item(project, index=None, topic=None):
     return deleted
 
 
+def _drop_swap_flag(item):
+    """"Still true": the student checked it, so what flagged it is forgotten."""
+    for k in ("unverified_reason", "swap_causes", "swap_cleared"):
+        item.pop(k, None)
+
+
 def confirm_idea_item(project, index=None, topic=None):
     """Confirm a specific requirement item (or all if none specified)."""
     idea = load_idea_working(project)
@@ -2830,6 +2852,7 @@ def confirm_idea_item(project, index=None, topic=None):
         agreed[index]["status"] = "confirmed"
         agreed[index]["by"] = "student"
         clear_assumed(agreed[index])              # the student's own click on this item is the explicit confirmation
+        _drop_swap_flag(agreed[index])
         agreed[index]["ts"] = now_ms()
     elif topic:
         item = next((it for it in agreed if it.get("topic") == topic), None)
@@ -2840,6 +2863,7 @@ def confirm_idea_item(project, index=None, topic=None):
         item["status"] = "confirmed"
         item["by"] = "student"
         clear_assumed(item)
+        _drop_swap_flag(item)
         item["ts"] = now_ms()
     else:
         for it in agreed:
