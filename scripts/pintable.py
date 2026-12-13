@@ -863,6 +863,8 @@ def _apply_ordering_notes(results, notes, pins):
 def check(texts, pins, package="", pads=None, mpn=""):
     """texts: the document's text, best layout first ([layout, plain]); pins: [(number, name)]. Answer:
     {"verify": "pass"|"mismatch"|"unchecked", "issues": [...], "notes": [...], "evidence": str}."""
+    # a netlist that copied the library symbol's overbar notation (C\S\) is read as ~CS
+    pins = [(num, pinnames.shown(name) if "\\" in name else name) for num, name in pins]
     # The first text (layout, then plain) with a table that can be this part's decides. A table that names fewer than half of
     # the part's pins (at any number) is not this part's pin table (a register map, a function-select or a partial list):
     # what it says at a number is no evidence against the part, so it is passed over, never a conflict. A part with swapped

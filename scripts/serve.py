@@ -1651,6 +1651,7 @@ def netlist_symbol_errors(project, data, notes=None):
     (a note goes to `notes`). A symbol built for an older MPN/LCSC of the line is skipped."""
     import partlib
     import pin_model
+    import pinnames
     from altium import draw
     spec = partlib._spec_symbols(partlib.library_dir(project) / "build" / "symbols_spec.txt")
     if not spec:
@@ -1669,7 +1670,7 @@ def netlist_symbol_errors(project, data, notes=None):
         line = lines.get(part.get("ref")) or {}
         if any(entry.get(f) and line.get(f) and str(entry[f]).strip().lower() != str(line[f]).strip().lower() for f in ("mpn", "lcsc")):
             continue                  # the part changed since the build: the symbol is stale, library.build comes first
-        symbol = {"name": name, "pins": [{"number": p["num"], "name": p["name"]} for p in spec[name]["pins"]]}
+        symbol = {"name": name, "pins": [{"number": p["num"], "name": pinnames.shown(p["name"])} for p in spec[name]["pins"]]}
         if partlib.symbol_from_netlist(entry):
             # a symbol generated from the netlist gets the pins the netlist names at the next build: a pad of the built footprint it
             # does not show yet (an exposed pad, a shell leg) may be listed now, or the netlist could never name it

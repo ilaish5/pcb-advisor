@@ -33,6 +33,7 @@ import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import pinnames  # noqa: E402
+from partlib_convert import altium_name, clean  # noqa: E402
 import store  # noqa: E402
 
 BASIS = "library_model"
@@ -176,7 +177,8 @@ def _model_of(project, line):
         return None, "the library is not built yet (no symbol in symbols_spec.txt)"
     raw = {p["num"]: p["name"] for p in sym["pins"]}
     spec = {str(p["num"]).strip(): str(p["name"]).strip() for p in built["pins"]}
-    if len(raw) != len(sym["pins"]) or raw != spec:
+    written = {num: altium_name(clean(name, 60)).strip() for num, name in raw.items()}      # as the build writes them
+    if len(raw) != len(sym["pins"]) or written != spec:
         return None, "the built symbol and the EasyEDA symbol of this part do not have the same pins"
     built_pads = partlib.footprint_pads(project, key)
     if built_pads is None or {p for p in built_pads if p} != set(fp["pads"]):

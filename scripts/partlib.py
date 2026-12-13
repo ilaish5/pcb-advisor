@@ -32,7 +32,8 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import sources  # noqa: E402
 import store  # noqa: E402
 import workspace  # noqa: E402
-from partlib_convert import MIN_PAD_MM, clean, convert_footprint, convert_symbols, names_fit, pad_size_problems, safe_name  # noqa: E402
+from partlib_convert import (MIN_PAD_MM, altium_name, clean, convert_footprint, convert_symbols, names_fit, pad_size_problems,  # noqa: E402
+                             safe_name)
 from partlib_kicad import fetch_kicad, kicad_footprint  # noqa: E402
 from partlib_generate import PASSIVE_PREFIX, POWER_NAME, footprint_for, package_key, symbol_for  # noqa: E402
 import partlib_mech  # noqa: E402
@@ -690,7 +691,7 @@ def _write(project, build):
     for s in build.symbols.values():
         sy.append(f"SYMBOL|{s['name']}|{clean(s['desc'])}|1")
         sy += ["GRAPHIC|" + "|".join(str(v) for v in g) for g in s["gfx"]]
-        sy += [f"PIN|{clean(p['num'], 20)}|{clean(p['name'], 60)}|eElectric{p['type']}|{p['orient']}|{p['x']}|{p['y']}|1|{p['len']}"
+        sy += [f"PIN|{clean(p['num'], 20)}|{altium_name(clean(p['name'], 60))}|eElectric{p['type']}|{p['orient']}|{p['x']}|{p['y']}|1|{p['len']}"
                for p in s["pins"]]
     fp = ["FPLIB|<PCBLIB>"]
     for name, f in build.footprints.items():

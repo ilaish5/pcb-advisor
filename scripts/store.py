@@ -4446,7 +4446,7 @@ def _pin_gaps(project):
                 continue
             for pin in sym["pins"]:
                 if str(pin["num"]).strip().casefold() not in listed:
-                    out["unlisted"].append({"sheet": sh, "ref": ref, "num": str(pin["num"]).strip(), "name": pin.get("name", "")})
+                    out["unlisted"].append({"sheet": sh, "ref": ref, "num": str(pin["num"]).strip(), "name": pinnames.shown(pin.get("name", ""))})
     return out
 
 

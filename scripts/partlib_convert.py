@@ -178,6 +178,16 @@ def _graphic(it):
     return None
 
 
+def unnamed_pins(pins):
+    """True when no pin has a name of its own (blank, "~" or just its number)."""
+    return bool(pins) and all(str(p.get("name") or "").strip() in ("", "~", str(p.get("num"))) for p in pins)
+
+
+def altium_name(name):
+    """KiCad's overbar ~{CS} in Altium's notation (a backslash after each overlined character: C\\S\\)."""
+    return re.sub(r"~\{([^{}]*)\}", lambda m: "".join(c + "\\" for c in m[1]), str(name))
+
+
 def convert_symbols(text):
     """Every symbol of a lib.kicad_sym as {name, props, footprint, pins, gfx}; pins/graphics in mil, grid-snapped."""
     root = parse(text)[0]
@@ -205,6 +215,9 @@ def convert_symbols(text):
                     g = _graphic(it)
                     if g:
                         gfx.append(g)
+        for p in pins:
+            if unnamed_pins([p]):                 # a pin with no name of its own: the download's pin type says nothing either
+                p["type"] = "Passive"
         snap_symbol(pins, gfx)
         out.append({"name": s[1], "props": props, "footprint": props.get("Footprint", "").split(":")[-1],
                     "pins": pins, "gfx": gfx})
