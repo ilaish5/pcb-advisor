@@ -4707,6 +4707,106 @@ def route_pcb(project, replace=False, keep_partial=False, keep_hand=True):
     return res
 
 
+def _situs_busy(exc):
+    """Altium's own "not answering" / "did not start the script" errors: nothing was sent, so waiting and sending again is safe."""
+    text = str(exc)
+    return isinstance(exc, BridgeError) and (text.startswith(BUSY) or text.startswith(NOT_STARTED))
+
+
+def route_situs(project):
+    """altium.route_pcb with situs=true: Altium's own autorouter (Situs) on the nets our router and its rip-up left open, as a fallback and
+    never the first pass (altium/situs.py has the order and the gate). Raises BridgeError with a plain message when the board is not taken
+    (our own result is then back as it was); returns a route-shaped result when it is: 0 open nets, 0 shorts, 0 clearance errors, 0 dead
+    stubs, planes whole. res["engines"] says which engine routed which nets."""
+    from altium import route, situs
+    from altium.pcbdoc import poured_copper, read_pcbdoc
+    import readiness
+    prj, pcb = _linked(project), _project_pcb(project)
+    layers, plane_assign = project_mod.layers(project), project_mod.plane_nets(project)
+    if not readiness.board_has_copper(project):
+        raise BridgeError("Altium's autorouter is only offered after our router has run and left nets open: route the board first. Nothing was changed.")
+    open_now = _open_nets_on_board(pcb, layers, plane_assign)
+    if not open_now:
+        raise BridgeError("No net is open on the board, so there is nothing for Altium's autorouter to do. Nothing was changed.")
+    hand = _hand_copper_nets(pcb)            # the student's own copper, as it is before Situs: our router keeps it
+    doc0 = read_pcbdoc(pcb, geometry=True)
+    planes = route.plane_nets_for(doc0, assign=plane_assign) if layers == 4 else {}
+    pour_net = route.pour_net_for(doc0) if not planes else None
+    tmp = pathlib.Path(tempfile.mkdtemp(prefix="advisor-situs-"))
+    fn = progress_fn()
+
+    def report(info):
+        try:
+            if fn:
+                fn(info)
+        except progress.Cancelled:
+            raise
+        except Exception:       # noqa: BLE001 - showing progress never stops the work
+            pass
+
+    def drc_counts():
+        run_commands([("PROJECT", str(prj)), ("REVERT", str(pcb))])          # Altium checks what it loaded: read the file again
+        res = run_drc(prj, pcb, tmp / "situs.txt")
+        if res.get("stopped") or not res.get("complete"):
+            raise BridgeError("Altium's design rule check could not be read in full")
+        return _drc_counts(res)
+
+    def plane_problems(doc):
+        out = []
+        for net, layer in sorted(planes.items(), key=lambda kv: kv[1]):
+            try:
+                filled = poured_copper(pcb, layer=route.PLANE_CODES[layer])
+            except (AltiumReadError, OSError):
+                filled = None
+            out += [f"the {net} plane on {layer.replace('mid', 'Mid-Layer ')} is not poured"] if not filled else _pour_findings(doc, net)[0]
+        if pour_net:
+            try:
+                filled = poured_copper(pcb)
+            except (AltiumReadError, OSError):
+                filled = None
+            out += [f"the {pour_net} pour is empty"] if not filled else _pour_findings(doc, pour_net)[0]
+        return out
+
+    def not_open(doc):
+        return [n for n, _ in layout.unrouted(doc) if n not in planes and n != pour_net]
+
+    from altium import crystal as crystal_mod
+    env = situs.Env(
+        run=run_commands, report=report, backup=lambda: _backup(prj, [pcb]), restore=lambda b: _restore(prj, pcb, b),
+        read=lambda: read_pcbdoc(pcb, geometry=True), drawn_nets=lambda doc: sorted(_copper_items(doc)), open_nets=not_open,
+        lock_nets=lambda doc, open_: [n for n in _copper_items(doc) if n not in open_], drc=drc_counts, plane_problems=plane_problems,
+        rest=lambda nets: route_on(prj, pcb, keep_partial=True, rest_nets=nets, hand=hand, layers=layers, plane_assign=plane_assign, plan_cache=store.pdir(project),
+                                   **net_current_inputs(project), keepout_fn=lambda box, doc: python_keepouts(project, doc, box),
+                                   crystal_refs=crystal_mod.refs_from_bom(store.bom_lines(project))),
+        pids=lambda: set(_x2_pids() or ()), busy=_situs_busy, win=situs.Win(), pour_nets=set(planes) | ({pour_net} if pour_net else set()),
+        off_layers=["mid1", "mid2"] if layers == 4 else [])
+    res = situs.run(env, prj, pcb, open_now)
+    _log(project, "route-situs", pcb=str(pcb), status=res["status"], engines=res.get("engines"), reasons=res.get("reasons"), restored=res.get("restored"),
+         backup=res.get("backup"), open_before=open_now)
+    if res["status"] != "accepted":
+        err = BridgeError(res["summary"])
+        err.situs_result = res
+        raise err
+    saved = read_pcbdoc(pcb, geometry=True)
+    record_routed_copper(pcb, saved)          # Altium's copper is now the tool's own record: a later route does not read it as the student's hand work
+    try:
+        from altium import route_cache
+        route_cache.clear(store.pdir(project))      # the kept plan belongs to the board before Altium's autorouter
+    except Exception:       # noqa: BLE001 - a stale plan is refused by its key anyway
+        pass
+    _record_board_facts(project, pcb)
+    engines = res["engines"]
+    every = sorted({n for ns in engines.values() for n in ns})
+    return {"routed": every, "failed": [], "tracks": len(_tracks_of(saved)), "vias": sum(1 for v in saved.get("vias", []) if not v.get("in_component")), "stats": {},
+            "rules": {}, "widths": {}, "backup": res["backup"], "problems": [], "restored": False, "drc_before": {}, "drc_after": {}, "drc_line": "0 shorts, 0 clearance, 0 un-routed",
+            "drc_clean": True, "drills": [], "written": True, "pour": pour_net, "pour_warning": "", "pour_warnings": [], "warnings": [], "layers": layers,
+            "engines": engines, "summary": res["summary"]}
+
+
+def _tracks_of(doc):
+    return [t for t in doc.get("tracks", []) if not t.get("in_component")]
+
+
 def _inner_copper_refused(project):
     """True when the board has copper on inner layers the router cannot see: the same check (stages.inner_copper) as board_results._route_rest's
     no_rest, so a full route turned into a rest run is refused like the rest offer is."""

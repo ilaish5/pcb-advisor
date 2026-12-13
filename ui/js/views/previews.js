@@ -484,12 +484,14 @@ const pvRest = () => (S && S.route_rest && Array.isArray(S.route_rest.open) && S
 const pvRestOk = () => { const r = pvRest(); return r && !r.no_rest ? r : null; };       // the rest run can work on this board (the server decided it from the board's layers)
 const pvRestBtn = (names, kind) => btn('Route the rest and leave ' + names.join(', ') + ' open', {size: kind ? undefined : 'sm', kind: kind || 'line', act: 'altium-step', step: 'route', partial: '1', disabled: pvBusy ? true : undefined,
   title: 'Routes every net that can be routed, keeps those tracks, and leaves ' + names.join(', ') + ' unrouted for you to finish in Altium'});
+const pvSitusBtn = rest => rest.situs ? btn(rest.situs, {kind: 'line', act: 'altium-step', step: 'route', situs: '1', disabled: pvBusy ? true : undefined,
+  title: "Altium's own autorouter routes the open nets with everything already routed locked; our router then closes what it leaves. If the result is not clean (open nets, shorts, clearance, planes), your board is put back as it is now."}) : '';
 function pvStepBtn(step, o) {       // o.disabled / o.title: the page can hold the button back with its reason (Outputs: unverified pins)
   const c = PV_STEPS[step];
   o = o || {};
   if (step === 'place' && typeof constraintTargetsOpen === 'function' && constraintTargetsOpen().length) o = {...o, disabled: true, title: 'Pick the part of each constraint listed on the Layout page first'};
   const rest = step === 'route' && !pvBusy && pvAltiumLinked() ? pvRestOk() : null;
-  if (rest) return pvRestBtn(rest.open, 'pri') + btn(c.label, {kind: 'line', act: 'altium-step', step, title: c.title});       // the rest first; the full route asks once (the click handler)
+  if (rest) return pvRestBtn(rest.open, 'pri') + pvSitusBtn(rest) + btn(c.label, {kind: 'line', act: 'altium-step', step, title: c.title});       // the rest first; the full route asks once (the click handler)
   const rep = pvAltiumLinked() ? pvReplaceAction(step, pvNote[c.page], pvBusy) : null;       // the replace is offered where the step is offered
   if (rep) return btn(rep.label, {kind: 'pri', act: 'altium-step', step, replace: '1', title: c.ask, disabled: o.disabled ? true : undefined});       // INSTEAD of the step's own button: pressing that again would only repeat the refusal
   return pvAltiumLinked() ? btn(pvBusy === step ? c.doing : c.label, {kind: o.kind || 'line', act: 'altium-step', step, title: o.title || c.title, disabled: pvBusy || o.disabled ? true : undefined}) : '';
@@ -840,7 +842,7 @@ function pvCompact(text, warnings) {
   return {head: t.slice(0, sp) + ' ...', rest: t.slice(sp).trim(), warnings: warns};
 }
 const pvLastRun = {};       // per step: the resize and ignoreHand of its last run, so that the retry after "Save board" is the same click
-async function pvRunStep(step, replace, partial, closeAltium, resize, ignoreHand) {
+async function pvRunStep(step, replace, partial, closeAltium, resize, ignoreHand, situs) {
   const c = PV_STEPS[step];
   if (pvBusy) return;
   pvLastRun[step] = {resize: resize || null, ignoreHand: !!ignoreHand};
@@ -850,7 +852,7 @@ async function pvRunStep(step, replace, partial, closeAltium, resize, ignoreHand
   renderCenter(true);
   pvPollStart(false);
   let r = null, lost = false;
-  try { r = await api(c.url, {replace: !!replace, ...(partial ? {keep_partial: true} : {}), ...(closeAltium ? {close_altium: true} : {}), ...(resize ? {resize} : {}), ...(ignoreHand ? {ignore_hand: true} : {})}, {soft: true}); } catch (err) { lost = true; }
+  try { r = await api(c.url, {replace: !!replace, ...(partial ? {keep_partial: true} : {}), ...(closeAltium ? {close_altium: true} : {}), ...(resize ? {resize} : {}), ...(ignoreHand ? {ignore_hand: true} : {}), ...(situs ? {situs: true} : {})}, {soft: true}); } catch (err) { lost = true; }
   pvPollStop();
   await pvFinish(step, r, lost, {replace: !!replace, partial: !!partial});
 }
@@ -918,13 +920,13 @@ async function pvResume() {       // once per page load: a step started before a
 }
 onAct('altium-step', async (el, d, e) => {
   if (el.disabled || !PV_STEPS[d.step]) return;
-  const rest = d.step === 'route' && d.partial !== '1' && d.replace !== '1' ? pvRestOk() : null;
+  const rest = d.step === 'route' && d.partial !== '1' && d.replace !== '1' && d.situs !== '1' ? pvRestOk() : null;
   if (rest) {       // routing all again on a partly routed board: ask once, one click each way, no typed reason
     pvNote.pcb = {kind: 'warn', text: `This takes up the ${rest.routed} routed nets and routes all again (about 20 min). Route the rest instead?`, partial: rest.open, replace: 'route', againLabel: 'Route all again', step: 'route'};
     renderCenter(true);
     return;
   }
-  await pvRunStep(d.step, d.replace === '1', d.partial === '1', false, null, d.ignorehand === '1');
+  await pvRunStep(d.step, d.replace === '1', d.partial === '1', false, null, d.ignorehand === '1', d.situs === '1');
 });
 onAct('altium-save-board', async (el, d) => {       // the click is the consent: Altium saves the board (nothing is lost), then the step runs again
   if (el.disabled || pvBusy || !PV_STEPS[d.step]) return;

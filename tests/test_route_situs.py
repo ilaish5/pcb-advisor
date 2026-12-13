@@ -1,0 +1,400 @@
+"""Altium's autorouter (Situs) as the fallback after our router (altium/situs.py). Offline: Altium, its dialog and the clock are stubs."""
+import time
+
+import pytest
+
+from altium import bridge, situs
+
+
+# ---- the board: pads, tracks, vias as read_pcbdoc gives them ----
+
+def pad(ref, name, x, y, net, layer=1):
+    return {"ref": ref, "name": name, "net": net, "layer": layer, "x_mm": x, "y_mm": y, "sx_mm": 0.6, "sy_mm": 0.6, "rot": 0.0, "shape": 2,
+            "hole_mm": 0.0, "plated": True}
+
+
+def trk(net, x1, y1, x2, y2, layer=1, w=0.2):
+    return {"net": net, "layer": layer, "x1_mm": x1, "y1_mm": y1, "x2_mm": x2, "y2_mm": y2, "width_mm": w}
+
+
+def board(tracks=(), vias=()):
+    return {"pads": [pad("R1", "1", 0, 0, "A"), pad("R2", "1", 10, 0, "A"), pad("R3", "1", 0, 5, "G"), pad("R4", "1", 10, 5, "G")],
+            "tracks": list(tracks), "vias": list(vias), "nets": ["A", "G"]}
+
+
+def test_a_stub_is_found_and_a_chain_of_stubs_goes_with_it():
+    ok = trk("A", 0, 0, 10, 0)
+    assert situs.dangling(board([ok])) == []
+    stub = trk("A", 5, 0, 5, 2)                         # leaves the track and ends in the air
+    assert situs.dangling(board([ok, stub])) == [stub]
+    stub2 = trk("A", 5, 2, 7, 2)                        # hangs on the stub: dead once the stub is gone
+    got = situs.dangling(board([ok, stub, stub2]))
+    assert {id(t) for t in got} == {id(stub), id(stub2)}
+    assert situs.dangling(board([trk("A", 0, 0, 5, 0)])) != []          # one end on pad R1, the other in the air
+
+
+def test_a_via_or_a_pad_end_is_not_a_stub_and_a_poured_net_keeps_the_track_that_reaches_its_pad():
+    via = {"net": "A", "x_mm": 5, "y_mm": 3, "dia_mm": 0.6}
+    chain = [trk("A", 0, 0, 0, 3), trk("A", 0, 3, 5, 3)]
+    assert situs.dangling(board(chain, [via])) == []                             # pad -> track -> track -> via: every end is joined
+    g = trk("G", 0, 5, 3, 5)                                                      # a ground track from its pad that ends on the pour
+    assert situs.dangling(board([g])) == [g]
+    assert situs.dangling(board([g]), pour_nets={"G"}) == []                       # poured net: it reaches a pad, so it may feed the pour
+    lone = trk("G", 4, 4, 6, 4)
+    assert situs.dangling(board([lone]), pour_nets={"G"}) == [lone]                # one that reaches no pad is a stub in any net
+
+
+def test_trackdel_lines_carry_the_layer_and_both_ends():
+    assert situs.trackdel_commands("b.PcbDoc", [trk("A", 5, 0, 5, 2, layer=32)]) == [
+        ("TRACKDEL", "b.PcbDoc", "32", "5.0000", "0.0000", "5.0000", "2.0000")]
+
+
+# ---- the dialog press ----
+
+class FakeBox:
+    def __init__(self, text, state=False, reads=True):
+        self.text, self.state, self.reads, self.clicks = text, state, reads, 0
+
+
+class FakeWin:
+    """A Situs dialog with its boxes. `shown`: the dialog exists; clicking Route All closes it."""
+
+    def __init__(self, shown=True, boxes=None, live=True):
+        self.shown, self.closed, self.pressed, self.live = shown, False, False, live       # live: Altium has been sent the run, so the dialog can open
+        self.boxes = {b.text: b for b in (boxes if boxes is not None else [FakeBox(situs.RIP_UP), FakeBox(situs.LOCK_PRE), FakeBox(situs.ROUTE_ALL)])}
+
+    def find_dialog(self, pids):
+        return 7 if self.shown and self.live and not self.closed and not self.pressed else None
+
+    def child(self, h, text):
+        return self.boxes.get(text)
+
+    def checked(self, b):
+        return b.state if b.reads else False
+
+    def click(self, b):
+        b.clicks += 1
+        if b.text == situs.ROUTE_ALL:
+            self.pressed = True
+        else:
+            b.state = not b.state
+
+    def visible(self, h):
+        return self.shown and self.live and not self.closed and not self.pressed
+
+    def close(self, h):
+        self.closed = True
+
+
+def press(win, **kw):
+    return situs.press_dialog(win, {1}, wait=0.05, settle=0, sleep=lambda s: None, **kw)
+
+
+def test_the_rip_up_box_is_ticked_on_purpose_and_the_lock_box_is_left_off():
+    win = FakeWin()
+    win.boxes[situs.LOCK_PRE].state = True                     # a user's old choice
+    got = press(win)
+    assert got["state"] == "pressed" and win.pressed
+    assert win.boxes[situs.RIP_UP].state is True and win.boxes[situs.RIP_UP].clicks == 1
+    assert win.boxes[situs.LOCK_PRE].state is False
+
+
+def test_a_box_already_in_the_wanted_state_is_not_clicked():
+    win = FakeWin(boxes=[FakeBox(situs.RIP_UP, True), FakeBox(situs.LOCK_PRE, False), FakeBox(situs.ROUTE_ALL)])
+    assert press(win)["state"] == "pressed"
+    assert win.boxes[situs.RIP_UP].clicks == 0 and win.boxes[situs.LOCK_PRE].clicks == 0
+
+
+def test_a_state_that_cannot_be_read_is_said_and_left_to_the_gate():
+    win = FakeWin(boxes=[FakeBox(situs.RIP_UP, False, reads=False), FakeBox(situs.LOCK_PRE), FakeBox(situs.ROUTE_ALL)])
+    got = press(win)
+    assert got["state"] == "pressed" and any("could not confirm" in n for n in got["notes"])
+
+
+def test_a_dialog_without_the_rip_up_box_is_cancelled_not_run():
+    win = FakeWin(boxes=[FakeBox(situs.LOCK_PRE), FakeBox(situs.ROUTE_ALL)])
+    got = press(win)
+    assert got["state"] == "cancelled" and win.closed and not win.pressed
+
+
+def test_no_dialog_in_time_is_reported():
+    got = press(FakeWin(shown=False))
+    assert got["state"] == "no_dialog" and "did not appear" in got["notes"][0]
+
+
+# ---- the run ----
+
+class World:
+    """Altium and the bridge as stubs; `calls` is the order of everything that happened."""
+
+    def __init__(self, open_nets=("N1", "N2"), left=(), final_open=(), stubs=(), drc=None, planes=(), situs_log=None, win=None,
+                 busy_runs=0, unsaved=False):
+        self.calls, self.events, self.restored = [], [], False
+        self.open_nets, self.left, self.final_open, self.stubs = list(open_nets), list(left), list(final_open), list(stubs)
+        self.drc_counts = drc or {}
+        self.planes = list(planes)
+        self.situs_log = ["situs ok 12 locked=9", "situs rule restored"] if situs_log is None else situs_log
+        self.win, self.busy_runs, self.unsaved = win or FakeWin(), busy_runs, unsaved
+        self.win.live = False
+        self.reads = 0
+        self.rest_nets = None
+
+    def run(self, commands, **kw):
+        names = [c[0] for c in commands]
+        self.calls.append(tuple(n for n in names if n != "PROJECT"))
+        self.last_kw = kw
+        if "DOCSTATE" in names:
+            return ["docstate open modified=1" if self.unsaved else "docstate open modified=0"]
+        if "SITUS" in names:
+            self.situs_cmd = [c for c in commands if c[0] == "SITUS"][0]
+            if self.busy_runs:
+                self.busy_runs -= 1
+                raise bridge.BridgeError(bridge.BUSY)
+            self.win.live = True                  # the run is in Altium: its dialog opens and blocks until it is answered
+            for _ in range(500):
+                if self.win.pressed or self.win.closed:
+                    break
+                time.sleep(0.002)
+            return self.situs_log
+        return []
+
+    def read(self):
+        self.reads += 1
+        return {"read": self.reads}
+
+    def env(self):
+        w = self
+        stages = iter([list(self.left), list(self.final_open)])      # open nets after Situs, then after our router
+        return situs.Env(
+            run=self.run, report=self.events.append, backup=lambda: "bk", restore=self._restore, read=self.read,
+            drawn_nets=lambda doc: ["P1", "P2", "N1", "N2"], open_nets=lambda doc: next(stages), lock_nets=lambda doc, o: ["P1", "P2", "GND"],
+            drc=lambda: (w.calls.append(("DRC",)) or w.drc_counts), plane_problems=lambda doc: w.planes, rest=self._rest,
+            pids=lambda: {1}, busy=bridge._situs_busy, win=self.win, pour_nets={"GND"}, off_layers=["mid1", "mid2"],
+            sleep=lambda s: time.sleep(0.001), dialog_wait=0.4, settle=0)
+
+    def _restore(self, b):
+        self.calls.append(("RESTORE", b))
+        self.restored = True
+        return True
+
+    def _rest(self, nets):
+        self.calls.append(("REST",))
+        self.rest_nets = list(nets)
+
+
+def go(world, monkeypatch=None):
+    env = world.env()
+    orig = situs.dangling
+    seq = iter([world.stubs, []])           # stubs found after Situs, then none after the clean-up
+    situs.dangling = lambda doc, pour=(): next(seq, [])
+    try:
+        return situs.run(env, "p.PrjPcb", "b.PcbDoc", world.open_nets)
+    finally:
+        situs.dangling = orig
+
+
+def stub_stub(n=1):
+    return [trk("A", 0, 0, 1, 1) for _ in range(n)]
+
+
+def test_the_fallbacks_run_in_order_and_the_result_says_which_engine_routed_what():
+    w = World(left=["N2"], final_open=[])
+    res = go(w)
+    names = [c[0] for c in w.calls]
+    # our router and its rip-up came first (the nets are open when this starts); then Situs, then our router on what it left, then the check
+    assert names == ["DOCSTATE", "REVERT", "SITUS", "PCBSAVE", "REST", "DRC"], w.calls
+    assert w.rest_nets == ["N2"]
+    assert res["status"] == "accepted" and not w.restored
+    assert res["engines"] == {"our router": ["P1", "P2"], "Altium's autorouter": ["N1"], "our router, after Altium's": ["N2"]}
+    assert "Altium's autorouter routed 1 net (N1)" in res["summary"] and "our router closed 1 more" in res["summary"]
+
+
+def test_situs_gets_our_locks_and_keeps_the_inner_layers_off_the_routing_layers_rule():
+    w = World()
+    go(w)
+    cmd = w.situs_cmd
+    assert cmd[1] == "b.PcbDoc" and cmd[2] == "P1|P2|GND" and cmd[3] == "mid1|mid2"
+    assert w.situs_cmd and w.calls[2] == ("SITUS",)
+
+
+def test_the_run_waits_long_enough_for_situs_and_never_cuts_it_off_for_a_quiet_log():
+    w = World()
+    seen = {}
+    real = w.run
+
+    def spy(commands, **kw):
+        if any(c[0] == "SITUS" for c in commands):
+            seen.update(kw)
+        return real(commands, **kw)
+    env = w.env()
+    env.run = spy
+    situs.dangling, keep = (lambda doc, pour=(): []), situs.dangling
+    try:
+        situs.run(env, "p", "b", ["N1"])
+    finally:
+        situs.dangling = keep
+    assert seen["stall_timeout"] >= 30 * 60 and seen["total_timeout"] >= 600
+
+
+def test_dead_stubs_are_removed_before_our_router_runs_and_the_board_is_saved():
+    w = World(left=[], final_open=[], stubs=stub_stub(2))
+    res = go(w)
+    names = [c[0] for c in w.calls]
+    assert names == ["DOCSTATE", "REVERT", "SITUS", "PCBSAVE", "TRACKDEL", "DRC"], w.calls
+    assert w.calls[4] == ("TRACKDEL", "TRACKDEL", "PCBSAVE")          # one batch: both deletes, then the save
+    assert res["status"] == "accepted" and res["stubs_removed"] == 2
+
+
+@pytest.mark.parametrize("kw, word", [
+    (dict(final_open=["N2"]), "still open"),
+    (dict(drc={"Short-Circuit": 2}), "short circuits"),
+    (dict(drc={"Clearance Constraint": 1}), "clearance errors"),
+    (dict(drc={"Un-Routed Net": 3}), "un-routed"),
+    (dict(planes=["the GND plane on Mid-Layer 1 is not poured"]), "plane"),
+])
+def test_every_gate_failure_puts_our_own_result_back_with_a_plain_message(kw, word):
+    w = World(**kw)
+    res = go(w)
+    assert res["status"] == "kept_ours" and res["restored"] and w.restored
+    assert ("RESTORE", "bk") in w.calls
+    assert word in res["summary"] and "our own best result" in res["summary"]
+
+
+def test_a_dead_stub_that_is_still_there_after_the_clean_up_fails_the_gate():
+    w = World()
+    env = w.env()
+    situs.dangling, keep = (lambda doc, pour=(): stub_stub()), situs.dangling
+    try:
+        res = situs.run(env, "p", "b", ["N1"])
+    finally:
+        situs.dangling = keep
+    assert res["status"] == "kept_ours" and "dead track stubs" in res["summary"] and w.restored
+
+
+def test_the_routing_layers_rule_that_was_not_put_back_restores_the_backup():
+    w = World(situs_log=["situs ok 12 locked=9"])
+    res = go(w)
+    assert res["status"] == "failed" and w.restored and "Routing Layers rule" in res["summary"]
+    assert "PCBSAVE" not in [c[0] for c in w.calls]
+
+
+def test_a_missing_dialog_cancels_and_keeps_our_own_board():
+    w = World(win=FakeWin(shown=False))
+    res = go(w)
+    assert res["status"] == "not_started" and w.restored
+    assert "did not appear" in res["summary"] and "PCBSAVE" not in [c[0] for c in w.calls]
+
+
+def test_a_dialog_that_cannot_be_set_up_is_closed_and_nothing_is_kept():
+    win = FakeWin(boxes=[FakeBox(situs.ROUTE_ALL)])
+    w = World(win=win)
+    res = go(w)
+    assert res["status"] == "not_started" and win.closed and w.restored
+
+
+def test_altium_slow_after_a_run_is_waited_for_not_failed():
+    w = World()
+    clock = {"t": 0.0}
+    env = w.env()
+    env.clock = lambda: clock["t"]
+    env.sleep = lambda s: clock.__setitem__("t", clock["t"] + s)
+    real = w.run
+    state = {"n": 3}
+
+    def slow(commands, **kw):          # PCBSAVE after the run: Altium says it is not answering three times, then answers
+        if any(c[0] == "PCBSAVE" for c in commands) and state["n"]:
+            state["n"] -= 1
+            raise bridge.BridgeError(bridge.BUSY)
+        return real(commands, **kw)
+    env.run = slow
+    situs.dangling, keep = (lambda doc, pour=(): []), situs.dangling
+    try:
+        res = situs.run(env, "p", "b", ["N1"])
+    finally:
+        situs.dangling = keep
+    assert res["status"] == "accepted" and not w.restored
+    said = [e["text"] for e in w.events if "text" in e and "waiting for it to answer" in e["text"]]
+    assert said, w.events
+
+
+def test_busy_forever_ends_with_our_board_back_not_a_hang():
+    w = World()
+    clock = {"t": 0.0}
+    env = w.env()
+    env.clock = lambda: clock["t"]
+    env.sleep = lambda s: clock.__setitem__("t", clock["t"] + s * 60)
+    env.run = lambda commands, **kw: (_ for _ in ()).throw(bridge.BridgeError(bridge.BUSY)) if any(c[0] == "PCBSAVE" for c in commands) else w.run(commands, **kw)
+    res = situs.run(env, "p", "b", ["N1"])
+    assert res["status"] == "failed" and w.restored
+
+
+def test_a_busy_altium_before_the_send_starts_a_fresh_dialog_press_on_the_second_try():
+    w = World(busy_runs=1)
+    res = go(w)
+    assert res["status"] == "accepted"            # the first presser was stopped, the second one pressed
+    assert w.win.pressed
+
+
+def test_unsaved_changes_refuse_before_anything_is_touched():
+    w = World(unsaved=True)
+    res = go(w)
+    assert res["status"] == "refused" and [c[0] for c in w.calls] == ["DOCSTATE"] and not w.restored
+
+
+def test_nothing_open_is_refused():
+    res = situs.run(World().env(), "p", "b", [])
+    assert res["status"] == "refused"
+
+
+def test_progress_says_what_happens_and_what_is_next(monkeypatch):
+    monkeypatch.setattr(situs, "BEAT_S", 0.01)
+    w = World(left=["N2"])
+    env = w.env()
+    real = w.run
+
+    def slow(commands, **kw):
+        if any(c[0] == "SITUS" for c in commands):
+            import time
+            time.sleep(0.1)                      # long enough for the heartbeat to speak
+        return real(commands, **kw)
+    env.run = slow
+    situs.dangling, keep = (lambda doc, pour=(): []), situs.dangling
+    try:
+        situs.run(env, "p", "b", ["N1", "N2"])
+    finally:
+        situs.dangling = keep
+    texts = [e.get("text") or e.get("event", {}).get("text") for e in w.events]
+    assert any("Altium's autorouter is routing the 2 open nets" in t for t in texts), texts
+    assert sum("routing the 2 open nets (" in t for t in texts) >= 2         # the beat repeats it with the elapsed seconds
+    assert any("Our router is closing the 1 net Altium's autorouter left open (N2)" in t for t in texts)
+    assert any(t.startswith("Checking the board in Altium") for t in texts)
+    assert any("Our router routed 2 nets and left 2 open" in t for t in texts)
+    stages = [e["phases"]["index"] for e in w.events if "phases" in e]
+    assert stages == sorted(stages) and stages[0] == 1 and stages[-1] == 5
+
+
+def test_the_offer_names_the_number_of_open_nets():
+    assert situs.offer(4) == "Try Altium's autorouter on the 4 open nets"
+    assert situs.offer(1) == "Try Altium's autorouter on the 1 open net"
+
+
+def test_the_bridge_only_takes_a_board_our_router_has_already_routed(monkeypatch):
+    import readiness
+    monkeypatch.setattr(bridge, "_linked", lambda p: "p.PrjPcb")
+    monkeypatch.setattr(bridge, "_project_pcb", lambda p: "b.PcbDoc")
+    monkeypatch.setattr(bridge.project_mod, "layers", lambda p: 2)
+    monkeypatch.setattr(bridge.project_mod, "plane_nets", lambda p: {})
+    monkeypatch.setattr(readiness, "board_has_copper", lambda p: False)
+    with pytest.raises(bridge.BridgeError, match="only offered after our router"):
+        bridge.route_situs("x")
+    monkeypatch.setattr(readiness, "board_has_copper", lambda p: True)
+    monkeypatch.setattr(bridge, "_open_nets_on_board", lambda *a: [])
+    with pytest.raises(bridge.BridgeError, match="nothing for Altium's autorouter"):
+        bridge.route_situs("x")
+
+
+def test_only_altiums_own_not_answering_errors_are_waited_out():
+    assert bridge._situs_busy(bridge.BridgeError(bridge.BUSY))
+    assert bridge._situs_busy(bridge.BridgeError(bridge.NOT_STARTED + " Dialog: x"))
+    assert not bridge._situs_busy(bridge.BridgeError("Altium refused a step: nope"))
+    assert not bridge._situs_busy(ValueError(bridge.BUSY))

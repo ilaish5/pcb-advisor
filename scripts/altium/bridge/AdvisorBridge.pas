@@ -2526,6 +2526,178 @@ begin
     Log('polydel ' + IntToStr(n));
 end;
 
+{ ---- Altium's own autorouter (Situs) as the fallback after our router (docs/router-research-2026-12-13.md, Q5) ---- }
+
+function InBars(List, Item: String): Boolean;
+begin
+    Result := (Item <> '') and (Pos('|' + Item + '|', '|' + List + '|') > 0);
+end;
+
+{ the routing layers the rule allows are set per layer; the same BeginModify / EndModify messages as ApplyRule }
+procedure SetRuleLayer(B, R: IDispatch; L: Integer; On_: Boolean);
+begin
+    PCBServer.SendMessageToRobots(R.I_ObjectAddress, c_Broadcast, PCBM_BeginModify, c_NoEventData);
+    R.BeginModify;
+    R.SetState_RoutingLayers(L, On_);
+    R.EndModify;
+    PCBServer.SendMessageToRobots(R.I_ObjectAddress, c_Broadcast, PCBM_EndModify, c_NoEventData);
+end;
+
+{ SITUS path locknets offlayers: locks the tracks and vias of the nets named in locknets ('|' between names), keeps the inner layers named in
+  offlayers ('|' between mid1, mid2 ...) off the Routing Layers rule, runs Altium's autorouter (PCB:AutoRoute, Action All: it opens the Situs
+  dialog, which the Python side presses from outside) and, whatever happens, puts the rule back, unlocks what it locked and pours the polygons
+  again. Logs "situs ok <seconds> locked=<n>" and "situs rule restored". }
+procedure PcbSitus(Path, LockNets, OffLayers: String);
+var
+    B, It, O, R, Made : IDispatch;
+    Locked            : TInterfaceList;
+    Was               : TStringList;
+    i, k, L, nLock    : Integer;
+    t0                : Double;
+begin
+    B := BoardOf(Path);
+    if (B = nil) then
+    begin
+        Say('ERR could not open ' + Path);
+        Exit;
+    end;
+    Locked := TInterfaceList.Create;
+    Was := TStringList.Create;
+    Made := nil;
+    t0 := Now;
+    for k := 0 to 1 do
+    begin
+        It := B.BoardIterator_Create;
+        if (k = 0) then It.AddFilter_ObjectSet(MkSet(eTrackObject)) else It.AddFilter_ObjectSet(MkSet(eViaObject));
+        It.AddFilter_LayerSet(AllLayers);
+        It.AddFilter_Method(eProcessAll);
+        O := It.FirstPCBObject;
+        while (O <> nil) do
+        begin
+            if (O.Net <> nil) and (not O.InComponent) and O.Moveable then
+                if InBars(LockNets, O.Net.Name) then
+                begin
+                    Locked.Add(O);
+                    O.Moveable := False;
+                end;
+            O := It.NextPCBObject;
+        end;
+        B.BoardIterator_Destroy(It);
+    end;
+    nLock := Locked.Count;
+    { the Routing Layers rule: the first one of the board, else a temporary one that is removed again }
+    R := nil;
+    It := B.BoardIterator_Create;
+    It.AddFilter_ObjectSet(MkSet(eRuleObject));
+    It.AddFilter_LayerSet(AllLayers);
+    It.AddFilter_Method(eProcessAll);
+    O := It.FirstPCBObject;
+    while (O <> nil) and (R = nil) do
+    begin
+        if (O.RuleKind = eRule_RoutingLayers) then R := O;
+        O := It.NextPCBObject;
+    end;
+    B.BoardIterator_Destroy(It);
+    if (R = nil) and (OffLayers <> '') then
+    begin
+        Made := PCBServer.PCBRuleFactory(eRule_RoutingLayers);
+        Made.Name := 'AdvisorSitusLayers';
+        Made.Scope1Expression := 'All';
+        Made.Scope2Expression := 'All';
+        B.AddPCBObject(Made);
+        PCBServer.SendMessageToRobots(B.I_ObjectAddress, c_Broadcast, PCBM_BoardRegisteration, Made.I_ObjectAddress);
+        R := Made;
+    end;
+    try
+        if (R <> nil) then
+            for L := 2 to 31 do
+                if InBars(OffLayers, 'mid' + IntToStr(L - 1)) then
+                begin
+                    if R.GetState_RoutingLayers(L) then Was.Add(IntToStr(L)) ;
+                    SetRuleLayer(B, R, L, False);
+                end;
+        ResetParameters;
+        AddStringParameter('Action', 'All');
+        RunProcess('PCB:AutoRoute');
+    finally
+        if (R <> nil) then
+            for i := 0 to Was.Count - 1 do SetRuleLayer(B, R, StrToInt(Was[i]), True);
+        if (Made <> nil) then
+        begin
+            PCBServer.PreProcess;
+            try
+                B.RemovePCBObject(Made);
+            finally
+                PCBServer.PostProcess;
+            end;
+        end;
+        for i := 0 to Locked.Count - 1 do
+        begin
+            O := Locked.Items[i];
+            O.Moveable := True;
+        end;
+        Log('situs rule restored');
+    end;
+    It := B.BoardIterator_Create;
+    It.AddFilter_ObjectSet(MkSet(ePolyObject));
+    It.AddFilter_LayerSet(AllLayers);
+    It.AddFilter_Method(eProcessAll);
+    O := It.FirstPCBObject;
+    while (O <> nil) do
+    begin
+        O.Rebuild;
+        O := It.NextPCBObject;
+    end;
+    B.BoardIterator_Destroy(It);
+    Locked.Free;
+    Was.Free;
+    Log('situs ok ' + IntToStr(Round((Now - t0) * 86400)) + ' locked=' + IntToStr(nLock));
+end;
+
+{ TRACKDEL path layer x1 y1 x2 y2: removes the one track on that layer (layer code, mm) whose ends are those points (either order), if it is
+  not part of a footprint: a dead stub left by a router. Logs "trackdel 1" or "trackdel 0". }
+procedure PcbTrackDelete(Path, Layer, X1, Y1, X2, Y2: String);
+var
+    B, It, O, Hit : IDispatch;
+    Tol           : Integer;
+    ax, ay, bx, by : Integer;
+begin
+    B := BoardOf(Path);
+    if (B = nil) then
+    begin
+        Say('ERR could not open ' + Path);
+        Exit;
+    end;
+    Tol := MilsToCoord(0.1);
+    ax := MmCoord(X1); ay := MmCoord(Y1); bx := MmCoord(X2); by := MmCoord(Y2);
+    Hit := nil;
+    It := B.BoardIterator_Create;
+    It.AddFilter_ObjectSet(MkSet(eTrackObject));
+    It.AddFilter_LayerSet(AllLayers);
+    It.AddFilter_Method(eProcessAll);
+    O := It.FirstPCBObject;
+    while (O <> nil) and (Hit = nil) do
+    begin
+        if (not O.InComponent) and (IntToStr(O.Layer) = Layer) then
+            if ((Abs(O.X1 - ax) <= Tol) and (Abs(O.Y1 - ay) <= Tol) and (Abs(O.X2 - bx) <= Tol) and (Abs(O.Y2 - by) <= Tol))
+               or ((Abs(O.X1 - bx) <= Tol) and (Abs(O.Y1 - by) <= Tol) and (Abs(O.X2 - ax) <= Tol) and (Abs(O.Y2 - ay) <= Tol)) then Hit := O;
+        O := It.NextPCBObject;
+    end;
+    B.BoardIterator_Destroy(It);
+    if (Hit = nil) then
+    begin
+        Log('trackdel 0');
+        Exit;
+    end;
+    PCBServer.PreProcess;
+    try
+        B.RemovePCBObject(Hit);
+    finally
+        PCBServer.PostProcess;
+    end;
+    Log('trackdel 1');
+end;
+
 procedure PcbBegin(Path: String; Replace: String);
 var
     B : IDispatch;
@@ -3164,6 +3336,8 @@ begin
     else if (Cmd = 'POLY') then PcbPoly(Field(Line, 1), Field(Line, 2), Field(Line, 3), Field(Line, 4), Field(Line, 5), Field(Line, 6), Field(Line, 7))
     else if (Cmd = 'CUTOUT') then PcbCutout(Field(Line, 1), Field(Line, 2), Field(Line, 3), Field(Line, 4), Field(Line, 5), Field(Line, 6))
     else if (Cmd = 'POLYDEL') then PcbPolyDelete(Field(Line, 1))
+    else if (Cmd = 'SITUS') then PcbSitus(Field(Line, 1), Field(Line, 2), Field(Line, 3))
+    else if (Cmd = 'TRACKDEL') then PcbTrackDelete(Field(Line, 1), Field(Line, 2), Field(Line, 3), Field(Line, 4), Field(Line, 5), Field(Line, 6))
     else if (Cmd = 'PCBBEGIN') then PcbBegin(Field(Line, 1), Field(Line, 2))
     else if (Cmd = 'OUTLINE') then PcbOutline(Field(Line, 1), Field(Line, 2), Field(Line, 3), Field(Line, 4), Field(Line, 5))
     else if (Cmd = 'OUTLINERESIZE') then PcbOutlineResize(Field(Line, 1), Field(Line, 2), Field(Line, 3), Field(Line, 4), Field(Line, 5), Field(Line, 6))

@@ -37,7 +37,7 @@ def _model(monkeypatch, tmp_path, failed, copper=True, check=None, stale=False):
 
 def test_a_partly_routed_board_offers_the_rest_from_its_state(monkeypatch, tmp_path):
     got = _model(monkeypatch, tmp_path, [("N1", "x")])
-    assert got == {"route_rest": {"open": ["N1"], "routed": 2}}
+    assert got == {"route_rest": {"open": ["N1"], "routed": 2, "situs": "Try Altium's autorouter on the 1 open net"}}
 
 
 def test_no_offer_without_copper_without_open_nets_or_after_a_clean_check(monkeypatch, tmp_path):
