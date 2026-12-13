@@ -40,4 +40,4 @@ def test_every_export_menu_item_has_the_reason_as_tooltip(tmp_path):
     code = (_src(tmp_path, GATE) + pre + _kit() + menu_src + seg +
             ";process.stdout.write(JSON.stringify(menu({label:'Export'}, outExportItems())))")
     html = _run(tmp_path, code)
-    assert html.count(f'title="{WHY}"') == 1, html      # the Gerber zip; the BOM and CPL items carry their own reasons (or none)
+    assert html.count(f'title="{WHY}"') == 2, html      # B3: the JLC zip and the Gerber zip; the BOM and CPL items carry their own reasons (or none)
