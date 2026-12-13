@@ -2906,7 +2906,7 @@ def align_size_text(project, owned_only=False, old=None):
             idea["goal"], n = new, n + 1
     for it in idea.get("agreed") or []:
         if isinstance(it, dict) and it.get("text") and (not owned_only or it.get("by") == "agent"):
-            new = idea_stale.rewrite_size(str(it["text"]), idea, old)
+            new = idea_stale.rewrite_size(str(it["text"]), idea, old, str(it.get("topic") or ""))
             if new != it["text"]:
                 it["text"], n = new, n + 1
     if n:

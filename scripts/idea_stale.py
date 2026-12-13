@@ -29,13 +29,21 @@ def _size_mm(m):
     return sorted([round(_num(m.group(1)) * k1, 1), round(_num(m.group(3)) * k2, 1)])
 
 
-def about_board(text, m, old=None):
-    """True when the size phrase m is about the board: its numbers equal the OLD board size (when that is known), else the word "board" stands within 4 words before or 3 after."""
+def about_board(text, m, old=None, topic=""):
+    """True when the size phrase m is about the board: its numbers equal the OLD board size (when that is known), else the word "board" stands within 4 words
+    before or 3 after, else the requirement's topic names the board ("Board": "60 x 45 mm, 4 layers") and m is the first size phrase of the text."""
     if old:
         return _size_mm(m) == sorted(old)
     before = re.findall(r"\w+", text[:m.start()])[-4:]
     after = re.findall(r"\w+", text[m.end():])[:3]
-    return any("board" in w.lower() for w in before + after)
+    if any("board" in w.lower() for w in before + after):
+        return True
+    first = SIZE.search(text)
+    return "board" in str(topic).lower() and first is not None and first.start() == m.start()
+
+
+def _topic(field):
+    return field[len("requirement "):] if field.startswith("requirement ") else ""
 
 
 def texts(idea):
@@ -66,7 +74,7 @@ def want_size(idea):
     return None
 
 
-def rewrite_size(text, idea, old=None):
+def rewrite_size(text, idea, old=None, topic=""):
     """The text with each board-size phrase that differs from the idea's board size replaced by the board's size (mm). A phrase counts as the board's only
     when its numbers equal the old board size `old` (sorted [a, b] mm, when known), else when "board" stands next to it. Any other number pair stays."""
     want = want_size(idea)
@@ -74,7 +82,7 @@ def rewrite_size(text, idea, old=None):
         return text
     b = idea["board"]
     new = f"{b['width_mm']:g} x {b['height_mm']:g} mm"
-    return SIZE.sub(lambda m: m.group(0) if _size_mm(m) == want or not about_board(text, m, old) else new, text)
+    return SIZE.sub(lambda m: m.group(0) if _size_mm(m) == want or not about_board(text, m, old, topic) else new, text)
 
 
 def _mpn_history(project):
@@ -164,7 +172,7 @@ def marks(project, idea=None):
                 out.append({"field": field, "kind": "choice made", "said": said, "now": f"the requirements say {chosen}"})
         if want:
             for m in SIZE.finditer(text):
-                if _size_mm(m) != want and about_board(text, m):
+                if _size_mm(m) != want and about_board(text, m, topic=_topic(field)):
                     mark = {"field": field, "kind": "board size", "said": m.group(0), "now": f"{board['width_mm']:g} x {board['height_mm']:g} mm"}
                     if field == "goal" or field.startswith("requirement "):          # only the texts align_size_text can update get the one-click fix
                         mark.update(fix="size", text_field=field)
