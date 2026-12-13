@@ -25,7 +25,8 @@ scratchpad and are described in the appendix, so they can be run again.
    **Targeted rip-up closes it in seconds.** Ripping up only the net that the failure text names (SD_CD) together with the open net
    routed both in 13 s, with nothing lost and nothing on Mid-Layer 2. Ripping up all 5 signal nets that seal the pin routed all 6 in
    30 s. The live rest run instead ripped up 13 neighbours in a 4 mm ring, together with both planes, and closed nothing in about
-   23 min. So the ring is the wrong first choice, not the idea of rip-up.
+   23 min. The same targeted set, with the planes replanned too, ran 18 min and lost a net. So the wide first ring and the plane
+   replanning are the wrong first choice, not the idea of rip-up.
 4. **Placement is the bigger lever.** The 60×60 placement that left the net open is *the same placement* that once routed 32/32
    (no part moved). The 70×70 placement that routed in about 7.5 min is *more compact* than the 60×60 one:
    - spread of the pads: 44×38 mm against 53×47 mm;
@@ -36,7 +37,7 @@ scratchpad and are described in the appendix, so they can be run again.
    run cannot separate them.
 
 **Recommendation:**
-- Do steps 1–5 of the plan below (about 75 lines of Python in all, no new Pascal). With them, "Route the rest" on a 4-layer board:
+- Do steps 1–5 of the plan below (about 85 lines of Python in all, no new Pascal). With them, "Route the rest" on a 4-layer board:
   - first rips up only the nets that block the open net, then the wider rings;
   - redraws the whole route with `ROUTEBEGIN 1`;
   - pours the planes again, exactly as a full route does.
@@ -158,15 +159,15 @@ planes are poured fresh.
 | 2 mid2 obstacles | route.py, negotiate.py | 8 | no |
 | 3 plan from board | route.py | 30 | no |
 | 4 rest draw = full draw | bridge.py | 15 | no |
-| 5 targeted first ring | route.py, negotiate.py | 15 | no |
-| total | | **≈ 75** | **none** |
+| 5 targeted first ring + plane cut check | route.py, negotiate.py | 25 | no |
+| total | | **≈ 85** | **none** |
 
 **Step 5 – a targeted first ring** (`plan_rest`, `negotiate`; about 15 lines):
 - Before the 4 mm, 10 mm and all-nets rings, try a ring of only the nets that block the open net. Take them from two sources:
   - the names `_crossed()` already computes for "no way … without crossing the tracks of X", kept in the result as data (for
     example `res["blockers"] = {net: [names]}`), not only as text;
   - the nets with copper within 1.5 mm of each open net's pads, the distance used in `e4_flood.py`.
-- Run this ring without the plane nets. Their drop vias stay fixed, as in experiment A (Q3). If it closes nothing, fall through to
+- Run this ring without the plane nets. Their drop vias stay fixed, as in runs A and C (Q3); run B (planes replanned) took 18 min and lost a net. Then run the plane cut check (Risks). If it closes nothing, fall through to
   the existing rings, which include the planes.
 - The acceptance rule stays: keep the retry only when no routed net is lost.
 
@@ -184,7 +185,9 @@ planes are poured fresh.
 - **Plane cuts.** `plan_rest` always adds the plane nets to the nets it rips up, so `_plan` replans their drop vias and runs
   `solid_cut` / `pour_cut` on them, and `_merge` takes `res["planes"]` from that run. The add-only path (`plan_routes(only=rest)`)
   does not: `_plan` drops every plane that is not in `only`. A new via could then cut a plane off from one of its pads, and only the
-  post-draw check (`unrouted()` and DRC, then a restore) would catch it. Keep the plane nets in the rip set on every rest path.
+  post-draw check (`unrouted()` and DRC, then a restore) would catch it. Replanning the planes is not the answer: Q3 run B shows
+  it costs 18 min and lost a net. Instead, run the cheap check alone: `solid_cut` / `pour_cut` for each plane net, with its drop
+  vias as they are and the new vias as holes. Reject the retry if a plane pad is cut off. That is about 10 more lines in step 5.
 - **Not proven here:** that `ROUTEBEGIN 1` followed by `POLY` gives the same planes as the first full route. It is the full-route
   path, but it needs **one live check** on a 4-layer board with unplated holes (connector pegs or mounting holes).
 - **Determinism.** The same placement gave 32/32 once and 31/32 four times (WIN-RUN-1211, lines 266, 275, 287, 308, 316), although
@@ -274,8 +277,11 @@ the named nets were negotiated again with `negotiate.plan(layers=4)`, and every 
 |---|---|---|---|---|---|
 | C | BOOT0, SD_CD (the net the failure text names) | both routed, 0 Mid-Layer 2 tracks | none | 13 s | 0.49 M |
 | A | BOOT0 + the 5 signal nets within 1.5 mm of U1-44 | all 6 routed, 1 Mid-Layer 2 track | none | 30 s | 1.95 M |
-| B | A + both plane nets (GND, +3V3), replanned | RUN_B | | | |
+| B | A + both plane nets (GND, +3V3), replanned | BOOT0 routed, but I2C_SCL lost ("crossing the tracks of I2C_SDA"): rejected | I2C_SCL | 1067 s (18 min) | 88.8 M |
 | live rest retry 1 | BOOT0 + 13 neighbours in a 4 mm ring + planes | closed nothing | – | about 23 min | – |
+
+Run B is the same idea as the live retry: the planes are ripped up with the signals. It is 80 times slower and loses a net. The
+cost is in replanning every GND and +3V3 drop via, not in the signals.
 
 In A and C the planes were not replanned: their drop vias stayed fixed, and Mid-Layer 2 was open to signals (`planes=None`). On the
 real board a Mid-Layer 2 track is poured around, as after a full route.
