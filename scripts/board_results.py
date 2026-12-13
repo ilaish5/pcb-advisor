@@ -112,6 +112,38 @@ def rebase_check(project, old_sha, note="the outline was drawn on Mechanical 1 o
         return None
 
 
+def rebase_after_rules(project, old_sha, note="the design rules were written into the board"):
+    """Apply rules writes rules into the PcbDoc and touches no part, track or via: every step record made on the PcbDoc `old_sha`
+    still holds. A copy of the newest record of each op is recorded against the file as it is now, in the original order, so the
+    Layout page is not marked 'changed' after Apply rules. Returns the number of copies (0: nothing to do)."""
+    try:
+        recs = records(project)
+        pcb, sha = _pcb(project)
+        if not old_sha or not sha or sha == old_sha:
+            return 0
+        newest = {}
+        for i, r in enumerate(recs):
+            op = r.get("op")
+            if op in OPS:
+                if r.get("pcb_sha256") == old_sha:
+                    newest[op] = (i, r)
+                else:
+                    newest.pop(op, None)       # a newer record made on another file: that op is already out of date
+        n = 0
+        for _, r in sorted(newest.values(), key=lambda t: t[0]):
+            store.append(project, LOG, {**{k: v for k, v in r.items() if k not in ("seq", "stale")}, "ts": store.now_ms(), "pcb": pcb,
+                                        "pcb_sha256": sha, "warnings": list(r.get("warnings") or []) + [note]})
+            n += 1
+        return n
+    except Exception:       # noqa: BLE001
+        return 0
+
+
+def pcb_sha(project):
+    """The sha of the linked PcbDoc now ('' when there is none)."""
+    return _pcb(project)[1]
+
+
 def records(project):
     try:
         return store.read_jsonl(store.pdir(project) / LOG)

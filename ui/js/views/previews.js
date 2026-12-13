@@ -331,7 +331,7 @@ const pvZoomHTML = kind => `<div class="pv-zoom" role="group" aria-label="Zoom">
 
 /* ---------- the Altium step buttons: the click is the consent (the agent asks in words instead) ---------- */
 const PV_STEPS = {
-  draw: {url: '/api/altium/draw-schematic', page: 'sch', doing: 'Drawing', ask: 'Replacing redraws every sheet that already has a drawing, from the netlist; each file as it is now is copied to .advisor-backup first.', label: 'Draw in Altium', again: 'Replace the existing drawing', busy: 'Altium is drawing the schematic. It may take a minute and flash while it works.',
+  draw: {url: '/api/altium/draw-schematic', page: 'sch', doing: 'Drawing', ask: 'Replacing redraws every sheet that already has a drawing, from the netlist: edits you made by hand in Altium are lost; each file as it is now is copied to .advisor-backup first.', label: 'Draw in Altium', again: 'Replace the existing drawing', busy: 'Altium is drawing the schematic. It may take a minute and flash while it works.',
          title: 'Altium draws the netlist on the schematic sheet, with the parts from the project library, and the saved sheet is checked against the netlist. Any file it changes is copied to .advisor-backup first.'},
   place: {url: '/api/altium/place', page: 'pcb', doing: 'Placing', ask: 'Replacing removes the copper on the board and places the parts again from the plan. A part you moved by hand in Altium and saved stays where you put it; the others are placed around it. The file as it is now is copied to .advisor-backup first.', label: 'Place parts', again: 'Replace the existing placement', busy: 'Altium is placing the parts. It may take a minute and flash while it works.',
           title: 'Altium places the parts of the netlist on the PcbDoc, and makes the board outline from the board size when there is none. The saved board is checked. The PcbDoc is copied to .advisor-backup first.'},
@@ -603,7 +603,7 @@ function pvNoteActs(n, page, inRow) {       // the buttons of a step's answer; i
     (n.partial ? btn('Route the rest and leave ' + n.partial.join(', ') + ' open', {size: 'sm', kind: 'line', act: 'altium-step', step: 'route', partial: '1', disabled: pvBusy ? true : undefined,
       title: 'Routes every net that can be routed, keeps those tracks, and leaves ' + n.partial.join(', ') + ' unrouted for you to finish in Altium'}) : '') +
     (n.sizeOffer ? pvSizeBtn(n.sizeOffer, n.sizePrimary) : '') +
-    (n.replace ? btn(n.againLabel || pvAgainOf(n.replace), {size: 'sm', kind: 'line', act: 'altium-step', step: n.replace, replace: '1', disabled: pvBusy ? true : undefined}) : '') +
+    ((n.replace || n.again) ? btn(n.againLabel || pvAgainOf(n.replace || n.again), {size: 'sm', kind: 'line', act: 'altium-step', step: n.replace || n.again, replace: '1', disabled: pvBusy ? true : undefined}) : '') +
     (n.closeOffer && n.step ? btn('Close Altium and retry', {size: 'sm', kind: 'pri', act: 'altium-close-retry', step: n.step, docs: (n.closeOffer.docs || []).join('|'), pid: n.closeOffer.pid || '', known: n.closeOffer.docs_known ? '1' : '', disabled: pvBusy ? true : undefined,
       title: 'Closes the stuck Altium (anything unsaved in it is lost), opens it again and runs this step again'}) : '') +
     (n.ignoreHand && !inRow ? pvIgnoreBtn(n.ignoreHand) : '') +
@@ -646,10 +646,10 @@ function pvBarSet(el, f) {
 const pvBarHTML2 = f => `<span class="run-bar${f === null ? ' run-bar-indet' : ''}" role="progressbar" aria-label="Progress" aria-valuemin="0" aria-valuemax="100"` +
   `${f === null ? '' : ` aria-valuenow="${Math.round(f * 100)}"`}><i${f === null ? '' : ` style="width:${(f * 100).toFixed(1)}%"`}></i></span>`;
 /* what was done and what is left, in the server's words ("Placed 10 of 14 parts"); before the first report only that Altium is starting */
-/* C33: the nets-routed count can sit still for minutes while the router works on the last nets. After 90 s without a new net the words say what it is doing. */
+/* C33: the nets-routed count can sit still (only the router's own heartbeat, which carries ceiling_s; the drawing stage that follows reports the same count and is not the router working)  for minutes while the router works on the last nets. After 90 s without a new net the words say what it is doing. */
 let pvStall = {key: '', since: 0};
 function pvStallWords(p) {
-  if (!p || p.unit !== 'nets' || !(p.total > 0) || typeof p.done !== 'number' || p.done >= p.total || p.stopped) { pvStall = {key: '', since: 0}; return ''; }
+  if (!p || p.unit !== 'nets' || !(p.total > 0) || typeof p.done !== 'number' || p.done >= p.total || p.stopped || typeof p.ceiling_s !== 'number') { pvStall = {key: '', since: 0}; return ''; }
   const key = p.done + '/' + p.total;
   if (pvStall.key !== key) { pvStall = {key, since: Date.now()}; return ''; }
   const s = Math.floor((Date.now() - pvStall.since) / 1000);
@@ -725,7 +725,7 @@ function pvResultChip(page) {
   const grouped = n.seeded && !n.step && page === 'pcb' && S && S.board_check && S.board_check.total ? `<p class="muted">${esc(plural(S.board_check.total, 'violation'))} in all, counted by who rejects them at JLC. The Findings under the drawing are the open findings (one per cause): a different count.</p>` : '';
   const so = pvSaveOffer(n, pvBusy);       // the refusal "the board was not saved" carries its one click beside the chip, not only inside it
   const soBtn = so ? btn(so.label, {size: 'sm', kind: 'pri', act: 'altium-save-board', step: so.step, replace: so.replace, partial: so.partial, title: so.title}) : '';
-  return {k: page + ':step', fact: n.step === 'erc' ? 'erc' : undefined, type: 'check', tone, label, title: c.head, acts: (soBtn + (n.ignoreHand ? pvIgnoreBtn(n.ignoreHand) : '') + pvUnsyncedBtns(n)) || undefined, panel: `<p>${esc(c.head)}</p>${rest}${warns}${grouped}${pvHistListHTML(n.history)}<div class="acts">${acts}</div>`};
+  return {k: page + ':step', fact: n.step === 'erc' ? 'erc' : undefined, type: 'check', tone, label, title: c.head, acts: (soBtn + (n.ignoreHand ? pvIgnoreBtn(n.ignoreHand) : '') + pvUnsyncedBtns(n)) || undefined, panel: `<p>${esc(c.head)}</p>${rest}${n.diff ? `<p class="muted">${esc(`The last placement had ${plural(n.diff.was, 'warning')}, this one has ${n.diff.now}: parts you moved by hand stay where you put them and the others are placed around them, so the distances can differ.`)}</p>` : ''}${warns}${grouped}${pvHistListHTML(n.history)}<div class="acts">${acts}</div>`};
 }
 /* Layout's notes, all as chips of one status row (never banners above the drawing): constraints to settle, the Update PCB hint, the routing audit,
    the board-size offer and the last step's answer. */
@@ -799,6 +799,7 @@ document.addEventListener('toggle', e => { const k = e.target && e.target.datase
 const PV_WARN_KINDS = ['requirement', 'needs_parts', 'decap_distance', 'regression', 'holes', 'unchecked', 'chance', 'other'];       // mirrors layout.WARNING_KINDS (tests compare the two)
 const PV_WARN_GROUPS = [['requirement', 'Requirements not met'], ['needs_parts', 'Parts to add to the BOM'], ['decap_distance', 'Decoupling distance'],
   ['regression', 'Worse than the previous placement'], ['other', 'Other']];       // holes, unchecked and chance have no group of their own: listed under Other
+let pvPlaceWarned = null;       // the number of warnings of this page's last Place answer
 const PV_WARN_ROWS = 5;
 const PV_WARN_INFORM = ['decap_distance', 'holes', 'chance'];       // these only inform: a Place answer with nothing else is not orange
 function pvWarnNeedsYou(items) { return (items || []).some(it => !PV_WARN_INFORM.includes(it && typeof it === 'object' && it.kind ? it.kind : 'other')); }
@@ -821,11 +822,14 @@ function groupWarnings(items) {
   }
   return PV_WARN_GROUPS.filter(g => by[g[0]]).map(g => Object.assign({title: g[1]}, by[g[0]]));
 }
+/* the Findings list under the drawing holds the decoupling-distance warnings (the ledger takes them from the Place answer, source "place"): the chip says
+   which of its warnings are there too, so its numbers and the list's agree (C24). Every other warning that does not need a decision only informs. */
+const PV_WARN_IN_FINDINGS = ['decap_distance'];
 function pvWarnLabel(groups) {
-  const total = groups.reduce((a, g) => a + g.count, 0), need = groups.filter(g => g.kind === 'requirement' || g.kind === 'needs_parts').reduce((a, g) => a + g.count, 0);
-  // one count, the findings' own: every warning is counted once, and the split says how many of them need a decision (C24)
-  const info = total - need;
-  return `Place: ${total} ${total === 1 ? 'warning' : 'warnings'}${need ? ` (${need} ${need === 1 ? 'needs' : 'need'} you${info ? `, ${info} for information` : ''})` : ''}`;
+  const cnt = fn => groups.filter(fn).reduce((a, g) => a + g.count, 0);
+  const total = cnt(() => true), need = cnt(g => g.kind === 'requirement' || g.kind === 'needs_parts'), inF = cnt(g => PV_WARN_IN_FINDINGS.includes(g.kind)), info = total - need - inF;
+  const parts = [need ? `${need} ${need === 1 ? 'needs' : 'need'} you` : '', inF ? `${inF} also in Findings` : '', info && (need || inF) ? `${info} for information` : ''].filter(Boolean);
+  return `Place: ${total} ${total === 1 ? 'warning' : 'warnings'}${parts.length ? ` (${parts.join(', ')})` : ''}`;
 }
 function pvWarnGroupsHTML(groups, page, state) {       // state: data-pvk -> open (what the student toggled); nothing toggled = only the requirement group open
   const size = r => !r.size ? '' : typeof btn === 'function' ? ' ' + btn(`Set board to ${r.size[0]} × ${r.size[1]} mm`, {kind: 'line', size: 'sm', act: 'pcb-size-set', w: String(r.size[0]), h: String(r.size[1]), title: 'Changes the board outline to the recommended size'})
@@ -892,9 +896,10 @@ async function pvRunStep(step, replace, partial, closeAltium, resize, ignoreHand
     pvBusy = ''; pvStartedAt = 0; pvStopping = false;
     renderCenter(true);
     const found = String(r.error || '').replace(/^Altium refused a step: /, '').replace(/; nothing was changed[^]*$/, '').split('. ')[0].replace(/\.$/, '');
-    const what = step === 'route' ? pvAgainOf('route').replace(/ \(.*$/, '') : step === 'place' ? 'Replace the placement' : 'Replace the drawing';
+    const what = step === 'route' ? (pvKeepsHand() ? 'Route again, keep my hand routing' : 'Route again, remove hand routing') : step === 'place' ? 'Replace the placement, keep my hand moves' : 'Replace the drawing, lose my hand edits';
+    const first = r.done_first ? r.done_first + ' ' : '';
     const ans = await askConfirm({title: step === 'route' ? 'Route the board again?' : step === 'place' ? 'Place the parts again?' : 'Draw again?',
-      text: (found ? found.charAt(0).toUpperCase() + found.slice(1) + '. ' : '') + pvAskOf(step), confirm: what});
+      text: first + (found ? found.charAt(0).toUpperCase() + found.slice(1) + '. ' : '') + pvAskOf(step), confirm: what});
     if (ans) return pvRunStep(step, true, partial, closeAltium, resize, ignoreHand, discardUnsynced, situs);
     return;
   }
@@ -932,6 +937,11 @@ async function pvFinish(step, r, lost, flags) {      // the answer of a step (fr
     else if (r && r.outcome && r.outcome.rejected) pvNote[c.page] = {kind: 'warn', text: first + (r.error || r.summary || r.outcome.message || ''), outcome: r.outcome, raw: r.summary_raw || r.error || '', warnings: r.warnings || [], fix: r.warning_fix, from: 0};       // a rejected route always raises: its outcome is shown, with the error text inside it (U4)
     else if (!r || r.error) pvNote[c.page] = {kind: 'bad', text: first + ((r && r.error) || 'no answer from the server'), partial: r && Array.isArray(r.partial_offer) && r.partial_offer.length ? r.partial_offer : undefined, sizeOffer: r && Array.isArray(r.size_offer) && r.size_offer.length === 2 ? r.size_offer : undefined, closeOffer: r && r.close_offer ? r.close_offer : undefined, saveOffer: r && r.save_offer ? {step, replace: !!(flags && flags.replace), partial: !!(flags && flags.partial)} : undefined, reloadOffer: r && r.reload_offer ? r.reload_offer : undefined};
     else pvNote[c.page] = {kind: pvResultTone(step, r), text: 'Altium: ' + (pvPrepNames(r) ? pvPrepNames(r) + ', then: ' : '') + (r.summary || 'done.'), warnings: r.warnings || [], fix: r.warning_fix, items: Array.isArray(r.warning_items) ? r.warning_items : undefined, sizeOffer: Array.isArray(r.size_offer) && r.size_offer.length === 2 ? r.size_offer : undefined, from: c.page === 'outputs' ? 0 : c.page === 'rules' ? 999 : undefined, step};       // outputs: all warnings are listed; rules: the summary already says each one, so the list adds none
+    if (pvNote[c.page] && step === 'place' && r && !r.error && !r.needs_replace) {       // C28: the count of warnings of the last placement; a different count after Place again is explained, not left as a riddle
+      const now = Array.isArray(r.warning_items) ? r.warning_items.length : (r.warnings || []).length;
+      if (typeof pvPlaceWarned === 'number' && pvPlaceWarned !== now) pvNote[c.page].diff = {was: pvPlaceWarned, now};
+      pvPlaceWarned = now;
+    }
     if (pvNote[c.page] && step === 'draw' && r && r.unsynced_offer) Object.assign(pvNote[c.page], {kind: 'warn', unsyncedOffer: true});       // saved edits in Altium not taken in: refused before any confirm; Update from Altium, or Draw anyway
     if (pvNote[c.page] && (step === 'place' || step === 'route') && r && !r.error && Array.isArray(r.kept_by_hand) && r.kept_by_hand.length) pvNote[c.page].ignoreHand = step;       // hand work was kept: one secondary button to do it all anew
     if (pvNote[c.page] && step === 'route' && !(r && r.error) && (r.warnings || []).some(w => String(w).startsWith('crystal rule, open finding'))) {
@@ -977,11 +987,15 @@ onAct('altium-step', async (el, d, e) => {
 });
 /* C32: a Next button that says "Route the board" / "Place parts" on another page (Rules, Outputs) does what it says, in one click: it opens the Layout page
    and starts the step (a board that already has content gets the one question of pvRunStep). Every other Next only moves. */
+const PV_NEXT_FROM = ['rules', 'outputs'];
 const PV_NEXT_RUNS = {'Route the board': 'route', 'Place parts': 'place'};
 (prevGo => onAct('stage-next', async (el, d, e) => {
   const step = PV_NEXT_RUNS[String(el && el.textContent || '').trim()];
   if (prevGo) prevGo(el, d, e);
-  if (step && d.to === 'pcb' && d.stage !== 'pcb' && !pvBusy && pvAltiumLinked() && !(step === 'place' && typeof constraintTargetsOpen === 'function' && constraintTargetsOpen().length)) await ACTIONS['altium-step']({}, {step});       // the same path as the Layout button (a partly routed board asks its one question there)
+  // only the page's own Next button on a page AFTER the layout (Rules, Outputs), and only while the Layout stage has no flag raised (an amber "the board changed: look at the parts" only opens the page);
+  // the header's Now button and the Next buttons of Idea, BOM and Schematic never start a run
+  const pcbSt = typeof stageOf === 'function' ? stageOf('pcb') : null;
+  if (step && PV_NEXT_FROM.includes(d.stage) && !(pcbSt && pcbSt.state === 'issues') && d.to === 'pcb' && !pvBusy && pvAltiumLinked() && !(step === 'place' && typeof constraintTargetsOpen === 'function' && constraintTargetsOpen().length)) await ACTIONS['altium-step']({}, {step});       // the same path as the Layout button (a partly routed board asks its one question there)
 }))(ACTIONS['stage-next']);
 onAct('alt-update-now', () => { const b = document.querySelector('[data-alt-update]'); if (b) b.click(); else toast('The saved changes show in the bar at the top: press Update from Altium there.'); });       // the banner's own button (altiumsync.js)
 onAct('altium-save-board', async (el, d) => {       // the click is the consent: Altium saves the board (nothing is lost), then the step runs again
@@ -1430,7 +1444,7 @@ function pvBlockHint() {
   const b = pcbOutline && pcbOutline.parts_block;
   if (!b || !b.hint || pvBusy) return;
   const why = b.off_centre && b.empty ? 'The parts block is off centre and leaves a large empty area' : b.off_centre ? 'The parts block is off centre on the new board' : 'The parts cover only a small part of the new board';
-  pvNote.pcb = {kind: 'warn', text: why + '. Place all parts again to spread them over the new size (routing is removed, parts you moved by hand stay).', replace: 'place', againLabel: 'Place all parts again', step: 'place', at: Date.now()};
+  pvNote.pcb = {kind: 'warn', text: why + '. Place all parts again to spread them over the new size (routing is removed, parts you moved by hand stay).', again: 'place', againLabel: 'Place all parts again', step: 'place', at: Date.now()};
   renderCenter(true);
 }
 onAct('pcb-size-set', async (el, d) => {       // the recommended size: the same resize path, and the idea takes the size too
