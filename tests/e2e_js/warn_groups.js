@@ -29,7 +29,7 @@ assert.deepStrictEqual(g[0].rows, [{text: 'same', n: 3}, {text: 'different', n: 
 // label: "Place: N warnings" and " (k need you)" only when k > 0
 assert.strictEqual(pvWarnLabel(groupWarnings([it('other', 'a'), it('other', 'b')])), 'Place: 2 warnings');
 assert.strictEqual(pvWarnLabel(groupWarnings([it('other', 'a')])), 'Place: 1 warning');
-assert.strictEqual(pvWarnLabel(groupWarnings([it('requirement', 'a'), it('requirement', 'b'), it('other', 'c')])), 'Place: 3 warnings (2 need you)');
+assert.strictEqual(pvWarnLabel(groupWarnings([it('requirement', 'a'), it('requirement', 'b'), it('other', 'c')])), 'Place: 3 warnings (2 need you, 1 for information)');
 
 // render: one <details> per group, only the requirement group open, ×N, first 5 rows then "Show all N"
 const many = [];
@@ -55,7 +55,7 @@ assert(/pcb:wg:other"[^>]*\sopen/.test(h2));
 // O6: a warning that asks for parts the BOM lacks has its own group, counts as "need you" and carries the agent button; a size warning carries the resize button
 const need = groupWarnings([{kind: 'needs_parts', text: 'U1: add 2', ask: 'Propose 2 more decoupling capacitors on +3V3 for U1'}, it('other', 'o')]);
 assert.deepStrictEqual(need.map(x => x.title), ['Parts to add to the BOM', 'Other']);
-assert.strictEqual(pvWarnLabel(need), 'Place: 2 warnings (1 need you)');
+assert.strictEqual(pvWarnLabel(need), 'Place: 2 warnings (1 needs you, 1 for information)');
 const nh = pvWarnGroupsHTML(need, 'pcb', {});
 assert(/data-act="ask-agent" data-ask="Propose 2 more decoupling capacitors on \+3V3 for U1"/.test(nh) && nh.includes('Ask the agent to add them'));
 assert(/pcb:wg:needs_parts"[^>]*\sopen/.test(nh), 'the group that needs you starts open');

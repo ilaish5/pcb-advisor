@@ -2593,6 +2593,9 @@ def run_step_button(project, sess, step, data, resize=None):
             hist = list((STEP_RUNS.get(project) or {}).get("history") or [])
         if hist and isinstance(body, dict):        # what happened during the run stays with its answer (the result notice's Details)
             body["history"] = hist
+        if step == "route" and code == 200 and isinstance(body, dict) and not body.get("stopped") and not body.get("error"):
+            body["took_s"] = round(time.time() - t0, 1)
+            body["summary"] = _summary_with_time(body.get("summary"), body["took_s"])       # C34: how long the run took, said in the answer
         _log_step_end(project, step, code, body, t0)
         _ops_end(project, step, t0, code == 200 and not body.get("stopped") and not body.get("error"))
         _record_board(project, step, body if code == 200 and not body.get("stopped") else None, code, body)
@@ -2604,6 +2607,20 @@ def run_step_button(project, sess, step, data, resize=None):
             if run and run.get("running"):
                 run.update(running=False, error="The step stopped without an answer; look at the file in Altium and at the chat before trying again.")
         STEP_LOCK.release()
+
+
+def took_words(seconds):
+    """"5 min 40 s", "42 s": how long a run took, for the answer."""
+    sec = max(0, int(round(float(seconds))))
+    return f"{sec // 60} min {sec % 60} s" if sec >= 60 else f"{sec} s"
+
+
+def _summary_with_time(summary, seconds):
+    """A route summary "27 nets routed with 409 tracks and 89 vias, ..." gains " in 5 min 40 s" after its first clause; other words are left as they are."""
+    text = str(summary or "")
+    if not seconds or " in " + took_words(seconds) in text:
+        return summary
+    return re.sub(r"^(\d+ nets? routed with \d+ tracks? and \d+ vias?)", lambda m: f"{m.group(1)} in {took_words(seconds)}", text, count=1)
 
 
 def _record_board(project, step, res, code=200, body=None):
@@ -4436,7 +4453,8 @@ class Handler(BaseHTTPRequestHandler):
             from altium import bridge
             try:
                 if path.endswith("/outline"):
-                    return self._send(200, bridge.outline_status(proj))
+                    import board_results
+                    return self._send(200, {**bridge.outline_status(proj), "parts_block": board_results.parts_block(proj)})       # parts_block: where the parts lie on the board (C30)
                 return self._send(200, {"sheets": bridge.sheet_fit(proj, self.query("sheet") or None)})
             except bridge.BridgeError as exc:
                 return self._send(409, {"error": str(exc)})

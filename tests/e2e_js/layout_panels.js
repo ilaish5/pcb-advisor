@@ -55,7 +55,7 @@ const KINDS = ['requirement', 'decap_distance', 'regression', 'other', 'holes'];
       if (open.panel.h > open.stage.h * 0.5 + 1) problems.push(`${tag}: panel ${open.panel.h} > 50% of the stage ${open.stage.h}`);
       if (!open.chipVisible || !open.chipHit) problems.push(tag + ': the chip is covered or hidden while the panel is open');
       if (open.groups !== 4 || open.openGroups !== 1) problems.push(`${tag}: groups ${open.groups}, open ${open.openGroups} (want 4 and 1)`);
-      if (!/^Place: 25 warnings \(\d+ need you\)$/.test(open.label)) problems.push(tag + ': chip label ' + open.label);
+      if (!/^Place: 25 warnings \(\d+ needs? you(, \d+ for information)?\)$/.test(open.label)) problems.push(tag + ': chip label ' + open.label);
     }
     // a click on the drawing does not close it
     await pg.mouse.click(w / 2, h / 2 - 60);

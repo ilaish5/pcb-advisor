@@ -547,11 +547,13 @@ const PV_LOG_OP = {draw: 'draw-schematic', place: 'place-pcb', route: 'route-pcb
    words, and keeps what it was about; pvCauseGone looks at the state now. */
 const pvNetlistSheets = () => (S && S.sheets || []).filter(x => !x.altium);
 const pvSheetSig = id => { const x = pvNetlistSheets().find(y => String(y.id) === String(id)); return x ? JSON.stringify([x.sections, x.parts]) : ''; };
+const pvAltChanged = () => !!(S && S.altium_changes && (S.altium_changes.changed || []).length);
 function pvNoteCause(n) {
   if (!n || n.cause !== undefined) return n;
   const t = String(n.text || '');
   if (n.kind === 'ok') n.cause = null;
   else if (/There is no netlist sheet to draw/.test(t)) n.cause = {kind: 'no_netlist'};
+  else if (n.unsyncedOffer || /saved changes in Altium are not taken in/.test(t)) n.cause = {kind: 'unsynced', seen: pvAltChanged()};       // C38: gone when Update from Altium took them in
   else {
     const ids = [...t.matchAll(/Sheet (\S+) cannot be drawn/g)].map(m => m[1]);
     n.cause = ids.length ? {kind: 'sheets', sigs: Object.fromEntries(ids.map(id => [id, pvSheetSig(id)]))} : null;
@@ -561,6 +563,10 @@ function pvNoteCause(n) {
 function pvCauseGone(n) {
   const c = n && n.cause;
   if (!c || !S) return false;
+  if (c.kind === 'unsynced') {       // the changes saved in Altium are taken in (the bar is gone): the chip and the notice say the same. Only once they were seen, so a lagging poll keeps the note
+    if (pvAltChanged()) c.seen = true;
+    return !!c.seen && !pvAltChanged() && !(S.altium_changes && S.altium_changes.busy);
+  }
   if (c.kind === 'no_netlist') return pvNetlistSheets().some(x => Object.keys(x.parts || {}).length);
   if (c.kind === 'sheets') return Object.entries(c.sigs).every(([id, sig]) => pvSheetSig(id) !== sig);
   return false;
@@ -640,7 +646,18 @@ function pvBarSet(el, f) {
 const pvBarHTML2 = f => `<span class="run-bar${f === null ? ' run-bar-indet' : ''}" role="progressbar" aria-label="Progress" aria-valuemin="0" aria-valuemax="100"` +
   `${f === null ? '' : ` aria-valuenow="${Math.round(f * 100)}"`}><i${f === null ? '' : ` style="width:${(f * 100).toFixed(1)}%"`}></i></span>`;
 /* what was done and what is left, in the server's words ("Placed 10 of 14 parts"); before the first report only that Altium is starting */
-const pvRunWords = () => { const p = pvRun && pvRun.running && pvRun.progress; return pvStartingWords(p); };
+/* C33: the nets-routed count can sit still for minutes while the router works on the last nets. After 90 s without a new net the words say what it is doing. */
+let pvStall = {key: '', since: 0};
+function pvStallWords(p) {
+  if (!p || p.unit !== 'nets' || !(p.total > 0) || typeof p.done !== 'number' || p.done >= p.total || p.stopped) { pvStall = {key: '', since: 0}; return ''; }
+  const key = p.done + '/' + p.total;
+  if (pvStall.key !== key) { pvStall = {key, since: Date.now()}; return ''; }
+  const s = Math.floor((Date.now() - pvStall.since) / 1000);
+  if (s < 90) return '';
+  const left = p.total - p.done;
+  return ` - improving ${left === 1 ? 'the last net' : 'the last ' + left + ' nets'} (no new net routed for ${s >= 120 ? Math.floor(s / 60) + ' min' : s + ' s'}; it keeps trying other ways)`;
+}
+const pvRunWords = () => { const p = pvRun && pvRun.running && pvRun.progress; return pvStartingWords(p) + pvStallWords(p); };
 /* before the work is counted (no total yet, or 0) the row says only "Starting" with the moving bar: never "0 of 0 nets" */
 const pvStartingWords = p => (p && !(p.total === 0 || p.total === null) && (p.what_now || p.text)) || 'Starting';
 /* "usually 12 min to 17 min (last 4 runs)" as one short muted string: "usually 12-17 min" */
@@ -806,7 +823,9 @@ function groupWarnings(items) {
 }
 function pvWarnLabel(groups) {
   const total = groups.reduce((a, g) => a + g.count, 0), need = groups.filter(g => g.kind === 'requirement' || g.kind === 'needs_parts').reduce((a, g) => a + g.count, 0);
-  return `Place: ${total} ${total === 1 ? 'warning' : 'warnings'}${need ? ` (${need} need you)` : ''}`;
+  // one count, the findings' own: every warning is counted once, and the split says how many of them need a decision (C24)
+  const info = total - need;
+  return `Place: ${total} ${total === 1 ? 'warning' : 'warnings'}${need ? ` (${need} ${need === 1 ? 'needs' : 'need'} you${info ? `, ${info} for information` : ''})` : ''}`;
 }
 function pvWarnGroupsHTML(groups, page, state) {       // state: data-pvk -> open (what the student toggled); nothing toggled = only the requirement group open
   const size = r => !r.size ? '' : typeof btn === 'function' ? ' ' + btn(`Set board to ${r.size[0]} × ${r.size[1]} mm`, {kind: 'line', size: 'sm', act: 'pcb-size-set', w: String(r.size[0]), h: String(r.size[1]), title: 'Changes the board outline to the recommended size'})
@@ -862,12 +881,23 @@ async function pvRunStep(step, replace, partial, closeAltium, resize, ignoreHand
   pvLastRun[step] = {resize: resize || null, ignoreHand: !!ignoreHand, discardUnsynced: !!discardUnsynced, situs: !!situs};
   pvBusy = step;
   pvStartedAt = Date.now();
+  pvStall = {key: '', since: 0};
   delete pvNote[c.page];
   renderCenter(true);
   pvPollStart(false);
   let r = null, lost = false;
   try { r = await api(c.url, {replace: !!replace, ...(partial ? {keep_partial: true} : {}), ...(closeAltium ? {close_altium: true} : {}), ...(resize ? {resize} : {}), ...(ignoreHand ? {ignore_hand: true} : {}), ...(discardUnsynced ? {discard_unsynced: true} : {}), ...(situs ? {situs: true} : {})}, {soft: true}); } catch (err) { lost = true; }
   pvPollStop();
+  if (r && r.needs_replace && !replace && !lost) {       // C26/C35/C36: something is already there: ONE visible question whose buttons say what happens (no label swap, no second click on the same button)
+    pvBusy = ''; pvStartedAt = 0; pvStopping = false;
+    renderCenter(true);
+    const found = String(r.error || '').replace(/^Altium refused a step: /, '').replace(/; nothing was changed[^]*$/, '').split('. ')[0].replace(/\.$/, '');
+    const what = step === 'route' ? pvAgainOf('route').replace(/ \(.*$/, '') : step === 'place' ? 'Replace the placement' : 'Replace the drawing';
+    const ans = await askConfirm({title: step === 'route' ? 'Route the board again?' : step === 'place' ? 'Place the parts again?' : 'Draw again?',
+      text: (found ? found.charAt(0).toUpperCase() + found.slice(1) + '. ' : '') + pvAskOf(step), confirm: what});
+    if (ans) return pvRunStep(step, true, partial, closeAltium, resize, ignoreHand, discardUnsynced, situs);
+    return;
+  }
   await pvFinish(step, r, lost, {replace: !!replace, partial: !!partial});
 }
 /* The tone of a finished step's note comes from what the step READ BACK, never from "it ran": a design rule check with violations or an
@@ -936,13 +966,23 @@ async function pvResume() {       // once per page load: a step started before a
 onAct('altium-step', async (el, d, e) => {
   if (el.disabled || !PV_STEPS[d.step]) return;
   const rest = d.step === 'route' && d.partial !== '1' && d.replace !== '1' && d.situs !== '1' ? pvRestOk() : null;
-  if (rest) {       // routing all again on a partly routed board: ask once, one click each way, no typed reason
-    pvNote.pcb = {kind: 'warn', text: `This takes up the ${rest.routed} routed nets and routes all again (about 20 min). Route the rest instead?`, partial: rest.open, replace: 'route', againLabel: 'Route all again', step: 'route'};
-    renderCenter(true);
+  if (rest) {       // routing all again on a partly routed board: ONE visible question, a button per way, no typed reason
+    const ans = await askConfirm({title: 'Route the board again?', text: `${rest.routed} nets are routed and ${rest.open.length === 1 ? '1 net is' : rest.open.length + ' nets are'} still open (${rest.open.join(', ')}). Route the rest keeps the routed nets and takes much less time; Route all again takes them up and routes everything anew (about 20 min).`,
+      confirm: 'Route the rest', alt: 'Route all again'});
+    if (ans === true) await pvRunStep('route', false, true);
+    else if (ans === 'alt') await pvRunStep('route', true);
     return;
   }
   await pvRunStep(d.step, d.replace === '1', d.partial === '1', false, null, d.ignorehand === '1', d.discardunsynced === '1', d.situs === '1');
 });
+/* C32: a Next button that says "Route the board" / "Place parts" on another page (Rules, Outputs) does what it says, in one click: it opens the Layout page
+   and starts the step (a board that already has content gets the one question of pvRunStep). Every other Next only moves. */
+const PV_NEXT_RUNS = {'Route the board': 'route', 'Place parts': 'place'};
+(prevGo => onAct('stage-next', async (el, d, e) => {
+  const step = PV_NEXT_RUNS[String(el && el.textContent || '').trim()];
+  if (prevGo) prevGo(el, d, e);
+  if (step && d.to === 'pcb' && d.stage !== 'pcb' && !pvBusy && pvAltiumLinked() && !(step === 'place' && typeof constraintTargetsOpen === 'function' && constraintTargetsOpen().length)) await ACTIONS['altium-step']({}, {step});       // the same path as the Layout button (a partly routed board asks its one question there)
+}))(ACTIONS['stage-next']);
 onAct('alt-update-now', () => { const b = document.querySelector('[data-alt-update]'); if (b) b.click(); else toast('The saved changes show in the bar at the top: press Update from Altium there.'); });       // the banner's own button (altiumsync.js)
 onAct('altium-save-board', async (el, d) => {       // the click is the consent: Altium saves the board (nothing is lost), then the step runs again
   if (el.disabled || pvBusy || !PV_STEPS[d.step]) return;
@@ -1362,6 +1402,7 @@ async function pcbResize(el, w, h, setIdea) {
       return;
     }
   }
+  let resized = false;
   const onlyOutline = !!(pcbOutline && pcbOutline.parts > 0);       // the student already chose "Only change the outline": never asked a second time
   el.disabled = true;
   try {
@@ -1377,9 +1418,20 @@ async function pcbResize(el, w, h, setIdea) {
     else {
       toast(r.warnings && r.warnings.length ? 'Board resized. ' + r.warnings[0] : 'Board resized to ' + w + ' × ' + h + ' mm');
       await pcbAfterResize();
+      resized = true;
     }
   } catch (err) { toast(err.message || 'The board could not be resized', null, {bad: true}); el.disabled = false; }
   await loadPcbOutline();
+  if (resized && onlyOutline) pvBlockHint();
+}
+/* C30: after "Only change the outline" the parts stay where they were. When the block now sits off centre or leaves a large empty area, ONE hint in the notice
+   area with the one action that fixes it. The server measures it (pcbOutline.parts_block, from the saved PcbDoc); nothing here knows a part or a board. */
+function pvBlockHint() {
+  const b = pcbOutline && pcbOutline.parts_block;
+  if (!b || !b.hint || pvBusy) return;
+  const why = b.off_centre && b.empty ? 'The parts block is off centre and leaves a large empty area' : b.off_centre ? 'The parts block is off centre on the new board' : 'The parts cover only a small part of the new board';
+  pvNote.pcb = {kind: 'warn', text: why + '. Place all parts again to spread them over the new size (routing is removed, parts you moved by hand stay).', replace: 'place', againLabel: 'Place all parts again', step: 'place', at: Date.now()};
+  renderCenter(true);
 }
 onAct('pcb-size-set', async (el, d) => {       // the recommended size: the same resize path, and the idea takes the size too
   const w = Number(d.w), h = Number(d.h);
