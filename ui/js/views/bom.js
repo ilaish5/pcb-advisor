@@ -316,8 +316,9 @@ function bomPending() { return (S.proposals || []).filter(p => p.status === 'pen
 // same three buttons as the chat card. Ticks are shared with the chat card by proposal id.
 function bomPendingBox(pend, cls) {
   // a delete is never part of Approve all: it gets its own card (Delete / Keep) under the list
+  // C7/C15: the approve buttons come ABOVE the list and stay in view (sticky) while the list scrolls
   const dels = pend.filter(p => propDelete(p)), rest = pend.filter(p => !propDelete(p));
-  const list = rest.length ? `<div class="bom-pend ${cls || ''}" data-pids="${esc(rest.map(p => p.id).join(','))}">${propListHTML(rest)}${propActsHTML(rest.map(p => p.id), true)}</div>` : '';
+  const list = rest.length ? `<div class="bom-pend ${cls || ''}" data-pids="${esc(rest.map(p => p.id).join(','))}">${propActsHTML(rest.map(p => p.id), true)}${propListHTML(rest)}</div>` : '';
   return list + dels.map(diffHTML).join('');
 }
 function bomPendingNote(pend) {
@@ -618,6 +619,17 @@ onAct('bom-find-mpn',async (el, d) => {       // a line with no part number: one
   const what = [l.value || l.description, l.package].filter(v => v && !/^[-–—\s]+$/.test(v)).join(' ');
   const text = `Propose a part number (MPN) for ${refsLabel(l.refs || [])}${what ? ` (${what})` : ''} as a BOM proposal card.`;
   // while the agent works send() only queues the ask, which looked like a click that did nothing: say so, and never queue the same ask twice
+  const busy = typeof pending !== 'undefined' && pending;
+  if (busy && chatQueue.some(q => q.text === text)) { toast('Already asked: it waits for the agent to finish its current work.', null, {bad: false}); return; }
+  if (typeof showChat === 'function') showChat();
+  setView('chat');
+  send(text, {ctx: null, generated: true});
+  if (busy) toast('The agent is busy with another request. This one is queued and goes next.', null, {bad: false});
+});
+onAct('bom-find-lcsc', async (el, d) => {       // the line has a part number but no supplier (LCSC) code: ask for the code of THAT part, not another part number
+  const l = lineByKey(d.line || d.key);
+  if (!l) return;
+  const text = `Find the LCSC part number (C-code) of ${l.mpn || 'this part'} for ${refsLabel(l.refs || [])}. Keep the same part number (MPN) and set only the LCSC code, as a BOM proposal card.`;
   const busy = typeof pending !== 'undefined' && pending;
   if (busy && chatQueue.some(q => q.text === text)) { toast('Already asked: it waits for the agent to finish its current work.', null, {bad: false}); return; }
   if (typeof showChat === 'function') showChat();

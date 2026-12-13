@@ -6223,6 +6223,17 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(400, {"error": str(exc)})
             except OSError as exc:
                 return self._send(500, {"error": f"could not write the Gerber zip: {exc}"})
+        if path == "/api/jlc/order-zip":             # C41: ONE zip for JLC: Gerbers + drill + BOM + CPL (the same gate as the Gerber zip)
+            import jlc_upload
+            unv = store.manufacturing_block(proj)
+            if unv:
+                return self._send(400, {"error": button_words(unv)})
+            try:
+                return self._send(200, _with_pins_warning(proj, jlc_upload.order_package(proj)))
+            except jlc_upload.UploadError as exc:
+                return self._send(400, {"error": str(exc)})
+            except (OSError, jlc_upload.zipfile.BadZipFile) as exc:
+                return self._send(500, {"error": f"could not write the JLC zip: {exc}"})
         if path == "/api/jlc/pickup":                # add the JLCDFM reports that are new in the Downloads folder
             import jlc_upload
             try:

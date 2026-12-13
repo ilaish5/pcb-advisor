@@ -298,6 +298,32 @@ def unchecked_pin_lines(project, bom=None):
     return [l["key"] for l in store.pins_waiting_lines(project, bom) if not l.get("dnp") and not l.get("nobuy")]
 
 
+def lines_without_supplier_pn(project, bom=None):
+    """The BOM lines whose row in the JLC BOM csv has an empty "LCSC Part #": exactly export_bom.table("jlc")["needs_lcsc"] (a line that is DNP by
+    flag or text, or whose refs are on no drawn sheet, is not in the csv and so is no open check). Do-not-buy lines are left out too.
+    Generic: read from the line, never from a part or a name."""
+    lines = store.bom(project, write=False) if bom is None else bom
+    nobuy = {l["key"] for l in lines if l.get("nobuy")}
+    if bom is None:
+        try:
+            from skills import export_bom
+            return [k for k in export_bom.table(project, "jlc")["needs_lcsc"] if k not in nobuy]
+        except Exception:       # noqa: BLE001 - the table cannot be read: the line's own state is the fallback
+            pass
+    try:
+        from skills.export_bom import is_dnp
+    except Exception:       # noqa: BLE001
+        def is_dnp(l):
+            return bool(l.get("dnp"))
+    out = []
+    for l in lines:
+        if not l.get("refs") or is_dnp(l) or l.get("nobuy"):
+            continue
+        if not str(l.get("lcsc") or l.get("code") or "").strip():
+            out.append(l["key"])
+    return out
+
+
 def open_conditions(project):
     """Confirmed requirements that are not met on the board as it is now (violated, or unverifiable because the board was not
     measured or changed since)."""
@@ -409,6 +435,10 @@ def summary(project, bom=None):
     if pins:
         items.append({"id": "unverified_parts", "label": f"{len(pins)} part(s) with pins not checked against a datasheet", "count": len(pins),
                       "state": "open", "page": "checks", "why": ", ".join(pins[:12])})
+    nopn = lines_without_supplier_pn(project, bom)
+    if nopn:
+        items.append({"id": "no_supplier_pn", "label": f"{len(nopn)} BOM line(s) without a supplier part number", "count": len(nopn), "state": "open",
+                      "page": "bom", "lines": nopn, "why": ", ".join(nopn[:12]) + ": the JLC BOM has an empty LCSC Part # for them (Find a part for each line)"})
     conds = open_conditions(project)
     if conds and conds[0].get("id") == UNREAD:
         items.append({"id": "open_conditions", "label": "Requirement conditions not checked", "count": 1, "state": "not_checked", "page": "pcb",

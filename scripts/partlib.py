@@ -199,6 +199,23 @@ def lcsc_code(line, supply):
     return ""
 
 
+def build_known(project, line):
+    """Cheap, offline: does the library build already know how to make this line? (True, why) when the supplier's data for its LCSC code was
+    downloaded before, or its package is one the tool generates; (False, why) when neither holds (it may still build from a live download or a vendor
+    zip: not known is not "will fail"). Generic: only the line's own code and package are read, never a part name."""
+    lcsc = lcsc_code(line, None)
+    try:
+        if lcsc and (library_dir(project) / "easyeda" / lcsc / "lib.kicad_sym").exists():
+            return True, f"the supplier's data for {lcsc} was downloaded before: it builds"
+    except OSError:
+        pass
+    pkg = str(line.get("package") or "").strip()
+    if package_key(pkg):
+        return True, f"the package {pkg} is one the tool generates: it builds"
+    return False, ("not known to build: " + (f"the package '{pkg}' is not one the tool generates" if pkg else "the line has no package")
+                   + ("" if lcsc else " and it has no LCSC code") + "; the supplier's data may still work")
+
+
 class Build:
     """The footprints and symbols collected for one library, names kept unique."""
 

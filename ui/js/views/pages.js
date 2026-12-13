@@ -121,11 +121,29 @@ function libBuildTag(r) {
   if (r.built) return r.build_status === 'warn' ? ['Built, check', 'warn'] : ['Built', 'ok'];
   return r.build_status === 'warn' ? ['To check', 'warn'] : ['Ready to build', ''];
 }
+const libPlainSentence = (r, plain) => `${plain.charAt(0).toUpperCase()}${plain.slice(1)} for ${refsLabel(r.refs || [r.line])}.`;
+onAct('lib-find-another', async (el, d) => {       // C12: no footprint from the supplier's data: one click asks the agent for a replacement that can be built
+  const l = lineByKey(d.line);
+  const what = l ? [l.value || l.description, l.package].filter(v => v && !/^[-–—\s]+$/.test(v)).join(' ') : '';
+  const text = `The library build could not make a footprint for ${l ? refsLabel(l.refs || []) : (d.line || 'this line')}${what ? ` (${what})` : ''}. Propose another part with the same function as a BOM proposal card, one whose supplier data the library can build (say which package and LCSC code).`;
+  const busy = typeof pending !== 'undefined' && pending;
+  if (busy && chatQueue.some(q => q.text === text)) { toast('Already asked: it waits for the agent to finish its current work.', null, {bad: false}); return; }
+  if (typeof showChat === 'function') showChat();
+  setView('chat');
+  send(text, {ctx: null, generated: true});
+  if (busy) toast('The agent is busy with another request. This one is queued and goes next.', null, {bad: false});
+});
 function libIssues(r) {
   const found = (r.findings || []).map(f => f.text);
   const list = (r.issue_list || (r.issues ? [r.issues] : [])).filter(t => !found.includes(t));
-  return found.map(t => `<div class="lib-issue">${tag('DFM', 'warn', 'A production finding: it moves the pick-and-place point')} ${mdInline(t)}</div>`).join('') +
-    list.map(t => `<div class="lib-issue">${mdInline(t)}</div>`).join('') +
+  // C12: a raw tool failure is said in plain words, with one way on inside the app; the tool's own text stays behind "details"
+  const plainOf = t => { const i = (r.issue_list || []).indexOf(t); const p = i >= 0 && r.issue_plain ? r.issue_plain[i] : ''; return p && p !== t ? p : ''; };
+  const raws = list.filter(plainOf), calm = list.filter(t => !plainOf(t));
+  const plainHTML = raws.length ? `<div class="lib-issue lib-fail"><strong>${esc(libPlainSentence(r, plainOf(raws[0])))}</strong>
+      <div class="acts">${btn('Find another part', {size: 'sm', kind: 'pri', act: 'lib-find-another', line: r.line, title: 'Ask the agent for a replacement with the same function that the library can build. You approve it as usual.'})}</div>
+      <details class="lib-raw"><summary>details</summary><div class="muted">${raws.map(t => `<div>${esc(t)}</div>`).join('')}</div></details></div>` : '';
+  return plainHTML + found.map(t => `<div class="lib-issue">${tag('DFM', 'warn', 'A production finding: it moves the pick-and-place point')} ${mdInline(t)}</div>`).join('') +
+    calm.map(t => `<div class="lib-issue">${mdInline(t)}</div>`).join('') +
     (r.paste && r.paste.text ? `<div class="lib-issue muted">${esc(r.paste.text)}</div>` : '');
 }
 /* One quiet action: Verify until the part has passed, then Accept. A part with no symbol has nothing to verify. */
@@ -561,9 +579,17 @@ function libIssueGroupsText(groups) {
 const libBuildRun = () => libRun('build', '/api/library/build', r => `Library built: ${r.built} of ${r.lines} lines, IntLib installed in Altium` +
     (r.issues_lines ? `. Check ${libIssueGroupsText(r.issue_groups) || r.issues_lines + (r.issues_lines === 1 ? ' line' : ' lines')} (see ${r.issues_lines === 1 ? 'its' : 'their'} Status).` : '.') +
     (r.notices && r.notices.length ? ' ' + r.notices.join(' ') : ''));
+const libNoProject = () => !!(typeof ALTIUM_DATA !== 'undefined' && ALTIUM_DATA && !(ALTIUM_DATA.linked && ALTIUM_DATA.linked.project_file));
 onAct('libbuild', async (el, d, e) => {
   if (altiumCreating) { toast('The Altium project is still being created. Wait for it to finish.'); return; }
+  if (libNoProject()) {       // C11: no Altium project yet: make it and go on with the build, and say so (never a click that does nothing)
+    libNote = {tone: 'warn', text: 'No Altium project is linked yet. It is being created now, and the library build goes on by itself.'};
+    renderCenter(true);
+    await altiumCreateRun(null, true);
+    return;
+  }
   await libBuildRun();
+  if (libNote && /No Altium project is linked/.test(libNote.text)) toast(libNote.text, null, {bad: true});       // the server refused: the same words as a toast, beside the notice
 });
 onAct('libprepare', async (el, d, e) => {
   await libRun('prepare', '/api/library/prepare', m => `Library data ready for ${Object.keys(m).length} lines. Press Build library to put it in Altium.`);
@@ -650,13 +676,17 @@ onAct('altium-browse', async (el, d, e) => {
 let altiumCreating = false;       // Altium is making the project now: the row says so (it stays "Not linked" for ~30 s otherwise), also after a redraw
 onAct('altium-create', async (el, d, e) => {
   if (el.disabled || altiumCreating) return;
-  el.disabled = true;
-  altiumCreating = true;
   // the click answers a refused Build library: the build the student asked for goes on by itself once the project is there
   const resume = !!(libNote && /No Altium project is linked/.test(libNote.text));
+  await altiumCreateRun(el, resume);
+});
+async function altiumCreateRun(el, resume) {       // `el`: the button that was pressed (null when Build library started it); `resume`: build the library once the project is there
+  if (altiumCreating) return;
+  if (el) el.disabled = true;
+  altiumCreating = true;
   if (typeof renderCenter === 'function') renderCenter(true);       // the BOM page shows its lasting "creating" row at once (bomLive)
-  const was = el.innerHTML, row = el.parentElement, note = row && row.querySelector('.muted'), noteWas = note ? note.textContent : '';
-  el.textContent = 'Creating the Altium project...';
+  const was = el ? el.innerHTML : '', row = el && el.parentElement, note = row && row.querySelector('.muted'), noteWas = note ? note.textContent : '';
+  if (el) el.textContent = 'Creating the Altium project...';
   if (note) note.textContent = 'Creating in Altium...';
   toast('Creating the Altium project. Altium may take a minute and flash while it works.');
   try {
@@ -669,12 +699,13 @@ onAct('altium-create', async (el, d, e) => {
     try { ALTIUM_DATA = await api('/api/altium'); } catch (e2) { /* keep the old view */ }
   } finally {
     altiumCreating = false;
-    if (el.isConnected) { el.innerHTML = was; el.disabled = false; }
+    if (el && el.isConnected) { el.innerHTML = was; el.disabled = false; }
     if (note && note.isConnected) note.textContent = noteWas;
   }
   await pgLinkChanged();
   if (resume && ALTIUM_DATA && ALTIUM_DATA.linked && ALTIUM_DATA.linked.project_file) await libBuildRun();
-});
+  else if (resume) { libNote = {tone: 'warn', text: 'No Altium project is linked: it could not be created. Press Create an Altium project to try again, or link one.'}; renderCenter(true); }
+}
 onAct('altium-unlink', async (el, d, e) => {
   ALTIUM_DATA = await api('/api/altium/unlink', {});
   await pgLinkChanged();

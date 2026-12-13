@@ -106,8 +106,11 @@ function pinsWaitingChip() {       // the same facts as the bar, as a chip of th
   const g = pinsBulkGroups(), own = (w.groups || []).filter(x => x.own_look);
   const names = g.slice(0, 6).map(x => refsLabel(x.refs)).join(', ') + (g.length > 6 ? ` and ${g.length - 6} more` : '');
   const panel = `<p>${n ? `<strong>${esc(label.split(' · ')[0])}</strong> <span class="m">${esc(names)}</span>` : ''}${nOwn ? `${n ? '<br>' : ''}<strong>${pinsNum(nOwn)} ${nOwn === 1 ? 'part needs' : 'parts need'} your own look</strong> <span class="m">${esc(own.map(x => refsLabel(x.refs)).join(', '))}</span>` : ''}</p>${pinsByHandHTML(w)}<p class="muted">Pins nobody has checked against a datasheet. Accept them as drawn (each stays listed as an accepted risk and can be revoked), or fetch the datasheets.</p>`;
-  const mine = {k: 'pins:wait', type: 'problem', tone: 'warn', label, title: 'Pins nobody has checked against a datasheet', panel, acts: pinsConfirmAllBtn() + fetch};
-  return (typeof nowChip === 'function' && nowChip('bom:pins', 'bom', {k: 'pins:wait', panel, acts: mine.acts})) || mine;       // the header's words for the same fact
+  // C42: one clear action per part inside the chip's own panel, so the header's "N parts' pins to check" leads to the place where they are checked
+  const rowsHTML = (w.groups || []).map(x => `<li class="unv-row"><span class="m">${esc(refsLabel(x.refs))}</span> ${esc(x.mpn || '')}${x.count > 1 ? ` <span class="muted">×${x.count}</span>` : ''} ${btn(x.own_look ? 'Look at the conflict' : (x.kind === 'polarised' ? 'Confirm polarity' : 'Confirm pins'), {kind: 'line', size: 'sm', act: 'confirm-pins', line: x.id, title: 'See the datasheet page next to the pins; one click records your decision'})}</li>`).join('');
+  const panel2 = panel + (rowsHTML ? `<ul class="pins-rows">${rowsHTML}</ul>` : '');
+  const mine = {k: 'pins:wait', type: 'problem', tone: 'warn', label, title: 'Pins nobody has checked against a datasheet', panel: panel2, acts: pinsConfirmAllBtn() + fetch};
+  return (typeof nowChip === 'function' && nowChip('bom:pins', 'bom', {k: 'pins:wait', panel: panel2, acts: mine.acts})) || mine;       // the header's words for the same fact
 }
 function dfmRecheckBusyNow() { return typeof dfmRecheckBusy !== 'undefined' && dfmRecheckBusy; }
 /* a row that needs its own look (a mismatch): its own pin button (the quick preview and the part panel) */
@@ -242,3 +245,14 @@ onAct('accept-all-pins', async () => {
     toast('Decisions revoked: the pins are unverified again');
   }});
 });
+
+/* C42: the header's "N parts' pins to check" opens the BOM page with the pins chip already open and flashing: the list of parts, each with its own button, is right there. */
+document.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('.vh-now[data-now="bom:pins"] [data-act="stage-next"]');
+  if (!b) return;
+  try { if (typeof NA_OPEN !== 'undefined') NA_OPEN.bom = 'pins:wait'; } catch (err) { /* the chip stays closed */ }
+  setTimeout(() => {
+    const panel = document.querySelector('#' + (typeof naChipId === 'function' ? naChipId('bom', 'pins:wait') : 'none'));
+    if (panel) { panel.hidden = false; panel.classList.add('flash'); try { panel.scrollIntoView({block: 'nearest'}); } catch (err) { /* a courtesy */ } }
+  }, 300);
+}, true);
