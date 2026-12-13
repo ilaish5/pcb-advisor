@@ -1688,13 +1688,13 @@ def _plan_placement(parts, footprints, outline, clearance_mm, keep, connector_di
         crystal and the caps allowed to stand IC_GAP_MM from the courtyard of the IC (instead of GAP_MM); that answer is taken when fewer
         crystals are then too far (or as many, and more parts placed). Returns how many of the crystals and caps found no place."""
         def load_bad(found, plist):
-            """How many mm the load caps of the crystals in this solution stand beyond their crystal pad, seen from the IC pin (a crystal placed
-            alone counts LOAD_NEAR_MM for each of its caps: they are placed after it, wherever there is room)."""
-            return round(sum((e[9] if len(e) > 9 else LOAD_NEAR_MM * len(loads_of(plist[i][1], plist[i][2]))) for i, e in found.items() if plist[i][0] == "x"), 1)
+            """How many mm the load caps chosen with their crystal in this solution stand beyond their crystal pad, seen from the IC pin
+            (a crystal placed alone has no caps chosen yet: 0)."""
+            return round(sum((e[9] if len(e) > 9 else 0.0) for i, e in found.items() if plist[i][0] == "x"), 1)
 
         sol, used_parts, wanted, far = neighbourhood_solution(ic)
         bad = load_bad(sol, used_parts)
-        if far or bad:          # the crystal or a load cap does not stand where it should: again with the courtyard of the IC allowed IC_GAP_MM close
+        if far:          # a crystal is too far: again with the courtyard of the IC allowed IC_GAP_MM close
             near_box[0] = placed[ic]["box"]
             try:
                 sol2, parts2, _, far2 = neighbourhood_solution(ic)
