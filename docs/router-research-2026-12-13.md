@@ -2,8 +2,9 @@
 
 Branch: `claude/router-research-1213` (research only, nothing merged). Base: main at `e112d65` (0939a27 + the live run log).
 Method: code reading plus offline Python experiments on the real board files of the 13/12 live run (`Final-E2E-1212`, its
-`.advisor-backup/` copies). Altium was not run. Every number below comes from a script run here; the scripts live in the session
-scratchpad and are described in the appendix, so they can be run again.
+`.advisor-backup/` copies). For Q1–Q4 Altium was not run. Q5, added at the owner's request, ran Altium on copies of the board
+only. Every number below comes from a script run here; the scripts live in the session scratchpad and are described in the
+appendix, so they can be run again.
 
 ## Summary
 
@@ -35,6 +36,14 @@ scratchpad and are described in the appendix, so they can be run again.
 
    The result is consistent with the shorter wiring, not the extra room, doing it. Size and placement changed together, so one
    run cannot separate them.
+5. **Altium's autorouter (Situs) works as a first pass when our planes are locked (Q5, live).** It is started from a script, and
+   its dialog is pressed by a posted button message. Our plane copper (151 objects) was locked and Mid-Layer 1 and 2 were kept off
+   routing, then Situs routed all 124 signal connections of the 60×60 board, BOOT0 included, in 5.6–7.3 min:
+   - After the repour: 0 open connections, both planes poured in one piece, 0 vias on an SMD pad.
+   - The result was the same in 2 runs.
+   - It left 5 short circuits and 6 clearance errors around the crystals, and 47 % more signal wire than our router.
+
+   A hybrid works if our own checker and our targeted rip-up clean up after it. See the integration plan in Q5.
 
 **Recommendation:**
 - Do steps 1–5 of the plan below (about 85 lines of Python in all, no new Pascal). With them, "Route the rest" on a 4-layer board:
@@ -317,6 +326,147 @@ What the numbers show:
   placer run.
 - The router change in Q2 makes the edge cases recoverable without a bigger board. It does not make up for a long-wired placement.
 - A cheap generic hint for the placer batch: report HPWL after placing, and prefer the candidate with the lower HPWL.
+
+## Q5 (added at the owner's request). Can Altium's own autorouter (Situs) do the first pass?
+
+Live test, 13/12 09:46–10:20, on a copy of the 60×60 31/32 board (`20261213-013342`). The copy lives in
+`C:\Users\Public\Documents\Altium\situs-test-1213\`. The project files were not touched, and the Altium lock was held for the
+whole test.
+
+**How it ran:**
+
+1. `RunProcess('PCB:AutoRoute')` with `Action=All`, from a sandbox script. It opens the modal `TSitusSetup` dialog ("Situs
+   Routing Strategies") and waits. This confirms the 23/10 note.
+2. `BM_CLICK` on the dialog's "Route All" button does nothing, because `TXPBitBtn` ignores it.
+3. A posted `WM_LBUTTONDOWN` / `WM_LBUTTONUP` addressed to that button works. This is the same way the MCP server's `run_drc`
+   presses "Run" (`altium-mcp/server/drc.py`). No real mouse is used, and nothing outside Altium is touched.
+4. Situs routed for about 2 minutes. `RunProcess` then returned, and the script ended normally.
+
+**Result:**
+
+| check | result |
+|---|---|
+| Signal nets | all routed, BOOT0 included (13 tracks). `get_unrouted_connections` reported 0 before the repour |
+| Clearance, short circuit, width (Altium DRC) | 0, 0, 0 |
+| Vias inside SMD pads | 0. No via touches a pad edge either |
+| Vias | 39, down from 96 |
+| Tracks per layer | top 280, bottom 28, **mid1 (GND plane) 7, mid2 (+3V3 plane) 5** |
+| Plane nets after the repour | **51 open connections**: GND 33, +3V3 18. The +3V3 pour on mid2 poured 0 regions |
+| Silk to solder mask | 16 hits, from new vias and tracks near reference designators |
+
+**Why the plane nets break:** "Lock All Pre-routes" is off by default, so Situs ripped up the drop vias that join the GND and
++3V3 pads to their planes; only 2 GND and 0 +3V3 vias are left. It treats the unrepoured pours as if they still connected those
+pads, and it routes signal tracks through both plane layers. Until the pours are repoured, the board looks complete
+(`get_unrouted_connections` = 0). After the repour, the planes are cut off.
+
+**What this means:**
+
+- Situs can be started from a script, using the same dialog press the MCP server already uses for DRC. The claim that it
+  "cannot run from a script" no longer holds. It does need a modal dialog pressed from outside, which is less robust than our own
+  router.
+- It closed the net our router could not close, at the same placement, in about 2 minutes, with clean clearances and no via in a
+  pad.
+- It does not respect our plane model. A first pass by Situs would need, before it runs:
+  - the planes kept off the routing layers, either as plane layers in the stack or with a routing-layers rule that excludes mid1
+    and mid2;
+  - the drop vias locked as pre-routes.
+  
+  After it runs, our own steps would follow: repour, check that every plane still reaches all its pads (`solid_cut` /
+  `pour_cut`), add missing drop vias, then run DRC.
+- **Not tested yet:**
+  - a run from a board with no copper;
+  - a run with mid1 and mid2 kept off the routing layers;
+  - how stable the result is from run to run;
+  - whether Situs ever puts a via in a pad on denser boards.
+
+  These are the next live checks, if this path is taken.
+
+### Second test: the hybrid (our planes and drop vias locked, Situs routes the signals)
+
+13/12 11:40–12:17. Two fresh copies (`situs60b`, `situs60c`) of the same 60×60 board, each prepared by a sandbox script:
+
+- All signal tracks, arcs and vias deleted (428 objects).
+- Every GND and +3V3 track and via locked (`Moveable := False`, 151 objects). The two pours were kept.
+- The `RoutingLayers` rule set to top and bottom only (`SetState_RoutingLayers(eMidLayer1/eMidLayer2, False)`).
+
+Then `PCB:AutoRoute` with `Action=All` ran, the dialog was pressed by posted button messages, the pours were repoured, and the
+board was saved and checked.
+
+| check | run 1 (`situs60b`) | run 2 (`situs60c`) |
+|---|---|---|
+| Situs time (RunProcess) | 339 s | 436 s |
+| Signal connections routed (Messages panel) | 124 of 124 | 124 of 124 |
+| Un-routed (Altium DRC after the repour) | **0** | **0** |
+| Planes after the repour | GND 1 piece, +3V3 1 piece | same |
+| Locked plane copper kept | 151 of 151 | 151 of 151 |
+| Tracks on mid1 / mid2 | 0 / 0 | 0 / 0 |
+| Vias (signal) | 85 (26) | 85 (26) |
+| Vias on or touching an SMD pad | 0 | 0 |
+| Short circuit / clearance (DRC) | **5 / 6** | **5 / 6** |
+| Width / hole-to-hole / mask sliver | 0 / 1 / 1 | 0 / 1 / 1 |
+| Silk to solder mask | 33 | 33 |
+| Signal wire length | 1174 mm | 1174 mm |
+
+**Reading the table:**
+
+- **The planes survive.** GND and +3V3 are complete after the repour. Our open-connection check on the read-back file (signal nets,
+  pours not read) is empty as well.
+  - `solid_cut` / `pour_cut` are methods of the planner and run on a plan, not on a drawn board. The equivalent check on a drawn
+    board is Altium's un-routed count after the repour, together with the number of poured pieces per plane. Both are clean here.
+- **Situs closes the pin our router could not reach.** BOOT0 is routed, at the same placement.
+- **Not clean on its own.**
+  - The 5 shorts and 6 clearance errors are all between crystal and reset nets beside U1, Y1 and Y2 (NRST × HSE_OUT,
+    OSC32_IN × OSC32_OUT, NRST × OSC32_OUT). They include a 27 mm straight OSC32_OUT track. "Rip-up Violations After Routing" was
+    off (the default), so Situs left the conflicts in place.
+  - Signal wire is 1174 mm against 801–822 mm from our router, at fewer vias.
+  - Silk-to-mask hits rise from 16 to 33.
+- **Stable.** The two runs gave identical counts, lengths and violations. Only the time varied, 339 s against 436 s.
+- **Altium stayed slow after run 2.** For about 15 minutes after `RunProcess` returned, the MCP could not start a script. Its log
+  shows requests picked up late ("No request file found"). The window still answered window messages, and the next try worked.
+  An integration must wait for Altium to come back, not treat this as a failure.
+
+### Conclusion and integration plan
+
+**Conclusion:** a hybrid works.
+1. Our planner lays down the planes and drop vias.
+2. They are locked, and Situs routes the signals on top and bottom only.
+3. Our checker and rip-up clean up after Situs.
+
+It is not a replacement for our router. On its own, Situs leaves shorts, so it must never be the final word. It is worth having
+as a first pass or as a recovery when our router leaves nets open.
+
+**Steps:**
+
+| # | step | file | size |
+|---|---|---|---|
+| 1 | `SITUS` command: lock the plane-net copper, switch the plane layers off in `RoutingLayers`, `RunProcess('PCB:AutoRoute')`, put the rule back, repour, save. Answer `OK <seconds>` | `bridge/AdvisorBridge.pas` | ~45 |
+| 2 | Dialog presser: a thread that waits up to 60 s for `TSitusSetup` of the Altium process and posts `WM_LBUTTONDOWN` / `WM_LBUTTONUP` to "Route All". On a timeout it closes the dialog (WM_CLOSE = Cancel) and reports "not started" | `bridge.py` (new helper, same pattern as altium-mcp `drc.py`) | ~45 |
+| 3 | `route_on(..., engine="situs")`: plan and draw the planes and drop vias first (the existing planes-only path), then send `SITUS` with the presser running and a timeout of ~15 min. The UI shows elapsed time every 10 s, as the 120 s segment rule asks | `bridge.py` | ~60 |
+| 4 | Cleanup: read the board back, map Altium's DRC short-circuit and clearance pairs, and our `unrouted`, to nets. Run the rest path with only those nets ripped up and rerouted by our router (the targeted rip-up of Q2 step 5) | `bridge.py`, `route.py` | ~40, on top of Q2 steps 1–5 |
+| 5 | Accept only when Altium's DRC shows 0 un-routed, 0 short circuits and 0 clearance errors, each plane is one piece after the repour, and no via sits on an SMD pad. Otherwise restore the backup and fall back | `bridge.py` | ~25 |
+| 6 | Offer: "Route with Altium's router" only for a board our router left open, or as an engine choice. Never silently | `stages.py`, UI | ~20 |
+| 7 | Tests (stubbed `run_commands` and presser): dialog found and pressed; dialog not found, so Cancel and fall back; shorts handed to the rest path; acceptance gate | `tests/test_route_situs.py` | ~120 |
+
+That is about 235 lines of Python and 45 of Pascal, on top of the Q2 plan, which step 4 needs.
+
+**Risks:**
+
+- **The dialog press is UI automation.** Altium's dialog, its class name (`TSitusSetup`) or its button text could change in
+  another version. The fallback: if the dialog is not seen within 60 s, or Situs does not return within the limit, close the
+  dialog with WM_CLOSE (Cancel), restore the backup and run our own router. No dialog is ever left open.
+- **Situs settings are per user.** The strategy, "Lock All Pre-routes" and "Rip-up Violations" come from the user's last choice in
+  the dialog. The test used the default strategy. Turning on "Rip-up Violations After Routing" may remove the shorts. That needs one
+  check box pressed the same way, and it is untested.
+- **Run time.** 6–7 min on this board, in one blocking `RunProcess`, so it cannot be split into 120 s steps. Progress can only be
+  elapsed time. Altium can then stay slow for minutes, so the next command has to wait and retry.
+- **Wire length and silk.** 47 % more signal wire, and double the silk-to-mask hits. For a student board that is acceptable but
+  not good, and our router's result should be preferred when both finish.
+- **Not yet tested:**
+  - a 2-layer board with a bottom GND pour;
+  - a denser board, where a via in a pad could appear;
+  - a student's custom strategy left in the dialog.
+
+**Fallback order:** our router, then targeted rip-up (Q2), then Situs (this plan), then the student.
 
 ## Appendix: experiment scripts (not committed)
 

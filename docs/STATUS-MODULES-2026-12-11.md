@@ -183,7 +183,7 @@ Test counts below: `grep -h "^def test_" <files> | wc -l`, top-level test functi
 
 - **Does:** installs the app and runtime, doctor and update checks. Files: `install.bat`, `install.ps1`, `install.sh`, `INSTALL-AGENT.md`, `SETUP-PROMPT.md`, `start.bat`, `start.sh`, `scripts/doctor.py`, `update.py`, `runtime_pack.py`, `ui/js/update.js`, `.github/workflows/install.yml`.
 - **Tests:** about 181 tests (`test_install_scripts`, `test_doctor`, `test_update*`, `test_runtime_pack`, `test_workspace`, `test_pcb_cli_errors`, `test_first_run_fixes`, `test_project_guard`, `test_static_gates`). CI `install.yml` exists (workflow only; I did not read its results).
-- **Latest live:** none. All rounds ran on an already-installed `PCB_ADVISOR_HOME` (`C:\Users\ilaish\pcb-home-1206`). The only install-area fix on this history is P19 (54f3b96).
+- **Latest live:** none. All rounds ran on an already-installed `PCB_ADVISOR_HOME` (`C:\Users\<user>\pcb-home-1206`). The only install-area fix on this history is P19 (54f3b96).
 - **Open findings:** none known; none tested live. The 5-6/12 cloud round tested a new user without Altium and signed in part (VERDICT).
 - **Fix-break history:** `install.*` and `doctor.py` have no commits after 5/12 in this history. Nothing to compare.
 - **Verdict: Not checked live.**
