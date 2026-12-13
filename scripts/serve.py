@@ -1226,9 +1226,11 @@ def _bare_affirmative(kind, text, prev_agent="", sheet=""):
 
     nouns = _OBJ_ANY | set(_OBJ_KIND[kind].split()) | {x for x in _TOKEN_SPLIT.split(str(sheet).lower()) if x}      # only a target noun takes a bound prefix ("בהמשך" is not "ב" + "המשך")
 
+    quoted = set(re.findall(r"\d+", str(prev_agent)))      # the part count the question quoted; any other number is another target, never a grant
+
     def known(x):
-        # a number (the sheet id or the part count the question quoted) or a Hebrew word with one bound prefix letter ("בגיליון" = ב + "גיליון") is the same word
-        return x in allowed or x.isdigit() or (len(x) > 2 and x[0] in "בלהו" and _HE_LETTER.match(x[1]) is not None and x[1:] in nouns)
+        # a number (the sheet id is in `allowed`; the part count the question quoted) or a Hebrew word with one bound prefix letter ("בגיליון" = ב + "גיליון") is the same word
+        return x in allowed or (kind == "place" and x.isdigit() and x in quoted) or (len(x) > 2 and x[0] in "בלהו" and _HE_LETTER.match(x[1]) is not None and x[1:] in nouns)
     if not all(known(x) for x in toks):
         return False
     if any(w.search(str(text)) for k, w in _OTHER_WORK.items() if k != kind):       # names another job as well
@@ -3131,7 +3133,7 @@ def _apply_actions(project, actions, sess=None, last_user="", meta=None, turn_st
                     refused.append(f"{kind}: not run. {why}")
                     if meta is not None:
                         meta.setdefault("consent_refused", set()).add("draw")
-                    if replace_confirm("draw", a, last_user, meta, project, previous_agent_text(chat, last_user)) and meta is not None:
+                    if meta is not None and "confirm" not in meta and replace_confirm("draw", a, last_user, meta, project, previous_agent_text(chat, last_user)):      # one question per turn: a second refusal stays a red failure
                         meta.setdefault("held", []).append(refused[-1])      # this refusal is answered by the server's own one-click question
                     continue
                 try:
@@ -3151,7 +3153,7 @@ def _apply_actions(project, actions, sess=None, last_user="", meta=None, turn_st
                     refused.append(f"{kind}: not run. {why}")
                     if meta is not None:
                         meta.setdefault("consent_refused", set()).add(step)
-                    if replace_confirm(step, a, last_user, meta, project, previous_agent_text(chat, last_user)) or _action_confirm(step, a, last_user, meta):       # an ambiguous yes gets a one-click confirm, not a silent refusal
+                    if meta is not None and "confirm" not in meta and (replace_confirm(step, a, last_user, meta, project, previous_agent_text(chat, last_user)) or _action_confirm(step, a, last_user, meta)):       # an ambiguous yes gets a one-click confirm, not a silent refusal; one question per turn
                         if meta is not None:
                             meta.setdefault("held", []).append(refused[-1])      # this refusal is answered by the server's own one-click question
                     continue

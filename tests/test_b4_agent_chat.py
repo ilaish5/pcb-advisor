@@ -82,7 +82,7 @@ def test_defect1_a_hebrew_or_quoted_answer_to_the_replace_question_is_a_grant():
         assert serve._replace_band("draw", d, text, QHE) == "grant", text
     p = {"replace": True}
     assert serve._replace_band("place", p, "Yes, replace all 33 parts and their copper", QP) == "grant"
-    assert serve._replace_band("place", p, "כן, תחליף את כל 33 הרכיבים", "להחליף את כל המיקום?") == "grant"
+    assert serve._replace_band("place", p, "כן, תחליף את כל 33 הרכיבים", "להחליף את כל המיקום, כל 33 הרכיבים?") == "grant"
     assert serve._replace_band("route", p, "כן, תחליף את כל המסלולים בלוח", "להחליף את כל המסלולים בלוח?") == "grant"
     # an exception / condition is still not a grant
     for text in ("כן, תחליף את הציור של הגיליון אבל תשאיר את C1", "yes replace all 33 parts and keep U1", "yes replace all parts and their copper except J1"):
@@ -115,3 +115,26 @@ def test_defect5_the_fix_rule_does_not_promise_one_change_with_an_unapproved_net
     rules = (ROOT / "runtime" / "AGENTS.md").read_text(encoding="utf-8")
     assert "ONE approvable change" not in rules and "never write the new part's pins in the same turn as its card" in rules
     assert "A `ledger.track` step is only for what no tool of yours can do" not in rules
+
+
+def test_rereview_a_number_only_grants_for_its_own_target():
+    q3 = "Replace the drawing on sheet 02? Answer yes/no."
+    d = {"sheet": "02"}
+    assert serve._replace_band("draw", d, "כן, תחליף את הציור בגיליון 03", q3) == "confirm"
+    assert serve._replace_band("draw", d, "yes, replace the drawing on sheet 33", q3) == "confirm"
+    assert serve._replace_band("draw", d, "yes, replace the drawing on sheet 02", q3) == "grant"
+    qp = "Replace the whole placement, all 33 parts and their copper?"
+    assert serve._replace_band("place", {}, "Yes, replace all 33 parts", qp) == "grant"
+    assert serve._replace_band("place", {}, "Yes, replace all 34 parts", qp) == "confirm"
+
+
+def test_rereview_one_question_per_turn_and_a_plain_file_name_is_not_a_step():
+    src = (ROOT / "scripts" / "serve.py").read_text(encoding="utf-8")
+    assert src.count('"confirm" not in meta and') == 2
+    meta = {}
+    a = {"replace": True, "sheet": "02"}
+    assert serve.replace_confirm("draw", a, "yes, replace it but keep the LEDs", meta, None, Q)
+    first = dict(meta["confirm"])
+    assert "confirm" in meta and first["question"]
+    js = (ROOT / "ui" / "js" / "chat.js").read_text(encoding="utf-8")
+    assert ".some(k => k.split('.')[0] === m[1].split('.')[0])" in js

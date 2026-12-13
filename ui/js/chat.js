@@ -664,7 +664,8 @@ function chatStepWords(id, he) {
 }
 function chatRefusedParts(s, he) {
   const m = /^\s*([a-z_]+(?:\.[a-z_]+)+)\s*:\s*([\s\S]*)$/.exec(s);
-  if (!m) return {head: '', why: s};
+  /* only a tool id (its namespace is one the table knows) is a step; "notes.md: ..." is plain text */
+  if (!m || !Object.keys(CHAT_NOT_RUN_EN).some(k => k.split('.')[0] === m[1].split('.')[0])) return {head: '', why: s};
   let why = m[2].replace(/^not run\.?\s*/i, ''), sheet = '';
   const sh = /^([\w.\-]+) refused:\s*([\s\S]*)$/i.exec(why);
   if (sh) { sheet = sh[1]; why = sh[2]; }
