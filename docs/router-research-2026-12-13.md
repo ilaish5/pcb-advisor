@@ -216,15 +216,24 @@ current and estimate inputs (BOOT0 has none).
 The cells searched are about (grid cells × layers × 3 width options), so each search **exhausted the reachable area**. It did not
 run out of budget.
 
-FLOOD_PLACEHOLDER
+A flood fill (`e4_flood.py`) shows where the net is shut in. It uses the narrowest width (0.127 mm), the same blocked cells as the
+search, and steps across layers wherever a via may stand:
+
+| pad | cells reached (top / bottom / Mid-Layer 2) | via sites reached | other nets' copper within 1.5 mm |
+|---|---|---|---|
+| SW2-1 (switch) | 283,266 / 319,998 / 340,609, almost the whole board | 737,625 | none |
+| U1-44 (MCU pin) | **26 / 0 / 0, the pad's own cells only** | **0** (with via-in-pad also 0) | SD_CD 3, I2C_SDA 6, I2C_SCL 4, GND 4, LED2 2, SPI2_SCK 2 |
+
+So the MCU pin is sealed **at the pin itself**. The tracks of its neighbours, among them the SD_CD track that the live failure text
+names, pass right at the end of the pin, and not one cell outside the pad is free for a 0.127 mm track.
 
 What each lever is worth here:
 - **Narrower neck:** already in use. The board's `width_min` is 0.127 mm (`NECK_MIN`), and BOOT0's options already include
   `(0.2032, neck 0.127)`. No lever is left.
 - **Via-in-pad:** no effect in the experiment. A 0.61 mm via plus 0.152 mm clearance needs 0.457 mm from the via centre to the
   next pin. The next LQFP pin edge is 0.36 mm from the pin centre (0.5 mm pitch, 0.28 mm pins), so a through via cannot sit in
-  such a pin. It would need a laser microvia, which is a cost step at JLC (HDI) and outside a student board. At the switch end it
-  would fit, but that end was not the closed one.
+  such a pin. The flood fill confirms it: 0 via sites at U1-44 with via-in-pad allowed. It would need a laser microvia, which is a
+  cost step at JLC (HDI) and outside a student board. At the switch end it would fit, but that end was already open.
 - **One more signal layer:** no effect. A track reaches Mid-Layer 2 only through a via, and the walled-in pin has no via site it
   can reach. More layers help only where congestion is between pins, not at a pin's own exit.
 - **Rip-up (moving the tracks that wall the pin in):** the only lever that acts here. Evidence: with *no part moved*, the full
