@@ -112,11 +112,11 @@ function outReadyCard(inPanel) {
     : drc.state !== 'checked'
     ? `DRC: the board check is ${esc(String(drc.state).replace('_', ' '))}. ${esc(drc.why || '')}`
     : `DRC: ${drc.not_routed > 0 ? `${drc.not_routed} not routed yet (press Route board) · ` : ''}${(bc['JLC-reject'] || 0) + (bc.unclassified || 0)} to fix · ${bc['JLC-accept'] || 0} OK at JLC · ${bc.cosmetic || 0} cosmetic${/in all/.test(drc.scope || '') ? '' : ` (${drc.total} violation${drc.total === 1 ? '' : 's'} in all)`}. ${esc(drc.scope || '')}`;       // the same words and numbers as the board-check chip on Layout and Rules
+  const row = (open, html, link, cls) => `<li class="${cls || (open ? 'warn' : 'ok')}"><span class="out-rd-t">${html}</span> <span class="out-rd-acts">${link}</span></li>`;
   const pins = item('unverified_parts'), conds = item('open_conditions'), nopn = item('no_supplier_pn');
   // C40: every BOM line with no supplier part number is an open order check (the JLC BOM csv has an empty LCSC Part # for it), with its own action
   const nopnRow = nopn ? row(true, `${nopn.count} BOM line${nopn.count === 1 ? '' : 's'} without a supplier part number: ${esc((nopn.lines || []).slice(0, 12).join(', '))}. JLC cannot match ${nopn.count === 1 ? 'it' : 'them'} to a part.`,
-    (nopn.lines || []).slice(0, 6).map(k => btn(`Find a part for ${k}`, {kind: 'link', size: 'sm', act: 'bom-find-mpn', line: k, title: 'Ask the agent to propose a part number for this line. You approve it as usual.'})).join(' ') + ' ' + btn('Open BOM', {kind: 'link', size: 'sm', page: 'bom'})) : '';
-  const row = (open, html, link, cls) => `<li class="${cls || (open ? 'warn' : 'ok')}"><span class="out-rd-t">${html}</span> <span class="out-rd-acts">${link}</span></li>`;
+    (nopn.lines || []).slice(0, 6).map(k => (((typeof lineByKey === 'function' && lineByKey(k)) || {}).mpn ? btn(`Find the LCSC code for ${k}`, {kind: 'link', size: 'sm', act: 'bom-find-lcsc', line: k, title: 'The line has a part number but no supplier code. Ask the agent for the LCSC code of that same part. You approve it as usual.'}) : btn(`Find a part for ${k}`, {kind: 'link', size: 'sm', act: 'bom-find-mpn', line: k, title: 'Ask the agent to propose a part number for this line. You approve it as usual.'}))).join(' ') + ' ' + btn('Open BOM', {kind: 'link', size: 'sm', page: 'bom'})) : '';
   const unch = item('route_unchecked');       // the check cannot say whether every net is routed: never a pass; Make anyway is recorded as "not checked"
   const rej = bc['JLC-reject'] || 0;       // listed rejects count whatever the state of the report (a partial read still shows them)
   const anyway = (rej ? ' ' + btn(outAnywayLabel('reject', rej), {kind: 'link', size: 'sm', act: 'out-make-anyway', what: 'reject', title: 'Makes the files once with these rejects open and lists them in the order manifest'}) : '')
@@ -581,8 +581,9 @@ onAct('jlc-order-zip', async (el, d, e) => {       // C41: BOM + CPL are made fr
     await refresh(true);
     const gaps = (r.missing || []).filter(m => m.level === 'problem').map(m => m.layer.toLowerCase());
     const miss = r.missing_assembly || [];
-    toast(`JLC zip made: ${(r.order_zip_files || []).length} files${miss.length ? `. Without the ${miss.join(' and ')}: not made yet` : ''}${gaps.length ? `. Gerber layers missing: ${gaps.join(', ')}` : ''}`,
-      {label: 'Download', onClick: () => bomDownload(r.order_zip)}, {bad: !!(miss.length || gaps.length)});
+    const warns = (r.warnings || []).filter(w => typeof w === 'string' && w);       // the pins warning, the unmade or old BOM/CPL, lines with no LCSC code: a zip with open items is never said in a calm tone
+    toast(`JLC zip made: ${(r.order_zip_files || []).length} files${miss.length ? `. Without the ${miss.join(' and ')}: not made yet` : ''}${gaps.length ? `. Gerber layers missing: ${gaps.join(', ')}` : ''}${warns.length ? `. Open: ${warns.slice(0, 3).join(' ')}` : ''}`,
+      {label: 'Download', onClick: () => bomDownload(r.order_zip)}, {bad: !!(miss.length || gaps.length || warns.length || r.pins_warning)});
     bomDownload(r.order_zip);
   } finally { outJlcBusy = false; }
 });

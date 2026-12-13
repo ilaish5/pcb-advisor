@@ -1034,7 +1034,12 @@ def propose_bom(project, line, changes, reason="", sources=(), library=None, ses
     if line in existing and {"lcsc", "package", "mpn", "footprint_lock"} & set(changes):
         try:                               # C13: a swap says whether the library build is known to make the replacement (cheap, offline); the student sees it on the card
             import partlib
-            ok, why = partlib.build_known(project, {**existing[line], **{k: v for k, v in changes.items() if k in ("lcsc", "package", "mpn")}})
+            after = {**existing[line], **{k: v for k, v in changes.items() if k in ("lcsc", "package", "mpn")}}
+            if "lcsc" in changes or ("mpn" in changes and changes["mpn"] != existing[line].get("mpn")):
+                after.pop("code", None)         # the old part's codes are not the replacement's: only the card's own lcsc counts
+                if "lcsc" not in changes:
+                    after["lcsc"] = ""
+            ok, why = partlib.build_known(project, after)
             rec["build_known"] = bool(ok)
             rec["build_note"] = why[0].upper() + why[1:]
         except Exception:      # noqa: BLE001 - no verdict is better than a wrong one
@@ -5189,11 +5194,13 @@ def _short_note(text, n=60):
 _NO_FOOTPRINT = "no footprint could be made from the supplier's data"
 
 
-def plain_library_issue(text):
+def plain_library_issue(text, built=False):
     """A library-build note in plain words when it is a raw tool failure (the downloader's "[ERROR]" text, "is not one the tool generates",
     "no package"): the student reads "no footprint could be made from the supplier's data", the raw text stays in the part's details. Else the text itself."""
     t = " ".join(str(text).split())
     low = t.lower()
+    if built:        # the build went on after a failed download (vendor zip / generated): the note is a side remark, not "no footprint"
+        return t
     if ("is not one the tool generates" in low or "has no package" in low or "could not run easyeda2kicad" in low
             or (re.match(r"easyeda \S+: ", low) and re.search(r"error|failed|not found|exit code", low))):
         return _NO_FOOTPRINT
@@ -5209,7 +5216,7 @@ def library_issue_labels(m):
         f = found.get(t)
         w = _OFFSET_WORDS.get((f or {}).get("code"), "") if f else ""
         # only offset findings exist today; a finding of another kind reads "check placement" until it has its own words
-        w = w or (_short_note(plain_library_issue(t)) if not f else "check placement")
+        w = w or (_short_note(plain_library_issue(t, bool(m.get("built")))) if not f else "check placement")
         if w and w not in out:
             out.append(w)
     return out
@@ -5268,7 +5275,7 @@ def library_view(project):
                      "ds_unreadable": _ds_unreadable(project, l, e),
                      "issue_list": issues, "issue_what": library_issue_labels(m), "source": m.get("source", ""), "build_status": m.get("status", ""), "built": bool(m.get("built")),
                      "vendor_zip": m.get("vendor_zip", ""), "package": l.get("package", ""),
-                     "issue_plain": [plain_library_issue(t) for t in issues]})
+                     "issue_plain": [plain_library_issue(t, bool(m.get("built"))) for t in issues]})
     return rows
 
 

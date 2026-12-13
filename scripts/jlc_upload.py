@@ -579,7 +579,12 @@ def order_package(project: str) -> dict[str, Any]:
     extra = [(f"{name}_BOM_jlc.csv", "BOM"), (f"{name}_cpl.csv", "CPL")]
     out = order_zip_path(project)
     tmp = out.with_name(out.name + ".part")
-    added, missing = [], []
+    added, missing, stale = [], [], []
+    try:
+        import lineage
+        recs = lineage.latest(project)
+    except Exception:       # noqa: BLE001 - freshness unknown: the files are zipped, said nowhere as stale
+        lineage, recs = None, {}
     with zipfile.ZipFile(src) as zin, zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as z:
         for i in zin.infolist():
             z.writestr(i.filename, zin.read(i.filename))
@@ -588,12 +593,29 @@ def order_package(project: str) -> dict[str, Any]:
             if f.is_file():
                 z.write(f, arcname=fname)
                 added.append(fname)
+                try:        # a file the export failed to renew is old: it is zipped, but the page says it is not the current design
+                    rec = recs.get(lineage._key(project, f)) if lineage else None
+                    if rec and lineage.check(project, rec)["status"] != "fresh":
+                        stale.append(what)
+                except Exception:       # noqa: BLE001
+                    pass
             else:
                 missing.append(what)
     os.replace(tmp, out)
     res["order_zip"] = out.name
     res["order_zip_files"] = [e["name"] for e in res.get("files", [])] + added
     res["missing_assembly"] = missing
+    res["stale_assembly"] = stale
+    for what in stale:
+        res.setdefault("warnings", []).append(f"The {what} in the zip is older than the design: it was not made again. Make it again, then make the zip.")
+    try:        # JLC cannot match a line with an empty LCSC Part #: the zip says so (the same lines as the BOM csv, export_bom.table)
+        from skills import export_bom
+        needs = export_bom.table(project, "jlc")["needs_lcsc"]
+    except Exception:       # noqa: BLE001
+        needs = []
+    res["needs_lcsc"] = needs
+    if needs:
+        res.setdefault("warnings", []).append(f"{len(needs)} BOM line(s) have no LCSC Part # in the zip: {', '.join(needs[:8])}{' ...' if len(needs) > 8 else ''}. JLC cannot match them to a part.")
     return res
 
 
