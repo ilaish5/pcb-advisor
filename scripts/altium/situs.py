@@ -208,6 +208,46 @@ def trackdel_commands(pcb, stubs):
     return [("TRACKDEL", str(pcb), str(t["layer"]), f"{t['x1_mm']:.4f}", f"{t['y1_mm']:.4f}", f"{t['x2_mm']:.4f}", f"{t['y2_mm']:.4f}") for t in stubs]
 
 
+_SIDE = re.compile(r"\b(Pad|Via|Track)\b\s*([A-Za-z]{1,4}\d+-[^\s(]+)?\s*((?:\(\s*-?[\d.]+\s*(?:mm|mil)?\s*,\s*-?[\d.]+\s*(?:mm|mil)?\s*\)\s*){1,2})", re.I)
+_PT = re.compile(r"\(\s*(-?[\d.]+)\s*(mm|mil)?\s*,\s*(-?[\d.]+)\s*(mm|mil)?\s*\)", re.I)
+
+
+def violation_nets(lines, doc, skip=(), tol=0.02):
+    """[net] that the shorts and clearance errors of Altium's check (report lines) are between: each side (a pad by name, a via or a track by its
+    coordinates, in the report's mm or mil) is looked up on the board `doc`. A side that cannot be placed names no net (the gate then sees the
+    error). Nets in `skip` (the locked planes) are never named: only the signal side is taken up and routed again."""
+    pads = {(p.get("ref"), str(p.get("name"))): p.get("net") for p in doc.get("pads", []) if p.get("ref")}
+    out = []
+    for line in lines or []:
+        if not str(line).startswith(("Short-Circuit", "Clearance")):
+            continue
+        for kind, name, pts in (m.groups() for m in _SIDE.finditer(str(line))):
+            xy = [(float(x) * (0.0254 if (ux or "mm").lower() == "mil" else 1), float(y) * (0.0254 if (uy or "mm").lower() == "mil" else 1))
+                  for x, ux, y, uy in _PT.findall(pts)]
+            net = None
+            if kind.lower() == "pad" and name:
+                ref, _, pin = name.rpartition("-")
+                net = pads.get((ref, pin))
+            elif kind.lower() == "via":
+                net = next((v.get("net") for v in doc.get("vias", []) if math.hypot(v["x_mm"] - xy[0][0], v["y_mm"] - xy[0][1]) <= max((v.get("dia_mm") or 0) / 2, tol)), None)
+            elif kind.lower() == "track":
+                net = next((t.get("net") for t in _tracks(doc) if rt._pt_seg(xy[0][0], xy[0][1], t["x1_mm"], t["y1_mm"], t["x2_mm"], t["y2_mm"]) <= (t.get("width_mm") or 0) / 2 + tol), None)
+            if net and net not in skip and net not in out:
+                out.append(net)
+    return out
+
+
+def track_key(t):
+    a, b = sorted(((round(t["x1_mm"], 3), round(t["y1_mm"], 3)), (round(t["x2_mm"], 3), round(t["y2_mm"], 3))))
+    return (t["net"], t["layer"], a, b)
+
+
+def new_stubs(doc, before, pour_nets=()):
+    """The dead stubs of `doc` that were not on the board `before`: only what this run's autorouter can have left is taken away or counted."""
+    known = {track_key(t) for t in _tracks(before)}
+    return [t for t in dangling(doc, pour_nets) if track_key(t) not in known]
+
+
 # ---- the acceptance gate ----
 
 def gate(open_nets, stubs, drc, plane_problems):
@@ -234,7 +274,7 @@ class Env:
     """What the run needs from Altium and the bridge. Fields (callables unless said): run(commands, **kw) -> log lines;
     report(info); backup() -> folder; restore(folder) -> bool; read() -> board dict; open_nets(doc) -> [net]; drc() -> {rule: count};
     plane_problems(doc) -> [text]; rest(nets) -> our router's result dict; pids() -> Altium's process ids; busy(exc) -> True for 'Altium is not
-    answering' errors, which are waited out; drawn_nets(doc) -> nets with copper; win: a Win; pour_nets: set; lock_nets(doc, open) -> [net]; off_layers: [mid1, ...];
+    answering' errors, which are waited out; drawn_nets(doc) -> nets with copper; bad_nets(doc) -> nets with a short or clearance error (a check of the board); win: a Win; pour_nets: set; lock_nets(doc, open) -> [net]; off_layers: [mid1, ...];
     sleep, clock."""
 
     def __init__(self, **kw):
@@ -259,9 +299,10 @@ def _wait_retry(env, fn, text, phase, phases):
         except Exception as exc:       # noqa: BLE001 - only Altium's "not answering" is waited for
             if not env.busy(exc) or env.clock() - t0 >= WAIT_LIMIT_S:
                 raise
+            why = re.sub(r"\*+", "", str(exc)).strip()[:140]
         end = env.clock() + 15
         while env.clock() < end:
-            _say(env, f"{text} (Altium is busy; waiting for it to answer, {int(env.clock() - t0)} s)", phase, phases, elapsed=round(env.clock() - t0, 1))
+            _say(env, f"{text} (waiting for Altium, {int(env.clock() - t0)} s: {why})", phase, phases, elapsed=round(env.clock() - t0, 1))
             env.sleep(TICK_S)
 
 
@@ -301,7 +342,13 @@ def run(env, prj, pcb, open_nets):
 
         def beat():             # the blocking run says what it waits for at least every BEAT_S (the bridge's own heartbeat repeats the stage too)
             while not tick.wait(BEAT_S):
-                _say(env, f"Altium's autorouter is routing the {n} open net{'s' if n != 1 else ''} ({int(env.clock() - t0)} s)", 2, P, open=n, elapsed=round(env.clock() - t0, 1))
+                state = (held.get("p").result if held.get("p") else {}).get("state")
+                secs = int(env.clock() - t0)
+                if state in ("no_dialog", "cancelled"):      # the dialog was not pressed, so Altium is not routing: say what it is waited for
+                    text = f"Altium has not answered yet; its autorouter dialog was not pressed ({secs} s). Waiting for it to give the script back"
+                else:
+                    text = f"Altium's autorouter is routing the {n} open net{'s' if n != 1 else ''} ({secs} s)"
+                _say(env, text, 2, P, open=n, elapsed=round(env.clock() - t0, 1))
 
         def attempt():          # a new presser for each send: one that waited for a run that was never sent must not press a later dialog
             if held.get("p"):
@@ -316,8 +363,8 @@ def run(env, prj, pcb, open_nets):
         finally:
             tick.set()
             if held.get("p"):
+                held["p"].stop.set()          # the run is over: a presser still waiting for a dialog stops waiting now
                 held["p"].join(15)
-                held["p"].stop.set()
         presser = held["p"]
         state = presser.result
         if state["state"] != "pressed":
@@ -332,32 +379,37 @@ def run(env, prj, pcb, open_nets):
         _say(env, "Saving, then removing dead track stubs Altium's autorouter left", 3, P)
         _wait_retry(env, lambda: env.run([("PROJECT", str(prj)), ("PCBSAVE", str(pcb))]), "Saving the board", 3, P)
         doc1 = env.read()
-        stubs = dangling(doc1, env.pour_nets)
+        stubs = new_stubs(doc1, doc0, env.pour_nets)
         if stubs:
             _wait_retry(env, lambda: env.run([("PROJECT", str(prj))] + trackdel_commands(pcb, stubs) + [("PCBSAVE", str(pcb))]), "Removing dead stubs", 3, P)
             doc1 = env.read()
             env.report({"event": {"text": f"{len(stubs)} dead track stubs removed", "ok": True}})
         left = list(env.open_nets(doc1))
         by_altium = [x for x in open_nets if x not in left]
+        # a short or a clearance error that is left (the rip-up box could not be made sure of) is treated like an open net: taken up, routed again
+        bad = [x for x in env.bad_nets(doc1) if x not in left]
+        if bad:
+            env.report({"event": {"text": f"{len(bad)} net{'s' if len(bad) != 1 else ''} with a short or clearance error ({', '.join(map(str, bad[:4]))}) will be routed again by our router", "ok": None}})
         # --- our router closes what is left (the rest path on the drawn board) ---
         by_us = []
-        if left:
-            _say(env, f"Our router is closing the {len(left)} net{'s' if len(left) != 1 else ''} Altium's autorouter left open ({', '.join(map(str, left[:3]))}{', ...' if len(left) > 3 else ''})", 4, P, open=len(left))
+        if left or bad:
+            _say(env, f"Our router is closing the {len(left)} net{'s' if len(left) != 1 else ''} Altium's autorouter left open ({', '.join(map(str, left[:3]))}{', ...' if len(left) > 3 else ''})"
+                 + (f" and fixing {len(bad)} with errors" if bad else ""), 4, P, open=len(left))
             try:
-                env.rest(left)
+                env.rest(left + bad)
             except Exception as exc:       # noqa: BLE001 - the gate below sees what is still open and puts our own result back
                 env.report({"event": {"text": f"Our router could not close them: {str(exc)[:160]}", "ok": False}})
         # --- the gate ---
         _say(env, "Checking the board in Altium: open nets, shorts, clearance, dead stubs, planes", 5, P)
         doc2 = env.read()
         final_open = list(env.open_nets(doc2))
-        stubs2 = dangling(doc2, env.pour_nets)
+        stubs2 = new_stubs(doc2, doc0, env.pour_nets)
         drc = env.drc()
         why = gate(final_open, stubs2, drc, env.plane_problems(doc2))
         if why:
             return give_up("kept_ours", "Altium's autorouter did not give a clean board (" + "; ".join(why) + "). I kept our own best result.", why,
                            engines={"Altium's autorouter": by_altium}, still_open=final_open)
-        by_us = [x for x in left if x not in final_open]
+        by_us = [x for x in left + bad if x not in final_open]
         engines = {"our router": before_nets, "Altium's autorouter": by_altium, "our router, after Altium's": by_us}
         said = (f"Altium's autorouter routed {len(by_altium)} net{'s' if len(by_altium) != 1 else ''} ({', '.join(map(str, by_altium[:6]))}); "
                 + (f"our router closed {len(by_us)} more it left open ({', '.join(map(str, by_us[:6]))}); " if by_us else "")

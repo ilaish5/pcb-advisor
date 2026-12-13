@@ -2616,6 +2616,8 @@ begin
                     if R.GetState_RoutingLayers(L) then Was.Add(IntToStr(L)) ;
                     SetRuleLayer(B, R, L, False);
                 end;
+        O := OpenDocOf(Path);
+        if (O <> nil) then O.Focus;          { PCB:AutoRoute acts on the focused PCB document }
         ResetParameters;
         AddStringParameter('Action', 'All');
         RunProcess('PCB:AutoRoute');

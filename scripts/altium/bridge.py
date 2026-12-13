@@ -361,6 +361,9 @@ def _x2_windows():
         return []
 
 
+_OWN_DIALOGS = ("TSitusSetup",)       # the autorouter's dialog is pressed by altium/situs.py a moment after it opens: not a window that blocks the step
+
+
 def modal_blocker(windows):
     """The plain sentence for a window of Altium that blocks it, or "". Narrow on purpose (a false positive blocks every step; when in doubt
     it says nothing): a modal is a visible, enabled, titled window OWNED BY a visible top-level Altium window that is disabled. A window
@@ -375,7 +378,7 @@ def modal_blocker(windows):
         return ""
     off = {w["hwnd"] for w in windows if w.get("visible") and not w.get("enabled", True) and not w.get("owner") and w.get("title")}
     owned = [w for w in windows if w.get("visible") and w.get("enabled", True) and w.get("owner") in off and w.get("title")
-             and not w.get("tool")]
+             and not w.get("tool") and w.get("cls") not in _OWN_DIALOGS]
     for w in owned:
         if w["title"].strip().lower() == "sign in":
             return SIGN_IN_OPEN
@@ -4710,7 +4713,21 @@ def route_pcb(project, replace=False, keep_partial=False, keep_hand=True):
 def _situs_busy(exc):
     """Altium's own "not answering" / "did not start the script" errors: nothing was sent, so waiting and sending again is safe."""
     text = str(exc)
-    return isinstance(exc, BridgeError) and (text.startswith(BUSY) or text.startswith(NOT_STARTED))
+    return isinstance(exc, BridgeError) and (text.startswith((BUSY, NOT_STARTED, BLOCKED, SIGN_IN_OPEN)) or "window open that blocks it" in text)
+
+
+def _rest_tried(project, open_now):
+    """True when our router's own run (route_pcb, with the rip-up of the rest path) was the last to touch the board and left exactly these nets
+    open: Altium's autorouter is the step after it, never before."""
+    try:
+        alog = store.read_jsonl(store.pdir(project) / "altium-log.jsonl")
+    except Exception:       # noqa: BLE001 - no log: our router has not been seen to run
+        return False
+    last = next((e for e in reversed(alog) if e.get("op") in ("route-pcb", "route-situs")), None)
+    if not last or last.get("op") != "route-pcb":
+        return False
+    left = set(last.get("failed") or []) | set(last.get("saved_open") or [])
+    return bool(left) and set(open_now) <= left
 
 
 def route_situs(project):
@@ -4728,6 +4745,16 @@ def route_situs(project):
     open_now = _open_nets_on_board(pcb, layers, plane_assign)
     if not open_now:
         raise BridgeError("No net is open on the board, so there is nothing for Altium's autorouter to do. Nothing was changed.")
+    if not _rest_tried(project, open_now):          # the order is our router, its rip-up, then Altium's: the rip-up runs here when it has not run on these nets
+        report_progress(progress.make("Our router tries the open nets first, with rip-up of their neighbours", phase=1, phases=5))
+        try:
+            ours = route_pcb(project, keep_partial=True)
+        except BridgeError as exc:
+            report_progress(progress.event(f"Our router's rip-up could not close them: {str(exc)[:140]}", False))
+        else:
+            open_now = _open_nets_on_board(pcb, layers, plane_assign)
+            if not open_now:
+                return ours
     hand = _hand_copper_nets(pcb)            # the student's own copper, as it is before Situs: our router keeps it
     doc0 = read_pcbdoc(pcb, geometry=True)
     planes = route.plane_nets_for(doc0, assign=plane_assign) if layers == 4 else {}
@@ -4744,12 +4771,23 @@ def route_situs(project):
         except Exception:       # noqa: BLE001 - showing progress never stops the work
             pass
 
-    def drc_counts():
+    kept_drc = {}
+
+    def checked(name):
         run_commands([("PROJECT", str(prj)), ("REVERT", str(pcb))])          # Altium checks what it loaded: read the file again
-        res = run_drc(prj, pcb, tmp / "situs.txt")
+        res = run_drc(prj, pcb, tmp / name)
         if res.get("stopped") or not res.get("complete"):
             raise BridgeError("Altium's design rule check could not be read in full")
-        return _drc_counts(res)
+        kept_drc["res"] = res
+        return res
+
+    def drc_counts():
+        return _drc_counts(checked("situs-final.txt"))
+
+    lock_all = {n for n in _copper_items(doc0) if n not in open_now}
+
+    def bad_nets(doc):         # nets of the shorts and clearance errors the check names, taken up like open nets (the locked ones never)
+        return situs.violation_nets(checked("situs-mid.txt").get("violations"), doc, skip=lock_all)
 
     def plane_problems(doc):
         out = []
@@ -4774,7 +4812,7 @@ def route_situs(project):
     env = situs.Env(
         run=run_commands, report=report, backup=lambda: _backup(prj, [pcb]), restore=lambda b: _restore(prj, pcb, b),
         read=lambda: read_pcbdoc(pcb, geometry=True), drawn_nets=lambda doc: sorted(_copper_items(doc)), open_nets=not_open,
-        lock_nets=lambda doc, open_: [n for n in _copper_items(doc) if n not in open_], drc=drc_counts, plane_problems=plane_problems,
+        lock_nets=lambda doc, open_: [n for n in _copper_items(doc) if n not in open_], drc=drc_counts, bad_nets=bad_nets, plane_problems=plane_problems,
         rest=lambda nets: route_on(prj, pcb, keep_partial=True, rest_nets=nets, hand=hand, layers=layers, plane_assign=plane_assign, plan_cache=store.pdir(project),
                                    **net_current_inputs(project), keepout_fn=lambda box, doc: python_keepouts(project, doc, box),
                                    crystal_refs=crystal_mod.refs_from_bom(store.bom_lines(project))),
@@ -4788,18 +4826,20 @@ def route_situs(project):
         err.situs_result = res
         raise err
     saved = read_pcbdoc(pcb, geometry=True)
-    record_routed_copper(pcb, saved)          # Altium's copper is now the tool's own record: a later route does not read it as the student's hand work
+    record_routed_copper(pcb, saved, keep=set(hand))          # Altium's copper is now the tool's own record: a later route does not read it as the student's hand work
     try:
         from altium import route_cache
         route_cache.clear(store.pdir(project))      # the kept plan belongs to the board before Altium's autorouter
     except Exception:       # noqa: BLE001 - a stale plan is refused by its key anyway
         pass
     _record_board_facts(project, pcb)
+    drc = kept_drc.get("res") or {}
     engines = res["engines"]
     every = sorted({n for ns in engines.values() for n in ns})
     return {"routed": every, "failed": [], "tracks": len(_tracks_of(saved)), "vias": sum(1 for v in saved.get("vias", []) if not v.get("in_component")), "stats": {},
-            "rules": {}, "widths": {}, "backup": res["backup"], "problems": [], "restored": False, "drc_before": {}, "drc_after": {}, "drc_line": "0 shorts, 0 clearance, 0 un-routed",
-            "drc_clean": True, "drills": [], "written": True, "pour": pour_net, "pour_warning": "", "pour_warnings": [], "warnings": [], "layers": layers,
+            "rules": {}, "widths": {}, "backup": res["backup"], "problems": [], "restored": False, "drc_before": {}, "drc_after": _drc_counts(drc), "drc_line": drc_line(drc),
+            "drc_rules": dict(drc.get("rules") or {}), "drc_total": drc.get("total"), "drc_clean": drc_clean(drc), "drc_complete": bool(drc.get("complete")),
+            "drc_violations": list(drc.get("violations") or [])[:3000], "drills": [], "written": True, "pour": pour_net, "pour_warning": "", "pour_warnings": [], "warnings": [], "layers": layers,
             "engines": engines, "summary": res["summary"]}
 
 
