@@ -2270,6 +2270,8 @@ def _plan_placement(parts, footprints, outline, clearance_mm, keep, connector_di
         name = info[ref]["fp"]
         mm = stray_body_mm(footprints[name]) if name not in seen_fp else None
         seen_fp.add(name)
+        if mm is not None and footprints[name].get("model_said"):
+            mm = None            # the library line already says this model is in the wrong place (partlib_land.align_model): one rule, one finding
         if mm is not None:
             text = stray_body_text(name, mm)
             findings.append({"level": "warning", "ref": ref, "text": text, "library": True})

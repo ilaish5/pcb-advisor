@@ -3756,7 +3756,7 @@ def _run_place_chunks(prj, pcb, cmds, ph):
 
 
 def place_on(prj, pcb, pcblib, parts, size=None, clearance_mm=0.0, replace=False, connector_dirs=None, edge_copper_mm=0.3,
-             constraint_items=None, refs_lines=None, layers=2, keep_hand=True):
+             constraint_items=None, refs_lines=None, layers=2, keep_hand=True, model_said=()):
     """Place `parts` ([{ref, footprint, lib_ref, pins}]) from the PcbLib on the PcbDoc, create the outline from `size` when the board
     only has the placeholder outline of a new PcbDoc (an outline somebody drew is kept), save, and read the file back.
     Refuses a board that already has parts or copper unless replace is true; the PcbDoc is copied to .advisor-backup first.
@@ -3773,6 +3773,9 @@ def place_on(prj, pcb, pcblib, parts, size=None, clearance_mm=0.0, replace=False
     if bad:
         raise BridgeError("; ".join(bad[:6]))
     fps = {f["name"]: f for f in read_pcblib(pcblib)["footprints"]}
+    for name in model_said:                    # the library line already says this footprint's 3D model is in the wrong place (one rule, one finding)
+        if name in fps:
+            fps[name]["model_said"] = True
     missing = sorted({p["ref"] for p in parts if p.get("footprint") not in fps})
     if missing:
         raise Fixable("prereq.library_not_built", f"No footprint in the project library for {', '.join(missing[:8])}: run library.build first.")
@@ -3969,7 +3972,9 @@ def place_pcb(project, replace=False, keep_hand=True):
     import project as projects_mod
     res = place_on(prj, pcb, lp["pcblib"], parts, size=_board_size(project), clearance_mm=_clearance_mm(project), replace=replace,
                    layers=projects_mod.layers(project), constraint_items=items, refs_lines=constraints.known_refs(project) if items else None,
-                   keep_hand=keep_hand)
+                   keep_hand=keep_hand,
+                   model_said={m.get("footprint") for m in store.library_manifest(project).values()
+                               if isinstance(m, dict) and m.get("model3d") == "unaligned" and m.get("footprint")})
     if not res["problems"]:
         facts = _record_board_facts(project, pcb, outline=res["outline"])
         res["warnings"] = _unmet_requirements(project, facts) + list(res["warnings"])

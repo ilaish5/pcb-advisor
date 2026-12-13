@@ -5047,6 +5047,8 @@ def library_view(project):
             extra["findings"] = m["findings"]
         if m.get("paste"):
             extra["paste"] = _paste_row(project, m)
+        if m.get("model3d"):                     # the 3D model against the footprint's holes (partlib_land.align_model)
+            extra["model3d"] = m["model3d"]
         rows.append({**extra, "line": l["key"], "refs": l.get("refs", []), "mpn": l.get("mpn"),
                      "symbol": bool(m.get("symbol") or e.get("symbol")), "footprint": bool(m.get("footprint") or e.get("footprint")),
                      "step": bool(m.get("step") or e.get("step")), "model_source": e.get("model_source", ""),

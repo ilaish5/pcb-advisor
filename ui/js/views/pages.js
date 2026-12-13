@@ -93,7 +93,8 @@ function libModelStates(r) {
   const fp = none ? ['bad', 'Footprint: the library build made none for this line'] : fpErr ? ['bad', 'Footprint error: ' + (r.issues || 'the converter could not keep it truthfully')]
     : !r.footprint ? ['no', 'Footprint: missing']
     : r.source === 'generated' ? ['ok', 'Footprint is basic, generated (no vendor footprint)'] : ['ok', 'Footprint is in the library'];
-  const m3 = r.step ? ['ok', '3D model from a STEP file']
+  const m3 = r.model3d === 'unaligned' ? ['bad', '3D model position is wrong: its legs do not line up with the footprint holes']
+    : r.step ? ['ok', '3D model from a STEP file']
     : (r.symbol || r.footprint) ? ['ok', '3D is basic, generated (no vendor STEP)'] : ['no', '3D: no model'];
   return [['symbol', ...sym], ['footprint', ...fp], ['model', ...m3], ['pins', ...libPinsState(r)]];
 }

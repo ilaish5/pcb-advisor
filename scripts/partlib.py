@@ -664,6 +664,9 @@ def _finish_footprints(build, manifest):
         e["offsets"], e["findings"] = done[name]["offsets"], done[name]["findings"]
         if done[name]["paste"]:                              # said on the line, not a warning: nothing for the student to fix
             e["paste"] = done[name]["paste"]
+        e.pop("model3d", None)
+        if done[name]["model3d"]:
+            e["model3d"] = done[name]["model3d"]
         e["issues"] += [m for m in done[name]["issues"] if m not in e["issues"]]
         if e["issues"] and e["status"] == "ok":
             e["status"] = "warn"
