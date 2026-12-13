@@ -1,4 +1,4 @@
-import ctypes, ctypes.wintypes as W, time, sys
+import ctypes, ctypes.wintypes as W, time
 k=ctypes.windll.kernel32; u=ctypes.windll.user32
 pid=12272
 h=k.OpenProcess(0x1000,False,pid)

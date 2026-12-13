@@ -1,4 +1,4 @@
-import sys, collections, glob, os
+import sys, collections, glob
 sys.path.insert(0, "scripts")
 from altium.pcbdoc import read_pcbdoc
 from altium import route
