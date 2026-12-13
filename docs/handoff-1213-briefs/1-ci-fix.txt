@@ -1,0 +1,15 @@
+You are fixing CI failures on PCB Advisor main. Work in the current folder, branch claude/local-ci-fix2, from main. AF (placer and resize) and AG (router rest run, hand routing, Altium sync) just landed.
+Rules:
+- Generic code only. Python 3.10.
+- Do not touch tests/acceptance/ or shared/reference/. Do NOT run tests/test_step_stop*.py.
+- Run ONLY the failing files below, by file. No node here, so check JS tests by reading them.
+- Commit with "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>" and git push -u origin claude/local-ci-fix2.
+For each failure, decide first whether it is a REAL regression in the code (fix the code) or a test that pins old, intended-changed behaviour (update the test, and say why in the commit). Real regressions come first:
+- tests/test_stm32_board_offline.py (2 tests): GND "pad(s) U1-23 cannot be joined to the pour or to other GND copper; the other pads are dropped". This is very likely real: it came from AG's pour cut-off check, the Mid-Layer 2 obstacles, or the merged-plan pour. Find the cause with git log -p on scripts/altium/route.py, negotiate.py and bridge.py since 89c9806.
+- tests/test_p30_decap_rerun.py::test_the_ic_is_tried_where_it_stood_so_the_recorded_cap_spot_holds: (22.5, 23.0) != (15.0, 25.0). Probably AF's block move to the centre moved a part that was recorded or kept. A recorded or kept spot must never be moved by the block move.
+- tests/test_four_layer.py::test_inner_copper_is_refused_on_two_layers_and_only_the_planes_pours_are_allowed_on_four: IndexError (AG's gate change).
+- tests/test_e2e1212_o3.py::test_f1_the_page_shows_a_refused_resize_as_a_failure: assert 1 == 2 (AF's resize_needs_place).
+- tests/test_e2e1208_router.py::test_r02 and tests/test_route_rest.py::test_the_merged_report_comes_from_the_accepted_result_only: the fakes lack pour_kept / the pour in the merged plan.
+- tests/test_e2e1208_confc_js.py::test_c10_save_in_altium_offer: a node assert (JS, from the Altium sync or AG).
+- tests/test_bridge_resume.py::test_a_script_that_keeps_logging_is_never_cut_off_by_the_total_timeout_and_the_log_is_never_opened_while_it_runs: assert ([]). Check whether the cloud session's altium_watch reads the log or the PcbDoc during a run.
+Summary: one line per failure with its cause and whether the code or the test was fixed.
