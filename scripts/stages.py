@@ -595,6 +595,9 @@ def blocker_label(design="", page="", pins=0, draft=0, linked=True):
     return "Fix what holds the outputs back"
 
 
+NOT_OUTPUTS = ("unverified_parts",)       # readiness items an earlier step owns: Outputs lists them, but they do not count for its dot
+
+
 def outputs_stage(project, model):
     """Blocked exactly when store.manufacturing_block says so: one gate for the button, the dot, the banner and the agent. That is the
     design (store.manufacturing_warning: footprints, open pins, a draft) and the board (store.route_block: unrouted nets, or a board
@@ -669,18 +672,24 @@ def outputs_stage(project, model):
         st.update(board_open=board_open, board_open_kind=board_kind, cpl_flags=cpl_flags)
         return st
     ex = model.get("exports") or []
+    # an item an earlier step owns (the BOM's pins to check) never colours this dot: said once as plain text, with its owner named
+    own_items = [i for i in ready["items"] if i["id"] not in NOT_OUTPUTS]
+    own = {"items": own_items, "open": sum(i["count"] for i in own_items)}
+    ready["owned_open"] = own["open"]
+    theirs = [i for i in ready["items"] if i["id"] in NOT_OUTPUTS]
+    waiting = ("; waiting on DFM: " + "; ".join(i["label"] for i in theirs)) if theirs else ""
     if not ex:
         st = _stage("outputs", "not_started", "Nothing generated yet", next_={"label": "Generate outputs", "act": "go:outputs"})
     else:
         old = [e for e in ex if (e.get("lineage") or {}).get("status") in ("stale", "edited")]
         if old:
             st = _stage("outputs", "issues", f"{_plural(len(old), 'file')} out of date with the design: export again", "warn", len(old), next_={"label": "Export again", "act": "go:outputs"})
-        elif not ready["ready"]:
-            # green is for "nothing open", never for "files exist": the open items are named and counted
-            st = _stage("outputs", "issues", f"{_plural(len(ex), 'file')} made; before you order: " + "; ".join(i["label"] for i in ready["items"]),
-                        "bad" if any(i["id"] in ("drc_reject",) for i in ready["items"]) else "warn", ready["open"], next_=_go("checks", "Next: DFM"))
+        elif own["open"]:
+            # green is for "nothing open", never for "files exist": the checks Outputs owns are named and counted; an earlier step's item is said once, plain
+            st = _stage("outputs", "issues", f"{_plural(len(ex), 'file')} made; before you order: " + "; ".join(i["label"] for i in own["items"]) + waiting,
+                        "bad" if any(i["id"] in ("drc_reject",) for i in own["items"]) else "warn", own["open"], next_=_go("checks", "Next: DFM"))
         else:
-            st = _stage("outputs", "clean", _plural(len(ex), "file"), next_=_go("checks", "Next: DFM"))
+            st = _stage("outputs", "clean", _plural(len(ex), "file") + waiting, next_=_go("checks", "Next: DFM"))
     st["pins_warning"] = warn
     st["readiness"] = ready
     st.update(board_open=board_open, board_open_kind=board_kind, cpl_flags=cpl_flags)
