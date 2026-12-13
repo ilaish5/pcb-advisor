@@ -854,7 +854,7 @@ const pvLastRun = {};       // per step: the resize and ignoreHand of its last r
 async function pvRunStep(step, replace, partial, closeAltium, resize, ignoreHand, discardUnsynced, situs) {
   const c = PV_STEPS[step];
   if (pvBusy) return;
-  pvLastRun[step] = {resize: resize || null, ignoreHand: !!ignoreHand, discardUnsynced: !!discardUnsynced};
+  pvLastRun[step] = {resize: resize || null, ignoreHand: !!ignoreHand, discardUnsynced: !!discardUnsynced, situs: !!situs};
   pvBusy = step;
   pvStartedAt = Date.now();
   delete pvNote[c.page];
@@ -944,7 +944,7 @@ onAct('altium-save-board', async (el, d) => {       // the click is the consent:
   const r = await api('/api/altium/save-board', {}, {soft: true});
   if (!r || r.error) { toast((r && r.error) || "Couldn't save the board in Altium.", null, {bad: true}); return; }
   const last = pvLastRun[d.step] || {};
-  await pvRunStep(d.step, d.replace === '1', d.partial === '1', false, last.resize, d.ignorehand === '1' || !!last.ignoreHand, !!last.discardUnsynced);       // the same click as the refused one (resize and ignoreHand as it was)
+  await pvRunStep(d.step, d.replace === '1', d.partial === '1', false, last.resize, d.ignorehand === '1' || !!last.ignoreHand, !!last.discardUnsynced, !!last.situs);       // the same click as the refused one (resize and ignoreHand as it was)
 });
 onAct('altium-reload-board', async (el, d) => {       // the click is the consent: Altium closes the board without saving, the file on disk stays
   if (el.disabled || pvBusy) return;
