@@ -65,8 +65,53 @@ def test_chat_never_shows_a_raw_tool_id_in_english():
 
 def test_agent_rules_carry_the_b4_rules():
     rules = (ROOT / "runtime" / "AGENTS.md").read_text(encoding="utf-8")
-    assert "Fixing: when the student asks you to fix" in rules and "never answer with Altium chores" in rules
+    assert "Fixing: when the student asks you to fix" in rules and "Never answer with Altium chores" in rules
     assert "load caps for each crystal" in rules and "check it against the idea" in rules
     assert "fixes the card's quantity and refs to exactly that count" in rules
     assert "never stop to ask whether to split" in rules
     assert "never ask \"split?\"" in (ROOT / "runtime" / "skills" / "schematic-preview" / "SKILL.md").read_text(encoding="utf-8")
+
+
+QHE = "להחליף את הציור של הגיליון? זה מוחק את מה שיש (נשמר גיבוי)."
+QP = "Replace the whole placement, all 33 parts and their copper? This wipes what is there (a backup is kept)."
+
+
+def test_defect1_a_hebrew_or_quoted_answer_to_the_replace_question_is_a_grant():
+    d = {"sheet": "02", "replace": True}
+    for text in ("כן, תחליף את הציור של הגיליון", "כן, תחליף את הציור בגיליון 02", "כן, תחליף את הציור של גיליון 02"):
+        assert serve._replace_band("draw", d, text, QHE) == "grant", text
+    p = {"replace": True}
+    assert serve._replace_band("place", p, "Yes, replace all 33 parts and their copper", QP) == "grant"
+    assert serve._replace_band("place", p, "כן, תחליף את כל 33 הרכיבים", "להחליף את כל המיקום?") == "grant"
+    assert serve._replace_band("route", p, "כן, תחליף את כל המסלולים בלוח", "להחליף את כל המסלולים בלוח?") == "grant"
+    # an exception / condition is still not a grant
+    for text in ("כן, תחליף את הציור של הגיליון אבל תשאיר את C1", "yes replace all 33 parts and keep U1", "yes replace all parts and their copper except J1"):
+        assert serve._replace_band("draw" if "הציור" in text else "place", d, text, QHE) == "confirm", text
+
+
+def test_defect2_only_the_refusal_the_server_answered_is_held():
+    js = (ROOT / "ui" / "js" / "chat.js").read_text(encoding="utf-8")
+    assert "(m.held || []).includes(a)" in js and "m.ask && m.ask.question &&" not in js
+    src = (ROOT / "scripts" / "serve.py").read_text(encoding="utf-8")
+    assert src.count('meta.setdefault("held", []).append(refused[-1])') == 2 and 'rec["held"] = list(chat_meta["held"])' in src
+
+
+def test_defect3_no_tool_id_reaches_the_student_even_for_an_unknown_id():
+    js = (ROOT / "ui" / "js" / "chat.js").read_text(encoding="utf-8")
+    for k in ("netlist.remove", "netlist.rename", "thread.open", "library.add", "bom.delete", "board.plane_nets", "part.attach_datasheet"):
+        assert f"'{k}':" in js.split("const CHAT_NOT_RUN_EN", 1)[1].split("};", 1)[0], k
+    assert "chatRetryWords(a, he)" in js and "String(a).slice(0, 300)})" not in js        # Retry sends words, not the id
+    assert "return he ? '\\u05e6\\u05e2\\u05d3' : 'A step';" in js                       # an id the table lacks reads "A step"
+
+
+def test_defect4_the_parts_button_note_carries_the_crystal_and_boot_passives():
+    from turn_effects import PARTS_TURN_NOTE
+    assert "load caps" in PARTS_TURN_NOTE and "BOOT0" in PARTS_TURN_NOTE and "check the BOM against the idea" in PARTS_TURN_NOTE
+    skill = (ROOT / "runtime" / "skills" / "parts-and-stock" / "SKILL.md").read_text(encoding="utf-8")
+    assert "load caps of every crystal" in skill and "BOOT0 pull-down" in skill and "Only what the idea needs" not in skill
+
+
+def test_defect5_the_fix_rule_does_not_promise_one_change_with_an_unapproved_netlist_write():
+    rules = (ROOT / "runtime" / "AGENTS.md").read_text(encoding="utf-8")
+    assert "ONE approvable change" not in rules and "never write the new part's pins in the same turn as its card" in rules
+    assert "A `ledger.track` step is only for what no tool of yours can do" not in rules

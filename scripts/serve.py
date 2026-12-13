@@ -1193,12 +1193,12 @@ _PLAIN_VERBS = {"place": "place placing תמקם תמקמי מקם למקם".spl
                 "draw": "draw drawing תשרטט תשרטטי שרטט תצייר צייר".split()}       # these need "again" / "over" / "מחדש" beside them
 # "replace the drawing ON sheet 02": a bare linking word that only joins the restated action to its target says nothing new
 # (an exception or a condition is still any other word, so it still gets no grant); a message that ends on one is half a sentence
-_LINK_W = frozenset("on of in at".split())
-_DANGLING = frozenset("the whole entire את כל on of in at".split())
+_LINK_W = frozenset("on of in at and their its של".split())
+_DANGLING = frozenset("the whole entire את כל on of in at and their its של".split())
 _AGAIN_W = frozenset("again over fresh afresh מחדש שוב".split())
 _OBJ_ANY = frozenset("it that this them the all everything whole entire again over new fresh afresh board pcb "
                      "את הכל כל אותו אותה אותם אותן מחדש שוב".split())
-_OBJ_KIND = {"place": "placement positions layout parts components המיקום מיקום הרכיבים רכיבים הלוח לוח",
+_OBJ_KIND = {"place": "placement positions layout parts components copper נחושת המיקום מיקום הרכיבים רכיבים הלוח לוח",
              "route": "routing routes tracks traces הניתוב ניתוב המסלולים מסלולים הנתיבים הלוח לוח",
              "draw": "drawing schematic sheet page diagram הסכמה סכמה הציור ציור הגיליון גיליון הדף"}
 _LEAD_STOP = re.compile(
@@ -1223,7 +1223,13 @@ def _bare_affirmative(kind, text, prev_agent="", sheet=""):
     plain = set(_PLAIN_VERBS[kind])
     allowed = (_YES_W | _POLITE_W | _REPLACE_VERBS | plain | _OBJ_ANY | set(_OBJ_KIND[kind].split()) | _LINK_W
                | {x for x in _TOKEN_SPLIT.split(str(sheet).lower()) if x})
-    if not all(x in allowed for x in toks):
+
+    nouns = _OBJ_ANY | set(_OBJ_KIND[kind].split()) | {x for x in _TOKEN_SPLIT.split(str(sheet).lower()) if x}      # only a target noun takes a bound prefix ("בהמשך" is not "ב" + "המשך")
+
+    def known(x):
+        # a number (the sheet id or the part count the question quoted) or a Hebrew word with one bound prefix letter ("בגיליון" = ב + "גיליון") is the same word
+        return x in allowed or x.isdigit() or (len(x) > 2 and x[0] in "בלהו" and _HE_LETTER.match(x[1]) is not None and x[1:] in nouns)
+    if not all(known(x) for x in toks):
         return False
     if any(w.search(str(text)) for k, w in _OTHER_WORK.items() if k != kind):       # names another job as well
         return False
@@ -3125,7 +3131,8 @@ def _apply_actions(project, actions, sess=None, last_user="", meta=None, turn_st
                     refused.append(f"{kind}: not run. {why}")
                     if meta is not None:
                         meta.setdefault("consent_refused", set()).add("draw")
-                    replace_confirm("draw",a, last_user, meta, project, previous_agent_text(chat, last_user))
+                    if replace_confirm("draw", a, last_user, meta, project, previous_agent_text(chat, last_user)) and meta is not None:
+                        meta.setdefault("held", []).append(refused[-1])      # this refusal is answered by the server's own one-click question
                     continue
                 try:
                     res = gated(kind, lambda: _drawn(bridge, project, a.get("sheet") or None, _truthy(a.get("replace"))))
@@ -3144,8 +3151,9 @@ def _apply_actions(project, actions, sess=None, last_user="", meta=None, turn_st
                     refused.append(f"{kind}: not run. {why}")
                     if meta is not None:
                         meta.setdefault("consent_refused", set()).add(step)
-                    if not replace_confirm(step, a, last_user, meta, project, previous_agent_text(chat, last_user)):       # an ambiguous yes gets a one-click confirm, not a silent refusal
-                        _action_confirm(step, a, last_user, meta)
+                    if replace_confirm(step, a, last_user, meta, project, previous_agent_text(chat, last_user)) or _action_confirm(step, a, last_user, meta):       # an ambiguous yes gets a one-click confirm, not a silent refusal
+                        if meta is not None:
+                            meta.setdefault("held", []).append(refused[-1])      # this refusal is answered by the server's own one-click question
                     continue
                 try:
                     if step == "place":
@@ -5098,6 +5106,8 @@ class Handler(BaseHTTPRequestHandler):
                     rec["refused"] = refused
                 if not partial and not res.get("error") and (ask_of(res.get("actions")) or chat_meta.get("confirm")):
                     rec["ask"] = ask_of(res.get("actions")) or chat_meta["confirm"]
+                    if chat_meta.get("held") and not ask_of(res.get("actions")):
+                        rec["held"] = list(chat_meta["held"])       # only these refusals are answered by the question shown; any other stays a red failure
                     _qs = asks_of(res.get("actions"))
                     if len(_qs) > 1 or (_qs and rec["ask"].get("options")):
                         rec["asks"] = _qs          # several questions, or one with its own answer choices: the Idea page answers them in place

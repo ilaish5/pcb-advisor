@@ -653,21 +653,28 @@ const CHAT_NOT_RUN_EN = {
   'idea.propose': 'Adding a requirement', 'idea.describe': 'Changing the description', 'idea.confirm': 'Confirming the idea', 'bom.propose': 'Proposing a BOM change',
   'net.set_current': 'Proposing a net current', 'idea.diagram': 'Proposing a diagram change', 'idea.diagram.edit': 'Editing the diagram', 'outjob.generate': 'Adding the OutJob',
   'ledger.track': 'Adding a step to your list', 'idea.constrain': 'Proposing a constraint', 'notes.write': 'Writing in notes.md',
+  'netlist.remove': 'Removing the sheet', 'netlist.rename': 'Renaming the sheet', 'thread.open': 'Opening a part thread', 'library.add': 'Adding to the library',
+  'bom.delete': 'Deleting a BOM line', 'board.plane_nets': 'Setting the plane nets', 'part.attach_datasheet': 'Attaching the datasheet',
 };
+/* an id the table does not know yet is never shown either: it reads "A step" ("צעד") */
+function chatStepWords(id, he) {
+  if (!he && CHAT_NOT_RUN_EN[id]) return CHAT_NOT_RUN_EN[id];
+  if (he && CHAT_NOT_RUN_HE[id]) return CHAT_NOT_RUN_HE[id];
+  return he ? '\u05e6\u05e2\u05d3' : 'A step';
+}
 function chatRefusedParts(s, he) {
   const m = /^\s*([a-z_]+(?:\.[a-z_]+)+)\s*:\s*([\s\S]*)$/.exec(s);
-  if (m && !he && CHAT_NOT_RUN_EN[m[1]]) {
-    let why = m[2].replace(/^not run\.?\s*/i, '');
-    const sh = /^([\w.\-]+) refused:\s*([\s\S]*)$/i.exec(why);
-    const sheet = sh ? sh[1] : '';
-    if (sh) why = sh[2];
-    return {head: CHAT_NOT_RUN_EN[m[1]] + (sheet ? ' (sheet ' + sheet + ')' : '') + ' did not run: ', why: why || 'nothing was changed'};
-  }
-  if (!m || !he || !CHAT_NOT_RUN_HE[m[1]]) return {head: '', why: s};
+  if (!m) return {head: '', why: s};
   let why = m[2].replace(/^not run\.?\s*/i, ''), sheet = '';
   const sh = /^([\w.\-]+) refused:\s*([\s\S]*)$/i.exec(why);
   if (sh) { sheet = sh[1]; why = sh[2]; }
-  return {head: '\u05dc\u05d0 \u05e8\u05e5: ' + CHAT_NOT_RUN_HE[m[1]] + (sheet ? ' (\u05d3\u05e3 \u2068' + sheet + '\u2069)' : '') + ': ', why};
+  if (!he) return {head: chatStepWords(m[1], false) + (sheet ? ' (sheet ' + sheet + ')' : '') + ' did not run: ', why: why || 'nothing was changed'};
+  return {head: '\u05dc\u05d0 \u05e8\u05e5: ' + chatStepWords(m[1], true) + (sheet ? ' (\u05d3\u05e3 \u2068' + sheet + '\u2069)' : '') + ': ', why};
+}
+/* the words Retry sends as the student's own message: the step in plain words, never its id */
+function chatRetryWords(a, he) {
+  const p = chatRefusedParts(String(a), he);
+  return p.head ? p.head.replace(/:\s*$/, '').replace(/^\u05dc\u05d0 \u05e8\u05e5: /, '').replace(/ did not run$/, '') : String(a).slice(0, 300);
 }
 /* what the Retry of a failed row may know: whether an Altium project is linked (never loads anything) and whether Altium was last found reachable */
 let chatReachAsked = false;
@@ -853,14 +860,14 @@ function msgHTML(m, undoTs) {
     // an applied result that carries a warning is amber and shows it in full: "done" must never hide what Altium or a check flagged
     const warned = m.warned || {};
     // a step held for the student's yes (consent refusal) with the one-click question showing is not a failure: the question is the answer
-    const heldForYes = a => m.ask && m.ask.question && /^\s*(?:altium|library)\.[a-z_]+:\s*not run\./i.test(String(a));
+    const heldForYes = a => (m.held || []).includes(a);      // only the refusals the server itself answered with that question (record.held)
     const {notices: chatNotices, fails} = chatRefusedSplit((m.refused || []).filter(a => !heldForYes(a)));
     const he = chatIsHe(m.text);
     const done = chatActsGrouped((m.applied || []).filter(a => a !== 'idea.ready'), warned).map(g => warned[g.a]
       ? chatWarnHTML(chatActLabel(g.a.split(/[:( ]/)[0], he), warned[g.a], he)
       : chatActGroupChip(g, he))
       .concat(chatNotices.map(a => chatNoticeHTML(a, m.text)), fails.map(a => chatRefusedHTML(a, m.text) +
-        (/^(altium|library)\./.test(a) && live && (typeof altiumFailPlain !== 'function' || altiumFailPlain(a, chatFailCtx()).retry) ? btn(he ? '\u05e9\u05d5\u05d1' : 'Retry', {kind: 'link', size: 'sm', act: 'suggest', answer: '1', text: (he ? '\u05dc\u05d4\u05e8\u05d9\u05e5 \u05e9\u05d5\u05d1: ' : 'Run this again: ') + String(a).slice(0, 300)}) : '') +
+        (/^(altium|library)\./.test(a) && live && (typeof altiumFailPlain !== 'function' || altiumFailPlain(a, chatFailCtx()).retry) ? btn(he ? '\u05e9\u05d5\u05d1' : 'Retry', {kind: 'link', size: 'sm', act: 'suggest', answer: '1', text: (he ? '\u05dc\u05d4\u05e8\u05d9\u05e5 \u05e9\u05d5\u05d1: ' : 'Run this again: ') + chatRetryWords(a, he)}) : '') +
         (/the agent edited system files/.test(a) && /could NOT be restored|the rest could NOT be/.test(a) ? btn('Restore system files', {kind: 'pri', size: 'sm', act: 'tool-restore', title: 'Puts the tool\'s own files that the agent changed back to the installed version. Your projects are not touched.'}) : '')));
     const acts = done.length ? `<div class="acts">${done.join('')}</div>` : '';
     // the stored text ends with "(Not applied: ...)" for older readers; the red chips say it here

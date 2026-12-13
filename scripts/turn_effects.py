@@ -36,7 +36,11 @@ PARTS_TURN_NOTE = (
     "low-voltage rail; the input AND the output cap of each regulator on this board, one card each, value from its datasheet or "
     "\"(assumed)\". Cell protection is always TWO value-only cards, each with its own ref and a \"needed:\" role: the protection IC "
     "(DW01A-type) and its MOSFET (dual N-MOSFET, 8205A-type); the why line of both says the student can reject the MOSFET card if they "
-    "later pick an IC with built-in FETs, or a pack that already has protection. In the reply say, in a few words, which of these you left out "
+    "later pick an IC with built-in FETs, or a pack that already has protection. Also the passives each IC's datasheet makes mandatory, as "
+    "value lines with refs for the full count: decoupling caps per supply pin and the bulk cap; for each crystal its two load caps (value from "
+    "the crystal's load capacitance and the datasheet formula, \"(assumed)\" if not read); the boot / reset strap resistors the datasheet or "
+    "reference design requires (a BOOT0 pull-down, the NRST cap, and the like). Before you send, check the BOM against the idea: every "
+    "requirement and diagram block has its parts and each count matches its role. In the reply say, in a few words, which of these you left out "
     "and why it does not apply.]\n\n")
 
 
