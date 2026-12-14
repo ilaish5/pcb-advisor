@@ -3629,6 +3629,37 @@ def _bom_facts(project):
     return facts
 
 
+def _turn_contract(proj, res, text, generated, review, cancel, rerun):
+    """F1: turn_effects' contract on the agent's turn, before its actions are applied. (the result to apply and show, the findings still open).
+    One re-run at most; a stopped turn is not re-run; nothing here can fail the turn. The engine's tool calls of both runs stay on the result,
+    so the guard still knows which writes were the agent's."""
+    try:
+        if cancel is not None and cancel.is_set():
+            return res, []
+        rows = []
+
+        def check(r):
+            if not rows and any(isinstance(a, dict) and a.get("type") == "bom.propose" for a in r.get("actions") or []):
+                rows.extend((l.get("key"), l.get("role"), l.get("refs")) for l in store.bom_lines(proj))
+            return turn_effects.contract_findings(text, generated, review, r, rows)
+
+        out, still, reran = turn_effects.run_contract(res, check, rerun)
+        if reran:
+            runlog.event("chat", phase="contract", project=proj, repaired=out is not res and not still, open=len(still))
+            if out is not res:
+                u1, u2 = res.get("usage"), out.get("usage")
+                if isinstance(u1, dict) and isinstance(u2, dict) and isinstance(u1.get("calls"), list) and isinstance(u2.get("calls"), list):
+                    u2["calls"] = u1["calls"] + u2["calls"]
+                elif isinstance(u2, dict) and not (isinstance(u1, dict) and u1.get("stream") and not u1.get("calls")):
+                    u2["calls_dropped"] = True        # the first run's calls are not known: the guard must not call its writes foreign
+                if isinstance(u1, dict) and u1.get("calls_dropped") and isinstance(u2, dict):
+                    u2["calls_dropped"] = True
+        return out, still
+    except Exception as exc:       # noqa: BLE001 - the check never costs the reply
+        print(f"[contract] not checked: {type(exc).__name__}: {exc}", file=sys.stderr, flush=True)
+        return res, []
+
+
 def _guard_calls(res):
     """The engine's recorded tool calls of a turn, which the guard needs to tell the agent's writes from another process's (W1): the list when
     the engine reports its steps (an empty list is then a fact: it made none); tool_guard.UNKNOWN when there is no usable record (the turn
@@ -5065,6 +5096,10 @@ class Handler(BaseHTTPRequestHandler):
                 try:
                     res = agent.respond(m, ask, m["chat"][:-1], backend=BACKEND, cancel=turn["cancel"], typed=text, generated=generated,
                                         on_event=lambda ev, k=tkey: _turn_event(k, ev))
+                    res, contract_open = _turn_contract(proj, res, text, generated, review or bool(_review), turn["cancel"], lambda note: (
+                        _turn_event(tkey, {"label": "Checking the answer and correcting it"}),
+                        agent.respond(m, note + ask, m["chat"][:-1], backend=BACKEND, cancel=turn["cancel"], typed=text, generated=generated,
+                                      on_event=lambda ev, k=tkey: _turn_event(k, ev)))[1])      # F1: at most one repair turn, before anything is applied
                 finally:
                     BUSY["chat"] -= 1
                     gv = tool_guard.end_report(guard, _guard_calls(res))      # the agent never keeps an edit of the tool's own files
@@ -5140,11 +5175,15 @@ class Handler(BaseHTTPRequestHandler):
                     ledger_ids = []
                 if chat_meta.get("confirm") and not ask_of(res.get("actions")) and not partial and not res.get("error"):
                     reply += "\n\n" + chat_meta["confirm"]["question"]       # the question is in the reply, so the next message is read as its answer
+                if contract_open:          # F1: the repair turn failed its check too: the turn shows, with one quiet line
+                    reply += "\n\n" + turn_effects.contract_line(lang)
                 _stopped = bool(turn["cancel"].is_set() or stopped_since(proj, sess, turn["started"]))
                 _eff = turn_effects.text(applied, refused, lang, stopped=_stopped, review=review, tracked=ledger_ids) if (review or _stopped or applied or refused or ledger_ids) else ""
                 if _eff:
                     reply += "\n\n" + _eff
                 rec = {"ts": now(), "role": "agent", "text": reply.strip(), "applied": applied}
+                if contract_open:
+                    rec["contract"] = contract_open       # kept for audit and for the page: what the check still found
                 if ledger_ids:
                     rec["ledger"] = ledger_ids
                 if warned_map(applied):
