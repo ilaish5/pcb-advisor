@@ -304,12 +304,11 @@ def lines_without_supplier_pn(project, bom=None):
     Generic: read from the line, never from a part or a name."""
     lines = store.bom(project, write=False) if bom is None else bom
     nobuy = {l["key"] for l in lines if l.get("nobuy")}
-    if bom is None:
-        try:
-            from skills import export_bom
-            return [k for k in export_bom.table(project, "jlc")["needs_lcsc"] if k not in nobuy]
-        except Exception:       # noqa: BLE001 - the table cannot be read: the line's own state is the fallback
-            pass
+    try:        # the csv table whenever it can be built, even when the caller passes the model's lines: one source with the JLC BOM csv
+        from skills import export_bom
+        return [k for k in export_bom.table(project, "jlc")["needs_lcsc"] if k not in nobuy]
+    except Exception:       # noqa: BLE001 - the table cannot be read: the line's own state is the fallback
+        pass
     try:
         from skills.export_bom import is_dnp
     except Exception:       # noqa: BLE001

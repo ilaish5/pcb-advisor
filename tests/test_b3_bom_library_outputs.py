@@ -35,7 +35,9 @@ def test_c5_c6_proposal_card_carries_one_warning(empty):
 
 
 # ---- C40
-def test_c40_a_line_without_a_supplier_part_number_is_an_open_order_check(empty):
+def test_c40_a_line_without_a_supplier_part_number_is_an_open_order_check(empty, monkeypatch):
+    from skills import export_bom
+    monkeypatch.setattr(export_bom, "table", lambda p, f="generic": {"needs_lcsc": ["R7"]})      # the csv table is the source (F1)
     bom = [{"key": "R7", "refs": ["R7"], "lcsc": ""}, {"key": "R8", "refs": ["R8"], "lcsc": "C25804"}, {"key": "H1", "refs": ["H1"], "nobuy": True},
            {"key": "R9", "refs": ["R9"], "dnp": True}, {"key": "R10", "refs": ["R10"], "code": "C1"}]
     assert readiness.lines_without_supplier_pn(empty, bom) == ["R7"]

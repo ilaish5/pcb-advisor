@@ -595,7 +595,7 @@ def order_package(project: str) -> dict[str, Any]:
                 added.append(fname)
                 try:        # a file the export failed to renew is old: it is zipped, but the page says it is not the current design
                     rec = recs.get(lineage._key(project, f)) if lineage else None
-                    if rec and lineage.check(project, rec)["status"] != "fresh":
+                    if lineage and (not rec or lineage.check(project, rec)["status"] != "fresh"):     # no lineage record: not known to be current
                         stale.append(what)
                 except Exception:       # noqa: BLE001
                     pass
