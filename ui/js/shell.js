@@ -125,9 +125,20 @@ function stageNextBtn(id) {
   // after a finished build the way on is the filled button (the BOM stage may read done, so nothing else on the page is filled)
   const rows = id === 'bom' && S && Array.isArray(S.bom) ? S.bom.filter(l => l && !l.dnp && !l.nobuy) : [];
   const built = n.to === 'sch' && rows.length > 0 && rows.every(l => l.library === 'ok' || l.library === 'std') && !(typeof libBusyNow === 'function' && libBusyNow());
-  return btn(n.label, {kind: (here && here.state === 'not_started') || built ? 'pri' : 'line', act: 'stage-next', stage: id, to: n.to, title: runBusyWhy() || n.why || n.label});
+  return btn('Go to ' + STAGE_TITLES[n.to], {kind: (here && here.state === 'not_started') || built ? 'pri' : 'line', act: 'stage-next', stage: id, to: n.to, run: {'Route the board': 'route', 'Place parts': 'place'}[String(n.label || '').trim()] || null, title: runBusyWhy() || n.why || n.label});       // data-run says which step this Next starts (the label no longer does); the fact is the header chip's; the button only says where it leads
 }
-onAct('stage-next', (el, d) => { if (d.to && STAGE_TITLES[d.to]) go('workspace', d.to); });
+/* a header item for the pins ("N parts' pins to check") opens the pins chip wherever it sits in the header (the top item or a "+N more" entry) */
+function nowOpenPinsChip() {
+  try { if (typeof NA_OPEN !== 'undefined') NA_OPEN.bom = 'pins:wait'; } catch (err) { /* the chip stays closed */ }
+  setTimeout(() => {
+    const panel = document.querySelector('#' + (typeof naChipId === 'function' ? naChipId('bom', 'pins:wait') : 'none'));
+    if (panel) { panel.hidden = false; panel.classList.add('flash'); try { panel.scrollIntoView({block: 'nearest'}); } catch (err) { /* a courtesy */ } }
+  }, 300);
+}
+onAct('stage-next', (el, d) => {
+  if (d.to && STAGE_TITLES[d.to]) go('workspace', d.to);
+  if (d.nowid === 'bom:pins' && el.closest && !el.closest('.vh-now-t')) nowOpenPinsChip();      // the top item's own button is handled by views/pins.js
+});
 
 /* ---------- THE one Now (S1) ----------
    S.now is the server's ranked list (scripts/stages.py derive_now): [{id, what, why, page, act, blocks, tone}]. The header shows the first item in ONE fixed
@@ -172,7 +183,7 @@ function nowHeaderHTML(here) {
     : `<span class="vh-now-t" title="${esc(v.title)}">${esc(v.text)}</span>`;
   const rest = nowRest(list, here);
   const more = rest.length ? menu({label: `+${rest.length} more`, kind: 'line', size: 'sm', title: 'All steps still to do, most important first'},
-    rest.map(n => { const w = nowView(n, here); return {label: w.text, hint: w.why, title: w.title, act: 'stage-next', attrs: {to: w.page}}; }), {cls: 'vh-now-more'}) : '';
+    rest.map(n => { const w = nowView(n, here); return {label: w.text, hint: w.why, title: w.title, act: 'stage-next', attrs: {to: w.page, nowid: w.id}}; }), {cls: 'vh-now-more'}) : '';
   return `<div class="vh-now ${v.tone}" data-now="${esc(list[0].id)}" role="status" aria-label="What is next">${dotc}${head}${more}</div>`;
 }
 

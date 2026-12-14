@@ -988,9 +988,9 @@ onAct('altium-step', async (el, d, e) => {
 /* C32: a Next button that says "Route the board" / "Place parts" on another page (Rules, Outputs) does what it says, in one click: it opens the Layout page
    and starts the step (a board that already has content gets the one question of pvRunStep). Every other Next only moves. */
 const PV_NEXT_FROM = ['rules', 'outputs'];
-const PV_NEXT_RUNS = {'Route the board': 'route', 'Place parts': 'place'};
+const PV_NEXT_RUNS = {route: 'route', place: 'place'};       // keyed by the button's data-run (set in shell.js stageNextBtn), never by its label
 (prevGo => onAct('stage-next', async (el, d, e) => {
-  const step = PV_NEXT_RUNS[String(el && el.textContent || '').trim()];
+  const step = PV_NEXT_RUNS[String(d && d.run || '')];
   if (prevGo) prevGo(el, d, e);
   // only the page's own Next button on a page AFTER the layout (Rules, Outputs), and only while the Layout stage has no flag raised (an amber "the board changed: look at the parts" only opens the page);
   // the header's Now button and the Next buttons of Idea, BOM and Schematic never start a run

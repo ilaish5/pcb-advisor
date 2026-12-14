@@ -338,7 +338,7 @@ function propGroupHTML(ps, pending) {
   if (pending) {
     const lead = chatLead === null || ps.some(p => p.id === chatLead);
     return `<div class="prop batch" data-pids="${esc(ps.map(p => p.id).join(','))}"><h4>${esc(propGroupTitle(ps))}</h4>` +
-      propListHTML(ps, 'ptbl-chat') + propActsHTML(ps.map(p => p.id), lead) + '</div>';
+      propActsHTML(ps.map(p => p.id), lead) + propListHTML(ps, 'ptbl-chat') + '</div>';       // the buttons above the table (and sticky): never out of view while the thread scrolls
   }
   const rows = ps.map(p => propRowOf(p, {struck: p.status === 'undone',
     action: p.status === 'approved' ? btn('Undo', {kind: 'link', size: 'sm', icon: 'undo', act: 'undo-change', pid: p.id}) : '<span class="muted">undone</span>'}));
@@ -663,6 +663,19 @@ function chatStepWords(id, he) {
   if (he && CHAT_NOT_RUN_HE[id]) return CHAT_NOT_RUN_HE[id];
   return he ? '\u05e6\u05e2\u05d3' : 'A step';
 }
+/* the engine's own reasons ("(no clear yes)") said in plain words, in the reply's language; any other reason stays as the tool wrote it */
+function chatInternalWhy(why, he) {
+  const w = String(why || '').trim();
+  if (/^\(?\s*no clear yes\s*\)?\.?$/i.test(w)) return he ? '\u05d4\u05e6\u05e8\u05d9\u05da \u05d0\u05d9\u05e9\u05d5\u05e8 \u05e9\u05dc\u05da (\u05dc\u05d0 \u05e0\u05d0\u05de\u05e8 "\u05db\u05df" \u05d1\u05d1\u05d9\u05e8\u05d5\u05e8)' : 'It needs your yes first (no clear yes was given)';
+  return w.replace(/\(\s*no clear yes\s*\)/ig, he ? '(\u05dc\u05d0 \u05e0\u05d0\u05de\u05e8 "\u05db\u05df" \u05d1\u05d1\u05d9\u05e8\u05d5\u05e8)' : '(no clear yes was given)');
+}
+/* a raw "x.y: not run ..." line inside a reply's own text is shown as the step in words, never the id */
+function chatScrubRawSteps(text, he) {
+  return String(text || '').replace(/^([ \t]*(?:[-*\u2022][ \t]*)?)([a-z_]+(?:\.[a-z_]+)+)[ \t]*:[ \t]*not run\b[^\n]*$/gim, (all, lead, id) => {
+    const r = chatRefusedParts(all.slice(lead.length), he);
+    return r.head ? lead + r.head + r.why : all;
+  });
+}
 function chatRefusedParts(s, he) {
   const m = /^\s*([a-z_]+(?:\.[a-z_]+)+)\s*:\s*([\s\S]*)$/.exec(s);
   /* only a tool id (its namespace is one the table knows) is a step; "notes.md: ..." is plain text */
@@ -670,8 +683,9 @@ function chatRefusedParts(s, he) {
   let why = m[2].replace(/^not run\.?\s*/i, ''), sheet = '';
   const sh = /^([\w.\-]+) refused:\s*([\s\S]*)$/i.exec(why);
   if (sh) { sheet = sh[1]; why = sh[2]; }
+  why = chatInternalWhy(why, he);
   if (!he) return {head: chatStepWords(m[1], false) + (sheet ? ' (sheet ' + sheet + ')' : '') + ' did not run: ', why: why || 'nothing was changed'};
-  return {head: '\u05dc\u05d0 \u05e8\u05e5: ' + chatStepWords(m[1], true) + (sheet ? ' (\u05d3\u05e3 \u2068' + sheet + '\u2069)' : '') + ': ', why};
+  return {head: '\u05dc\u05d0 \u05e8\u05e5: ' + chatStepWords(m[1], true) + (sheet ? ' (\u05d3\u05e3 \u2068' + sheet + '\u2069)' : '') + ': ', why: why || '\u05dc\u05d0 \u05d4\u05e9\u05ea\u05e0\u05d4 \u05d3\u05d1\u05e8'};
 }
 /* the words Retry sends as the student's own message: the step in plain words, never its id */
 function chatRetryWords(a, he) {
@@ -874,6 +888,7 @@ function msgHTML(m, undoTs) {
     const acts = done.length ? `<div class="acts">${done.join('')}</div>` : '';
     // the stored text ends with "(Not applied: ...)" for older readers; the red chips say it here
     if ((m.refused || []).length && m.text) m = {...m, text: m.text.replace(/\n*\((?:Not applied|\u05dc\u05d0 \u05d4\u05d5\u05d7\u05dc): [\s\S]*\)\s*$/, '')};
+    if (m.text) m = {...m, text: chatScrubRawSteps(m.text, he)};
     // the engine writes its text before the actions run, so "placed" may stand above a red chip: say so before the text
     const nRef = fails.length;
     const after = m.followup ? '<div class="chat-followup" role="note">After the results</div>' : '';     // the server's own second turn, written once the actions had answered
