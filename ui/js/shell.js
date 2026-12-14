@@ -125,7 +125,13 @@ function stageNextBtn(id) {
   // after a finished build the way on is the filled button (the BOM stage may read done, so nothing else on the page is filled)
   const rows = id === 'bom' && S && Array.isArray(S.bom) ? S.bom.filter(l => l && !l.dnp && !l.nobuy) : [];
   const built = n.to === 'sch' && rows.length > 0 && rows.every(l => l.library === 'ok' || l.library === 'std') && !(typeof libBusyNow === 'function' && libBusyNow());
-  return btn('Go to ' + STAGE_TITLES[n.to], {kind: (here && here.state === 'not_started') || built ? 'pri' : 'line', act: 'stage-next', stage: id, to: n.to, run: {'Route the board': 'route', 'Place parts': 'place'}[String(n.label || '').trim()] || null, title: runBusyWhy() || n.why || n.label});       // data-run says which step this Next starts (the label no longer does); the fact is the header chip's; the button only says where it leads
+  // the action name only when the click really runs it: the same condition as views/previews.js (Rules / Outputs page, Layout open, Altium linked, nothing running, no open constraint targets for placing); otherwise the button only moves
+  const runKey = {'Route the board': 'route', 'Place parts': 'place'}[String(n.label || '').trim()] || null;
+  const pcbSt = typeof stageOf === 'function' ? stageOf('pcb') : null;
+  const canRun = !!runKey && (id === 'rules' || id === 'outputs') && n.to === 'pcb' && !(pcbSt && pcbSt.state === 'issues') && !(typeof pvBusy !== 'undefined' && pvBusy)
+    && typeof pvAltiumLinked === 'function' && pvAltiumLinked() && !(runKey === 'place' && typeof constraintTargetsOpen === 'function' && constraintTargetsOpen().length);
+  const run = canRun ? runKey : null;
+  return btn(run ? String(n.label).trim() : 'Go to ' + STAGE_TITLES[n.to], {kind: (here && here.state === 'not_started') || built ? 'pri' : 'line', act: 'stage-next', stage: id, to: n.to, run, title: runBusyWhy() || n.why || n.label});       // data-run says which step this Next starts (the label no longer does); the fact is the header chip's; the button only says where it leads
 }
 /* a header item for the pins ("N parts' pins to check") opens the pins chip wherever it sits in the header (the top item or a "+N more" entry) */
 function nowOpenPinsChip() {
@@ -158,7 +164,7 @@ function nowChip(id, here, extra) {
   if (!n) return null;
   if (!extra && n.page === here && nowList()[0] === n) return null;
   const v = nowView(n, here);
-  const goBtn = v.go ? btn(v.go.label, {size: 'sm', act: 'stage-next', stage: here, to: v.go.to, title: v.why || undefined}) : '';
+  const goBtn = v.go ? btn(v.go.label, {size: 'sm', act: 'stage-next', stage: here, to: v.go.to, nowid: id, title: v.why || undefined}) : '';
   const c = {k: 'now:' + id, fact: 'now:' + id, type: v.tone ? 'problem' : 'info', tone: v.tone === 'bad' ? 'bad' : v.tone, label: v.text, title: v.title};
   const x = extra || {};
   return {...c, ...x, acts: (x.acts || '') + goBtn};

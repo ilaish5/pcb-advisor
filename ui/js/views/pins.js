@@ -250,9 +250,5 @@ onAct('accept-all-pins', async () => {
 document.addEventListener('click', e => {
   const b = e.target.closest && e.target.closest('.vh-now[data-now="bom:pins"] .vh-now-t.link');
   if (!b) return;
-  try { if (typeof NA_OPEN !== 'undefined') NA_OPEN.bom = 'pins:wait'; } catch (err) { /* the chip stays closed */ }
-  setTimeout(() => {
-    const panel = document.querySelector('#' + (typeof naChipId === 'function' ? naChipId('bom', 'pins:wait') : 'none'));
-    if (panel) { panel.hidden = false; panel.classList.add('flash'); try { panel.scrollIntoView({block: 'nearest'}); } catch (err) { /* a courtesy */ } }
-  }, 300);
+  if (typeof nowOpenPinsChip === 'function') nowOpenPinsChip();
 }, true);

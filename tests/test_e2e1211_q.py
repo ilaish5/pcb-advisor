@@ -107,7 +107,7 @@ console.log(JSON.stringify({a, b}));
 """)
     for k in ("a", "b"):
         assert 'data-act="dfm-zip"' not in out[k]
-    assert 'data-page="outputs"' in out["a"] and "Make it on Outputs" in out["a"] and "dfm-step done" not in out["a"].split("</li>")[0]
+    assert 'data-act="jlc-order-zip"' in out["a"] and "Download for JLC (zip)" in out["a"] and "Make it on Outputs" not in out["a"] and "dfm-step done" not in out["a"].split("</li>")[0]
     assert "dfm-step done" in out["b"].split("</li>")[0]
 
 
