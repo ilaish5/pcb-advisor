@@ -389,6 +389,14 @@ function pvPlaceSeed(lp, chk, gone, fileGone) {
   return {kind: warnings.length && (!Array.isArray(lp.warning_items) || !lp.warning_items.length || pvWarnNeedsYou(lp.warning_items)) ? 'warn' : 'ok', text, warnings, items: Array.isArray(lp.warning_items) && lp.warning_items.length ? lp.warning_items : undefined, step: 'place', seeded: true, seedTs: lp.ts};
 }
 /* PLACE-SEED END */
+/* C2: the last route answer, with the time it took (the server keeps it in the summary), as a chip of the Layout page: not only in the chat. */
+function pvRouteChip(lr) {
+  if (!lr || !lr.ts || !lr.summary) return null;
+  const c = pvCompact(lr.summary, []), when = String(lr.ts).replace('T', ' ').slice(0, 16);
+  const took = lr.took ? ` (took ${lr.took})` : '';
+  return {k: 'pcb:lastroute', type: 'info', tone: lr.ok === false ? 'warn' : '', label: 'Last route' + took + ': ' + (c.head.length > 90 ? c.head.slice(0, 90) + ' ...' : c.head), title: lr.summary,
+    panel: `<p>${esc(lr.summary)}</p><p class="muted">Ran ${esc(when)}${esc(took)}.${lr.stale ? ' The board changed after this route.' : ''}</p>`};
+}
 function pvSeedNote(page) {       // after a reload there is no note in memory: the last Place answer or board check is the one on the Layout page
   const rest = page === 'pcb' && S && !pcbFileGone() ? pvRest() : null;       // a partly routed board says so on the page, with its two buttons, whatever the last run was
   if (rest && pvSeedGone['pcb:rest'] !== rest.open.join(',')) return {kind: 'warn', seeded: true, warnings: [], partial: rest.no_rest ? undefined : rest.open, sizeOffer: rest.size || null, sizePrimary: !!rest.no_rest,
@@ -439,12 +447,23 @@ setInterval(() => {       // only the clock text is touched: the page is not red
 let pvStopping = false;      // Stop was pressed for the run on screen; the run ends before its next step
 const pvPrepNames = r => (r.prepared || []).map(x => PV_PREP[String(x).split(':')[0]]).filter(Boolean).join(' and ');
 let pvTimer = null, pvRun = null, pvRunSig = '', pvResumed = false;       // pvRun: what the server says about the run in progress (its list of steps)
+let pvPollBusy = false, pvRunDrawn = 0;
+const PV_REDRAW_MS = 10000;
+/* C5: a full redraw rebuilds the whole board drawing. A change of a step's state (or Stop, or a wait) redraws at once; a new line of progress
+   history alone redraws at most once in PV_REDRAW_MS (the run line and its bar move in place meanwhile, pvShowDetail). */
+function pvRedrawDue(sig, last, sinceMs) {
+  if (sig === last) return false;
+  const core = x => String(x).replace(/\|h\d+$/, '');
+  return core(sig) !== core(last) || sinceMs >= PV_REDRAW_MS;
+}
 function pvPollStart(resumed) {       // while a step runs: ask the server how far it is, about every 1.5 s; a failed read is ignored
   if (pvTimer) return;
   pvTimer = setInterval(async () => {
     if (!pvBusy) { pvPollStop(); return; }
+    if (pvPollBusy) return;       // C5: the last read has not answered yet (a busy server): never a second one on top, or they pile up and each redraws the page
     let r = null;
-    try { r = await api('/api/altium/step-status' + (resumed ? '?take=1' : ''), undefined, {soft: true}); } catch (err) { return; }
+    pvPollBusy = true;
+    try { r = await api('/api/altium/step-status' + (resumed ? '?take=1' : ''), undefined, {soft: true}); } catch (err) { return; } finally { pvPollBusy = false; }
     if (!pvBusy || !pvTimer || !r) return;
     if (r.running) {
       const sig = JSON.stringify((r.steps || []).map(x => x.state)) + (r.stopping ? 'stopping' : '') + (r.waiting ? 'waiting' : '') + '|h' + (r.history || []).length;       // a wait for a window of Altium's redraws the line: Stop appears
@@ -452,7 +471,7 @@ function pvPollStart(resumed) {       // while a step runs: ask the server how f
       pvShowDetail();
       if (r.started && !pvStartedAt) pvStartedAt = r.started * 1000;
       if (r.stopping) pvStopping = true;
-      if (sig !== pvRunSig) { pvRunSig = sig; renderCenter(true); }          // only when a step changed: the picture is not redrawn for nothing
+      if (pvRedrawDue(sig, pvRunSig, Date.now() - pvRunDrawn)) { pvRunSig = sig; pvRunDrawn = Date.now(); renderCenter(true); }          // only when a step changed: the picture is not redrawn for nothing
     } else if (resumed) {        // a reloaded page: the run ended. Its answer is here, or the page that started it already took it
       const step = pvBusy;
       pvPollStop();
@@ -460,7 +479,7 @@ function pvPollStart(resumed) {       // while a step runs: ask the server how f
     }
   }, 1500);
 }
-function pvPollStop() { if (pvTimer) clearInterval(pvTimer); pvTimer = null; pvRun = null; pvRunSig = ''; }
+function pvPollStop() { if (pvTimer) clearInterval(pvTimer); pvTimer = null; pvRun = null; pvRunSig = ''; pvRunDrawn = 0; }
 function pvAltiumLinked() {       // only when an Altium project is linked; the link is read once, then the view redraws
   if (!ALTIUM_DATA && !ALTIUM_ERR && typeof loadAltium === 'function') loadAltium().then(() => { if (ALTIUM_DATA && ALTIUM_DATA.linked) renderCenter(true); });
   return !!(ALTIUM_DATA && ALTIUM_DATA.linked && ALTIUM_DATA.linked.project_file);
@@ -735,7 +754,7 @@ function pvResultChip(page) {
   if (n.step === 'place' && c.warnings.length) {       // Place: ONE grouped list (by the kind the server gave each warning), the label counts them
     const groups = groupWarnings(n.items && n.items.length ? n.items : c.warnings.map(text => ({kind: 'other', text})));
     warns = pvWarnGroupsHTML(groups, page, pvMoreOpen);
-    label = pvWarnLabel(groups);
+    label = pvWarnLabel(groups, pvPlaceFindings());
   }
   const grouped = n.seeded && !n.step && page === 'pcb' && S && S.board_check && S.board_check.total ? `<p class="muted">${esc(plural(S.board_check.total, 'violation'))} in all, counted by who rejects them at JLC. The Findings under the drawing are the open findings (one per cause): a different count.</p>` : '';
   const so = pvSaveOffer(n, pvBusy);       // the refusal "the board was not saved" carries its one click beside the chip, not only inside it
@@ -762,6 +781,7 @@ function pcbStatusHTML() {
   return pvStatusRow('pcb', [
     fix ? {k: 'pcb:fix', tone: 'warn', label: 'Constraints to settle', title: 'Placement needs a decision', panel: fix} : null,
     hint ? {k: 'pcb:hint', type: 'info', tone: '', label: 'Update PCB in Altium: keep the holes', title: 'Holes and keep-outs are placed as parts. When the Altium Update PCB offers to remove them, answer No.', panel: '<p>Holes and keep-outs are placed as parts. When the Altium Update PCB offers to remove them, answer No.</p>'} : null,
+    pvBusy === 'route' || (pvNote.pcb && pvNote.pcb.step === 'route') ? null : pvRouteChip(S && S.last_route),       // the live answer of a route just run says the same
     notices.length ? {k: 'pcb:audit', type: 'info', tone: '', label: notices.length === 1 ? 'Routing note' : `${notices.length} routing notes`, title: notices[0], panel: notices.map(x => `<p>${esc(x)}</p>`).join('')} : null,
     outline, layersChip, pvResultChip('pcb')]);
 }
@@ -840,11 +860,13 @@ function groupWarnings(items) {
 /* the Findings list under the drawing holds the decoupling-distance warnings (the ledger takes them from the Place answer, source "place"): the chip says
    which of its warnings are there too, so its numbers and the list's agree (C24). Every other warning that does not need a decision only informs. */
 const PV_WARN_IN_FINDINGS = ['decap_distance'];
-function pvWarnLabel(groups) {
+const pvPlaceFindings = () => (((S && S.ledger) || {}).items || []).filter(i => i && i.source === 'place' && (i.state === 'open' || i.state === 'student_fixed')).length;       // C3: the open Findings that came from Place
+function pvWarnLabel(groups, fromPlace) {
   const cnt = fn => groups.filter(fn).reduce((a, g) => a + g.count, 0);
   const total = cnt(() => true), need = cnt(g => g.kind === 'requirement' || g.kind === 'needs_parts'), inF = cnt(g => PV_WARN_IN_FINDINGS.includes(g.kind)), info = total - need - inF;
   const parts = [need ? `${need} ${need === 1 ? 'needs' : 'need'} you` : '', inF ? `${inF} also in Findings` : '', info && (need || inF) ? `${info} for information` : ''].filter(Boolean);
-  return `Place: ${total} ${total === 1 ? 'warning' : 'warnings'}${parts.length ? ` (${parts.join(', ')})` : ''}`;
+  const tie = fromPlace > 0 && fromPlace !== inF ? `, Findings lists ${fromPlace} from Place` : '';       // C3: the chip's count and the Findings list are tied in words
+  return `Place: ${total} ${total === 1 ? 'warning' : 'warnings'}${parts.length ? ` (${parts.join(', ')})` : ''}${tie}`;
 }
 function pvWarnGroupsHTML(groups, page, state) {       // state: data-pvk -> open (what the student toggled); nothing toggled = only the requirement group open
   const size = r => !r.size ? '' : typeof btn === 'function' ? ' ' + btn(`Set board to ${r.size[0]} × ${r.size[1]} mm`, {kind: 'line', size: 'sm', act: 'pcb-size-set', w: String(r.size[0]), h: String(r.size[1]), title: 'Changes the board outline to the recommended size'})
@@ -894,9 +916,19 @@ function pvCompact(text, warnings) {
   return {head: t.slice(0, sp) + ' ...', rest: t.slice(sp).trim(), warnings: warns};
 }
 const pvLastRun = {};       // per step: the resize and ignoreHand of its last run, so that the retry after "Save board" is the same click
+/* C4: Place on a board that already holds placed parts always ends in the replace question. The page knows it (the outline's count of parts), so the
+   question comes FIRST, with no progress line flashing before it. Unknown count: the server's own refusal asks, as before. */
+const pvAsksFirst = (step, replace, outline) => step === 'place' && !replace && !!outline && outline.parts > 0;
 async function pvRunStep(step, replace, partial, closeAltium, resize, ignoreHand, discardUnsynced, situs) {
   const c = PV_STEPS[step];
   if (pvBusy) return;
+  if (pvAsksFirst(step, replace, pcbOutline)) {
+    const n = pcbOutline.parts;
+    const ans = await askConfirm({title: 'Place the parts again?', text: `The board already holds ${n === 1 ? '1 placed part' : n + ' placed parts'}. ` + pvAskOf(step),
+      confirm: ignoreHand ? 'Replace the placement, move every part anew' : 'Replace the placement, keep my hand moves'});
+    if (!ans || pvBusy) return;
+    replace = true;
+  }
   pvLastRun[step] = {resize: resize || null, ignoreHand: !!ignoreHand, discardUnsynced: !!discardUnsynced, situs: !!situs};
   pvBusy = step;
   pvStartedAt = Date.now();
@@ -1406,7 +1438,7 @@ async function loadPcb(container) {
 let pcbOutline = null;
 async function loadPcbOutline() {
   const root = $('.pv[data-pv="pcb"]');
-  if (!root || !pvAltiumLinked()) return;
+  if (!root || !pvAltiumLinked()) { pcbOutline = null; return; }       // no stale outline of another project or an emptied board
   try { pcbOutline = await api('/api/altium/outline'); } catch (e) { pcbOutline = null; }
   const head = root.querySelector('header.vh');
   if (!head) return;

@@ -86,6 +86,16 @@ def record(project, step, res, ok=True, error=""):
         if op == "place" and ok:         # what the Layout page shows for this step (its note and grouped warnings): kept so a reload brings the chip back
             rec["answer"] = {"summary": str(res.get("summary") or ""), "warning_items": [{"kind": str(i.get("kind") or "other"), "text": str(i.get("text") or "")}
                                                                                        for i in (res.get("warning_items") or []) if isinstance(i, dict)][:80]}
+        if op == "route" and ok:         # C2: a sentence and the run time, kept so the Layout chip shows them (the summary of a route record is only counts)
+            s = rec["summary"]
+            sentence = str(res.get("summary") or "") or (f"Routed {s.get('routed', 0)} nets, {s.get('failed', 0)} failed ({s.get('tracks', 0)} tracks, {s.get('vias', 0)} vias)."
+                                                          if s.get("routed") or s.get("failed") else "Nothing to route.")
+            rec["answer"] = {"summary": sentence}
+            took = res.get("took") or res.get("elapsed_s") or res.get("elapsed")
+            if isinstance(took, (int, float)) and took > 0:
+                took = f"{int(took) // 60} min {int(took) % 60} s" if took >= 60 else f"{int(took)} s"
+            if took:
+                rec["answer"]["took"] = str(took)
         if rejected:
             rec["rejected"] = True
         if error:
@@ -266,15 +276,38 @@ def _same_run(router_ts, board_ts, before_ts):
 def _model(project, out):
     """last_place: the newest successful Place answer {ts, summary, warnings, warning_items} (a failed attempt never replaces it), so the Layout page can
     show its chip and grouped warnings again after a reload. Absent when no Place answer was recorded."""
+    out_ = {}
     try:
-        rec = next((r for r in reversed(records(project)) if r.get("op") == "place" and r.get("ok")), None)
+        recs = records(project)
     except Exception:       # noqa: BLE001
         return {}
+    rec = next((r for r in reversed(recs) if r.get("op") == "place" and r.get("ok")), None)
+    if rec:
+        ans = rec.get("answer") or {}
+        out_["last_place"] = {"ts": rec.get("ts"), "summary": ans.get("summary") or "", "warnings": list(rec.get("warnings") or []),
+                              "warning_items": list(ans.get("warning_items") or []), "stale": _stale(project, rec)}
+    out_.update(last_route_of(project, recs))
+    return out_
+
+
+def last_route_of(project, recs):
+    """last_route: the newest route answer {ts, ok, summary, stale} (C2: the Layout page shows the last route result, with the time its summary
+    holds, not only the chat). A failed attempt is shown as such (ok False, its error as the summary). Absent when no route was recorded."""
+    rec = next((r for r in reversed(recs) if r.get("op") == "route"), None)
     if not rec:
         return {}
     ans = rec.get("answer") or {}
-    return {"last_place": {"ts": rec.get("ts"), "summary": ans.get("summary") or "", "warnings": list(rec.get("warnings") or []),
-                           "warning_items": list(ans.get("warning_items") or []), "stale": _stale(project, rec)}}
+    text = ans.get("summary") or rec.get("error") or ""
+    if not text:
+        return {}
+    try:
+        stale = _stale(project, rec)
+    except Exception:       # noqa: BLE001
+        stale = False
+    out = {"ts": rec.get("ts"), "ok": bool(rec.get("ok")), "summary": str(text), "stale": bool(stale)}
+    if ans.get("took"):
+        out["took"] = str(ans["took"])
+    return {"last_route": out}
 
 
 def _open_from_check(project):
