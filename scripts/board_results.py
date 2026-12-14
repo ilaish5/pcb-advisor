@@ -266,15 +266,35 @@ def _same_run(router_ts, board_ts, before_ts):
 def _model(project, out):
     """last_place: the newest successful Place answer {ts, summary, warnings, warning_items} (a failed attempt never replaces it), so the Layout page can
     show its chip and grouped warnings again after a reload. Absent when no Place answer was recorded."""
+    out_ = {}
     try:
-        rec = next((r for r in reversed(records(project)) if r.get("op") == "place" and r.get("ok")), None)
+        recs = records(project)
     except Exception:       # noqa: BLE001
         return {}
+    rec = next((r for r in reversed(recs) if r.get("op") == "place" and r.get("ok")), None)
+    if rec:
+        ans = rec.get("answer") or {}
+        out_["last_place"] = {"ts": rec.get("ts"), "summary": ans.get("summary") or "", "warnings": list(rec.get("warnings") or []),
+                              "warning_items": list(ans.get("warning_items") or []), "stale": _stale(project, rec)}
+    out_.update(last_route_of(project, recs))
+    return out_
+
+
+def last_route_of(project, recs):
+    """last_route: the newest route answer {ts, ok, summary, stale} (C2: the Layout page shows the last route result, with the time its summary
+    holds, not only the chat). A failed attempt is shown as such (ok False, its error as the summary). Absent when no route was recorded."""
+    rec = next((r for r in reversed(recs) if r.get("op") == "route"), None)
     if not rec:
         return {}
     ans = rec.get("answer") or {}
-    return {"last_place": {"ts": rec.get("ts"), "summary": ans.get("summary") or "", "warnings": list(rec.get("warnings") or []),
-                           "warning_items": list(ans.get("warning_items") or []), "stale": _stale(project, rec)}}
+    text = ans.get("summary") or rec.get("summary") or rec.get("error") or ""
+    if not text:
+        return {}
+    try:
+        stale = _stale(project, rec)
+    except Exception:       # noqa: BLE001
+        stale = False
+    return {"last_route": {"ts": rec.get("ts"), "ok": bool(rec.get("ok")), "summary": str(text), "stale": bool(stale)}}
 
 
 def _open_from_check(project):
