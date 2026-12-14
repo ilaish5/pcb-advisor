@@ -648,6 +648,17 @@ const pvBarHTML2 = f => `<span class="run-bar${f === null ? ' run-bar-indet' : '
 /* what was done and what is left, in the server's words ("Placed 10 of 14 parts"); before the first report only that Altium is starting */
 /* C33: the nets-routed count can sit still (only the router's own heartbeat, which carries ceiling_s; the drawing stage that follows reports the same count and is not the router working)  for minutes while the router works on the last nets. After 90 s without a new net the words say what it is doing. */
 let pvStall = {key: '', since: 0};
+/* F4: ONE format for every wait: what is being done, on what, how far, how long. Plain values in, one string out.
+   o = {what: 'Routing', on: 'the board', done, total, unit, note: 'extra clause', usual: 'usually 12-17 min'}.
+   A `what` that already says the count ("Routed 15 of 32 nets") is not given a second count. */
+const pvProgressFormat = o => {
+  let t = String(o.what || '');
+  if (o.on) t += ' ' + o.on;
+  if (o.total > 0 && typeof o.done === 'number' && !/\d/.test(t)) t += ', ' + o.done + ' of ' + o.total + (o.unit ? ' ' + o.unit : '');
+  if (o.note) t += ' - ' + o.note;
+  if (o.usual) t += (o.note ? '; ' : ' - ') + o.usual;
+  return t;
+};
 function pvStallWords(p) {
   if (!p || p.unit !== 'nets' || !(p.total > 0) || typeof p.done !== 'number' || p.done >= p.total || p.stopped || typeof p.ceiling_s !== 'number') { pvStall = {key: '', since: 0}; return ''; }
   const key = p.done + '/' + p.total;
@@ -655,7 +666,9 @@ function pvStallWords(p) {
   const s = Math.floor((Date.now() - pvStall.since) / 1000);
   if (s < 90) return '';
   const left = p.total - p.done;
-  return ` - improving ${left === 1 ? 'the last net' : 'the last ' + left + ' nets'} (no new net routed for ${s >= 120 ? Math.floor(s / 60) + ' min' : s + ' s'}; it keeps trying other ways)`;
+  const usual = pvUsualShort(opsSay(pvBusy));       // "usually 12-17 min" from earlier runs, when there are any: the only honest time left
+  return ' - ' + pvProgressFormat({what: 'improving', on: left === 1 ? 'the last net' : 'the last ' + left + ' nets',
+    note: 'no new net routed for ' + (s >= 120 ? Math.floor(s / 60) + ' min' : s + ' s') + '; it keeps trying other ways', usual: usual ? usual + ' in all' : ''});
 }
 const pvRunWords = () => { const p = pvRun && pvRun.running && pvRun.progress; return pvStartingWords(p) + pvStallWords(p); };
 /* before the work is counted (no total yet, or 0) the row says only "Starting" with the moving bar: never "0 of 0 nets" */
