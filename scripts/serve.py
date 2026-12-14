@@ -2477,7 +2477,8 @@ def _step_failed(project, sess, step, done, current, exc, unexpected):
     if not unexpected and getattr(exc, "save_offer", False):
         body["save_offer"] = True           # the board is open with unsaved changes: the page offers Save in Altium, then runs the step again (the click is the consent)
         if getattr(exc, "short", None):     # C18: a save that did not happen: the page shows the sentence and the button, the by-hand words only if the button fails too
-            body["error"] = exc.short
+            if final:
+                body["error"] = exc.short       # only the step's own error is replaced: a preparation's "<prep> failed ... step not done" stays
             body["save_by_hand"] = exc.by_hand
             body["save_kind"] = exc.save_kind
     if not unexpected and getattr(exc, "reload_offer", False):

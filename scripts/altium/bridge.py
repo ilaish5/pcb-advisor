@@ -5370,8 +5370,23 @@ def _erc_check(prj, keep_report):
     return res
 
 
+def refuse_unsaved_sheets(prj):
+    """C18: the check reads the files on the disk, so a sheet Altium holds open with unsaved changes would be checked in its old state.
+    Raises SaveNotDone (the page then offers Save in Altium and check again); nothing is saved or changed here."""
+    docs = [d for d in _project_docs(prj) if d.suffix.lower() == ".schdoc"]
+    if not docs:
+        return
+    state = run_commands([("PROJECT", str(prj))] + [("DOCSTATE", str(d)) for d in docs])
+    states = [l for l in state if l.startswith("docstate ")]
+    dirty = [d for d, l in zip(docs, states) if "modified=1" in l] if len(states) == len(docs) else []
+    if dirty:
+        raise SaveNotDone(f"{', '.join(d.name for d in dirty)} has unsaved changes in Altium, so the check would read the old file.",
+                          "In Altium click that sheet's tab, press Ctrl+S, then run the check again. Nothing was changed.", "sheets")
+
+
 def run_erc(project):
     """The Check schematic step: erc_check on the linked Altium project, the report kept under projects/<p>/erc/, the run logged."""
+    refuse_unsaved_sheets(_linked(project))
     res = erc_check(_linked(project), store.pdir(project) / "erc" / "report.html")
     _log(project, "run-erc", complete=res["complete"], clean=res["clean"], errors=res["n_errors"], warnings_count=res["n_warnings"],
          problems=res["problems"], levels_from=res["levels_from"], unsaved=res["unsaved"])

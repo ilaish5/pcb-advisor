@@ -147,7 +147,8 @@ _TOKEN = re.compile(r"^[\w:.-]+$")
 _PLAIN_WORDS = {"Thinking", "Working", "Stopping", "Done"}
 
 
-_OBJ_TOKEN = re.compile(r"^[A-Za-z]{1,3}\d{1,4}$")
+# a reference designator only (R12, U3, C8, SW2, LED1): a part number (ESP32, LM358, SOT23) or an LCSC code (C1525) is not an object
+_OBJ_TOKEN = re.compile(r"^(?:R|C|L|D|U|Q|J|P|F|Y|X|K|H|IC|SW|LED|TP|FB|CN|BT|ZD)\d{1,3}$")
 
 
 def step_object(raw_label):
@@ -169,8 +170,9 @@ def with_progress(plain, obj, seen, total=None):
         return plain
     if obj not in seen:
         seen.append(obj)
-    far = f"part {seen.index(obj) + 1}" + (f" of {int(total)}" if total else "")
-    return f"{plain} for {obj} ({far})"
+    if not total:
+        return f"{plain} for {obj}"       # no total reported: no "part N" (a count with no end tells nothing)
+    return f"{plain} for {obj} (part {seen.index(obj) + 1} of {int(total)})"
 
 
 def human(label):

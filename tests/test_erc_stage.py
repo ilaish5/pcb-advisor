@@ -157,6 +157,7 @@ def test_run_erc_logs_and_keeps_the_report_under_the_project(empty, linked, monk
         seen["keep"] = pathlib.Path(keep)
         return dict(FOUND)
     monkeypatch.setattr(bridge, "erc_check", fake)
+    monkeypatch.setattr(bridge, "refuse_unsaved_sheets", lambda prj: None)
     res = bridge.run_erc(empty)
     assert seen["keep"] == store.pdir(empty) / "erc" / "report.html" and res["n_errors"] == 1
 
