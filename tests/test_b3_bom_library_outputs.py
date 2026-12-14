@@ -121,16 +121,16 @@ def test_c41_outputs_offers_one_download_and_the_server_route_exists():
 
 
 def test_c43_dfm_step_one_gives_feedback():
-    assert "hl: 'out-zip'" in _ui("js/views/checks.js")
-    js = _ui("js/views/outputs.js")
-    assert 'data-hl="out-zip"' in js and "classList.add('flash')" in js and "toast(" in js[js.index('data-hl="out-zip"'):js.index("let outJlcBusy")]
+    # the DFM page makes the zip itself (act jlc-order-zip), so there is no hand-off highlight to Outputs
+    assert "act: 'jlc-order-zip'" in _ui("js/views/checks.js")
+    assert "hl: 'out-zip'" not in _ui("js/views/checks.js")
 
 
 # ---- C42 / C7 / C15
 def test_c42_pins_chip_lists_each_part_and_opens_from_the_header():
     js = _ui("js/views/pins.js")
     assert "pins-rows" in js and "act: 'confirm-pins', line: x.id" in js
-    assert 'data-now="bom:pins"' in js and "NA_OPEN.bom = 'pins:wait'" in js
+    assert 'data-now="bom:pins"' in js and "nowOpenPinsChip()" in js
 
 
 def test_c7_c15_approve_buttons_come_first_and_stay_in_view():

@@ -362,7 +362,7 @@ function dfmZipNoteHTML() {       // the zip's problems (a missing layer, a geom
 function dfmZipBody() {
   const z = dfmZip;
   if (!z) return loadingLine('Looking for the zip');
-  if (!z.exists) return '<p>Not made yet. Outputs writes one zip with the newest Gerber and NC drill files of your Altium project.</p>';
+  if (!z.exists) return '<p>Not made yet. The button below writes one zip with the newest Gerber and NC drill files of your Altium project.</p>';
   const gaps = z.missing || [], problems = gaps.filter(m => m.level === 'problem'), geo = gaps.filter(m => m.level === 'geometry'), notes = gaps.filter(m => m.level !== 'problem' && m.level !== 'geometry');
   const url = `/api/export/${encodeURIComponent(z.zip)}?${q()}`;
   let out = `<p class="dfm-zip"><span class="m">${esc(z.zip)}</span><span>${(z.files || []).length} files, written <time datetime="${esc(z.generated)}" title="${esc(outFull(z.generated))}">${esc(outAgo(z.generated))}</time></span>` +
