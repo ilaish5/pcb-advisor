@@ -1,0 +1,185 @@
+"""F1: the turn contract. The server checks the agent's turn before it is applied and sends it back once; it never loops and never blocks."""
+import sys
+import threading
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+
+import turn_effects as te  # noqa: E402
+
+BUTTON = "Draw the schematic from the approved parts."
+
+
+def _card(line, role, refs, reason=""):
+    return {"type": "bom.propose", "line": line, "changes": {"role": role, "refs": refs}, "reason": reason}
+
+
+# ---- asked to act, only talked
+def test_a_button_request_with_no_action_is_a_finding():
+    assert te.check_only_talked(BUTTON, True, False, {"reply": "I will draw it.", "actions": []})
+
+
+def test_a_button_request_with_only_a_tracked_step_is_a_finding():
+    found = te.check_only_talked(BUTTON, True, False, {"actions": [{"type": "ledger.track", "text": "draw"}]})
+    assert found and "ledger.track" in found[0]
+
+
+def test_an_action_or_a_question_to_the_student_is_acting():
+    assert te.check_only_talked(BUTTON, True, False, {"actions": [{"type": "netlist.write"}]}) == []
+    assert te.check_only_talked(BUTTON, True, False, {"actions": [{"type": "chat.ask", "question": "Which sheet?"}]}) == []
+
+
+def test_typed_text_a_review_turn_and_a_generated_question_are_not_judged():
+    talk = {"reply": "It is fine.", "actions": []}
+    assert te.check_only_talked(BUTTON, False, False, talk) == []                      # the student typed it
+    assert te.check_only_talked(BUTTON, True, True, talk) == []                        # a chip / review turn only answers
+    assert te.check_only_talked("What is wrong in sheet 01 and how do I fix it?", True, False, talk) == []
+
+
+# ---- count
+def test_a_card_whose_text_counts_more_parts_than_its_refs_is_a_finding():
+    res = {"actions": [_card("cap-load", "the two load caps of the crystal", ["C1"])]}
+    found = te.check_counts(res)
+    assert len(found) == 1 and "cap-load" in found[0]
+
+
+def test_a_card_with_the_right_count_or_without_role_and_refs_is_not_judged():
+    assert te.check_counts({"actions": [_card("cap-load", "the two load caps of the crystal", ["C1", "C2"])]}) == []
+    assert te.check_counts({"actions": [{"type": "bom.propose", "line": "x", "changes": {"mpn": "ABC"}}]}) == []
+    assert te.check_counts({"actions": [{"type": "bom.propose", "line": "x", "changes": {"role": "the two load caps"}}]}) == []
+    assert te.check_counts({"actions": "junk"}) == []
+
+
+def test_the_count_check_agrees_with_the_card_warning_the_store_writes():
+    import qty_text
+    import role_refs
+    role, refs = "the two load caps of the crystal", ["C1"]
+    stored = role_refs.count_warning("l", role, "", refs, []) or qty_text.warning(role, "", refs)
+    assert bool(stored) == bool(te.check_counts({"actions": [_card("l", role, refs)]}))
+
+
+# ---- one re-run, never a loop, never a block
+def _runner(results):
+    calls = []
+
+    def rerun(note):
+        calls.append(note)
+        r = results[len(calls) - 1]
+        if isinstance(r, Exception):
+            raise r
+        return r
+    return calls, rerun
+
+
+def _check(res):
+    return te.contract_findings(BUTTON, True, False, res)
+
+
+def test_a_turn_that_passes_is_not_rerun():
+    first = {"reply": "Done.", "actions": [{"type": "netlist.write"}]}
+    calls, rerun = _runner([])
+    assert te.run_contract(first, _check, rerun) == (first, [], False) and calls == []
+
+
+def test_fail_then_pass_reruns_once_and_shows_the_second_turn_without_a_note():
+    first = {"reply": "I will.", "actions": [], "seconds": 2}
+    second = {"reply": "Drawn.", "actions": [{"type": "netlist.write"}], "seconds": 3}
+    calls, rerun = _runner([second])
+    res, still, reran = te.run_contract(first, _check, rerun)
+    assert res is second and still == [] and reran and len(calls) == 1
+    assert "no action" in calls[0] and calls[0].startswith("[") and res["seconds"] == 5.0
+
+
+def test_fail_twice_reruns_exactly_once_and_the_turn_still_shows():
+    first, second = {"reply": "I will.", "actions": []}, {"reply": "I really will.", "actions": []}
+    calls, rerun = _runner([second, {"reply": "never asked"}])
+    res, still, reran = te.run_contract(first, _check, rerun)
+    assert res is second and still and reran and len(calls) == 1
+
+
+def test_a_rerun_that_raises_errors_or_is_cut_keeps_the_first_turn():
+    first = {"reply": "I will.", "actions": []}
+    for bad in (RuntimeError("engine down"), {"reply": "x", "error": True}, {"reply": "half", "partial": True}, None):
+        calls, rerun = _runner([bad])
+        res, still, reran = te.run_contract(first, _check, rerun)
+        assert res is first and still and reran and len(calls) == 1
+
+
+def test_a_turn_the_engine_did_not_finish_cleanly_is_never_rerun():
+    for first in ({"reply": "x", "error": True, "actions": []}, {"partial": True, "actions": []}, {"actions": [], "parse_refused": ["bad json"]},
+                  {"actions": [], "denied": [{"tool": "Bash"}]}, None):
+        calls, rerun = _runner([])
+        assert te.run_contract(first, _check, rerun) == (first, [], False) and calls == []
+
+
+def test_a_broken_check_never_costs_the_turn():
+    assert te.contract_findings(BUTTON, True, False, {"actions": [{"type": "bom.propose", "line": "x", "changes": {"role": object(), "refs": 5}}]}) == []
+
+
+def test_the_repair_note_and_the_quiet_line():
+    note = te.repair_note(["card for line a: short"])
+    assert "card for line a: short" in note and note.endswith("]\n\n")
+    assert te.contract_line("en") != te.contract_line("he") and "\n" not in te.contract_line("en")
+
+
+def test_the_contract_names_no_part_net_or_board():
+    import inspect
+    import re
+    src = "".join(inspect.getsource(f) for f in (te.check_only_talked, te.check_counts, te.contract_findings, te.run_contract, te.repair_note))
+    assert not re.search(r"\b(?:[RCUQJY]\d+|STM32|ESP32|GND|VDD|\+3V3)\b", src)
+
+
+# ---- the server's wrapper
+def test_serve_wrapper_keeps_both_runs_tool_calls_and_skips_a_stopped_turn(monkeypatch):
+    import serve
+    monkeypatch.setattr(serve.store, "bom_lines", lambda p: [])
+    first = {"reply": "I will.", "actions": [], "usage": {"calls": [{"tool": "Read", "n": 1}]}}
+    second = {"reply": "Drawn.", "actions": [{"type": "netlist.write"}], "usage": {"calls": [{"name": "Read", "n": 2}]}}
+    res, still = serve._turn_contract("p", first, BUTTON, True, False, threading.Event(), lambda note: second)
+    assert res is second and still == [] and [c["n"] for c in res["usage"]["calls"]] == [1, 2]
+    stop = threading.Event()
+    stop.set()
+    assert serve._turn_contract("p", first, BUTTON, True, False, stop, lambda note: 1 / 0) == (first, [])
+
+
+def test_serve_wrapper_with_an_unknown_first_run_marks_the_calls_unknown(monkeypatch):
+    import serve
+    first = {"reply": "I will.", "actions": []}
+    second = {"reply": "Drawn.", "actions": [{"type": "netlist.write"}], "usage": {"calls": []}}
+    res, _ = serve._turn_contract("p", first, BUTTON, True, False, None, lambda note: second)
+    assert serve._guard_calls(res) == serve.tool_guard.UNKNOWN
+
+
+def test_serve_wrapper_never_raises(monkeypatch):
+    import serve
+    monkeypatch.setattr(serve.turn_effects, "run_contract", lambda *a: 1 / 0)
+    first = {"reply": "x", "actions": []}
+    assert serve._turn_contract("p", first, BUTTON, True, False, None, lambda note: first) == (first, [])
+
+
+def test_a_button_text_that_allows_a_reply_in_words_is_not_an_action_request():
+    for t in ("Check the part. Or tell me exactly what to change.", "If it is fine, say so."):
+        assert te.check_only_talked(t, True, False, {"reply": "Fine.", "actions": []}) == []
+
+
+def test_the_second_turn_is_not_judged_on_acting():
+    talk = {"reply": "No action possible.", "actions": []}
+    assert te.contract_findings(BUTTON, True, False, talk)
+    assert te.contract_findings(BUTTON, True, False, talk, second=True) == []
+    first = {"reply": "I will.", "actions": []}
+    calls, rerun = _runner([talk])
+    res, still, reran = te.run_contract(first, _check, rerun, lambda r: te.contract_findings(BUTTON, True, False, r, second=True))
+    assert res is talk and still == [] and reran
+
+
+def test_serve_wrapper_does_not_rerun_after_a_write(monkeypatch):
+    import serve
+    first = {"reply": "I will.", "actions": [], "usage": {"calls": [{"tool": "Write"}]}}
+    assert serve._turn_contract("p", first, BUTTON, True, False, None, lambda note: 1 / 0) == (first, [])
+
+
+def test_serve_wrapper_marks_calls_unknown_when_the_rerun_fails(monkeypatch):
+    import serve
+    first = {"reply": "I will.", "actions": [], "usage": {"calls": [{"tool": "Read"}]}}
+    res, still = serve._turn_contract("p", first, BUTTON, True, False, None, lambda note: 1 / 0)
+    assert res is first and still and serve._guard_calls(res) == serve.tool_guard.UNKNOWN

@@ -195,3 +195,102 @@ def text(applied, refused, lang="en", stopped=False, review=False, tracked=None)
     if stopped:
         parts.append("You pressed Stop: nothing started after it." if lang != "he" else "לחצת עצור: שום דבר לא התחיל אחרי זה.")
     return " ".join(parts)
+
+
+# ---- F1: the turn contract. Small deterministic checks on the agent's turn BEFORE its actions are applied. A failed check sends the turn back
+# to the agent once, with the exact finding; the student sees only the repaired turn. It never loops and never blocks: when the second turn
+# fails as well (or does not come), the turn shows with one quiet line. A new "the agent should have..." is one more check function here.
+_TALK_ONLY = {"ledger.track"}
+_INVITES_REPLY = re.compile(r"\bor tell me\b|\bsay so\b|\btell me (?:exactly )?what\b", re.I)    # a button text that allows a reply in words       # a step on the student's list is not the action the button asked for
+
+
+def _action_kinds(res):
+    return [str(a.get("type") or "") for a in (res or {}).get("actions") or [] if isinstance(a, dict)]
+
+
+def check_only_talked(text, generated, review, res):
+    """A button asked the agent to act (its generated text, not a question) and the turn carries no action, or only ledger.track."""
+    if not generated or review or is_review(text) or _INVITES_REPLY.search(str(text or "")):
+        return []
+    if set(_action_kinds(res)) - _TALK_ONLY:
+        return []
+    return ["the student pressed a button that asks you to act, and your turn has no action" + (" except ledger.track" if _action_kinds(res) else "")
+            + ": send the action that does what the message asks (a proposal card, the netlist, the drawing, ...), or chat.ask when you need "
+              "the student's decision. Only when no action can do it, say why in one sentence"]
+
+
+def check_counts(res, rows=()):
+    """A bom.propose card whose quantity (its refs) disagrees with its own role / reason / note. Only a card that carries both its role and
+    its refs is judged: a missed finding costs less than a wrong re-run. `rows`: (key, role, refs) of the BOM lines, for parts another line holds."""
+    import qty_text
+    import role_refs
+    cards = [a for a in (res or {}).get("actions") or [] if isinstance(a, dict) and a.get("type") == "bom.propose" and isinstance(a.get("changes"), dict)]
+    out = []
+    for a in cards:
+        ch, line = a["changes"], str(a.get("line") or "")
+        role, refs = ch.get("role"), ch.get("refs")
+        if not (isinstance(role, str) and role.strip() and isinstance(refs, list) and refs):
+            continue
+        others = {k: (r, f) for k, r, f in rows or [] if k != line}
+        for b in cards:
+            if b is not a and b.get("line") and b.get("line") != line:
+                old = others.get(b["line"], (None, None))
+                others[b["line"]] = (b["changes"].get("role", old[0]), b["changes"].get("refs", old[1]))
+        reason = str(a.get("reason") or "")
+        try:
+            note = role_refs.count_warning(line, role, reason, refs, list(others.values())) or \
+                qty_text.warning(role, " ".join(str(x) for x in (reason, ch.get("note")) if x), refs)
+        except Exception:          # noqa: BLE001 - a check that cannot run says nothing
+            note = ""
+        if note:
+            out.append(f"card for line {line}: {note}. Send the card with every ref the text counts, or correct the text")
+    return out
+
+
+def contract_findings(text, generated, review, res, rows=(), second=False):
+    """Every finding of the contract for this turn ([] = the turn may be shown). Never raises. `second`: the repair turn, which is not
+    judged on whether it acted."""
+    out = []
+    checks = [lambda: check_counts(res, rows)] if second else [lambda: check_only_talked(text, generated, review, res), lambda: check_counts(res, rows)]
+    for check in checks:
+        try:
+            out.extend(check())
+        except Exception:          # noqa: BLE001 - a broken check never costs the turn
+            pass
+    return out
+
+
+def repair_note(findings):
+    """The short note in front of the same request for the one repair turn."""
+    return ("[the server checked your answer to the message below and did NOT show it or apply it. Findings:\n"
+            + "\n".join(f"- {f}" for f in findings[:8])
+            + "\nAnswer the message again, complete and corrected: the full reply and ALL the actions (nothing of the first answer was kept). "
+              "Do not mention this note.]\n\n")
+
+
+def run_contract(res, check, rerun, check2=None):
+    """(res to show, findings still open, reran). `check(res)` -> findings; `rerun(note)` -> the second result. At most one re-run; a
+    re-run that raises, errors or is cut short keeps the first turn. A turn the engine did not finish cleanly is not judged at all."""
+    if not isinstance(res, dict) or res.get("error") or res.get("partial") or res.get("parse_refused") or res.get("denied"):
+        return res, [], False
+    found = check(res)
+    if not found:
+        return res, [], False
+    try:
+        res2 = rerun(repair_note(found))
+    except Exception:              # noqa: BLE001 - the student still gets the first turn
+        return res, found, True
+    if not isinstance(res2, dict) or res2.get("error") or res2.get("partial"):
+        return res, found, True
+    try:                           # the turn's time is both runs
+        res2["seconds"] = round(float(res.get("seconds") or 0) + float(res2.get("seconds") or 0), 1)
+    except (TypeError, ValueError):
+        pass
+    return res2, (check2 or check)(res2), True
+
+
+def contract_line(lang="en"):
+    """The one quiet line under a turn that still fails its own check after the repair turn."""
+    if lang == "he":
+        return "הערה: בדיקה אוטומטית של התשובה הזו לא עברה גם אחרי ניסיון תיקון אחד. כדאי לבדוק אותה לפני שממשיכים."
+    return "Note: an automatic check of this answer still did not pass after one repair try. Look it over before you go on."
