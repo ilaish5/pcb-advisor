@@ -147,6 +147,32 @@ _TOKEN = re.compile(r"^[\w:.-]+$")
 _PLAIN_WORDS = {"Thinking", "Working", "Stopping", "Done"}
 
 
+_OBJ_TOKEN = re.compile(r"^[A-Za-z]{1,3}\d{1,4}$")
+
+
+def step_object(raw_label):
+    """C10: the object a step works on: the first reference-designator-shaped word of a RUN label (generic: any letters+digits token, no
+    part or board named here), "" when there is none. Only run labels name one; a path or a pattern never does."""
+    lab = str(raw_label or "")
+    if not lab.startswith("Running"):
+        return ""
+    for w in re.split(r"[\s,;=]+", lab)[2:]:
+        if _OBJ_TOKEN.match(w):
+            return w
+    return ""
+
+
+def with_progress(plain, obj, seen, total=None):
+    """C10: "Searching JLC for U3 (part 4 of 12)": the plain step words, the object, and how far (the count of distinct objects this turn
+    has worked on; "of N" only when the engine reported a total). Plain words unchanged when there is no object."""
+    if not obj:
+        return plain
+    if obj not in seen:
+        seen.append(obj)
+    far = f"part {seen.index(obj) + 1}" + (f" of {int(total)}" if total else "")
+    return f"{plain} for {obj} ({far})"
+
+
 def human(label):
     """The student's version of a `label()` line: what is being done, not which command. Tool names, script names, search patterns, file
     names, paths and web addresses never show (`Running jlc.py search x` is "Searching JLC", `Reading W25Q128JV.pdf` is "Reading the

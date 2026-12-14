@@ -97,6 +97,16 @@ class BridgeError(ValueError):      # a ValueError, so apply_actions reports it 
 UNSAVED_HOW = " Press Save in Altium here, or click the PCB tab in Altium and press Ctrl+S, then run the step again."
 
 
+class SaveNotDone(BridgeError):
+    """C18: Altium was sent the save and the save did not happen. `short` is the sentence without the by-hand words; `by_hand` is the plain
+    fallback (kept in str(exc)). `save_offer`: the page offers one button that saves through the bridge and runs the step again."""
+    save_offer = True
+
+    def __init__(self, short, by_hand, kind="sheets"):
+        super().__init__(short + " " + by_hand)
+        self.short, self.by_hand, self.save_kind = short, by_hand, kind
+
+
 class BoardUnsaved(BridgeError):
     """The board is open in Altium with unsaved changes: nothing was changed. `save_offer`: the page offers Save in Altium (one click)."""
     save_offer = True
@@ -2342,8 +2352,16 @@ def save_open_sheets(prj, docs, by_hand=None):
         todo = still or unchanged
     if still or unchanged:
         names = ", ".join(d.name for d in (still or unchanged))
-        raise BridgeError(f"I tried to save {names} in Altium but the save did not happen. " + (by_hand or SAVE_BY_HAND))
+        raise SaveNotDone(f"I tried to save {names} in Altium but the save did not happen.", by_hand or SAVE_BY_HAND,
+                          "sheets" if by_hand is None else "board")
     return [d.name for d in dirty]
+
+
+def save_sheets(project):
+    """C18: Save in Altium and run again, for the sheets: the linked project's open sheets with unsaved changes, saved through the bridge's own
+    SAVE command and read back. Returns the file names saved. Raises SaveNotDone (the plain words kept) when the save still does not happen."""
+    prj = _linked(project)
+    return save_open_sheets(prj, [d for d in _project_docs(prj) if d.suffix.lower() == ".schdoc"])
 
 
 def save_board(project):

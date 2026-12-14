@@ -142,7 +142,9 @@ def _turn_event(key, ev):
         turn["last"] = now_t
         from gateway import events as gw_events
         label = gw_events.human(str(ev.get("label") or ev.get("tool") or ev.get("kind") or "")) if (ev.get("label") or ev.get("tool") or ev.get("kind")) else ""
-        turn["current"] = label or turn["current"]       # plain words only: no tool name, pattern or path reaches the student (E17)
+        raw = str(ev.get("label") or "")
+        shown = gw_events.with_progress(label, gw_events.step_object(raw), turn.setdefault("objects", []), ev.get("total")) if label and raw else label
+        turn["current"] = shown or turn["current"]       # C10: "Searching JLC for U3 (part 4 of 12)"; plain words only: no tool name, pattern or path reaches the student (E17)
         if ev.get("kind") != "text" and label:
             turn["steps"].append({"label": label, "ts": ev.get("ts") or now_t})
             del turn["steps"][:-50]
@@ -2474,6 +2476,10 @@ def _step_failed(project, sess, step, done, current, exc, unexpected):
         body["unsynced_offer"] = True       # saved edits in Altium the system has not taken in: the page offers Update from Altium, and Draw anyway (the click is the consent)
     if not unexpected and getattr(exc, "save_offer", False):
         body["save_offer"] = True           # the board is open with unsaved changes: the page offers Save in Altium, then runs the step again (the click is the consent)
+        if getattr(exc, "short", None):     # C18: a save that did not happen: the page shows the sentence and the button, the by-hand words only if the button fails too
+            body["error"] = exc.short
+            body["save_by_hand"] = exc.by_hand
+            body["save_kind"] = exc.save_kind
     if not unexpected and getattr(exc, "reload_offer", False):
         body["reload_offer"] = exc.reload_offer         # a step stopped half-way and the board is still open in Altium: the page offers Reload the board from disk
     if final and not unexpected and needs_replace(exc):
@@ -5940,9 +5946,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(409, {"error": "Altium is busy with another step; try again when it is done."})
             try:
                 with project_busy(proj):
-                    saved = bridge.save_board(proj)
+                    saved = bridge.save_sheets(proj) if data.get("kind") == "sheets" else bridge.save_board(proj)
             except bridge.BridgeError as exc:
-                return self._send(409, {"error": str(exc)})
+                return self._send(409, {"error": str(exc)})      # the bridge could not save either: the plain words (by hand) stay
             finally:
                 STEP_LOCK.release()
             return self._send(200, {"ok": True, "saved": saved})
