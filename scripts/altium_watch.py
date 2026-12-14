@@ -281,7 +281,10 @@ def baseline_values(project):
         pv = altium_sync.preview(project)
         if not pv.get("ok") or pv.get("why"):          # no sheet drawn yet: nothing to compare
             return False
-        remember_values(project, pv["values"] + pv["values_before"])
+        # the file on disk now holds the system's save, but a value that is not the one last known (pv["values"] is every difference
+        # the student has not seen) is the student's own unsaved-then-carried change: it stays theirs, the baseline never covers it.
+        # With nothing known yet the first baseline is everything the system just drew.
+        remember_values(project, pv["values"] + pv["values_before"] if values_seen(project) is None else pv["values_before"])
         return True
     except Exception:          # noqa: BLE001
         return False

@@ -209,7 +209,8 @@ def preview(project):
                 "symbol": str(c.get("lib_ref") or ""), "pins": pins, "in_bom": ref in bom}
         (out["added"] if sid else out["untracked"]).append(item)
     seen = altium_watch.values_seen(project)
-    if seen is not None:        # a difference the student already saw (same Altium value, same BOM value) is old: it is the student's change only when it is new
+    out["no_baseline"] = seen is None       # an Altium project the system never drew: its differences are not "the student's changes"
+    if seen is not None:       # a difference the student already saw (same Altium value, same BOM value) is old: it is the student's change only when it is new
         out["values_before"] = [v for v in out["values"] if seen.get(v["ref"]) == [v["altium"], v["bom"]]]
         out["values"] = [v for v in out["values"] if seen.get(v["ref"]) != [v["altium"], v["bom"]]]
     out["ok"] = True

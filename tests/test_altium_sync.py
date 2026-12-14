@@ -163,3 +163,37 @@ def test_c37_only_a_run_that_touches_a_schematic_takes_the_baseline(drawn, monke
     assert calls == []
     altium_watch.adopt_after_run([("PROJECT", "C:/x/a.PrjPcb"), ("SAVE", "C:/x/01 Main.SchDoc")], 0, drawn)
     assert calls == [drawn]
+
+
+def test_f2_student_value_carried_by_a_system_save_stays_theirs(drawn, monkeypatch):
+    """The student changed C1 in Altium and did not save; the system's save carries it. The baseline covers only what was already seen."""
+    import altium_sync
+    import altium_watch
+    import store
+    monkeypatch.setattr(store, "bom_lines", lambda p: [{"key": "a", "refs": ["R1"], "value": "10k"}, {"key": "b", "refs": ["C1"], "value": "100n"},
+                                                       {"key": "c", "refs": ["D1"], "value": "LED"}])
+    nets = {"VCC": ["R1-1", "C1-1"], "LED_A": ["R1-2", "D1-1"], "GND": ["D1-2", "C1-2"]}
+    _use(monkeypatch, nets, [_comp("R1", ["1", "2"], "4k7"), _comp("D1", ["1", "2"], "LED"), _comp("C1", ["1", "2"], "100n")])
+    assert altium_sync.apply(drawn)["ok"]                                    # R1 is known
+    _use(monkeypatch, nets, [_comp("R1", ["1", "2"], "4k7"), _comp("D1", ["1", "2"], "LED"), _comp("C1", ["1", "2"], "47n")])
+    assert altium_watch.baseline_values(drawn) is True                      # the system's save after the student's unsaved edit
+    pv = altium_sync.preview(drawn)
+    assert [v["ref"] for v in pv["values"]] == ["C1"] and [v["ref"] for v in pv["values_before"]] == ["R1"]
+
+
+def test_f2_no_baseline_is_flagged_and_first_apply_takes_it(drawn, monkeypatch):
+    import altium_sync
+    import store
+    monkeypatch.setattr(store, "bom_lines", lambda p: [{"key": "a", "refs": ["R1"], "value": "10k"}, {"key": "c", "refs": ["D1"], "value": "LED"}])
+    nets = {"LED_A": ["R1-2", "D1-1"], "VCC": ["R1-1"], "GND": ["D1-2"]}
+    _use(monkeypatch, nets, [_comp("R1", ["1", "2"], "4k7"), _comp("D1", ["1", "2"], "LED")])
+    pv = altium_sync.preview(drawn)
+    assert pv["no_baseline"] is True and [v["ref"] for v in pv["values"]] == ["R1"]
+    assert altium_sync.apply(drawn)["ok"]
+    pv = altium_sync.preview(drawn)
+    assert pv["no_baseline"] is False and pv["values"] == [] and [v["ref"] for v in pv["values_before"]] == ["R1"]
+
+
+def test_f2_ui_has_plain_heading_without_baseline():
+    src = open("ui/js/altiumsync.js", encoding="utf-8").read()
+    assert "Differences between Altium and the system" in src and "pv.no_baseline" in src
