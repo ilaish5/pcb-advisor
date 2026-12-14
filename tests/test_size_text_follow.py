@@ -144,3 +144,26 @@ def test_field_disagreeing_with_text_still_moves_the_system_text(empty):
     idea = store.load_idea_working(empty)
     assert "52 x 52 mm" in idea["goal"] and "50x50" not in idea["goal"]
     assert idea["agreed"][0]["text"] == "Outline about 52 x 52 mm"
+
+
+def test_component_size_in_description_is_not_taken_as_the_boards(empty):
+    idea = store.load_idea(empty)
+    idea["goal"] = "A hub with an OLED 27 x 27 mm display"
+    idea["goal_by"] = "agent"
+    store.save_idea(empty, idea)
+    store.set_board_size(empty, 60, 60)
+    store.set_board_size_following(empty, 70, 70)
+    assert store.load_idea_working(empty)["goal"] == "A hub with an OLED 27 x 27 mm display"
+    assert idea_stale.stated_size({"goal": "A hub with an OLED 27 x 27 mm display"}) is None
+
+
+def test_first_set_without_board_size_still_follows_board_requirement(empty):
+    idea = store.load_idea(empty)
+    idea.pop("board", None)
+    idea["goal"] = "A small hub, about 50x50 mm"
+    idea["goal_by"] = "agent"
+    idea["agreed"] = [{"topic": "Board", "text": "Board 60 x 45 mm", "status": "confirmed", "by": "agent"}]
+    store.save_idea(empty, idea)
+    store.set_board_size_following(empty, 52, 52)
+    idea = store.load_idea_working(empty)
+    assert "52 x 52 mm" in idea["goal"] and idea["agreed"][0]["text"] == "Board 52 x 52 mm"
