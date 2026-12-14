@@ -3646,13 +3646,18 @@ def _turn_contract(proj, res, text, generated, review, cancel, rerun):
                 ls = store.bom(proj, write=False)
 
                 def decap(lines):
+                    # the saved BOM's datasheets are keyed by ref: an IC this turn adds has none, so it is "not checked" there -> counts as missing
                     import bom_decoupling
-                    return [f"{x['ref']}: " + "; ".join(x.get("missing") or []) for x in bom_decoupling.review(proj, lines)["rows"] if x.get("status") == "missing"]
-
-                def known(line):
-                    import partlib
-                    return partlib.build_known(proj, line)[0]
-                return turn_effects.contract_findings(text, generated, review, r, rows, second, ls, decap, known)
+                    saved = {r for l in store.bom_lines(proj) for r in l.get("refs") or []}
+                    out = []
+                    for x in bom_decoupling.review(proj, lines)["rows"]:
+                        new = not any(r in saved for r in str(x["ref"]).split(", "))
+                        if x.get("status") == "missing":
+                            out += [(f"{x['ref']}|{m}", f"{x['ref']}: {m}") for m in x.get("missing") or []]
+                        elif x.get("status") == "not_checked" and new:
+                            out.append((f"{x['ref']}|not_checked", f"{x['ref']}: a new IC with no decoupling capacitor checked against its datasheet"))
+                    return out
+                return turn_effects.contract_findings(text, generated, review, r, rows, second, ls, decap)
             return turn_effects.contract_findings(text, generated, review, r, rows, second)
 
         u0 = res.get("usage") if isinstance(res, dict) else None

@@ -206,14 +206,36 @@ def test_a_decap_gap_the_cards_leave_is_a_finding():
     assert te.check_complete({"actions": []}, [], gaps) == []
 
 
-def test_a_swap_with_unknown_build_while_a_known_candidate_exists_is_a_finding():
-    have = [{"key": "r", "refs": ["R1"], "package": "0402"}]
-    a = {"type": "bom.propose", "line": "r", "changes": {"mpn": "A", "package": "odd"}}
-    b = {"type": "bom.propose", "line": "r", "changes": {"mpn": "B", "package": "0402"}}
-    known = lambda line: line.get("package") == "0402"      # noqa: E731
-    assert te.check_swap({"actions": [a, b]}, known, have)
-    assert te.check_swap({"actions": [a]}, known, have) == []
-    assert te.check_swap({"actions": [a, b]}, None, have) == []
+def test_a_narrowed_gap_is_progress_not_a_new_gap():
+    res = {"actions": [{"type": "bom.propose", "line": "cl", "changes": {"refs": ["C1"], "role": "needed: crystal load caps"}}]}
+    assert te.check_complete(res, [_xtal(["Y1"])]) == []                  # 0 -> 1 load cap of 2: narrowed
+    u1 = {"type": "bom.propose", "line": "u1", "changes": {"refs": ["U1"], "kind": "ic"}}
+    decap = lambda lines: [("U1|bulk", "U1: bulk")] + ([] if any(l.get("key") == "x" for l in lines) else [("U1|100nF", "U1: 100nF")])   # noqa: E731
+    have = [{"key": "u1", "refs": ["U1"]}]
+    add = {"type": "bom.propose", "line": "x", "changes": {"refs": ["C5"], "role": "decoupling"}}
+    assert te.check_complete({"actions": [add]}, have, decap) == []
+
+
+def test_qty_without_refs_counts_as_that_many_load_caps():
+    import role_refs
+    card = {"type": "bom.propose", "line": "cl", "changes": {"qty": 2, "role": "crystal load caps"}}
+    assert role_refs.crystal_counts(role_refs.apply_cards([_xtal(["Y1"])], [card])) == (1, 2)
+    assert te.check_complete({"actions": [card]}, [_xtal(["Y1"])]) == []
+    he = {"type": "bom.propose", "line": "cl", "changes": {"qty": 2, "role": "\u05e7\u05d1\u05dc\u05d9 \u05e2\u05d5\u05de\u05e1"}}
+    assert te.check_complete({"actions": [he]}, [_xtal(["Y1"])]) == []
+    xt = {"type": "bom.propose", "line": "cl", "changes": {"qty": 2, "role": "XTAL caps"}}
+    assert te.check_complete({"actions": [xt]}, [_xtal(["Y1"])]) == []
+
+
+def test_a_new_ic_not_checked_is_a_gap_via_the_serve_decap(monkeypatch):
+    import serve
+    import bom_decoupling
+    monkeypatch.setattr(serve.store, "bom_lines", lambda p: [{"key": "old", "refs": ["U1"]}])
+    monkeypatch.setattr(serve.store, "bom", lambda p, write=False: [{"key": "old", "refs": ["U1"]}])
+    monkeypatch.setattr(bom_decoupling, "review", lambda p, lines: {"rows": [{"ref": "U9", "status": "not_checked", "missing": []}] if any("U9" in (l.get("refs") or []) for l in lines) else []})
+    res = {"actions": [{"type": "bom.propose", "line": "n", "changes": {"refs": ["U9"], "kind": "ic"}}]}
+    out, still = serve._turn_contract("p", res, "x", False, False, None, lambda note: res)
+    assert still and "U9" in still[0]
 
 
 def test_the_contract_runs_the_new_checks_and_still_reruns_once():
