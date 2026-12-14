@@ -685,7 +685,7 @@ function chatRefusedParts(s, he) {
   if (sh) { sheet = sh[1]; why = sh[2]; }
   why = chatInternalWhy(why, he);
   if (!he) return {head: chatStepWords(m[1], false) + (sheet ? ' (sheet ' + sheet + ')' : '') + ' did not run: ', why: why || 'nothing was changed'};
-  return {head: '\u05dc\u05d0 \u05e8\u05e5: ' + chatStepWords(m[1], true) + (sheet ? ' (\u05d3\u05e3 \u2068' + sheet + '\u2069)' : '') + ': ', why};
+  return {head: '\u05dc\u05d0 \u05e8\u05e5: ' + chatStepWords(m[1], true) + (sheet ? ' (\u05d3\u05e3 \u2068' + sheet + '\u2069)' : '') + ': ', why: why || '\u05dc\u05d0 \u05d4\u05ea\u05e9\u05e0\u05d4 \u05d3\u05d1\u05e8'};
 }
 /* the words Retry sends as the student's own message: the step in plain words, never its id */
 function chatRetryWords(a, he) {

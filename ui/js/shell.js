@@ -125,7 +125,7 @@ function stageNextBtn(id) {
   // after a finished build the way on is the filled button (the BOM stage may read done, so nothing else on the page is filled)
   const rows = id === 'bom' && S && Array.isArray(S.bom) ? S.bom.filter(l => l && !l.dnp && !l.nobuy) : [];
   const built = n.to === 'sch' && rows.length > 0 && rows.every(l => l.library === 'ok' || l.library === 'std') && !(typeof libBusyNow === 'function' && libBusyNow());
-  return btn('Go to ' + STAGE_TITLES[n.to], {kind: (here && here.state === 'not_started') || built ? 'pri' : 'line', act: 'stage-next', stage: id, to: n.to, title: runBusyWhy() || n.why || n.label});       // the fact is the header chip's; the button only says where it leads
+  return btn('Go to ' + STAGE_TITLES[n.to], {kind: (here && here.state === 'not_started') || built ? 'pri' : 'line', act: 'stage-next', stage: id, to: n.to, run: {'Route the board': 'route', 'Place parts': 'place'}[String(n.label || '').trim()] || null, title: runBusyWhy() || n.why || n.label});       // data-run says which step this Next starts (the label no longer does); the fact is the header chip's; the button only says where it leads
 }
 /* a header item for the pins ("N parts' pins to check") opens the pins chip wherever it sits in the header (the top item or a "+N more" entry) */
 function nowOpenPinsChip() {

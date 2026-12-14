@@ -49,7 +49,10 @@ def test_ui_one_question_instead_of_two_clicks():
 def test_ui_next_route_button_runs_the_step():          # C32
     i = PREV.index("const PV_NEXT_RUNS")
     seg = PREV[i:i + 1900]
-    assert "'Route the board': 'route'" in seg and "'Place parts': 'place'" in seg and "ACTIONS['altium-step']" in seg and "ACTIONS['stage-next']" in seg
+    assert "route: 'route'" in seg and "place: 'place'" in seg and "d.run" in seg and "textContent" not in seg.split("onAct('alt-update-now'")[0]
+    shell = (REPO / "ui" / "js" / "shell.js").read_text(encoding="utf-8")
+    assert "run: {'Route the board': 'route', 'Place parts': 'place'}" in shell
+    assert "ACTIONS['altium-step']" in seg and "ACTIONS['stage-next']" in seg
 
 
 def test_ui_stalled_nets_words_and_place_chip_and_unsynced_cause():
