@@ -35,7 +35,7 @@ def test_no_literal_null_project():
 
 def test_stage_next_button_does_not_repeat_the_chip():
     s = _t("js/shell.js")
-    assert "'Go to ' + STAGE_TITLES[n.to]" in s and "btn(n.label, {kind: (here" not in s
+    assert "btn(String(n.label).trim(), {kind: (here" in s and "'Go to ' + STAGE_TITLES[n.to], {kind" not in s and "const dup = v.go && nextHtml" in s
 
 
 def test_no_hebrew_literals_in_new_js():
@@ -45,7 +45,7 @@ def test_no_hebrew_literals_in_new_js():
 
 def test_run_button_says_the_action_and_notice_go_opens_pins_chip():
     s = _t("js/shell.js")
-    assert "run ? String(n.label).trim() : 'Go to ' + STAGE_TITLES[n.to]" in s
+    assert "run, nowid: n.id" in s
     assert "nowid: id, title: v.why" in s
     p = _t("js/views/pins.js")
     assert "nowOpenPinsChip()" in p and "NA_OPEN.bom" not in p

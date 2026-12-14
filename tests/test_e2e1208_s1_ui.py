@@ -77,7 +77,7 @@ def test_the_header_shows_a_blocker_as_bad_and_nothing_when_the_list_is_empty(tm
 
 
 def test_the_pages_that_own_a_now_fact_take_their_words_from_the_record():
-    assert "nowHeaderHTML(sid || '')" in _read("kit.js") and '<div class="vh-tt"><h1>${kesc(o.title)}</h1>${typeof nowHeaderHTML' in _read("kit.js")
+    assert "nowHeaderHTML(sid || '', next)" in _read("kit.js") and '<div class="vh-tt"><h1>${kesc(o.title)}</h1>${typeof nowHeaderHTML' in _read("kit.js")
     assert "nowChip('idea:changed', 'idea')" in _read("views/idea.js") and "nowChip('idea:waiting', 'idea')" in _read("views/idea.js")
     assert "nowChip('bom:proposals', 'bom'" in _read("views/bom.js")
     assert "nowChip('bom:pins', 'bom'" in _read("views/pins.js")
