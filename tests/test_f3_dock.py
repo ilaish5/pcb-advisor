@@ -25,3 +25,19 @@ def test_accept_and_save_one_click():
     assert "act: 'accept-save'" in JS
     body = JS.split("onAct('accept-save'", 1)[1].split("onAct('accept-all'", 1)[0]
     assert "/api/idea/items/accept-all" in body and "/api/idea/draft/save" in body
+
+
+def test_bulk_buttons_in_dock_not_in_requirements():
+    reqs = JS.split("function requirementsHTML", 1)[1].split("function proposalBarHTML", 1)[0]
+    assert "req-bulk" not in reqs and "${bulk}" not in reqs
+    assert "ideaBulkHTML() + draftBarHTML()" in JS
+
+
+def test_expanded_dock_sticky():
+    assert re.search(r"\.is-expanded \.idea-dock\{[^}]*position:sticky;bottom:0", CSS)
+
+
+def test_accept_save_title_and_partial_failure():
+    assert "confirm the guesses and save" not in JS
+    body = JS.split("onAct('accept-save'", 1)[1].split("onAct('accept-all'", 1)[0]
+    assert "not saved yet" in body
