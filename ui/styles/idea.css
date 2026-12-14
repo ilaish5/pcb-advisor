@@ -234,3 +234,7 @@
 .idea-view.is-expanded .idea-canvas{flex:none;height:60vh;min-height:320px}
 .idea-q-in{min-width:220px;flex:1 1 220px;padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:var(--sheet);color:var(--ink)}
 .req-row.is-assumed .req-acts{opacity:1}
+
+/* F3 (C2, C3): ONE fixed action dock at the bottom of the page. Its height is reserved whether or not the draft bar is shown, so a notice or a question block appearing above never moves Save or Revert under the cursor. */
+.idea-dock{flex:none;min-height:46px;box-sizing:border-box;padding-top:6px;display:flex;align-items:flex-start}
+.idea-dock>.idea-draft{flex:1;margin:0}

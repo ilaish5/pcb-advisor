@@ -260,7 +260,7 @@ function ideaNotices() {
     panel: `<p>${esc(nAssumed === 1 ? "One requirement was accepted in bulk but is still the agent's guess" : nAssumed + " requirements were accepted in bulk but are still the agent's guesses")}. They do not stop you: you can confirm the idea and go on. ${esc(ASSUMED_TIP)} (Confirm on its row, or Confirm all guesses).</p>`} : null;
   return noticeArea('idea', [nowChip('idea:changed', 'idea'), nowChip('idea:waiting', 'idea'), saved, stale, conflicts, assumed]);
 }
-const ideaTopHTML = () => ideaNotices() + ideaQuestionsHTML() + draftBarHTML();       // the notice area is first, under the header, like on every other page
+const ideaTopHTML = () => ideaNotices() + ideaQuestionsHTML();       // F3: the draft bar is not here: it lives in the fixed dock below, so notices and questions coming and going never move it       // the notice area is first, under the header, like on every other page
 
 function draftBarHTML() {
   const D = (S && S.idea_draft) || {};
@@ -378,7 +378,7 @@ function requirementsHTML() {
   const {accept, dismiss} = ideaBulkCounts();
   const guesses = ideaItems().filter(i => i.status === 'confirmed' && reqAssumed(i)).length;      // U08: Accept all leaves guesses behind: one click confirms them all
   const bulk = accept > 0 || dismiss > 0 || guesses > 0
-    ? `<div class="req-bulk">${guesses > 0 ? btn(`Confirm all guesses (${guesses})`, {size: 'sm', kind: accept > 0 ? 'line' : 'pri', icon: 'check', act: 'confirm-guesses', title: 'The agent guessed these values and Accept all kept them as guesses. Confirm every one as yours.'}) : ''}${accept > 0 ? btn(`Accept all (${accept})`, {size: 'sm', kind: 'pri', icon: 'check', act: 'accept-all', title: 'Agree to every proposed requirement, the proposed description and the proposed board constraints, including what the agent marked as an assumption. Items to re-check ("unverified") are not included: use Still true on each.'}) : ''}${dismiss > 0 ? btn(`Dismiss all (${dismiss})`, {size: 'sm', act: 'dismiss-all', title: 'Remove every proposed requirement and the proposed description. Board constraints and items to re-check ("unverified") stay.'}) : ''}</div>`
+    ? `<div class="req-bulk">${guesses > 0 ? btn(`Confirm all guesses (${guesses})`, {size: 'sm', kind: accept > 0 ? 'line' : 'pri', icon: 'check', act: 'confirm-guesses', title: 'The agent guessed these values and Accept all kept them as guesses. Confirm every one as yours.'}) : ''}${accept > 0 ? btn(`Accept all and save`, {size: 'sm', kind: 'pri', icon: 'check', act: 'accept-save', title: 'One click: agree to every proposal, confirm the guesses and save the idea. The guesses stay marked as guesses.'}) + btn(`Accept all (${accept})`, {size: 'sm', kind: 'line', icon: 'check', act: 'accept-all', title: 'Agree to every proposed requirement, the proposed description and the proposed board constraints, including what the agent marked as an assumption. Items to re-check ("unverified") are not included: use Still true on each.'}) : ''}${dismiss > 0 ? btn(`Dismiss all (${dismiss})`, {size: 'sm', act: 'dismiss-all', title: 'Remove every proposed requirement and the proposed description. Board constraints and items to re-check ("unverified") stay.'}) : ''}</div>`
     : '';
   return `<section class="idea-reqs${ideaExpanded() ? ' is-expanded' : ''}"${cap ? ` style="max-height:${cap}%"` : ''} aria-label="Agreed requirements">
       <div class="req-scroll">${bulk}${desc}${boardSizeHTML()}${body}${typeof constraintsHTML === 'function' ? constraintsHTML() : ''}</div>
@@ -428,8 +428,8 @@ function markIdeaCapped(container) {
 /* ---------- the shell hooks ---------- */
 function ideaHTML(container) {
   if (container) releaseIdeaEditors(container);   // the canvas below replaces the old one
-  const head = ideaHeaderHTML(), reqs = requirementsHTML(), draft = ideaTopHTML();
-  if (container) container._ideaSig = {head, reqs, draft};
+  const head = ideaHeaderHTML(), reqs = requirementsHTML(), draft = ideaTopHTML(), dock = draftBarHTML();
+  if (container) container._ideaSig = {head, reqs, draft, dock};
   // the placeholder svg is what a test (and a slow script load) sees until DiagramEditor.mount() builds the editor in its place
   return `<div class="idea-view${ideaExpanded() ? ' is-expanded' : ''}">
     ${head}
@@ -443,6 +443,7 @@ function ideaHTML(container) {
         </div>
       </div>
     </div>
+    <div class="idea-dock" data-dock="idea">${dock}</div>
   </div>`;
 }
 
@@ -461,6 +462,12 @@ function updateIdeaContent(container) {
     sig.draft = draft;
     const wrap = container.querySelector('.idea-draftwrap');
     if (wrap) wrap.innerHTML = draft;
+  }
+  const dock = draftBarHTML();
+  if (dock !== sig.dock) {
+    sig.dock = dock;
+    const dk = container.querySelector('.idea-dock');
+    if (dk) dk.innerHTML = dock;
   }
   const reqs = requirementsHTML();
   const open = container.querySelector('.req-edit-form:not([hidden]), .req-add-form:not([hidden]), .desc-edit-form:not([hidden])');   // never eat what is being typed
@@ -847,6 +854,11 @@ onAct('idea-restore', async (el, d) => {
     ideaRedraw();
     toast('Previous version is in the draft. Save it, or Revert.');
   }
+});
+onAct('accept-save', async () => {       // F3/C4: three decisions, one click
+  if (!(await ideaPost('/api/idea/items/accept-all', {include_assumed: true}))) return;
+  if (await ideaPost('/api/idea/draft/save', {})) toast('Accepted and saved');
+  ideaRedraw();
 });
 onAct('accept-all', async () => {
   if (await ideaPost('/api/idea/items/accept-all', {include_assumed: true})) ideaRedraw();
