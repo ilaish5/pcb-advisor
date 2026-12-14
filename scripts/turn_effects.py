@@ -247,11 +247,58 @@ def check_counts(res, rows=()):
     return out
 
 
-def contract_findings(text, generated, review, res, rows=(), second=False):
+def _cards(res):
+    return [a for a in (res or {}).get("actions") or [] if isinstance(a, dict) and a.get("type") == "bom.propose" and isinstance(a.get("changes"), dict)]
+
+
+def check_complete(res, lines=(), decap=None):
+    """After a bom.propose: a gap the cards leave in the BOM that it did not have before: an IC supply pin the datasheet says needs decoupling
+    with no fitting cap (`decap(lines)` -> [text]: the datasheet-backed review, fails closed), a crystal without its two load caps. Strap
+    resistors are judged by the placer / schematic review (they need the netlist). Only NEW gaps count; a gap the BOM already had is not the turn's."""
+    import role_refs
+    cards = _cards(res)
+    if not cards:
+        return []
+    before, after = list(lines or []), role_refs.apply_cards(lines, cards)
+    out = []
+    for gap_of in (role_refs.crystal_load_gaps, decap or (lambda _l: [])):
+        try:
+            old, new = set(gap_of(before)), gap_of(after)
+        except Exception:          # noqa: BLE001 - a check that cannot run says nothing
+            continue
+        out.extend(f"incomplete BOM: {g}. Add the missing parts in this same turn as value-only cards with role \"needed: ...\"" for g in new if g not in old)
+    return out
+
+
+def check_swap(res, build_known=None, lines=()):
+    """A swap card (it changes lcsc / mpn / package of a known line) whose build is not known while another card of this turn for the same line
+    has a known build. `build_known(line_dict)` -> bool is partlib.build_known's verdict."""
+    if build_known is None:
+        return []
+    have = {str(l.get("key")): l for l in lines or [] if isinstance(l, dict)}
+    by_line = {}
+    for a in _cards(res):
+        by_line.setdefault(str(a.get("line") or ""), []).append(a["changes"])
+    out = []
+    for key, chs in by_line.items():
+        if key not in have or len(chs) < 2:
+            continue
+        swaps = [c for c in chs if {"lcsc", "mpn", "package"} & set(c)]
+        known = [bool(build_known({**have[key], **c})) for c in swaps]
+        if len(swaps) > 1 and not all(known) and any(known):
+            bad = swaps[known.index(False)]
+            out.append(f"swap for line {key}: {bad.get('mpn') or bad.get('lcsc') or 'the first card'} has no known library build while another "
+                       "candidate you sent has one. Send the swap with the candidate whose build is known")
+    return out
+
+
+def contract_findings(text, generated, review, res, rows=(), second=False, lines=(), decap=None, build_known=None):
     """Every finding of the contract for this turn ([] = the turn may be shown). Never raises. `second`: the repair turn, which is not
     judged on whether it acted."""
     out = []
-    checks = [lambda: check_counts(res, rows)] if second else [lambda: check_only_talked(text, generated, review, res), lambda: check_counts(res, rows)]
+    checks = [lambda: check_counts(res, rows), lambda: check_complete(res, lines, decap), lambda: check_swap(res, build_known, lines)]
+    if not second:
+        checks.insert(0, lambda: check_only_talked(text, generated, review, res))
     for check in checks:
         try:
             out.extend(check())

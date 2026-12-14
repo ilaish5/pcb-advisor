@@ -3641,6 +3641,18 @@ def _turn_contract(proj, res, text, generated, review, cancel, rerun):
         def check(r, second=False):
             if not rows and any(isinstance(a, dict) and a.get("type") == "bom.propose" for a in r.get("actions") or []):
                 rows.extend((l.get("key"), l.get("role"), l.get("refs")) for l in store.bom_lines(proj))
+            ls = []
+            if any(isinstance(a, dict) and a.get("type") == "bom.propose" for a in r.get("actions") or []):
+                ls = store.bom(proj, write=False)
+
+                def decap(lines):
+                    import bom_decoupling
+                    return [f"{x['ref']}: " + "; ".join(x.get("missing") or []) for x in bom_decoupling.review(proj, lines)["rows"] if x.get("status") == "missing"]
+
+                def known(line):
+                    import partlib
+                    return partlib.build_known(proj, line)[0]
+                return turn_effects.contract_findings(text, generated, review, r, rows, second, ls, decap, known)
             return turn_effects.contract_findings(text, generated, review, r, rows, second)
 
         u0 = res.get("usage") if isinstance(res, dict) else None

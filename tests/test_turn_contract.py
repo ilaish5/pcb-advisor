@@ -183,3 +183,41 @@ def test_serve_wrapper_marks_calls_unknown_when_the_rerun_fails(monkeypatch):
     first = {"reply": "I will.", "actions": [], "usage": {"calls": [{"tool": "Read"}]}}
     res, still = serve._turn_contract("p", first, BUTTON, True, False, None, lambda note: 1 / 0)
     assert res is first and still and serve._guard_calls(res) == serve.tool_guard.UNKNOWN
+
+
+# ---- completeness and swap
+def _xtal(refs):
+    return {"key": "xt", "refs": refs, "role": "crystal", "value": "8MHz crystal"}
+
+
+def test_a_crystal_card_without_two_load_caps_is_a_finding_but_an_old_gap_is_not():
+    res = {"actions": [{"type": "bom.propose", "line": "xt", "changes": {"refs": ["Y1"], "role": "crystal", "value": "8MHz crystal"}}]}
+    found = te.check_complete(res, [])
+    assert found and "crystal" in found[0]
+    caps = {"key": "cl", "refs": ["C1", "C2"], "role": "needed: crystal load caps"}
+    assert te.check_complete(res, [caps]) == []
+    assert te.check_complete({"actions": [_card("cl", "decoupling", ["C9"])]}, [_xtal(["Y1"])]) == []        # the gap was there before the turn
+
+
+def test_a_decap_gap_the_cards_leave_is_a_finding():
+    res = {"actions": [{"type": "bom.propose", "line": "u1", "changes": {"refs": ["U1"], "kind": "ic"}}]}
+    gaps = lambda lines: ["U1: VDD 100 nF"] if any(l.get("key") == "u1" for l in lines) else []     # noqa: E731
+    assert te.check_complete(res, [], gaps)
+    assert te.check_complete({"actions": []}, [], gaps) == []
+
+
+def test_a_swap_with_unknown_build_while_a_known_candidate_exists_is_a_finding():
+    have = [{"key": "r", "refs": ["R1"], "package": "0402"}]
+    a = {"type": "bom.propose", "line": "r", "changes": {"mpn": "A", "package": "odd"}}
+    b = {"type": "bom.propose", "line": "r", "changes": {"mpn": "B", "package": "0402"}}
+    known = lambda line: line.get("package") == "0402"      # noqa: E731
+    assert te.check_swap({"actions": [a, b]}, known, have)
+    assert te.check_swap({"actions": [a]}, known, have) == []
+    assert te.check_swap({"actions": [a, b]}, None, have) == []
+
+
+def test_the_contract_runs_the_new_checks_and_still_reruns_once():
+    res = {"actions": [{"type": "bom.propose", "line": "xt", "changes": {"refs": ["Y1"], "role": "crystal"}}]}
+    n = []
+    out, still, reran = te.run_contract(res, lambda r: te.contract_findings("x", False, False, r, lines=[]), lambda note: (n.append(1), res)[1])
+    assert reran and still and len(n) == 1
