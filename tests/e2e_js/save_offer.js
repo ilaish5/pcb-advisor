@@ -18,6 +18,6 @@ assert(/pvRunStep\(d\.step, d\.replace === '1', d\.partial === '1', false, last\
 assert(/pvFinish\(step, r, lost, \{replace: !!replace, partial: !!partial\}\)/.test(js), 'the flags reach the note');
 assert(/Save in Altium/.test(o.label));
 // the page wires it: the note keeps the offer, the action and its endpoint exist
-assert(/saveOffer: r && r\.save_offer \? \{step,/.test(js));
+assert(/saveOffer: r && r\.save_offer \? \{kind: r\.save_kind, byHand: r\.save_by_hand, step,/.test(js));
 assert(/onAct\('altium-save-board'/.test(js) && /\/api\/altium\/save-board/.test(js));
 console.log('ok');

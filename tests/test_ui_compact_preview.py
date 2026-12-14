@@ -78,7 +78,7 @@ def test_collapsed_the_run_is_one_line_with_the_count_and_stop_and_opens_to_the_
         "let S = {}; let pvBusy = 'place', pvStartedAt = 0, libStartedAt = 0, pvStopping = false, pvRun = null, pvRunOpen = false;\n"
         "const pvClock = () => '0:35', pvDetailHTML = () => '';\n"
         + _const(PREV, "opsSay") + _const(PREV, "PV_MARK") + _const(PREV, "pvHistSecs") + _const(PREV, "pvHistLine") + _const(PREV, "pvHistLatestHTML") + _const(PREV, "pvHistListHTML") + _const(PREV, "pvElapsedHTML") + _fn(PREV, "pvStepText") + _fn(PREV, "pvStepLine") + _const(PREV, "PV_NOSTOP") + _fn(PREV, "pvStopBtn")
-        + _fn(PREV, "pvBarFrac") + _const(PREV, "pvBarHTML2") + _const(PREV, "pvStartingWords") + _const(PREV, "pvStartOf") + "let pvStall = {key: '', since: 0};\n" + _fn(PREV, "pvStallWords") + _const(PREV, "pvRunWords") + _const(PREV, "pvUsualShort") + _const(PREV, "pvTimeHTML")
+        + _fn(PREV, "pvBarFrac") + _const(PREV, "pvBarHTML2") + _const(PREV, "pvStartingWords") + _const(PREV, "pvStartOf") + "let pvStall = {key: '', since: 0};\n" + _const(PREV, "pvProgressFormat") + _fn(PREV, "pvStallWords") + _const(PREV, "pvRunWords") + _const(PREV, "pvUsualShort") + _const(PREV, "pvTimeHTML")
         + _const(PREV, "runRowHTML") + _fn(PREV, "pvRunLine") + "\nconst pvRunSlim = pvRunLine;\n"
         "const out = {};\n"
         "pvRun = {running: true, steps: [{label: 'Building the library', state: 'done', note: 'ok'}, {label: 'Placing the parts', state: 'running'},"

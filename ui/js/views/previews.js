@@ -586,7 +586,9 @@ function pvLaterOk(n) {        // the same step succeeded after this note was ma
 /* The step refused because the board is open in Altium with unsaved changes: one click saves it there and runs the step again. */
 function pvSaveOffer(n, busy) {
   if (!n || !n.saveOffer || busy) return null;
-  return {step: n.saveOffer.step, replace: n.saveOffer.replace ? '1' : '', partial: n.saveOffer.partial ? '1' : '', label: 'Save in Altium and run again', title: 'Saves the board in Altium (your edits are kept) and runs this step again'};
+  const sheets = n.saveOffer.kind === 'sheets';       // C18: a save that did not happen: the same button saves the sheets through the bridge and runs the step again
+  return {step: n.saveOffer.step, replace: n.saveOffer.replace ? '1' : '', partial: n.saveOffer.partial ? '1' : '', kind: sheets ? 'sheets' : '', label: n.saveOffer.step === 'erc' ? 'Save in Altium and check again' : 'Save in Altium and run again',
+    title: 'Saves ' + (sheets ? 'the sheets' : 'the board') + ' in Altium (your edits are kept) and ' + (n.saveOffer.step === 'erc' ? 'checks again' : 'runs this step again')};
 }
 /* SAVE-OFFER END */
 /* The recommended board size (the server's one rule, layout.recommend_size) on the existing resize path; it is gated like the resize button. */
@@ -599,7 +601,7 @@ function pvNoteActs(n, page, inRow) {       // the buttons of a step's answer; i
   const so = inRow ? null : pvSaveOffer(n, pvBusy);
   return (inRow ? '' : pvUnsyncedBtns(n)) + (n.reloadOffer ? btn(n.reloadOffer === 'sheet' ? 'Reload the sheets from disk' : 'Reload the board from disk', {size: 'sm', kind: 'pri', act: 'altium-reload-board', kind2: n.reloadOffer, disabled: pvBusy ? true : undefined,
     title: 'Altium closes the board without saving and opens the same file again: every unsaved change to it in Altium is discarded; the file on disk is kept'}) : '') +
-    (so ? btn(so.label, {size: 'sm', kind: 'pri', act: 'altium-save-board', step: so.step, replace: so.replace, partial: so.partial, title: so.title}) : '') +
+    (so ? btn(so.label, {size: 'sm', kind: 'pri', act: 'altium-save-board', step: so.step, replace: so.replace, partial: so.partial, savekind: so.kind, title: so.title}) : '') +
     (n.partial ? btn('Route the rest and leave ' + n.partial.join(', ') + ' open', {size: 'sm', kind: 'line', act: 'altium-step', step: 'route', partial: '1', disabled: pvBusy ? true : undefined,
       title: 'Routes every net that can be routed, keeps those tracks, and leaves ' + n.partial.join(', ') + ' unrouted for you to finish in Altium'}) : '') +
     (n.sizeOffer ? pvSizeBtn(n.sizeOffer, n.sizePrimary) : '') +
@@ -648,6 +650,17 @@ const pvBarHTML2 = f => `<span class="run-bar${f === null ? ' run-bar-indet' : '
 /* what was done and what is left, in the server's words ("Placed 10 of 14 parts"); before the first report only that Altium is starting */
 /* C33: the nets-routed count can sit still (only the router's own heartbeat, which carries ceiling_s; the drawing stage that follows reports the same count and is not the router working)  for minutes while the router works on the last nets. After 90 s without a new net the words say what it is doing. */
 let pvStall = {key: '', since: 0};
+/* F4: ONE format for every wait: what is being done, on what, how far, how long. Plain values in, one string out.
+   o = {what: 'Routing', on: 'the board', done, total, unit, note: 'extra clause', usual: 'usually 12-17 min'}.
+   A `what` that already says the count ("Routed 15 of 32 nets") is not given a second count. */
+const pvProgressFormat = o => {
+  let t = String(o.what || '');
+  if (o.on) t += ' ' + o.on;
+  if (o.total > 0 && typeof o.done === 'number' && !/\d/.test(t)) t += ', ' + o.done + ' of ' + o.total + (o.unit ? ' ' + o.unit : '');
+  if (o.note) t += ' - ' + o.note;
+  if (o.usual) t += (o.note ? '; ' : ' - ') + o.usual;
+  return t;
+};
 function pvStallWords(p) {
   if (!p || p.unit !== 'nets' || !(p.total > 0) || typeof p.done !== 'number' || p.done >= p.total || p.stopped || typeof p.ceiling_s !== 'number') { pvStall = {key: '', since: 0}; return ''; }
   const key = p.done + '/' + p.total;
@@ -655,7 +668,9 @@ function pvStallWords(p) {
   const s = Math.floor((Date.now() - pvStall.since) / 1000);
   if (s < 90) return '';
   const left = p.total - p.done;
-  return ` - improving ${left === 1 ? 'the last net' : 'the last ' + left + ' nets'} (no new net routed for ${s >= 120 ? Math.floor(s / 60) + ' min' : s + ' s'}; it keeps trying other ways)`;
+  const usual = pvUsualShort(opsSay(pvBusy));       // "usually 12-17 min" from earlier runs, when there are any: the only honest time left
+  return ' - ' + pvProgressFormat({what: 'improving', on: left === 1 ? 'the last net' : 'the last ' + left + ' nets',
+    note: 'no new net routed for ' + (s >= 120 ? Math.floor(s / 60) + ' min' : s + ' s') + '; it keeps trying other ways', usual: usual ? usual + ' in all' : ''});
 }
 const pvRunWords = () => { const p = pvRun && pvRun.running && pvRun.progress; return pvStartingWords(p) + pvStallWords(p); };
 /* before the work is counted (no total yet, or 0) the row says only "Starting" with the moving bar: never "0 of 0 nets" */
@@ -724,7 +739,7 @@ function pvResultChip(page) {
   }
   const grouped = n.seeded && !n.step && page === 'pcb' && S && S.board_check && S.board_check.total ? `<p class="muted">${esc(plural(S.board_check.total, 'violation'))} in all, counted by who rejects them at JLC. The Findings under the drawing are the open findings (one per cause): a different count.</p>` : '';
   const so = pvSaveOffer(n, pvBusy);       // the refusal "the board was not saved" carries its one click beside the chip, not only inside it
-  const soBtn = so ? btn(so.label, {size: 'sm', kind: 'pri', act: 'altium-save-board', step: so.step, replace: so.replace, partial: so.partial, title: so.title}) : '';
+  const soBtn = so ? btn(so.label, {size: 'sm', kind: 'pri', act: 'altium-save-board', step: so.step, replace: so.replace, partial: so.partial, savekind: so.kind, title: so.title}) : '';
   return {k: page + ':step', fact: n.step === 'erc' ? 'erc' : undefined, type: 'check', tone, label, title: c.head, acts: (soBtn + (n.ignoreHand ? pvIgnoreBtn(n.ignoreHand) : '') + pvUnsyncedBtns(n)) || undefined, panel: `<p>${esc(c.head)}</p>${rest}${n.diff ? `<p class="muted">${esc(`The last placement had ${plural(n.diff.was, 'warning')}, this one has ${n.diff.now}: ${n.diff.hand ? 'parts you moved by hand stay where you put them and the others are placed around them, so the distances can differ.' : 'the placement was made anew, so the distances can differ.'}`)}</p>` : ''}${warns}${grouped}${pvHistListHTML(n.history)}<div class="acts">${acts}</div>`};
 }
 /* Layout's notes, all as chips of one status row (never banners above the drawing): constraints to settle, the Update PCB hint, the routing audit,
@@ -935,7 +950,7 @@ async function pvFinish(step, r, lost, flags) {      // the answer of a step (fr
     else if (r && r.gone) pvNote[c.page] = {kind: 'warn', text: 'The step ended while this page was loading, and its answer went to the page that started it. Look at the board in Altium, and at the chat, before starting it again.'};       // ended, not "succeeded": this page never saw the answer
     else if (r && r.stopped) pvNote[c.page] = {kind: 'warn', stopped: true, text: (pvPrepNames(r) ? 'Altium ' + pvPrepNames(r) + '. ' : '') + r.message};       // Stop: "Stopped after <step>; nothing after it ran."
     else if (r && r.outcome && r.outcome.rejected) pvNote[c.page] = {kind: 'warn', text: first + (r.error || r.summary || r.outcome.message || ''), outcome: r.outcome, raw: r.summary_raw || r.error || '', warnings: r.warnings || [], fix: r.warning_fix, from: 0};       // a rejected route always raises: its outcome is shown, with the error text inside it (U4)
-    else if (!r || r.error) pvNote[c.page] = {kind: 'bad', text: first + ((r && r.error) || 'no answer from the server'), partial: r && Array.isArray(r.partial_offer) && r.partial_offer.length ? r.partial_offer : undefined, sizeOffer: r && Array.isArray(r.size_offer) && r.size_offer.length === 2 ? r.size_offer : undefined, closeOffer: r && r.close_offer ? r.close_offer : undefined, saveOffer: r && r.save_offer ? {step, replace: !!(flags && flags.replace), partial: !!(flags && flags.partial)} : undefined, reloadOffer: r && r.reload_offer ? r.reload_offer : undefined};
+    else if (!r || r.error) pvNote[c.page] = {kind: 'bad', text: first + ((r && r.error) || 'no answer from the server'), partial: r && Array.isArray(r.partial_offer) && r.partial_offer.length ? r.partial_offer : undefined, sizeOffer: r && Array.isArray(r.size_offer) && r.size_offer.length === 2 ? r.size_offer : undefined, closeOffer: r && r.close_offer ? r.close_offer : undefined, saveOffer: r && r.save_offer ? {kind: r.save_kind, byHand: r.save_by_hand, step, replace: !!(flags && flags.replace), partial: !!(flags && flags.partial)} : undefined, reloadOffer: r && r.reload_offer ? r.reload_offer : undefined};
     else pvNote[c.page] = {kind: pvResultTone(step, r), text: 'Altium: ' + (pvPrepNames(r) ? pvPrepNames(r) + ', then: ' : '') + (r.summary || 'done.'), warnings: r.warnings || [], fix: r.warning_fix, items: Array.isArray(r.warning_items) ? r.warning_items : undefined, sizeOffer: Array.isArray(r.size_offer) && r.size_offer.length === 2 ? r.size_offer : undefined, from: c.page === 'outputs' ? 0 : c.page === 'rules' ? 999 : undefined, step};       // outputs: all warnings are listed; rules: the summary already says each one, so the list adds none
     if (pvNote[c.page] && step === 'place' && r && !r.error && !r.needs_replace) {       // C28: the count of warnings of the last placement; a different count after Place again is explained, not left as a riddle
       const now = Array.isArray(r.warning_items) ? r.warning_items.length : (r.warnings || []).length;
@@ -1000,8 +1015,8 @@ const PV_NEXT_RUNS = {route: 'route', place: 'place'};       // keyed by the but
 onAct('alt-update-now', () => { const b = document.querySelector('[data-alt-update]'); if (b) b.click(); else toast('The saved changes show in the bar at the top: press Update from Altium there.'); });       // the banner's own button (altiumsync.js)
 onAct('altium-save-board', async (el, d) => {       // the click is the consent: Altium saves the board (nothing is lost), then the step runs again
   if (el.disabled || pvBusy || !PV_STEPS[d.step]) return;
-  const r = await api('/api/altium/save-board', {}, {soft: true});
-  if (!r || r.error) { toast((r && r.error) || "Couldn't save the board in Altium.", null, {bad: true}); return; }
+  const r = await api('/api/altium/save-board', d.savekind === 'sheets' ? {kind: 'sheets'} : {}, {soft: true});
+  if (!r || r.error) { toast((r && r.error) || "Couldn't save in Altium.", null, {bad: true}); return; }
   const last = pvLastRun[d.step] || {};
   await pvRunStep(d.step, d.replace === '1', d.partial === '1', false, last.resize, d.ignorehand === '1' || !!last.ignoreHand, !!last.discardUnsynced, !!last.situs);       // the same click as the refused one (resize and ignoreHand as it was)
 });

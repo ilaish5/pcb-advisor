@@ -97,7 +97,7 @@ def test_d1_rebase_skips_a_record_made_on_another_file(empty, monkeypatch):
 
 
 def test_d2_stall_words_only_for_the_router_heartbeat():
-    seg = PREV[PREV.index("function pvStallWords"):PREV.index("const pvRunWords")]
+    seg = PREV[PREV.index("const pvProgressFormat"):PREV.index("const pvRunWords")]
     assert "typeof p.ceiling_s !== 'number'" in seg       # the drawing stage reports the same count without ceiling_s
 
 
@@ -154,3 +154,10 @@ def test_e2_ceiling_s_reaches_the_page_and_hand_labels_follow_ignore_hand():
     srv = (REPO / "scripts" / "serve.py").read_text(encoding="utf-8")
     assert '"quiet_s", "ceiling_s")' in srv
     assert "ignoreHand ? 'Replace the placement, move every part anew'" in PREV and "pvKeepsHand() && !ignoreHand" in PREV
+
+
+def test_f4_one_progress_format_gives_what_on_count_and_usual_time():
+    seg = PREV[PREV.index("const pvProgressFormat"):PREV.index("function pvStallWords")]
+    assert "o.what" in seg and "o.on" in seg and "o.done" in seg and "o.usual" in seg and "!/\\d/.test(t)" in seg   # a count already in the words is not doubled
+    stall = PREV[PREV.index("function pvStallWords"):PREV.index("const pvRunWords")]
+    assert "pvProgressFormat(" in stall and "opsSay(pvBusy)" in stall      # the stall words show the usual time of earlier runs (C33)
