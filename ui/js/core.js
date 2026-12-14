@@ -10,7 +10,7 @@ const URLQ = new URLSearchParams(location.search);
 
 /* ---------- state ---------- */
 let S = null;                 // the whole project, from /api/state
-let PROJECT = URLQ.get('project') || null;
+let PROJECT = (URLQ.get('project') && URLQ.get('project') !== 'null') ? URLQ.get('project') : null;      // never the literal text "null" as a name
 let SESSION = URLQ.get('session') || null;
 let PROJECTS = [], SKILLS = null, CONFIG = null, ALTIUM_DATA = null, RULES_DATA = null;
 let page = 'workspace', tab = 'bom', sel = null, hitSrc = null, sheetId = null;
@@ -28,7 +28,7 @@ let lastChatKey = '', lastCenterKey = '', pendingRender = false;
 let PROJECT_GONE = false;       // the server says this project does not exist: the page shows that and stops polling
 
 const q = (extra = {}) => {
-  const p = new URLSearchParams({project: PROJECT, ...(SESSION ? {session: SESSION} : {}), ...extra});
+  const p = new URLSearchParams({...(PROJECT && PROJECT !== 'null' ? {project: PROJECT} : {}), ...(SESSION ? {session: SESSION} : {}), ...extra});
   return p.toString();
 };
 const PROP_ALREADY_DECIDED = /proposal already (approved|rejected|undone)/i;

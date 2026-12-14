@@ -267,6 +267,7 @@ tr.flash td{animation:flash 1.6s ease-out}   /* a row that has just appeared (a 
 .bom-pend-empty{width:100%}
 .bom-pend-note .bom-pend{margin-top:6px}
 .bom-pend .ptbl-wrap{max-height:min(38vh,300px)}
+.prop.batch>.prop-acts{position:sticky;top:0;z-index:3;background:var(--sunk,var(--bg,#fff));padding:6px 0;margin-bottom:6px}
 .bom-pend .prop-acts{position:sticky;top:-10px;z-index:3;background:var(--sunk);padding:6px 0}
 
 /* ---------- key/value ---------- */
