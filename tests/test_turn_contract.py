@@ -221,3 +221,25 @@ def test_the_contract_runs_the_new_checks_and_still_reruns_once():
     n = []
     out, still, reran = te.run_contract(res, lambda r: te.contract_findings("x", False, False, r, lines=[]), lambda note: (n.append(1), res)[1])
     assert reran and still and len(n) == 1
+
+
+def test_a_shell_script_that_wrote_is_not_rerun(monkeypatch):
+    import serve
+    monkeypatch.setattr(serve.store, "bom_lines", lambda p: [])
+    first = {"reply": "I will.", "actions": [], "usage": {"calls": [{"tool": "Bash", "input": {"command": "python fix.py > out.txt"}}]}}
+    assert serve._turn_contract("p", first, BUTTON, True, False, None, lambda note: 1 / 0) == (first, [])
+
+
+def test_a_read_only_shell_call_still_allows_the_rerun(monkeypatch):
+    import serve
+    monkeypatch.setattr(serve.store, "bom_lines", lambda p: [])
+    first = {"reply": "I will.", "actions": [], "usage": {"calls": [{"tool": "Bash", "input": {"command": "ls"}}]}}
+    second = {"reply": "Drawn.", "actions": [{"type": "netlist.write"}], "usage": {"calls": []}}
+    res, _ = serve._turn_contract("p", first, BUTTON, True, False, None, lambda note: second)
+    assert res is second
+
+
+def test_the_waiting_label_is_neutral():
+    import pathlib
+    src = (pathlib.Path(__file__).parent.parent / "scripts" / "serve.py").read_text(encoding="utf-8")
+    assert '"Checking the answer"' in src and "and correcting it" not in src
