@@ -177,7 +177,7 @@ def sch_stage(project, model):
     drawn = bool(store.sheet_docs(project))
     if not drawn:
         if not store.sheet_ids(project):       # the same condition the bridge refuses on (no netlist sheet): never offer Draw with nothing to draw
-            return _stage("sch", "in_progress", f"{_plural(counts['total'], 'sheet')} planned, no netlist written yet", next_={"label": "Write the netlist", "act": "go:sch"})
+            return _stage("sch", "in_progress", f"{_plural(counts['total'], 'sheet')} planned, no netlist written yet", next_={"label": "Ask the agent to write the schematic", "act": "go:sch"})       # C16: the words of the page's primary button (previews.js pvAskDraw)
         return _stage("sch", "in_progress", f"{_plural(counts['total'], 'sheet')} planned, not drawn in Altium yet", next_={"label": "Draw in Altium", "act": "go:sch"})
     erc = _erc(project)
     if not erc or erc.get("state") == "unchecked" or erc.get("stale"):       # green needs the required check to have run on the file as it is

@@ -91,6 +91,7 @@ a:hover{text-decoration:underline}
 h1,h2,h3,h4{margin:0;font-weight:600;letter-spacing:-.005em}
 p{margin:0}
 .m,code,kbd{font-family:var(--f-mono)}
+.m{font-variant-numeric:tabular-nums;font-feature-settings:"zero" 0}      /* C21: a count never reads with a slashed zero (0 as 6/9) */
 .num{font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
 .muted{color:var(--ink-3)}
 .ok-t{color:var(--ok)} .warn-t{color:var(--warn)} .bad-t{color:var(--bad)} .dim-t{color:var(--ink-4)}

@@ -392,7 +392,7 @@ function dfmGuideHTML(empty) {
   dfmZipSync();
   const folder = 'your Downloads folder';      // never a machine path: the student knows their Downloads folder, not the path to it
   const held = typeof outBlockWhy === 'function' ? outBlockWhy() : '';      // the server's gate (unrouted board, unfinished design): the zip is refused, so the button says why before the click
-  const zipBtn = btn(dfmZip && dfmZip.exists ? 'Make it again on Outputs' : 'Make it on Outputs', {kind: 'line', size: 'sm', page: 'outputs', hl: 'out-zip', title: 'Opens Outputs, where the zip is made with one button'});      // the zip is made in one place; this page shows whether it exists
+  const zipBtn = btn(dfmZip && dfmZip.exists ? 'Download for JLC again (zip)' : 'Download for JLC (zip)', {kind: 'line', size: 'sm', act: 'jlc-order-zip', disabled: !!held, title: held || 'Makes the zip here and downloads it: the Gerbers, the drill file, the BOM and the pick and place file'});      // C43: the label is what the click does: the same action as on Outputs, run from this page
   const lock = !(dfmZip && dfmZip.exists), lockWhy = 'Make the Gerber zip first (step 1).';      // steps 2-4 need the zip: they stay locked until it exists
   const lockNote = lock ? `<p class="muted dfm-lock">${lockWhy}</p>` : '';
   const open = typeof outBoardOpen === 'function' ? outBoardOpen() : '';
