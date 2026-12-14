@@ -227,7 +227,27 @@ def test_qty_without_refs_counts_as_that_many_load_caps():
     assert te.check_complete({"actions": [xt]}, [_xtal(["Y1"])]) == []
 
 
-def test_a_new_ic_not_checked_is_a_gap_via_the_serve_decap(monkeypatch):
+def test_qty_load_caps_under_any_key_are_counted():
+    import role_refs
+    card = {"type": "bom.propose", "line": "load_caps", "changes": {"qty": 2, "role": "crystal load caps"}}
+    assert role_refs.crystal_counts(role_refs.apply_cards([_xtal(["Y1"])], [card])) == (1, 2)
+    assert te.check_complete({"actions": [card]}, [_xtal(["Y1"])]) == []
+
+
+def test_a_group_ref_gap_is_keyed_by_single_ic_refs_without_the_count(monkeypatch):
+    import serve
+    import bom_decoupling
+    seen = []
+    monkeypatch.setattr(serve.store, "bom_lines", lambda p: [])
+    monkeypatch.setattr(serve.store, "bom", lambda p, write=False: [])
+    monkeypatch.setattr(bom_decoupling, "review", lambda p, lines: {"rows": [{"ref": "U1, U2", "status": "missing", "missing": ["100 nF", "10 uF"]}]})
+    import turn_effects
+    monkeypatch.setattr(turn_effects, "contract_findings", lambda t, g, rv, r, rows, second=False, ls=(), decap=None: seen.extend(decap(ls)) or [])
+    serve._turn_contract("p", {"actions": [{"type": "bom.propose", "line": "n", "changes": {"refs": ["U1", "U2"], "kind": "ic"}}]}, "x", False, False, None, lambda n: None)
+    assert [k for k, _t in seen] == ["U1", "U2"]
+
+
+def test_a_new_ic_not_checked_never_triggers_a_rerun(monkeypatch):
     import serve
     import bom_decoupling
     monkeypatch.setattr(serve.store, "bom_lines", lambda p: [{"key": "old", "refs": ["U1"]}])
@@ -235,7 +255,7 @@ def test_a_new_ic_not_checked_is_a_gap_via_the_serve_decap(monkeypatch):
     monkeypatch.setattr(bom_decoupling, "review", lambda p, lines: {"rows": [{"ref": "U9", "status": "not_checked", "missing": []}] if any("U9" in (l.get("refs") or []) for l in lines) else []})
     res = {"actions": [{"type": "bom.propose", "line": "n", "changes": {"refs": ["U9"], "kind": "ic"}}]}
     out, still = serve._turn_contract("p", res, "x", False, False, None, lambda note: res)
-    assert still and "U9" in still[0]
+    assert not still
 
 
 def test_the_contract_runs_the_new_checks_and_still_reruns_once():

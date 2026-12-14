@@ -291,6 +291,9 @@ def apply_cards(lines, cards):
                 n = int(ch["qty"])         # refs from qty, as serve._batch_row does
                 if len(line.get("refs") or []) != n:
                     line["refs"] = [key] + [f"{key}+{i}" for i in range(1, n)]
+                    line["_refs_from_qty"] = True
+            elif isinstance(ch.get("refs"), list) and ch["refs"]:
+                line.pop("_refs_from_qty", None)
             out[key] = line
     return list(out.values())
 
@@ -299,7 +302,7 @@ def crystal_counts(lines):
     """(crystals, load capacitors) of a BOM; load caps are the lines whose role says "load" / "XTAL"."""
     xt = sum(len(l.get("refs") or []) for l in lines or [] if _is_crystal_line(l))
     caps = sum(len(l.get("refs") or []) for l in lines or [] if isinstance(l, dict) and not _is_crystal_line(l)
-               and _LOAD_ROLE.search(str(l.get("role") or "")) and all(str(r)[:1].upper() == "C" for r in l.get("refs") or ["C"]))
+               and _LOAD_ROLE.search(str(l.get("role") or "")) and (l.get("_refs_from_qty") or all(str(r)[:1].upper() == "C" for r in l.get("refs") or ["C"])))
     return xt, caps
 
 

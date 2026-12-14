@@ -3648,14 +3648,12 @@ def _turn_contract(proj, res, text, generated, review, cancel, rerun):
                 def decap(lines):
                     # the saved BOM's datasheets are keyed by ref: an IC this turn adds has none, so it is "not checked" there -> counts as missing
                     import bom_decoupling
-                    saved = {r for l in store.bom_lines(proj) for r in l.get("refs") or []}
                     out = []
                     for x in bom_decoupling.review(proj, lines)["rows"]:
-                        new = not any(r in saved for r in str(x["ref"]).split(", "))
-                        if x.get("status") == "missing":
-                            out += [(f"{x['ref']}|{m}", f"{x['ref']}: {m}") for m in x.get("missing") or []]
-                        elif x.get("status") == "not_checked" and new:
-                            out.append((f"{x['ref']}|not_checked", f"{x['ref']}: a new IC with no decoupling capacitor checked against its datasheet"))
+                        # only a datasheet record that says what is missing counts; not_checked alone never does
+                        if x.get("status") == "missing" and x.get("missing"):
+                            for ref in [s.strip() for s in str(x["ref"]).split(",") if s.strip()]:
+                                out.append((ref, f"{ref}: {', '.join(x['missing'])}"))      # keyed by IC ref only: a narrowed gap is not a new one
                     return out
                 return turn_effects.contract_findings(text, generated, review, r, rows, second, ls, decap)
             return turn_effects.contract_findings(text, generated, review, r, rows, second)
