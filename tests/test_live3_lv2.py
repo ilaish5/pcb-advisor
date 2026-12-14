@@ -50,3 +50,24 @@ def test_c2_model_gives_last_route(monkeypatch):
     monkeypatch.setattr(board_results, "records", lambda project: recs)
     m = board_results._model("p", {})
     assert m["last_place"]["summary"] == "placed" and m["last_route"]["summary"].endswith("3 min 10 s")
+
+
+def test_c2_route_record_keeps_sentence_and_took(monkeypatch):
+    import board_results
+    import store
+    got = []
+    monkeypatch.setattr(store, "append", lambda p, log, rec: got.append(rec) or rec)
+    monkeypatch.setattr(board_results, "_pcb", lambda p: ("", ""))
+    board_results.record("p", "route", {"routed": ["a"] * 40, "failed": [], "tracks": 9, "vias": 2, "took": 190}, ok=True)
+    rec = got[-1]
+    assert rec["answer"]["summary"].startswith("Routed 40 nets") and rec["answer"]["took"] == "3 min 10 s"
+    monkeypatch.setattr(board_results, "_stale", lambda project, r: False)
+    out = board_results.last_route_of("p", got)["last_route"]
+    assert "{" not in out["summary"] and out["took"] == "3 min 10 s"
+    board_results.record("p", "route", {}, ok=True)
+    assert got[-1]["answer"]["summary"] == "Nothing to route."
+
+
+def test_c4_outline_reset_when_unlinked():
+    i = PREV.index("async function loadPcbOutline()")
+    assert "{ pcbOutline = null; return; }" in PREV[i:i + 300]

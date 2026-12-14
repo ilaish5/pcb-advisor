@@ -1423,7 +1423,7 @@ async function loadPcb(container) {
 let pcbOutline = null;
 async function loadPcbOutline() {
   const root = $('.pv[data-pv="pcb"]');
-  if (!root || !pvAltiumLinked()) return;
+  if (!root || !pvAltiumLinked()) { pcbOutline = null; return; }       // no stale outline of another project or an emptied board
   try { pcbOutline = await api('/api/altium/outline'); } catch (e) { pcbOutline = null; }
   const head = root.querySelector('header.vh');
   if (!head) return;

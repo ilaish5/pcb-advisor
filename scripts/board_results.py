@@ -86,6 +86,16 @@ def record(project, step, res, ok=True, error=""):
         if op == "place" and ok:         # what the Layout page shows for this step (its note and grouped warnings): kept so a reload brings the chip back
             rec["answer"] = {"summary": str(res.get("summary") or ""), "warning_items": [{"kind": str(i.get("kind") or "other"), "text": str(i.get("text") or "")}
                                                                                        for i in (res.get("warning_items") or []) if isinstance(i, dict)][:80]}
+        if op == "route" and ok:         # C2: a sentence and the run time, kept so the Layout chip shows them (the summary of a route record is only counts)
+            s = rec["summary"]
+            sentence = str(res.get("summary") or "") or (f"Routed {s.get('routed', 0)} nets, {s.get('failed', 0)} failed ({s.get('tracks', 0)} tracks, {s.get('vias', 0)} vias)."
+                                                          if s.get("routed") or s.get("failed") else "Nothing to route.")
+            rec["answer"] = {"summary": sentence}
+            took = res.get("took") or res.get("elapsed_s") or res.get("elapsed")
+            if isinstance(took, (int, float)) and took > 0:
+                took = f"{int(took) // 60} min {int(took) % 60} s" if took >= 60 else f"{int(took)} s"
+            if took:
+                rec["answer"]["took"] = str(took)
         if rejected:
             rec["rejected"] = True
         if error:
@@ -287,14 +297,17 @@ def last_route_of(project, recs):
     if not rec:
         return {}
     ans = rec.get("answer") or {}
-    text = ans.get("summary") or rec.get("summary") or rec.get("error") or ""
+    text = ans.get("summary") or rec.get("error") or ""
     if not text:
         return {}
     try:
         stale = _stale(project, rec)
     except Exception:       # noqa: BLE001
         stale = False
-    return {"last_route": {"ts": rec.get("ts"), "ok": bool(rec.get("ok")), "summary": str(text), "stale": bool(stale)}}
+    out = {"ts": rec.get("ts"), "ok": bool(rec.get("ok")), "summary": str(text), "stale": bool(stale)}
+    if ans.get("took"):
+        out["took"] = str(ans["took"])
+    return {"last_route": out}
 
 
 def _open_from_check(project):
