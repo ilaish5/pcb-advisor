@@ -209,7 +209,6 @@ def test_a_decap_gap_the_cards_leave_is_a_finding():
 def test_a_narrowed_gap_is_progress_not_a_new_gap():
     res = {"actions": [{"type": "bom.propose", "line": "cl", "changes": {"refs": ["C1"], "role": "needed: crystal load caps"}}]}
     assert te.check_complete(res, [_xtal(["Y1"])]) == []                  # 0 -> 1 load cap of 2: narrowed
-    u1 = {"type": "bom.propose", "line": "u1", "changes": {"refs": ["U1"], "kind": "ic"}}
     decap = lambda lines: [("U1|bulk", "U1: bulk")] + ([] if any(l.get("key") == "x" for l in lines) else [("U1|100nF", "U1: 100nF")])   # noqa: E731
     have = [{"key": "u1", "refs": ["U1"]}]
     add = {"type": "bom.propose", "line": "x", "changes": {"refs": ["C5"], "role": "decoupling"}}
