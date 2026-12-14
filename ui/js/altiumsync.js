@@ -14,12 +14,15 @@ function altPreviewHTML(pv) {
   for (const a of pv.added || []) rows.push(`<li><b>${esc(a.ref)}</b> added${a.comment ? ' (' + esc(a.comment) + ')' : ''}${a.in_bom ? '' : ' — not in the BOM yet'}</li>`);
   for (const r of pv.removed || []) rows.push(`<li><b>${esc(r.ref)}</b> deleted${r.in_bom ? ' — its BOM line gets a delete card to approve' : ''}</li>`);
   // the student's own change comes first and in full: a value they changed in Altium is a row like the others (the BOM keeps its value)
-  for (const v of pv.values || []) rows.push(`<li><b>${esc(v.ref)}</b> value ${esc(v.altium)} in Altium, the BOM says ${esc(v.bom)} (the BOM is not changed)</li>`);
+  // no baseline (an Altium project the system never drew): the differences are listed under one plain heading, not as "your changes"
+  const vrows = (pv.values || []).map(v => `<li><b>${esc(v.ref)}</b> value ${esc(v.altium)} in Altium, the BOM says ${esc(v.bom)} (the BOM is not changed)</li>`);
+  if (!pv.no_baseline) rows.push(...vrows);
+  const noBase = pv.no_baseline && vrows.length ? `<p>Differences between Altium and the system:</p><ul class="alt-rows">${vrows.join('')}</ul>` : '';
   const extra = [];
   if ((pv.untracked || []).length) extra.push('On a sheet the system does not track (not taken in): ' + esc(altList(pv.untracked.map(u => u.ref))));
   if (pv.board_changed) extra.push('The board was saved too: earlier board check results are out of date. Run Check board again after the update.');
-  const body = rows.length ? `<p>The netlist will follow the saved schematic:</p><ul class="alt-rows">${rows.join('')}</ul>`
-    : '<p>The schematic netlist does not change.</p>';
+  const body = (rows.length ? `<p>The netlist will follow the saved schematic:</p><ul class="alt-rows">${rows.join('')}</ul>`
+    : (noBase ? '' : '<p>The schematic netlist does not change.</p>')) + noBase;
   const before = (pv.values_before || []).length
     ? `<details class="alt-before"><summary>Already different before (${pv.values_before.length})</summary><ul class="alt-rows">` +
       pv.values_before.map(v => `<li><b>${esc(v.ref)}</b> value ${esc(v.altium)} in Altium, the BOM says ${esc(v.bom)}</li>`).join('') + '</ul></details>' : '';
