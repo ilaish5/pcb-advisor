@@ -29,11 +29,13 @@ def _size_mm(m):
     return sorted([round(_num(m.group(1)) * k1, 1), round(_num(m.group(3)) * k2, 1)])
 
 
-def about_board(text, m, old=None, topic=""):
+def about_board(text, m, old=None, topic="", fallback=False):
     """True when the size phrase m is about the board: its numbers equal the OLD board size (when that is known), else the word "board" stands within 4 words
     before or 3 after, else the requirement's topic names the board ("Board": "60 x 45 mm, 4 layers") and m is the first size phrase of the text with no part named before it."""
     if old:
-        return _size_mm(m) == sorted(old)
+        olds = old if isinstance(old[0], (list, tuple)) else [old]       # one old size, or several (the field's and the one the text states)
+        if any(_size_mm(m) == sorted(o) for o in olds) or not fallback:
+            return any(_size_mm(m) == sorted(o) for o in olds)       # fallback: the old size came only from the text, so the words may still say it
     before = re.findall(r"\w+", text[:m.start()])[-4:]
     after = re.findall(r"\w+", text[m.end():])[:3]
     if any(w.lower() in ("board", "boards", "pcb") for w in before + after):
@@ -76,7 +78,26 @@ def want_size(idea):
     return None
 
 
-def rewrite_size(text, idea, old=None, topic=""):
+def _stands_alone(text, m):
+    """True when no part word stands directly before or after the size phrase m: before it only filler words or punctuation, after it punctuation, the end, or a joining word."""
+    before = re.sub(r"\b(about|approx|approximately|max|maximum|size|outline|of)\s*$", "", text[:m.start()].rstrip(), flags=re.I).rstrip()
+    after = text[m.end():].lstrip()
+    b = re.findall(r"\w+", before[-20:])
+    a = re.findall(r"\w+", after[:20])
+    ok_b = not before or not before[-1].isalnum() or (b and b[-1].lower() in ("is", "be", "at", "to", "a", "an", "the", "board", "pcb"))
+    ok_a = not after or not after[0].isalnum() or (a and a[0].lower() in ("board", "pcb", "with", "and", "powered", "on", "in", "for", "using", "that", "which"))
+    return bool(ok_b and ok_a)
+
+
+def stated_size(idea):
+    """The size the system's own description states when it holds exactly one size phrase ("about 50x50 mm"), as sorted [a, b] mm, else None.
+    It is the size the text follows from when the board field already disagreed with it."""
+    goal = str((idea or {}).get("goal") or "")
+    sizes = {tuple(_size_mm(m)) for m in SIZE.finditer(goal) if _stands_alone(goal, m)}      # only a phrase no part is named next to ("OLED 27 x 27 mm display" is not)
+    return list(next(iter(sizes))) if len(sizes) == 1 else None
+
+
+def rewrite_size(text, idea, old=None, topic="", fallback=False):
     """The text with each board-size phrase that differs from the idea's board size replaced by the board's size (mm). A phrase counts as the board's only
     when its numbers equal the old board size `old` (sorted [a, b] mm, when known), else when "board" stands next to it. Any other number pair stays."""
     want = want_size(idea)
@@ -84,7 +105,7 @@ def rewrite_size(text, idea, old=None, topic=""):
         return text
     b = idea["board"]
     new = f"{b['width_mm']:g} x {b['height_mm']:g} mm"
-    return SIZE.sub(lambda m: m.group(0) if _size_mm(m) == want or not about_board(text, m, old, topic) else new, text)
+    return SIZE.sub(lambda m: m.group(0) if _size_mm(m) == want or not about_board(text, m, old, topic, fallback) else new, text)
 
 
 def _mpn_history(project):

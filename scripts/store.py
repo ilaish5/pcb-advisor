@@ -2983,30 +2983,33 @@ def set_board_size_following(project, width, height, unit="mm"):
     or requirements) follow in the same step, found by the OLD size, so a phrase that has no "board" word next to it follows too. The
     student's own words stay (their one click, "Update the text"). Returns the new size."""
     import idea_stale
-    before = idea_stale.want_size(load_idea_working(project))
+    working = load_idea_working(project)
+    before = idea_stale.want_size(working)
+    stated = idea_stale.stated_size(working) if working.get("goal_by") == "agent" else None
+    olds = [o for o in (before, stated) if o]
     size = set_board_size(project, width, height, unit)
     if size:
-        align_size_text(project, owned_only=True, old=before)
+        align_size_text(project, owned_only=True, old=(olds if len(olds) > 1 and olds[0] != olds[1] else (olds[0] if olds else None)), fallback=not before)
     return size
 
 
-def _align_texts(idea, owned_only, old):
+def _align_texts(idea, owned_only, old, fallback=False):
     """Rewrite the size words in `idea`'s description and requirement texts (see align_size_text). Returns how many texts changed."""
     import idea_stale
     n = 0
     if idea.get("goal") and (not owned_only or idea.get("goal_by") == "agent"):
-        new = idea_stale.rewrite_size(idea["goal"], idea, old)
+        new = idea_stale.rewrite_size(idea["goal"], idea, old, "", fallback)
         if new != idea["goal"]:
             idea["goal"], n = new, n + 1
     for it in idea.get("agreed") or []:
         if isinstance(it, dict) and it.get("text") and (not owned_only or it.get("by") == "agent"):
-            new = idea_stale.rewrite_size(str(it["text"]), idea, old, str(it.get("topic") or ""))
+            new = idea_stale.rewrite_size(str(it["text"]), idea, old, str(it.get("topic") or ""), fallback)
             if new != it["text"]:
                 it["text"], n = new, n + 1
     return n
 
 
-def align_size_text(project, owned_only=False, old=None):
+def align_size_text(project, owned_only=False, old=None, fallback=False):
     """Replace only the size words ("60 x 60 mm") that differ from the idea's board size, in the description and the requirement texts.
     owned_only: only text the system wrote (agent's description, agent's requirements); otherwise also the student's own words (their click).
     The system's own text follows the size the same way the size does: in the saved idea AND in the draft (set_board_size writes both), so
@@ -3015,17 +3018,17 @@ def align_size_text(project, owned_only=False, old=None):
     old: the board size before the change, sorted [a, b] mm, when known. Returns how many texts changed."""
     if not owned_only:
         idea = load_idea_working(project)
-        n = _align_texts(idea, False, old)
+        n = _align_texts(idea, False, old, fallback)
         if n:
             save_idea_draft(project, idea)
         return n
     saved = load_idea(project)
-    n = _align_texts(saved, True, old)
+    n = _align_texts(saved, True, old, fallback)
     if n:
         save_idea(project, saved)
     if has_idea_draft(project):
         draft = load_idea_working(project)
-        if _align_texts(draft, True, old):
+        if _align_texts(draft, True, old, fallback):
             save_idea_draft(project, draft)
     return n
 
