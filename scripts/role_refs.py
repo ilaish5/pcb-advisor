@@ -264,3 +264,49 @@ def refusal(line, role, reason, refs, others=()):
         return ""
     return (f'No card: {line}: the {"role" if implied_count(role, "") else "reason"} says {n} parts but the card carries {have} ref(s) '
             f'({", ".join(map(str, refs or [])) or "none"}). Send it again with all {n} refs (changes.refs, or qty {n}); no card was created')
+
+
+# ---- F1 completeness: the BOM as it will stand after a turn's cards, and the gaps in it (pure; the data comes from the caller)
+_LOAD_ROLE = re.compile(r"\bload\b|\bxtal\b|\u05e2\u05d5\u05de\u05e1", re.I)      # "load", "XTAL caps", Hebrew "load"
+_ACTIVE_OSC = re.compile(r"\b(?:oscillator|tcxo|vcxo|ocxo|mems|resonator)\b", re.I)
+
+
+def _is_crystal_line(line):
+    refs = line.get("refs") or []
+    text = " ".join(str(line.get(k) or "") for k in ("role", "value", "description", "kind"))
+    if not refs or _ACTIVE_OSC.search(text):
+        return False
+    return str(line.get("kind") or "") == "crystal" or all(re.match(r"^(?:Y|X)\d", str(r), re.I) for r in refs)
+
+
+def apply_cards(lines, cards):
+    """The BOM lines as they will stand once the bom.propose `cards` are applied: [{key, role, refs, ...}]. A card for an unknown line adds one,
+    a card for a known line overrides the fields it sets. Never changes the input."""
+    out = {str(l.get("key")): dict(l) for l in lines or [] if isinstance(l, dict) and l.get("key")}
+    for a in cards or []:
+        key, ch = str((a or {}).get("line") or ""), (a or {}).get("changes")
+        if key and isinstance(ch, dict):
+            line = {**out.get(key, {"key": key}), **ch}
+            if not (isinstance(ch.get("refs"), list) and ch["refs"]) and str(ch.get("qty")).isdigit() and int(ch["qty"]) > 0:
+                n = int(ch["qty"])         # refs from qty, as serve._batch_row does
+                if len(line.get("refs") or []) != n:
+                    line["refs"] = [key] + [f"{key}+{i}" for i in range(1, n)]
+                    line["_refs_from_qty"] = True
+            elif isinstance(ch.get("refs"), list) and ch["refs"]:
+                line.pop("_refs_from_qty", None)
+            out[key] = line
+    return list(out.values())
+
+
+def crystal_counts(lines):
+    """(crystals, load capacitors) of a BOM; load caps are the lines whose role says "load" / "XTAL"."""
+    xt = sum(len(l.get("refs") or []) for l in lines or [] if _is_crystal_line(l))
+    caps = sum(len(l.get("refs") or []) for l in lines or [] if isinstance(l, dict) and not _is_crystal_line(l)
+               and _LOAD_ROLE.search(str(l.get("role") or "")) and (l.get("_refs_from_qty") or all(str(r)[:1].upper() == "C" for r in l.get("refs") or ["C"])))
+    return xt, caps
+
+
+def crystal_load_gaps(lines):
+    """['<n> crystal(s) ... load cap(s)']: a BOM with crystals needs two load caps per crystal."""
+    xt, caps = crystal_counts(lines)
+    return [f"the BOM has {xt} crystal(s) and {caps} load capacitor(s): each crystal needs two"] if xt and caps < 2 * xt else []

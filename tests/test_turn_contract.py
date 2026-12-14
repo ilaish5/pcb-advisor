@@ -183,3 +183,105 @@ def test_serve_wrapper_marks_calls_unknown_when_the_rerun_fails(monkeypatch):
     first = {"reply": "I will.", "actions": [], "usage": {"calls": [{"tool": "Read"}]}}
     res, still = serve._turn_contract("p", first, BUTTON, True, False, None, lambda note: 1 / 0)
     assert res is first and still and serve._guard_calls(res) == serve.tool_guard.UNKNOWN
+
+
+# ---- completeness and swap
+def _xtal(refs):
+    return {"key": "xt", "refs": refs, "role": "crystal", "value": "8MHz crystal"}
+
+
+def test_a_crystal_card_without_two_load_caps_is_a_finding_but_an_old_gap_is_not():
+    res = {"actions": [{"type": "bom.propose", "line": "xt", "changes": {"refs": ["Y1"], "role": "crystal", "value": "8MHz crystal"}}]}
+    found = te.check_complete(res, [])
+    assert found and "crystal" in found[0]
+    caps = {"key": "cl", "refs": ["C1", "C2"], "role": "needed: crystal load caps"}
+    assert te.check_complete(res, [caps]) == []
+    assert te.check_complete({"actions": [_card("cl", "decoupling", ["C9"])]}, [_xtal(["Y1"])]) == []        # the gap was there before the turn
+
+
+def test_a_decap_gap_the_cards_leave_is_a_finding():
+    res = {"actions": [{"type": "bom.propose", "line": "u1", "changes": {"refs": ["U1"], "kind": "ic"}}]}
+    gaps = lambda lines: ["U1: VDD 100 nF"] if any(l.get("key") == "u1" for l in lines) else []     # noqa: E731
+    assert te.check_complete(res, [], gaps)
+    assert te.check_complete({"actions": []}, [], gaps) == []
+
+
+def test_a_narrowed_gap_is_progress_not_a_new_gap():
+    res = {"actions": [{"type": "bom.propose", "line": "cl", "changes": {"refs": ["C1"], "role": "needed: crystal load caps"}}]}
+    assert te.check_complete(res, [_xtal(["Y1"])]) == []                  # 0 -> 1 load cap of 2: narrowed
+    u1 = {"type": "bom.propose", "line": "u1", "changes": {"refs": ["U1"], "kind": "ic"}}
+    decap = lambda lines: [("U1|bulk", "U1: bulk")] + ([] if any(l.get("key") == "x" for l in lines) else [("U1|100nF", "U1: 100nF")])   # noqa: E731
+    have = [{"key": "u1", "refs": ["U1"]}]
+    add = {"type": "bom.propose", "line": "x", "changes": {"refs": ["C5"], "role": "decoupling"}}
+    assert te.check_complete({"actions": [add]}, have, decap) == []
+
+
+def test_qty_without_refs_counts_as_that_many_load_caps():
+    import role_refs
+    card = {"type": "bom.propose", "line": "cl", "changes": {"qty": 2, "role": "crystal load caps"}}
+    assert role_refs.crystal_counts(role_refs.apply_cards([_xtal(["Y1"])], [card])) == (1, 2)
+    assert te.check_complete({"actions": [card]}, [_xtal(["Y1"])]) == []
+    he = {"type": "bom.propose", "line": "cl", "changes": {"qty": 2, "role": "\u05e7\u05d1\u05dc\u05d9 \u05e2\u05d5\u05de\u05e1"}}
+    assert te.check_complete({"actions": [he]}, [_xtal(["Y1"])]) == []
+    xt = {"type": "bom.propose", "line": "cl", "changes": {"qty": 2, "role": "XTAL caps"}}
+    assert te.check_complete({"actions": [xt]}, [_xtal(["Y1"])]) == []
+
+
+def test_qty_load_caps_under_any_key_are_counted():
+    import role_refs
+    card = {"type": "bom.propose", "line": "load_caps", "changes": {"qty": 2, "role": "crystal load caps"}}
+    assert role_refs.crystal_counts(role_refs.apply_cards([_xtal(["Y1"])], [card])) == (1, 2)
+    assert te.check_complete({"actions": [card]}, [_xtal(["Y1"])]) == []
+
+
+def test_a_group_ref_gap_is_keyed_by_single_ic_refs_without_the_count(monkeypatch):
+    import serve
+    import bom_decoupling
+    seen = []
+    monkeypatch.setattr(serve.store, "bom_lines", lambda p: [])
+    monkeypatch.setattr(serve.store, "bom", lambda p, write=False: [])
+    monkeypatch.setattr(bom_decoupling, "review", lambda p, lines: {"rows": [{"ref": "U1, U2", "status": "missing", "missing": ["100 nF", "10 uF"]}]})
+    import turn_effects
+    monkeypatch.setattr(turn_effects, "contract_findings", lambda t, g, rv, r, rows, second=False, ls=(), decap=None: seen.extend(decap(ls)) or [])
+    serve._turn_contract("p", {"actions": [{"type": "bom.propose", "line": "n", "changes": {"refs": ["U1", "U2"], "kind": "ic"}}]}, "x", False, False, None, lambda n: None)
+    assert [k for k, _t in seen] == ["U1", "U2"]
+
+
+def test_a_new_ic_not_checked_never_triggers_a_rerun(monkeypatch):
+    import serve
+    import bom_decoupling
+    monkeypatch.setattr(serve.store, "bom_lines", lambda p: [{"key": "old", "refs": ["U1"]}])
+    monkeypatch.setattr(serve.store, "bom", lambda p, write=False: [{"key": "old", "refs": ["U1"]}])
+    monkeypatch.setattr(bom_decoupling, "review", lambda p, lines: {"rows": [{"ref": "U9", "status": "not_checked", "missing": []}] if any("U9" in (l.get("refs") or []) for l in lines) else []})
+    res = {"actions": [{"type": "bom.propose", "line": "n", "changes": {"refs": ["U9"], "kind": "ic"}}]}
+    out, still = serve._turn_contract("p", res, "x", False, False, None, lambda note: res)
+    assert not still
+
+
+def test_the_contract_runs_the_new_checks_and_still_reruns_once():
+    res = {"actions": [{"type": "bom.propose", "line": "xt", "changes": {"refs": ["Y1"], "role": "crystal"}}]}
+    n = []
+    out, still, reran = te.run_contract(res, lambda r: te.contract_findings("x", False, False, r, lines=[]), lambda note: (n.append(1), res)[1])
+    assert reran and still and len(n) == 1
+
+
+def test_a_shell_script_that_wrote_is_not_rerun(monkeypatch):
+    import serve
+    monkeypatch.setattr(serve.store, "bom_lines", lambda p: [])
+    first = {"reply": "I will.", "actions": [], "usage": {"calls": [{"tool": "Bash", "input": {"command": "python fix.py > out.txt"}}]}}
+    assert serve._turn_contract("p", first, BUTTON, True, False, None, lambda note: 1 / 0) == (first, [])
+
+
+def test_a_read_only_shell_call_still_allows_the_rerun(monkeypatch):
+    import serve
+    monkeypatch.setattr(serve.store, "bom_lines", lambda p: [])
+    first = {"reply": "I will.", "actions": [], "usage": {"calls": [{"tool": "Bash", "input": {"command": "ls"}}]}}
+    second = {"reply": "Drawn.", "actions": [{"type": "netlist.write"}], "usage": {"calls": []}}
+    res, _ = serve._turn_contract("p", first, BUTTON, True, False, None, lambda note: second)
+    assert res is second
+
+
+def test_the_waiting_label_is_neutral():
+    import pathlib
+    src = (pathlib.Path(__file__).parent.parent / "scripts" / "serve.py").read_text(encoding="utf-8")
+    assert '"Checking the answer"' in src and "and correcting it" not in src

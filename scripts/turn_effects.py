@@ -247,11 +247,49 @@ def check_counts(res, rows=()):
     return out
 
 
-def contract_findings(text, generated, review, res, rows=(), second=False):
+def _cards(res):
+    return [a for a in (res or {}).get("actions") or [] if isinstance(a, dict) and a.get("type") == "bom.propose" and isinstance(a.get("changes"), dict)]
+
+
+def check_complete(res, lines=(), decap=None):
+    """After a bom.propose: a gap the cards leave in the BOM that it did not have before: an IC supply pin the datasheet says needs decoupling
+    with no fitting cap (`decap(lines)` -> [(key, text)] or [text], fails closed), a crystal without its two load caps. Gaps are compared by KEY
+    (the ref and what is missing), not by text: a turn that narrows a gap is progress, not a new gap. Strap resistors are judged by the
+    placer / schematic review (they need the netlist). Only NEW gaps count; a gap the BOM already had is not the turn's."""
+    import role_refs
+    cards = _cards(res)
+    if not cards:
+        return []
+    before, after = list(lines or []), role_refs.apply_cards(lines, cards)
+    out = []
+    try:                           # a crystal gap is new when there was none, or the load caps did not grow
+        xb, cb = role_refs.crystal_counts(before)
+        xa, ca = role_refs.crystal_counts(after)
+        was_gap = bool(xb) and cb < 2 * xb
+        grew = xa > xb and ca - cb < 2 * (xa - xb)         # crystals were added without their caps
+        if xa and ca < 2 * xa and (not was_gap or grew):
+            out.append(f"incomplete BOM: the BOM has {xa} crystal(s) and {ca} load capacitor(s): each crystal needs two. "
+                       "Add the missing parts in this same turn as value-only cards with role \"needed: ...\"")
+    except Exception:              # noqa: BLE001 - a check that cannot run says nothing
+        pass
+    try:
+        def keyed(gs):
+            return [g if isinstance(g, tuple) else (g, g) for g in gs]
+        old = {k for k, _t in keyed((decap or (lambda _l: []))(before))}
+        out.extend(f"incomplete BOM: {t}. Add the missing parts in this same turn as value-only cards with role \"needed: ...\""
+                   for k, t in keyed(decap(after) if decap else []) if k not in old)
+    except Exception:              # noqa: BLE001
+        pass
+    return out
+
+
+def contract_findings(text, generated, review, res, rows=(), second=False, lines=(), decap=None):
     """Every finding of the contract for this turn ([] = the turn may be shown). Never raises. `second`: the repair turn, which is not
     judged on whether it acted."""
     out = []
-    checks = [lambda: check_counts(res, rows)] if second else [lambda: check_only_talked(text, generated, review, res), lambda: check_counts(res, rows)]
+    checks = [lambda: check_counts(res, rows), lambda: check_complete(res, lines, decap)]
+    if not second:
+        checks.insert(0, lambda: check_only_talked(text, generated, review, res))
     for check in checks:
         try:
             out.extend(check())

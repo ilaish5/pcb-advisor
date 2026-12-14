@@ -3641,11 +3641,33 @@ def _turn_contract(proj, res, text, generated, review, cancel, rerun):
         def check(r, second=False):
             if not rows and any(isinstance(a, dict) and a.get("type") == "bom.propose" for a in r.get("actions") or []):
                 rows.extend((l.get("key"), l.get("role"), l.get("refs")) for l in store.bom_lines(proj))
+            ls = []
+            if any(isinstance(a, dict) and a.get("type") == "bom.propose" for a in r.get("actions") or []):
+                ls = store.bom(proj, write=False)
+
+                def decap(lines):
+                    # the saved BOM's datasheets are keyed by ref: an IC this turn adds has none, so it is "not checked" there -> counts as missing
+                    import bom_decoupling
+                    out = []
+                    for x in bom_decoupling.review(proj, lines)["rows"]:
+                        # only a datasheet record that says what is missing counts; not_checked alone never does
+                        if x.get("status") == "missing" and x.get("missing"):
+                            for ref in [s.strip() for s in str(x["ref"]).split(",") if s.strip()]:
+                                out.append((ref, f"{ref}: {', '.join(x['missing'])}"))      # keyed by IC ref only: a narrowed gap is not a new one
+                    return out
+                return turn_effects.contract_findings(text, generated, review, r, rows, second, ls, decap)
             return turn_effects.contract_findings(text, generated, review, r, rows, second)
 
         u0 = res.get("usage") if isinstance(res, dict) else None
-        if isinstance(u0, dict) and any(isinstance(c, dict) and tool_guard._WRITE_TOOL.match(str(c.get("tool") or c.get("name") or ""))
-                                        for c in u0.get("calls") or []):
+        def _wrote(c):
+            if not isinstance(c, dict):
+                return False
+            t = str(c.get("tool") or c.get("name") or "")
+            if tool_guard._WRITE_TOOL.match(t):
+                return True
+            inp = c.get("input") if isinstance(c.get("input"), dict) else {}
+            return bool(tool_guard._SHELL_TOOL.search(t) and tool_guard.shell_targets(" ; ".join(str(v) for v in inp.values() if isinstance(v, str))))
+        if isinstance(u0, dict) and any(_wrote(c) for c in u0.get("calls") or []):
             return res, []                 # the first run already wrote: a second run would write twice
         out, still, reran = turn_effects.run_contract(res, check, rerun, lambda r: check(r, True))
         if reran:
@@ -5103,7 +5125,7 @@ class Handler(BaseHTTPRequestHandler):
                     res = agent.respond(m, ask, m["chat"][:-1], backend=BACKEND, cancel=turn["cancel"], typed=text, generated=generated,
                                         on_event=lambda ev, k=tkey: _turn_event(k, ev))
                     res, contract_open = _turn_contract(proj, res, text, generated, review or bool(_review), turn["cancel"], lambda note: (
-                        _turn_event(tkey, {"label": "Checking the answer and correcting it"}),
+                        _turn_event(tkey, {"label": "Checking the answer"}),
                         agent.respond(m, note + ask, m["chat"][:-1], backend=BACKEND, cancel=turn["cancel"], typed=text, generated=generated,
                                       on_event=lambda ev, k=tkey: _turn_event(k, ev)))[1])      # F1: at most one repair turn, before anything is applied
                 finally:
@@ -5189,7 +5211,7 @@ class Handler(BaseHTTPRequestHandler):
                     reply += "\n\n" + _eff
                 rec = {"ts": now(), "role": "agent", "text": reply.strip(), "applied": applied}
                 if contract_open:
-                    rec["contract"] = contract_open       # kept for audit and for the page: what the check still found
+                    rec["contract"] = contract_open       # kept for audit (no page reads it): what the check still found
                 if ledger_ids:
                     rec["ledger"] = ledger_ids
                 if warned_map(applied):
