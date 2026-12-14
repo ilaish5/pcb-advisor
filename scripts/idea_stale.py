@@ -33,7 +33,8 @@ def about_board(text, m, old=None, topic=""):
     """True when the size phrase m is about the board: its numbers equal the OLD board size (when that is known), else the word "board" stands within 4 words
     before or 3 after, else the requirement's topic names the board ("Board": "60 x 45 mm, 4 layers") and m is the first size phrase of the text with no part named before it."""
     if old:
-        return _size_mm(m) == sorted(old)
+        olds = old if isinstance(old[0], (list, tuple)) else [old]       # one old size, or several (the field's and the one the text states)
+        return any(_size_mm(m) == sorted(o) for o in olds)
     before = re.findall(r"\w+", text[:m.start()])[-4:]
     after = re.findall(r"\w+", text[m.end():])[:3]
     if any(w.lower() in ("board", "boards", "pcb") for w in before + after):
@@ -74,6 +75,14 @@ def want_size(idea):
     if isinstance(board, dict) and board.get("width_mm") and board.get("height_mm"):
         return sorted([round(float(board["width_mm"]), 1), round(float(board["height_mm"]), 1)])
     return None
+
+
+def stated_size(idea):
+    """The size the system's own description states when it holds exactly one size phrase ("about 50x50 mm"), as sorted [a, b] mm, else None.
+    It is the size the text follows from when the board field already disagreed with it."""
+    goal = str((idea or {}).get("goal") or "")
+    sizes = {tuple(_size_mm(m)) for m in SIZE.finditer(goal)}
+    return list(next(iter(sizes))) if len(sizes) == 1 else None
 
 
 def rewrite_size(text, idea, old=None, topic=""):

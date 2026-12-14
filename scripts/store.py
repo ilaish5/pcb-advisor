@@ -2983,10 +2983,13 @@ def set_board_size_following(project, width, height, unit="mm"):
     or requirements) follow in the same step, found by the OLD size, so a phrase that has no "board" word next to it follows too. The
     student's own words stay (their one click, "Update the text"). Returns the new size."""
     import idea_stale
-    before = idea_stale.want_size(load_idea_working(project))
+    working = load_idea_working(project)
+    before = idea_stale.want_size(working)
+    stated = idea_stale.stated_size(working) if working.get("goal_by") == "agent" else None
+    olds = [o for o in (before, stated) if o]
     size = set_board_size(project, width, height, unit)
     if size:
-        align_size_text(project, owned_only=True, old=before)
+        align_size_text(project, owned_only=True, old=(olds if len(olds) > 1 and olds[0] != olds[1] else (olds[0] if olds else None)))
     return size
 
 

@@ -130,3 +130,17 @@ def test_c29_with_a_draft_open_the_draft_and_the_saved_idea_both_follow(empty):
     assert store.load_idea(empty)["goal"].endswith("70 x 70 mm")
     assert store.load_idea_working(empty)["goal"].endswith("70 x 70 mm") and store.has_idea_draft(empty)
     assert store.idea_draft_info(empty)["changes"] == 1                              # only the student's own requirement is pending
+
+
+def test_field_disagreeing_with_text_still_moves_the_system_text(empty):
+    """Field said 60x60 while the system's text said 'about 50x50 mm' (no "board" word): setting 52x52 moves the text too."""
+    idea = store.load_idea(empty)
+    idea["goal"] = "A small sensor hub, about 50x50 mm, powered over USB"
+    idea["goal_by"] = "agent"
+    idea["agreed"] = [{"topic": "Size", "text": "Outline about 50x50 mm", "status": "confirmed", "by": "agent"}]
+    store.save_idea(empty, idea)
+    store.set_board_size(empty, 60, 60)
+    store.set_board_size_following(empty, 52, 52)
+    idea = store.load_idea_working(empty)
+    assert "52 x 52 mm" in idea["goal"] and "50x50" not in idea["goal"]
+    assert idea["agreed"][0]["text"] == "Outline about 52 x 52 mm"
