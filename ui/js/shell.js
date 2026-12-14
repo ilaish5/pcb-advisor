@@ -116,7 +116,7 @@ function runBusyWhy() {
    context all read it: {to: page, label: what}. On the page that item is on, the chip says it and there is no second button. */
 function nextStepOf() {
   const top = nowList()[0];
-  return top && STAGE_TITLES[top.page] ? {to: top.page, label: top.what, why: top.why || ''} : null;
+  return top && STAGE_TITLES[top.page] ? {id: top.id, to: top.page, label: top.what, why: top.why || ''} : null;
 }
 function stageNextBtn(id) {
   const n = nextStepOf();
@@ -131,7 +131,7 @@ function stageNextBtn(id) {
   const canRun = !!runKey && (id === 'rules' || id === 'outputs') && n.to === 'pcb' && !(pcbSt && pcbSt.state === 'issues') && !(typeof pvBusy !== 'undefined' && pvBusy)
     && typeof pvAltiumLinked === 'function' && pvAltiumLinked() && !(runKey === 'place' && typeof constraintTargetsOpen === 'function' && constraintTargetsOpen().length);
   const run = canRun ? runKey : null;
-  return btn(run ? String(n.label).trim() : 'Go to ' + STAGE_TITLES[n.to], {kind: (here && here.state === 'not_started') || built ? 'pri' : 'line', act: 'stage-next', stage: id, to: n.to, run, title: runBusyWhy() || n.why || n.label});       // data-run says which step this Next starts (the label no longer does); the fact is the header chip's; the button only says where it leads
+  return btn(String(n.label).trim(), {kind: (here && here.state === 'not_started') || built ? 'pri' : 'line', act: 'stage-next', stage: id, to: n.to, run, nowid: n.id, title: runBusyWhy() || n.why || n.label});       // data-run says which step this Next starts (the label no longer does); the button names the item (data-nowid keeps the pins item opening its chip); the header chip then drops its own copy of the words (nowHeaderHTML)
 }
 /* a header item for the pins ("N parts' pins to check") opens the pins chip wherever it sits in the header (the top item or a "+N more" entry) */
 function nowOpenPinsChip() {
@@ -179,14 +179,15 @@ function nowRest(list, here) {
     return true;
   });
 }
-function nowHeaderHTML(here) {
+function nowHeaderHTML(here, nextHtml) {
   const list = nowList();
   if (!list.length) return '';
   const v = nowView(list[0], here);
   const dotc = `<span class="pv-dot ${v.tone}" aria-hidden="true"></span>`;
+  const dup = v.go && nextHtml && String(nextHtml).includes('>' + esc(v.text) + '<') ? ' dup' : '';      // the Next button already says these words: the chip keeps them only for screen readers
   const head = v.go
-    ? `<button type="button" class="vh-now-t link" data-act="stage-next" data-to="${esc(v.go.to)}" title="${esc(v.title)}">${esc(v.text)}</button>`
-    : `<span class="vh-now-t" title="${esc(v.title)}">${esc(v.text)}</span>`;
+    ? `<button type="button" class="vh-now-t link${dup}" data-act="stage-next" data-to="${esc(v.go.to)}" title="${esc(v.title)}">${esc(v.text)}</button>`
+    : `<span class="vh-now-t${dup}" title="${esc(v.title)}">${esc(v.text)}</span>`;
   const rest = nowRest(list, here);
   const more = rest.length ? menu({label: `+${rest.length} more`, kind: 'line', size: 'sm', title: 'All steps still to do, most important first'},
     rest.map(n => { const w = nowView(n, here); return {label: w.text, hint: w.why, title: w.title, act: 'stage-next', attrs: {to: w.page, nowid: w.id}}; }), {cls: 'vh-now-more'}) : '';

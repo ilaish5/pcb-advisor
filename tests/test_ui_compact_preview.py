@@ -19,6 +19,8 @@ def _fn(text, name):
 
 def _const(text, name):
     i = text.index(f"const {name} =")
+    if text[i:text.index("\n", i)].rstrip().endswith("{"):       # an arrow function with a block body (pvProgressFormat) ends at its own closing "};"
+        return text[i:text.index("\n};\n", i) + 4]
     return text[i:text.index(";\n", i) + 2]
 
 
