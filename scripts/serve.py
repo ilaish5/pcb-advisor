@@ -3638,13 +3638,19 @@ def _turn_contract(proj, res, text, generated, review, cancel, rerun):
             return res, []
         rows = []
 
-        def check(r):
+        def check(r, second=False):
             if not rows and any(isinstance(a, dict) and a.get("type") == "bom.propose" for a in r.get("actions") or []):
                 rows.extend((l.get("key"), l.get("role"), l.get("refs")) for l in store.bom_lines(proj))
-            return turn_effects.contract_findings(text, generated, review, r, rows)
+            return turn_effects.contract_findings(text, generated, review, r, rows, second)
 
-        out, still, reran = turn_effects.run_contract(res, check, rerun)
+        u0 = res.get("usage") if isinstance(res, dict) else None
+        if isinstance(u0, dict) and any(isinstance(c, dict) and tool_guard._WRITE_TOOL.match(str(c.get("tool") or c.get("name") or ""))
+                                        for c in u0.get("calls") or []):
+            return res, []                 # the first run already wrote: a second run would write twice
+        out, still, reran = turn_effects.run_contract(res, check, rerun, lambda r: check(r, True))
         if reran:
+            if out is res and isinstance(res.get("usage"), dict):
+                res["usage"]["calls_dropped"] = True      # the re-run's calls (it raised, errored or was stopped) are not known
             runlog.event("chat", phase="contract", project=proj, repaired=out is not res and not still, open=len(still))
             if out is not res:
                 u1, u2 = res.get("usage"), out.get("usage")

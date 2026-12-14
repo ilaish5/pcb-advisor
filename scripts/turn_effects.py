@@ -200,7 +200,8 @@ def text(applied, refused, lang="en", stopped=False, review=False, tracked=None)
 # ---- F1: the turn contract. Small deterministic checks on the agent's turn BEFORE its actions are applied. A failed check sends the turn back
 # to the agent once, with the exact finding; the student sees only the repaired turn. It never loops and never blocks: when the second turn
 # fails as well (or does not come), the turn shows with one quiet line. A new "the agent should have..." is one more check function here.
-_TALK_ONLY = {"ledger.track"}       # a step on the student's list is not the action the button asked for
+_TALK_ONLY = {"ledger.track"}
+_INVITES_REPLY = re.compile(r"\bor tell me\b|\bsay so\b|\btell me (?:exactly )?what\b", re.I)    # a button text that allows a reply in words       # a step on the student's list is not the action the button asked for
 
 
 def _action_kinds(res):
@@ -209,7 +210,7 @@ def _action_kinds(res):
 
 def check_only_talked(text, generated, review, res):
     """A button asked the agent to act (its generated text, not a question) and the turn carries no action, or only ledger.track."""
-    if not generated or review or is_review(text):
+    if not generated or review or is_review(text) or _INVITES_REPLY.search(str(text or "")):
         return []
     if set(_action_kinds(res)) - _TALK_ONLY:
         return []
@@ -246,10 +247,12 @@ def check_counts(res, rows=()):
     return out
 
 
-def contract_findings(text, generated, review, res, rows=()):
-    """Every finding of the contract for this turn ([] = the turn may be shown). Never raises."""
+def contract_findings(text, generated, review, res, rows=(), second=False):
+    """Every finding of the contract for this turn ([] = the turn may be shown). Never raises. `second`: the repair turn, which is not
+    judged on whether it acted."""
     out = []
-    for check in (lambda: check_only_talked(text, generated, review, res), lambda: check_counts(res, rows)):
+    checks = [lambda: check_counts(res, rows)] if second else [lambda: check_only_talked(text, generated, review, res), lambda: check_counts(res, rows)]
+    for check in checks:
         try:
             out.extend(check())
         except Exception:          # noqa: BLE001 - a broken check never costs the turn
@@ -265,7 +268,7 @@ def repair_note(findings):
               "Do not mention this note.]\n\n")
 
 
-def run_contract(res, check, rerun):
+def run_contract(res, check, rerun, check2=None):
     """(res to show, findings still open, reran). `check(res)` -> findings; `rerun(note)` -> the second result. At most one re-run; a
     re-run that raises, errors or is cut short keeps the first turn. A turn the engine did not finish cleanly is not judged at all."""
     if not isinstance(res, dict) or res.get("error") or res.get("partial") or res.get("parse_refused") or res.get("denied"):
@@ -283,7 +286,7 @@ def run_contract(res, check, rerun):
         res2["seconds"] = round(float(res.get("seconds") or 0) + float(res2.get("seconds") or 0), 1)
     except (TypeError, ValueError):
         pass
-    return res2, check(res2), True
+    return res2, (check2 or check)(res2), True
 
 
 def contract_line(lang="en"):

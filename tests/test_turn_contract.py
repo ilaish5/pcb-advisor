@@ -133,7 +133,7 @@ def test_the_contract_names_no_part_net_or_board():
 def test_serve_wrapper_keeps_both_runs_tool_calls_and_skips_a_stopped_turn(monkeypatch):
     import serve
     monkeypatch.setattr(serve.store, "bom_lines", lambda p: [])
-    first = {"reply": "I will.", "actions": [], "usage": {"calls": [{"name": "Write", "n": 1}]}}
+    first = {"reply": "I will.", "actions": [], "usage": {"calls": [{"tool": "Read", "n": 1}]}}
     second = {"reply": "Drawn.", "actions": [{"type": "netlist.write"}], "usage": {"calls": [{"name": "Read", "n": 2}]}}
     res, still = serve._turn_contract("p", first, BUTTON, True, False, threading.Event(), lambda note: second)
     assert res is second and still == [] and [c["n"] for c in res["usage"]["calls"]] == [1, 2]
@@ -155,3 +155,31 @@ def test_serve_wrapper_never_raises(monkeypatch):
     monkeypatch.setattr(serve.turn_effects, "run_contract", lambda *a: 1 / 0)
     first = {"reply": "x", "actions": []}
     assert serve._turn_contract("p", first, BUTTON, True, False, None, lambda note: first) == (first, [])
+
+
+def test_a_button_text_that_allows_a_reply_in_words_is_not_an_action_request():
+    for t in ("Check the part. Or tell me exactly what to change.", "If it is fine, say so."):
+        assert te.check_only_talked(t, True, False, {"reply": "Fine.", "actions": []}) == []
+
+
+def test_the_second_turn_is_not_judged_on_acting():
+    talk = {"reply": "No action possible.", "actions": []}
+    assert te.contract_findings(BUTTON, True, False, talk)
+    assert te.contract_findings(BUTTON, True, False, talk, second=True) == []
+    first = {"reply": "I will.", "actions": []}
+    calls, rerun = _runner([talk])
+    res, still, reran = te.run_contract(first, _check, rerun, lambda r: te.contract_findings(BUTTON, True, False, r, second=True))
+    assert res is talk and still == [] and reran
+
+
+def test_serve_wrapper_does_not_rerun_after_a_write(monkeypatch):
+    import serve
+    first = {"reply": "I will.", "actions": [], "usage": {"calls": [{"tool": "Write"}]}}
+    assert serve._turn_contract("p", first, BUTTON, True, False, None, lambda note: 1 / 0) == (first, [])
+
+
+def test_serve_wrapper_marks_calls_unknown_when_the_rerun_fails(monkeypatch):
+    import serve
+    first = {"reply": "I will.", "actions": [], "usage": {"calls": [{"tool": "Read"}]}}
+    res, still = serve._turn_contract("p", first, BUTTON, True, False, None, lambda note: 1 / 0)
+    assert res is first and still and serve._guard_calls(res) == serve.tool_guard.UNKNOWN
