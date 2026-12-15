@@ -56,6 +56,14 @@ const LINES = [
   await pg.waitForTimeout(200);
   if ((await selNow()) !== 'L1') problems.push('Space on a focused row did not open the part panel: sel=' + (await selNow()));
 
+  // C9: the row that asks for a click says why in the row; the row that needs nothing now does not
+  const cellText = k => pg.evaluate(k => { const c = document.querySelector(`.bom-view tbody tr[data-key="${k}"] td.c-st`); return c ? c.innerText.replace(/\s+/g, ' ').trim() : ''; }, k);
+  const t1 = await cellText('L1'), t2 = await cellText('L2');
+  if (!/Pins not checked/.test(t1) || !/no automatic check for this part/.test(t1) || !/Confirm pins/.test(t1)) problems.push('L1 status cell: ' + t1);
+  if (/no automatic check|no pin wired yet|Confirm pins/.test(t2)) problems.push('L2 (nothing to do now) is not quiet: ' + t2);
+  const whyShown = await pg.evaluate(() => { const e = document.querySelector('.bom-view tbody tr[data-key="L1"] .st-why'); const r = e && e.getBoundingClientRect(); return !!r && r.width > 0 && r.height > 0; });
+  if (!whyShown) problems.push('the short reason of L1 is not visible');
+
   if (errs.length) problems.push('page errors: ' + errs.join(' | '));
   await b.close();
   if (problems.length) { console.error(problems.join('\n')); process.exit(1); }

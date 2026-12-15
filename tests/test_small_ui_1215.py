@@ -75,3 +75,38 @@ def test_c8_the_ref_cell_is_a_button_and_the_tooltips_say_what_works():
     assert "Click the row" not in out
     assert "Click the Ref to open the details." in out            # the status tag in warning colour
     assert "Press Details for the notes." in out and ">Details<" in out          # the build note: its own Details button
+
+
+# ---------------------------------------------------------------- C9: "Pins not checked" says why in the row
+
+def _st(line, waiting="null"):
+    return _ui("""
+      const l = Object.assign({key: 'X1', refs: ['U1'], library: 'ok', mpn: 'ABC123'}, %s);
+      S = {library: [{line: 'X1', status: 'ok', build_status: 'ok', built: true}], bom: [l], pin_decisions: {waiting: %s}};
+      console.log(bomRow(l).split('<td class="c-st">')[1].split('</td>')[0]);""" % (line, waiting))
+
+
+@pytest.mark.parametrize("issues,short", [
+    ("no datasheet pin check exists for this kind of part: confirm its pins yourself or accept them", "no automatic check for this part"),
+    ("a polarised part: its orientation was not checked against a datasheet", "polarity not checked"),
+    ("this line has no designator, so no pins can be checked", "no designator"),
+    ("", "not compared with a datasheet"),
+])
+def test_c9_pins_not_checked_says_its_reason_in_the_row(issues, short):
+    cell = _st("{pins_status: 'not_checked', pins_issues: %s}" % json.dumps(issues),
+               "{groups: [{id: 'g', lines: ['X1'], refs: ['U1'], count: 1}], later: []}")
+    assert "Pins not checked" in cell and 'class="st-why"' in cell and ">%s<" % short in cell and "confirm-pins" in cell
+
+
+def test_c9_a_part_asked_only_once_wired_stays_quiet():
+    cell = _st("{pins_status: 'not_checked', pins_issues: 'no pin of this part is wired on a sheet yet: its pins were not checked'}",
+               "{groups: [], later: [{line: 'X1'}]}")
+    assert "Pins not checked" in cell and "st-why" not in cell and "warn" not in cell and "confirm-pins" not in cell
+
+
+def test_c9_the_library_model_match_and_unverified_pins_say_why():
+    w = "{groups: [{id: 'g', lines: ['X1'], refs: ['U1'], count: 1}], later: []}"
+    cell = _st("{pins_status: 'verified', pins_basis: 'library_model'}", w)
+    assert ">match the model, not a datasheet<" in cell
+    cell = _st("{pins_status: 'unverified', pins_issues: 'the pins on the sheet changed since they were checked against the datasheet: press Re-check datasheets'}", w)
+    assert "Verify pins" in cell and ">pins changed since the check<" in cell

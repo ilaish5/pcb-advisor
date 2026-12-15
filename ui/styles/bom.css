@@ -37,6 +37,8 @@ tr.ptr.flash td{background:var(--sig-soft);transition:background .3s}
 .sup-btn:hover .tag{box-shadow:0 0 0 1px var(--line-2)}
 .sup-btn[aria-expanded="true"] .tag{box-shadow:0 0 0 1.5px var(--sig-line)}
 .bom-tbl .row-acts{display:flex;gap:2px;justify-content:flex-end}
+/* C9: the short reason of a pin tag, beside it, only while the row asks for a click */
+.bom-tbl .st-why{margin:0 6px 0 4px;font-size:12px;color:var(--ink-3)}
 
 /* above the table, in the scroller: the build's note, the pins waiting for a decision, the library export, the icon legend */
 .bom-top{display:grid;gap:8px;padding:2px 0 6px}

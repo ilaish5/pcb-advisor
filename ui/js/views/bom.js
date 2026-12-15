@@ -74,6 +74,21 @@ function bomSupply(l, q, b) {
 }
 /* Status: one tag and one short sentence (the tag's title in the table; the part panel shows it, with the converter's full notes).
    A problem with the pins or the build comes first; a line the build made fine says how far it got. */
+/* C9: the few words a pin tag shows in the row itself (the full reason stays in its tooltip), by the kind of reason the server gave (store._silent_pins,
+   store.pins_status). Shown only while the row asks for a click (Confirm pins); a state that needs nothing now stays quiet. */
+const BOM_PINS_WHY = [
+  [/no designator/i, 'no designator'],
+  [/no pin of this part is wired|not wired/i, 'no pin wired yet'],
+  [/polari[sz]ed|orientation|polarity/i, 'polarity not checked'],
+  [/changed since/i, 'pins changed since the check'],
+  [/no datasheet pin check exists/i, 'no automatic check for this part'],
+  [/could not (be )?read|unreadable/i, 'datasheet not readable'],
+  [/no datasheet/i, 'no datasheet linked'],
+];
+function bomPinsWhy(issues, dflt) {
+  const m = BOM_PINS_WHY.find(x => x[0].test(String(issues || '')));
+  return m ? m[1] : dflt;
+}
 const BOM_NOT_BUILT = {text: 'Not built yet', tone: '', say: 'The library is not built yet, so there is no symbol or footprint. Press Build library.'};
 function bomStatus(l) {
   const r = bomLibRow(l);
@@ -91,10 +106,10 @@ function bomStatus(l) {
   // B15: a datasheet is linked but the check could not read it (a scan, a table that reads as noise): said on the row, with what to do
   if (r && r.ds_unreadable && (l.pins_status === 'unverified' || l.pins_status === 'not_checked'))
     return {text: 'Datasheet unreadable', tone: 'warn', say: 'The linked datasheet could not be read by the tool, so the pins are not checked. Look at the pins on the datasheet page yourself and confirm them, or attach a datasheet that can be read.'};
-  if (l.pins_status === 'unverified') return {text: 'Verify pins', tone: 'warn', say: 'The pins are not checked against a datasheet yet.'};
+  if (l.pins_status === 'unverified') return {text: 'Verify pins', tone: 'warn', say: 'The pins are not checked against a datasheet yet.', why: bomPinsWhy(l.pins_issues, 'not compared with a datasheet')};
   if (l.pins_status === 'not_checked' && typeof pinsLater === 'function' && pinsLater(l)) return {text: 'Pins not checked', tone: '', say: 'Asked once a pin is wired on the schematic; until then the pins are not checked.'};
-  if (l.pins_status === 'not_checked') return {text: 'Pins not checked', tone: 'warn', say: l.pins_issues || 'No check compared the pins of this part with a datasheet.'};
-  if (l.pins_status === 'verified' && l.pins_basis === 'library_model' && !l.pin_decision) return {text: 'Pins not checked', tone: 'warn', say: 'The pins agree with the library model of the part, but no datasheet pin table was compared with them (W14): check them or accept them.'};
+  if (l.pins_status === 'not_checked') return {text: 'Pins not checked', tone: 'warn', say: l.pins_issues || 'No check compared the pins of this part with a datasheet.', why: bomPinsWhy(l.pins_issues, 'not compared with a datasheet')};
+  if (l.pins_status === 'verified' && l.pins_basis === 'library_model' && !l.pin_decision) return {text: 'Pins not checked', tone: 'warn', say: 'The pins agree with the library model of the part, but no datasheet pin table was compared with them (W14): check them or accept them.', why: 'match the model, not a datasheet'};
   if (!r) return l.library === 'missing' ? BOM_NOT_BUILT : {text: 'To review', tone: 'warn', say: 'Not reviewed yet.'};
   if (l.pin_decision && l.pin_decision.basis === 'datasheet_page') return {text: 'Checked by you', tone: 'ok', say: 'You checked these pins against a datasheet page (the same list as the pin-risk section of the DFM page).'};   // F-B: one label for one fact
   if (l.pin_decision && l.pin_decision.basis === 'user_knowledge') return {text: 'Checked by you, no datasheet', tone: 'warn', say: 'You said you know this pinout. No datasheet page backs it; it stays listed as an accepted risk.'};
@@ -158,7 +173,7 @@ function bomRow(l) {
     <td class="num">${l.dnp ? 'DNP' : q || '—'}</td>
     <td class="c-mdl">${bomModels(l)}</td>
     <td class="c-sup">${supCell}${supExtra}</td>
-    <td class="c-st">${tag(st.text, stTone, st.say + (stTone ? ' Click the Ref to open the details.' : ''))}${noteTag}${stAct}${l.role_finding ? tag('Check qty', 'warn', l.role_finding) : ''}${orphan ? tag('not on any sheet', 'warn', `${label} is on no schematic sheet. If it is not part of the design, delete it (Undo puts it back).`) : ''}</td>
+    <td class="c-st">${tag(st.text, stTone, st.say + (stTone ? ' Click the Ref to open the details.' : ''))}${stTone && st.why ? `<span class="st-why" title="${esc(st.say)}">${esc(st.why)}</span>` : ''}${noteTag}${stAct}${l.role_finding ? tag('Check qty', 'warn', l.role_finding) : ''}${orphan ? tag('not on any sheet', 'warn', `${label} is on no schematic sheet. If it is not part of the design, delete it (Undo puts it back).`) : ''}</td>
     <td><div class="row-acts">${orphan ? btn('', {icon: 'trash', size: 'sm', title: `Delete ${label} from the BOM`, act: 'bom-delete', line: l.key}) : ''}${btn('', {icon: 'chat', size: 'sm', title: `Ask about ${label}`, act: 'ask-part', line: l.key})}${btn('', {html: BOM_SWAP, cls: 'icon', size: 'sm', title: 'Alternatives', 'aria-label': `Alternatives for ${label}`, act: 'alts', line: l.key})}</div></td></tr>`;
 }
 /* Two header buttons, side by side and always there: Check stock (the BOM's) and Build library (the models'). viewHeader has one
