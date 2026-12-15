@@ -22,4 +22,5 @@ serve.compact_if_due = lambda p, s: None
 h = ThreadingHTTPServer(("127.0.0.1", 0), serve.Handler)
 threading.Thread(target=h.serve_forever, daemon=True).start()
 print("http://127.0.0.1:%d/" % h.server_address[1], flush=True)
+print(home, flush=True)          # the second line: the workspace, so a test can look at what the page made on disk
 time.sleep(int(os.environ.get("U02_LIFETIME", "120")))

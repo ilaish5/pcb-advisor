@@ -53,6 +53,12 @@ def test_last_project_gone_falls_back(server):
 
 
 def test_chat_without_project_is_refused(server):
+    import project
+    import serve
+    import workspace
+    s, r = call(server, "POST", "/api/chat", {"text": "hello"})           # no project folder at all: an answer, never a new folder (16/12)
+    assert s == 404 and r["project_missing"] and not workspace.project_dir(serve.DEFAULT_PROJECT or workspace.default_project()).exists()
+    project.ensure(serve.DEFAULT_PROJECT or workspace.default_project())    # the default exists: the chat still never falls back to it
     s, r = call(server, "POST", "/api/chat", {"text": "hello"})
     assert s == 400 and "project" in r["error"].lower()
 

@@ -2108,6 +2108,29 @@ def step_refusal(project, step, data=None):
     return button_words(store.manufacturing_block(project)) if step == "outputs" else ""
 
 
+def place_check(project):
+    """Read only: would the Place button refuse before Altium is asked anything? The page asks this before its one question ("Place the parts
+    again?"), so an unrelated refusal comes at once, in the shape a refused Place has: {"can_place": False, "refusal": {"error": ...}}, the
+    same words as step_refusal / _step_failed give it. The same checks in the same order as run_step_button: step_refusal, then
+    bridge.place_check with the preparations step_plan would run first. Writes nothing, starts no Altium command, takes no step lock.
+    A check that cannot be made answers {"can_place": None}: the page then goes on as before and the Place itself checks everything.
+    An object on purpose: later answers can carry more (the parts moved by hand) without a new call."""
+    from altium import bridge
+    out = {"can_place": True, "refusal": None}
+    try:
+        why = step_refusal(project, "place")
+        if why:
+            return {**out, "can_place": False, "refusal": {"error": why}}
+        bridge.place_check(project, step_plan(project, "place"))
+    except (bridge.BridgeError, bridge.AltiumReadError, OSError) as exc:
+        if isinstance(exc, bridge.BridgeError) and not NEEDS_LIBRARY.search(str(exc)):       # a part missing from the library: the button builds it first
+            return {**out, "can_place": False, "refusal": {"error": button_words(str(exc))}}
+        return {**out, "can_place": None, "unchecked": _short(str(exc))}
+    except Exception as exc:       # noqa: BLE001 - the check never blocks Place by itself
+        return {**out, "can_place": None, "unchecked": f"{type(exc).__name__}: {_short(str(exc))}"}
+    return out
+
+
 _RUN_SEQ = itertools.count(1)
 
 
@@ -4277,6 +4300,29 @@ def _disposition(kind, name, ascii_name=None):
     return f"{kind}; filename=\"{fallback}\"; filename*=UTF-8''{quote(name)}"
 
 
+# The requests that need no project: they answer the same with no project folder at all (a new install, every project archived), and never make one.
+PROJECT_FREE_GETS = ("/api/projects", "/api/config", "/api/skills", "/api/update", "/api/doctor", "/api/report", "/api/altium/reach",
+                     "/api/jlc/downloads", "/api/calc", "/api/library/preview", "/api/library/model", "/api/library/search",
+                     "/api/library/check_package")
+PROJECT_FREE_POSTS = ("/api/projects/new", "/api/projects/unarchive", "/api/projects/archive", "/api/projects/delete",
+                      "/api/log/client", "/api/log/usage", "/api/config", "/api/update", "/api/system/restore-files")
+
+
+def _no_project(name):
+    return {"error": f"There is no project named \"{name}\". It may have been renamed, archived or deleted, or the address has a typo.",
+            "project_missing": True}
+
+
+def _open_default(projects):
+    """The project the page opens when the address names none: the last one opened, else the server's default, else the first; always one
+    that exists. None when there is none: the page then starts with "Create a project"."""
+    names = [p["name"] for p in projects or []]
+    for name in (workspace.last_project(), DEFAULT_PROJECT or workspace.default_project()):
+        if name and workspace.safe_name(name) in names:
+            return workspace.safe_name(name)
+    return names[0] if names else None
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         """One line per request, unless --quiet. A rejected write used to leave no
@@ -4526,13 +4572,11 @@ class Handler(BaseHTTPRequestHandler):
         path = self.path.split("?")[0]
         if path.startswith("/api/") and self._cross_origin():      # some GETs write logs (e.g. /api/final/unverified); none is for another site
             return self._send(403, {"error": "forbidden"})
-        if path.startswith("/api/") and self.query("project") is not None:       # a GET reads: an unknown project is an answer, never a new folder
+        named = self.query("project") is not None
+        if path.startswith("/api/") and (named or path not in PROJECT_FREE_GETS):       # a GET reads: an unknown project is an answer, never a new folder
             missing = self.project()
-            if not workspace.project_dir(missing).is_dir() and missing == workspace.safe_name(DEFAULT_PROJECT or workspace.default_project()):
-                project_mod.ensure(missing)         # the default project always exists (the server makes it at start): archiving the last project leaves an empty one, never a dead end
-            if not workspace.project_dir(missing).is_dir():
-                return self._send(404, {"error": f"There is no project named \"{missing}\". It may have been renamed, archived or deleted, "
-                                                 "or the address has a typo.", "project_missing": True})
+            if not workspace.project_dir(missing).is_dir():      # also the default one: with no project the page offers "Create a project" (boot.js)
+                return self._send(404, _no_project(missing))
         if path in ("/", "/index.html"):
             return self._send(200, (workspace.ui_dir() / "index.html").read_text(encoding="utf-8"),
                               "text/html; charset=utf-8")
@@ -4541,8 +4585,8 @@ class Handler(BaseHTTPRequestHandler):
         if path.startswith("/ui/"):
             return self._send_ui_static(path[len("/ui/"):])
         if path == "/api/projects":
-            return self._send(200, {"projects": model.list_projects(), "archive": project_mod.list_archived(),
-                                    "default": workspace.last_project() or DEFAULT_PROJECT or workspace.default_project(),
+            listed = model.list_projects()
+            return self._send(200, {"projects": listed, "archive": project_mod.list_archived(), "default": _open_default(listed),
                                     "name_rule": workspace.NEW_NAME_RULE, "name_pattern": workspace.NEW_NAME_PATTERN})
         if path == "/api/state":
             proj = self.project()
@@ -4830,6 +4874,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, {"exports": files})
         if path == "/api/library/progress":          # what the running library build is doing now (the BOM page's live line)
             return self._send(200, dict(LIB_PROGRESS.get(self.project()) or {"running": False}))
+        if path == "/api/altium/place-check":        # read only: the refusal a Place would give before Altium is asked anything (the page asks it before its question)
+            return self._send(200, place_check(self.project()))
         if path == "/api/altium/step-status":        # the live list of the button run for this project (see step_status); take=1 reads a finished run once
             return self._send(200, step_status(self.project(), take=self.query("take") == "1"))
         if path == "/api/altium/outputs":            # what Altium's outputs folder holds now (folders, file counts, newest time)
@@ -5015,7 +5061,6 @@ class Handler(BaseHTTPRequestHandler):
             self._linger()
             return code
         proj = self.project()
-        sess = self.session(proj)
 
         try:
             n = int(self.headers.get("Content-Length") or 0)
@@ -5031,6 +5076,12 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(400, {"error": "bad json"})
         if not isinstance(data, dict) and path != "/api/log/usage":
             return self._send(400, {"error": "The request body must be a JSON object."})     # every handler below reads data.get(...)
+        if not workspace.project_dir(proj).is_dir():          # resolving the conversation would make the folder: never a project nobody asked for
+            if path not in PROJECT_FREE_POSTS:
+                return self._send(404, _no_project(proj))
+            sess = None
+        else:
+            sess = self.session(proj)
 
         def state():
             m = model.build(project=proj, session=sess)
@@ -6126,8 +6177,7 @@ class Handler(BaseHTTPRequestHandler):
             finally:
                 STEP_LOCK.release()
             projects = model.list_projects()
-            default = projects[0]["name"] if projects else "demo"
-            return self._send(200, {"deleted": name, "projects": projects, "default": default})
+            return self._send(200, {"deleted": name, "projects": projects, "default": _open_default(projects)})
 
         if path == "/api/projects/archive":       # reversible: the folder moves to projects/.archive (no confirmation needed)
             name = _text_field(data, "name")
@@ -6140,7 +6190,7 @@ class Handler(BaseHTTPRequestHandler):
             project_mod.move_to_archive(name)
             projects = model.list_projects()
             return self._send(200, {"archived": name, "projects": projects, "archive": project_mod.list_archived(),
-                                    "default": projects[0]["name"] if projects else "demo"})
+                                    "default": _open_default(projects)})       # None when none is left: the page opens "/" and its "Create a project"
 
         if path == "/api/projects/unarchive":
             name = _text_field(data, "name")
@@ -6651,15 +6701,17 @@ def main(argv=None):
     for key in workspace.unknown_keys():
         print(f"  warning: unknown config key {key}")
 
-    project_mod.ensure(DEFAULT_PROJECT)
-    redraw(DEFAULT_PROJECT)
+    if a.project_opt or a.project or workspace.project_dir(DEFAULT_PROJECT).is_dir():
+        project_mod.ensure(DEFAULT_PROJECT)     # named on the command line, or there already: made complete, never destroyed
+        redraw(DEFAULT_PROJECT)
+    # else no project folder is made: the page starts with "Create a project" (boot.js bootNoProject), never a project nobody asked for
 
     url = f"http://{host}:{port}"
     EXTRA_HOSTS.clear()
     EXTRA_HOSTS.update(allowed_hosts(host))
     _engine = gateway.resolve(BACKEND)
     ok, why = gateway.provider(_engine).available()
-    print(f"pcb-advisor  home={workspace.home()}  project={DEFAULT_PROJECT}")
+    print(f"pcb-advisor  home={workspace.home()}  project={DEFAULT_PROJECT if workspace.project_dir(DEFAULT_PROJECT).is_dir() else '(none yet: create one on the page)'}")
     print(f"             engine={_engine}" + ("" if ok else f"  (unavailable: {why})"))
     print(f"             {url}")
     if EXTRA_HOSTS:

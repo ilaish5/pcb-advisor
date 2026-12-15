@@ -150,22 +150,23 @@ def test_close_and_retry_on_a_placed_board_is_one_question_with_both_facts():
     q = out["asked"][0]
     assert "not saved" in q["text"] and "7 placed parts" in q["text"] and "replaces it" in q["text"] and "Replacing removes the copper" in q["text"]
     assert q["title"] == "Close Altium and place the parts again?" and q["yes"] == "Close Altium, replace the placement"
-    assert len(out["sent"]) == 1 and out["sent"][0]["url"] == "/api/altium/place"
-    assert out["sent"][0]["body"]["replace"] is True and out["sent"][0]["body"]["close_altium"] is True
+    assert [x["url"] for x in out["sent"]] == ["/api/altium/place-check", "/api/altium/place"]     # 4.4: the read-only check, then the one Place
+    assert out["sent"][-1]["body"]["replace"] is True and out["sent"][-1]["body"]["close_altium"] is True
 
 
 def test_close_and_retry_repeats_the_hung_click_and_says_hand_moves_go_too():
     out = _close_retry("pcbOutline = {parts: 3}; pvLastRun.place = {ignoreHand: true, replace: true};")
     q = out["asked"][0]
     assert len(out["asked"]) == 1 and "the parts you moved by hand too" in q["text"]
-    assert out["sent"][0]["body"].get("ignore_hand") is True and out["sent"][0]["body"]["replace"] is True
+    assert out["sent"][-1]["url"] == "/api/altium/place" and out["sent"][-1]["body"].get("ignore_hand") is True and out["sent"][-1]["body"]["replace"] is True
 
 
 def test_close_and_retry_on_an_empty_board_asks_only_about_closing():
     out = _close_retry("pcbOutline = {parts: 0};")
     q = out["asked"][0]
     assert len(out["asked"]) == 1 and q["title"] == "Close Altium and retry?" and "not saved" in q["text"] and "Replacing" not in q["text"]
-    assert out["sent"][0]["body"]["replace"] is False and out["sent"][0]["body"]["close_altium"] is True
+    assert [x["url"] for x in out["sent"]] == ["/api/altium/place-check", "/api/altium/place"]
+    assert out["sent"][-1]["body"]["replace"] is False and out["sent"][-1]["body"]["close_altium"] is True
 
 
 # ---------------------------------------------------------------- Next (Place) before the Layout page has read its outline

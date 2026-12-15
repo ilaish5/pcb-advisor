@@ -22,7 +22,9 @@ const url = process.argv[2];
     out.outputs = grey(menu({ label: 'Export' }, outExportItems()));
     out.outAll = [...(() => { const d = document.createElement('div'); d.innerHTML = menu({ label: 'Export' }, outExportItems()); return d.querySelectorAll('button[data-act]'); })()].map(x => ({ act: x.dataset.act, off: x.getAttribute('aria-disabled') === 'true' }));
     S.bom = []; ALTIUM_DATA = null;
-    out.bomNone = grey(bomHeader({ lines: 0, parts: 0 }));
+    out.bomNone = grey(bomHeader({ lines: 0, parts: 0 }));   // an empty BOM page has no Export menu at all (its empty state's button is the one way on, since 2efca28)
+    out.bomNoneAny = (() => { const d = document.createElement('div'); d.innerHTML = bomHeader({ lines: 0, parts: 0 }); return d.querySelectorAll('[data-act="export"],[data-act="gen-cpl"],[data-act="libexport"]').length; })();
+    out.itemsNone = exportBomItems().map(x => ({ off: !!x.disabled, why: x.why || '' }));
     out.outputsNone = grey(menu({ label: 'Export' }, outExportItems()));
     S.bom = [{ key: 'U1' }]; ALTIUM_DATA = { linked: { pcb_file: 'b.PcbDoc' } };
     out.css = (() => { const m = document.createElement('div'); m.className = 'menu'; const x = document.createElement('button'); x.setAttribute('aria-disabled', 'true'); m.appendChild(x); document.body.appendChild(m); const o = getComputedStyle(x).opacity; m.remove(); return o; })();
@@ -54,10 +56,14 @@ const url = process.argv[2];
   try {
     assert.deepStrictEqual(r.bom.map(x => x.off), [false, false], 'BOM page: a BOM never waits for the board: ' + JSON.stringify(r.bom));
     assert.deepStrictEqual(r.outputs.map(x => x.off), [false, false], 'Outputs: the same two BOM items, enabled');
-    assert.deepStrictEqual(r.outAll.map(x => x.off), [false, false, false, true], 'Outputs: BOM, BOM, CPL enabled; the Gerber zip keeps the board gate');
-    assert.deepStrictEqual(r.bomNone.map(x => x.off), [true, true], 'no BOM lines: gated on the BOM page');
+    // C41 (0aa5e20) put the one JLC zip first in the menu: it holds the Gerbers, so it keeps the board gate as the Gerber zip does
+    assert.deepStrictEqual(r.outAll.map(x => x.act), ['jlc-order-zip', 'export', 'export', 'gen-cpl', 'gen-gerber-zip'], 'Outputs: the Export menu items, in order: ' + JSON.stringify(r.outAll));
+    assert.deepStrictEqual(r.outAll.map(x => x.off), [true, false, false, false, true], 'Outputs: BOM, BOM, CPL enabled; the JLC zip and the Gerber zip keep the board gate');
+    assert.deepStrictEqual(r.bomNone, [], 'no BOM lines: the BOM page offers no export to click');
+    assert.strictEqual(r.bomNoneAny, 0, 'no BOM lines: no export item of any kind on the BOM page');
+    assert.deepStrictEqual(r.itemsNone.map(x => x.off), [true, true], 'no BOM lines: the shared BOM items are gated');
     assert.deepStrictEqual(r.outputsNone.map(x => x.off), [true, true], 'no BOM lines: gated on Outputs');
-    assert(r.bomNone.every((x, i) => x.title && x.title === r.outputsNone[i].title && /No BOM lines/.test(x.title)), 'one reason on both pages');
+    assert(r.outputsNone.every((x, i) => x.title && x.title === r.itemsNone[i].why && /No BOM lines/.test(x.title)), 'one reason: Outputs shows the shared rule\'s words');
     assert.strictEqual(r.css, '0.5', 'a gated menu item is greyed');
     assert.deepStrictEqual(r.open.map(x => x.off), [false, false], 'a finished board: not gated');
     assert.strictEqual(r.rowBare, true, 'Find a part is on a row with no part number');
