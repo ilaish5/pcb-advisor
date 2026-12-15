@@ -238,8 +238,25 @@ function descStaleHTML() {       // the description's words that name a part the
         title: `Replace ${m.said} with ${m.replaced_by} in the description (the BOM's own record says ${m.replaced_by} replaced it)`})).join('') + '</p>'
     : '';
 }
-function sizeStaleHTML() {       // the size words of the description or a requirement that the board's size no longer matches: ONE click puts the board's size in
+/* The student's own size words that still say the board's OLD size with no "board" word next to them ("I want about 50x50 mm"): the server lists
+   them at the size change (idea.size_text_left), as marks with the same one click. Shown only while the text still says it and the board is
+   not that size again; never rewritten without the click. */
+function sizeLeftMarks() {
+  const I = (S && S.idea) || {}, b = I.board || {};
+  const w = +b.width_mm, h = +b.height_mm;
+  if (!(w > 0 && h > 0)) return [];
+  const now = [w, h].sort((x, y) => x - y), items = I.agreed || [];
+  const textOf = f => f === 'goal' ? String(I.goal || '') : String((items.find((it, i) => 'requirement ' + (it.topic || i + 1) === f) || {}).text || '');
+  return (I.size_text_left || []).filter(e => e && e.said && textOf(e.field).includes(e.said) &&
+    !(Array.isArray(e.was) && e.was.length === 2 && +e.was[0] === now[0] && +e.was[1] === now[1]))
+    .map(e => ({field: e.field, said: e.said, now: `${w} x ${h} mm`, fix: 'size', kind: 'board size'}));
+}
+function sizeStaleMarks() {
   const ms = (((S && S.idea_stale) || {}).marks || []).filter(m => m.fix === 'size');
+  return ms.concat(sizeLeftMarks().filter(e => !ms.some(m => m.field === e.field && m.said === e.said)));
+}
+function sizeStaleHTML() {       // the size words of the description or a requirement that the board's size no longer matches: ONE click puts the board's size in
+  const ms = sizeStaleMarks();
   if (!ms.length) return '';
   const name = f => f === 'goal' ? 'The description' : 'Requirement "' + f.replace(/^requirement /, '') + '"';
   return '<p class="desc-stale" data-stale="size">' + tag('Out of date', 'warn') + ' ' + ms.map(m => esc(`${name(m.field)} says ${m.said}, but the board is now ${m.now}.`)).join(' ') + ' ' +
@@ -251,7 +268,8 @@ function ideaNotices() {
     ? {k: 'idea:saved', type: 'info', label: `Saved · version ${v[0].n}`, title: 'The idea is saved; the previous version can come back as a draft',
       panel: `<p>Saved · version ${esc(String(v[0].n))}. The previous saved version can be brought back as a draft.</p><div class="acts">${btn('Previous version', {size: 'sm', act: 'idea-restore', n: v[1].n, title: 'Bring the previous saved version back as a draft'})}</div>`} : null;
   const diag = diagStaleHTML(), goal = descStaleHTML() + sizeStaleHTML();
-  const nStale = ((((S && S.idea_stale) || {}).marks) || []).filter(m => String(m.field).indexOf('diagram') === 0 || m.field === 'goal' || m.fix === 'size').length;      // the marks the panel shows
+  const nStale = ((((S && S.idea_stale) || {}).marks) || []).filter(m => String(m.field).indexOf('diagram') === 0 || m.field === 'goal' || m.fix === 'size').length +
+    sizeStaleMarks().length - (((S && S.idea_stale) || {}).marks || []).filter(m => m.fix === 'size').length;      // the marks the panel shows (+ the listed own words)
   const stale = diag || goal ? {k: 'idea:stale', type: 'problem', tone: 'warn', label: nStale === 1 ? '1 text is out of date' : `${nStale} texts are out of date`, title: 'Words in the idea or the diagram name a part the BOM no longer has', panel: goal + diag} : null;
   const cs = (((S && S.idea_conflicts) || {}).items || []);
   const conflicts = cs.length ? {k: 'idea:conflicts', type: 'problem', tone: 'warn', label: cs.length === 1 ? '1 conflict between requirements' : `${cs.length} conflicts between requirements`, title: 'Requirements that cannot both hold (Confirm stays available)', panel: ideaConflictsHTML()} : null;

@@ -143,11 +143,31 @@ def _turn_event(key, ev):
         from gateway import events as gw_events
         label = gw_events.human(str(ev.get("label") or ev.get("tool") or ev.get("kind") or "")) if (ev.get("label") or ev.get("tool") or ev.get("kind")) else ""
         raw = str(ev.get("label") or "")
-        shown = gw_events.with_progress(label, gw_events.step_object(raw), turn.setdefault("objects", []), ev.get("total")) if label and raw else label
+        obj = gw_events.step_object(raw) if label and raw else ""
+        asked = turn.get("asked") or {}
+        if obj and obj in asked:          # a part the button's request named: counted by its BOM line, "of N" = the lines the request named
+            shown = gw_events.with_progress(label, obj, turn.setdefault("asked_seen", []), len(set(asked.values())), key=asked[obj])
+        else:
+            shown = gw_events.with_progress(label, obj, turn.setdefault("objects", []), ev.get("total")) if label and raw else label
         turn["current"] = shown or turn["current"]       # C10: "Searching JLC for U3 (part 4 of 12)"; plain words only: no tool name, pattern or path reaches the student (E17)
         if ev.get("kind") != "text" and label:
             turn["steps"].append({"label": label, "ts": ev.get("ts") or now_t})
             del turn["steps"][:-50]
+
+
+def asked_lines(proj, text):
+    """C10: {designator: its BOM line key} for the parts a button's request names one by one, when they sit on two or more BOM lines and every
+    one of them is on the BOM; {} otherwise (a shortened list, a part the BOM does not hold, one line only). The number of those lines is the
+    one honest total a turn has: it is never estimated."""
+    from gateway import events as gw_events
+    refs = gw_events.asked_objects(text)
+    if len(refs) < 2:
+        return {}
+    by_ref = {r: l["key"] for l in store.bom_lines(proj) for r in l.get("refs") or []}
+    if not all(r in by_ref for r in refs):
+        return {}
+    out = {r: by_ref[r] for r in refs}
+    return out if len(set(out.values())) >= 2 else {}
 
 
 def _turn_end(key, turn=None):
@@ -580,13 +600,15 @@ def _unverified_topics(project):
 
 
 def _say_idea_recheck(project, sess, before):
-    """C48: a part swap un-verified Idea requirements tied to that part: say so in the chat (the sidebar dot alone is easy to miss)."""
+    """C48 / C14: a part swap un-verified Idea requirements tied to that part: say so in the chat (the sidebar dot alone is easy to miss).
+    The record lists the topics (`recheck`): the chat draws each requirement's own text with its own Still true, and one Open Idea, for as long
+    as that requirement still waits; an answered or newer note draws no live button (chat.js chatRecheckHTML)."""
     new = sorted(t for t in _unverified_topics(project) - before if t)
     if new and sess:
         n = len(new)
-        say(project, sess, {"ts": now(), "role": "agent",
+        say(project, sess, {"ts": now(), "role": "agent", "recheck": new,
                             "text": f"{n} Idea {'requirement needs' if n == 1 else 'requirements need'} re-checking after this part change: {', '.join(new)}. "
-                                    "Open Idea: if it still holds click Still true, or change it."})
+                                    f"Check {'it' if n == 1 else 'each'} against the new part: Still true keeps it, or open Idea to change it."})
 
 
 def decide_and_note(project, sess, pid, decision, by="student", note=True, redraw_now=True):
@@ -3649,8 +3671,8 @@ def _turn_contract(proj, res, text, generated, review, cancel, rerun):
             if not rows and any(isinstance(a, dict) and a.get("type") == "bom.propose" for a in r.get("actions") or []):
                 rows.extend((l.get("key"), l.get("role"), l.get("refs")) for l in store.bom_lines(proj))
             ls = []
-            if any(isinstance(a, dict) and a.get("type") == "bom.propose" for a in r.get("actions") or []):
-                ls = store.bom(proj, write=False)
+            if any(isinstance(a, dict) and a.get("type") in ("bom.propose", "bom.delete") for a in r.get("actions") or []):
+                ls = store.bom(proj, write=False)       # a delete changes the BOM as much as a card: its gaps are judged on the same lines
 
                 def decap(lines):
                     # the saved BOM's datasheets are keyed by ref: an IC this turn adds has none, so it is "not checked" there -> counts as missing
@@ -3660,7 +3682,8 @@ def _turn_contract(proj, res, text, generated, review, cancel, rerun):
                         # only a datasheet record that says what is missing counts; not_checked alone never does
                         if x.get("status") == "missing" and x.get("missing"):
                             for ref in [s.strip() for s in str(x["ref"]).split(",") if s.strip()]:
-                                out.append((ref, f"{ref}: {', '.join(x['missing'])}"))      # keyed by IC ref only: a narrowed gap is not a new one
+                                # keyed by IC ref only: a narrowed gap is not a new one; the count tells a delete that widens it
+                                out.append((ref, f"{ref}: {', '.join(x['missing'])}", len(x["missing"])))
                     return out
                 return turn_effects.contract_findings(text, generated, review, r, rows, second, ls, decap)
             return turn_effects.contract_findings(text, generated, review, r, rows, second)
@@ -5066,6 +5089,13 @@ class Handler(BaseHTTPRequestHandler):
                 generated = _truthy(data.get("generated"))      # a button wrote this text: the reply language follows what the student typed
                 if generated:
                     user_msg["generated"] = True
+                    try:
+                        _asked = asked_lines(proj, text)        # C10: the parts the button named give the steps their "(part N of M)"
+                    except Exception:      # noqa: BLE001 - no total is shown, the turn goes on
+                        _asked = {}
+                    if _asked:
+                        with TURNS_LOCK:
+                            turn["asked"] = _asked
                 say(proj, sess, user_msg)
                 _review = None
                 try:      # R2/W22: "review this sheet" runs the tool's own rule check first, so the answer has a scope and is never a bare "0 errors"
@@ -5785,8 +5815,10 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(400, {"error": "invalid index"})
             topic = data.get("topic")
             try:
-                store.confirm_idea_item(proj, index=index, topic=topic)
+                store.confirm_idea_item(proj, index=index, topic=topic, seen=data.get("seen"))
                 return self._send(200, state())
+            except store.IdeaItemChanged as exc:      # C14: the chat's Still true confirms only the text the student saw there
+                return self._send(409, {"error": str(exc)})
             except KeyError as exc:
                 return self._send(404, {"error": str(exc)})
             except ValueError as exc:

@@ -243,7 +243,7 @@ def test_a_group_ref_gap_is_keyed_by_single_ic_refs_without_the_count(monkeypatc
     import turn_effects
     monkeypatch.setattr(turn_effects, "contract_findings", lambda t, g, rv, r, rows, second=False, ls=(), decap=None: seen.extend(decap(ls)) or [])
     serve._turn_contract("p", {"actions": [{"type": "bom.propose", "line": "n", "changes": {"refs": ["U1", "U2"], "kind": "ic"}}]}, "x", False, False, None, lambda n: None)
-    assert [k for k, _t in seen] == ["U1", "U2"]
+    assert [g[0] for g in seen] == ["U1", "U2"]          # the key is the IC ref alone (a third item, the missing count, is not part of it)
 
 
 def test_a_new_ic_not_checked_never_triggers_a_rerun(monkeypatch):
@@ -284,3 +284,120 @@ def test_the_waiting_label_is_neutral():
     import pathlib
     src = (pathlib.Path(__file__).parent.parent / "scripts" / "serve.py").read_text(encoding="utf-8")
     assert '"Checking the answer"' in src and "and correcting it" not in src
+
+
+# ---- a delete is a BOM change too (bom.delete, or bom.propose with changes.deleted / remove)
+def _loads():
+    return {"key": "cl", "refs": ["C1", "C2"], "role": "crystal load caps", "value": "18pF"}
+
+
+def test_apply_cards_takes_deleted_lines_and_refs_off():
+    import role_refs
+    have = [_xtal(["Y1"]), _loads()]
+    assert [l["key"] for l in role_refs.apply_cards(have, [{"type": "bom.delete", "line": "cl"}])] == ["xt"]
+    got = role_refs.apply_cards(have, [{"type": "bom.delete", "line": "cl", "refs": ["C2"]}])
+    assert next(l for l in got if l["key"] == "cl")["refs"] == ["C1"]
+    got = role_refs.apply_cards(have, [{"type": "bom.propose", "line": "cl", "changes": {"remove": "C1"}}])
+    assert next(l for l in got if l["key"] == "cl")["refs"] == ["C2"]
+    assert [l["key"] for l in role_refs.apply_cards(have, [{"type": "bom.propose", "line": "cl", "changes": {"deleted": True}}])] == ["xt"]
+    assert have[1]["refs"] == ["C1", "C2"]                       # the input is never changed
+
+
+def test_a_delete_of_a_needed_load_cap_is_a_finding_alone():
+    found = te.check_complete({"actions": [{"type": "bom.delete", "line": "cl", "refs": ["C2"], "reason": "unused"}]}, [_xtal(["Y1"]), _loads()])
+    assert found and "crystal" in found[0] and "do not delete" in found[0]
+    assert te.check_complete({"actions": [{"type": "bom.delete", "line": "other"}]}, [_xtal(["Y1"]), _loads(), {"key": "other", "refs": ["R9"]}]) == []
+
+
+def test_a_delete_that_widens_an_old_gap_is_the_turns():
+    have = [_xtal(["Y1"]), {**_loads(), "refs": ["C1"]}]                 # one load cap of two: an old gap
+    assert te.check_complete({"actions": [{"type": "bom.delete", "line": "cl"}]}, have)
+    assert te.check_complete({"actions": [_card("x", "decoupling", ["C9"])]}, have) == []       # a card that does not touch it: still not the turn's
+
+
+def test_a_delete_of_a_decoupling_cap_the_datasheet_needs_is_a_finding():
+    def decap(lines):
+        caps = sum(len(l.get("refs") or []) for l in lines if l.get("role") == "decoupling")
+        return [("U1", f"U1: {2 - caps} missing", 2 - caps)] if caps < 2 else []
+    have = [{"key": "u1", "refs": ["U1"]}, {"key": "dc", "refs": ["C5", "C6"], "role": "decoupling"}]
+    found = te.check_complete({"actions": [{"type": "bom.delete", "line": "dc", "refs": ["C6"]}]}, have, decap)
+    assert found and "U1" in found[0]
+    narrowed = [{"key": "u1", "refs": ["U1"]}, {"key": "dc", "refs": ["C5"], "role": "decoupling"}]     # U1 already short one: a delete widens it
+    assert te.check_complete({"actions": [{"type": "bom.delete", "line": "dc"}]}, narrowed, decap)
+
+
+def test_a_delete_the_student_asked_for_in_plain_words_is_not_fought():
+    res = {"actions": [{"type": "bom.delete", "line": "cl"}]}
+    have = [_xtal(["Y1"]), _loads()]
+    assert te.contract_findings("Please delete C1 and C2, I use an oscillator", False, False, res, lines=have) == []
+    assert te.contract_findings("\u05ea\u05de\u05d7\u05e7 \u05d0\u05ea \u05e7\u05d1\u05dc\u05d9 \u05d4\u05e2\u05d5\u05de\u05e1", False, False, res, lines=have) == []
+    assert te.contract_findings("Clean up the BOM", False, False, res, lines=have)               # not asked: fought
+    assert te.contract_findings("Delete C1 and C2", True, False, res, lines=have)                # a button's text is not the student's words
+    assert te.contract_findings("don't delete anything, just fix it", False, False, res, lines=have)
+    both = {"actions": [{"type": "bom.delete", "line": "cl"}, {"type": "bom.propose", "line": "x2", "changes": {"refs": ["Y2"], "role": "crystal"}}]}
+    found = te.contract_findings("remove the load caps", False, False, both, lines=have)       # the asked delete is the baseline; a new crystal is still judged
+    assert len(found) == 1 and "2 crystal" in found[0]
+
+
+def test_asks_delete_reads_whole_words_only():
+    for t in ("delete R5", "remove the LED", "I don't need the buzzer", "drop C3", "\u05d1\u05dc\u05d9 \u05d4\u05dc\u05d3", "\u05dc\u05d0 \u05e6\u05e8\u05d9\u05da \u05d0\u05ea \u05d6\u05d4"):
+        assert te.asks_delete(t), t
+    for t in ("add the cables", "\u05db\u05d1\u05dc\u05d9\u05dd", "\u05de\u05d7\u05e7\u05e8", "do not delete C5", "\u05d0\u05dc \u05ea\u05de\u05d7\u05e7 \u05d0\u05ea C5", "Check stock"):
+        assert not te.asks_delete(t), t
+
+
+def test_serve_contract_counts_a_delete_turn_and_reruns_once(monkeypatch):
+    import serve
+    have = [_xtal(["Y1"]), _loads()]
+    monkeypatch.setattr(serve.store, "bom_lines", lambda p: have)
+    monkeypatch.setattr(serve.store, "bom", lambda p, write=False: have)
+    import bom_decoupling
+    monkeypatch.setattr(bom_decoupling, "review", lambda p, lines: {"rows": []})
+    first = {"reply": "Removed the unused caps.", "actions": [{"type": "bom.delete", "line": "cl", "reason": "unused"}]}
+    second = {"reply": "Kept them.", "actions": []}
+    runs = []
+    out, still = serve._turn_contract("p", first, "Clean up the BOM", False, False, None, lambda note: (runs.append(note), second)[1])
+    assert out is second and not still and len(runs) == 1 and "crystal" in runs[0]
+    runs.clear()
+    out, still = serve._turn_contract("p", first, "Delete the load caps, I use an oscillator", False, False, None, lambda note: (runs.append(note), second)[1])
+    assert out is first and not still and not runs                                           # asked in plain words: no re-run
+
+
+def test_serve_contract_widened_decoupling_gap_via_its_decap(monkeypatch):
+    import serve
+    import bom_decoupling
+    have = [{"key": "u1", "refs": ["U1"], "kind": "ic"}, {"key": "dc", "refs": ["C5", "C6"], "role": "decoupling"}]
+    monkeypatch.setattr(serve.store, "bom_lines", lambda p: have)
+    monkeypatch.setattr(serve.store, "bom", lambda p, write=False: have)
+
+    def review(p, lines):
+        n = sum(len(l.get("refs") or []) for l in lines if l.get("key") == "dc")
+        return {"rows": [{"ref": "U1", "status": "missing", "missing": ["100 nF high-frequency for VDD"] * (3 - n)}]}
+    monkeypatch.setattr(bom_decoupling, "review", review)
+    first = {"reply": "ok", "actions": [{"type": "bom.delete", "line": "dc", "refs": ["C6"]}]}
+    out, still = serve._turn_contract("p", first, "tidy the BOM", False, False, None, lambda note: first)
+    assert still and "U1" in still[0]
+
+
+# ---- decided, not built (15/12): what the contract leaves to others, with the reason pinned
+def test_strap_resistors_are_not_a_bom_gap_a_strap_tied_straight_to_a_rail_needs_none():
+    """The boot table names a family's strap pins from its part number, but whether a strap needs a resistor is in the netlist: BOOT0 tied
+    straight to ground, or driven by another part, is tied with no resistor. A BOM-time count would guess, so the contract does not judge it."""
+    import boot_straps
+    mcu = {"ref": "U1", "mpn": "STM32F411CEU6", "pins": [{"num": "44", "name": "BOOT0", "net": "GND"}, {"num": "20", "name": "PB2", "net": "GND"}]}
+    assert boot_straps.family_of(mcu["mpn"]) and boot_straps.findings([mcu]) == []
+    res = {"actions": [{"type": "bom.propose", "line": "u1", "changes": {"refs": ["U1"], "mpn": "STM32F411CEU6", "kind": "ic"}}]}
+    assert te.check_complete(res, []) == []
+
+
+def test_no_swap_check_a_build_not_known_verdict_is_not_a_failure(tmp_path, monkeypatch):
+    """C13: the only offline verdict is "known to build" / "not known"; a part with package "SMD" and no downloaded data is "not known" yet
+    builds from its live download (the C13 card itself). A re-run on that verdict would send back a good swap, so there is no swap check."""
+    import partlib
+    monkeypatch.setattr(partlib, "library_dir", lambda p: tmp_path)
+    known, why = partlib.build_known("p", {"package": "SMD", "lcsc": "C111196"})
+    assert known is False and "may still work" in why
+    a = {"type": "bom.propose", "line": "j3", "changes": {"mpn": "A", "package": "SMD", "lcsc": "C111196"}}
+    b = {"type": "bom.propose", "line": "j3", "changes": {"mpn": "B", "package": "0402"}}
+    assert te.contract_findings("swap J3", False, False, {"actions": [a, b]}, lines=[{"key": "j3", "refs": ["J3"]}]) == []
+    assert not hasattr(te, "check_swap")
