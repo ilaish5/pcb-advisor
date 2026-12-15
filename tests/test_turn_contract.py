@@ -377,3 +377,15 @@ def test_serve_contract_widened_decoupling_gap_via_its_decap(monkeypatch):
     first = {"reply": "ok", "actions": [{"type": "bom.delete", "line": "dc", "refs": ["C6"]}]}
     out, still = serve._turn_contract("p", first, "tidy the BOM", False, False, None, lambda note: first)
     assert still and "U1" in still[0]
+
+
+# ---- decided, not built (15/12): what the contract leaves to others, with the reason pinned
+def test_strap_resistors_are_not_a_bom_gap_a_strap_tied_straight_to_a_rail_needs_none():
+    """The boot table names a family's strap pins from its part number, but whether a strap needs a resistor is in the netlist: BOOT0 tied
+    straight to ground, or driven by another part, is tied with no resistor. A BOM-time count would guess, so the contract does not judge it."""
+    import boot_straps
+    mcu = {"ref": "U1", "mpn": "STM32F411CEU6", "pins": [{"num": "44", "name": "BOOT0", "net": "GND"}, {"num": "20", "name": "PB2", "net": "GND"}]}
+    assert boot_straps.family_of(mcu["mpn"]) and boot_straps.findings([mcu]) == []
+    res = {"actions": [{"type": "bom.propose", "line": "u1", "changes": {"refs": ["U1"], "mpn": "STM32F411CEU6", "kind": "ic"}}]}
+    assert te.check_complete(res, []) == []
+
