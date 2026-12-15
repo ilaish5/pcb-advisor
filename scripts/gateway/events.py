@@ -163,16 +163,34 @@ def step_object(raw_label):
     return ""
 
 
-def with_progress(plain, obj, seen, total=None):
+def with_progress(plain, obj, seen, total=None, key=None):
     """C10: "Searching JLC for U3 (part 4 of 12)": the plain step words, the object, and how far (the count of distinct objects this turn
-    has worked on; "of N" only when the engine reported a total). Plain words unchanged when there is no object."""
+    has worked on; "of N" only when a total is known: the engine reported one, or the request named its parts). `key`: what is counted
+    when it is not the object itself (the BOM line of a designator). Plain words unchanged when there is no object."""
     if not obj:
         return plain
-    if obj not in seen:
-        seen.append(obj)
+    k = key or obj
+    if k not in seen:
+        seen.append(k)
     if not total:
         return f"{plain} for {obj}"       # no total reported: no "part N" (a count with no end tells nothing)
-    return f"{plain} for {obj} (part {seen.index(obj) + 1} of {int(total)})"
+    return f"{plain} for {obj} (part {seen.index(k) + 1} of {int(total)})"
+
+
+_ASKED_RANGE = re.compile(r"[A-Za-z]{1,3}\d{1,4}\s*(?:-|\u2013|\.\.)\s*[A-Za-z]{0,3}\d|\u2026|\.\.\.")
+
+
+def asked_objects(text):
+    """C10: the designators a button's request names one by one ("Check each open pin of U1, U2, U7 ..."), in order, no repeats. [] when the
+    text shortens a list (a range "C1-C4", an ellipsis): the full set is then not in the text, so no total may come from it."""
+    t = str(text or "")
+    if _ASKED_RANGE.search(t):
+        return []
+    out = []
+    for w in re.split(r"[\s,;:()\[\]{}\"'.!?/]+", t):
+        if _OBJ_TOKEN.match(w) and w not in out:
+            out.append(w)
+    return out
 
 
 def human(label):

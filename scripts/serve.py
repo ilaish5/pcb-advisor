@@ -143,11 +143,31 @@ def _turn_event(key, ev):
         from gateway import events as gw_events
         label = gw_events.human(str(ev.get("label") or ev.get("tool") or ev.get("kind") or "")) if (ev.get("label") or ev.get("tool") or ev.get("kind")) else ""
         raw = str(ev.get("label") or "")
-        shown = gw_events.with_progress(label, gw_events.step_object(raw), turn.setdefault("objects", []), ev.get("total")) if label and raw else label
+        obj = gw_events.step_object(raw) if label and raw else ""
+        asked = turn.get("asked") or {}
+        if obj and obj in asked:          # a part the button's request named: counted by its BOM line, "of N" = the lines the request named
+            shown = gw_events.with_progress(label, obj, turn.setdefault("asked_seen", []), len(set(asked.values())), key=asked[obj])
+        else:
+            shown = gw_events.with_progress(label, obj, turn.setdefault("objects", []), ev.get("total")) if label and raw else label
         turn["current"] = shown or turn["current"]       # C10: "Searching JLC for U3 (part 4 of 12)"; plain words only: no tool name, pattern or path reaches the student (E17)
         if ev.get("kind") != "text" and label:
             turn["steps"].append({"label": label, "ts": ev.get("ts") or now_t})
             del turn["steps"][:-50]
+
+
+def asked_lines(proj, text):
+    """C10: {designator: its BOM line key} for the parts a button's request names one by one, when they sit on two or more BOM lines and every
+    one of them is on the BOM; {} otherwise (a shortened list, a part the BOM does not hold, one line only). The number of those lines is the
+    one honest total a turn has: it is never estimated."""
+    from gateway import events as gw_events
+    refs = gw_events.asked_objects(text)
+    if len(refs) < 2:
+        return {}
+    by_ref = {r: l["key"] for l in store.bom_lines(proj) for r in l.get("refs") or []}
+    if not all(r in by_ref for r in refs):
+        return {}
+    out = {r: by_ref[r] for r in refs}
+    return out if len(set(out.values())) >= 2 else {}
 
 
 def _turn_end(key, turn=None):
@@ -5067,6 +5087,13 @@ class Handler(BaseHTTPRequestHandler):
                 generated = _truthy(data.get("generated"))      # a button wrote this text: the reply language follows what the student typed
                 if generated:
                     user_msg["generated"] = True
+                    try:
+                        _asked = asked_lines(proj, text)        # C10: the parts the button named give the steps their "(part N of M)"
+                    except Exception:      # noqa: BLE001 - no total is shown, the turn goes on
+                        _asked = {}
+                    if _asked:
+                        with TURNS_LOCK:
+                            turn["asked"] = _asked
                 say(proj, sess, user_msg)
                 _review = None
                 try:      # R2/W22: "review this sheet" runs the tool's own rule check first, so the answer has a scope and is never a bare "0 errors"
