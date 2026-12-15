@@ -50,8 +50,8 @@ def test_the_table_columns_and_the_row_contract():
     # one table for the ordering data and the Altium models (the Library page is merged in): docs/mockups/parts-merged.html
     assert re.findall(r"<th[^>]*>([^<]+)</th>", html) == ["Ref", "Part", "Qty", "Models", "Supply", "Status"]
     row = _fn("bomRow")
-    assert 'data-key="${esc(l.key)}"' in row and 'tabindex="0"' in row             # core selects a part by tr[data-key]
-    assert "refsLabel(refs)" in row and 'title="${esc(refs.join(\', \'))}"' in row  # a short label, the full list in the title
+    assert 'data-key="${esc(l.key)}"' in row and 'tabindex="0"' in row             # Enter / Space on the focused row select the part (bom.js); a click only from the Ref button (C8)
+    assert "refsLabel(refs)" in row and "title=\"${esc(refs.join(', ') + ': open the details')}\"" in row  # a short label, the full list in the title of its Ref button (C8)
     assert "row-acts" in row and "act: 'ask-part'" in row and "act: 'alts'" in row
     # the actions are icon buttons: each says what it does
     assert "title: `Ask about ${label}`" in row and "'aria-label': `Alternatives for ${label}`" in row

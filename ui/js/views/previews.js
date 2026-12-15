@@ -929,7 +929,7 @@ async function pvRunStep(step, replace, partial, closeAltium, resize, ignoreHand
     if (!ans || pvBusy) return;
     replace = true;
   }
-  pvLastRun[step] = {resize: resize || null, ignoreHand: !!ignoreHand, discardUnsynced: !!discardUnsynced, situs: !!situs};
+  pvLastRun[step] = {resize: resize || null, ignoreHand: !!ignoreHand, discardUnsynced: !!discardUnsynced, situs: !!situs, replace: !!replace};
   pvBusy = step;
   pvStartedAt = Date.now();
   pvStall = {key: '', since: 0};
@@ -995,10 +995,9 @@ async function pvFinish(step, r, lost, flags) {      // the answer of a step (fr
       Object.assign(pvNote[c.page], {kind: 'warn', replace: 'route', againLabel: 'Route again'});       // R3 / W31: drawn, with the crystal finding open: one click to route again, one to keep it
     }
     if (pvNote[c.page]) { pvNote[c.page].step = step; pvNote[c.page].at = at0; if (r && Array.isArray(r.history) && r.history.length) pvNote[c.page].history = r.history; }       // lets a later success (by button or chat) retire a failure note
-    if (step === 'place' && pvNote[c.page]) {       // the chip opens by itself only when a requirement is not met (kind, not words); every other answer stays closed
-      Object.keys(pvMoreOpen).filter(k => k.startsWith(c.page + ':w')).forEach(k => delete pvMoreOpen[k]);       // a new answer starts from the default groups
-      const need = (pvNote[c.page].items || []).some(i => i && i.kind === 'requirement');
-      if (need) pvChipOpen[c.page] = c.page + ':step'; else if (pvChipOpen[c.page] === c.page + ':step') pvChipOpen[c.page] = '';
+    if (step === 'place' && pvNote[c.page]) {       // C25: the Place result is a closed chip of the notice area, opened by a click: its panel never covers the board by itself
+      Object.keys(pvMoreOpen).filter(k => k.startsWith(c.page + ':w')).forEach(k => delete pvMoreOpen[k]);       // a new answer starts from the default groups (an unmet requirement first)
+      if (pvChipOpen[c.page] === c.page + ':step') pvChipOpen[c.page] = '';
     }
     // a step that failed may still have changed a file (a drawing that does not match the netlist stays on disk): always read again
     try { await refresh(true); } catch (err) { /* the note still says what happened */ }
@@ -1042,7 +1041,12 @@ const PV_NEXT_RUNS = {route: 'route', place: 'place'};       // keyed by the but
   // only the page's own Next button on a page AFTER the layout (Rules, Outputs), and only while the Layout stage has no flag raised (an amber "the board changed: look at the parts" only opens the page);
   // the header's Now button and the Next buttons of Idea, BOM and Schematic never start a run
   const pcbSt = typeof stageOf === 'function' ? stageOf('pcb') : null;
-  if (step && PV_NEXT_FROM.includes(d.stage) && !(pcbSt && pcbSt.state === 'issues') && d.to === 'pcb' && !pvBusy && pvAltiumLinked() && !(step === 'place' && typeof constraintTargetsOpen === 'function' && constraintTargetsOpen().length)) await ACTIONS['altium-step']({}, {step});       // the same path as the Layout button (a partly routed board asks its one question there)
+  if (step && PV_NEXT_FROM.includes(d.stage) && !(pcbSt && pcbSt.state === 'issues') && d.to === 'pcb' && !pvBusy && pvAltiumLinked() && !(step === 'place' && typeof constraintTargetsOpen === 'function' && constraintTargetsOpen().length)) {
+    // the Layout page reads its outline without waiting (afterPcb): Place reads it here first, so the "parts already on the board" question is asked
+    // before the run, with the board as it is now (a null or stale outline would leave the question to the server's refusal, after a progress line)
+    if (step === 'place') await loadPcbOutline();
+    await ACTIONS['altium-step']({}, {step});       // the same path as the Layout button (a partly routed board asks its one question there)
+  }
 }))(ACTIONS['stage-next']);
 onAct('alt-update-now', () => { const b = document.querySelector('[data-alt-update]'); if (b) b.click(); else toast('The saved changes show in the bar at the top: press Update from Altium there.'); });       // the banner's own button (altiumsync.js)
 onAct('altium-save-board', async (el, d) => {       // the click is the consent: Altium saves the board (nothing is lost), then the step runs again
@@ -1060,15 +1064,31 @@ onAct('altium-reload-board', async (el, d) => {       // the click is the consen
   toast(r.message || 'Reloaded from disk: the document is open in Altium again.');
   renderCenter(true);
 });
-onAct('altium-close-retry', async (el, d, e) => {       // the click is the consent, after a plain warning: unsaved work in Altium is lost
-  if (el.disabled || pvBusy || !PV_STEPS[d.step]) return;
+/* The click is the consent, after a plain warning: unsaved work in Altium is lost. The retry is the same click as the one that hung (pvLastRun). When it
+   replaces what is on the board (Place on a board that holds placed parts: pvAsksFirst; or the hung run was already a replace), that is said in this
+   ONE question and pvRunStep is told replace, so it does not ask a second time. */
+function pvCloseRetryAsk(step, d, outline, last) {
   const docs = String(d.docs || '').split('|').filter(Boolean);
   const which = 'Altium process ' + (d.pid || '?');
-  const pick = await askChoice({title: 'Close Altium and retry?', no: false, yes: 'Yes, close Altium and retry',
+  const n = pvAsksFirst(step, false, outline) ? outline.parts : 0;
+  const replace = n > 0 || !!(last && last.replace);
+  const ask = step === 'place' && last && last.ignoreHand
+    ? 'Replacing removes the copper on the board and places every part anew, the parts you moved by hand too. The file as it is now is copied to .advisor-backup first.'
+    : pvAskOf(step);
+  const also = replace ? ' ' + (n ? `The board holds ${n === 1 ? '1 placed part' : n + ' placed parts'}, and the new placement replaces it. ` : '') + ask : '';
+  const place = replace && step === 'place';
+  return {replace, title: place ? 'Close Altium and place the parts again?' : 'Close Altium and retry?', no: false,
+    yes: place ? 'Close Altium, replace the placement' : 'Yes, close Altium and retry',
     list: [which + (docs.length ? ' - open now: ' + docs.join(', ') : (d.known === '1' ? ' - no document is open in it' : ' - could not read which documents are open'))],
-    text: 'Altium is not responding. Closing it loses any work in it that you have not saved. Altium is then opened again and this step runs again.'});
-  if (pick !== true) return;
-  await pvRunStep(d.step, false, false, true);
+    text: 'Altium is not responding. Closing it loses any work in it that you have not saved. Altium is then opened again and this step runs again.' + also};
+}
+onAct('altium-close-retry', async (el, d, e) => {
+  if (el.disabled || pvBusy || !PV_STEPS[d.step]) return;
+  const last = pvLastRun[d.step] || {};
+  const q = pvCloseRetryAsk(d.step, d, pcbOutline, last);
+  const pick = await askChoice(q);
+  if (pick !== true || pvBusy) return;
+  await pvRunStep(d.step, q.replace, false, true, last.resize, last.ignoreHand, last.discardUnsynced, last.situs);
 });
 onAct('altium-step-stop', async (el, d, e) => {       // the run ends before its next step; the answer arrives through the same path as any run
   if (!pvBusy || pvStopping) return;

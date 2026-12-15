@@ -596,14 +596,15 @@ document.addEventListener('click', e => {
   }).catch(() => toast("Couldn't download " + name + ': the app did not answer', null, {bad: true}));
 });
 document.addEventListener('click', async e => {
-  const el = e.target.closest('button, tr[data-key], g.part, g[data-tab], g[data-act], a');
+  // C8: a BOM row opens the part panel only from its reference button (data-act="bom-show-row") or Enter / Space on the focused row (bom.js);
+  // a click elsewhere on the row selects text or hits its own buttons, never the panel
+  const el = e.target.closest('button, g.part, g[data-tab], g[data-act], a');
   if (!el) return;
   if (el.tagName === 'A') return;
   // A menu item runs its action first. The menu closes on its own timer after this handler, but the render that the
   // action triggers must not be held back by a menu that is about to close, so close it now.
   if (el.closest('.menu') && typeof kitMenuClose === 'function') kitMenuClose();
   if (el.matches('g.part')) { const l = lineOfRef(el.dataset.ref); if (l) select(l.key); return; }
-  if (el.matches('tr[data-key]')) { if (e.target.closest('input')) return; if (!e.target.closest('button')) { select(el.dataset.key); return; } }
   const d = el.dataset;
   // Busy guard, for every button: while its action is still running, a second click on the same action does nothing
   // (a double click must not approve twice, three quick clicks must not accept three rows). The guard is keyed by the

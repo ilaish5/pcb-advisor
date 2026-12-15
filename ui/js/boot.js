@@ -35,6 +35,15 @@ function bootFailed(err) {
     + '</main>';
 }
 
+/* ---------- no project yet ---------- */
+// No project exists (a new install, or every project archived or deleted) and the address names none: the start is "Create a project", never a
+// project the student did not make and never an error about a missing one. An archived project can be restored from here too.
+function bootNoProject() {
+  const arch = (PROJECTS_ARCHIVED || []).slice(0, 8).map(x => btn('Restore ' + (x.title || x.name), {kind: 'line', size: 'sm', act: 'unarchive-project', name: x.name})).join(' ');
+  document.body.innerHTML = '<main class="boot-start">' + emptyState('No project yet', 'Create a project to start: give it a name and pick 2 or 4 copper layers. Then you describe your idea.',
+    btn('Create a project', {kind: 'pri', act: 'newproj'})) + (arch ? '<p class="boot-arch">Or restore an archived project: ' + arch + '</p>' : '') + '</main>';
+}
+
 /* ---------- start ---------- */
 (async function start() {
   try {
@@ -45,7 +54,9 @@ function bootFailed(err) {
     if (p.name_pattern) NAME_PATTERN = p.name_pattern;
     // U06: no ?project= -> the project the student last worked in (if it still exists), then the server's default; the stage is restored by savedMain()
     if (!PROJECT) { const last = lsGet(LAST_PROJECT_KEY); if (last && PROJECTS.some(x => x.name === last)) PROJECT = last; }
-    if (!PROJECT) PROJECT = p.default || (PROJECTS[0] && PROJECTS[0].name) || 'demo';
+    // with no project at all, the start is "Create a project": the server's default name is not made into a project the student never asked for
+    if (!PROJECT) PROJECT = PROJECTS.length ? (PROJECTS.some(x => x.name === p.default) ? p.default : PROJECTS[0].name) : '';
+    if (!PROJECT) { bootNoProject(); return; }
     const st = await api('/api/state'); setState(st);
     const [sk, cfg] = await Promise.all([api('/api/skills', undefined, {soft: true}), api('/api/config', undefined, {soft: true})]);
     SKILLS = sk.skills || []; CONFIG = cfg;

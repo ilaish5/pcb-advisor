@@ -51,7 +51,7 @@ def test_ui_next_route_button_runs_the_step():          # C32
     seg = PREV[i:i + 1900]
     assert "route: 'route'" in seg and "place: 'place'" in seg and "d.run" in seg and "textContent" not in seg.split("onAct('alt-update-now'")[0]
     shell = (REPO / "ui" / "js" / "shell.js").read_text(encoding="utf-8")
-    assert "{'Route the board': 'route', 'Place parts': 'place'}[String(n.label || '').trim()]" in shell
+    assert "const runKey = n.run || null;" in shell          # the run is the server's record (stages.RUNS), no longer read from the label (15/12)
     assert "ACTIONS['altium-step']" in seg and "ACTIONS['stage-next']" in seg
 
 

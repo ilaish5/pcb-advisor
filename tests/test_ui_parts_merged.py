@@ -84,16 +84,18 @@ def test_the_supply_tag_is_one_answer_worst_first():
 
 
 @pytest.mark.skipif(not NODE, reason="node is not installed")
-def test_the_supply_cell_is_a_keyboard_button_that_opens_the_card_and_the_row_still_opens_the_panel():
+def test_the_supply_cell_is_a_keyboard_button_that_opens_the_card_and_the_ref_button_opens_the_panel():
     out = _run("const L = " + json.dumps(LINE) + "; S.bom = [L];\nconsole.log(JSON.stringify({row: bomRow(L)}));")
     row = out["row"]
     cell = row[row.index('<td class="c-sup">'):row.index('<td class="c-st">')]
     # a real <button>: Tab reaches it, Enter and Space press it; it says it opens a dialog and whether it is open
     assert '<button type="button" class="sup-btn" data-act="sup-open" data-line="U2"' in cell
     assert 'aria-haspopup="dialog"' in cell and 'aria-expanded="false"' in cell and "Open the stock and supplier details" in cell
-    # the row itself keeps its data-key: a click anywhere else in it selects the part and opens the inspector (core.js)
+    # the row keeps its data-key (Enter / Space on it select the part); a click opens the inspector only from the Ref button (C8, 15/12):
+    # a click anywhere else in the row opens nothing
     assert row.startswith('<tr data-key="U2" tabindex="0"')
-    assert "if (!e.target.closest('button')) { select(el.dataset.key); return; }" in CORE     # a click on the tag (a button) does not select
+    assert 'data-act="bom-show-row" data-line="U2"' in row[:row.index('<td class="c-part"')]
+    assert "el.matches('tr[data-key]')" not in CORE
 
 
 @pytest.mark.skipif(not NODE, reason="node is not installed")
