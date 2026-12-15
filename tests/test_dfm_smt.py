@@ -145,7 +145,8 @@ def test_a_report_of_both_kinds_lists_under_pcb_and_smt(tmp_path, monkeypatch):
 
 def test_serve_upload_validates_kind(test_server, tmp_path):
     """Upload endpoint validates kind: accepts pcb/smt, rejects invalid with 400."""
-    proj = "demo"
+    import project
+    proj = project.create("dfm upload")          # a project of its own: the server makes none by itself (16/12)
     pdf_path = make_test_pdf(tmp_path, "upload_test.pdf")
     b64 = base64.b64encode(pdf_path.read_bytes()).decode("ascii")
 
