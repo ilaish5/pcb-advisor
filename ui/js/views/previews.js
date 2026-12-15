@@ -929,7 +929,7 @@ async function pvRunStep(step, replace, partial, closeAltium, resize, ignoreHand
     if (!ans || pvBusy) return;
     replace = true;
   }
-  pvLastRun[step] = {resize: resize || null, ignoreHand: !!ignoreHand, discardUnsynced: !!discardUnsynced, situs: !!situs};
+  pvLastRun[step] = {resize: resize || null, ignoreHand: !!ignoreHand, discardUnsynced: !!discardUnsynced, situs: !!situs, replace: !!replace};
   pvBusy = step;
   pvStartedAt = Date.now();
   pvStall = {key: '', since: 0};
@@ -1059,15 +1059,31 @@ onAct('altium-reload-board', async (el, d) => {       // the click is the consen
   toast(r.message || 'Reloaded from disk: the document is open in Altium again.');
   renderCenter(true);
 });
-onAct('altium-close-retry', async (el, d, e) => {       // the click is the consent, after a plain warning: unsaved work in Altium is lost
-  if (el.disabled || pvBusy || !PV_STEPS[d.step]) return;
+/* The click is the consent, after a plain warning: unsaved work in Altium is lost. The retry is the same click as the one that hung (pvLastRun). When it
+   replaces what is on the board (Place on a board that holds placed parts: pvAsksFirst; or the hung run was already a replace), that is said in this
+   ONE question and pvRunStep is told replace, so it does not ask a second time. */
+function pvCloseRetryAsk(step, d, outline, last) {
   const docs = String(d.docs || '').split('|').filter(Boolean);
   const which = 'Altium process ' + (d.pid || '?');
-  const pick = await askChoice({title: 'Close Altium and retry?', no: false, yes: 'Yes, close Altium and retry',
+  const n = pvAsksFirst(step, false, outline) ? outline.parts : 0;
+  const replace = n > 0 || !!(last && last.replace);
+  const ask = step === 'place' && last && last.ignoreHand
+    ? 'Replacing removes the copper on the board and places every part anew, the parts you moved by hand too. The file as it is now is copied to .advisor-backup first.'
+    : pvAskOf(step);
+  const also = replace ? ' ' + (n ? `The board holds ${n === 1 ? '1 placed part' : n + ' placed parts'}, and the new placement replaces it. ` : '') + ask : '';
+  const place = replace && step === 'place';
+  return {replace, title: place ? 'Close Altium and place the parts again?' : 'Close Altium and retry?', no: false,
+    yes: place ? 'Close Altium, replace the placement' : 'Yes, close Altium and retry',
     list: [which + (docs.length ? ' - open now: ' + docs.join(', ') : (d.known === '1' ? ' - no document is open in it' : ' - could not read which documents are open'))],
-    text: 'Altium is not responding. Closing it loses any work in it that you have not saved. Altium is then opened again and this step runs again.'});
-  if (pick !== true) return;
-  await pvRunStep(d.step, false, false, true);
+    text: 'Altium is not responding. Closing it loses any work in it that you have not saved. Altium is then opened again and this step runs again.' + also};
+}
+onAct('altium-close-retry', async (el, d, e) => {
+  if (el.disabled || pvBusy || !PV_STEPS[d.step]) return;
+  const last = pvLastRun[d.step] || {};
+  const q = pvCloseRetryAsk(d.step, d, pcbOutline, last);
+  const pick = await askChoice(q);
+  if (pick !== true || pvBusy) return;
+  await pvRunStep(d.step, q.replace, false, true, last.resize, last.ignoreHand, last.discardUnsynced, last.situs);
 });
 onAct('altium-step-stop', async (el, d, e) => {       // the run ends before its next step; the answer arrives through the same path as any run
   if (!pvBusy || pvStopping) return;

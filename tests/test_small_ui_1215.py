@@ -121,3 +121,48 @@ def test_no_project_opens_the_create_a_project_start_in_the_browser():
 def test_boot_has_no_demo_fallback():
     boot = (JS / "boot.js").read_text(encoding="utf-8")
     assert "'demo'" not in boot and "bootNoProject()" in boot
+
+
+# ---------------------------------------------------------------- "Close Altium and retry" asks once
+
+CLOSE_RETRY = """
+  const asked = [], sent = [];
+  askChoice = async o => { asked.push({kind: 'choice', title: o.title, text: o.text, yes: o.yes}); return true; };
+  askConfirm = async o => { asked.push({kind: 'confirm', title: o.title}); return true; };
+  api = async (url, body) => { sent.push({url, body}); return {summary: 'done'}; };
+  refresh = async () => {}; loadAltium = () => {}; renderCenter = () => {}; pvPollStart = () => {}; pvPollStop = () => {};
+  pvAltiumLinked = () => true;
+  (async () => {
+    %s
+    await ACTIONS['altium-close-retry']({}, {step: %s, pid: '42', docs: 'Board.PcbDoc', known: '1'});
+    console.log(JSON.stringify({asked, sent})); process.exit(0);
+  })();
+"""
+
+
+def _close_retry(setup, step="'place'"):
+    return json.loads(_ui(CLOSE_RETRY % (setup, step), extra=("js/views/pins.js", "js/views/previews.js")))
+
+
+def test_close_and_retry_on_a_placed_board_is_one_question_with_both_facts():
+    out = _close_retry("pcbOutline = {parts: 7};")
+    assert len(out["asked"]) == 1 and out["asked"][0]["kind"] == "choice"         # before: this question, then "Place the parts again?"
+    q = out["asked"][0]
+    assert "not saved" in q["text"] and "7 placed parts" in q["text"] and "replaces it" in q["text"] and "Replacing removes the copper" in q["text"]
+    assert q["title"] == "Close Altium and place the parts again?" and q["yes"] == "Close Altium, replace the placement"
+    assert len(out["sent"]) == 1 and out["sent"][0]["url"] == "/api/altium/place"
+    assert out["sent"][0]["body"]["replace"] is True and out["sent"][0]["body"]["close_altium"] is True
+
+
+def test_close_and_retry_repeats_the_hung_click_and_says_hand_moves_go_too():
+    out = _close_retry("pcbOutline = {parts: 3}; pvLastRun.place = {ignoreHand: true, replace: true};")
+    q = out["asked"][0]
+    assert len(out["asked"]) == 1 and "the parts you moved by hand too" in q["text"]
+    assert out["sent"][0]["body"].get("ignore_hand") is True and out["sent"][0]["body"]["replace"] is True
+
+
+def test_close_and_retry_on_an_empty_board_asks_only_about_closing():
+    out = _close_retry("pcbOutline = {parts: 0};")
+    q = out["asked"][0]
+    assert len(out["asked"]) == 1 and q["title"] == "Close Altium and retry?" and "not saved" in q["text"] and "Replacing" not in q["text"]
+    assert out["sent"][0]["body"]["replace"] is False and out["sent"][0]["body"]["close_altium"] is True
