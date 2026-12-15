@@ -71,7 +71,8 @@ const KINDS = ['requirement', 'decap_distance', 'regression', 'other', 'holes'];
     if ((await m()).open !== 'false') problems.push(tag + ': Escape did not close the panel');
     // Findings are one chip of the notice row (R-#8): its panel floats like any chip panel
     if (await pg.$('.pv-fd')) problems.push(tag + ': a Findings dock is back');
-    // the REAL pvFinish decides whether the chip opens by itself: only a requirement-kind item opens it (refresh stubbed, no server round trip)
+    // the REAL pvFinish: a new Place answer is a closed chip, even with an unmet requirement (C25, 15/12: the panel never covers the board by itself);
+    // a click opens it with the requirement group open (refresh stubbed, no server round trip)
     if (w === 1600) {
       const finish = (items, openBefore) => pg.evaluate(async ([items, openBefore]) => {
         window.refresh = async () => {}; window.loadAltium = () => {};
@@ -84,8 +85,11 @@ const KINDS = ['requirement', 'decap_distance', 'regression', 'other', 'holes'];
       const none = await finish([{ kind: 'decap_distance', text: 'C1 far' }, { kind: 'other', text: 'note' }, { kind: 'holes', text: 'holes' }], true);
       if (none.state === 'pcb:step' || none.expanded !== 'false') problems.push(tag + ': no requirement item, yet the chip stayed open: ' + JSON.stringify(none));
       const need = await finish([{ kind: 'other', text: 'note' }, { kind: 'requirement', text: 'placement error: C1 far' }, { kind: 'decap_distance', text: 'C2 far' }], false);
-      if (need.expanded !== 'true' || need.state !== 'pcb:step') problems.push(tag + ': a requirement item did not open the chip: ' + JSON.stringify(need));
-      if (need.open.length !== 1 || !need.open[0].endsWith(':wg:requirement')) problems.push(tag + ': after pvFinish the open groups are ' + JSON.stringify(need.open));
+      if (need.expanded !== 'false' || need.state === 'pcb:step') problems.push(tag + ': a requirement item opened the chip by itself: ' + JSON.stringify(need));
+      if (await pg.$('.pv[data-pv="pcb"] .pv-status-panel:not([hidden])')) problems.push(tag + ': a panel covers the board after Place');
+      await pg.click('[data-act="pv-chip"][data-k="pcb:step"]');
+      const clicked = await pg.evaluate(() => [...document.querySelectorAll('.pv[data-pv="pcb"] .pv-status-panel:not([hidden]) details.pv-wg')].filter(g => g.open).map(g => g.dataset.pvk));
+      if (clicked.length !== 1 || !clicked[0].endsWith(':wg:requirement')) problems.push(tag + ': after the click the open groups are ' + JSON.stringify(clicked));
     }
     if (errs.length) problems.push(tag + ': page errors: ' + errs.join(' | '));
     await pg.close();

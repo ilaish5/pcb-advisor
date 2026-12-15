@@ -995,10 +995,9 @@ async function pvFinish(step, r, lost, flags) {      // the answer of a step (fr
       Object.assign(pvNote[c.page], {kind: 'warn', replace: 'route', againLabel: 'Route again'});       // R3 / W31: drawn, with the crystal finding open: one click to route again, one to keep it
     }
     if (pvNote[c.page]) { pvNote[c.page].step = step; pvNote[c.page].at = at0; if (r && Array.isArray(r.history) && r.history.length) pvNote[c.page].history = r.history; }       // lets a later success (by button or chat) retire a failure note
-    if (step === 'place' && pvNote[c.page]) {       // the chip opens by itself only when a requirement is not met (kind, not words); every other answer stays closed
-      Object.keys(pvMoreOpen).filter(k => k.startsWith(c.page + ':w')).forEach(k => delete pvMoreOpen[k]);       // a new answer starts from the default groups
-      const need = (pvNote[c.page].items || []).some(i => i && i.kind === 'requirement');
-      if (need) pvChipOpen[c.page] = c.page + ':step'; else if (pvChipOpen[c.page] === c.page + ':step') pvChipOpen[c.page] = '';
+    if (step === 'place' && pvNote[c.page]) {       // C25: the Place result is a closed chip of the notice area, opened by a click: its panel never covers the board by itself
+      Object.keys(pvMoreOpen).filter(k => k.startsWith(c.page + ':w')).forEach(k => delete pvMoreOpen[k]);       // a new answer starts from the default groups (an unmet requirement first)
+      if (pvChipOpen[c.page] === c.page + ':step') pvChipOpen[c.page] = '';
     }
     // a step that failed may still have changed a file (a drawing that does not match the netlist stays on disk): always read again
     try { await refresh(true); } catch (err) { /* the note still says what happened */ }
