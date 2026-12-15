@@ -157,7 +157,7 @@ def _node():
 def _ui(body):
     import test_s4b1_bom_page as h
     keep = h.FILES
-    h.FILES = keep + ("js/views/pins.js", "js/views/previews.js")
+    h.FILES = keep + tuple(f for f in ("js/views/pins.js", "js/views/previews.js") if f not in keep)       # another test module may have added pins.js already
     try:
         return h.node(body)
     finally:
