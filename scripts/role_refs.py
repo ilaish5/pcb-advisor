@@ -279,11 +279,42 @@ def _is_crystal_line(line):
     return str(line.get("kind") or "") == "crystal" or all(re.match(r"^(?:Y|X)\d", str(r), re.I) for r in refs)
 
 
+def _ref_list(refs):
+    """A card's refs as a list: a list, or one string of designators split at commas / spaces; [] for none."""
+    if isinstance(refs, str):
+        refs = re.split(r"[\s,;]+", refs)
+    return [str(r).strip() for r in refs or [] if str(r).strip()] if isinstance(refs, (list, tuple)) else []
+
+
+def delete_of(card):
+    """(line key, refs it takes off, [] = the whole line) when `card` deletes: a bom.delete, or a bom.propose with changes.deleted /
+    changes.remove (store.propose_bom's own reading); None otherwise."""
+    a = card if isinstance(card, dict) else {}
+    key, ch = str(a.get("line") or ""), a.get("changes") if isinstance(a.get("changes"), dict) else {}
+    if not key:
+        return None
+    if a.get("type") == "bom.delete":
+        return key, _ref_list(a.get("refs"))
+    if a.get("type", "bom.propose") == "bom.propose" and (ch.get("deleted") or ch.get("remove")):
+        return key, [] if ch.get("deleted") else _ref_list(ch.get("remove"))
+    return None
+
+
 def apply_cards(lines, cards):
-    """The BOM lines as they will stand once the bom.propose `cards` are applied: [{key, role, refs, ...}]. A card for an unknown line adds one,
-    a card for a known line overrides the fields it sets. Never changes the input."""
+    """The BOM lines as they will stand once the bom.propose / bom.delete `cards` are applied: [{key, role, refs, ...}]. A card for an unknown
+    line adds one, a card for a known line overrides the fields it sets, a delete takes the line (or only its refs) off. Never changes the input."""
     out = {str(l.get("key")): dict(l) for l in lines or [] if isinstance(l, dict) and l.get("key")}
     for a in cards or []:
+        gone = delete_of(a)
+        if gone:
+            key, refs = gone
+            if key in out:
+                keep = [r for r in out[key].get("refs") or [] if r not in refs] if refs else []
+                if keep:
+                    out[key] = {**out[key], "refs": keep}
+                else:
+                    out.pop(key)
+            continue
         key, ch = str((a or {}).get("line") or ""), (a or {}).get("changes")
         if key and isinstance(ch, dict):
             line = {**out.get(key, {"key": key}), **ch}

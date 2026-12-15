@@ -3649,8 +3649,8 @@ def _turn_contract(proj, res, text, generated, review, cancel, rerun):
             if not rows and any(isinstance(a, dict) and a.get("type") == "bom.propose" for a in r.get("actions") or []):
                 rows.extend((l.get("key"), l.get("role"), l.get("refs")) for l in store.bom_lines(proj))
             ls = []
-            if any(isinstance(a, dict) and a.get("type") == "bom.propose" for a in r.get("actions") or []):
-                ls = store.bom(proj, write=False)
+            if any(isinstance(a, dict) and a.get("type") in ("bom.propose", "bom.delete") for a in r.get("actions") or []):
+                ls = store.bom(proj, write=False)       # a delete changes the BOM as much as a card: its gaps are judged on the same lines
 
                 def decap(lines):
                     # the saved BOM's datasheets are keyed by ref: an IC this turn adds has none, so it is "not checked" there -> counts as missing
@@ -3660,7 +3660,8 @@ def _turn_contract(proj, res, text, generated, review, cancel, rerun):
                         # only a datasheet record that says what is missing counts; not_checked alone never does
                         if x.get("status") == "missing" and x.get("missing"):
                             for ref in [s.strip() for s in str(x["ref"]).split(",") if s.strip()]:
-                                out.append((ref, f"{ref}: {', '.join(x['missing'])}"))      # keyed by IC ref only: a narrowed gap is not a new one
+                                # keyed by IC ref only: a narrowed gap is not a new one; the count tells a delete that widens it
+                                out.append((ref, f"{ref}: {', '.join(x['missing'])}", len(x["missing"])))
                     return out
                 return turn_effects.contract_findings(text, generated, review, r, rows, second, ls, decap)
             return turn_effects.contract_findings(text, generated, review, r, rows, second)

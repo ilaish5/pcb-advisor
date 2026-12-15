@@ -248,36 +248,63 @@ def check_counts(res, rows=()):
 
 
 def _cards(res):
-    return [a for a in (res or {}).get("actions") or [] if isinstance(a, dict) and a.get("type") == "bom.propose" and isinstance(a.get("changes"), dict)]
+    """The turn's BOM cards: every bom.propose with changes, and every bom.delete (a delete changes the BOM as much as a card does)."""
+    import role_refs
+    return [a for a in (res or {}).get("actions") or [] if isinstance(a, dict) and (
+        (a.get("type") == "bom.propose" and isinstance(a.get("changes"), dict)) or (a.get("type") == "bom.delete" and role_refs.delete_of(a)))]
 
 
-def check_complete(res, lines=(), decap=None):
-    """After a bom.propose: a gap the cards leave in the BOM that it did not have before: an IC supply pin the datasheet says needs decoupling
-    with no fitting cap (`decap(lines)` -> [(key, text)] or [text], fails closed), a crystal without its two load caps. Gaps are compared by KEY
-    (the ref and what is missing), not by text: a turn that narrows a gap is progress, not a new gap. Strap resistors are judged by the
-    placer / schematic review (they need the netlist). Only NEW gaps count; a gap the BOM already had is not the turn's."""
+# the student's own words ask for a removal: "delete C5", "remove the load caps", "I don't need the LED"; Hebrew: delete / remove / take off /
+# without / not needed, whole words only (a word that only holds those letters, as "cables" or "research", is not one)
+_ASKS_DELETE = re.compile(r"\b(?:delete|deleting|remove|removing|drop|get rid of|take (?:out|off)|without|no need for|(?:do not|don[’']?t) need)\b"
+                          "|\\b(?:\u05de\u05d7\u05e7|\u05dc\u05de\u05d7\u05d5\u05e7|\u05ea\u05de\u05d7\u05e7|\u05ea\u05de\u05d7\u05e7\u05d9|\u05ea\u05de\u05d7\u05e7\u05d5|\u05de\u05d7\u05e7\u05d5|\u05e0\u05de\u05d7\u05e7|\u05d4\u05e1\u05e8|\u05dc\u05d4\u05e1\u05d9\u05e8|\u05ea\u05e1\u05d9\u05e8|\u05ea\u05e1\u05d9\u05e8\u05d9|\u05ea\u05e1\u05d9\u05e8\u05d5|\u05d4\u05e1\u05d9\u05e8\u05d5|\u05d4\u05d5\u05e8\u05d3|\u05dc\u05d4\u05d5\u05e8\u05d9\u05d3|\u05ea\u05d5\u05e8\u05d9\u05d3|\u05ea\u05d5\u05e8\u05d9\u05d3\u05d9|\u05ea\u05d5\u05e8\u05d9\u05d3\u05d5|\u05d4\u05d5\u05e8\u05d9\u05d3\u05d5|\u05d1\u05dc\u05d9|\u05dc\u05d0 \u05e6\u05e8\u05d9\u05da|\u05dc\u05d0 \u05e6\u05e8\u05d9\u05db\u05d4|\u05dc\u05d0 \u05e6\u05e8\u05d9\u05db\u05d9\u05dd)\\b", re.I)
+_KEEP_ASKED = re.compile(r"\b(?:do not|don[’']?t|never|keep)\s+(?:\w+\s+)?(?:delete|remove|drop)\b"
+                         "|\\b(?:\u05d0\u05dc \u05ea\u05de\u05d7\u05e7|\u05d0\u05dc \u05ea\u05de\u05d7\u05e7\u05d9|\u05d0\u05dc \u05ea\u05e1\u05d9\u05e8|\u05d0\u05dc \u05ea\u05e1\u05d9\u05e8\u05d9|\u05d0\u05dc \u05ea\u05d5\u05e8\u05d9\u05d3|\u05d0\u05dc \u05ea\u05d5\u05e8\u05d9\u05d3\u05d9|\u05dc\u05d0 \u05dc\u05de\u05d7\u05d5\u05e7|\u05dc\u05d0 \u05dc\u05d4\u05e1\u05d9\u05e8|\u05dc\u05d0 \u05dc\u05d4\u05d5\u05e8\u05d9\u05d3|\u05ea\u05e9\u05d0\u05d9\u05e8|\u05ea\u05e9\u05d0\u05d9\u05e8\u05d9|\u05dc\u05d4\u05e9\u05d0\u05d9\u05e8)\\b", re.I)
+
+
+def asks_delete(text, generated=False):
+    """True when the student's own typed words ask to delete or remove something: a delete in that turn is theirs and is never fought.
+    A button's text (generated) is not the student's words; "don't delete" / "keep" is not a request to delete."""
+    t = str(text or "")
+    return not generated and bool(_ASKS_DELETE.search(t)) and not _KEEP_ASKED.search(t)
+
+
+def check_complete(res, lines=(), decap=None, asked_delete=False):
+    """After BOM cards (bom.propose / bom.delete): a gap the cards leave in the BOM that it did not have before: an IC supply pin the datasheet
+    says needs decoupling with no fitting cap (`decap(lines)` -> [(key, text[, n missing])] or [text], fails closed), a crystal without its two
+    load caps. Gaps are compared by KEY (the ref), not by text: a turn that narrows a gap is progress, not a new gap. A delete of the agent's
+    that takes a needed part off counts as well, also when the gap was there before and the delete widens it (more missing for that IC, fewer
+    load caps). `asked_delete`: the student asked for a delete in plain words: the turn's deletes are the baseline, never fought; the other
+    cards are still judged. Strap resistors are judged by the placer / schematic review: whether a strap pin needs a resistor at all (or is
+    tied straight to a rail, or driven by another part) is in the netlist, not the BOM. Only NEW gaps count; a gap the BOM already had is not
+    the turn's."""
     import role_refs
     cards = _cards(res)
     if not cards:
         return []
-    before, after = list(lines or []), role_refs.apply_cards(lines, cards)
+    dels = [a for a in cards if role_refs.delete_of(a)]
+    before = role_refs.apply_cards(lines, dels) if asked_delete and dels else list(lines or [])
+    after = role_refs.apply_cards(lines, cards)
+    widen = bool(dels) and not asked_delete           # the agent's own delete: a gap it widens is the turn's
+    tail = ". Add the missing parts in this same turn as value-only cards with role \"needed: ...\"" + (
+        ", or do not delete a part the BOM still needs (delete only what the student asked for)" if widen else "")
     out = []
     try:                           # a crystal gap is new when there was none, or the load caps did not grow
         xb, cb = role_refs.crystal_counts(before)
         xa, ca = role_refs.crystal_counts(after)
         was_gap = bool(xb) and cb < 2 * xb
         grew = xa > xb and ca - cb < 2 * (xa - xb)         # crystals were added without their caps
-        if xa and ca < 2 * xa and (not was_gap or grew):
-            out.append(f"incomplete BOM: the BOM has {xa} crystal(s) and {ca} load capacitor(s): each crystal needs two. "
-                       "Add the missing parts in this same turn as value-only cards with role \"needed: ...\"")
+        if xa and ca < 2 * xa and (not was_gap or grew or (widen and ca < cb)):
+            out.append(f"incomplete BOM: the BOM has {xa} crystal(s) and {ca} load capacitor(s): each crystal needs two" + tail)
     except Exception:              # noqa: BLE001 - a check that cannot run says nothing
         pass
     try:
         def keyed(gs):
-            return [g if isinstance(g, tuple) else (g, g) for g in gs]
-        old = {k for k, _t in keyed((decap or (lambda _l: []))(before))}
-        out.extend(f"incomplete BOM: {t}. Add the missing parts in this same turn as value-only cards with role \"needed: ...\""
-                   for k, t in keyed(decap(after) if decap else []) if k not in old)
+            return [(g + (None,))[:3] if isinstance(g, tuple) else (g, g, None) for g in gs]
+        old = {k: n for k, _t, n in keyed((decap or (lambda _l: []))(before))}
+        for k, t, n in keyed(decap(after) if decap else []):
+            if k not in old or (widen and n is not None and old[k] is not None and n > old[k]):
+                out.append(f"incomplete BOM: {t}" + tail)
     except Exception:              # noqa: BLE001
         pass
     return out
@@ -287,7 +314,7 @@ def contract_findings(text, generated, review, res, rows=(), second=False, lines
     """Every finding of the contract for this turn ([] = the turn may be shown). Never raises. `second`: the repair turn, which is not
     judged on whether it acted."""
     out = []
-    checks = [lambda: check_counts(res, rows), lambda: check_complete(res, lines, decap)]
+    checks = [lambda: check_counts(res, rows), lambda: check_complete(res, lines, decap, asks_delete(text, generated))]
     if not second:
         checks.insert(0, lambda: check_only_talked(text, generated, review, res))
     for check in checks:
