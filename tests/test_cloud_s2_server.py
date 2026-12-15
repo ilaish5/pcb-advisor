@@ -569,19 +569,28 @@ def test_s2_the_banner_before_the_first_save_says_what_really_happens(server, pr
 
 # ---------------------------------------------------------------- S6 review follow-up: no dead end after archiving the last project
 
-def test_s6_archiving_the_only_project_leaves_a_default_project_that_opens(server, home, monkeypatch):
+def test_s6_archiving_the_only_project_ends_on_create_a_project_never_a_new_default(server, home, monkeypatch):
+    """Item 2 of 16/12 replaces the rule of 57406552 (a GET re-made the default project): with no project left the page opens "/", whose start is
+    "Create a project" (boot.js bootNoProject). No request makes the default project again, and New project and Restore work from there."""
     import serve
+    import workspace
     monkeypatch.setattr(serve, "DEFAULT_PROJECT", "demo")
     import project
     project.ensure("demo")
     code, body = post(server, "/api/projects/archive", {"name": "demo"})
-    assert code == 200 and body["projects"] == [] and body["default"] == "demo"
-    code, st = get(server, f"/api/state?project={body['default']}")        # where the page goes next
-    assert code == 200 and st["project"] == "demo"
-    assert get(server, "/api/state")[0] == 200                              # and "/" with no project at all
-    assert get(server, "/api/state?project=temprature-typo")[0] == 404      # a typo stays a 404
+    assert code == 200 and body["projects"] == [] and body["default"] is None          # the page goes to "/" (projGoto(null))
+    code, listed = get(server, "/api/projects")
+    assert code == 200 and listed["projects"] == [] and listed["default"] is None and [a["name"] for a in listed["archive"]] == ["demo"]
+    code, st = get(server, "/api/state?project=demo")
+    assert code == 404 and st["project_missing"] is True
+    code, st = get(server, "/api/state")                                                # "/" with no project at all
+    assert code == 404 and st["project_missing"] is True
+    assert get(server, "/api/state?project=temprature-typo")[0] == 404                  # a typo stays a 404
+    assert not workspace.project_dir("demo").exists()                                   # nothing made it again
     code, new = post(server, "/api/projects/new", {"name": "Next board"})
-    assert code == 200 and new["created"] == "Next-board"
+    assert code == 200 and new["created"] == "Next-board" and not workspace.project_dir("demo").exists()
+    code, back = post(server, "/api/projects/unarchive", {"name": "demo"})
+    assert code == 200 and back["restored"] == "demo" and workspace.project_dir("demo").is_dir()
 
 
 def test_s7_a_second_start_during_a_running_turn_does_not_mark_that_turn(tmp_path):
@@ -603,7 +612,7 @@ def test_s7_a_second_start_during_a_running_turn_does_not_mark_that_turn(tmp_pat
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
     env = dict(os.environ, PCB_ADVISOR_HOME=str(home), PCB_ADVISOR_LOG_DIR=str(home / "logs"))
-    cmd = [sys.executable, str(root / "pcb.py"), "serve", "--port", str(port), "--no-browser", "--quiet"]
+    cmd = [sys.executable, str(root / "pcb.py"), "serve", "--project", "demo", "--port", str(port), "--no-browser", "--quiet"]      # named: made at start
     a = subprocess.Popen(cmd, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     base = f"http://127.0.0.1:{port}"
     try:

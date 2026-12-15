@@ -172,7 +172,8 @@ def test_allow_refuses_compound_and_protected_and_unknown(server, empty):
 
 def test_the_reply_does_not_wait_for_the_memory_rewrite(server, empty, monkeypatch):
     import serve
-    monkeypatch.undo()          # restore the real compact_async; the fixture patched compact_if_due
+    # no monkeypatch.undo() here: it also undid the `home` fixture, so the chat wrote into the real home (16/12); compact_if_due is
+    # replaced below, compact_async stays the real one
     monkeypatch.setattr(serve, "QUIET", True)
     monkeypatch.setattr(serve, "recheck_async", lambda project, key: None)
     release, ran, calls = threading.Event(), threading.Event(), []
