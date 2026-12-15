@@ -1041,7 +1041,12 @@ const PV_NEXT_RUNS = {route: 'route', place: 'place'};       // keyed by the but
   // only the page's own Next button on a page AFTER the layout (Rules, Outputs), and only while the Layout stage has no flag raised (an amber "the board changed: look at the parts" only opens the page);
   // the header's Now button and the Next buttons of Idea, BOM and Schematic never start a run
   const pcbSt = typeof stageOf === 'function' ? stageOf('pcb') : null;
-  if (step && PV_NEXT_FROM.includes(d.stage) && !(pcbSt && pcbSt.state === 'issues') && d.to === 'pcb' && !pvBusy && pvAltiumLinked() && !(step === 'place' && typeof constraintTargetsOpen === 'function' && constraintTargetsOpen().length)) await ACTIONS['altium-step']({}, {step});       // the same path as the Layout button (a partly routed board asks its one question there)
+  if (step && PV_NEXT_FROM.includes(d.stage) && !(pcbSt && pcbSt.state === 'issues') && d.to === 'pcb' && !pvBusy && pvAltiumLinked() && !(step === 'place' && typeof constraintTargetsOpen === 'function' && constraintTargetsOpen().length)) {
+    // the Layout page reads its outline without waiting (afterPcb): Place reads it here first, so the "parts already on the board" question is asked
+    // before the run, with the board as it is now (a null or stale outline would leave the question to the server's refusal, after a progress line)
+    if (step === 'place') await loadPcbOutline();
+    await ACTIONS['altium-step']({}, {step});       // the same path as the Layout button (a partly routed board asks its one question there)
+  }
 }))(ACTIONS['stage-next']);
 onAct('alt-update-now', () => { const b = document.querySelector('[data-alt-update]'); if (b) b.click(); else toast('The saved changes show in the bar at the top: press Update from Altium there.'); });       // the banner's own button (altiumsync.js)
 onAct('altium-save-board', async (el, d) => {       // the click is the consent: Altium saves the board (nothing is lost), then the step runs again
