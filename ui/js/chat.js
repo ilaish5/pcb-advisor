@@ -869,16 +869,6 @@ function chatRecheckHTML(m) {
   const openIdea = btn(he ? '\u05e4\u05ea\u05d9\u05d7\u05ea \u05d4\u05e8\u05e2\u05d9\u05d5\u05df' : 'Open Idea', {size: 'sm', kind: 'link', act: 'chat-recheck-open', title: he ? '\u05dc\u05e9\u05e0\u05d5\u05ea \u05d0\u05ea \u05d4\u05d3\u05e8\u05d9\u05e9\u05d4 \u05d1\u05d3\u05e3 \u05d4\u05e8\u05e2\u05d9\u05d5\u05df' : 'Change the requirement on the Idea page'});
   return `<div class="chat-recheck" role="group" aria-label="${esc(he ? '\u05d3\u05e8\u05d9\u05e9\u05d5\u05ea \u05dc\u05d1\u05d3\u05d9\u05e7\u05d4 \u05de\u05d7\u05d3\u05e9' : 'Requirements to re-check')}"><ul>${rows}</ul><div class="acts">${openIdea}</div></div>`;
 }
-onAct('chat-recheck-ok', async (el, d) => {
-  let st;
-  try { st = await api('/api/idea/item/confirm', {topic: d.topic, seen: d.seen}); } catch (e) {
-    // a changed or already checked requirement: the server said why (409); the note is drawn again from the idea as it is now
-    try { st = await api('/api/state'); } catch (e2) { return; }
-  }
-  setState(st);
-  render(true);
-});
-onAct('chat-recheck-open', () => go('workspace', 'idea'));
 function msgHTML(m, undoTs) {
   if (m.role === 'user' && m.generated) {
     const about = m.about ? ` <span${(CHAT_CHIPS[m.about.kind] || {}).mono ? ' class="m"' : ''}>${esc(m.about.label)}</span>` : '';
@@ -1549,6 +1539,17 @@ onAct('chat-allow', async (el, d, e) => {
   await send(u.text, {ctx: chatCtxOf(u)});
 });
 onAct('chat-render-retry', () => { renderThread(true); });
+/* C14: the re-check note's buttons (chatRecheckHTML) */
+onAct('chat-recheck-ok', async (el, d) => {
+  let st;
+  try { st = await api('/api/idea/item/confirm', {topic: d.topic, seen: d.seen}); } catch (e) {
+    // a changed or already checked requirement: the server said why (409); the note is drawn again from the idea as it is now
+    try { st = await api('/api/state'); } catch (e2) { return; }
+  }
+  setState(st);
+  render(true);
+});
+onAct('chat-recheck-open', () => go('workspace', 'idea'));
 onAct('queue-remove', async (el, d, e) => { chatQueue = chatQueue.filter(q => String(q.id) !== d.qid); renderThread(true); });
 // Settings › Engine: the page, then the row that picks the engine
 onAct('chat-settings', async (el, d, e) => {
