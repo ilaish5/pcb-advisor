@@ -389,3 +389,15 @@ def test_strap_resistors_are_not_a_bom_gap_a_strap_tied_straight_to_a_rail_needs
     res = {"actions": [{"type": "bom.propose", "line": "u1", "changes": {"refs": ["U1"], "mpn": "STM32F411CEU6", "kind": "ic"}}]}
     assert te.check_complete(res, []) == []
 
+
+def test_no_swap_check_a_build_not_known_verdict_is_not_a_failure(tmp_path, monkeypatch):
+    """C13: the only offline verdict is "known to build" / "not known"; a part with package "SMD" and no downloaded data is "not known" yet
+    builds from its live download (the C13 card itself). A re-run on that verdict would send back a good swap, so there is no swap check."""
+    import partlib
+    monkeypatch.setattr(partlib, "library_dir", lambda p: tmp_path)
+    known, why = partlib.build_known("p", {"package": "SMD", "lcsc": "C111196"})
+    assert known is False and "may still work" in why
+    a = {"type": "bom.propose", "line": "j3", "changes": {"mpn": "A", "package": "SMD", "lcsc": "C111196"}}
+    b = {"type": "bom.propose", "line": "j3", "changes": {"mpn": "B", "package": "0402"}}
+    assert te.contract_findings("swap J3", False, False, {"actions": [a, b]}, lines=[{"key": "j3", "refs": ["J3"]}]) == []
+    assert not hasattr(te, "check_swap")
