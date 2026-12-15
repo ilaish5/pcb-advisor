@@ -116,7 +116,7 @@ function runBusyWhy() {
    context all read it: {to: page, label: what}. On the page that item is on, the chip says it and there is no second button. */
 function nextStepOf() {
   const top = nowList()[0];
-  return top && STAGE_TITLES[top.page] ? {id: top.id, to: top.page, label: top.what, why: top.why || ''} : null;
+  return top && STAGE_TITLES[top.page] ? {id: top.id, to: top.page, label: top.what, why: top.why || '', run: top.run || null} : null;
 }
 function stageNextBtn(id) {
   const n = nextStepOf();
@@ -125,8 +125,9 @@ function stageNextBtn(id) {
   // after a finished build the way on is the filled button (the BOM stage may read done, so nothing else on the page is filled)
   const rows = id === 'bom' && S && Array.isArray(S.bom) ? S.bom.filter(l => l && !l.dnp && !l.nobuy) : [];
   const built = n.to === 'sch' && rows.length > 0 && rows.every(l => l.library === 'ok' || l.library === 'std') && !(typeof libBusyNow === 'function' && libBusyNow());
-  // the action name only when the click really runs it: the same condition as views/previews.js (Rules / Outputs page, Layout open, Altium linked, nothing running, no open constraint targets for placing); otherwise the button only moves
-  const runKey = {'Route the board': 'route', 'Place parts': 'place'}[String(n.label || '').trim()] || null;
+  // which step the click starts comes from the server's record (stages.py RUNS: now[0].run), never from the label; it runs only under the same
+  // condition as views/previews.js (Rules / Outputs page, Layout open, Altium linked, nothing running, no open constraint targets for placing); otherwise the button only moves
+  const runKey = n.run || null;
   const pcbSt = typeof stageOf === 'function' ? stageOf('pcb') : null;
   const canRun = !!runKey && (id === 'rules' || id === 'outputs') && n.to === 'pcb' && !(pcbSt && pcbSt.state === 'issues') && !(typeof pvBusy !== 'undefined' && pvBusy)
     && typeof pvAltiumLinked === 'function' && pvAltiumLinked() && !(runKey === 'place' && typeof constraintTargetsOpen === 'function' && constraintTargetsOpen().length);

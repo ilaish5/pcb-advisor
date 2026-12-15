@@ -1,13 +1,15 @@
 """Stream A: the stage model. One server-derived stages[] that every dot, Next button and gate reads, instead of each view guessing from
 the data it happens to hold. Registered with ext.MODEL (model keys: rev, stages, stage_sheets, board_check).
 
-    stages: [{id, state, severity, reason, open, gate: {blocked, why, page, gaps?}, next: {label, act}, primary}]
+    stages: [{id, state, severity, reason, open, gate: {blocked, why, page, gaps?}, next: {label, act, run?}, primary}]
       state     not_started | in_progress | issues | clean | blocked
       severity  "" | "warn" | "bad": the dot's colour when the state is not clean (clean is green, blocked is red, not_started is neutral)
       open      the number the dot's hint shows (what is left to do), 0 when none
       primary   true for the stage of now[0] (derive_now): where the work goes on; the header, the rail and Next all agree
-    now: [{id, what, why, page, act, blocks, tone}]: THE one ranked list of what the student can do (blockers, waiting proposals,
+    now: [{id, what, why, page, act, blocks, tone, run?}]: THE one ranked list of what the student can do (blockers, waiting proposals,
       pins to check, the rest). Derived only from the facts the model already holds; no new store.
+      run   set on a next record (and the now item made from it) only when a Next click on another page really starts that step (a key of
+            RUNS); the page's Next button reads it (ui/js/shell.js stageNextBtn), never the label. Every other next only moves to its page.
     rev: a digest of name / size / mtime of the files the stages are made from. Stat only: it is computed on every poll.
 
 Nothing here is a new fact: each rule reads a number the model already holds (or the board log, or the gate store.manufacturing_warning).
@@ -24,6 +26,9 @@ import pinnames  # noqa: E402
 import store  # noqa: E402
 
 ORDER = ("idea", "bom", "sch", "pcb", "rules", "outputs", "checks")
+# The steps a Next click on another page (Rules, Outputs) starts, with the one label that names each (ui/js/views/previews.js PV_NEXT_RUNS).
+# A Layout stage with a flag raised (state "issues") only opens the page: the student looks first, so those records carry no run.
+RUNS = {"place": "Place parts", "route": "Route the board"}
 LABELS = {"idea": "Idea", "bom": "BOM", "sch": "Schematic", "pcb": "Layout", "rules": "Rules", "outputs": "Outputs", "checks": "DFM"}
 STATES = ("not_started", "in_progress", "issues", "clean", "done", "blocked")       # done: the work is finished and every open item was accepted on purpose (green, with the accepted risks named)
 
@@ -275,7 +280,7 @@ def pcb_stage(project, model, lt):
     if not placed:
         if store.draft_parts(project):           # place_pcb refuses a draft schematic: the first step is on the Schematic page
             return _stage("pcb", "not_started", "Parts not placed yet; the schematic is still a draft", next_={"label": "Build the library, draw again", "act": "go:sch"})
-        return _stage("pcb", "not_started", "Parts not placed yet", next_={"label": "Place parts", "act": "go:pcb"})
+        return _stage("pcb", "not_started", "Parts not placed yet", next_={"label": "Place parts", "act": "go:pcb", "run": "place"})
     try:
         from altium import bridge
         off = bridge.off_board_line(bridge.parts_off_board(project))
@@ -309,7 +314,7 @@ def pcb_stage(project, model, lt):
         if changed:
             return _stage("pcb", "issues", "The board changed since the last step (the outline was resized or the board was edited): look at the parts, place them again if they do not fit, then route",
                           "warn", 1, next_={"label": "Route the board", "act": "go:pcb"})
-        return _stage("pcb", "in_progress", "Placed, not routed yet", next_={"label": "Route the board", "act": "go:pcb"})
+        return _stage("pcb", "in_progress", "Placed, not routed yet", next_={"label": "Route the board", "act": "go:pcb", "run": "route"})
     open_nets = list(((route or {}).get("summary") or {}).get("open_nets") or []) if route and route.get("ok") else []
     if open_nets:
         return _stage("pcb", "issues", f"{_plural(len(open_nets), 'net')} left open: {', '.join(open_nets[:6])}", "bad", len(open_nets), next_={"label": "Finish the routing", "act": "go:pcb"})
@@ -658,7 +663,7 @@ def outputs_stage(project, model):
             # "not started", neutral, with no count: a new project must not open on a red 1
             st = _stage("outputs", "not_started", "Not started yet: the board has not been placed, routed or checked",
                         gate={"blocked": True, "why": why, "page": "pcb", "quiet": True, "design": "", "board_started": False},
-                        next_={"label": "Place parts", "act": "go:pcb"})
+                        next_={"label": "Place parts", "act": "go:pcb", "run": "place"})
             st["pins_warning"] = warn
             st["readiness"] = ready
             st.update(board_open=board_open, board_open_kind=board_kind, cpl_flags=cpl_flags)
@@ -685,7 +690,7 @@ def outputs_stage(project, model):
         if label == NO_PROJECT:        # the control that unblocks it is the Layout page's link / create button
             page = gate["page"] = "pcb"
         st = _stage("outputs", "blocked", why, "bad", len(gaps["open"]) + len(gaps["unlisted"]) + len(gaps["pads"]) + len(gaps["nopad"]) or 1, gate=gate,
-                    next_={"label": label, "act": "go:" + page})
+                    next_={"label": label, "act": "go:" + page, "run": "route" if label == RUNS["route"] else None})
         st["pins_warning"] = warn
         st["readiness"] = ready
         st.update(board_open=board_open, board_open_kind=board_kind, cpl_flags=cpl_flags)
@@ -846,8 +851,11 @@ def _idea_changed_item(summary):
     return _item("idea:changed", f"Changed since you confirmed: {shown}; re-confirm it", why, "idea", tone="warn")
 
 
-def _item(id_, what, why, page, act=None, blocks=False, tone=""):
-    return {"id": id_, "what": what, "why": why, "page": page, "act": act or "go:" + page, "blocks": bool(blocks), "tone": tone}
+def _item(id_, what, why, page, act=None, blocks=False, tone="", run=None):
+    it = {"id": id_, "what": what, "why": why, "page": page, "act": act or "go:" + page, "blocks": bool(blocks), "tone": tone}
+    if run:
+        it["run"] = run         # the click starts this step (RUNS): only when the item says the next record's own words
+    return it
 
 
 def idea_open_count(idea):
@@ -912,7 +920,8 @@ def derive_now(model, stages, pins=0, idea_change=None):
         elif sid == "bom" and what == "Review the BOM" and st.get("reason"):
             what = f"Review the BOM: {st['reason']}"           # E-#8: the item says why it stays, from the very state that keeps it
         item = _item("stage:" + sid, what, st.get("reason") or "", page, act, blocks,
-                     "bad" if blocks else ("warn" if st.get("severity") == "bad" else (st.get("severity") or "")))
+                     "bad" if blocks else ("warn" if st.get("severity") == "bad" else (st.get("severity") or "")),
+                     nxt.get("run") if what == nxt.get("label") else None)
         if blocks:
             blockers.append(item)
         elif sid == "sch" and st["state"] == "issues":
