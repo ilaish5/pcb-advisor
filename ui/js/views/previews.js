@@ -919,10 +919,25 @@ const pvLastRun = {};       // per step: the resize and ignoreHand of its last r
 /* C4: Place on a board that already holds placed parts always ends in the replace question. The page knows it (the outline's count of parts), so the
    question comes FIRST, with no progress line flashing before it. Unknown count: the server's own refusal asks, as before. */
 const pvAsksFirst = (step, replace, outline) => step === 'place' && !replace && !!outline && outline.parts > 0;
+/* 4.4: before that question the server is asked, read only, whether Place would refuse for another reason (a draft schematic, a part not drawn,
+   a constraint with no part, footprint errors, the layer count). Such a refusal shows at once, as a refused Place shows it, and nothing is asked.
+   A check that fails or cannot be reached never stops Place: the question comes as before and the Place checks everything itself.
+   The answer is an object ({can_place, refusal, ...}) so it can carry more later. pvChecking: a second click while it runs does nothing. */
+let pvChecking = false;
+async function pvPlaceRefusal() {
+  pvChecking = true;
+  try {
+    const r = await api('/api/altium/place-check', undefined, {soft: true});
+    return r && r.can_place === false && r.refusal && r.refusal.error ? r.refusal : null;
+  } catch (err) { return null; } finally { pvChecking = false; }
+}
 async function pvRunStep(step, replace, partial, closeAltium, resize, ignoreHand, discardUnsynced, situs) {
   const c = PV_STEPS[step];
-  if (pvBusy) return;
+  if (pvBusy || pvChecking) return;
   if (pvAsksFirst(step, replace, pcbOutline)) {
+    const refused = await pvPlaceRefusal();
+    if (pvBusy) return;
+    if (refused) { await pvFinish(step, refused, false, {replace: false}); return; }
     const n = pcbOutline.parts;
     const ans = await askConfirm({title: 'Place the parts again?', text: `The board already holds ${n === 1 ? '1 placed part' : n + ' placed parts'}. ` + pvAskOf(step),
       confirm: ignoreHand ? 'Replace the placement, move every part anew' : 'Replace the placement, keep my hand moves'});
@@ -1083,8 +1098,13 @@ function pvCloseRetryAsk(step, d, outline, last) {
     text: 'Altium is not responding. Closing it loses any work in it that you have not saved. Altium is then opened again and this step runs again.' + also};
 }
 onAct('altium-close-retry', async (el, d, e) => {
-  if (el.disabled || pvBusy || !PV_STEPS[d.step]) return;
+  if (el.disabled || pvBusy || pvChecking || !PV_STEPS[d.step]) return;
   const last = pvLastRun[d.step] || {};
+  if (d.step === 'place') {       // 4.4: an unrelated refusal comes before the question here too (the check needs no Altium)
+    const refused = await pvPlaceRefusal();
+    if (pvBusy) return;
+    if (refused) { await pvFinish(d.step, refused, false, {replace: false}); return; }
+  }
   const q = pvCloseRetryAsk(d.step, d, pcbOutline, last);
   const pick = await askChoice(q);
   if (pick !== true || pvBusy) return;

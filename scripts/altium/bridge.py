@@ -3836,28 +3836,14 @@ def place_on(prj, pcb, pcblib, parts, size=None, clearance_mm=0.0, replace=False
     from altium import layout
     from altium.pcbdoc import read_pcbdoc
     prj, pcb, pcblib = pathlib.Path(prj), pathlib.Path(pcb), pathlib.Path(pcblib)
-    if not pcblib.is_file():
-        raise Fixable("prereq.library_not_built", "The project library is not built yet: run library.build first, the footprints are placed from it.")
-    if not parts:
-        raise Fixable("prereq.no_netlist", "There are no parts in the netlist to place: write the netlist first (netlist.write).")
-    bad = layout.text_problems(parts)
-    if bad:
-        raise BridgeError("; ".join(bad[:6]))
-    fps = {f["name"]: f for f in read_pcblib(pcblib)["footprints"]}
+    fps = _place_inputs(pcb, pcblib, parts, layers)       # the refusals before any Altium command (place_check runs the same)
     for name in model_said:                    # the library line already says this footprint's 3D model is in the wrong place (one rule, one finding)
         if name in fps:
             fps[name]["model_said"] = True
-    missing = sorted({p["ref"] for p in parts if p.get("footprint") not in fps})
-    if missing:
-        raise Fixable("prereq.library_not_built", f"No footprint in the project library for {', '.join(missing[:8])}: run library.build first.")
     ph = phases(5)
     ph.go("Checking the board and the library before placing")
     lost = _routing_lost(pcb) if pathlib.Path(pcb).is_file() else {}
     routed = _routing_words(lost)
-    if pathlib.Path(pcb).is_file():
-        why_stack = stack_mismatch(layers, _stack_count(pcb))
-        if why_stack:
-            raise BridgeError(why_stack[0].upper() + why_stack[1:] + ". Nothing was changed.")
     try:
         log = run_commands([("PROJECT", str(prj)), ("PCBCHECK", str(pcb), "1" if replace else "0")])     # Altium's own view first
     except BridgeError as exc:
@@ -4010,16 +3996,12 @@ def place_on(prj, pcb, pcblib, parts, size=None, clearance_mm=0.0, replace=False
             "mechanical": {"holes": [h["ref"] for h in holes], "keepouts": [k["ref"] for k in keepouts]}}
 
 
-def place_pcb(project, replace=False, keep_hand=True):
-    """altium.place_pcb: the netlist's parts on the project's PcbDoc (footprints from the project PcbLib, linked and netted like
-    Update PCB does it), board outline from the idea's board size when the PcbDoc has none yet."""
-    prj = _linked(project)
-    pcb = _project_pcb(project)
-    from altium import route_cache
-    route_cache.clear(store.pdir(project))      # a placed board never keeps an old route plan
-    lp = library_paths(project)
-    parts = _netlist_parts(project)
-    refuse_footprint_errors(project, {p["ref"] for p in parts}, "place")
+def _place_file_refusals(project, prj, parts, footprints=True):
+    """The refusals of Place that the project's files decide (no Altium command): footprints with converter errors, a draft schematic, parts
+    the schematic does not hold yet. Raises BridgeError; reads only. place_pcb and place_check both run it, so the rules live here once.
+    footprints=False: the footprint check is left to the run (a library build planned before it makes the footprints anew)."""
+    if footprints:
+        refuse_footprint_errors(project, {p["ref"] for p in parts}, "place")
     draft = store.draft_parts(project)
     if draft:           # the one place a draft schematic stops work: the redraw that replaces a placeholder gives the part a new schematic id
         refs = [x["ref"] for x in draft]
@@ -4033,6 +4015,66 @@ def place_pcb(project, replace=False, keep_hand=True):
         raise BridgeError("The schematic is not drawn in Altium for " + ", ".join(undrawn[:8]) + (" ..." if len(undrawn) > 8 else "")
                           + ": draw it first (altium.draw_schematic, with the student's agreement). A part placed without the link to its "
                           "schematic symbol is duplicated by the first Update PCB. Nothing was changed.")
+
+
+def _place_inputs(pcb, pcblib, parts, layers, library=True):
+    """The refusals place_on makes before its first Altium command: no library, no parts, text Altium cannot take, a footprint the library
+    lacks, a board file whose layer count the project does not match. Raises; reads only. Returns {footprint name: footprint} of the PcbLib
+    ({} with library=False: the library checks are left to the run, which builds a missing library or part first)."""
+    from altium import layout
+    if library and not pcblib.is_file():
+        raise Fixable("prereq.library_not_built", "The project library is not built yet: run library.build first, the footprints are placed from it.")
+    if not parts:
+        raise Fixable("prereq.no_netlist", "There are no parts in the netlist to place: write the netlist first (netlist.write).")
+    bad = layout.text_problems(parts)
+    if bad:
+        raise BridgeError("; ".join(bad[:6]))
+    fps = {}
+    if library:
+        fps = {f["name"]: f for f in read_pcblib(pcblib)["footprints"]}
+        missing = sorted({p["ref"] for p in parts if p.get("footprint") not in fps})
+        if missing:
+            raise Fixable("prereq.library_not_built", f"No footprint in the project library for {', '.join(missing[:8])}: run library.build first.")
+    if pcb is not None and pathlib.Path(pcb).is_file():
+        why_stack = stack_mismatch(layers, _stack_count(pcb))
+        if why_stack:
+            raise BridgeError(why_stack[0].upper() + why_stack[1:] + ". Nothing was changed.")
+    return fps
+
+
+def place_check(project, plan=()):
+    """Read-only: raises the refusal Place would give before its first Altium command (BridgeError, the same words), else returns None.
+    Writes nothing, sends Altium nothing, takes no lock: the page asks this before its "Place the parts again?" question, so an unrelated
+    refusal comes first. The same functions as place_pcb / place_on (_place_file_refusals, _place_inputs, constraints.blocking).
+    plan: the preparations the step button runs before Place (serve.step_plan): with "library.build" the library checks are left to the run,
+    with "altium.add_pcb" the board file checks. A part missing from the library is never a refusal here: the button builds it first.
+    Not checked (they need Altium or happen during the run): a board that is open and unsaved, parts or copper already on the board, the
+    outline, room for the parts."""
+    plan = set(plan or ())
+    prj = _linked(project)
+    pcb = None if "altium.add_pcb" in plan else _project_pcb(project)
+    parts = _netlist_parts(project)
+    building = "library.build" in plan
+    _place_file_refusals(project, prj, parts, footprints=not building)
+    import constraints
+    unbound = constraints.blocking(project)          # reads only (names resolve in memory); place_pcb binds them first, which changes no answer
+    if unbound:
+        raise BridgeError(unbound)
+    import project as projects_mod
+    _place_inputs(pcb, library_paths(project)["pcblib"], parts, projects_mod.layers(project), library=False)
+    return None
+
+
+def place_pcb(project, replace=False, keep_hand=True):
+    """altium.place_pcb: the netlist's parts on the project's PcbDoc (footprints from the project PcbLib, linked and netted like
+    Update PCB does it), board outline from the idea's board size when the PcbDoc has none yet."""
+    prj = _linked(project)
+    pcb = _project_pcb(project)
+    from altium import route_cache
+    route_cache.clear(store.pdir(project))      # a placed board never keeps an old route plan
+    lp = library_paths(project)
+    parts = _netlist_parts(project)
+    _place_file_refusals(project, prj, parts)
     import constraints
     constraints.bind_when_bom_settled(project)
     unbound = constraints.blocking(project)      # a confirmed constraint with no part would be silently dropped by the placer

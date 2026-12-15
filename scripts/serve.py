@@ -2108,6 +2108,29 @@ def step_refusal(project, step, data=None):
     return button_words(store.manufacturing_block(project)) if step == "outputs" else ""
 
 
+def place_check(project):
+    """Read only: would the Place button refuse before Altium is asked anything? The page asks this before its one question ("Place the parts
+    again?"), so an unrelated refusal comes at once, in the shape a refused Place has: {"can_place": False, "refusal": {"error": ...}}, the
+    same words as step_refusal / _step_failed give it. The same checks in the same order as run_step_button: step_refusal, then
+    bridge.place_check with the preparations step_plan would run first. Writes nothing, starts no Altium command, takes no step lock.
+    A check that cannot be made answers {"can_place": None}: the page then goes on as before and the Place itself checks everything.
+    An object on purpose: later answers can carry more (the parts moved by hand) without a new call."""
+    from altium import bridge
+    out = {"can_place": True, "refusal": None}
+    try:
+        why = step_refusal(project, "place")
+        if why:
+            return {**out, "can_place": False, "refusal": {"error": why}}
+        bridge.place_check(project, step_plan(project, "place"))
+    except (bridge.BridgeError, bridge.AltiumReadError, OSError) as exc:
+        if isinstance(exc, bridge.BridgeError) and not NEEDS_LIBRARY.search(str(exc)):       # a part missing from the library: the button builds it first
+            return {**out, "can_place": False, "refusal": {"error": button_words(str(exc))}}
+        return {**out, "can_place": None, "unchecked": _short(str(exc))}
+    except Exception as exc:       # noqa: BLE001 - the check never blocks Place by itself
+        return {**out, "can_place": None, "unchecked": f"{type(exc).__name__}: {_short(str(exc))}"}
+    return out
+
+
 _RUN_SEQ = itertools.count(1)
 
 
@@ -4830,6 +4853,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, {"exports": files})
         if path == "/api/library/progress":          # what the running library build is doing now (the BOM page's live line)
             return self._send(200, dict(LIB_PROGRESS.get(self.project()) or {"running": False}))
+        if path == "/api/altium/place-check":        # read only: the refusal a Place would give before Altium is asked anything (the page asks it before its question)
+            return self._send(200, place_check(self.project()))
         if path == "/api/altium/step-status":        # the live list of the button run for this project (see step_status); take=1 reads a finished run once
             return self._send(200, step_status(self.project(), take=self.query("take") == "1"))
         if path == "/api/altium/outputs":            # what Altium's outputs folder holds now (folders, file counts, newest time)
