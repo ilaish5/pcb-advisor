@@ -303,6 +303,9 @@ button.src.broken{color:var(--bad)}
 .empty p{color:var(--ink-3)}
 .empty .acts{margin-top:8px}
 .empty .limits{font-size:var(--t-sm);max-width:52ch;margin-inline:auto}
+/* boot.js bootNoProject: the start page when no project exists yet */
+.boot-start{min-height:100vh;display:grid;align-content:center;gap:4px;padding:24px}
+.boot-start .boot-arch{text-align:center;color:var(--ink-3);font-size:var(--t-sm)}
 .spin{width:14px;height:14px;border-radius:50%;border:2px solid var(--line-2);border-top-color:var(--ink-2);animation:spin .7s linear infinite;flex:none}
 @keyframes spin{to{transform:rotate(360deg)}}
 .loading{display:flex;align-items:center;gap:10px;color:var(--ink-3);font-size:13px;padding:16px 0}

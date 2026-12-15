@@ -21,11 +21,11 @@ def _node_ok():
     return bool(shutil.which("node")) and subprocess.run(["node", "-e", "require('playwright')"], capture_output=True).returncode == 0
 
 
-def _browser(script, *extra):
+def _browser(script, *extra, server="chat_stream_server.py"):
     """Run one tests/e2e_js script in Chromium against the real UI server (skipped only when node or its playwright module is absent)."""
     if not _node_ok():
         pytest.skip("node or its playwright module is not available")
-    srv = subprocess.Popen([sys.executable, str(E2E / "chat_stream_server.py")], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+    srv = subprocess.Popen([sys.executable, str(E2E / server)], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
                            env={**os.environ, "U02_LIFETIME": "150"})
     try:
         url = srv.stdout.readline().strip()
@@ -110,3 +110,14 @@ def test_c9_the_library_model_match_and_unverified_pins_say_why():
     assert ">match the model, not a datasheet<" in cell
     cell = _st("{pins_status: 'unverified', pins_issues: 'the pins on the sheet changed since they were checked against the datasheet: press Re-check datasheets'}", w)
     assert "Verify pins" in cell and ">pins changed since the check<" in cell
+
+
+# ---------------------------------------------------------------- boot.js with no project
+
+def test_no_project_opens_the_create_a_project_start_in_the_browser():
+    _browser("no_project_start.js", server="no_project_server.py")
+
+
+def test_boot_has_no_demo_fallback():
+    boot = (JS / "boot.js").read_text(encoding="utf-8")
+    assert "'demo'" not in boot and "bootNoProject()" in boot
