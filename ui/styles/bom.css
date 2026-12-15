@@ -21,6 +21,13 @@ tr.ptr.flash td{background:var(--sig-soft);transition:background .3s}
 .bom-tbl .main,.bom-tbl .sub{display:block;overflow:hidden;text-overflow:ellipsis}
 .bom-tbl .sub{font-size:12px;color:var(--ink-3)}
 .bom-tbl td.bom-ref{max-width:120px;overflow:hidden;text-overflow:ellipsis;font-family:var(--f-mono);font-weight:600}
+/* C8: the row itself opens nothing; the Ref button (with its chevron) opens the part panel */
+.bom-tbl.rows tbody tr{cursor:default}
+.bom-open{display:inline-flex;align-items:center;gap:2px;max-width:100%;padding:1px 2px;margin:-1px -2px;border:0;border-radius:var(--r-sm);background:none;color:inherit;font:inherit;cursor:pointer}
+.bom-open-t{overflow:hidden;text-overflow:ellipsis}
+.bom-open .bom-open-i{flex:none;width:14px;height:14px;color:var(--ink-3)}
+.bom-open:hover .bom-open-t{text-decoration:underline}
+.bom-open:hover .bom-open-i{color:var(--ink)}
 .bom-tbl td.c-mdl .mdls{flex-wrap:nowrap;min-width:0;gap:0}
 .bom-tbl td.c-mdl .mic{width:24px;height:24px}
 .bom-tbl td.c-mdl .mic-g{width:19px;height:19px}
@@ -39,7 +46,7 @@ tr.ptr.flash td{background:var(--sig-soft);transition:background .3s}
 @media (max-width:520px){.bom-scroll{padding:0 10px}}
 @container (max-width:480px){.bom-tbl th,.bom-tbl td{padding-left:5px;padding-right:5px}}
 
-/* a narrow sheet: the action icons give way to the row click (the part panel has Ask and Alternatives) */
+/* a narrow sheet: the action icons give way to the Ref button (the part panel has Ask and Alternatives) */
 @container (max-width:560px){.bom-tbl th:last-child,.bom-tbl td:last-child{display:none}}
 
 .bom-foot{flex:none;margin:0;padding:8px 24px;border-top:1px solid var(--line);font-size:12px;color:var(--ink-3)}

@@ -117,7 +117,7 @@ function bomStatus(l) {
    the pin tags would otherwise hide. The words are the same as in the build banner. */
 function bomLibNoteTag(l) {
   const r = bomLibRow(l), what = (r && r.issue_what) || [];
-  return what.length ? tag('Check: ' + what.join(', '), 'warn', ((r.issue_list || []).join(' ') || what.join('; ')) + ' Click the row for the details.') : '';
+  return what.length ? tag('Check: ' + what.join(', '), 'warn', ((r.issue_list || []).join(' ') || what.join('; ')) + ' Press Details for the notes.') : '';
 }
 function bomModels(l) {
   const r = bomLibRow(l);
@@ -153,12 +153,12 @@ function bomRow(l) {
   const supExtra = (sn != null ? ` <span class="bom-stock-n num muted" title="Stock the last check found">${esc(num(sn))}</span>` : '') +
     (noPn ? ' ' + btn('Find a part', {kind: 'line', size: 'sm', act: 'bom-find-mpn', line: l.key, title: 'Ask the agent to propose a part number for this line. You approve it as usual.'}) : '');
   return `<tr data-key="${esc(l.key)}" tabindex="0" class="${picked ? 'sel' : ''}${q ? '' : ' off'}">
-    <td class="bom-ref" title="${esc(refs.join(', '))}">${esc(label)}</td>
+    <td class="bom-ref"><button type="button" class="bom-open" tabindex="-1" data-act="bom-show-row" data-line="${esc(l.key)}" title="${esc(refs.join(', ') + ': open the details')}" aria-label="${esc(`Details of ${label}`)}"><span class="bom-open-t">${esc(label)}</span>${icon('chevr', 'bom-open-i')}</button></td>
     <td class="c-part" title="${esc([l.description, mpn, maker, l.package, l.library_type].filter(Boolean).join(' · '))}"><span class="main">${esc(main)}</span>${sub ? `<span class="sub m">${esc(sub)}</span>` : ''}</td>
     <td class="num">${l.dnp ? 'DNP' : q || '—'}</td>
     <td class="c-mdl">${bomModels(l)}</td>
     <td class="c-sup">${supCell}${supExtra}</td>
-    <td class="c-st">${tag(st.text, stTone, st.say + (stTone ? ' Click the row for the details.' : ''))}${noteTag}${stAct}${l.role_finding ? tag('Check qty', 'warn', l.role_finding) : ''}${orphan ? tag('not on any sheet', 'warn', `${label} is on no schematic sheet. If it is not part of the design, delete it (Undo puts it back).`) : ''}</td>
+    <td class="c-st">${tag(st.text, stTone, st.say + (stTone ? ' Click the Ref to open the details.' : ''))}${noteTag}${stAct}${l.role_finding ? tag('Check qty', 'warn', l.role_finding) : ''}${orphan ? tag('not on any sheet', 'warn', `${label} is on no schematic sheet. If it is not part of the design, delete it (Undo puts it back).`) : ''}</td>
     <td><div class="row-acts">${orphan ? btn('', {icon: 'trash', size: 'sm', title: `Delete ${label} from the BOM`, act: 'bom-delete', line: l.key}) : ''}${btn('', {icon: 'chat', size: 'sm', title: `Ask about ${label}`, act: 'ask-part', line: l.key})}${btn('', {html: BOM_SWAP, cls: 'icon', size: 'sm', title: 'Alternatives', 'aria-label': `Alternatives for ${label}`, act: 'alts', line: l.key})}</div></td></tr>`;
 }
 /* Two header buttons, side by side and always there: Check stock (the BOM's) and Build library (the models'). viewHeader has one
@@ -544,8 +544,8 @@ document.addEventListener('keydown', e => {
     if (next) { e.preventDefault(); next.focus(); }
   }
 });
-document.addEventListener('click', e => {      // picking a row hands the slot back to the inspector
-  if (bomDrawer && e.target.closest && e.target.closest('.bom-view tbody tr[data-key]') && !e.target.closest('button')) {
+document.addEventListener('click', e => {      // opening a part (its Ref button, its Details button) hands the slot back to the inspector
+  if (bomDrawer && e.target.closest && e.target.closest('.bom-view tbody tr[data-key] [data-act="bom-show-row"]')) {
     bomDrawer = null; bomPrevSel = null;
     const el = $('.bom-drawer');
     if (el) el.remove();
