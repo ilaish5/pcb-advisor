@@ -846,6 +846,39 @@ function chatConvIsHe(history) {
   const typed = (history || []).filter(x => x.role === 'user' && !x.generated && x.text).map(x => x.text);
   return chatIsHe(typed.slice(-3).join(' '));
 }
+/* C14: the server's "re-checking" note (record.recheck = the topics a part change un-verified) carries its actions here: each requirement's own
+   words with its own Still true (the click confirms that text only, never one the student did not see), and one Open Idea. Drawn from the
+   idea as it is now: a requirement no longer waiting (answered on either page, changed, gone) or listed again by a newer note has no live
+   button, after a reload too. */
+function chatRecheckItems(m) {
+  if (!m || !Array.isArray(m.recheck) || !m.recheck.length) return [];
+  const chat = (typeof S !== 'undefined' && S && S.chat) || [], at = chat.findIndex(x => x === m || (x && x.recheck === m.recheck));      // msgHTML draws a copy: its recheck list is the record's own
+  const items = (S && S.idea && S.idea.agreed) || [];
+  const newer = t => chat.slice(at + 1).some(x => x && x.role === 'agent' && Array.isArray(x.recheck) && x.recheck.includes(t));
+  return m.recheck.map(t => items.find(i => i && i.topic === t))
+    .filter(i => i && i.status === 'unverified' && !(at >= 0 && newer(i.topic)));
+}
+function chatRecheckHTML(m) {
+  const open = chatRecheckItems(m);
+  if (!open.length) return '';
+  const he = chatConvIsHe(S.chat);
+  const rows = open.map(i => `<li class="chat-recheck-row" data-topic="${esc(i.topic)}"><span dir="auto"><b>${esc(i.topic)}</b>: ${esc(i.text || '')}</span>` +
+    (i.unverified_reason ? ` <span class="muted" dir="auto">(${esc(i.unverified_reason)})</span>` : '') + ' ' +
+    btn(he ? '\u05e2\u05d3\u05d9\u05d9\u05df \u05e0\u05db\u05d5\u05df' : 'Still true', {size: 'sm', kind: 'line', icon: 'check', act: 'chat-recheck-ok', topic: i.topic, seen: i.text || '',
+      title: he ? '\u05d1\u05d3\u05e7\u05ea \u05de\u05d5\u05dc \u05d4\u05d7\u05dc\u05e7 \u05d4\u05d7\u05d3\u05e9: \u05d4\u05d3\u05e8\u05d9\u05e9\u05d4 \u05e0\u05e9\u05d0\u05e8\u05ea \u05db\u05de\u05d5 \u05e9\u05d4\u05d9\u05d0' : 'You checked it against the new part: keep this requirement as written'}) + '</li>').join('');
+  const openIdea = btn(he ? '\u05e4\u05ea\u05d9\u05d7\u05ea \u05d4\u05e8\u05e2\u05d9\u05d5\u05df' : 'Open Idea', {size: 'sm', kind: 'link', act: 'chat-recheck-open', title: he ? '\u05dc\u05e9\u05e0\u05d5\u05ea \u05d0\u05ea \u05d4\u05d3\u05e8\u05d9\u05e9\u05d4 \u05d1\u05d3\u05e3 \u05d4\u05e8\u05e2\u05d9\u05d5\u05df' : 'Change the requirement on the Idea page'});
+  return `<div class="chat-recheck" role="group" aria-label="${esc(he ? '\u05d3\u05e8\u05d9\u05e9\u05d5\u05ea \u05dc\u05d1\u05d3\u05d9\u05e7\u05d4 \u05de\u05d7\u05d3\u05e9' : 'Requirements to re-check')}"><ul>${rows}</ul><div class="acts">${openIdea}</div></div>`;
+}
+onAct('chat-recheck-ok', async (el, d) => {
+  let st;
+  try { st = await api('/api/idea/item/confirm', {topic: d.topic, seen: d.seen}); } catch (e) {
+    // a changed or already checked requirement: the server said why (409); the note is drawn again from the idea as it is now
+    try { st = await api('/api/state'); } catch (e2) { return; }
+  }
+  setState(st);
+  render(true);
+});
+onAct('chat-recheck-open', () => go('workspace', 'idea'));
 function msgHTML(m, undoTs) {
   if (m.role === 'user' && m.generated) {
     const about = m.about ? ` <span${(CHAT_CHIPS[m.about.kind] || {}).mono ? ' class="m"' : ''}>${esc(m.about.label)}</span>` : '';
@@ -893,7 +926,7 @@ function msgHTML(m, undoTs) {
     const nRef = fails.length;
     const after = m.followup ? '<div class="chat-followup" role="note">After the results</div>' : '';     // the server's own second turn, written once the actions had answered
     const head = after + (nRef && m.text ? `<div class="acts"><span class="chat-act bad" role="note">${he ? `\u05dc\u05d0 \u05d4\u05db\u05dc \u05d4\u05ea\u05d1\u05e6\u05e2: ${nRef} ${nRef > 1 ? '\u05e6\u05e2\u05d3\u05d9\u05dd' : '\u05e6\u05e2\u05d3'} \u05e0\u05db\u05e9\u05dc\u05d5 (\u05d1\u05d0\u05d3\u05d5\u05dd, \u05dc\u05de\u05d8\u05d4)` : `Not all of this happened: ${nRef} step${nRef > 1 ? 's' : ''} failed (red, below)`}</span></div>` : '');
-    return toolsHTML(m.tools) + (m.text ? `<div class="msg agent">${head}<div class="txt" dir="auto">${chatDir(fmt(chatScrub(m.text), m.cites))}</div>${chatNotChecked(m)}${chatAnnounceNote(m)}${acts}${undo}${ready}${chatEngineFoot(m)}</div>` : '') + props + chatDeniedHTML(m, live);
+    return toolsHTML(m.tools) + (m.text ? `<div class="msg agent">${head}<div class="txt" dir="auto">${chatDir(fmt(chatScrub(m.text), m.cites))}</div>${chatNotChecked(m)}${chatAnnounceNote(m)}${acts}${chatRecheckHTML(m)}${undo}${ready}${chatEngineFoot(m)}</div>` : '') + props + chatDeniedHTML(m, live);
   }
   return '';
 }

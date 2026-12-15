@@ -600,13 +600,15 @@ def _unverified_topics(project):
 
 
 def _say_idea_recheck(project, sess, before):
-    """C48: a part swap un-verified Idea requirements tied to that part: say so in the chat (the sidebar dot alone is easy to miss)."""
+    """C48 / C14: a part swap un-verified Idea requirements tied to that part: say so in the chat (the sidebar dot alone is easy to miss).
+    The record lists the topics (`recheck`): the chat draws each requirement's own text with its own Still true, and one Open Idea, for as long
+    as that requirement still waits; an answered or newer note draws no live button (chat.js chatRecheckHTML)."""
     new = sorted(t for t in _unverified_topics(project) - before if t)
     if new and sess:
         n = len(new)
-        say(project, sess, {"ts": now(), "role": "agent",
+        say(project, sess, {"ts": now(), "role": "agent", "recheck": new,
                             "text": f"{n} Idea {'requirement needs' if n == 1 else 'requirements need'} re-checking after this part change: {', '.join(new)}. "
-                                    "Open Idea: if it still holds click Still true, or change it."})
+                                    f"Check {'it' if n == 1 else 'each'} against the new part: Still true keeps it, or open Idea to change it."})
 
 
 def decide_and_note(project, sess, pid, decision, by="student", note=True, redraw_now=True):
@@ -5813,8 +5815,10 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(400, {"error": "invalid index"})
             topic = data.get("topic")
             try:
-                store.confirm_idea_item(proj, index=index, topic=topic)
+                store.confirm_idea_item(proj, index=index, topic=topic, seen=data.get("seen"))
                 return self._send(200, state())
+            except store.IdeaItemChanged as exc:      # C14: the chat's Still true confirms only the text the student saw there
+                return self._send(409, {"error": str(exc)})
             except KeyError as exc:
                 return self._send(404, {"error": str(exc)})
             except ValueError as exc:

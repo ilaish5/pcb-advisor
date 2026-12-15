@@ -2895,10 +2895,21 @@ def _drop_swap_flag(item):
         item.pop(k, None)
 
 
-def confirm_idea_item(project, index=None, topic=None):
-    """Confirm a specific requirement item (or all if none specified)."""
+class IdeaItemChanged(ValueError):
+    """The requirement is no longer the one the student saw where they clicked (C14): nothing was confirmed."""
+
+
+def confirm_idea_item(project, index=None, topic=None, seen=None):
+    """Confirm a specific requirement item (or all if none specified).
+    seen: the chat's Still true (C14): the requirement's text as the note showed it. It confirms only that topic, only while it waits for a
+    re-check and still says exactly that; else IdeaItemChanged and nothing changes."""
     idea = load_idea_working(project)
     agreed = idea.get("agreed", [])
+    if seen is not None:
+        item = next((it for it in agreed if topic and it.get("topic") == topic), None)
+        if item is None or item.get("status") != "unverified" or str(item.get("text") or "") != str(seen):
+            raise IdeaItemChanged("This requirement changed since the note, or was checked already. Open Idea to see it as it is now.")
+        index = None
     if index is not None and isinstance(index, int) and 0 <= index < len(agreed):
         if agreed[index].get("by") != "student":
             agreed[index]["agent_origin"] = True            # R3 / W4: the student's Accept does not make the agent's claim the student's own
