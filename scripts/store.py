@@ -3020,28 +3020,103 @@ def _align_texts(idea, owned_only, old, fallback=False):
     return n
 
 
+def _olds(old):
+    """The old board size(s) as a list of sorted [a, b] mm: one size, several, or none."""
+    if not old:
+        return []
+    return [sorted(o) for o in (old if isinstance(old[0], (list, tuple)) else [old]) if o]
+
+
+def _student_texts(idea):
+    """[(field, text, topic)] of the texts the student wrote: their description, their requirements (field names as idea_stale.marks)."""
+    out = []
+    if idea.get("goal") and idea.get("goal_by") != "agent":
+        out.append(("goal", str(idea["goal"]), ""))
+    for i, it in enumerate(idea.get("agreed") or []):
+        if isinstance(it, dict) and it.get("text") and it.get("by") != "agent":
+            out.append((f"requirement {it.get('topic') or i + 1}", str(it["text"]), str(it.get("topic") or "")))
+    return out
+
+
+def size_text_left(idea, old=None):
+    """[{field, said, was}]: a size phrase in the STUDENT's own text that still says the board's old size after a size change, where no
+    "board" word tells idea_stale.marks it is the board's (that check knows no old size): "I want about 50x50 mm" after 50 -> 60. Their words
+    are never rewritten silently: this list is what the Idea page offers with the same one click (Update the text). Kept while the text still
+    says it and the board is not that size again; a phrase marks() already flags is not listed twice."""
+    import idea_stale
+    want = idea_stale.want_size(idea)
+    if not want:
+        return []
+    olds, prior, out = _olds(old), [p for p in idea.get("size_text_left") or [] if isinstance(p, dict)], []
+    for field, text, topic in _student_texts(idea):
+        for m in idea_stale.SIZE.finditer(text):
+            size = idea_stale._size_mm(m)
+            if size == want or idea_stale.about_board(text, m, None, topic):
+                continue
+            if size in olds or any(p.get("field") == field and p.get("said") == m.group(0) for p in prior):
+                entry = {"field": field, "said": m.group(0), "was": size}
+                if entry not in out:
+                    out.append(entry)
+    return out
+
+
+def _set_size_left(idea, old):
+    """Store size_text_left on `idea`; True when it changed."""
+    left = size_text_left(idea, old)
+    if left == (idea.get("size_text_left") or []):
+        return False
+    if left:
+        idea["size_text_left"] = left
+    else:
+        idea.pop("size_text_left", None)
+    return True
+
+
 def align_size_text(project, owned_only=False, old=None, fallback=False):
     """Replace only the size words ("60 x 60 mm") that differ from the idea's board size, in the description and the requirement texts.
     owned_only: only text the system wrote (agent's description, agent's requirements); otherwise also the student's own words (their click).
     The system's own text follows the size the same way the size does: in the saved idea AND in the draft (set_board_size writes both), so
-    a size typed in the field never leaves a confirmed idea "changes pending" or its saved text at the old size. The student's click
-    (owned_only False) changes the working copy, as an edit does.
+    a size typed in the field never leaves a confirmed idea "changes pending" or its saved text at the old size. The student's own words that
+    still say the old size are listed (size_text_left) for the Idea page's one click, never rewritten here. The student's click
+    (owned_only False) changes the working copy, as an edit does, the listed phrases included.
     old: the board size before the change, sorted [a, b] mm, when known. Returns how many texts changed."""
     if not owned_only:
         idea = load_idea_working(project)
         n = _align_texts(idea, False, old, fallback)
-        if n:
+        left = idea.pop("size_text_left", None) or []
+        for p in left:                    # the phrases the page listed (the student saw them): the board's size goes in, in that text only
+            n += _align_left(idea, p)
+        if n or left:
             save_idea_draft(project, idea)
         return n
     saved = load_idea(project)
     n = _align_texts(saved, True, old, fallback)
-    if n:
+    if _set_size_left(saved, old) or n:
         save_idea(project, saved)
     if has_idea_draft(project):
         draft = load_idea_working(project)
-        if _align_texts(draft, True, old, fallback):
+        if _align_texts(draft, True, old, fallback) | _set_size_left(draft, old):
             save_idea_draft(project, draft)
     return n
+
+
+def _align_left(idea, entry):
+    """Put the board's size in place of one listed phrase (size_text_left) of the student's text. 1 when the text changed."""
+    import idea_stale
+    want = idea_stale.want_size(idea)
+    if not want or not isinstance(entry, dict) or not entry.get("said"):
+        return 0
+    b = idea["board"]
+    new = f"{b['width_mm']:g} x {b['height_mm']:g} mm"
+    field = str(entry.get("field") or "")
+    if field == "goal" and idea.get("goal") and entry["said"] in idea["goal"]:
+        idea["goal"] = idea["goal"].replace(entry["said"], new)
+        return 1
+    for i, it in enumerate(idea.get("agreed") or []):
+        if isinstance(it, dict) and f"requirement {it.get('topic') or i + 1}" == field and entry["said"] in str(it.get("text") or ""):
+            it["text"] = str(it["text"]).replace(entry["said"], new)
+            return 1
+    return 0
 
 
 def confirm_idea(project):
