@@ -102,3 +102,13 @@ def test_an_older_note_has_no_live_button_when_a_newer_one_lists_the_topic(serve
     _code, st = _call(server, "/api/state", empty)
     drawn = run_ui(FILES, DRAW % json.dumps(st), tmp_path)
     assert [d["oks"] for d in drawn] == [[], [["DFU", "U1 enters DFU via BOOT0"]]]      # only the newest note acts
+
+
+def test_the_thread_is_drawn_again_when_a_noted_requirement_is_answered_elsewhere():
+    """The chat redraws only when its key changes: the open items of the notes are part of it, so a Still true clicked on the Idea page takes
+    the note's button away without a reload."""
+    import pathlib
+    import re
+    src = (pathlib.Path(__file__).resolve().parents[1] / "ui" / "js" / "chat.js").read_text(encoding="utf-8")
+    key = re.search(r"const key = JSON\.stringify\(\[S\.session.*?\]\);", src, re.S).group(0)
+    assert "chatRecheckItems(m)" in key

@@ -1106,7 +1106,8 @@ function renderThreadInner(force) {
   const box = $('#chat-thread');
   if (!box) return;
   const key = JSON.stringify([S.session, S.chat.length, S.chat.at(-1)?.ts, S.proposals.map(p => p.status), (S.sources || []).length, chatQueueOf(S.session).map(q => q.id),
-    S.chat.filter(m => m.cites).map(m => [m.ts, m.cites.state, Object.values(m.cites.items || {}).map(i => i.status)])]);
+    S.chat.filter(m => m.cites).map(m => [m.ts, m.cites.state, Object.values(m.cites.items || {}).map(i => i.status)]),
+    S.chat.filter(m => m.recheck).map(m => chatRecheckItems(m).map(i => [i.topic, i.text]))]);      // C14: a requirement answered on the Idea page takes its button off the note
   if (!force && key === lastChatKey) return;
   lastChatKey = key;
   let undoTs = null;                                         // only the newest diagram edit can be undone
