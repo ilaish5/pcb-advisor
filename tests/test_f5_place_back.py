@@ -250,3 +250,24 @@ def test_a_changed_board_asks_once_and_says_what_goes():
 def test_cancel_on_a_changed_board_changes_nothing():
     out = _page("false", CHANGED, "await ACTIONS['altium-place-back']({}, {});")
     assert [s[0] for s in out["sent"]] == ["/api/altium/previous-placement"]
+
+
+def test_after_back_the_results_of_the_other_board_read_as_stale(rig, monkeypatch):
+    import time
+
+    import board_results
+    import lineage
+    monkeypatch.setattr(lineage, "linked_pcb", lambda p: rig.pcb)
+    rig.place()
+    rig.pcb.write_text(json.dumps([[c["ref"], c["x_mm"] + 1, c["y_mm"], c["rotation"]] for c in rig.read()]))
+    on_first = {"op": "route", "ok": True, "pcb_sha256": lineage.sha256_file(rig.pcb)}       # routed, DRC'd, exported on this board
+    rig.place()
+    on_second = {"op": "place", "ok": True, "pcb_sha256": lineage.sha256_file(rig.pcb)}       # the last Place, its warnings, its DRC
+    assert not board_results._stale("p", on_second) and board_results._stale("p", on_first)
+    t0 = time.time()
+    bridge.place_back("p")
+    assert rig.pcb.stat().st_mtime >= t0 - 2               # the restored file is a write of now, not the backup's old time
+    assert board_results._stale("p", on_second)            # the other board's results never read as current
+    assert not board_results._stale("p", on_first)         # those made on this very board are the right ones again
+    bridge.place_back("p")
+    assert not board_results._stale("p", on_second) and board_results._stale("p", on_first)

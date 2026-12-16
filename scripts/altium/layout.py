@@ -3414,7 +3414,7 @@ def _part_box(fp, pose):
 
 
 def keep_placement(parts, footprints, outline, board, hand, moved_now, clearance_mm=0.0, connector_dirs=None, edge_copper_mm=EDGE_COPPER_MM,
-                   rules=None, was=None):
+                   rules=None, was=None, changed_fp=None):
     """F5 (owner, 15/12): Place after the student moved parts by hand. The parts placed by hand (`hand`) are never moved; every other part on
     the board (`board` {ref: (x, y, rot)}, as it is now) stays exactly where it is, except:
       (a) a part of the netlist that is not on the board yet gets a place;
@@ -3427,7 +3427,9 @@ def keep_placement(parts, footprints, outline, board, hand, moved_now, clearance
     stands (fixed poses, never a search seeded from them, W20).
     A part of (b) that has caps or a crystal of its own (an IC the records measure to) is not moved: that would take its group along, so the
     answer is a refusal that offers the whole placement.
-    A part on the board that the netlist no longer has is dropped. Same inputs, same answer: nothing here depends on order or time.
+    A part on the board that the netlist no longer has is dropped. `changed_fp` {ref: footprint}: parts whose footprint on the board is not the
+    design's (the BOM pick changed): written again with the new one where they stand; when the new one overlaps or comes too close to a
+    neighbour, the part itself moves, else the neighbour, else the answer is a refusal. Same inputs, same answer: nothing here depends on order or time.
     Returns {"unchanged": bool, "places", "move": {ref: why}, "new": [refs], "dropped": [refs], "refusal": "" or why the whole placement must be
     made again (a kept part outside the outline or in a keep-out, two hand-placed parts on top of each other, no free place for a part that
     must move), "warnings", "errors", "findings"}."""
@@ -3435,7 +3437,8 @@ def keep_placement(parts, footprints, outline, board, hand, moved_now, clearance
     by_ref = {p["ref"]: p for p in parts}
     fixed_rule = dict(rules.get("fixed") or {})               # mounting holes and the like: where their rule puts them
     min_gap = min(max(GAP_MM, clearance_mm), max(IC_GAP_MM, clearance_mm - 2 * COURT_MM))
-    out = {"unchanged": False, "places": [], "move": {}, "new": [], "dropped": [], "refusal": "", "warnings": [], "errors": [], "findings": []}
+    out = {"unchanged": False, "places": [], "move": {}, "new": [], "dropped": [], "refusal": "", "warnings": [], "errors": [], "findings": [],
+           "changed_fp": {}}
 
     def fp_of(ref):
         return footprints.get(by_ref[ref].get("footprint") or "") if ref in by_ref else None
@@ -3461,10 +3464,13 @@ def keep_placement(parts, footprints, outline, board, hand, moved_now, clearance
             if _hit(b, kb, 0.0):
                 out["refusal"] = f"{ref} stands in a keep-out area of the board"
                 return out
+    changed_fp = {r: f for r, f in sorted((changed_fp or {}).items()) if r in board and r in by_ref}
     for i, a in enumerate(hand):
         for b2 in hand[i + 1:]:
             if box(a) and box(b2) and _hit(box(a), box(b2), 0.0):
-                out["refusal"] = f"{a} and {b2}, both placed by hand, overlap"
+                grew = next((r for r in (a, b2) if r in changed_fp), None)
+                out["refusal"] = (f"{grew} has a new footprint ({changed_fp[grew]}) that now overlaps {b2 if grew == a else a}, and neither can be "
+                                  "moved alone. Move one of them in Altium, or place everything again") if grew else f"{a} and {b2}, both placed by hand, overlap"
                 return out
     doc = pose_doc(parts, footprints, {r: board[r] for r in board if r in by_ref})
     recs = constraint_records(doc, parts)
@@ -3474,8 +3480,24 @@ def keep_placement(parts, footprints, outline, board, hand, moved_now, clearance
     owner.update({cap: xt for cap, (xt, *_rest) in loads.items()})
     anchors = set(owner.values())
     move, follow = {}, {}                  # follow: ref -> the part moved by hand it goes along with
+    for ref, fp in changed_fp.items():     # a new footprint where the old one stood: it must not overlap a neighbour
+        if box(ref) is None:
+            continue
+        for o in sorted(board):
+            if o == ref or o not in by_ref or o in fixed_rule or box(o) is None or not _hit(box(ref), box(o), min_gap):
+                continue
+            how = "overlapped" if _hit(box(ref), box(o), 0.0) else "stood too close to"
+            if ref not in hand and ref not in anchors and ref not in move:
+                move[ref] = f"its footprint changed to {fp} and it {how} {o}"
+            elif o not in hand and o not in anchors and o not in changed_fp:
+                move.setdefault(o, f"it {how} {ref}, whose footprint changed to {fp}")
+            else:
+                out["refusal"] = (f"{ref} has a new footprint ({fp}) that now overlaps {o}, and neither can be moved alone. Move one of them in "
+                                  "Altium, or place everything again")
+                return out
+            break
     for ref in sorted(board):
-        if ref in hand or ref not in by_ref or ref in fixed_rule or box(ref) is None:
+        if ref in hand or ref in move or ref not in by_ref or ref in fixed_rule or box(ref) is None:
             continue
         for m in moved_now:
             if box(m) is not None and _hit(box(ref), box(m), min_gap):
@@ -3510,8 +3532,8 @@ def keep_placement(parts, footprints, outline, board, hand, moved_now, clearance
     new = sorted(r for r in by_ref if r not in board and r not in fixed_rule)
     dropped = sorted(r for r in board if r not in by_ref)
     rule_moved = sorted(r for r, pose in fixed_rule.items() if r in by_ref and tuple(board.get(r, ())[:3]) != tuple(pose[:3]))
-    out.update(move=move, new=new, dropped=dropped)
-    if not move and not new and not dropped and not rule_moved:
+    out.update(move=move, new=new, dropped=dropped, changed_fp=changed_fp)
+    if not move and not new and not dropped and not rule_moved and not changed_fp:
         out["unchanged"] = True
         out["places"] = [{"ref": r, "footprint": by_ref[r]["footprint"], "x": board[r][0], "y": board[r][1], "rot": board[r][2]}
                          for r in sorted(board) if r in by_ref]
@@ -3577,6 +3599,9 @@ def keep_words(res, hand):
     if res.get("unchanged"):
         said.append("Nothing else had to move, so the board was not changed: the other parts and the routing are as they were.")
         return said
+    said += list(res.get("why_write") or [])          # the design changed: why the board is written although no part had to move
+    said += [f"{r} now has footprint {fp} (the BOM changed); it stays where it was." for r, fp in sorted((res.get("changed_fp") or {}).items())
+             if r not in (res.get("move") or {})]
     said += [f"Moved {r}: {why}." for r, why in sorted(res.get("move", {}).items())]
     if res.get("new"):
         said.append(f"Placed {', '.join(res['new'][:12])}: not on the board yet.")

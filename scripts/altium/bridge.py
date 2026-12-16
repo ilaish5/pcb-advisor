@@ -3687,6 +3687,8 @@ def hand_moved(pcb, refs=None):
     return moved, sorted(flipped)
 
 
+CURED_BY_WRITE = re.compile(r" is not on the saved board$| has footprint .*, the netlist says | is on net .*, the netlist says "
+                            r"|^parts on the board that are not in the netlist: | sits at \(")      # read-back problems that writing the board cures
 PLACEMENT_RECORDS = ".advisor-placement-records.json"      # beside the PcbDoc: the decoupling and crystal distances of the last placement
 ROUTED_COPPER = ".advisor-routed-copper.json"      # beside the PcbDoc: the tracks, arcs and vias per net as the tool's last route left them, as saved
 
@@ -3926,7 +3928,7 @@ def place_on(prj, pcb, pcblib, parts, size=None, clearance_mm=0.0, replace=False
     # W20: the board on the table is only compared with (regression_warnings below), never started from. A plan that starts from
     # the last board's caps and IC poses drifts: the same BOM placed twice gave caps 2.5 -> 7.3 mm from their pin (live 11/12).
     previous, _poses = _previous_board(pcb, parts, replace)
-    kept, said, state = [], [], None
+    kept, said, state, pre_bad = [], [], None, []
     if replace and keep_hand and not placeholder:      # F5: parts the student placed by hand: they stay, and so does every other part
         state = hand_state(pcb, {p["ref"] for p in parts})
     if state and (state["hand"] or state["flipped"]):
@@ -3944,11 +3946,36 @@ def place_on(prj, pcb, pcblib, parts, size=None, clearance_mm=0.0, replace=False
             raise refuse(f"The board outline changed since the last placement ({w0:g} x {h0:g} mm then, {outline[2] - outline[0]:g} x "
                          f"{outline[3] - outline[1]:g} mm now), so the parts cannot simply stay where they are")
         ph.go(f"Keeping the parts where they are, {len(kept)} placed by hand")
-        res = layout.keep_placement(parts + holes, fps, outline, state["board"], kept, state["moved_now"], clearance_mm=clearance_mm,
-                                    connector_dirs=connector_dirs, edge_copper_mm=edge_copper_mm, rules=rules, was=state["was"])
+        # the board as it is against the design, with the read-back a written board gets (verify_layout): a problem a write cures (a net, a
+        # footprint, a part, a hole or keep-out of the rules) writes the board with every part where it stands; one it cannot cure (two parts
+        # the student put too close, their silkscreen) is named as a warning and never causes a write, nor an undo of the write
+        import constraints
+        doc0 = state["doc"] or {}
+        comps = {c.get("ref"): c for c in doc0.get("components", [])}
+        ko_refs = {k["ref"] for k in keepouts}
+        known = {p["ref"] for p in parts + holes} | ko_refs
+        stale_ko = sorted(r for r in comps if r not in known and re.fullmatch(re.escape(constraints.KEEPOUT_PREFIX) + r"\d+", str(r)))
+        board_now = {r: pose for r, pose in state["board"].items() if r not in ko_refs and r not in stale_ko}
+        changed_fp = {p["ref"]: p["footprint"] for p in parts + holes
+                      if p["ref"] in comps and comps[p["ref"]].get("pattern") and comps[p["ref"]]["pattern"] != p["footprint"]}
+        mech_places = [{"ref": m["ref"], "x": m["x"], "y": m["y"], "rot": 0} for m in holes + keepouts]
+        design = layout.verify_layout(doc0, parts + holes + keepouts, outline, clearance_mm, places=mech_places, footprints=fps,
+                                      edge_copper_mm=edge_copper_mm)
+        cure = [d for d in design if CURED_BY_WRITE.search(d)]
+        pre_bad = [d for d in design if d not in cure]
+        if layers == 4 and _stack_count(pcb) != 4:
+            cure.append(f"the board is set to 4 copper layers and the file has {_stack_count(pcb) or 'an unknown number of'}")
+        res = layout.keep_placement(parts + holes, fps, outline, board_now, kept, state["moved_now"], clearance_mm=clearance_mm,
+                                    connector_dirs=connector_dirs, edge_copper_mm=edge_copper_mm, rules=rules, was=state["was"], changed_fp=changed_fp)
         if res["refusal"]:
             raise refuse(res["refusal"][0].upper() + res["refusal"][1:])
+        cure = [d for d in cure if not any(d.startswith(f"{r} has footprint ") for r in res["changed_fp"])]      # said as its own sentence
+        if cure:
+            res["why_write"] = [f"The board did not match the design ({'; '.join(cure[:4])}{' ...' if len(cure) > 4 else ''}), so it was "
+                                "written again with every part where it stands."]
+            res["unchanged"] = False          # its places are the board's poses: every part is written where it stands
         said = layout.keep_words(res, kept)
+        warnings += layout.tag_warnings("other", [f"board check: {d}" for d in pre_bad])      # already on the board: a write would not cure it
         if res["unchanged"]:              # nothing has to move and nothing is missing: no Altium write, the routing stays (F5 item 4)
             saved = state["doc"]
             record_placed_poses(pcb, saved, [p["ref"] for p in parts], hand=kept, outline=outline)
@@ -4014,8 +4041,8 @@ def place_on(prj, pcb, pcblib, parts, size=None, clearance_mm=0.0, replace=False
         raise BridgeError(f"Placed and saved, but the PcbDoc could not be read back: {exc}"
                           + (" The board file was put back as it was before (backup kept)." if back else f" The backup is in {backup}.")) from exc
     ph.go("Checking the placement against the plan and the netlist")
-    problems += layout.verify_layout(saved, parts, outline, clearance_mm, places=plan["places"], footprints=fps,
-                                     edge_copper_mm=edge_copper_mm)
+    found = layout.verify_layout(saved, parts, outline, clearance_mm, places=plan["places"], footprints=fps, edge_copper_mm=edge_copper_mm)
+    problems += [d for d in found if d not in pre_bad]      # Keep: what was on the board before (named as a warning above) never undoes the write
     warnings += layout.verify_notices(saved)                      # what could not be checked: a notice, never a reason to undo
     warnings += _new_distance_lines(warnings, layout.decap_distance_warnings(saved, parts))   # a far decoupling cap is a warning, never a reason to undo the placement
     try:        # R3 / W24: a re-placement that put a constrained part (decoupling cap, crystal) farther from its pin than the last one names that record
@@ -4365,6 +4392,13 @@ def place_back(project, changed_ok=False):
                           f"without saving and open it again. The board as it was is in {now}.") from exc
     if not back or _sha(pcb) != _sha(folder / m["pcb"]):
         raise BridgeError(f"The earlier board could not be copied back. The board as it was is in {now}.")
+    try:            # the copy keeps the backup's old file time: the board gets the time of now, and is the tool's own write (altium_watch)
+        t0 = time.time()
+        os.utime(pcb, None)
+        import altium_watch
+        altium_watch.adopt(project, since=t0)
+    except Exception:          # noqa: BLE001  never a reason to stop: the board is back
+        pass
     try:
         read_pcbdoc(pcb, geometry=True)
     except Exception as exc:          # noqa: BLE001  the copy is byte for byte the backup; a file that does not read is said, never hidden
