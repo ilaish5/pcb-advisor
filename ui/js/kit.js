@@ -288,13 +288,18 @@ function noticeArea(page, items, aside) {
   const x = '<button type="button" class="pv-panel-x" data-act="pv-panel-close" aria-label="Close" title="Close (Esc)">✕</button>';
   const panelOf = (c, sub) => `<div class="pv-status-panel${sub ? ' na-sub' : ''}" id="${naChipId(page, c.k)}" data-k="${kesc(c.k)}" role="region" aria-label="${kesc(c.label)}"${open === c.k ? '' : ' hidden'}>${sub ? '' : x}` +
     c.panel + (c.acts && !sub ? `<div class="acts na-acts">${c.acts}</div>` : '') + '</div>';
-  const row = inLine.map(c => one(c) + (c.keep ? `<span class="pv-chip-acts">${c.keep}</span>` : '')).join('') +
-    (rest.length ? `<button type="button" class="pv-chip na-more-btn" data-act="pv-chip" data-k="more" aria-expanded="${moreOpen}" aria-controls="${naChipId(page, 'more')}">${kesc(rest.length + ' more')}<span class="pv-chev" aria-hidden="true"></span></button>` : '') +
+  // item 2 (16/12): the line never wraps. What does not fit at the width on screen leaves the line for "N more" (naFit, after the draw): each chip
+  // of the line has a twin row in the list, hidden until its chip is cut. The lead is never cut; the extra one goes first, then findings, then the answer.
+  const drop = c => c === shown ? 1 : c === finds ? 2 : c === result ? 3 : 0;
+  const row = inLine.map(c => { const d = drop(c) ? ` data-na-drop="${drop(c)}"` : ''; return one(c).replace(/^<(\w+) /, `<$1${d} `) + (c.keep ? `<span class="pv-chip-acts"${d}>${c.keep}</span>` : ''); }).join('') +
+    `<button type="button" class="pv-chip na-more-btn" data-act="pv-chip" data-k="more" data-na-rest="${rest.length}" aria-expanded="${moreOpen}" aria-controls="${naChipId(page, 'more')}"${rest.length ? '' : ' hidden'}>${kesc(rest.length + ' more')}<span class="pv-chev" aria-hidden="true"></span></button>` +
     (aside ? `<span class="pv-aside">${kesc(aside)}</span>` : '');
+  const rowOf = (c, sub) => `<li class="na-row"${sub ? '' : ` data-na-twin="${drop(c)}" hidden`}>${one(c, true)}${c.keep || c.acts ? `<span class="na-row-acts">${c.keep || ''}${c.acts || ''}</span>` : ''}${sub && c.panel && !c.page ? panelOf(c, true) : ''}</li>`;
+  const twins = inLine.filter(drop);
   const groups = Object.keys(NA_TYPES).map(t => [t, rest.filter(c => typeOf(c) === t)]).filter(g => g[1].length);
-  const list = groups.map(([t, l]) => (groups.length > 1 ? `<h3 class="na-h">${kesc(NA_TYPES[t])}</h3>` : '') +
-    `<ul class="na-list">${l.map(c => `<li class="na-row">${one(c, true)}${c.keep || c.acts ? `<span class="na-row-acts">${c.keep || ''}${c.acts || ''}</span>` : ''}${c.panel && !c.page ? panelOf(c, true) : ''}</li>`).join('')}</ul>`).join('');
-  const more = rest.length ? `<div class="pv-status-panel na-more" id="${naChipId(page, 'more')}" data-k="more" role="region" aria-label="More notices"${moreOpen ? '' : ' hidden'}>${x}${list}</div>` : '';
+  const list = (twins.length ? `<ul class="na-list na-twins">${twins.map(c => rowOf(c)).join('')}</ul>` : '') + groups.map(([t, l]) => (groups.length > 1 ? `<h3 class="na-h">${kesc(NA_TYPES[t])}</h3>` : '') +
+    `<ul class="na-list">${l.map(c => rowOf(c, true)).join('')}</ul>`).join('');
+  const more = `<div class="pv-status-panel na-more" id="${naChipId(page, 'more')}" data-k="more" role="region" aria-label="More notices"${moreOpen ? '' : ' hidden'}>${x}${list}</div>`;
   const panels = inLine.filter(c => c.panel && !c.page).map(c => panelOf(c)).join('');
   return `<div class="pv-status" data-page-of="${kesc(page)}" role="group" aria-label="Notices on this page">${row}</div>${panels}${more}${extra ? `<div class="pv-status-extra">${extra}</div>` : ''}`;
 }
@@ -303,14 +308,47 @@ function naApply(page) {
   const open = NA_OPEN[page] || '';
   document.querySelectorAll(`.pv-status[data-page-of="${CSS.escape(page)}"]`).forEach(row => {
     const root = row.parentElement, moreP = root.querySelector(':scope > .na-more');
-    const inMore = !!(open && moreP && moreP.querySelector(`[data-k="${CSS.escape(open)}"]`));
+    const inMore = !!(open && moreP && moreP.querySelector(`.na-row:not([hidden]) > [data-k="${CSS.escape(open)}"]`));
     root.querySelectorAll('.pv-status-panel').forEach(p => {
       const k = p.dataset.k;
       p.hidden = !(k === open || (k === 'more' && (open === 'more' || inMore)));
-      const chip = root.querySelector(`[data-act="pv-chip"][aria-controls="${p.id}"]`);
-      if (chip) chip.setAttribute('aria-expanded', String(!p.hidden));
+      root.querySelectorAll(`[data-act="pv-chip"][aria-controls="${p.id}"]`).forEach(chip => chip.setAttribute('aria-expanded', String(!p.hidden)));
     });
   });
+}
+/* item 2: the line is one line high at any width. Chips that do not fit leave it, last first (data-na-drop: 1 the extra one, 2 findings, 3 the answer),
+   and show as rows of "N more"; the leading notice stays and may end in an ellipsis past its readable minimum width (CSS). */
+function naFit(row) {
+  if (!row || !row.isConnected || !row.clientWidth) return;
+  const more = row.querySelector(':scope > .na-more-btn'), list = row.parentElement.querySelector(':scope > .na-more');
+  const base = more ? Number(more.dataset.naRest || 0) : 0;
+  row.querySelectorAll('[data-na-drop]').forEach(e => { e.hidden = false; });
+  if (list) list.querySelectorAll('[data-na-twin]').forEach(e => { e.hidden = true; });
+  const cut = new Set();
+  const label = () => { if (!more) return; const n = base + cut.size; more.hidden = !n; more.firstChild.textContent = n + ' more'; };
+  label();
+  const over = () => row.scrollWidth > row.clientWidth + 1;
+  for (const d of ['1', '2', '3']) {
+    if (!over()) break;
+    const els = row.querySelectorAll(`[data-na-drop="${d}"]`);
+    if (!els.length) continue;
+    els.forEach(e => { e.hidden = true; });
+    cut.add(d);
+    if (list) list.querySelectorAll(`[data-na-twin="${d}"]`).forEach(e => { e.hidden = false; });
+    label();
+  }
+}
+const naFitSeen = typeof WeakSet === 'function' ? new WeakSet() : null;
+function naFitAll() {
+  document.querySelectorAll('.pv-status').forEach(row => {
+    naFit(row);
+    if (naFitSeen && !naFitSeen.has(row) && typeof ResizeObserver === 'function') { naFitSeen.add(row); new ResizeObserver(() => naFit(row)).observe(row); }
+  });
+}
+if (typeof MutationObserver === 'function' && typeof document !== 'undefined') {       // after every draw of a page, the line is fitted before it is painted
+  let naFitQ = false;
+  const drawn = recs => recs.some(r => [...r.addedNodes].some(n => n.nodeType === 1 && (n.matches('.pv-status') || n.querySelector('.pv-status'))));       // a new line only: naFit's own changes add no element
+  new MutationObserver(recs => { if (naFitQ || !drawn(recs)) return; naFitQ = true; requestAnimationFrame(() => { naFitQ = false; naFitAll(); }); }).observe(document.documentElement, {childList: true, subtree: true});
 }
 /* a click on a chip: its panel opens (any other closes), a second click closes it; a chip of the "more" list closes back to the list */
 function naToggle(el) {

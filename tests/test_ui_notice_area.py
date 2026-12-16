@@ -125,15 +125,16 @@ def test_the_row_at_rest_is_one_line_with_one_lead_the_result_the_findings_and_n
         except Exception as e:      # no browser installed here
             pytest.skip(str(e))
         _draw(pg, f"noticeArea('bom', {CROWDED})")
-        row = pg.evaluate("""() => [...document.querySelector('.pv-status').children].map(c => c.innerText.trim())""")
+        row = pg.evaluate("""() => [...document.querySelectorAll('.pv-status > :not([hidden])')].map(c => c.innerText.trim())""")
         assert row == ["1 proposed change waiting for your approval", "Stock checked: 30 in stock, 2 short", "16 open findings", "3 more"], row
         assert pg.locator(".pv-status .na-lead").count() == 1 and pg.locator(".pv-status .na-findings").count() == 1
         assert pg.locator(".pv-status .btn").count() == 0                                  # no loose action buttons in the line
         assert "Needs you" not in pg.inner_text(".pv-status") and "Good to know" not in pg.inner_text(".pv-status")
-        tops = pg.evaluate("() => [...document.querySelectorAll('.pv-status > *')].map(c => Math.round(c.getBoundingClientRect().top))")
+        tops = pg.evaluate("() => [...document.querySelectorAll('.pv-status > :not([hidden])')].map(c => Math.round(c.getBoundingClientRect().top))")
         assert len(set(tops)) == 1, tops                                                    # one line
         pg.set_viewport_size({"width": 420, "height": 700})                                 # narrow: still one line, the lead gives way
-        tops = pg.evaluate("() => [...document.querySelectorAll('.pv-status > *')].map(c => Math.round(c.getBoundingClientRect().top))")
+        pg.wait_for_timeout(150)                                                            # kit.js naFit runs on the resize (ResizeObserver)
+        tops = pg.evaluate("() => [...document.querySelectorAll('.pv-status > :not([hidden])')].map(c => Math.round(c.getBoundingClientRect().top))")
         assert len(set(tops)) == 1, tops
         assert pg.evaluate("() => document.querySelector('.pv-status').scrollWidth <= document.querySelector('.pv-status').clientWidth + 1")
         # the leading notice: the worst tone first; a bad one beats a warn
@@ -146,7 +147,7 @@ def test_the_row_at_rest_is_one_line_with_one_lead_the_result_the_findings_and_n
         pg.evaluate("() => { delete window.nowList; }")
         # one hidden notice that fits shows itself instead of "1 more"; a quiet one never does
         _draw(pg, """noticeArea('x', [{k: 'a', tone: 'warn', label: 'Fix it'}, {k: 'b', label: 'A short fact'}])""")
-        assert pg.locator(".na-more-btn").count() == 0 and "A short fact" in pg.inner_text(".pv-status")
+        assert pg.locator(".na-more-btn:not([hidden])").count() == 0 and "A short fact" in pg.inner_text(".pv-status")
         _draw(pg, """noticeArea('x', [{k: 'a', tone: 'warn', label: 'Fix it'}, {k: 'b', quiet: true, label: 'Waits', panel: '<p>w</p>'}])""")
         assert pg.inner_text(".na-more-btn").strip() == "1 more"
         b.close()
@@ -167,7 +168,7 @@ def test_more_opens_the_rest_as_a_list_each_row_with_its_words_and_its_own_butto
         more.click()
         assert more.get_attribute("aria-expanded") == "true" and pg.locator(".na-more").is_visible()
         assert pg.evaluate("() => [...document.querySelectorAll('.na-more .na-h')].map(h => h.innerText)") == ["Needs you", "Good to know"]
-        rows = pg.evaluate("() => [...document.querySelectorAll('.na-more .na-row > .pv-chip')].map(c => c.innerText.trim())")
+        rows = pg.evaluate("() => [...document.querySelectorAll('.na-more .na-row:not([hidden]) > .pv-chip')].map(c => c.innerText.trim())")
         assert rows == ["14 parts wait for your confirmation", "R7, C12 are in the BOM but not in the schematic", "How to install the library in Altium"], rows
         pins = pg.locator(".na-row", has=pg.locator('[data-k="pins:wait"]'))
         assert pins.locator(".na-row-acts .btn").count() == 2                               # its own buttons, on its row

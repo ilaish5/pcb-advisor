@@ -78,3 +78,33 @@ def test_every_altium_action_failure_reaches_the_line():
     run = _fn(pages, "altiumCreateRun")
     assert "btn('Try again'" in run and "naFailActs(NA_FAIL.text)" in run
     assert "onAct('na-fail-dismiss'" in pages
+
+
+# ---- 2. one line high at any width; what does not fit goes behind "N more", the lead stays readable
+def test_c8_c20_c29_the_line_never_wraps_and_moves_what_does_not_fit_to_more():
+    sync_api = pytest.importorskip("playwright.sync_api")
+    chrome = "/opt/pw-browsers/chromium"
+    with sync_api.sync_playwright() as p:
+        try:
+            b = p.chromium.launch(**({"executable_path": chrome} if pathlib.Path(chrome).exists() else {}))
+        except Exception as e:      # no browser installed here
+            pytest.skip(str(e))
+        pg = b.new_page(viewport={"width": 1034, "height": 580})
+        pg.set_content("<body><div id='view' style='width:1000px'></div></body>")
+        pg.add_script_tag(path=str(JS / "kit.js"))
+        pg.add_style_tag(path=str(UI / "styles" / "notices.css"))
+        items = """[{k: 'a', tone: 'warn', label: 'Create the Altium project first, then build the library', panel: '<p>a</p>'},
+          {k: 's', result: true, label: 'Stock checked: 27 in stock, 0 short, 0 unknown. Looked up 27 of 27 lines.', panel: '<p>s</p>'},
+          {k: 'findings', type: 'problem', label: '16 open findings', panel: '<p>f</p>'}, {k: 'x', label: 'Saved', panel: '<p>x</p>'}]"""
+        for width in (1000, 520, 300):
+            pg.evaluate("([w, js]) => { const v = document.getElementById('view'); v.style.width = w + 'px'; v.innerHTML = noticeArea('bom', eval(js)); naFitAll(); }", [width, items])
+            row = pg.evaluate("""() => { const r = document.querySelector('.pv-status'), vis = [...r.children].filter(c => !c.hidden && c.offsetParent !== null);
+              const lead = r.querySelector('.na-lead > span:not(.pv-dot)');
+              return {h: r.offsetHeight, over: r.scrollWidth > r.clientWidth + 1, tops: [...new Set(vis.map(c => Math.round(c.getBoundingClientRect().top)))].length,
+                      lead: lead.getBoundingClientRect().width, more: (r.querySelector('.na-more-btn:not([hidden])') || {}).innerText || '',
+                      twins: [...document.querySelectorAll('.na-more [data-na-twin]:not([hidden])')].map(t => t.innerText.trim())}; }""")
+            assert row["tops"] == 1 and not row["over"] and row["h"] <= 40, (width, row)              # one line high, nothing pushed out
+            assert row["lead"] >= 120, (width, row)                                                   # "S." or "Cre..." is not readable
+            if width == 300:
+                assert row["more"].startswith("3 more") and len(row["twins"]) == 2, row             # what left the line is a row of "more"
+        b.close()
