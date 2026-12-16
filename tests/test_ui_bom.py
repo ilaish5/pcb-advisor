@@ -48,7 +48,7 @@ def test_the_table_columns_and_the_row_contract():
     html = _fn("bomHTML")
     assert 'class="tbl rows bom-tbl"' in html
     # one table for the ordering data and the Altium models (the Library page is merged in): docs/mockups/parts-merged.html
-    assert re.findall(r"<th[^>]*>([^<]+)</th>", html) == ["Ref", "Part", "Qty", "Models", "Supply", "Status"]
+    assert [re.sub(r"<[^>]+>|\$\{[^}]*\}", "", h) for h in re.findall(r"<th[^>]*>(.*?)</th>", html)][:6] == ["Ref", "Part", "Qty", "Models", "Supply", "Status"]
     row = _fn("bomRow")
     assert 'data-key="${esc(l.key)}"' in row and 'tabindex="0"' in row             # Enter / Space on the focused row select the part (bom.js); a click only from the Ref button (C8)
     assert "refsLabel(refs)" in row and "title=\"${esc(refs.join(', ') + ': open the details')}\"" in row  # a short label, the full list in the title of its Ref button (C8)

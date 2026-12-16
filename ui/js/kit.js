@@ -116,7 +116,7 @@ function menu(trigger, items, o) {
     const role = it.checked != null ? 'menuitemradio' : 'menuitem';
     return `<button type="button" role="${role}"${it.checked != null ? ` aria-checked="${!!it.checked}"` : ''}${it.danger ? ' class="danger"' : ''}${kattrs(a)}>${it.icon ? icon(it.icon) : ''}<span>${kesc(it.label)}</span>${it.hint ? `<span class="d">${kesc(it.hint)}</span>` : ''}</button>`;
   }).join('');
-  return `<span class="menu-anchor${o.cls ? ' ' + o.cls : ''}">${btn(label, t)}<div class="menu" role="${o.role || 'menu'}" hidden>${body}</div></span>`;
+  return `<span class="menu-anchor${o.cls ? ' ' + o.cls : ''}">${btn(label, t)}<div class="menu"${o.role ? ` role="${o.role}"` : ' role="menu"'} hidden>${body}</div></span>`;
 }
 function tag(text, tone, title) {
   return `<span class="tag${tone ? ' ' + tone : ''}"${title ? ` title="${kesc(title)}"` : ''}>${kesc(text)}</span>`;
