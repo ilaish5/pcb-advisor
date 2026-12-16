@@ -1,4 +1,6 @@
 """Live round 16/12, agent-side faults (REPORT.md top problems 4 and 8; confusions C12-C15, C19, C28, C30, C31)."""
+import json
+
 import serve
 
 BUTTON = "Draw the schematic from the approved parts."
@@ -145,3 +147,32 @@ const a = chatAskAgainBtn('bom.check: WARNING: x', 'the reply says these are set
 console.log(JSON.stringify([a.includes('data-act="ask-agent"'), a.includes('the BOM does not hold them: C2 = C15850.'), chatAskAgainBtn('bom.propose: R1', 'w')]));
 """)
     assert out == '[true,true,""]'
+
+
+# ---------------------------------------------------------------- 4 (C19): one button for every line with no part number
+def test_lines_without_a_part_number_get_one_button_and_one_request():
+    from ui_whole import ui_source
+    import shutil
+    import subprocess
+    import tempfile
+    import pytest
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node is not installed")
+    src = ui_source("js/kit.js", "js/core.js", "js/chat.js", "js/views/bom.js") + """
+S = {bom: [{key: 'U1', refs: ['U1'], mpn: 'STM32G0', qty: 1}, {key: 'R1', refs: ['R1', 'R2'], value: '5.1k', package: '0402', qty: 2},
+           {key: 'J1', refs: ['J1'], mpn: '-', description: 'USB-C', qty: 1}, {key: 'C9', refs: ['C9'], value: '1uF', qty: 1, dnp: true}]};
+const sent = []; send = (t, o) => sent.push([t, o]); showChat = () => {}; setView = () => {};
+console.log(JSON.stringify(bomNoPnLines().map(l => l.key)));
+"""
+    with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False, encoding="utf-8") as fh:
+        fh.write(src)
+    r = subprocess.run([node, fh.name], capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    got = json.loads(r.stdout.strip().splitlines()[-1])
+    assert "R1" in got and "J1" in got and "U1" not in got
+    bom = open("ui/js/views/bom.js", encoding="utf-8").read()
+    head = bom[bom.index("function bomHeader("):bom.index("function bomLibNote(")]
+    assert "Find the missing part numbers (${missing.length})" in head and "missing.length > 1" in head
+    h = bom[bom.index("onAct('bom-find-mpn-all'"):bom.index("onAct('bom-find-lcsc'")]
+    assert "One BOM proposal card per line".lower() in h.lower() and "send(text, {ctx: null, generated: true})" in h
