@@ -264,12 +264,14 @@ function noticeArea(page, items, aside) {
   const result = chips.filter(isResult).sort((x, y) => rp(y) - rp(x))[0] || null;
   const finds = chips.find(c => c.k === 'findings' && c.type === 'problem') || null;       // open findings (or an unreadable list): their place in the line
   const cands = chips.filter(c => c !== result && c.k !== 'findings' && !c.quiet);
-  const nowTop = typeof nowList === 'function' ? (nowList()[0] || {}).id : '';
+  const nowRec = typeof nowList === 'function' ? (nowList()[0] || {}) : {}, nowTop = nowRec.id || '';
   const rank = c => NA_RANK[c.tone] || 0;
   // item 4: ONE next step. The lead is the notice that answers the header's Now (its fact, or c.now); else only a fault (red) leads: a warning or
   // a fact never competes with the Now and the filled button, it waits in "more"
   const answers = (c, id) => !!id && (c.fact === 'now:' + id || c.now === id);
-  const lead = (nowTop && cands.find(c => answers(c, nowTop))) || cands.filter(c => c.tone === 'bad').sort((x, y) => rank(y) - rank(x))[0] || null;
+  // a Now on this very page ("Fix the BOM") is about this page's problems: then the worst of them leads, and the header's words open it
+  const own = nowRec.page === page;
+  const lead = (nowTop && cands.find(c => answers(c, nowTop))) || cands.filter(c => c.tone === 'bad' || (own && c.tone === 'warn')).sort((x, y) => rank(y) - rank(x))[0] || null;
   let rest = chips.filter(c => c !== lead && c !== result && c !== finds);
   let shown = null;       // one hidden notice that fits: itself instead of "1 more"
   if (lead && rest.length === 1 && !rest[0].quiet && [lead, result, finds, rest[0]].filter(Boolean).reduce((n, c) => n + String(c.label).length + 4, 0) <= NA_ROW_CHARS) { shown = rest[0]; rest = []; }
@@ -368,7 +370,7 @@ function naToggle(el) {
 /* item 4, C48: a Now item ("Decide 18 open pins") opens the notice that answers it on the page it leads to (page '' = the page on screen) */
 function naOpenNow(page, id) {
   const open = () => {
-    const c = document.querySelector(`#view [data-act="pv-chip"][data-now="${CSS.escape(id)}"]`), list = c && c.closest('.na-more');
+    const c = document.querySelector(`#view [data-act="pv-chip"][data-now="${CSS.escape(id)}"]`) || (page ? null : document.querySelector('#view .pv-status [data-act="pv-chip"].na-lead')), list = c && c.closest('.na-more');       // on its own page: else the lead
     const host = c && (c.closest('.pv-status') || (list && list.parentElement.querySelector(':scope > .pv-status')));
     if (host) naOpen(host.dataset.pageOf, c.dataset.k, true);
   };
