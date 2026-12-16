@@ -4881,6 +4881,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, {"exports": files})
         if path == "/api/library/progress":          # what the running library build is doing now (the BOM page's live line)
             return self._send(200, dict(LIB_PROGRESS.get(self.project()) or {"running": False}))
+        if path == "/api/altium/previous-placement":        # read only: the earlier board Back would bring back, and what going back removes
+            from altium import bridge
+            prev = bridge.previous_placement(self.project(), detail=True)
+            return self._send(200, {"offer": bool(prev), **(prev or {})})
         if path == "/api/altium/place-check":        # read only: the refusal a Place would give before Altium is asked anything (the page asks it before its question)
             return self._send(200, place_check(self.project()))
         if path == "/api/altium/step-status":        # the live list of the button run for this project (see step_status); take=1 reads a finished run once
@@ -6065,6 +6069,19 @@ class Handler(BaseHTTPRequestHandler):
             finally:
                 STEP_LOCK.release()
             return self._send(200, {"ok": True, "saved": saved})
+
+        if path == "/api/altium/place-back":      # "Back to the previous placement" (the click, and the one confirm when the board changed, is the consent)
+            from altium import bridge
+            if not STEP_LOCK.acquire(blocking=False):
+                return self._send(409, {"error": "Altium is busy with another step; try again when it is done."})
+            try:
+                with project_busy(proj):
+                    res = bridge.place_back(proj, changed_ok=_truthy(data.get("changed_ok")))
+            except bridge.BridgeError as exc:
+                return self._send(409, {"error": str(exc), **({"save_offer": True} if getattr(exc, "save_offer", False) else {})})
+            finally:
+                STEP_LOCK.release()
+            return self._send(200, res)
 
         if path == "/api/altium/reload-board":    # "Reload the board from disk": Altium closes the board without saving (the click is the consent)
             from altium import bridge

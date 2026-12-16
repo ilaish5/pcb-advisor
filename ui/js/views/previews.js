@@ -616,6 +616,26 @@ function pvSizeBtn(size, primary) {
   return btn(`Set board to ${w} × ${h} mm`, {size: 'sm', kind: primary ? 'pri' : 'line', act: 'pcb-size-set', w: String(w), h: String(h), disabled: pvBusy ? true : undefined,
     title: 'Changes the board outline in the PcbDoc to the size the system recommends and sets the idea to it; the file is backed up first and the parts stay where they are'});
 }
+/* F5 B: the Place result offers the board before it while the server knows a real earlier placement (S.previous_placement, also after a reload). */
+const pvBackOffer = n => !!(n && n.step === 'place' && n.kind !== 'bad' && typeof S !== 'undefined' && S && S.previous_placement && S.previous_placement.made);
+onAct('altium-place-back', async el => {
+  if ((el && el.disabled) || pvBusy || pvChecking) return;
+  let prev = null;
+  try { prev = await api('/api/altium/previous-placement', undefined, {soft: true}); } catch (err) { prev = null; }
+  if (!prev || !prev.offer) { toast('There is no earlier placement to go back to.'); return; }
+  if (prev.changed && !(await askConfirm({title: 'Back to the previous placement?',
+    text: `The board changed after that placement: going back removes ${prev.what}. The board as it is now is copied to .advisor-backup first, and the same button brings it back.`,
+    confirm: 'Go back'}))) return;
+  if (pvBusy || pvChecking) return;
+  pvChecking = true;       // a second click (or a step button) does nothing while Altium puts the board back
+  let r = null;
+  try { r = await api('/api/altium/place-back', prev.changed ? {changed_ok: true} : {}, {soft: true}); } catch (err) { r = null; } finally { pvChecking = false; }
+  pvNote.pcb = r && !r.error ? {kind: 'ok', text: r.message, warnings: [], step: 'place', at: Date.now()}
+    : {kind: 'bad', text: (r && r.error) || 'no answer from the server', step: 'place', at: Date.now()};
+  try { await refresh(true); } catch (err) { /* the note still says what happened */ }
+  pcbSvgCache = {key: '', text: ''}; pvPcbErr = '';
+  renderCenter(true);
+});
 function pvNoteActs(n, page, inRow) {       // the buttons of a step's answer; inRow: the chip's row already shows Save and run again, the ignore button and the unsynced pair: its panel does not repeat them
   const so = inRow ? null : pvSaveOffer(n, pvBusy);
   return (inRow ? '' : pvUnsyncedBtns(n)) + (n.reloadOffer ? btn(n.reloadOffer === 'sheet' ? 'Reload the sheets from disk' : 'Reload the board from disk', {size: 'sm', kind: 'pri', act: 'altium-reload-board', kind2: n.reloadOffer, disabled: pvBusy ? true : undefined,
@@ -630,6 +650,8 @@ function pvNoteActs(n, page, inRow) {       // the buttons of a step's answer; i
     (n.closeOffer && n.step ? btn('Close Altium and retry', {size: 'sm', kind: 'pri', act: 'altium-close-retry', step: n.step, docs: (n.closeOffer.docs || []).join('|'), pid: n.closeOffer.pid || '', known: n.closeOffer.docs_known ? '1' : '', disabled: pvBusy ? true : undefined,
       title: 'Closes the stuck Altium (anything unsaved in it is lost), opens it again and runs this step again'}) : '') +
     (n.ignoreHand && !inRow ? pvIgnoreBtn(n.ignoreHand) : '') +
+    (pvBackOffer(n) ? btn('Back to the previous placement', {size: 'sm', kind: 'line', act: 'altium-place-back', disabled: pvBusy ? true : undefined,
+      title: 'Brings back the board as it was before the placement of ' + S.previous_placement.made + ', its routing too; the board as it is now is copied to .advisor-backup first, so the same button leads forward again'}) : '') +
     btn(n.replace ? 'Keep it' : 'Dismiss', {size: 'sm', kind: n.replace ? 'pri' : 'line', act: 'altium-step-dismiss', page});
 }
 function pvStepNote(page, busyOnly, slim) {       // under the header: Altium is working, or what the last step answered

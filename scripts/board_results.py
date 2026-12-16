@@ -287,6 +287,13 @@ def _model(project, out):
         out_["last_place"] = {"ts": rec.get("ts"), "summary": ans.get("summary") or "", "warnings": list(rec.get("warnings") or []),
                               "warning_items": list(ans.get("warning_items") or []), "stale": _stale(project, rec)}
     out_.update(last_route_of(project, recs))
+    try:        # F5 B: the Place result offers "Back to the previous placement" while there is a real earlier board (read only)
+        from altium import bridge
+        prev = bridge.previous_placement(project)
+    except Exception:       # noqa: BLE001
+        prev = None
+    if prev:
+        out_["previous_placement"] = prev
     return out_
 
 
