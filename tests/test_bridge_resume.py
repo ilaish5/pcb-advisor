@@ -17,13 +17,16 @@ _REAL_SLEEP = time.sleep          # the fixture caps time.sleep (the same module
 
 class Altium:
     def __init__(self, tmp_path, monkeypatch, paused=False, late=0.0, resume_ends=True, stuck=False, ok_lets_go=False, cold=False, box=None,
-                 extra_x2=0, launcher_s=None, slow=0.0, hang=False, box_title="Error", box_once=False):
+                 extra_x2=0, launcher_s=None, slow=0.0, hang=False, box_title="Error", box_once=False, boot=0.0):
         self.dir, self.cmds, self.runs, self.queue = tmp_path, [], [], []
         # the processes of X2.EXE: the one that runs (none on a cold start); a RunScript launch adds `extra_x2` that stay alive, or that exit
         # after launcher_s seconds (the launcher that hands its request to the running Altium); slow: the script logs for that long before
         # its end; hang: it starts, logs once and never ends
         self.pids, self.extra_x2, self.launcher_s, self.slow, self.hang = (set() if cold else {100}), extra_x2, launcher_s, slow, hang
         self.killed, self.stopped = [], False
+        # boot: a cold start takes that long before it runs scripts; any X2.EXE launched meanwhile finds no instance to hand over to and
+        # stays alive as a second Altium (the hypothesis of the live 16/12 failure)
+        self.boot, self.booting_until = boot, 0.0
         self.box_title, self.box_once = box_title, box_once
         self.paused, self.box, self.late, self.resume_ends, self.stuck, self.ok_lets_go = paused, (paused if box is None else box), late, resume_ends, stuck, ok_lets_go
         self.timers = []
@@ -126,6 +129,16 @@ class Altium:
     def popen(self, cmd, *a, **k):
         self.cmds.append(cmd)
         proc = None
+        if self.pids and time.time() < self.booting_until:
+            pid = 300 + len(self.pids)
+            self.pids.add(pid)                          # a launch into an Altium that is still starting: a second Altium
+            return type("Proc", (), {"pid": pid, "poll": lambda s: None})()
+        if "RunScript" in cmd and self.boot and not self.pids:
+            self.pids.add(100)
+            self.booting_until = time.time() + self.boot
+            self.queue.append("run")
+            self.later(self.boot, self.execute)         # the first launch's RunScript runs once Altium is up
+            return type("Proc", (), {"pid": 100, "poll": lambda s: None})()
         if "RunScript" in cmd:
             self.queue.append("run")
             cold = not self.pids
@@ -664,3 +677,20 @@ def test_the_evidence_is_the_whole_calls_history_not_the_last_release(world):
     with pytest.raises(bridge.BridgeError, match="a script error or a dialog box was blocking it"):
         run()
     assert bridge._RUN["evidence"] is True
+
+
+def test_a_slow_cold_start_is_launched_once_and_is_never_a_second_altium(world):
+    """Live 16/12: Altium closed, a start slower than the first wait. Nothing more is launched into it (no Stop, no second RunScript), so
+    one X2.EXE stays one, and the first launch's RunScript runs the request once Altium is up."""
+    a = world(cold=True, boot=1.0)
+    log = bridge.run_commands([("PING",)], start_timeout=0.1)          # each wait is 0.8 s: the start comes in the second one
+    assert log == [f"ours {a.runs[0]}"] and len(a.runs) == 1
+    assert a.sent("RunScript") == 1 and a.sent("EditScript") == 0 and a.pids == {100}
+
+
+def test_a_cold_start_slower_than_both_waits_says_so_and_launches_nothing_more(world):
+    a = world(cold=True, boot=5.0)
+    with pytest.raises(bridge.BridgeError, match="Altium is still starting") as err:
+        bridge.run_commands([("PING",)], start_timeout=0.1)
+    assert "second Altium" not in str(err.value) and a.sent("RunScript") == 1 and a.sent("EditScript") == 0 and a.pids == {100}
+    assert not (a.dir / "request.txt").exists()       # taken back: the late RunScript finds nothing to run

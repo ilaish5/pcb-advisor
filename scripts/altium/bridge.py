@@ -641,6 +641,9 @@ BLOCKED = ("**Altium cannot run scripts right now** - a script is paused or bloc
            "save your work and restart Altium.")
 NOT_STARTED = ("**Altium cannot run scripts right now** - Altium did not start the script. Open Altium, sign in if it asks you to, close any "
                "message box that is open, and then try again.")
+SLOW_START = ("**Altium is still starting** - it was started for this step and did not take the script within {m} minutes (a slow start: "
+              "little free memory makes it much slower). Nothing was changed. Wait until Altium's window is open and settled, then run the step "
+              "again; Altium is not started a second time.")
 SECOND_ALTIUM = ("**A second Altium was started** - the script was launched and a new Altium process stayed alive next to the one that "
                  "was running")
 SECOND_ALTIUM_TAIL = (" I did not trust anything it answered; close the extra Altium window and run the step again.")
@@ -1618,7 +1621,10 @@ def _run_commands(commands, start_timeout=45, stall_timeout=60, total_timeout=30
                 (EXCHANGE / "request.txt").write_bytes(body.encode("ascii"))     # bytes: text mode would double the CR on Windows
                 launcher = None
                 for attempt in (1, 2):
-                    if attempt == 1 or not flag_path("start").exists():     # a start that came late needs no second RunScript
+                    # a start that came late needs no second RunScript; and a cold start is launched ONCE: a second X2.EXE launched into an
+                    # Altium that is still starting finds no running instance to hand over to and becomes a second Altium (live 16/12: a slow
+                    # start on an 8 GB PC, 424 s, three X2.EXE). The first launch's RunScript runs the request once Altium is up.
+                    if attempt == 1 or (not cold and not flag_path("start").exists()):
                         sent = True
                         foreground.watch(_x2_pids)         # Altium comes to the front for this: the student's window gets it back
                         launcher = subprocess.Popen(f'"{exe}" -RScriptingSystem:RunScript(ProjectName="{script}"|ProcName="AdvisorBridge>Run")')
@@ -1648,8 +1654,9 @@ def _run_commands(commands, start_timeout=45, stall_timeout=60, total_timeout=30
                             on_sent()                       # the script is running in Altium: whatever waits for what it opens (a dialog) starts its clock now
                         break
                     # a paused executor ignores new scripts: release it and try once more. Only an OK-only error box on a running Altium
-                    # (not a cold start: there it is a sign-in or licence box) counts as a pause.
-                    shown = release_executor(pause_context=not cold, final=(attempt == 2))
+                    # (not a cold start: there it is a sign-in or licence box) counts as a pause. A cold start is only waited for again, with
+                    # its OK boxes pressed: nothing is launched into it (Stop and RunMacro are X2.EXE launches too)
+                    shown = _close_dialogs() if cold else release_executor(pause_context=True, final=(attempt == 2))
                     if flag_path("start").exists():
                         _RUN["reached"] = True                 # it came late, after the wait: the request was consumed all the same
                     if attempt == 2 and not flag_path("start").exists():
@@ -1661,6 +1668,8 @@ def _run_commands(commands, start_timeout=45, stall_timeout=60, total_timeout=30
                         if plain:
                             runlog.event("altium-not-started", project=getattr(runlog.ctx, "project", "") or "", text=plain, boxes=shown)
                             raise BridgeError(plain)
+                        if cold and _x2_pids() and not shown:       # Altium is there and still loading: said as that, nothing more launched
+                            raise BridgeError(SLOW_START.format(m=max(1, round(start_timeout * 16 / 60))))
                         raise BridgeError(NOT_STARTED + (" Dialog: " + " | ".join(shown) if shown else "") +
                                           " (Altium's own message boxes cannot be read from here.)")
             except BaseException:
@@ -1768,8 +1777,8 @@ def _run_commands(commands, start_timeout=45, stall_timeout=60, total_timeout=30
         except BridgeError:
             # leave Altium clean for the next command, still under the lock (no other program's run is under way). Only after a launch of
             # our own: after a refusal before it (busy, a foreign box, writes not allowed) nothing may be pressed or sent
-            if sent and _running():
-                preflight(pause_context=not _RUN["cold"])
+            if sent and _running() and not (_RUN["cold"] and not _RUN["reached"]):     # a cold start that never ran our script: nothing to clean, and a
+                preflight(pause_context=not _RUN["cold"])                             # launch into an Altium still starting would be a second one
             raise
 
 
@@ -2032,24 +2041,52 @@ def ensure_sheets_in_project(prj, files):
     return lost
 
 
+CREATE_MARK = ".advisor-created.json"      # beside the PrjPcb the advisor made: which advisor project's create made it
+
+
+def _own_create(folder, project, prj):
+    """True when the Altium project in `folder` is the one the advisor's own create made for `project` (its mark names this project and
+    this PrjPcb) and no project is linked yet: a create that stopped half-way is picked up. Any other project in the folder is foreign."""
+    try:
+        mark = json.loads((pathlib.Path(folder) / CREATE_MARK).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    if not isinstance(mark, dict) or mark.get("project") != project or mark.get("prjpcb") != pathlib.Path(prj).name or not pathlib.Path(prj).is_file():
+        return False
+    try:
+        linked = (project_mod.load_meta(project).get("altium") or {}).get("project_file")
+    except Exception:          # noqa: BLE001
+        linked = None
+    return not linked
+
+
 def new_project(project):
     """Create the Altium project for an advisor project: PrjPcb, one PcbDoc, one SchDoc per sheet. Links it."""
     _host_check()
     meta = project_mod.load_meta(project)
     name = _file_name(meta.get("title") or project, _file_name(project, "Project"))
     folder = altium_base() / name
-    if folder.is_dir() and any(f.suffix.lower() == ".prjpcb" for f in folder.iterdir()):
-        raise BridgeError(f"{folder} already holds an Altium project; I never overwrite one. Link it instead.")
     sheets = _sheets(project)
     sch_files = [_sch_name(sid, title) for sid, title, _ in sheets] or ["Main.SchDoc"]
     prj = folder / f"{name}.PrjPcb"
     pcb = folder / f"{name}.PcbDoc"
+    resumed = folder.is_dir() and any(f.suffix.lower() == ".prjpcb" for f in folder.iterdir())
+    if resumed and not _own_create(folder, project, prj):
+        raise BridgeError(f"{folder} already holds an Altium project; I never overwrite one. Link it instead.")
     folder.mkdir(parents=True, exist_ok=True)
-    prj.write_bytes(MIN_PRJPCB.encode("ascii"))
-    cmds = [("PROJECT", str(prj))]
-    cmds += [("SCH", str(folder / f)) for f in sch_files]
-    cmds += [("PCB", str(pcb)), ("SAVEPRJ", str(prj))]
-    run_commands(cmds)
+    if not resumed:
+        (folder / CREATE_MARK).write_text(json.dumps({"project": project, "prjpcb": prj.name, "at": store.now()}), encoding="utf-8")
+        prj.write_bytes(MIN_PRJPCB.encode("ascii"))
+    # a create of our own that stopped after Altium made some of the files (live 16/12: the script ran after the step was reported failed)
+    # is picked up: only the documents that are not there yet are made, nothing that is there is written again
+    todo = [f for f in sch_files if not (folder / f).is_file()]
+    cmds = [("PROJECT", str(prj))] + [("SCH", str(folder / f)) for f in todo]
+    cmds += ([] if resumed and pcb.is_file() else [("PCB", str(pcb))]) + [("SAVEPRJ", str(prj))]
+    try:
+        run_commands(cmds)
+    except BridgeError as exc:
+        raise BridgeError(f"{exc} Press Create the Altium project again when Altium is open: it picks up what this attempt made "
+                          "and makes the rest (nothing is overwritten).") from exc
     ensure_sheets_in_project(prj, [folder / f for f in sch_files])
     summary = read_prjpcb(prj)
     if not pcb.is_file() or len(summary["sheets"]) != len(sch_files):
