@@ -3315,7 +3315,7 @@ def _restore(prj, pcb, backup, strict=False):
     except OSError:
         return False
     import altium_watch
-    altium_watch.adopt_written(pcb, getattr(runlog.ctx, "project", "") or "")      # put back by the tool: not a save by hand
+    altium_watch.adopt_written(pcb, getattr(runlog.ctx, "project", "") or "", only_known=True)      # put back by the tool; a save by hand in it that was never taken in still shows
     if failed is not None and strict:
         raise failed
     return True

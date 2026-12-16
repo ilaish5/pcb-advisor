@@ -626,8 +626,8 @@ function pvNoteActs(n, page, inRow) {       // the buttons of a step's answer; i
     (n.sizeOffer ? pvSizeBtn(n.sizeOffer, n.sizePrimary) : '') +
     (n.fullOffer ? btn('Place everything again', {size: 'sm', kind: 'pri', act: 'altium-step', step: 'place', replace: '1', ignorehand: '1', disabled: pvBusy ? true : undefined,
       title: 'Places every part anew, the parts you moved by hand too, and removes the routing (the board as it is now is copied to .advisor-backup first)'}) : '') +
-    (n.kind === 'bad' && n.step && PV_STEPS[n.step] && PV_STEPS[n.step].again && !n.replace && !n.again && !n.closeOffer && !n.saveOffer && !n.reloadOffer && !n.unsyncedOffer && !n.outcome
-      ? btn(pvAgainOf(n.step), {size: 'sm', kind: 'pri', act: 'altium-step', step: n.step, replace: '1', disabled: pvBusy ? true : undefined}) : '') +       // C40: a failed run always has a way on
+    (n.kind === 'bad' && n.step && PV_STEPS[n.step] && PV_STEPS[n.step].again && !n.replace && !n.again && !n.closeOffer && !n.saveOffer && !n.reloadOffer && !n.unsyncedOffer && !n.outcome && !n.fullOffer && !n.sizeOffer && !n.partial
+      ? btn('Try again', {size: 'sm', kind: 'pri', act: 'altium-step', step: n.step, replace: typeof pvLastRun !== 'undefined' && (pvLastRun[n.step] || {}).replace ? '1' : undefined, disabled: pvBusy ? true : undefined}) : '') +       // C40: a failed run always has a way on: the same run again, never a replace the student did not ask for
     ((n.replace || n.again) ? btn(n.againLabel || pvAgainOf(n.replace || n.again), {size: 'sm', kind: 'line', act: 'altium-step', step: n.replace || n.again, replace: '1', disabled: pvBusy ? true : undefined}) : '') +
     (n.closeOffer && n.step ? btn('Close Altium and retry', {size: 'sm', kind: 'pri', act: 'altium-close-retry', step: n.step, docs: (n.closeOffer.docs || []).join('|'), pid: n.closeOffer.pid || '', known: n.closeOffer.docs_known ? '1' : '', disabled: pvBusy ? true : undefined,
       title: 'Closes the stuck Altium (anything unsaved in it is lost), opens it again and runs this step again'}) : '') +

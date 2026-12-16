@@ -135,7 +135,7 @@ def test_c40_a_failed_run_always_has_a_way_on(tmp_path):
                  + "\nconsole.log(JSON.stringify(pvNoteActs({kind:'bad', step:'place', text:'designator R1 is over pad J1-3'}, 'pcb', true)));", encoding="utf-8")
     r = subprocess.run([NODE, str(f)], capture_output=True, text=True, timeout=30)
     assert r.returncode == 0, r.stderr
-    assert "[Replace the existing placement]" in json.loads(r.stdout) and "[Dismiss]" in json.loads(r.stdout)
+    assert "[Try again]" in json.loads(r.stdout) and "Replace" not in json.loads(r.stdout) and "[Dismiss]" in json.loads(r.stdout)
 
 
 # ---- 4. one next step: the Now, the lead and the filled button name the same action

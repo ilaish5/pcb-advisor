@@ -184,15 +184,16 @@ def adopt(project, since=None):
     return _take(project, pick, tool=True)
 
 
-def adopt_written(path, project=""):
+def adopt_written(path, project="", only_known=False):
     """The tool itself wrote `path` outside an Altium run (the board shape written into the file, a board copied back from its backup):
     that file only becomes known as the tool's write, for `project` or else every project linked to an Altium project in its folder (live
-    16/12: the shape written after a Place showed as "Saved in Altium" in the banner). Never raises."""
+    16/12: the shape written after a Place showed as "Saved in Altium" in the banner). only_known: a board put back holds what it held before the
+    run; content the system had not taken in (a save by hand) stays the student's, so it is not recorded. Never raises."""
     try:
         want = _key(path)
         names = [project] if project else sorted({n for prj in pathlib.Path(path).parent.glob("*.PrjPcb") for n in projects_of(prj)})
         for n in names:
-            _take(n, lambda p, known, sha: _key(p) == want, tool=True)
+            _take(n, lambda p, known, sha: _key(p) == want and (not only_known or sha in known), tool=True)
     except Exception:          # noqa: BLE001
         pass
 

@@ -518,7 +518,7 @@ def gerber_zip(project: str) -> dict[str, Any]:
         raise UploadError(f"The JLC zip was not made: {len(single)} {'net' if len(single) == 1 else 'nets'} of the design "
                           f"{'has' if len(single) == 1 else 'have'} only one connected pin: {', '.join(named)}{' ...' if len(single) > 4 else ''}. "
                           "The board would be made without those connections. Connect the other end of each on the Schematic page "
-                          "(or ask the agent to), then make the zip again.")
+                          "(or ask the agent to), or mark the pin as NC when it is meant to stay open, then make the zip again.")
     found = find_set(project)
     files, seen = [], set()
     for p, st in found["gerbers"] + found["drills"]:

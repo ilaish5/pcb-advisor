@@ -240,10 +240,28 @@ def test_a_board_put_back_from_its_backup_is_the_tools_write(watched, monkeypatc
     name, root, doc = watched
     backup = tmp_path / "bk"
     backup.mkdir()
-    (backup / doc.name).write_bytes(doc.read_bytes() + b"older board")
+    (backup / doc.name).write_bytes(doc.read_bytes())
+    _touch(doc, b"a run that failed")
+    altium_watch.adopt_written(doc, name)
     monkeypatch.setattr(bridge, "run_commands", lambda cmds, **k: [])
     assert bridge._restore(root / "WCTopping.PrjPcb", doc, backup)
     assert altium_watch.status(name)["changed"] == []
+    assert not altium_watch.unsynced(name, doc)
+
+
+def test_a_save_by_hand_never_taken_in_still_shows_after_a_failed_run_is_put_back(watched, monkeypatch, tmp_path):
+    import altium_watch
+    name, root, doc = watched
+    _touch(doc, b"by hand")
+    backup = tmp_path / "bk"
+    backup.mkdir()
+    (backup / doc.name).write_bytes(doc.read_bytes())
+    _touch(doc, b"a run that failed")
+    altium_watch.adopt_written(doc, name)
+    monkeypatch.setattr(bridge, "run_commands", lambda cmds, **k: [])
+    assert bridge._restore(root / "WCTopping.PrjPcb", doc, backup)
+    assert [c["file"] for c in altium_watch.status(name)["changed"]] == [doc.name]
+    assert altium_watch.unsynced(name, doc)
 
 
 def test_an_unrelated_file_saved_by_hand_is_not_taken_in_by_the_tools_write(watched, monkeypatch):
