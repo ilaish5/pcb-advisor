@@ -35,14 +35,17 @@ def test_states_map_the_way_the_brief_says():
     assert "Pins unverified" in js and "Pins conflict" in js
 
 
-def test_the_legend_sits_above_the_table_and_the_built_tag_stays():
+def test_the_legend_is_a_question_mark_by_the_models_column_and_the_built_tag_stays():
     js = ui_js()
     assert 'id="lib-legend"' in js
-    # the Library page is the BOM's Models column now: the legend is above the BOM table, in the same scroller
+    # the Library page is the BOM's Models column now: the legend opens from a small "?" beside that column's name, not from the notice row
     top = js[js.index("function bomTop"):]
-    assert "libLegendHTML()" in top[:top.index("\n}")]
+    assert "libLegendHTML()" not in top[:top.index("\n}")]
     page = js[js.index("function bomHTML"):]
-    assert page.index("bomHeader(t)}${t.lines ? bomTop()") < page.index("${body}")      # the notice area (with the legend chip) sits between the header and the table
+    assert '<th class="c-mdl"><span class="th-help">Models${libLegendBtn()}</span></th>' in page
+    q = js[js.index("function libLegendBtn"):]
+    q = q[:q.index("\n}")]
+    assert "'aria-label': 'What the model icons mean'" in q and "libLegendHTML()" in q and "role: 'dialog'" in q     # a name of its own; kit.js menu: Escape, focus back, aria-expanded
     # the table leaves out the Built word (its Status column says it); the part panel keeps it
     assert "mic-built" in js and "Not built" in js and "o && o.built === false ? ''" in js
 

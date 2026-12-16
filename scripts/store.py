@@ -3968,9 +3968,11 @@ def bom_design_count(project):
     if only_bom:
         said.append(_verb(only_bom, "BOM", "schematic"))
     if not said:
-        said.append("a designator is listed more than once")
+        said.append("A designator is listed more than once in the BOM")
+    # the difference first and short (the notice's words); the counts, and what the BOM count includes, are the detail under it
     return {"bom_parts": n_bom, "design_parts": len(design), "only_in_design": only_design, "only_in_bom": only_bom,
-            "message": f"{n_bom} designators in the BOM (DNP and test points included), {len(design)} in the schematic: " + "; ".join(said)}
+            "message": "; ".join(said),
+            "detail": f"The BOM lists {n_bom} designators (DNP and test points included), the schematic {len(design)}."}
 
 
 def sheet_gaps(project):

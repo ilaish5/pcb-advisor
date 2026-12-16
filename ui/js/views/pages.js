@@ -108,10 +108,12 @@ function libIconsHTML(r, o) {
     : `<span class="mic-built" title="Not in the IntLib yet: build the library">Not built</span>`) : '';
   return `<div class="mdls" role="group" aria-label="Models of ${esc(r.line)}">${icons}${built}</div>`;
 }
-function libLegendHTML() {       // the icon legend: an info chip of the BOM's notice area, the key in its panel
+function libLegendHTML() {       // the icon legend: what the "?" by the Models column of the BOM table opens
   const k = (cls, t) => `<span class="mic-key"><i class="mic ${cls}" aria-hidden="true"><svg class="mic-g" viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/></svg></i>${t}</span>`;
-  return {k: 'bom:legend', type: 'info', tone: '', label: 'What the model icons mean', title: 'Symbol, Footprint, 3D and Pins: present, missing or needs fixing',
-    panel: `<p class="lib-legend" id="lib-legend">Icons, left to right: Symbol, Footprint, 3D, Pins. ${k('ok', 'present')}${k('no', 'missing')}${k('bad', 'needs fixing')} Click an icon for a quick preview.</p>`};
+  return `<p class="lib-legend" id="lib-legend">Icons, left to right: Symbol, Footprint, 3D, Pins. ${k('ok', 'present')}${k('no', 'missing')}${k('bad', 'needs fixing')} Click an icon for a quick preview.</p>`;
+}
+function libLegendBtn() {       // a small "?" with its own name: the legend in a popover (kit.js menu: Escape closes it, the focus goes back, aria-expanded)
+  return menu({label: '?', kind: 'link', size: 'sm', cls: 'th-q', 'aria-label': 'What the model icons mean'}, [{html: `<div class="menu-note" role="note">${libLegendHTML()}</div>`}], {cls: 'th-q-anchor', role: 'dialog'});
 }
 /* a line the build pipeline knows: what the build made of it, in words */
 function libBuildTag(r) {

@@ -96,11 +96,11 @@ function pinsByHandHTML(w) {
   const one = x => (x.datasheet ? btn('', {kind: 'link', src: x.datasheet, html: `<span class="m">${esc(refsLabel(x.refs))}</span>`, title: 'Open the datasheet: look at the pin table yourself'}) : `<span class="m">${esc(refsLabel(x.refs))}</span>`);
   return `<p><strong>Check by hand: ${h.length} ${h.length === 1 ? 'datasheet' : 'datasheets'} the tool could not read</strong> ${h.map(one).join(' ')}</p>`;
 }
-function pinsWaitingChip() {       // the same facts as the bar, as a chip of the notice area; the buttons stay beside it
+function pinsWaitingChip() {       // the same facts as the bar, as a chip of the notice area; its two buttons are in its panel: Fetch datasheets first (filled), Accept all as the second way
   const w = pinsWaiting();
   if (!w || !(w.questions || (w.by_hand || []).length)) return null;
   const n = pinsCount('to_confirm'), nOwn = pinsCount('conflicts');
-  const fetch = w.fetchable ? btn(dfmRecheckBusyNow() ? 'Fetching…' : 'Fetch datasheets', {kind: 'line', size: 'sm', act: 'recheck-pins', title: 'The tool downloads the datasheet itself and checks the pins against it'}) : '';
+  const fetch = w.fetchable ? btn(dfmRecheckBusyNow() ? 'Fetching…' : 'Fetch datasheets', {kind: 'pri', size: 'sm', act: 'recheck-pins', title: 'The tool downloads the datasheet itself and checks the pins against it'}) : '';
   const hand = (w.by_hand || []).length;
   const label = [n ? `${pinsNum(n)} ${n === 1 ? 'part waits' : 'parts wait'} for your confirmation` : '', nOwn ? `${pinsNum(nOwn)} ${nOwn === 1 ? 'part needs' : 'parts need'} your own look` : '', !n && !nOwn && hand ? `${hand} ${hand === 1 ? 'datasheet' : 'datasheets'} to check by hand` : ''].filter(Boolean).join(' · ');
   const g = pinsBulkGroups(), own = (w.groups || []).filter(x => x.own_look);
@@ -109,7 +109,7 @@ function pinsWaitingChip() {       // the same facts as the bar, as a chip of th
   // C42: one clear action per part inside the chip's own panel, so the header's "N parts' pins to check" leads to the place where they are checked
   const rowsHTML = (w.groups || []).map(x => `<li class="unv-row"><span class="m">${esc(refsLabel(x.refs))}</span> ${esc(x.mpn || '')}${x.count > 1 ? ` <span class="muted">×${x.count}</span>` : ''} ${btn(x.own_look ? 'Look at the conflict' : (x.kind === 'polarised' ? 'Confirm polarity' : 'Confirm pins'), {kind: 'line', size: 'sm', act: 'confirm-pins', line: x.id, title: 'See the datasheet page next to the pins; one click records your decision'})}</li>`).join('');
   const panel2 = panel + (rowsHTML ? `<ul class="pins-rows">${rowsHTML}</ul>` : '');
-  const mine = {k: 'pins:wait', type: 'problem', tone: 'warn', label, title: 'Pins nobody has checked against a datasheet', panel: panel2, acts: pinsConfirmAllBtn() + fetch};
+  const mine = {k: 'pins:wait', type: 'problem', tone: 'warn', label, title: 'Pins nobody has checked against a datasheet', panel: panel2, acts: (fetch + pinsConfirmAllBtn()) || undefined};
   return (typeof nowChip === 'function' && nowChip('bom:pins', 'bom', {k: 'pins:wait', panel: panel2, acts: mine.acts})) || mine;       // the header's words for the same fact
 }
 function dfmRecheckBusyNow() { return typeof dfmRecheckBusy !== 'undefined' && dfmRecheckBusy; }

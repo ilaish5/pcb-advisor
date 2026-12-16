@@ -135,13 +135,7 @@ function stageNextBtn(id) {
   return btn(String(n.label).trim(), {kind: (here && here.state === 'not_started') || built ? 'pri' : 'line', act: 'stage-next', stage: id, to: n.to, run, nowid: n.id, title: runBusyWhy() || n.why || n.label});       // data-run says which step this Next starts (the label no longer does); the button names the item (data-nowid keeps the pins item opening its chip); the header chip then drops its own copy of the words (nowHeaderHTML)
 }
 /* a header item for the pins ("N parts' pins to check") opens the pins chip wherever it sits in the header (the top item or a "+N more" entry) */
-function nowOpenPinsChip() {
-  try { if (typeof NA_OPEN !== 'undefined') NA_OPEN.bom = 'pins:wait'; } catch (err) { /* the chip stays closed */ }
-  setTimeout(() => {
-    const panel = document.querySelector('#' + (typeof naChipId === 'function' ? naChipId('bom', 'pins:wait') : 'none'));
-    if (panel) { panel.hidden = false; panel.classList.add('flash'); try { panel.scrollIntoView({block: 'nearest'}); } catch (err) { /* a courtesy */ } }
-  }, 300);
-}
+function nowOpenPinsChip() { if (typeof naOpen === 'function') naOpen('bom', 'pins:wait', true); }       // in the line or inside "more": kit.js naOpen
 onAct('stage-next', (el, d) => {
   if (d.to && STAGE_TITLES[d.to]) go('workspace', d.to);
   if (d.nowid === 'bom:pins' && el.closest && !el.closest('.vh-now-t')) nowOpenPinsChip();      // the top item's own button is handled by views/pins.js

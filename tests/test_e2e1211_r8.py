@@ -84,7 +84,7 @@ def _chip(L, lims=0, card="<section>card</section>"):
 
 def test_findings_are_one_chip_whose_count_is_the_open_count():
     c = _chip({"items": [{"status": "open"}, {"status": "open"}, {"status": "closed"}], "counts": {}})
-    assert c["k"] == "findings" and c["type"] == "problem" and c["tone"] == "warn" and "2 open findings" in c["label"] and "card" in c["panel"]
+    assert c["k"] == "findings" and c["type"] == "problem" and c["tone"] == "" and "2 open findings" in c["label"] and "card" in c["panel"]
     assert _chip({"items": [], "counts": {}}, card="") is None                       # nothing to say: no chip
     assert "not automated" in _chip({"items": [], "counts": {}}, lims=2)["label"]
     assert _chip({"items": [], "error": "x"})["tone"] == "bad"                       # an unreadable list is never folded away silently
@@ -125,4 +125,4 @@ def test_no_second_dock_remains_and_the_notice_area_asks_for_the_chip():
     for name in ["data-ledger-auto", "ledgerDockHTML", "ledgerDockSet", "ledgerAppendCard", "pv-findings", "pv-fd", "fd-wrap"]:
         assert name not in allsrc and name not in css, name
     assert "ledgerChip(page)" in re.search(r"function noticeArea\(.*?\n\}\n", KIT, re.S).group(0)
-    assert 'data-k="findings"' in LEDGER       # the chat link ("ledger-show") opens that chip
+    assert "naOpen(page, 'findings', true)" in LEDGER       # the chat link ("ledger-show") opens that chip, in the line or inside "more"

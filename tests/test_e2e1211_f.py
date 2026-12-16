@@ -156,7 +156,7 @@ def test_c10_the_refusal_chip_draws_the_save_button_beside_it(tmp_path):
     out = _run(stubs + code + ";process.stdout.write(JSON.stringify(noticeArea('pcb',[pvResultChip('pcb')])));", tmp_path)
     acts = out[out.index('pv-chip-acts'):]
     assert 'data-act="altium-save-board"' in acts[:acts.index("</span>")]
-    assert out.index('class="pv-chip"') < out.index("pv-chip-acts")
+    assert out.index('class="pv-chip ') < out.index("pv-chip-acts")       # the one button kept beside its chip (kit.js keep)
 
 
 @needs_node
