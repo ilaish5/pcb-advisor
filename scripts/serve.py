@@ -1494,11 +1494,18 @@ _CONSENT_ACTION = {"draw": "altium.draw_schematic", "place": "altium.place_pcb",
                    "drc": "altium.run_drc", "erc": "altium.run_erc"}      # rules / outputs / drc / erc: buttons only, the chat asks no words for them
 
 
-def consent_words(chat, last_user):
-    """The current message as consent evidence: '' when a button wrote it (flagged generated in the stored chat)."""
+# The page's own request buttons whose one purpose is to ask for that action (previews.js 'sch-ask-draw'): the student pressed it, so it
+# is their request for that action and nothing else (live 16/12 C31: "Ask the agent to write the schematic" was refused as no quote).
+# Exact text only: any other button text, a chip or an auto-list message is still never consent.
+PAGE_REQUESTS = {"Draw the schematic from the approved parts.": "draw"}
+
+
+def consent_words(chat, last_user, kind=None):
+    """The current message as consent evidence: '' when a button wrote it (flagged generated in the stored chat), unless it is the page's
+    own request button for `kind` (PAGE_REQUESTS)."""
     recs = list(chat or [])
     if recs and recs[-1].get("role") == "user" and recs[-1].get("text") == last_user and recs[-1].get("generated"):
-        return ""
+        return last_user if kind and PAGE_REQUESTS.get(str(last_user).strip()) == kind else ""
     return last_user
 
 
@@ -3226,7 +3233,10 @@ def _apply_actions(project, actions, sess=None, last_user="", meta=None, turn_st
                 # the agent draws the sheet in Altium only when the student said so, in their own words (asked first: draw it
                 # yourself or should I?). replace needs that too, and never happens by default: a drawing is never wiped.
                 from altium import bridge
-                why = _draw_consent(a, consent_words(chat, last_user), earlier_student_messages(chat, "draw", last_user), previous_agent_text(chat, last_user))
+                said = consent_words(chat, last_user, "draw")
+                page_asked = bool(said) and said != consent_words(chat, last_user)      # the page's own Draw request button: its text is the quote
+                why = _draw_consent(dict(a, student_said=said) if page_asked and not _truthy(a.get("replace")) else a, said,
+                                    earlier_student_messages(chat, "draw", last_user), previous_agent_text(chat, last_user))
                 if why:
                     refused.append(f"{kind}: not run. {why}")
                     if meta is not None:
