@@ -69,6 +69,7 @@ async function api(path, body, opts = {}) {
   const job = workStart(path, body);
   try { return await apiInner(path, body, opts); } finally { workEnd(job); }
 }
+const ALTIUM_STEP_PATHS = /^\/api\/altium\/(draw-schematic|place|route|import-rules|run-outjob|drc|erc)\b/;       // these runs answer in their own result chip
 async function apiInner(path, body, opts = {}) {
   const sep = path.includes('?') ? '&' : '?';
   const url = path + sep + q();
@@ -86,6 +87,8 @@ async function apiInner(path, body, opts = {}) {
   if (!r.ok && data.project_missing) { PROJECT_GONE = true; if (typeof bootFailed === 'function') bootFailed(new Error(data.error)); throw new Error(data.error); }       // a stale tab or a typo: say so once, do not ask again every 4 s
   if (!r.ok && /altium/i.test(String(data.error || '')) && typeof readyTried !== 'undefined') { readyTried = true; if (typeof readyShow === 'function') readyShow(); }       // an Altium action was tried: the not-linked banner may show
   if (!r.ok && !opts.soft && typeof altiumRefusalTouched === 'function') altiumRefusalTouched(data.error);       // a refusal of the reach kind: ask Altium now
+  // C25: an Altium action that failed says so in the page's notice line (it lasts, its panel opens with the way on); a step's run has its own answer
+  if (!r.ok && !opts.soft && body !== undefined && /^\/api\/altium\//.test(path) && !ALTIUM_STEP_PATHS.test(path) && typeof naFail === 'function' && naFail(data.error || ('Error ' + r.status))) throw new Error(data.error || r.status);
   if (!r.ok && !opts.soft) { toast(data.error || ('Error ' + r.status), data.internal && typeof go === 'function' ? {label: 'Open Settings', onClick: () => go('settings')} : null, {bad: true, title: apiFailTitle(path, r.status), fade: /\/altium/.test(String(path))}); throw new Error(data.error || r.status); }
   return data;
 }

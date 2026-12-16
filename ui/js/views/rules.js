@@ -86,9 +86,10 @@ function rulesHeader(rd) {
     linked && {n: sm.below, label: 'below JLC minimum', tone: 'bad', title: 'The fab may reject or alter these'},
     linked && !sm.differ && !sm.below && !(rd.missing_in_pcb || []).length && {always: true, label: 'Your board matches the preset'},
   ]);
-  const actions = linked ? pvStepBtn('rules')       // a step button like Draw / Place / Route: live list, Stop, the answer after a reload
+  const nowHere = typeof nowList === 'function' && (nowList()[0] || {}).page === 'rules';       // C42: while the Now is this page's step, applying the rules is the call to action, not the download
+  const actions = linked ? (nowHere ? pvStepBtn('rules', {kind: 'pri'}) : pvStepBtn('rules'))       // a step button like Draw / Place / Route: live list, Stop, the answer after a reload
     + menu({icon: 'more', title: 'More'}, [{label: 'Preset only (.RUL)', act: 'rules-preset'}]) : '';
-  const primary = `<a class="btn pri" href="/api/rules/export?${q()}" download="${esc(PROJECT)}-rules${linked ? '-board' : ''}.RUL" title="${linked ? 'All the rules of your board, with the JLC values filled in' : 'The JLC preset rules'}">${icon('download')}<span>Download .RUL</span></a>`;
+  const primary = `<a class="btn ${linked && nowHere ? 'line' : 'pri'}" href="/api/rules/export?${q()}" download="${esc(PROJECT)}-rules${linked ? '-board' : ''}.RUL" title="${linked ? 'All the rules of your board, with the JLC values filled in' : 'The JLC preset rules'}">${icon('download')}<span>Download .RUL</span></a>`;
   return viewHeader({title: 'Rules', meta, actions, primary});
 }
 /* The notices of the page, in the shared notice area (kit.js noticeArea): the board's own design rule check (kept apart from the rule set: a

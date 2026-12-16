@@ -194,7 +194,7 @@ select.in{padding-right:28px;appearance:none;background-image:url("data:image/sv
 .vh-now{display:flex;align-items:center;gap:6px;min-width:0;flex:0 1 auto;max-width:min(40vw,420px);height:30px;font-size:13px;color:var(--ink-2)}
 .vh-why{display:block;font-size:12px;color:var(--ink-2);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .vh-now-t{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.vh-now-t.dup{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.vh-now-t.dup,.vh-now-t.dup-lead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .vh-now-t.link{background:none;border:0;padding:0;font:inherit;color:inherit;text-decoration:underline dotted;cursor:pointer;text-align:left}
 .vh-now .pv-dot{flex:none}
 .vh-now-more{flex:none;order:-1}
@@ -356,3 +356,8 @@ details.disc>summary:hover{color:var(--ink)}
 kbd{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 5px;border-radius:5px;border:1px solid var(--line-2);font-size:11px;color:var(--ink-3);background:var(--sheet)}
 button[aria-busy=true]{pointer-events:none;opacity:.65;cursor:progress}
 .work-clock{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:60;padding:8px 14px;border-radius:999px;background:var(--panel,#222);color:var(--fg,#eee);border:1px solid var(--line,#555);font-size:13px;box-shadow:0 2px 8px rgba(0,0,0,.3)}
+/* C1: the loading sign in the empty sheet before the first render (index.html) */
+.boot-wait{display:flex;align-items:center;gap:10px;justify-content:center;margin:72px auto;max-width:28em;color:var(--muted,#6b6b6b);font:14px/1.5 system-ui,sans-serif;text-align:left}
+.boot-spin{flex:none;width:16px;height:16px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:boot-spin .9s linear infinite}
+@keyframes boot-spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.boot-spin{animation:none;border-right-color:currentColor;opacity:.5}}

@@ -367,7 +367,7 @@ function bomStockRunLine() {       // while it runs: a live line (spinner, the s
 }
 function bomStockNote() {       // how the last check ended: a chip that says it in full (it wraps)
   const e = bomStockRun ? null : bomStockEndRead();
-  return e ? {k: 'bom:stock', type: 'check', result: true, tone: e.tone === 'info' ? '' : e.tone, cls: 'bom-stock-end wide', label: e.text, title: e.text} : null;
+  return e ? {k: 'bom:stock', type: 'check', result: true, tone: e.tone === 'info' ? '' : e.tone, cls: 'bom-stock-end', label: e.text, panel: `<p>${esc(e.text)}</p>`} : null;       // one line like every chip (16/12: a wrapping chip became a column)
 }
 /* what a finished check says it did: which lines were asked, which got an answer, which supplier failed, which lines were not looked up */
 function bomStockEndText(count, res) {       // `count`: the server's ONE count of this check (check_availability.stock_count)

@@ -27,8 +27,6 @@ button.pv-chip[aria-expanded="true"]{background:var(--sunk);color:var(--ink)}
 /* the groups of the row: problems first, then checks, then facts; a quiet word in front of each group tells them apart (no rule: it would be left alone at the start of a wrapped line) when there are two or more */
 .pv-chip-acts{flex:none;display:inline-flex;align-items:center;gap:4px;margin-left:-4px}
 .pv-chip-acts .btn{height:26px}
-.pv-chip.wide{height:auto;min-height:26px;padding:3px 10px;white-space:normal}
-.pv-chip.wide>span:not(.pv-dot):not(.pv-chev){overflow:visible}
 .pv-status-panel .tbl-wrap{max-height:260px;overflow:auto;margin-top:4px}
 .pv-status-panel .note{padding:4px 0}
 .pv-status-panel p+.note,.pv-status-panel .note+.note{margin-top:4px}
@@ -44,8 +42,8 @@ button.pv-chip[aria-expanded="true"]{background:var(--sunk);color:var(--ink)}
 
 /* ONE line at rest (kit.js noticeArea): the leading notice gives way first (it shrinks, its words cut with an ellipsis), the answer of the last run,
    the grey findings count and the quiet "N more" keep their size. The line never wraps, so a notice that comes or goes moves nothing under it. */
-.pv-status>.pv-chip.na-lead{flex:0 1 auto}
-.pv-status>.pv-chip.na-result{flex:0 1 auto;max-width:45%}
+.pv-status>.pv-chip.na-lead{flex:0 1 auto;min-width:min(13em,100%)}
+.pv-status>.pv-chip.na-result{flex:0 1 auto;min-width:min(11em,100%);max-width:45%}
 .pv-status>.pv-chip.na-lead:only-of-type,.pv-status>.pv-chip.na-result:only-of-type{max-width:100%}
 .pv-chip.na-findings{border-color:transparent;background:none;color:var(--ink-3);font-size:12px;padding:0 6px}
 .pv-chip.na-findings:hover{color:var(--ink)}
@@ -69,3 +67,4 @@ button.pv-chip.na-item:hover{background:var(--hover)}
 .th-q{min-width:18px;height:18px;padding:0 5px;border-radius:9px;font-size:11px;line-height:1}
 .menu .menu-note{padding:8px 10px;max-width:340px;font-size:12.5px;color:var(--ink-2);font-weight:400;white-space:normal}
 .menu .menu-note .lib-legend{margin:0}
+.pv-status>[hidden],.na-row[hidden]{display:none!important}       /* a chip that left the line for "N more" (kit.js naFit) */

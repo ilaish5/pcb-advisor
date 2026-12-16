@@ -134,18 +134,18 @@ function stageNextBtn(id) {
   const run = canRun ? runKey : null;
   return btn(String(n.label).trim(), {kind: (here && here.state === 'not_started') || built ? 'pri' : 'line', act: 'stage-next', stage: id, to: n.to, run, nowid: n.id, title: runBusyWhy() || n.why || n.label});       // data-run says which step this Next starts (the label no longer does); the button names the item (data-nowid keeps the pins item opening its chip); the header chip then drops its own copy of the words (nowHeaderHTML)
 }
-/* a header item for the pins ("N parts' pins to check") opens the pins chip wherever it sits in the header (the top item or a "+N more" entry) */
-function nowOpenPinsChip() { if (typeof naOpen === 'function') naOpen('bom', 'pins:wait', true); }       // in the line or inside "more": kit.js naOpen
 onAct('stage-next', (el, d) => {
   if (d.to && STAGE_TITLES[d.to]) go('workspace', d.to);
-  if (d.nowid === 'bom:pins' && el.closest && !el.closest('.vh-now-t')) nowOpenPinsChip();      // the top item's own button is handled by views/pins.js
+  if (d.nowid && typeof naOpenNow === 'function') naOpenNow(d.to, d.nowid);       // C48: the step's own notice opens where it leads (the list of pins, the proposals)
 });
+onAct('now-open', (el, d) => { if (typeof naOpenNow === 'function') naOpenNow('', d.nowid); });
 
 /* ---------- THE one Now (S1) ----------
    S.now is the server's ranked list (scripts/stages.py derive_now): [{id, what, why, page, act, blocks, tone}]. The header shows the first item in ONE fixed
    place (.vh-now, in the header's Next slot, the same on every page) with "+N more" for the rest; on the item's own page the page's notice area shows the
    same fact. Both are built from nowView() over the same record, so the words, the state and the action cannot differ. */
-const nowList = () => (S && Array.isArray(S.now) ? S.now.filter(n => n && n.what) : []);
+// item 4 (16/12): checking the pins of parts holds nothing back, so it is never THE next step while a stage step is still open: it goes right after it
+const nowList = () => { const l = S && Array.isArray(S.now) ? S.now.filter(n => n && n.what) : [], i = l.findIndex(n => /^stage:/.test(n.id)); if (l.length > 1 && l[0].id === 'bom:pins' && i > 0) l.splice(i, 0, l.shift()); return l; };
 const nowRecord = id => nowList().find(n => n.id === id) || null;
 function nowView(n, here) {
   const own = n.page === here, to = STAGE_TITLES[n.page] ? n.page : '';
@@ -181,7 +181,8 @@ function nowHeaderHTML(here, nextHtml) {
   const dotc = `<span class="pv-dot ${v.tone}" aria-hidden="true"></span>`;
   const dup = v.go && nextHtml && String(nextHtml).includes('>' + esc(v.text) + '<') ? ' dup' : '';      // the Next button already says these words: the chip keeps them only for screen readers
   const head = v.go
-    ? `<button type="button" class="vh-now-t link${dup}" data-act="stage-next" data-to="${esc(v.go.to)}" title="${esc(v.title)}">${esc(v.text)}</button>`
+    ? `<button type="button" class="vh-now-t link${dup}" data-act="stage-next" data-to="${esc(v.go.to)}" data-nowid="${esc(v.id)}" title="${esc(v.title)}">${esc(v.text)}</button>`
+    : v.own ? `<button type="button" class="vh-now-t link${dup}" data-act="now-open" data-nowid="${esc(v.id)}" title="${esc(v.title)}">${esc(v.text)}</button>`       // C48: on its own page the words open the notice that answers them
     : `<span class="vh-now-t${dup}" title="${esc(v.title)}">${esc(v.text)}</span>`;
   const rest = nowRest(list, here);
   const more = rest.length ? menu({label: `+${rest.length} more`, kind: 'line', size: 'sm', title: 'All steps still to do, most important first'},

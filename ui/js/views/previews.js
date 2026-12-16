@@ -626,12 +626,14 @@ function pvNoteActs(n, page, inRow) {       // the buttons of a step's answer; i
     (n.sizeOffer ? pvSizeBtn(n.sizeOffer, n.sizePrimary) : '') +
     (n.fullOffer ? btn('Place everything again', {size: 'sm', kind: 'pri', act: 'altium-step', step: 'place', replace: '1', ignorehand: '1', disabled: pvBusy ? true : undefined,
       title: 'Places every part anew, the parts you moved by hand too, and removes the routing (the board as it is now is copied to .advisor-backup first)'}) : '') +
+    (n.kind === 'bad' && n.step && PV_STEPS[n.step] && PV_STEPS[n.step].again && !n.replace && !n.again && !n.closeOffer && !n.saveOffer && !n.reloadOffer && !n.unsyncedOffer && !n.outcome
+      ? btn(pvAgainOf(n.step), {size: 'sm', kind: 'pri', act: 'altium-step', step: n.step, replace: '1', disabled: pvBusy ? true : undefined}) : '') +       // C40: a failed run always has a way on
     ((n.replace || n.again) ? btn(n.againLabel || pvAgainOf(n.replace || n.again), {size: 'sm', kind: 'line', act: 'altium-step', step: n.replace || n.again, replace: '1', disabled: pvBusy ? true : undefined}) : '') +
     (n.closeOffer && n.step ? btn('Close Altium and retry', {size: 'sm', kind: 'pri', act: 'altium-close-retry', step: n.step, docs: (n.closeOffer.docs || []).join('|'), pid: n.closeOffer.pid || '', known: n.closeOffer.docs_known ? '1' : '', disabled: pvBusy ? true : undefined,
       title: 'Closes the stuck Altium (anything unsaved in it is lost), opens it again and runs this step again'}) : '') +
     (n.ignoreHand ? pvIgnoreBtn(n.ignoreHand) : '') +
-    (n && n.step === 'place' && n.kind !== 'bad' && typeof S !== 'undefined' && S && S.previous_placement && S.previous_placement.made ? btn('Back to the previous placement', {size: 'sm', kind: 'line', act: 'altium-place-back', disabled: pvBusy ? true : undefined,
-      title: 'Brings back the board as it was before the placement of ' + S.previous_placement.made + ', its routing too; the board as it is now is copied to .advisor-backup first, so the same button leads forward again'}) : '') +
+    (n && (n.step === 'place' || n.step === 'route') && n.kind !== 'bad' && typeof S !== 'undefined' && S && S.previous_placement && S.previous_placement.made ? btn('Back to the previous placement', {size: 'sm', kind: 'line', act: 'altium-place-back', disabled: pvBusy ? true : undefined,
+      title: 'Brings back the board as it was before the placement of ' + S.previous_placement.made + (n.step === 'route' ? '; this also removes the routing just made;' : ', its routing too;') + ' the board as it is now is copied to .advisor-backup first, so the same button leads forward again'}) : '') +
     btn(n.replace ? 'Keep it' : 'Dismiss', {size: 'sm', kind: n.replace ? 'pri' : 'line', act: 'altium-step-dismiss', page});
 }
 function pvStepNote(page, busyOnly, slim) {       // under the header: Altium is working, or what the last step answered
@@ -758,12 +760,12 @@ function pvResultChip(page) {
   if (n.step === 'place' && c.warnings.length) {       // Place: ONE grouped list (by the kind the server gave each warning), the label counts them
     const groups = groupWarnings(n.items && n.items.length ? n.items : c.warnings.map(text => ({kind: 'other', text})));
     warns = pvWarnGroupsHTML(groups, page, pvMoreOpen);
-    label = pvWarnLabel(groups, pvPlaceFindings());
+    label = String(c.head).replace(/^Altium:\s*/, '').replace(/\.$/, '') + ' · ' + pvWarnLabel(groups, pvPlaceFindings()).replace(/^Place: /, '');       // C39: the answer first ("Kept R5, nothing else moved"), then the count
   }
   const grouped = n.seeded && !n.step && page === 'pcb' && S && S.board_check && S.board_check.total ? `<p class="muted">${esc(plural(S.board_check.total, 'violation'))} in all, counted by who rejects them at JLC. The Findings under the drawing are the open findings (one per cause): a different count.</p>` : '';
   const so = pvSaveOffer(n, pvBusy);       // the refusal "the board was not saved": its one click stays beside the chip in the line (kit.js `keep`), the only button that does
   const soBtn = so ? btn(so.label, {size: 'sm', kind: 'pri', act: 'altium-save-board', step: so.step, replace: so.replace, partial: so.partial, savekind: so.kind, title: so.title}) : '';
-  return {k: page + ':step', fact: n.step === 'erc' ? 'erc' : undefined, type: 'check', result: true, tone, label, title: c.head, keep: soBtn || undefined, panel: `<p>${esc(c.head)}</p>${rest}${n.diff ? `<p class="muted">${esc(`The last placement had ${plural(n.diff.was, 'warning')}, this one has ${n.diff.now}: ${n.diff.hand ? 'parts you moved by hand stay where you put them and the others are placed around them, so the distances can differ.' : 'the placement was made anew, so the distances can differ.'}`)}</p>` : ''}${warns}${grouped}${pvHistListHTML(n.history)}<div class="acts">${acts}</div>`};
+  return {k: page + ':step', fact: n.step === 'erc' ? 'erc' : undefined, type: 'check', result: true, tone, label, title: c.head, keep: soBtn || undefined, panel: `<p>${esc(c.head)}</p><div class="acts">${acts}</div>${rest}${n.diff ? `<p class="muted">${esc(`The last placement had ${plural(n.diff.was, 'warning')}, this one has ${n.diff.now}: ${n.diff.hand ? 'parts you moved by hand stay where you put them and the others are placed around them, so the distances can differ.' : 'the placement was made anew, so the distances can differ.'}`)}</p>` : ''}${warns}${grouped}${pvHistListHTML(n.history)}`};
 }
 /* Layout's notes, all as chips of one status row (never banners above the drawing): constraints to settle, the Update PCB hint, the routing audit,
    the board-size offer and the last step's answer. */
@@ -1048,6 +1050,8 @@ async function pvFinish(step, r, lost, flags) {      // the answer of a step (fr
       Object.keys(pvMoreOpen).filter(k => k.startsWith(c.page + ':w')).forEach(k => delete pvMoreOpen[k]);       // a new answer starts from the default groups (an unmet requirement first)
       if (pvChipOpen[c.page] === c.page + ':step') pvChipOpen[c.page] = '';
     }
+    const nn = pvNote[c.page];       // C36, C40: a refused or failed run opens its answer at once, its buttons on top
+    if (nn && (nn.kind === 'bad' || nn.unsyncedOffer || nn.saveOffer || nn.outcome)) pvChipOpen[c.page] = c.page + ':step';
     // a step that failed may still have changed a file (a drawing that does not match the netlist stays on disk): always read again
     try { await refresh(true); } catch (err) { /* the note still says what happened */ }
     if (pvNote[c.page]) pvNoteCause(pvNote[c.page]);       // the cause as the fresh state shows it: the note leaves when that changes (E16)
@@ -1101,7 +1105,7 @@ onAct('alt-update-now', () => { const b = document.querySelector('[data-alt-upda
 onAct('altium-save-board', async (el, d) => {       // the click is the consent: Altium saves the board (nothing is lost), then the step runs again
   if (el.disabled || pvBusy || !PV_STEPS[d.step]) return;
   const r = await api('/api/altium/save-board', d.savekind === 'sheets' ? {kind: 'sheets'} : {}, {soft: true});
-  if (!r || r.error) { toast((r && r.error) || "Couldn't save in Altium.", null, {bad: true}); return; }
+  if (!r || r.error) { const t = (r && r.error) || "Couldn't save in Altium."; if (!naFail(t)) toast(t, null, {bad: true}); return; }
   const last = pvLastRun[d.step] || {};
   await pvRunStep(d.step, d.replace === '1', d.partial === '1', false, last.resize, d.ignorehand === '1' || !!last.ignoreHand, !!last.discardUnsynced, !!last.situs);       // the same click as the refused one (resize and ignoreHand as it was)
 });
@@ -1127,7 +1131,7 @@ onAct('altium-place-back', async el => {
 onAct('altium-reload-board', async (el, d) => {       // the click is the consent: Altium closes the board without saving, the file on disk stays
   if (el.disabled || pvBusy) return;
   const r = await api('/api/altium/reload-board', {kind: d.kind2 === 'sheet' ? 'sheet' : 'board'}, {soft: true});
-  if (!r || r.error) { toast((r && r.error) || "Couldn't reload the board.", null, {bad: true}); return; }
+  if (!r || r.error) { const t = (r && r.error) || "Couldn't reload the board."; if (!naFail(t)) toast(t, null, {bad: true}); return; }
   Object.keys(pvNote).forEach(k => { if (pvNote[k] && pvNote[k].reloadOffer) delete pvNote[k]; });
   toast(r.message || 'Reloaded from disk: the document is open in Altium again.');
   renderCenter(true);
@@ -1561,7 +1565,7 @@ async function pcbResize(el, w, h, setIdea) {
       } else if (await askConfirm({title: 'Resize the board', text: 'Resizing takes up the routing and places the parts again. Place all parts again (removes routing)?', confirm: 'Place all parts again (removes routing)'})) {
         await pvRunStep('place', true, false, false, {width: w, height: h, ...(setIdea ? {set_idea: true} : {})});       // the run's own answer replaces the old notice and reads the state again
       }
-    } else if (r.error) { toast(r.error, null, {bad: true}); el.disabled = false; }       // a refusal is always a failure toast: it stays until dismissed, never a success-looking notice
+    } else if (r.error) { if (!naFail(r.error)) toast(r.error, null, {bad: true}); el.disabled = false; }       // a refusal is always a failure toast: it stays until dismissed, never a success-looking notice
     else {
       toast(r.warnings && r.warnings.length ? 'Board resized. ' + r.warnings[0] : 'Board resized to ' + w + ' × ' + h + ' mm');
       await pcbAfterResize();

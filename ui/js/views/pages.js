@@ -670,7 +670,8 @@ async function pgLink(path) {
   ALTIUM_ERR = null;
   await pgLinkChanged();
 }
-onAct('altium-link', async (el, d, e) => { if (d.path) await pgLink(d.path); });
+onAct('altium-link', async (el, d, e) => { if (d.path) { await pgLink(d.path); if (typeof NA_FAIL !== 'undefined') NA_FAIL = null; renderCenter(true); } });       // in place (C27): the page stays where it is
+onAct('na-fail-dismiss', () => { NA_FAIL = null; renderCenter(true); });
 onAct('altium-browse', async (el, d, e) => {
   const p = await askText({title: 'Link an Altium project', label: 'Path to the .PrjPcb file or its folder', placeholder: 'C:\\Projects\\MyBoard\\MyBoard.PrjPcb', confirm: 'Link'});
   if (p) await pgLink(p);
@@ -694,11 +695,15 @@ async function altiumCreateRun(el, resume) {       // `el`: the button that was 
   try {
     ALTIUM_DATA = await api('/api/altium/create', {});
     ALTIUM_ERR = null;
+    NA_FAIL = null;
     toast('Altium project created: ' + pgBase(ALTIUM_DATA.linked.project_file)
       + (ALTIUM_DATA.warning ? '. ' + ALTIUM_DATA.warning : ''));
   } catch (err) {
     // a failure can come after Altium already wrote and linked the project: show what is there now
     try { ALTIUM_DATA = await api('/api/altium'); } catch (e2) { /* keep the old view */ }
+    // C25/C26: the server's words stay in the notice line (core.js put them there); the way on: link the project it found, or try again
+    if (NA_FAIL && !naFailActs(NA_FAIL.text) && !(ALTIUM_DATA && ALTIUM_DATA.linked)) NA_FAIL.acts = btn('Try again', {size: 'sm', kind: 'pri', act: 'altium-create'}) + btn('Link a project', {size: 'sm', act: 'pv-link'});
+    if (NA_FAIL && ALTIUM_DATA && ALTIUM_DATA.linked) NA_FAIL = null;       // it was made after all: nothing failed for the student
   } finally {
     altiumCreating = false;
     if (el && el.isConnected) { el.innerHTML = was; el.disabled = false; }

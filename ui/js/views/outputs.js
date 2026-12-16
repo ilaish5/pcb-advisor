@@ -188,13 +188,13 @@ function outBlockNote(where) {
   const panel = `<p>${esc(outWhyWords(why))}</p>${list}<div class="acts">${acts}</div>`;
   if (where === 'sch') {
     const mine = items.length || bulk.length || g.page === 'sch';
-    return mine ? {k: 'sch:gate', type: 'problem', tone: 'warn', label: items.length ? `Outputs wait: ${plural(items.length, 'pin')} to decide` : 'Outputs wait for the schematic', title: outWhyWords(why), panel} : null;
+    return mine ? {k: 'sch:gate', now: 'stage:outputs', type: 'problem', tone: 'warn', label: items.length ? `Outputs wait: ${plural(items.length, 'pin')} to decide` : 'Outputs wait for the schematic', title: outWhyWords(why), panel} : null;
   }
   const made = outGatedMade();
   const did = outAnywayWords((outReady() || {}).made_anyway);       // Make anyway was pressed: say what it covers, then what the files still wait for
-  const waits = g.reject ? `${plural(g.reject, 'DRC item')} JLC would reject` : `waiting for ${OUT_WAITS[g.page] || OUT_WAITS.checks}`;
+  const waits = g.reject ? `${plural(g.reject, 'DRC item')} JLC would reject` : items.length ? `${plural(items.length, 'open pin')} to decide` : `waiting for ${OUT_WAITS[g.page] || OUT_WAITS.checks}`;       // C47: the cause by name, the words of the Now
   const head = did ? `Make anyway accepts: ${did}. Outputs not made yet: ${waits}` : `${made ? 'Not made again yet' : 'Not made yet'}: ${waits}`;
-  return {k: 'out:gate', type: 'problem', tone: 'warn', label: head, title: outWhyWords(why), panel: did ? `<p>Make anyway covers: ${esc(did)}.</p>` + panel : panel};
+  return {k: 'out:gate', now: 'stage:outputs', type: 'problem', tone: 'warn', label: head, title: outWhyWords(why), panel: did ? `<p>Make anyway covers: ${esc(did)}.</p>` + panel : panel};
 }
 /* N6 (C21): the bulk NC button says when no datasheet backs it, and the safe way out is one click beside it: the agent checks each pin against the datasheet. */
 function outNcActs(bulk, kept) {

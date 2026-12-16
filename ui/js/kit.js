@@ -214,6 +214,7 @@ function naResult(msg) {
   const v = typeof $ === 'function' ? $('#view') : null, st = v && v.querySelector('.pv-status'), page = st && st.getAttribute('data-page-of');
   if (!page || st.querySelector('.na-result:not(.pv-result)')) return false;
   NA_RESULT = {page, text: String(msg), at: Date.now()};
+  if (NA_FAIL && NA_FAIL.page === page) NA_FAIL = null;
   st.querySelectorAll('.pv-result').forEach(e => e.remove());
   const c = naResultChip(NA_RESULT), tip = naTip(c);
   const html = `<span class="pv-chip pv-result na-result"${tip ? ` title="${kesc(tip)}"` : ''}><span class="pv-dot" aria-hidden="true"></span><span>${kesc(c.label)}</span></span>`;       // neutral: a toast does not say whether it succeeded
@@ -221,11 +222,31 @@ function naResult(msg) {
   if (after) after.insertAdjacentHTML('afterend', html); else st.insertAdjacentHTML('afterbegin', html);
   return true;
 }
+/* C25-C27: the failure of an action (an Altium action that answered with an error) is ONE lasting notice of the page: the server's own words in the
+   line, its panel open at once with the way on as buttons, until the student dismisses it or the next answer replaces it. naFail(text, acts)
+   returns false without a notice area on the page (the caller then toasts). A folder that already holds an Altium project is linked in place. */
+let NA_FAIL = null;
+function naFailActs(text) {
+  const m = /^(.+?) already holds an Altium project/.exec(String(text || ''));
+  return m && typeof btn === 'function' ? btn('Link this project', {size: 'sm', kind: 'pri', act: 'altium-link', path: m[1].trim(), title: 'Links the Altium project that is already in ' + m[1].trim()}) : '';
+}
+function naFail(text, acts) {
+  const v = typeof $ === 'function' ? $('#view') : null, st = v && v.querySelector('.pv-status[data-page-of]');
+  const mi = typeof mainItem !== 'undefined' && mainItem ? (mainItem.stage || mainItem.page || '') : '';       // the page on screen, also before it has a row
+  const page = st ? st.getAttribute('data-page-of') : mi;
+  if (!page) return false;
+  NA_FAIL = {page, text: String(text), acts: naFailActs(text) || acts || '', at: Date.now()};
+  NA_OPEN[page] = 'fail';
+  if (typeof renderCenter === 'function') renderCenter(true);
+  return true;
+}
+const naFailChip = f => ({k: 'fail', result: true, type: 'problem', tone: 'bad', cls: 'na-fail', label: naShort(f.text, 90), title: f.text, panel: `<p>${kesc(f.text)}</p>`,
+  acts: f.acts + (typeof btn === 'function' ? btn('Dismiss', {size: 'sm', kind: 'line', act: 'na-fail-dismiss'}) : '')});
 const NA_RANK = {bad: 3, warn: 2};
 function noticeArea(page, items, aside) {
   // U10: one notice per key or per fact (c.fact, e.g. 'erc'): the same fact offered by two producers shows once; two notices that only share wording both show
   const seenN = new Set();
-  const lastResult = NA_RESULT && NA_RESULT.page === page && Date.now() - NA_RESULT.at < 60000 ? [naResultChip(NA_RESULT)] : [];
+  const lastResult = [NA_FAIL && NA_FAIL.page === page ? naFailChip(NA_FAIL) : null, NA_RESULT && NA_RESULT.page === page && Date.now() - NA_RESULT.at < 60000 && !(NA_FAIL && NA_FAIL.at > NA_RESULT.at) ? naResultChip(NA_RESULT) : null].filter(Boolean);
   const fd = typeof ledgerChip === 'function' ? ledgerChip(page) : null;       // R-#8: the page's Findings are one chip of this area
   const chips = [...(items || []), ...lastResult, ...(fd ? [fd] : [])].filter(c => {
     if (!c || !c.label) return false;
@@ -239,15 +260,21 @@ function noticeArea(page, items, aside) {
   chips.forEach(c => { if (!c.k) c.k = 'n' + chips.indexOf(c); if (c.acts && !c.panel && !c.page) c.panel = `<p>${kesc(c.title || c.label)}</p>`; });       // buttons always have a panel to live in
   // the line: (b) the answer of the last action, a run's answer first; (c) the open findings; (a) the one leading notice
   const isResult = c => !!c.result || /:step$/.test(c.k);
-  const result = chips.filter(isResult).sort((x, y) => (/:step$/.test(y.k) ? 1 : 0) - (/:step$/.test(x.k) ? 1 : 0))[0] || null;
+  const rp = c => c.k === 'fail' ? 2 : /:step$/.test(c.k) ? 1 : 0;       // a failure that just happened, then a run's answer, then the rest
+  const result = chips.filter(isResult).sort((x, y) => rp(y) - rp(x))[0] || null;
   const finds = chips.find(c => c.k === 'findings' && c.type === 'problem') || null;       // open findings (or an unreadable list): their place in the line
   const cands = chips.filter(c => c !== result && c.k !== 'findings' && !c.quiet);
-  const nowTop = typeof nowList === 'function' ? (nowList()[0] || {}).id : '';
+  const nowRec = typeof nowList === 'function' ? (nowList()[0] || {}) : {}, nowTop = nowRec.id || '';
   const rank = c => NA_RANK[c.tone] || 0;
-  const lead = (nowTop && cands.find(c => c.fact === 'now:' + nowTop)) || cands.slice().sort((x, y) => rank(y) - rank(x))[0] || null;
+  // item 4: ONE next step. The lead is the notice that answers the header's Now (its fact, or c.now); else only a fault (red) leads: a warning or
+  // a fact never competes with the Now and the filled button, it waits in "more"
+  const answers = (c, id) => !!id && (c.fact === 'now:' + id || c.now === id);
+  // a Now on this very page ("Fix the BOM") is about this page's problems: then the worst of them leads, and the header's words open it
+  const own = nowRec.page === page;
+  const lead = (nowTop && cands.find(c => answers(c, nowTop))) || cands.filter(c => c.tone === 'bad' || (own && c.tone === 'warn')).sort((x, y) => rank(y) - rank(x))[0] || null;
   let rest = chips.filter(c => c !== lead && c !== result && c !== finds);
   let shown = null;       // one hidden notice that fits: itself instead of "1 more"
-  if (rest.length === 1 && !rest[0].quiet && [lead, result, finds, rest[0]].filter(Boolean).reduce((n, c) => n + String(c.label).length + 4, 0) <= NA_ROW_CHARS) { shown = rest[0]; rest = []; }
+  if (lead && rest.length === 1 && !rest[0].quiet && [lead, result, finds, rest[0]].filter(Boolean).reduce((n, c) => n + String(c.label).length + 4, 0) <= NA_ROW_CHARS) { shown = rest[0]; rest = []; }
   const inLine = [lead, result, shown, finds].filter(Boolean);       // the grey count and "N more" always close the line
   const typeOf = c => c.type || (c.tone === 'warn' || c.tone === 'bad' ? 'problem' : 'info');
   rest = Object.keys(NA_TYPES).flatMap(t => rest.filter(c => typeOf(c) === t));
@@ -258,7 +285,8 @@ function noticeArea(page, items, aside) {
   const one = (c, listed) => {
     const dot = `<span class="pv-dot ${c.tone || ''}" aria-hidden="true"></span>`;
     const cls = 'pv-chip' + (listed ? ' na-item' : '') + (c.cls ? ' ' + c.cls : '') + (c === lead ? ' na-lead' : '') + (c === result ? ' na-result' : '') + (c === finds ? ' na-findings' : '');
-    const tip = naTip(c), t = tip ? ` title="${kesc(tip)}"` : '';
+    const nid = c.now || (/^now:/.test(c.fact || '') ? c.fact.slice(4) : '');
+    const tip = naTip(c), t = (tip ? ` title="${kesc(tip)}"` : '') + (nid ? ` data-now="${kesc(nid)}"` : '');
     if (c.page) return `<button type="button" class="${cls} pv-chip-link" data-page="${kesc(c.page)}"${t}>${dot}<span>${kesc(c.label)}</span></button>`;
     if (!c.panel) return `<span class="${cls}"${t}>${dot}<span>${kesc(c.label)}</span></span>`;
     return `<button type="button" class="${cls}" data-act="pv-chip" data-k="${kesc(c.k)}" aria-expanded="${open === c.k}" aria-controls="${naChipId(page, c.k)}"${t}>${dot}<span>${kesc(c.label)}</span><span class="pv-chev" aria-hidden="true"></span></button>`;
@@ -266,29 +294,69 @@ function noticeArea(page, items, aside) {
   const x = '<button type="button" class="pv-panel-x" data-act="pv-panel-close" aria-label="Close" title="Close (Esc)">✕</button>';
   const panelOf = (c, sub) => `<div class="pv-status-panel${sub ? ' na-sub' : ''}" id="${naChipId(page, c.k)}" data-k="${kesc(c.k)}" role="region" aria-label="${kesc(c.label)}"${open === c.k ? '' : ' hidden'}>${sub ? '' : x}` +
     c.panel + (c.acts && !sub ? `<div class="acts na-acts">${c.acts}</div>` : '') + '</div>';
-  const row = inLine.map(c => one(c) + (c.keep ? `<span class="pv-chip-acts">${c.keep}</span>` : '')).join('') +
-    (rest.length ? `<button type="button" class="pv-chip na-more-btn" data-act="pv-chip" data-k="more" aria-expanded="${moreOpen}" aria-controls="${naChipId(page, 'more')}">${kesc(rest.length + ' more')}<span class="pv-chev" aria-hidden="true"></span></button>` : '') +
+  // item 2 (16/12): the line never wraps. What does not fit at the width on screen leaves the line for "N more" (naFit, after the draw): each chip
+  // of the line has a twin row in the list, hidden until its chip is cut. The lead is never cut; the extra one goes first, then findings, then the answer.
+  const drop = c => c === shown ? 1 : c === finds ? 2 : c === result ? 3 : 0;
+  const row = inLine.map(c => { const d = drop(c) ? ` data-na-drop="${drop(c)}"` : ''; return one(c).replace(/^<(\w+) /, `<$1${d} `) + (c.keep ? `<span class="pv-chip-acts"${d}>${c.keep}</span>` : ''); }).join('') +
+    `<button type="button" class="pv-chip na-more-btn" data-act="pv-chip" data-k="more" data-na-rest="${rest.length}" aria-expanded="${moreOpen}" aria-controls="${naChipId(page, 'more')}"${rest.length ? '' : ' hidden'}>${kesc(rest.length + ' more')}<span class="pv-chev" aria-hidden="true"></span></button>` +
     (aside ? `<span class="pv-aside">${kesc(aside)}</span>` : '');
+  const rowOf = (c, sub) => `<li class="na-row"${sub ? '' : ` data-na-twin="${drop(c)}" hidden`}>${one(c, true)}${c.keep || c.acts ? `<span class="na-row-acts">${c.keep || ''}${c.acts || ''}</span>` : ''}${sub && c.panel && !c.page ? panelOf(c, true) : ''}</li>`;
+  const twins = inLine.filter(drop);
   const groups = Object.keys(NA_TYPES).map(t => [t, rest.filter(c => typeOf(c) === t)]).filter(g => g[1].length);
-  const list = groups.map(([t, l]) => (groups.length > 1 ? `<h3 class="na-h">${kesc(NA_TYPES[t])}</h3>` : '') +
-    `<ul class="na-list">${l.map(c => `<li class="na-row">${one(c, true)}${c.keep || c.acts ? `<span class="na-row-acts">${c.keep || ''}${c.acts || ''}</span>` : ''}${c.panel && !c.page ? panelOf(c, true) : ''}</li>`).join('')}</ul>`).join('');
-  const more = rest.length ? `<div class="pv-status-panel na-more" id="${naChipId(page, 'more')}" data-k="more" role="region" aria-label="More notices"${moreOpen ? '' : ' hidden'}>${x}${list}</div>` : '';
+  const list = (twins.length ? `<ul class="na-list na-twins">${twins.map(c => rowOf(c)).join('')}</ul>` : '') + groups.map(([t, l]) => (groups.length > 1 ? `<h3 class="na-h">${kesc(NA_TYPES[t])}</h3>` : '') +
+    `<ul class="na-list">${l.map(c => rowOf(c, true)).join('')}</ul>`).join('');
+  const more = `<div class="pv-status-panel na-more" id="${naChipId(page, 'more')}" data-k="more" role="region" aria-label="More notices"${moreOpen ? '' : ' hidden'}>${x}${list}</div>`;
   const panels = inLine.filter(c => c.panel && !c.page).map(c => panelOf(c)).join('');
-  return `<div class="pv-status" data-page-of="${kesc(page)}" role="group" aria-label="Notices on this page">${row}</div>${panels}${more}${extra ? `<div class="pv-status-extra">${extra}</div>` : ''}`;
+  return `<div class="pv-status" data-page-of="${kesc(page)}"${lead && answers(lead, nowTop) ? ` data-now-lead="${kesc(nowTop)}"` : ''} role="group" aria-label="Notices on this page">${row}</div>${panels}${more}${extra ? `<div class="pv-status-extra">${extra}</div>` : ''}`;
 }
 /* The open state of a page's area, applied to what is on screen: one panel at a time; a panel inside "more" keeps the list open around it. */
 function naApply(page) {
   const open = NA_OPEN[page] || '';
   document.querySelectorAll(`.pv-status[data-page-of="${CSS.escape(page)}"]`).forEach(row => {
     const root = row.parentElement, moreP = root.querySelector(':scope > .na-more');
-    const inMore = !!(open && moreP && moreP.querySelector(`[data-k="${CSS.escape(open)}"]`));
+    const inMore = !!(open && moreP && moreP.querySelector(`.na-row:not([hidden]) > [data-k="${CSS.escape(open)}"]`));
     root.querySelectorAll('.pv-status-panel').forEach(p => {
       const k = p.dataset.k;
       p.hidden = !(k === open || (k === 'more' && (open === 'more' || inMore)));
-      const chip = root.querySelector(`[data-act="pv-chip"][aria-controls="${p.id}"]`);
-      if (chip) chip.setAttribute('aria-expanded', String(!p.hidden));
+      root.querySelectorAll(`[data-act="pv-chip"][aria-controls="${p.id}"]`).forEach(chip => chip.setAttribute('aria-expanded', String(!p.hidden)));
     });
   });
+}
+/* item 2: the line is one line high at any width. Chips that do not fit leave it, last first (data-na-drop: 1 the extra one, 2 findings, 3 the answer),
+   and show as rows of "N more"; the leading notice stays and may end in an ellipsis past its readable minimum width (CSS). */
+function naFit(row) {
+  if (!row || !row.isConnected || !row.clientWidth) return;
+  const more = row.querySelector(':scope > .na-more-btn'), list = row.parentElement.querySelector(':scope > .na-more');
+  const base = more ? Number(more.dataset.naRest || 0) : 0;
+  row.querySelectorAll('[data-na-drop]').forEach(e => { e.hidden = false; });
+  if (list) list.querySelectorAll('[data-na-twin]').forEach(e => { e.hidden = true; });
+  const cut = new Set();
+  const label = () => { if (!more) return; const n = base + cut.size; more.hidden = !n; more.firstChild.textContent = n + ' more'; };
+  label();
+  const over = () => row.scrollWidth > row.clientWidth + 1;
+  for (const d of ['1', '2', '3']) {
+    if (!over()) break;
+    const els = row.querySelectorAll(`[data-na-drop="${d}"]`);
+    if (!els.length) continue;
+    els.forEach(e => { e.hidden = true; });
+    cut.add(d);
+    if (list) list.querySelectorAll(`[data-na-twin="${d}"]`).forEach(e => { e.hidden = false; });
+    label();
+  }
+}
+const naFitSeen = typeof WeakSet === 'function' ? new WeakSet() : null;
+function naFitAll() {
+  document.querySelectorAll('.pv-status').forEach(row => {
+    naFit(row);
+    const lead = row.dataset.nowLead, view = row.closest('#view, #view-side');       // item 4: the line leads with the Now: the header does not say the same words twice
+    if (view) view.querySelectorAll('.vh-now .vh-now-t').forEach(t => t.classList.toggle('dup-lead', !!lead && t.closest('.vh-now').dataset.now === lead));
+    if (naFitSeen && !naFitSeen.has(row) && typeof ResizeObserver === 'function') { naFitSeen.add(row); new ResizeObserver(() => naFit(row)).observe(row); }
+  });
+}
+if (typeof MutationObserver === 'function' && typeof document !== 'undefined') {       // after every draw of a page, the line is fitted before it is painted
+  let naFitQ = false;
+  const drawn = recs => recs.some(r => [...r.addedNodes].some(n => n.nodeType === 1 && (n.matches('.pv-status') || n.querySelector('.pv-status'))));       // a new line only: naFit's own changes add no element
+  new MutationObserver(recs => { if (naFitQ || !drawn(recs)) return; naFitQ = true; requestAnimationFrame(() => { naFitQ = false; naFitAll(); }); }).observe(document.documentElement, {childList: true, subtree: true});
 }
 /* a click on a chip: its panel opens (any other closes), a second click closes it; a chip of the "more" list closes back to the list */
 function naToggle(el) {
@@ -298,6 +366,15 @@ function naToggle(el) {
   const k = el.dataset.k, was = el.getAttribute('aria-expanded') === 'true';
   NA_OPEN[page] = !was ? k : list && k !== 'more' ? 'more' : '';
   naApply(page);
+}
+/* item 4, C48: a Now item ("Decide 18 open pins") opens the notice that answers it on the page it leads to (page '' = the page on screen) */
+function naOpenNow(page, id) {
+  const open = () => {
+    const c = document.querySelector(`#view [data-act="pv-chip"][data-now="${CSS.escape(id)}"]`) || (page ? null : document.querySelector('#view .pv-status [data-act="pv-chip"].na-lead')), list = c && c.closest('.na-more');       // on its own page: else the lead
+    const host = c && (c.closest('.pv-status') || (list && list.parentElement.querySelector(':scope > .pv-status')));
+    if (host) naOpen(host.dataset.pageOf, c.dataset.k, true);
+  };
+  setTimeout(open, page ? 350 : 0);       // after a Go to, once the page it leads to is drawn
 }
 /* a link or a Now button that leads to a chip opens it wherever it sits (in the line or inside "more"); flash: draw the eye to it */
 function naOpen(page, k, flash) {

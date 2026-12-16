@@ -35,7 +35,7 @@ def _prog(body, with_area=True):
     return ("const kesc = s => String(s), NA_OPEN = {}, NA_TYPES = {problem: 'Needs you', check: 'Checks', info: 'Good to know'};\n"
             "const $ = s => s === '#view' ? view : (s === '#toast' ? tEl : null); const tEl = {hidden: true, classList: {contains: () => false}, setAttribute() {}, appendChild() {}, set textContent(v) {}};\n"
             + area + "\n"
-            + "let NA_RESULT = null;\n" + re.search(r"const naResultChip = .*\n", KIT).group(0)
+            + "let NA_RESULT = null, NA_FAIL = null;\n" + re.search(r"const naResultChip = .*\n", KIT).group(0)
             + "".join(re.search(r"const %s = .*\n" % n, KIT).group(0) for n in ("naWords", "naTip", "NA_ROW_CHARS", "NA_RANK", "naChipId"))
             + "\n".join(_fn(KIT, n) for n in ["naResult", "noticeArea"])
             + "\nconst naShort = (t, n) => String(t).slice(0, n || 64);\n" + _fn(CORE, "toast") + "\n" + body)
