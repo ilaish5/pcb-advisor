@@ -141,3 +141,57 @@ def test_the_jlc_zip_is_refused_while_a_net_has_one_connected_pin(empty, monkeyp
     msg = str(e.value)
     assert msg.startswith("The JLC zip was not made: 2 nets of the design have only one connected pin: FLASH_CS (only U3-1), FLASH_MOSI (only U3-5).")
     assert "Connect the other end of each on the Schematic page" in msg
+
+
+# ---------------------------------------------------------------- C: in a Keep a designator's silkscreen never rejects the placement
+
+from altium import layout  # noqa: E402
+import test_f5_keep_design as keep_design  # noqa: E402
+import test_f5_place_back as place_back  # noqa: E402
+
+
+def _keep_write(tmp_path, monkeypatch, after):
+    """A Keep that must write (a net changed), whose saved board then reads back with the problems `after`."""
+    rig = keep_design.Rig(tmp_path, monkeypatch)
+    rig.place(keep_hand=False)
+    rig.move("R2", 26.0, 20.0)
+    rig.design[0]["pins"][0]["net"] = "B"
+    real = layout.verify_layout
+    monkeypatch.setattr(layout, "verify_layout", lambda *a, **k: real(*a, **k) + (list(after) if rig.writes >= 2 else []))
+    return rig
+
+
+def test_a_designator_over_a_pad_after_a_keep_is_a_warning_and_the_placement_stands(tmp_path, monkeypatch):
+    rig = _keep_write(tmp_path, monkeypatch, ["designator R1 is over pad R3-2", "designators R1 and R3 overlap", "R3: designator is not shown on the board"])
+    res = rig.place()
+    assert rig.writes == 2 and res["problems"] == [] and not res["restored"] and res["kept_by_hand"] == ["R2"]
+    said = [str(w) for w in res["warnings"]]
+    assert "silkscreen: designator R1 is over pad R3-2 - move or hide that designator in Altium; the placement stands" in said
+    assert any(w.startswith("silkscreen: designators R1 and R3 overlap") for w in said) and any(w.startswith("silkscreen: R3: designator is not shown") for w in said)
+
+
+def test_a_copper_or_outline_fault_after_a_keep_still_rejects(tmp_path, monkeypatch):
+    rig = _keep_write(tmp_path, monkeypatch, ["designator R1 is over pad R3-2", "R1 and R3 overlap on the board (pads, 3D body or silkscreen)",
+                                              "R3 sticks out of the board outline by 0.40 mm (3D body, silkscreen or pads)"])
+    res = rig.place()
+    assert res["problems"] == ["R1 and R3 overlap on the board (pads, 3D body or silkscreen)", "R3 sticks out of the board outline by 0.40 mm (3D body, silkscreen or pads)"]
+
+
+def test_a_full_placement_still_rejects_a_designator_over_a_pad(tmp_path, monkeypatch):
+    rig = keep_design.Rig(tmp_path, monkeypatch)
+    real = layout.verify_layout
+    monkeypatch.setattr(layout, "verify_layout", lambda *a, **k: real(*a, **k) + ["designator R1 is over pad R3-2"])
+    assert rig.place(keep_hand=False)["problems"] == ["designator R1 is over pad R3-2"]
+
+
+@pytest.mark.parametrize("kept", [["R2"], []])
+def test_a_keep_refused_for_a_real_reason_offers_place_everything_again(tmp_path, monkeypatch, kept):
+    rig = place_back.Rig(tmp_path, monkeypatch)
+    place_back._place_pcb_fakes(rig, monkeypatch)
+    monkeypatch.setattr(bridge, "place_on", lambda *a, **k: {"placed": ["R1", "R2", "R3"], "outline": [0, 0, 30, 25], "backup": "b", "restored": True,
+                                                             "problems": ["R1 and R3 overlap on the board"], "warnings": [], "drill_findings": [],
+                                                             "kept_by_hand": kept})
+    with pytest.raises(bridge.BridgeError) as e:
+        bridge.place_pcb("p", replace=True)
+    assert getattr(e.value, "full_offer", False) is bool(kept)
+    assert str(e.value).endswith("Place everything again to place every part anew (the parts you moved too).") is bool(kept)

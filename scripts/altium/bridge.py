@@ -3902,6 +3902,9 @@ def _run_place_chunks(prj, pcb, cmds, ph):
             ph.count_in_stage(f"Placed {done} of {total} parts", done, total, "parts", event_text=f"Placed parts {done - k + 1}-{done}")
 
 
+SILK_LABEL = re.compile(r"^designators? |: designator is not shown on the board$")      # a fault of a designator's silkscreen, not of copper or a part
+
+
 def place_on(prj, pcb, pcblib, parts, size=None, clearance_mm=0.0, replace=False, connector_dirs=None, edge_copper_mm=0.3,
              constraint_items=None, refs_lines=None, layers=2, keep_hand=True, model_said=()):
     """Place `parts` ([{ref, footprint, lib_ref, pins}]) from the PcbLib on the PcbDoc, create the outline from `size` when the board
@@ -4079,7 +4082,12 @@ def place_on(prj, pcb, pcblib, parts, size=None, clearance_mm=0.0, replace=False
                           + (" The board file was put back as it was before (backup kept)." if back else f" The backup is in {backup}.")) from exc
     ph.go("Checking the placement against the plan and the netlist")
     found = layout.verify_layout(saved, parts, outline, clearance_mm, places=plan["places"], footprints=fps, edge_copper_mm=edge_copper_mm)
-    problems += [d for d in found if d not in pre_bad]      # Keep: what was on the board before (named as a warning above) never undoes the write
+    found = [d for d in found if d not in pre_bad]      # Keep: what was on the board before (named as a warning above) never undoes the write
+    if kept:            # live 16/12: in a Keep a designator's silkscreen never rejects the placement (R1, not moved, "over pad J1-3"): a warning
+        label = [d for d in found if SILK_LABEL.search(d)]
+        warnings += layout.tag_warnings("other", [f"silkscreen: {d} - move or hide that designator in Altium; the placement stands" for d in label])
+        found = [d for d in found if d not in label]
+    problems += found
     warnings += layout.verify_notices(saved)                      # what could not be checked: a notice, never a reason to undo
     warnings += _new_distance_lines(warnings, layout.decap_distance_warnings(saved, parts))   # a far decoupling cap is a warning, never a reason to undo the placement
     try:        # R3 / W24: a re-placement that put a constrained part (decoupling cap, crystal) farther from its pin than the last one names that record
@@ -4270,9 +4278,12 @@ def place_pcb(project, replace=False, keep_hand=True):
         except Exception as exc:       # noqa: BLE001 - the warnings stay in the answer
             res["warnings"] = list(res["warnings"]) + [layout.Warn("other", f"the placement warnings could not be written to the findings list ({type(exc).__name__}): they stay in this answer")]
     if res["problems"]:
-        raise BridgeError(f"Placed {len(res['placed'])} parts but the saved board does not check out: "
+        err = BridgeError(f"Placed {len(res['placed'])} parts but the saved board does not check out: "
                           + "; ".join(res["problems"][:6]) + (f" (+{len(res['problems']) - 6} more)" if len(res["problems"]) > 6 else "")
-                          + (" The board file was put back as it was before (backup kept)." if res["restored"] else " The backup is in " + str(res["backup"]) + "."))
+                          + (" The board file was put back as it was before (backup kept)." if res["restored"] else " The backup is in " + str(res["backup"]) + ".")
+                          + (" Place everything again to place every part anew (the parts you moved too)." if res.get("kept_by_hand") else ""))
+        err.full_offer = bool(res.get("kept_by_hand"))       # a Keep refused for a real reason (copper, courtyard, outline) carries the way on
+        raise err
     res["warning_items"] = layout.warning_items(res["warnings"])      # the kind of each warning, as it was made (the page groups by it)
     return res
 
