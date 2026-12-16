@@ -31,5 +31,4 @@ def test_a_refused_build_goes_on_by_itself_after_the_project_is_created():
 def test_next_schematic_is_the_filled_button_after_a_finished_build():
     shell = _src("shell.js")
     fn = shell[shell.index("function stageNextBtn"):shell.index("onAct('stage-next'")]
-    assert "n.to === 'sch'" in fn and "l.library === 'ok' || l.library === 'std'" in fn and "libBusyNow" in fn
-    assert "kind: (here && here.state === 'not_started') || built ? 'pri' : 'line'" in fn
+    assert "kind: 'pri', act: 'stage-next'" in fn      # 16/12: the header's Now is the filled button on every page, after a build too

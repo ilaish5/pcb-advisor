@@ -121,10 +121,7 @@ function nextStepOf() {
 function stageNextBtn(id) {
   const n = nextStepOf();
   if (!n || n.to === id) return '';
-  const here = stageOf(id);
-  // after a finished build the way on is the filled button (the BOM stage may read done, so nothing else on the page is filled)
-  const rows = id === 'bom' && S && Array.isArray(S.bom) ? S.bom.filter(l => l && !l.dnp && !l.nobuy) : [];
-  const built = n.to === 'sch' && rows.length > 0 && rows.every(l => l.library === 'ok' || l.library === 'std') && !(typeof libBusyNow === 'function' && libBusyNow());
+  // THE filled button of the page: it is the header's Now, so the page's own action steps down beside it (kit.js viewHeader) and the two never disagree
   // which step the click starts comes from the server's record (stages.py RUNS: now[0].run), never from the label; it runs only under the same
   // condition as views/previews.js (Rules / Outputs page, Layout open, Altium linked, nothing running, no open constraint targets for placing); otherwise the button only moves
   const runKey = n.run || null;
@@ -132,7 +129,7 @@ function stageNextBtn(id) {
   const canRun = !!runKey && (id === 'rules' || id === 'outputs') && n.to === 'pcb' && !(pcbSt && pcbSt.state === 'issues') && !(typeof pvBusy !== 'undefined' && pvBusy)
     && typeof pvAltiumLinked === 'function' && pvAltiumLinked() && !(runKey === 'place' && typeof constraintTargetsOpen === 'function' && constraintTargetsOpen().length);
   const run = canRun ? runKey : null;
-  return btn(String(n.label).trim(), {kind: (here && here.state === 'not_started') || built ? 'pri' : 'line', act: 'stage-next', stage: id, to: n.to, run, nowid: n.id, title: runBusyWhy() || n.why || n.label});       // data-run says which step this Next starts (the label no longer does); the button names the item (data-nowid keeps the pins item opening its chip); the header chip then drops its own copy of the words (nowHeaderHTML)
+  return btn(String(n.label).trim(), {kind: 'pri', act: 'stage-next', stage: id, to: n.to, run, nowid: n.id, title: runBusyWhy() || n.why || n.label});       // data-run says which step this Next starts (the label no longer does); the button names the item (data-nowid keeps the pins item opening its chip); the header chip then drops its own copy of the words (nowHeaderHTML)
 }
 onAct('stage-next', (el, d) => {
   if (d.to && STAGE_TITLES[d.to]) go('workspace', d.to);

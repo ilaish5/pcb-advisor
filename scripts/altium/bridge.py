@@ -3910,6 +3910,7 @@ def _run_place_chunks(prj, pcb, cmds, ph):
             ph.count_in_stage(f"Placed {done} of {total} parts", done, total, "parts", event_text=f"Placed parts {done - k + 1}-{done}")
 
 
+BOARD_NOT_EMPTY = re.compile(r"the board already has \d+ parts or copper objects")      # PCBCHECK without replace
 SILK_LABEL = re.compile(r"^designators? |: designator is not shown on the board$")      # a fault of a designator's silkscreen, not of copper or a part
 
 
@@ -3931,16 +3932,25 @@ def place_on(prj, pcb, pcblib, parts, size=None, clearance_mm=0.0, replace=False
     ph.go("Checking the board and the library before placing")
     lost = _routing_lost(pcb) if pathlib.Path(pcb).is_file() else {}
     routed = _routing_words(lost)
+    settled = None          # C54: the refusal a Place without replace gives when the board would have to change after all
     try:
         log = run_commands([("PROJECT", str(prj)), ("PCBCHECK", str(pcb), "1" if replace else "0")])     # Altium's own view first
     except BridgeError as exc:
-        if routed and re.search(r"the board already has \d+ parts or copper objects", str(exc)):
+        if not BOARD_NOT_EMPTY.search(str(exc)):
+            raise
+        refusal = exc
+        if routed:
             # the refusal says what is lost, in numbers: the one confirm (Replace) is then an informed one
             said = re.sub(r"(the board already has \d+ parts or copper objects)",
                           rf"\1, among them routing of {routed} that placing again deletes", str(exc), count=1)
-            raise BridgeError(said + ". Replacing deletes that routing and places the parts anew; a part the student moved by hand in "
-                                     "Altium and saved stays where they put it (the board file is copied to a backup first).") from exc
-        raise
+            refusal = BridgeError(said + ". Replacing deletes that routing and places the parts anew; a part the student moved by hand in "
+                                     "Altium and saved stays where they put it (the board file is copied to a backup first).")
+        st = hand_state(pcb, {p["ref"] for p in parts}) if keep_hand else {"hand": []}
+        if not st["hand"] or st["moved_now"] or st["flipped"]:
+            raise refusal from exc
+        # nothing moved since a Place kept the hand moves: plan the Keep (reads only); it is the answer when nothing has to move
+        settled, replace = refusal, True
+        log = run_commands([("PROJECT", str(prj)), ("PCBCHECK", str(pcb), "1")])
     info = _pcbcheck_info(log)
     if info is None:
         raise BridgeError("Altium did not report the state of the board.")
@@ -4022,9 +4032,11 @@ def place_on(prj, pcb, pcblib, parts, size=None, clearance_mm=0.0, replace=False
             res["why_write"] = [f"The board did not match the design ({'; '.join(cure[:4])}{' ...' if len(cure) > 4 else ''}), so it was "
                                 "written again with every part where it stands."]
             res["unchanged"] = False          # its places are the board's poses: every part is written where it stands
+        if settled and not res["unchanged"]:       # the board would be written and its routing removed: never without the question
+            raise settled
         said = layout.keep_words(res, kept)
-        warnings += layout.tag_warnings("other", [f"board check: {d}" for d in pre_bad])      # already on the board: a write would not cure it
         if res["unchanged"]:              # nothing has to move and nothing is missing: no Altium write, the routing stays (F5 item 4)
+            warnings += layout.tag_warnings("other", [f"board check: {d}" for d in pre_bad])      # still on the board: nothing was written
             saved = state["doc"]
             record_placed_poses(pcb, saved, [p["ref"] for p in parts], hand=kept, outline=outline)
             warnings += mech_warnings + layout.verify_notices(saved) + _new_distance_lines(warnings, layout.decap_distance_warnings(saved, parts))
@@ -4090,7 +4102,9 @@ def place_on(prj, pcb, pcblib, parts, size=None, clearance_mm=0.0, replace=False
                           + (" The board file was put back as it was before (backup kept)." if back else f" The backup is in {backup}.")) from exc
     ph.go("Checking the placement against the plan and the netlist")
     found = layout.verify_layout(saved, parts, outline, clearance_mm, places=plan["places"], footprints=fps, edge_copper_mm=edge_copper_mm)
-    found = [d for d in found if d not in pre_bad]      # Keep: what was on the board before (named as a warning above) never undoes the write
+    # Keep: what was on the board before and still is never undoes the write, it is a warning; what the write cured (a part moved out of the way) is not said
+    warnings += layout.tag_warnings("other", [f"board check: {d}" for d in found if d in pre_bad])
+    found = [d for d in found if d not in pre_bad]
     if kept:            # live 16/12: in a Keep a designator's silkscreen never rejects the placement (R1, not moved, "over pad J1-3"): a warning
         label = [d for d in found if SILK_LABEL.search(d)]
         warnings += layout.tag_warnings("other", [f"silkscreen: {d} - move or hide that designator in Altium; the placement stands" for d in label])
@@ -4250,11 +4264,19 @@ def place_pcb(project, replace=False, keep_hand=True):
     fit = board_fit_check(project)                       # the same estimate the BOM approval gave; the figures also go in the refusal
     items = constraints.confirmed(store.load_idea(project))      # the SAVED idea: only what the student confirmed with Save
     import project as projects_mod
-    res = place_on(prj, pcb, lp["pcblib"], parts, size=_board_size(project), clearance_mm=_clearance_mm(project), replace=replace,
-                   layers=projects_mod.layers(project), constraint_items=items, refs_lines=constraints.known_refs(project) if items else None,
-                   keep_hand=keep_hand,
-                   model_said={m.get("footprint") for m in store.library_manifest(project).values()
-                               if isinstance(m, dict) and m.get("model3d") == "unaligned" and m.get("footprint")})
+    try:
+        res = place_on(prj, pcb, lp["pcblib"], parts, size=_board_size(project), clearance_mm=_clearance_mm(project), replace=replace,
+                       layers=projects_mod.layers(project), constraint_items=items, refs_lines=constraints.known_refs(project) if items else None,
+                       keep_hand=keep_hand,
+                       model_said={m.get("footprint") for m in store.library_manifest(project).values()
+                                   if isinstance(m, dict) and m.get("model3d") == "unaligned" and m.get("footprint")})
+    except BridgeError as exc:
+        if kept_plan is not None and BOARD_NOT_EMPTY.search(str(exc)):       # refused because the board is not empty: nothing was written, its route plan still holds
+            try:
+                plan_file.write_bytes(kept_plan)
+            except OSError:
+                pass
+        raise
     if kept_plan is not None:
         try:
             if res.get("unchanged"):       # F5: a Keep that had nothing to move wrote nothing: the board's route plan still holds

@@ -161,7 +161,7 @@ function ideaHeaderHTML() {
   if (I.confirmed && (I.changed_since_confirm || draftOpen)) {
     primary = btn('Confirm again', {kind: proposed || unverifiedN ? 'line' : 'pri', act: 'confirmidea', title: I.changed_since_confirm ? 'An agreed requirement changed after you confirmed the idea: confirm it again' : 'The idea changed after you confirmed it: confirm it again (this saves the draft too)'});
   } else if (I.confirmed) {
-    next = btn('Next: BOM', {kind: 'pri', act: 'idea-next'});       // in the header's Next slot, where every other page has its Next
+    next = btn('Next: BOM', {kind: 'pri', act: 'idea-next'});       // only while the project has no Now: viewHeader puts the header's Now here, as on every other page
   } else {
     const D = (S && S.idea_draft) || {};
     const why = !items.length ? 'Add a requirement first' : (D.active ? 'Saves the draft and marks the idea as agreed' : 'Mark the idea as agreed');

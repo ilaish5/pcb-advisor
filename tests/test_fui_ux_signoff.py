@@ -176,7 +176,9 @@ def test_h11_a_confirmed_idea_with_no_change_still_offers_next_bom_only(server, 
     pg.wait_for_selector("#view .vh")
     pg.wait_for_timeout(1200)
     labels = [b.inner_text().strip() for b in pg.query_selector_all("#view .vh button")]
-    assert "Next: BOM" in labels and "Confirm again" not in labels, labels
+    # 16/12: the Next of a confirmed idea is the header's Now ("Next: BOM" only while there is none)
+    assert "Confirm again" not in labels, labels
+    assert pg.query_selector("#view .vh-next [data-act='stage-next'], #view .vh-next [data-act='idea-next']"), labels
     pg.close()
 
 

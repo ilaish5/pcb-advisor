@@ -142,7 +142,8 @@ function viewHeader(o) {
   // the Next button of a stage's page comes from the server's stages[] (shell.js stageNextBtn); Idea passes its own (o.next: Confirm idea
   // stays an action until the idea is agreed), a page that is already where the next step is (go:<itself>) has none
   const sid = o.stage || (typeof STAGES !== 'undefined' && (STAGES.find(s => s[1] === o.title) || [])[0]);
-  const next = o.next != null ? o.next : sid ? (sid !== 'idea' && typeof stageNextBtn === 'function' ? stageNextBtn(sid) : '')
+  const hasNow = typeof nextStepOf === 'function' && !!nextStepOf();       // Idea's own Next gives way to the Now, so the button and the header say one thing
+  const next = o.next && hasNow ? stageNextBtn(sid) : o.next != null ? o.next : sid ? (sid !== 'idea' && typeof stageNextBtn === 'function' ? stageNextBtn(sid) : '')
     : o.title === 'Sources' && typeof stageNextBtn === 'function' ? stageNextBtn('') : '';
   // ONE filled button per header, and it is the last one on the right: when the stage's Next is the filled one, the page's own
   // action steps down to the outlined style (a done stage keeps "Download" or "Check" as a secondary action, not a second call to action)
