@@ -258,16 +258,20 @@ def test_after_back_the_results_of_the_other_board_read_as_stale(rig, monkeypatc
     import board_results
     import lineage
     monkeypatch.setattr(lineage, "linked_pcb", lambda p: rig.pcb)
+    tick = lambda: time.sleep(0.05)          # noqa: E731  Windows file times move in ~15 ms steps; real board writes are seconds apart
     rig.place()
     rig.pcb.write_text(json.dumps([[c["ref"], c["x_mm"] + 1, c["y_mm"], c["rotation"]] for c in rig.read()]))
     on_first = {"op": "route", "ok": True, "pcb_sha256": lineage.sha256_file(rig.pcb)}       # routed, DRC'd, exported on this board
+    tick()
     rig.place()
     on_second = {"op": "place", "ok": True, "pcb_sha256": lineage.sha256_file(rig.pcb)}       # the last Place, its warnings, its DRC
     assert not board_results._stale("p", on_second) and board_results._stale("p", on_first)
+    tick()
     t0 = time.time()
     bridge.place_back("p")
     assert rig.pcb.stat().st_mtime >= t0 - 2               # the restored file is a write of now, not the backup's old time
     assert board_results._stale("p", on_second)            # the other board's results never read as current
     assert not board_results._stale("p", on_first)         # those made on this very board are the right ones again
+    tick()
     bridge.place_back("p")
     assert not board_results._stale("p", on_second) and board_results._stale("p", on_first)
