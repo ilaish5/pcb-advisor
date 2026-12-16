@@ -1575,6 +1575,35 @@ def refs_missing_from_bom(project, reply):
                               and any(h in held and letters(h) == letters(r) for h in g)))
 
 
+_LCSC_CODE = re.compile(r"(?<![\w-])C\d{4,8}(?!\w)")
+_CLAIM_WORD = re.compile(r"=|\b(?:now|set|has|have|carr(?:y|ies)|gets?|assigned|holds?)\b", re.I)      # words that say it is done, not a suggestion
+CLAIM_WARNING = "the reply says these are set, but no BOM line or waiting card holds them: "
+
+
+def claims_not_held(project, reply):
+    """C28 / top problem 4: what the reply says it set and the tables do not hold. A sentence that names designators and ONE LCSC code with
+    a claim word ("C1/C2 = C15850", "C2 now has C15850") while no line or waiting card of those designators carries that code gives
+    "C2 = C15850"; a prose claim ("the card now carries C15-C19") whose other designators a line holds gives each one no line holds.
+    Table rows and list items are refs_missing_from_bom's. [] when the tables agree."""
+    text = re.sub(r"\{\{ref:([^}|]+)\}\}", r"\1", str(reply or "")).replace("**", "").replace("`", "")
+    held, codes = store.held_supply(project)
+    out = []
+    for line in text.splitlines():
+        listed = bool(_LISTED_LINE.match(line))
+        for sent in re.split(r"(?<=[.;!?])\s+", line):
+            if not _CLAIM_WORD.search(sent):
+                continue
+            groups = _ref_groups("- " + _LCSC_CODE.sub(" ", sent))
+            named = list(dict.fromkeys([r for g in groups for r in g] + re.findall(rf"(?<![\w.+-]){_DESIG}", _LCSC_CODE.sub(" ", sent))))
+            found = list(dict.fromkeys(c.upper() for c in _LCSC_CODE.findall(sent)))
+            if len(found) == 1:
+                out += [f"{r} = {found[0]}" for r in named if r in held and found[0] not in codes.get(r, set())]
+            if not listed:
+                letters = lambda r: re.match(r"[A-Z]+", r).group(0)
+                out += [r for g in groups for r in g if r not in held and any(h in held and letters(h) == letters(r) for h in g)]
+    return list(dict.fromkeys(out))
+
+
 _WARN_RE = re.compile(r"\(\s*(?:\d+\s+)?warnings?:\s*(.*)\)\s*$|WARNING:\s*(.*)$|(\(\d+ with issues\))|(missing [^()]*)|(Could not[^;]*)", re.I | re.S)
 
 
@@ -5284,6 +5313,7 @@ class Handler(BaseHTTPRequestHandler):
                          actions=[x.get("type") for x in (res.get("actions") or [])[:30] if isinstance(x, dict)], parse_refused=res.get("parse_refused") or [],
                          error_kind=res.get("error_kind") or "", error=("" if partial or not res.get("error") else str(res.get("reply") or "")[:4000]),
                          **_chat_info)
+            gone = []
             if proposals and not partial:
                 try:
                     gone = refs_missing_from_bom(proj, res.get("reply"))
@@ -5291,6 +5321,13 @@ class Handler(BaseHTTPRequestHandler):
                     gone = []
                 if gone:
                     applied.append(f"bom.check: WARNING: {', '.join(gone)} named in the reply but in no BOM line (add it to the line's refs)")
+            if not partial and res.get("reply"):
+                try:
+                    claimed = [c for c in claims_not_held(proj, res.get("reply")) if c not in gone]
+                except Exception:          # a check of the reply must never lose the reply
+                    claimed = []
+                if claimed:
+                    applied.append("bom.check: WARNING: " + CLAIM_WARNING + ", ".join(claimed))
             if res.get("provider") != "external":         # an outside driver is not an engine turn
                 import introspect
                 introspect.record(proj, sess, "chat", res, res.get("seconds") or 0, reply=res.get("reply") or "",

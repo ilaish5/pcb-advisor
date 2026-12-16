@@ -731,6 +731,14 @@ function chatRefusedHTML(a, ctx) {
   return `<details class="chat-act bad" title="Not applied"${dir}><summary>${esc(head)}${bidi(cut)}<span class="more">… more</span></summary>${bidi(why.slice(cut.length))}</details>`;
 }
 /* An applied result with a warning: amber, the first part in a few lines, the whole text one click away (nothing is dropped). */
+/* C28 / C30: the reply says parts or part numbers were set that the BOM does not hold: one click asks the agent again (the server drops the
+   line once the BOM holds them) */
+function chatAskAgainBtn(a, text) {
+  if (!/^bom\.check:/.test(String(a))) return '';
+  const what = String(text || '').replace(/^the reply says these are set, but no BOM line or waiting card holds them:\s*/, '');
+  return btn('Ask the agent again', {kind: 'link', size: 'sm', act: 'ask-agent', ask: `Your reply says these are set, but the BOM does not hold them: ${what}. Send the BOM proposal cards that set them (all refs), or say plainly what is not set.`,
+    title: 'Sends this to the agent in the chat. You approve its cards as usual.'});
+}
 function chatWarnHTML(name, text, he) {
   const s = String(text || '');
   const head = `<b>${esc(name)} ${he ? '\u05d4\u05d5\u05d7\u05dc \u05e2\u05dd \u05d0\u05d6\u05d4\u05e8\u05d5\u05ea' : 'applied with warnings'}:</b> `;
@@ -920,7 +928,7 @@ function msgHTML(m, undoTs) {
     const {notices: chatNotices, fails} = chatRefusedSplit((m.refused || []).filter(a => !heldForYes(a)));
     const he = chatIsHe(m.text);
     const done = chatActsGrouped((m.applied || []).filter(a => a !== 'idea.ready'), warned).map(g => warned[g.a]
-      ? chatWarnHTML(chatActLabel(g.a.split(/[:( ]/)[0], he), warned[g.a], he)
+      ? chatWarnHTML(chatActLabel(g.a.split(/[:( ]/)[0], he), warned[g.a], he) + chatAskAgainBtn(g.a, warned[g.a])
       : chatActGroupChip(g, he))
       .concat(chatNotices.map(a => chatNoticeHTML(a, m.text)), fails.map(a => chatRefusedHTML(a, m.text) +
         (/^(altium|library)\./.test(a) && live && (typeof altiumFailPlain !== 'function' || altiumFailPlain(a, chatFailCtx()).retry) ? btn(he ? '\u05e9\u05d5\u05d1' : 'Retry', {kind: 'link', size: 'sm', act: 'suggest', answer: '1', text: (he ? '\u05dc\u05d4\u05e8\u05d9\u05e5 \u05e9\u05d5\u05d1: ' : 'Run this again: ') + chatRetryWords(a, he)}) : '') +

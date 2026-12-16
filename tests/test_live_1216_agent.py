@@ -92,3 +92,56 @@ def test_many_bom_cards_are_one_phrase_with_the_count():
     assert line == "Changed in this turn: proposed 4 BOM changes; added a requirement (x2)."
     assert te.text(applied, [], lang="he").startswith("השתנה בתור הזה: הוצעו 4 שינויים ב-BOM;")
     assert te.text(["bom.propose: U1"], []) == "Changed in this turn: proposed a BOM change (U1)."
+
+
+# ---------------------------------------------------------------- 3 (C28, C30): claims against the tables; no stale warning
+import model  # noqa: E402
+import store  # noqa: E402
+
+
+def _line(project, key, refs, **f):
+    store.propose_bom(project, key, {"refs": refs, "value": "100nF", **f}, "r", new=True)
+    p = [x for x in store.proposals(project) if x.get("status") == "pending"][-1]
+    store.decide(project, p["id"], "approved")
+
+
+def test_a_part_number_or_refs_the_reply_says_were_set_and_the_bom_does_not_hold_are_named(empty):
+    _line(empty, "C1", ["C1"], lcsc="C15850")
+    _line(empty, "C2", ["C2"])
+    _line(empty, "C15", ["C15"])
+    reply = "Done. C1/C2 = C15850, both in stock.\nThe card now carries C15-C17 for the supply pins.\nC2 could also use C1525 or C307331 if you prefer."
+    assert serve.claims_not_held(empty, reply) == ["C2 = C15850", "C16", "C17"]
+    assert serve.claims_not_held(empty, "C1 = C15850.") == [] and serve.claims_not_held(empty, "C9 = C15850 would be a choice") == []
+
+
+def test_the_warning_goes_once_the_bom_holds_what_it_names(empty):
+    _line(empty, "C2", ["C2"])
+    _line(empty, "C15", ["C15"])
+    named = "bom.check: WARNING: C16, C17 named in the reply but in no BOM line (add it to the line's refs)"
+    claim = "bom.check: WARNING: " + serve.CLAIM_WARNING + "C2 = C15850, C16"
+    chat = [{"role": "agent", "text": "x", "applied": ["bom.propose: C15", named, claim], "warned": serve.warned_map([named, claim])}]
+    model.drop_stale_ref_warnings(empty, chat)
+    assert chat[0]["applied"][1].startswith("bom.check: WARNING: C16, C17 named")
+    store.propose_bom(empty, "C15", {"refs": ["C15", "C16", "C17"]}, "r")            # a card waits that holds them
+    store.propose_bom(empty, "C2", {"lcsc": "C15850"}, "r")
+    chat = [{"role": "agent", "text": "x", "applied": ["bom.propose: C15", named, claim], "warned": serve.warned_map([named, claim])}]
+    model.drop_stale_ref_warnings(empty, chat)
+    assert chat[0]["applied"] == ["bom.propose: C15"] and chat[0]["warned"] == {}
+
+
+def test_a_part_still_missing_stays_named_alone(empty):
+    _line(empty, "C15", ["C15", "C16"])
+    named = "bom.check: WARNING: C16, C17 named in the reply but in no BOM line (add it to the line's refs)"
+    chat = [{"role": "agent", "applied": [named], "warned": serve.warned_map([named])}]
+    model.drop_stale_ref_warnings(empty, chat)
+    assert chat[0]["applied"] == ["bom.check: WARNING: C17 named in the reply but in no BOM line (add it to the line's refs)"]
+    assert list(chat[0]["warned"].values()) == ["C17 named in the reply but in no BOM line (add it to the line's refs)"]
+
+
+def test_the_warning_line_has_one_click_to_ask_again():
+    from test_e2e1211_s_qty import _render
+    out = _render("""
+const a = chatAskAgainBtn('bom.check: WARNING: x', 'the reply says these are set, but no BOM line or waiting card holds them: C2 = C15850');
+console.log(JSON.stringify([a.includes('data-act="ask-agent"'), a.includes('the BOM does not hold them: C2 = C15850.'), chatAskAgainBtn('bom.propose: R1', 'w')]));
+""")
+    assert out == '[true,true,""]'
