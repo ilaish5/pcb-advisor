@@ -75,7 +75,7 @@ def test_after_routing_the_button_does_not_keep_the_old_step():
 def test_not_started_page_gets_the_one_filled_button_from_now():
     stages = [dict(s, state="not_started") if s["id"] == "sch" else s for s in STAGES]
     assert _run(_harness(NOW, stages, "sch"))["kind"] == "pri"
-    assert _run(_harness(NOW, STAGES, "sch"))["kind"] == "line"
+    assert _run(_harness(NOW, STAGES, "sch"))["kind"] == "pri"       # 16/12: the Now is the filled button on a started page too
 
 
 def test_a_long_next_label_cannot_squeeze_the_header_now_away():
