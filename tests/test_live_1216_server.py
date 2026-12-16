@@ -143,6 +143,20 @@ def test_the_jlc_zip_is_refused_while_a_net_has_one_connected_pin(empty, monkeyp
     assert "Connect the other end of each on the Schematic page" in msg
 
 
+def test_an_older_zip_of_a_design_with_one_pin_nets_is_not_ready(empty):
+    import zipfile
+    import jlc_upload
+    path = jlc_upload._zip_path(empty)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr("b.GTL", "G04 x*\nM02*\n")
+    assert not any("only one connected pin" in m["why"] for m in jlc_upload.zip_info(empty)["missing"])
+    _design(empty, SPI_DESIGN)
+    info = jlc_upload.zip_info(empty)
+    assert info["complete"] is False and info["missing"][0]["level"] == "problem"
+    assert info["missing"][0]["why"].startswith("Do not send this zip: 2 nets of the design have only one connected pin: FLASH_CS (only U3-1)")
+
+
 # ---------------------------------------------------------------- C: in a Keep a designator's silkscreen never rejects the placement
 
 from altium import layout  # noqa: E402

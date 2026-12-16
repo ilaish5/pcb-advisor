@@ -355,7 +355,7 @@ function dfmZipNoteHTML() {       // the zip's problems (a missing layer, a geom
   const z = dfmZip;
   if (!z || !z.exists) return null;
   const gaps = z.missing || [];
-  const rows = gaps.filter(m => m.level === 'problem').map(m => `<li><b>${esc(m.layer)}</b> (<span class="m">${esc(m.ext)}</span>) is missing. ${esc(m.why)}</li>`)
+  const rows = gaps.filter(m => m.level === 'problem').map(m => m.layer === 'Connections' ? `<li><b>${esc(m.layer)}</b>: ${esc(m.why)}</li>` : `<li><b>${esc(m.layer)}</b> (<span class="m">${esc(m.ext)}</span>) is missing. ${esc(m.why)}</li>`)
     .concat(gaps.filter(m => m.level === 'geometry').map(m => `<li><b>${esc(m.layer)}</b>: ${esc(m.why)}</li>`), (z.warnings || []).map(w => `<li>${esc(w)}</li>`));
   return rows.length ? {n: rows.length, html: `<ul>${rows.join('')}</ul>`} : null;
 }

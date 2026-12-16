@@ -501,9 +501,22 @@ def zip_info(project: str) -> dict[str, Any]:
         return {"exists": False, "zip": path.name}
     try:
         import lineage
-        return _describe(path, lineage.linked_pcb(project))
+        info = _describe(path, lineage.linked_pcb(project))
     except (zipfile.BadZipFile, OSError):
         return {"exists": False, "zip": path.name}
+    import store
+    single = store.single_pin_nets(project)
+    if single:          # an older zip of a design gerber_zip refuses today is never "Done" (live 16/12)
+        info["missing"].insert(0, {"layer": "Connections", "ext": path.name, "level": "problem", "why": "Do not send this zip: " + _single_pin_words(single)
+                                   + " Connect the other end of each, or mark the pin as NC when it is meant to stay open, then make the zip again."})
+        info["complete"] = False
+    return info
+
+
+def _single_pin_words(single):
+    named = [f"{n} (only {pin})" for n, pin in list(single.items())[:4]]
+    return (f"{len(single)} {'net' if len(single) == 1 else 'nets'} of the design {'has' if len(single) == 1 else 'have'} only one connected pin: "
+            f"{', '.join(named)}{' ...' if len(single) > 4 else ''}.")
 
 
 def gerber_zip(project: str) -> dict[str, Any]:
@@ -514,9 +527,7 @@ def gerber_zip(project: str) -> dict[str, Any]:
     import store
     single = store.single_pin_nets(project)
     if single:
-        named = [f"{n} (only {pin})" for n, pin in list(single.items())[:4]]
-        raise UploadError(f"The JLC zip was not made: {len(single)} {'net' if len(single) == 1 else 'nets'} of the design "
-                          f"{'has' if len(single) == 1 else 'have'} only one connected pin: {', '.join(named)}{' ...' if len(single) > 4 else ''}. "
+        raise UploadError("The JLC zip was not made: " + _single_pin_words(single) + " "
                           "The board would be made without those connections. Connect the other end of each on the Schematic page "
                           "(or ask the agent to), or mark the pin as NC when it is meant to stay open, then make the zip again.")
     found = find_set(project)

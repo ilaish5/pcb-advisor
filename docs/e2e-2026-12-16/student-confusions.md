@@ -51,3 +51,6 @@ C48 | S7 | Black "Decide 18 open pins" only jumps to the Schematic page; header 
 C49 | S7 | "Mark all 18 as NC" left the flash and IMU SPI unconnected; only the zip toast says so ("FLASH_CS has only one connected pin...") - a red wall of text titled "JLC zip made" | NC never offered for pins a part needs; stop before making Gerbers | stopped | S7-07
 C50 | S7 | After the outputs, black "14 parts' pins to check" still waits; 14 separate confirms | - | left it | S7-06
 C51 | S8 | The red 'JLC zip made' toast follows to DFM and covers steps 2-4 while step 1 says Done | toast gone / short | - | S8-01
+C52 | recheck | Cold page: beside the loading sign the chat shows a red "The conversation could not be redrawn; what you see is the last good version. Retry" | no error while loading | ignored | recheck cold load
+C53 | recheck | While creating: "Creating in Altium..." and "Altium is still starting. Wait until it is open, then click Check Altium again" at once (as C23); it finished by itself | one instruction | waited | recheck create
+C54 | recheck | Place again with no new move still asks 'You moved Y1 by hand. Keep...?' | no question, or 'nothing changed' | chose Keep | -
