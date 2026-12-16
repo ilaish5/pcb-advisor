@@ -3173,6 +3173,9 @@ def _write_stack_values(prj, pcb, added):
         left = pcbdoc.stack_diffs(pcbdoc.read_stack(pcb), profile)
     except (AltiumReadError, OSError, ValueError) as exc:
         raise StackNotVerified(f"The {code} stack-up could not be written; the stack-up values of the board file are as they were ({exc}).") from exc
+    finally:                                              # written by the tool, outside an Altium run: never a save by hand
+        import altium_watch
+        altium_watch.adopt_written(pcb, getattr(runlog.ctx, "project", "") or "")
     if left:
         raise StackNotVerified(f"The {code} stack-up does not read back from the board file: {'; '.join(left[:3])}.")
     try:                                                  # Altium's own typed read of what was just written (seen live: [] on a written copy)
@@ -3311,6 +3314,8 @@ def _restore(prj, pcb, backup, strict=False):
         shutil.copy2(saved, pcb)
     except OSError:
         return False
+    import altium_watch
+    altium_watch.adopt_written(pcb, getattr(runlog.ctx, "project", "") or "")      # put back by the tool: not a save by hand
     if failed is not None and strict:
         raise failed
     return True
@@ -3349,12 +3354,15 @@ def _write_shape(pcb, box):
     Altium's scripting changes the outline corners only; the shape a pour is clipped to is a separate record that stays at the
     shape of a new board (T24), so it is written in the file (pcbdoc.set_board_shape)."""
     from altium.pcbdoc import board_shape_box, set_board_shape
+    import altium_watch
     try:
         if not set_board_shape(pcb, box):
             return "the board shape record is not a plain rectangle"
         got = board_shape_box(pcb)
     except Exception as exc:        # noqa: BLE001 - an old olefile raises NotImplementedError; any failure falls back to the warning
         return f"the board shape could not be written ({exc})"
+    finally:                        # the tool's own write, after the last Altium run: never a save by hand in the banner (live 16/12)
+        altium_watch.adopt_written(pcb, getattr(runlog.ctx, "project", "") or "")
     if not got or any(abs(a - b) > 0.1 for a, b in zip(got, box)):
         return "the board shape written is not the one read back"
     return ""

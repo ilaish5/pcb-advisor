@@ -195,3 +195,64 @@ def test_a_keep_refused_for_a_real_reason_offers_place_everything_again(tmp_path
         bridge.place_pcb("p", replace=True)
     assert getattr(e.value, "full_offer", False) is bool(kept)
     assert str(e.value).endswith("Place everything again to place every part anew (the parts you moved too).") is bool(kept)
+
+
+# ---------------------------------------------------------------- D: the tool's own writes outside an Altium run are never "Saved in Altium"
+
+import shutil  # noqa: E402
+
+from test_altium_watch import FIX, _touch  # noqa: E402
+
+
+@pytest.fixture
+def watched(empty, tmp_path):
+    import altium_watch
+    import project as project_mod
+    root = tmp_path / "alt"
+    shutil.copytree(FIX, root)
+    project_mod.set_altium_link(empty, project_file=str(root / "WCTopping.PrjPcb"))
+    altium_watch.status(empty)                       # the files as they are: taken in
+    return empty, root, root / "Digital_IO.SchDoc"   # any watched document: the write below is file-agnostic
+
+
+@pytest.mark.parametrize("in_step", [True, False])
+def test_the_board_shape_written_after_a_place_is_the_tools_write_and_a_later_save_by_hand_still_shows(watched, monkeypatch, in_step):
+    import altium.pcbdoc as pcbdoc
+    import altium_watch
+    import runlog
+    name, root, doc = watched
+    box = [0.0, 0.0, 30.0, 25.0]
+    monkeypatch.setattr(pcbdoc, "set_board_shape", lambda p, b: (_touch(p, b"shape"), True)[1])     # Python writes the file, no Altium run
+    monkeypatch.setattr(pcbdoc, "board_shape_box", lambda p: box)
+    if in_step:
+        with runlog.for_project(name):
+            assert bridge._write_shape(doc, box) == ""
+    else:                                            # no step context: the projects linked to an Altium project in that folder
+        assert bridge._write_shape(doc, box) == ""
+    assert altium_watch.status(name)["changed"] == []
+    assert altium_watch.hand_edit(name, doc) == {"edited": False, "taken_in": False}
+    _touch(doc, b"by hand")                           # the student saves in Altium afterwards
+    assert [c["file"] for c in altium_watch.status(name)["changed"]] == [doc.name]
+
+
+def test_a_board_put_back_from_its_backup_is_the_tools_write(watched, monkeypatch, tmp_path):
+    import altium_watch
+    name, root, doc = watched
+    backup = tmp_path / "bk"
+    backup.mkdir()
+    (backup / doc.name).write_bytes(doc.read_bytes() + b"older board")
+    monkeypatch.setattr(bridge, "run_commands", lambda cmds, **k: [])
+    assert bridge._restore(root / "WCTopping.PrjPcb", doc, backup)
+    assert altium_watch.status(name)["changed"] == []
+
+
+def test_an_unrelated_file_saved_by_hand_is_not_taken_in_by_the_tools_write(watched, monkeypatch):
+    import altium.pcbdoc as pcbdoc
+    import altium_watch
+    name, root, doc = watched
+    other = root / "Power Supply.SchDoc"
+    _touch(other, b"by hand")
+    monkeypatch.setattr(pcbdoc, "set_board_shape", lambda p, b: (_touch(p, b"shape"), True)[1])
+    monkeypatch.setattr(pcbdoc, "board_shape_box", lambda p: [0.0, 0.0, 30.0, 25.0])
+    bridge._write_shape(doc, [0.0, 0.0, 30.0, 25.0])
+    assert [c["file"] for c in altium_watch.status(name)["changed"]] == [other.name]
