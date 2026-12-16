@@ -173,3 +173,19 @@ def test_c47_c48_c42_outputs_names_the_pins_and_rules_makes_apply_the_call_to_ac
     assert "onAct('now-open'" in SHELL and 'data-act="now-open"' in SHELL                   # on its own page the header's Now opens its notice
     rules = _fn(_src("js/views/rules.js"), "rulesHeader")
     assert "(nowHere ? pvStepBtn('rules', {kind: 'pri'}) : pvStepBtn('rules'))" in rules and "${linked && nowHere ? 'line' : 'pri'}" in rules
+
+
+def test_c1_loading_sign_in_empty_sheet():
+    """C1: the sheet holds a loading sign until the first render replaces it."""
+    html = (UI / "index.html").read_text(encoding="utf-8")
+    m = re.search(r'<div class="view" id="view">(.*?)</div></div>', html, re.S)
+    assert m and 'class="boot-wait" role="status"' in m.group(1)
+    assert ".boot-wait{" in (UI / "styles" / "base.css").read_text(encoding="utf-8")
+
+
+def test_c46_back_to_previous_placement_after_route():
+    """C46: the route result offers Back too (only when the server knows an earlier placement) and says it removes the routing."""
+    src = (UI / "js" / "views" / "previews.js").read_text(encoding="utf-8")
+    assert "(n.step === 'place' || n.step === 'route') && n.kind !== 'bad'" in src
+    assert "S.previous_placement && S.previous_placement.made" in src
+    assert "this also removes the routing just made" in src

@@ -632,8 +632,8 @@ function pvNoteActs(n, page, inRow) {       // the buttons of a step's answer; i
     (n.closeOffer && n.step ? btn('Close Altium and retry', {size: 'sm', kind: 'pri', act: 'altium-close-retry', step: n.step, docs: (n.closeOffer.docs || []).join('|'), pid: n.closeOffer.pid || '', known: n.closeOffer.docs_known ? '1' : '', disabled: pvBusy ? true : undefined,
       title: 'Closes the stuck Altium (anything unsaved in it is lost), opens it again and runs this step again'}) : '') +
     (n.ignoreHand ? pvIgnoreBtn(n.ignoreHand) : '') +
-    (n && n.step === 'place' && n.kind !== 'bad' && typeof S !== 'undefined' && S && S.previous_placement && S.previous_placement.made ? btn('Back to the previous placement', {size: 'sm', kind: 'line', act: 'altium-place-back', disabled: pvBusy ? true : undefined,
-      title: 'Brings back the board as it was before the placement of ' + S.previous_placement.made + ', its routing too; the board as it is now is copied to .advisor-backup first, so the same button leads forward again'}) : '') +
+    (n && (n.step === 'place' || n.step === 'route') && n.kind !== 'bad' && typeof S !== 'undefined' && S && S.previous_placement && S.previous_placement.made ? btn('Back to the previous placement', {size: 'sm', kind: 'line', act: 'altium-place-back', disabled: pvBusy ? true : undefined,
+      title: 'Brings back the board as it was before the placement of ' + S.previous_placement.made + (n.step === 'route' ? '; this also removes the routing just made;' : ', its routing too;') + ' the board as it is now is copied to .advisor-backup first, so the same button leads forward again'}) : '') +
     btn(n.replace ? 'Keep it' : 'Dismiss', {size: 'sm', kind: n.replace ? 'pri' : 'line', act: 'altium-step-dismiss', page});
 }
 function pvStepNote(page, busyOnly, slim) {       // under the header: Altium is working, or what the last step answered
