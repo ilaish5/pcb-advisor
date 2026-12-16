@@ -85,12 +85,13 @@ def test_place_again_keeps_what_the_student_moved(tmp_path, monkeypatch):
     # the student drags R2 to (24, 18), turns it and saves
     moved = [c if c["ref"] != "R2" else _comp("R2", 24.0, 18.0, 90) for c in held["board"]]
     assert (24.0, 18.0) != first["R2"]
+    seen.clear()
     res, seen, held, _ = _place(monkeypatch, tmp_path, moved)
-    assert seen["fixed"].get("R2") == (24.0, 18.0, 90) and "R1" not in seen["fixed"]
-    assert res["kept_by_hand"] == ["R2"]
-    assert any("Kept 1 part where you moved it by hand" in w for w in res["warnings"])
-    r2 = next(p for p in res["places"] if p["ref"] == "R2")
-    assert (r2["x"], r2["y"], r2["rot"]) == (24.0, 18.0, 90)
+    # F5: R2 stays where the student put it, and so does R1 (nothing is in R2's way): no plan, no Altium write, the routing stays
+    assert "fixed" not in seen and res["unchanged"] and res["placed"] == [] and res["kept_by_hand"] == ["R2"]
+    assert "Kept R2 where you placed it by hand." in res["keep_said"]
+    assert {c["ref"]: (c["x_mm"], c["y_mm"]) for c in held["board"]} == {"R1": first["R1"], "R2": (24.0, 18.0)}
+    assert json.loads((tmp_path / bridge.PLACED_POSES).read_text())["hand"] == ["R2"]
 
 
 def test_place_again_can_ignore_hand_moves(tmp_path, monkeypatch):

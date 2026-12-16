@@ -86,14 +86,14 @@ def test_the_check_gives_the_refusal_place_gives_and_changes_nothing(board, kind
 
 
 def test_nothing_to_refuse_is_none_and_place_would_go_on_to_altium(board):
-    assert bridge.place_check(board.project) is None and board.altium_asked == []
+    assert bridge.place_check(board.project) == {"hand": [], "moved_now": [], "missing": [], "flipped": []} and board.altium_asked == []
     with pytest.raises(AssertionError, match="Altium was asked"):         # the real Place passes the same checks and asks Altium next
         bridge.place_pcb(board.project)
 
 
 def test_a_planned_library_build_leaves_the_library_checks_to_the_run(board):
     board.fp_errors = [{"line": "R1", "refs": ["R1"], "footprint": "FP", "errors": ["x"]}]
-    assert bridge.place_check(board.project, ["library.build"]) is None      # the build makes the footprints anew
+    assert bridge.place_check(board.project, ["library.build"]) == {"hand": [], "moved_now": [], "missing": [], "flipped": []}      # the build makes the footprints anew
     board.draft = [{"sheet": "01", "ref": "R1", "why": "", "detail": ""}]
     with pytest.raises(bridge.BridgeError, match="still a draft"):            # a build does not redraw: still refused
         bridge.place_check(board.project, ["library.build"])
@@ -127,7 +127,7 @@ def test_the_check_takes_no_lock_and_answers_while_a_step_runs(board):
 
 
 def test_a_clean_board_or_a_failed_check_never_stops_place(board, monkeypatch):
-    assert serve.place_check(board.project) == {"can_place": True, "refusal": None}
+    assert serve.place_check(board.project) == {"can_place": True, "refusal": None, "hand": [], "moved_now": [], "missing": [], "flipped": []}
     monkeypatch.setattr(bridge, "place_check", lambda p, plan=(): (_ for _ in ()).throw(KeyError("broken")))
     got = serve.place_check(board.project)
     assert got["can_place"] is None and got["refusal"] is None and "KeyError" in got["unchecked"]
@@ -226,5 +226,5 @@ def test_close_and_retry_shows_the_refusal_before_its_question():
 
 def test_the_page_reads_only_a_false_can_place_as_a_refusal():
     prev = (pathlib.Path(__file__).resolve().parent.parent / "ui" / "js" / "views" / "previews.js").read_text(encoding="utf-8")
-    fn = prev[prev.index("async function pvPlaceRefusal"):prev.index("async function pvRunStep")]
+    fn = prev[prev.index("async function pvPlaceCheck"):prev.index("async function pvRunStep")]
     assert "r.can_place === false" in fn and "{soft: true}" in fn and "finally { pvChecking = false; }" in fn

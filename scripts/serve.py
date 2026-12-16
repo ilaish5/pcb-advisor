@@ -1848,6 +1848,9 @@ def draw_summary(res):
 
 
 def place_summary(res):
+    if res.get("keep_said"):         # F5: a Place that kept the student's hand moves says what stayed, what moved and why
+        head = "" if res.get("unchanged") else f"{len(res['placed'])} parts written to the board, saved and checked against the netlist. "
+        return head + " ".join(res["keep_said"]) + _warn_tail(res)
     return (f"{len(res['placed'])} parts placed" + (", outline created" if res["outline_created"] else ", outline kept")
             + ", saved and checked against the netlist" + _warn_tail(res))
 
@@ -2121,7 +2124,9 @@ def place_check(project):
         why = step_refusal(project, "place")
         if why:
             return {**out, "can_place": False, "refusal": {"error": why}}
-        bridge.place_check(project, step_plan(project, "place"))
+        state = bridge.place_check(project, step_plan(project, "place"))
+        if isinstance(state, dict):         # F5: the parts moved by hand and those not on the board yet: the page's one question names them
+            out.update({k: list(state.get(k) or []) for k in ("hand", "moved_now", "missing", "flipped")})
     except (bridge.BridgeError, bridge.AltiumReadError, OSError) as exc:
         if isinstance(exc, bridge.BridgeError) and not NEEDS_LIBRARY.search(str(exc)):       # a part missing from the library: the button builds it first
             return {**out, "can_place": False, "refusal": {"error": button_words(str(exc))}}
@@ -2526,6 +2531,8 @@ def _step_failed(project, sess, step, done, current, exc, unexpected):
                 body["error"] = exc.short       # only the step's own error is replaced: a preparation's "<prep> failed ... step not done" stays
             body["save_by_hand"] = exc.by_hand
             body["save_kind"] = exc.save_kind
+    if final and not unexpected and step == "place" and getattr(exc, "full_offer", False):
+        body["full_offer"] = True           # F5: the kept parts cannot stay: the page offers "Place everything again" (the click is the consent)
     if not unexpected and getattr(exc, "reload_offer", False):
         body["reload_offer"] = exc.reload_offer         # a step stopped half-way and the board is still open in Altium: the page offers Reload the board from disk
     if final and not unexpected and needs_replace(exc):
