@@ -98,6 +98,7 @@ def _kit_page(p):
     pg.add_script_tag(path=str(UI / "js" / "kit.js"))
     pg.add_style_tag(path=str(UI / "styles" / "notices.css"))
     # the app's click delegate, as core.js onAct runs it
+    pg.evaluate("() => { window.nowList = () => [{id: 'bom:proposals'}]; }")       # the header's Now: the proposals
     pg.evaluate("""() => document.addEventListener('click', e => { const b = e.target.closest('[data-act="pv-chip"]'); if (b) naToggle(b); })""")
     return b, pg
 
@@ -107,7 +108,7 @@ def _draw(pg, js):
 
 
 CROWDED = """[
-  {k: 'bom:pend', type: 'problem', tone: 'warn', label: '1 proposed change waiting for your approval', title: 'Approve or dismiss what the agent proposed', panel: '<p>box</p>'},
+  {k: 'bom:pend', fact: 'now:bom:proposals', type: 'problem', tone: 'warn', label: '1 proposed change waiting for your approval', title: 'Approve or dismiss what the agent proposed', panel: '<p>box</p>'},
   {k: 'bom:count', type: 'info', tone: '', quiet: true, label: 'R7, C12 are in the BOM but not in the schematic', panel: '<p>counts</p>'},
   {k: 'pins:wait', type: 'problem', tone: 'warn', label: '14 parts wait for your confirmation', title: 'Pins nobody has checked against a datasheet', panel: '<p>pins</p>',
    acts: '<button class="btn pri" data-x="fetch">Fetch datasheets</button><button class="btn line" data-x="accept">Accept all (14) without checking</button>'},
@@ -146,9 +147,11 @@ def test_the_row_at_rest_is_one_line_with_one_lead_the_result_the_findings_and_n
         assert pg.inner_text(".pv-status .na-lead") == "Do this now"
         pg.evaluate("() => { delete window.nowList; }")
         # one hidden notice that fits shows itself instead of "1 more"; a quiet one never does
-        _draw(pg, """noticeArea('x', [{k: 'a', tone: 'warn', label: 'Fix it'}, {k: 'b', label: 'A short fact'}])""")
+        _draw(pg, """noticeArea('x', [{k: 'a', tone: 'warn', label: 'A warning'}, {k: 'b', label: 'A fact'}])""")      # item 4 (16/12): a warning never leads beside the Now
+        assert pg.locator(".pv-status .na-lead").count() == 0 and pg.inner_text(".na-more-btn").strip() == "2 more"
+        _draw(pg, """noticeArea('x', [{k: 'a', tone: 'bad', label: 'Fix it'}, {k: 'b', label: 'A short fact'}])""")
         assert pg.locator(".na-more-btn:not([hidden])").count() == 0 and "A short fact" in pg.inner_text(".pv-status")
-        _draw(pg, """noticeArea('x', [{k: 'a', tone: 'warn', label: 'Fix it'}, {k: 'b', quiet: true, label: 'Waits', panel: '<p>w</p>'}])""")
+        _draw(pg, """noticeArea('x', [{k: 'a', tone: 'bad', label: 'Fix it'}, {k: 'b', quiet: true, label: 'Waits', panel: '<p>w</p>'}])""")
         assert pg.inner_text(".na-more-btn").strip() == "1 more"
         b.close()
 
@@ -196,7 +199,7 @@ def test_the_lead_chips_buttons_live_in_its_panel_and_save_alone_stays_in_the_li
             b, pg = _kit_page(p)
         except Exception as e:
             pytest.skip(str(e))
-        _draw(pg, """noticeArea('pcb', [{k: 'pins:wait', tone: 'warn', label: 'Pins', panel: '<p>pins</p>', acts: '<button class="btn pri">Fetch datasheets</button>'},
+        _draw(pg, """noticeArea('pcb', [{k: 'pins:wait', tone: 'bad', label: 'Pins', panel: '<p>pins</p>', acts: '<button class="btn pri">Fetch datasheets</button>'},
             {k: 'pcb:step', type: 'check', tone: 'bad', label: 'Refused: save the board', panel: '<p>why</p>', keep: '<button class="btn pri" data-act="altium-save-board">Save</button>'},
             {k: 'g', label: 'Go there', acts: '<button class="btn" data-g="1">Go to Layout</button>'}])""")
         assert pg.locator(".pv-status .btn").count() == 1 and pg.locator('.pv-status .pv-chip-acts [data-act="altium-save-board"]').count() == 1
@@ -214,7 +217,7 @@ def test_a_tooltip_only_says_what_the_label_does_not():
             b, pg = _kit_page(p)
         except Exception as e:
             pytest.skip(str(e))
-        _draw(pg, """noticeArea('x', [{k: 'a', tone: 'warn', label: '16 open findings', title: '16 open findings', panel: '<p>a</p>'},
+        _draw(pg, """noticeArea('x', [{k: 'a', tone: 'bad', label: '16 open findings', title: '16 open findings', panel: '<p>a</p>'},
             {k: 'b', result: true, label: 'ERC clean', title: 'Electrical rules check: no violations'},
             {k: 'c', label: naShort('A very long sentence that the notice row has to cut because it does not fit in one small chip at all.', 40), title: 'A very long sentence that the notice row has to cut because it does not fit in one small chip at all.'}])""")
         tips = pg.evaluate("() => [...document.querySelectorAll('.pv-status .pv-chip')].map(c => c.getAttribute('title'))")

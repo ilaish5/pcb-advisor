@@ -93,7 +93,8 @@ def test_c8_c20_c29_the_line_never_wraps_and_moves_what_does_not_fit_to_more():
         pg.set_content("<body><div id='view' style='width:1000px'></div></body>")
         pg.add_script_tag(path=str(JS / "kit.js"))
         pg.add_style_tag(path=str(UI / "styles" / "notices.css"))
-        items = """[{k: 'a', tone: 'warn', label: 'Create the Altium project first, then build the library', panel: '<p>a</p>'},
+        pg.evaluate("() => { window.nowList = () => [{id: 'lib'}]; }")       # the header's Now: what the lead answers
+        items = """[{k: 'a', fact: 'now:lib', tone: 'warn', label: 'Create the Altium project first, then build the library', panel: '<p>a</p>'},
           {k: 's', result: true, label: 'Stock checked: 27 in stock, 0 short, 0 unknown. Looked up 27 of 27 lines.', panel: '<p>s</p>'},
           {k: 'findings', type: 'problem', label: '16 open findings', panel: '<p>f</p>'}, {k: 'x', label: 'Saved', panel: '<p>x</p>'}]"""
         for width in (1000, 520, 300):
@@ -135,3 +136,40 @@ def test_c40_a_failed_run_always_has_a_way_on(tmp_path):
     r = subprocess.run([NODE, str(f)], capture_output=True, text=True, timeout=30)
     assert r.returncode == 0, r.stderr
     assert "[Replace the existing placement]" in json.loads(r.stdout) and "[Dismiss]" in json.loads(r.stdout)
+
+
+# ---- 4. one next step: the Now, the lead and the filled button name the same action
+SHELL = (JS / "shell.js").read_text(encoding="utf-8")
+
+
+@needs_node
+def test_c37_c43_c50_checking_pins_is_never_first_while_a_stage_step_is_open(tmp_path):
+    line = SHELL[SHELL.index("const nowList = "):SHELL.index("\n", SHELL.index("const nowList = "))]
+    f = tmp_path / "n.js"
+    f.write_text("let S = {now: [{id: 'bom:pins', what: '14 parts pins to check'}, {id: 'stage:pcb', what: 'Route the board'}]};\n" + line
+                 + "\nconst a = nowList().map(n => n.id); S = {now: [{id: 'bom:pins', what: 'x'}]};\nconsole.log(JSON.stringify([a, nowList().map(n => n.id)]));", encoding="utf-8")
+    r = subprocess.run([NODE, str(f)], capture_output=True, text=True, timeout=30)
+    assert r.returncode == 0, r.stderr
+    assert json.loads(r.stdout) == [["stage:pcb", "bom:pins"], ["bom:pins"]]          # behind the nearer step; alone it is still the Now
+
+
+@needs_node
+def test_c9_c34_a_warning_or_a_fact_never_leads_beside_the_now_and_the_now_chip_does(tmp_path):
+    out = _run("""
+const nowList = () => [{id: 'stage:outputs'}];
+const a = noticeArea('sch', [{k: 'saved', type: 'info', label: 'Saved · version 2', panel: '<p>s</p>'}, {k: 'w', tone: 'warn', label: 'Something to look at', panel: '<p>w</p>'}]);
+const b = noticeArea('sch', [{k: 'w', tone: 'warn', label: 'Something to look at', panel: '<p>w</p>'}, {k: 'sch:gate', now: 'stage:outputs', tone: 'warn', label: 'Outputs wait: 18 pins to decide', panel: '<p>p</p>'}]);
+console.log(JSON.stringify({a, b}));""", tmp_path)
+    assert "na-lead" not in out["a"]                                                          # C9: "Saved" is not what to do next
+    lead = re.search(r'<button[^>]*na-lead[^>]*>', out["b"]).group(0)
+    assert 'data-k="sch:gate"' in lead and 'data-now="stage:outputs"' in lead                 # C48: the Now opens this chip (naOpenNow)
+    assert 'data-now-lead="stage:outputs"' in out["b"]                                        # the header then does not repeat the words
+
+
+def test_c47_c48_c42_outputs_names_the_pins_and_rules_makes_apply_the_call_to_action():
+    out = _src("js/views/outputs.js")
+    gate = _fn(out, "outBlockNote")
+    assert gate.count("now: 'stage:outputs'") == 2 and "`${plural(items.length, 'open pin')} to decide`" in gate
+    assert "onAct('now-open'" in SHELL and 'data-act="now-open"' in SHELL                   # on its own page the header's Now opens its notice
+    rules = _fn(_src("js/views/rules.js"), "rulesHeader")
+    assert "(nowHere ? pvStepBtn('rules', {kind: 'pri'}) : pvStepBtn('rules'))" in rules and "${linked && nowHere ? 'line' : 'pri'}" in rules

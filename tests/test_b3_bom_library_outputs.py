@@ -130,7 +130,8 @@ def test_c43_dfm_step_one_gives_feedback():
 def test_c42_pins_chip_lists_each_part_and_opens_from_the_header():
     js = _ui("js/views/pins.js")
     assert "pins-rows" in js and "act: 'confirm-pins', line: x.id" in js
-    assert 'data-now="bom:pins"' in js and "nowOpenPinsChip()" in js
+    assert "nowChip('bom:pins', 'bom'" in js                                       # the chip answers the Now item: kit.js gives it data-now, shell.js naOpenNow opens it
+    assert "naOpenNow(d.to, d.nowid)" in _ui("js/shell.js") and 'data-now="${kesc(nid)}"' in _ui("js/kit.js")
 
 
 def test_c7_c15_approve_buttons_come_first_and_stay_in_view():

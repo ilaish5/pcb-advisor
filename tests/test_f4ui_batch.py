@@ -12,7 +12,7 @@ def _t(p):
 def test_more_menu_items_carry_now_id_and_open_pins_chip():
     s = _t("js/shell.js")
     assert "nowid: w.id" in s
-    assert "d.nowid === 'bom:pins'" in s and "function nowOpenPinsChip" in s
+    assert "if (d.nowid && typeof naOpenNow === 'function') naOpenNow(d.to, d.nowid);" in s and "function naOpenNow" in _t("js/kit.js")      # any Now item opens the notice that answers it (16/12, C48)
 
 
 def test_chat_internal_reasons_and_raw_steps_mapped():
@@ -48,4 +48,4 @@ def test_run_button_says_the_action_and_notice_go_opens_pins_chip():
     assert "run, nowid: n.id" in s
     assert "nowid: id, title: v.why" in s
     p = _t("js/views/pins.js")
-    assert "nowOpenPinsChip()" in p and "NA_OPEN.bom" not in p
+    assert "nowChip('bom:pins', 'bom'" in p and "NA_OPEN.bom" not in p
