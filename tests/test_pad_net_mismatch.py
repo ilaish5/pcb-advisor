@@ -288,7 +288,10 @@ def test_a_pin_listed_by_name_only_is_one_finding_and_marking_it_adds_no_second_
     rep = pin_model.pad_report(empty)
     assert [(r["num"], r["covered"], r["via_name"]) for r in rep["unnetted"]] == [("2", True, "GND")]
     assert [g["num"] for g in store.pin_gaps(empty)["unlisted"]] == ["1", "2"] and store.pad_gaps(empty)["pads"] == []   # pin_gaps counts by number
-    assert store.mark_pins_nc(empty)["marked"] == 1                                    # pad 1 has VCC's net by name: only pad 2 takes the mark
+    swept = store.mark_pins_nc(empty)                    # live 16/12: a pin named GND has a function: a sweep leaves it to the student
+    assert swept["marked"] == 0 and [k["num"] for k in swept["kept"]] == ["2"]
+    listed = [{"sheet": g["sheet"], "ref": g["ref"], "num": g["num"]} for g in store.pin_gaps(empty)["unlisted"]]
+    assert store.mark_pins_nc(empty, listed)["marked"] == 1                            # pad 1 has VCC's net by name: only pad 2 takes the mark
     pins = store.load_sheet(empty, "01")["parts"][0]["pins"]
     assert len(pins) == 2 and pins[1]["net"] == "NC" and not pin_model.pad_report(empty)["unnetted"]
     # a name-only pin whose pad pin_gaps does not list (a second pad of the same function): marking sets that pin's number, adds none

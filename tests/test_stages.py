@@ -159,7 +159,9 @@ def test_pins_of_the_built_symbol_missing_from_the_netlist_are_unlisted_and_bloc
     assert [(g["ref"], g["num"]) for g in gaps["unlisted"]] == [("U1", "2"), ("U1", "3")] and gaps["open"] == []
     assert "2 pins of the built symbols are missing from the netlist: U1 pin 2 (EN), U1 pin 3 (GND)" in store.manufacturing_warning(empty)
     assert by_id(empty)[0]["sch"]["state"] == "issues"
-    res = store.mark_pins_nc(empty)
+    swept = store.mark_pins_nc(empty)              # live 16/12: EN and GND have a function: a sweep never marks them
+    assert swept["marked"] == 0 and sorted(k["num"] for k in swept["kept"]) == ["2", "3"]
+    res = store.mark_pins_nc(empty, [{"sheet": g["sheet"], "ref": g["ref"], "num": g["num"]} for g in gaps["unlisted"]])     # one by one: the student's own decision
     assert res["marked"] == 2 and store.manufacturing_warning(empty) == ""
     assert {p["num"]: p["net"] for p in store.load_sheet(empty, "01")["parts"][0]["pins"]} == {"1": "+3V3", "2": "NC", "3": "NC"}
 

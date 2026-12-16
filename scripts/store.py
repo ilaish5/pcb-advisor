@@ -4785,7 +4785,42 @@ def _net_known(project, net):
     return any(p.get("net") == net for sh in sheet_ids(project) for part in load_sheet(project, sh).get("parts", []) for p in part.get("pins", []))
 
 
-def mark_pins_nc(project, items=None, net="NC"):
+# B (live 16/12): "Mark all as NC" swept the SPI pins of a flash and an IMU, and the JLC zip was made with nets of one pin. A pin whose
+# NAME says it has a function, or a general I/O pin while a net of the design still waits for its other end, is never swept up: it stays
+# a question for the student or the agent. Told by generic pin-name classes and by the netlist's structure, never by a part or net name.
+_FUNCTION_TOKEN = re.compile(r"^(?:[ADP]?V(?:DD|CC|BAT|IN|REF|CAP|IO|BUS)\w*|V\+|[ADP]?GND\w*|VSS\w*|N?RST\w*|N?RESET\w*|MCLR\w*|BOOT\d*|N?EN|ENABLE"
+                            r"|N?CE|N?CS\d*|N?SS\d*|CSB|SCK|SCLK|SPC|MOSI|MISO|SDI|SDO|SDA|SCL|SI|SO|DIN|DOUT|TXD?\d*|RXD?\d*|INT\d*|IRQ\w*"
+                            r"|DRDY|CLK\w*|XTAL\w*|OSC\w*|WP|HOLD|SWDIO|SWCLK|SWO|J?TDI|J?TDO|J?TMS|J?TCK|N?TRST|D[PM]|PWR\w*)$", re.I)
+_GPIO_TOKEN = re.compile(r"^(?:P[A-Z]\d{1,2}|PIO\d+|GPIO\d+|IO\d+|P\d{1,2}[._]?\d{1,2})$", re.I)
+
+
+def single_pin_nets(project):
+    """{net: "REF-NUM"} of the nets of the system's netlist (every sheet) that have exactly one pin: a connection that waits for its other
+    end. NC is no net."""
+    pins = {}
+    for sh in sheet_ids(project):
+        for part in load_sheet(project, sh).get("parts", []):
+            for pin in part.get("pins", []):
+                net = str(pin.get("net") or "").strip()
+                if net and net.upper() not in ("NC", "N/C"):
+                    pins.setdefault(net, set()).add(f"{part.get('ref')}-{_pin_num(pin)}")
+    return {n: sorted(p)[0] for n, p in sorted(pins.items()) if len(p) == 1}
+
+
+def nc_keep_reason(name, single=None):
+    """Why a bulk NC must not sweep the pin called `name` ("" when it may): its name says it has a function (supply, ground, reset, boot,
+    enable, a bus or clock signal), or it is a general I/O pin while a net of the design (`single`: single_pin_nets) has only one pin."""
+    tokens = [t for t in re.split(r"[^A-Za-z0-9+]+", str(name or "")) if t]
+    if any(_FUNCTION_TOKEN.match(t) for t in tokens):
+        return f"its name ({name}) says it has a function"
+    if single and any(_GPIO_TOKEN.match(t) for t in tokens):
+        nets = list(single)
+        return (f"{', '.join(nets[:3])}{' ...' if len(nets) > 3 else ''} {'has' if len(nets) == 1 else 'have'} only one connected pin; "
+                f"this I/O pin may be the other end")
+    return ""
+
+
+def mark_pins_nc(project, items=None, net="NC", bulk=False):
     """Mark pins no-connect (net "NC", the netlist's own NC: the drawing puts a No ERC cross on it): every open and unlisted pin when
     items is None, else only the {sheet, ref, num} given. An unlisted pin, or a footprint pad the netlist never named, is added to the
     part's pins with net NC. Without items a footprint pad the symbol has no pin for, and a shell / thermal / duplicate pad, is never marked
@@ -4806,6 +4841,11 @@ def mark_pins_nc(project, items=None, net="NC"):
             raise ValueError(f"{stuck[0]['ref']} pad {stuck[0]['num']} cannot be put on {net}: the library symbol has no pin for it (pick another LCSC code, or mark it NC)")
     else:               # a shell, exposed or duplicate pad is its own decision; a plain footprint-only pad of a generated symbol is not
         todo = [(k, i) for k, i in todo if (kinds.get(pad_key(i["ref"], i["num"])) or {}).get("kind") not in pin_model.RISKY_KINDS]
+    kept = []
+    if net == "NC" and (bulk or items is None):        # a sweep never takes a pin that has a function or may be a net's other end
+        single = single_pin_nets(project)
+        kept = [i for _, i in todo if nc_keep_reason(i.get("name"), single)]
+        todo = [(k, i) for k, i in todo if not nc_keep_reason(i.get("name"), single)]
     by_sheet = {}
     for kind, i in todo:
         by_sheet.setdefault(i["sheet"], []).append((kind, i))
@@ -4834,7 +4874,9 @@ def mark_pins_nc(project, items=None, net="NC"):
         if not res.get("ok"):
             raise ValueError("; ".join(res.get("errors") or ["the sheet could not be written"]))
     recheck_stale_pins(project)             # the added pins are checked too
-    return {"marked": marked, "sheets": sorted(by_sheet)}
+    return {"marked": marked, "sheets": sorted(by_sheet),
+            "kept": [{"ref": i["ref"], "num": i["num"], "name": i.get("name") or "", "why": nc_keep_reason(i.get("name"), single_pin_nets(project))}
+                     for i in kept]}
 
 
 # ---- the agent's NC proposal: an open / unlisted pin of the CURRENT netlist the agent turned into NC is not applied silently

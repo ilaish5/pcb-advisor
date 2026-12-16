@@ -87,7 +87,8 @@ def test_altium_closed_while_waited_for_is_a_cold_start(altium, monkeypatch):
     monkeypatch.setattr(bridge, "release_executor", lambda pause_context=True, final=True: cold.append(not pause_context) or [])
     with pytest.raises(bridge.BridgeError):
         bridge.run_commands([("PING",)], start_timeout=0)
-    assert cold and all(cold) and bridge._RUN["cold"]
+    # a cold start is launched once and nothing is released into it (Stop / RunMacro are X2.EXE launches: live 16/12, a second Altium)
+    assert not cold and bridge._RUN["cold"] and len(altium["popen"]) == 1
 
 
 def _guard(front, given, **kw):

@@ -641,6 +641,9 @@ BLOCKED = ("**Altium cannot run scripts right now** - a script is paused or bloc
            "save your work and restart Altium.")
 NOT_STARTED = ("**Altium cannot run scripts right now** - Altium did not start the script. Open Altium, sign in if it asks you to, close any "
                "message box that is open, and then try again.")
+SLOW_START = ("**Altium is still starting** - it was started for this step and did not take the script within {m} minutes (a slow start: "
+              "little free memory makes it much slower). Nothing was changed. Wait until Altium's window is open and settled, then run the step "
+              "again; Altium is not started a second time.")
 SECOND_ALTIUM = ("**A second Altium was started** - the script was launched and a new Altium process stayed alive next to the one that "
                  "was running")
 SECOND_ALTIUM_TAIL = (" I did not trust anything it answered; close the extra Altium window and run the step again.")
@@ -1618,7 +1621,10 @@ def _run_commands(commands, start_timeout=45, stall_timeout=60, total_timeout=30
                 (EXCHANGE / "request.txt").write_bytes(body.encode("ascii"))     # bytes: text mode would double the CR on Windows
                 launcher = None
                 for attempt in (1, 2):
-                    if attempt == 1 or not flag_path("start").exists():     # a start that came late needs no second RunScript
+                    # a start that came late needs no second RunScript; and a cold start is launched ONCE: a second X2.EXE launched into an
+                    # Altium that is still starting finds no running instance to hand over to and becomes a second Altium (live 16/12: a slow
+                    # start on an 8 GB PC, 424 s, three X2.EXE). The first launch's RunScript runs the request once Altium is up.
+                    if attempt == 1 or (not cold and not flag_path("start").exists()):
                         sent = True
                         foreground.watch(_x2_pids)         # Altium comes to the front for this: the student's window gets it back
                         launcher = subprocess.Popen(f'"{exe}" -RScriptingSystem:RunScript(ProjectName="{script}"|ProcName="AdvisorBridge>Run")')
@@ -1648,8 +1654,9 @@ def _run_commands(commands, start_timeout=45, stall_timeout=60, total_timeout=30
                             on_sent()                       # the script is running in Altium: whatever waits for what it opens (a dialog) starts its clock now
                         break
                     # a paused executor ignores new scripts: release it and try once more. Only an OK-only error box on a running Altium
-                    # (not a cold start: there it is a sign-in or licence box) counts as a pause.
-                    shown = release_executor(pause_context=not cold, final=(attempt == 2))
+                    # (not a cold start: there it is a sign-in or licence box) counts as a pause. A cold start is only waited for again, with
+                    # its OK boxes pressed: nothing is launched into it (Stop and RunMacro are X2.EXE launches too)
+                    shown = _close_dialogs() if cold else release_executor(pause_context=True, final=(attempt == 2))
                     if flag_path("start").exists():
                         _RUN["reached"] = True                 # it came late, after the wait: the request was consumed all the same
                     if attempt == 2 and not flag_path("start").exists():
@@ -1661,6 +1668,8 @@ def _run_commands(commands, start_timeout=45, stall_timeout=60, total_timeout=30
                         if plain:
                             runlog.event("altium-not-started", project=getattr(runlog.ctx, "project", "") or "", text=plain, boxes=shown)
                             raise BridgeError(plain)
+                        if cold and _x2_pids() and not shown:       # Altium is there and still loading: said as that, nothing more launched
+                            raise BridgeError(SLOW_START.format(m=max(1, round(start_timeout * 16 / 60))))
                         raise BridgeError(NOT_STARTED + (" Dialog: " + " | ".join(shown) if shown else "") +
                                           " (Altium's own message boxes cannot be read from here.)")
             except BaseException:
@@ -1768,8 +1777,8 @@ def _run_commands(commands, start_timeout=45, stall_timeout=60, total_timeout=30
         except BridgeError:
             # leave Altium clean for the next command, still under the lock (no other program's run is under way). Only after a launch of
             # our own: after a refusal before it (busy, a foreign box, writes not allowed) nothing may be pressed or sent
-            if sent and _running():
-                preflight(pause_context=not _RUN["cold"])
+            if sent and _running() and not (_RUN["cold"] and not _RUN["reached"]):     # a cold start that never ran our script: nothing to clean, and a
+                preflight(pause_context=not _RUN["cold"])                             # launch into an Altium still starting would be a second one
             raise
 
 
@@ -2032,24 +2041,52 @@ def ensure_sheets_in_project(prj, files):
     return lost
 
 
+CREATE_MARK = ".advisor-created.json"      # beside the PrjPcb the advisor made: which advisor project's create made it
+
+
+def _own_create(folder, project, prj):
+    """True when the Altium project in `folder` is the one the advisor's own create made for `project` (its mark names this project and
+    this PrjPcb) and no project is linked yet: a create that stopped half-way is picked up. Any other project in the folder is foreign."""
+    try:
+        mark = json.loads((pathlib.Path(folder) / CREATE_MARK).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    if not isinstance(mark, dict) or mark.get("project") != project or mark.get("prjpcb") != pathlib.Path(prj).name or not pathlib.Path(prj).is_file():
+        return False
+    try:
+        linked = (project_mod.load_meta(project).get("altium") or {}).get("project_file")
+    except Exception:          # noqa: BLE001
+        linked = None
+    return not linked
+
+
 def new_project(project):
     """Create the Altium project for an advisor project: PrjPcb, one PcbDoc, one SchDoc per sheet. Links it."""
     _host_check()
     meta = project_mod.load_meta(project)
     name = _file_name(meta.get("title") or project, _file_name(project, "Project"))
     folder = altium_base() / name
-    if folder.is_dir() and any(f.suffix.lower() == ".prjpcb" for f in folder.iterdir()):
-        raise BridgeError(f"{folder} already holds an Altium project; I never overwrite one. Link it instead.")
     sheets = _sheets(project)
     sch_files = [_sch_name(sid, title) for sid, title, _ in sheets] or ["Main.SchDoc"]
     prj = folder / f"{name}.PrjPcb"
     pcb = folder / f"{name}.PcbDoc"
+    resumed = folder.is_dir() and any(f.suffix.lower() == ".prjpcb" for f in folder.iterdir())
+    if resumed and not _own_create(folder, project, prj):
+        raise BridgeError(f"{folder} already holds an Altium project; I never overwrite one. Link it instead.")
     folder.mkdir(parents=True, exist_ok=True)
-    prj.write_bytes(MIN_PRJPCB.encode("ascii"))
-    cmds = [("PROJECT", str(prj))]
-    cmds += [("SCH", str(folder / f)) for f in sch_files]
-    cmds += [("PCB", str(pcb)), ("SAVEPRJ", str(prj))]
-    run_commands(cmds)
+    if not resumed:
+        (folder / CREATE_MARK).write_text(json.dumps({"project": project, "prjpcb": prj.name, "at": store.now()}), encoding="utf-8")
+        prj.write_bytes(MIN_PRJPCB.encode("ascii"))
+    # a create of our own that stopped after Altium made some of the files (live 16/12: the script ran after the step was reported failed)
+    # is picked up: only the documents that are not there yet are made, nothing that is there is written again
+    todo = [f for f in sch_files if not (folder / f).is_file()]
+    cmds = [("PROJECT", str(prj))] + [("SCH", str(folder / f)) for f in todo]
+    cmds += ([] if resumed and pcb.is_file() else [("PCB", str(pcb))]) + [("SAVEPRJ", str(prj))]
+    try:
+        run_commands(cmds)
+    except BridgeError as exc:
+        raise BridgeError(f"{exc} Press Create the Altium project again when Altium is open: it picks up what this attempt made "
+                          "and makes the rest (nothing is overwritten).") from exc
     ensure_sheets_in_project(prj, [folder / f for f in sch_files])
     summary = read_prjpcb(prj)
     if not pcb.is_file() or len(summary["sheets"]) != len(sch_files):
@@ -3136,6 +3173,9 @@ def _write_stack_values(prj, pcb, added):
         left = pcbdoc.stack_diffs(pcbdoc.read_stack(pcb), profile)
     except (AltiumReadError, OSError, ValueError) as exc:
         raise StackNotVerified(f"The {code} stack-up could not be written; the stack-up values of the board file are as they were ({exc}).") from exc
+    finally:                                              # written by the tool, outside an Altium run: never a save by hand
+        import altium_watch
+        altium_watch.adopt_written(pcb, getattr(runlog.ctx, "project", "") or "")
     if left:
         raise StackNotVerified(f"The {code} stack-up does not read back from the board file: {'; '.join(left[:3])}.")
     try:                                                  # Altium's own typed read of what was just written (seen live: [] on a written copy)
@@ -3274,6 +3314,8 @@ def _restore(prj, pcb, backup, strict=False):
         shutil.copy2(saved, pcb)
     except OSError:
         return False
+    import altium_watch
+    altium_watch.adopt_written(pcb, getattr(runlog.ctx, "project", "") or "")      # put back by the tool: not a save by hand
     if failed is not None and strict:
         raise failed
     return True
@@ -3312,12 +3354,15 @@ def _write_shape(pcb, box):
     Altium's scripting changes the outline corners only; the shape a pour is clipped to is a separate record that stays at the
     shape of a new board (T24), so it is written in the file (pcbdoc.set_board_shape)."""
     from altium.pcbdoc import board_shape_box, set_board_shape
+    import altium_watch
     try:
         if not set_board_shape(pcb, box):
             return "the board shape record is not a plain rectangle"
         got = board_shape_box(pcb)
     except Exception as exc:        # noqa: BLE001 - an old olefile raises NotImplementedError; any failure falls back to the warning
         return f"the board shape could not be written ({exc})"
+    finally:                        # the tool's own write, after the last Altium run: never a save by hand in the banner (live 16/12)
+        altium_watch.adopt_written(pcb, getattr(runlog.ctx, "project", "") or "")
     if not got or any(abs(a - b) > 0.1 for a, b in zip(got, box)):
         return "the board shape written is not the one read back"
     return ""
@@ -3865,6 +3910,9 @@ def _run_place_chunks(prj, pcb, cmds, ph):
             ph.count_in_stage(f"Placed {done} of {total} parts", done, total, "parts", event_text=f"Placed parts {done - k + 1}-{done}")
 
 
+SILK_LABEL = re.compile(r"^designators? |: designator is not shown on the board$")      # a fault of a designator's silkscreen, not of copper or a part
+
+
 def place_on(prj, pcb, pcblib, parts, size=None, clearance_mm=0.0, replace=False, connector_dirs=None, edge_copper_mm=0.3,
              constraint_items=None, refs_lines=None, layers=2, keep_hand=True, model_said=()):
     """Place `parts` ([{ref, footprint, lib_ref, pins}]) from the PcbLib on the PcbDoc, create the outline from `size` when the board
@@ -4042,7 +4090,12 @@ def place_on(prj, pcb, pcblib, parts, size=None, clearance_mm=0.0, replace=False
                           + (" The board file was put back as it was before (backup kept)." if back else f" The backup is in {backup}.")) from exc
     ph.go("Checking the placement against the plan and the netlist")
     found = layout.verify_layout(saved, parts, outline, clearance_mm, places=plan["places"], footprints=fps, edge_copper_mm=edge_copper_mm)
-    problems += [d for d in found if d not in pre_bad]      # Keep: what was on the board before (named as a warning above) never undoes the write
+    found = [d for d in found if d not in pre_bad]      # Keep: what was on the board before (named as a warning above) never undoes the write
+    if kept:            # live 16/12: in a Keep a designator's silkscreen never rejects the placement (R1, not moved, "over pad J1-3"): a warning
+        label = [d for d in found if SILK_LABEL.search(d)]
+        warnings += layout.tag_warnings("other", [f"silkscreen: {d} - move or hide that designator in Altium; the placement stands" for d in label])
+        found = [d for d in found if d not in label]
+    problems += found
     warnings += layout.verify_notices(saved)                      # what could not be checked: a notice, never a reason to undo
     warnings += _new_distance_lines(warnings, layout.decap_distance_warnings(saved, parts))   # a far decoupling cap is a warning, never a reason to undo the placement
     try:        # R3 / W24: a re-placement that put a constrained part (decoupling cap, crystal) farther from its pin than the last one names that record
@@ -4233,9 +4286,12 @@ def place_pcb(project, replace=False, keep_hand=True):
         except Exception as exc:       # noqa: BLE001 - the warnings stay in the answer
             res["warnings"] = list(res["warnings"]) + [layout.Warn("other", f"the placement warnings could not be written to the findings list ({type(exc).__name__}): they stay in this answer")]
     if res["problems"]:
-        raise BridgeError(f"Placed {len(res['placed'])} parts but the saved board does not check out: "
+        err = BridgeError(f"Placed {len(res['placed'])} parts but the saved board does not check out: "
                           + "; ".join(res["problems"][:6]) + (f" (+{len(res['problems']) - 6} more)" if len(res["problems"]) > 6 else "")
-                          + (" The board file was put back as it was before (backup kept)." if res["restored"] else " The backup is in " + str(res["backup"]) + "."))
+                          + (" The board file was put back as it was before (backup kept)." if res["restored"] else " The backup is in " + str(res["backup"]) + ".")
+                          + (" Place everything again to place every part anew (the parts you moved too)." if res.get("kept_by_hand") else ""))
+        err.full_offer = bool(res.get("kept_by_hand"))       # a Keep refused for a real reason (copper, courtyard, outline) carries the way on
+        raise err
     res["warning_items"] = layout.warning_items(res["warnings"])      # the kind of each warning, as it was made (the page groups by it)
     return res
 

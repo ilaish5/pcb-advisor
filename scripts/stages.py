@@ -472,13 +472,15 @@ def _gate_gaps(project):
     (shell | thermal | duplicate | pad: the first three are never swept up by "Mark all as NC"), `net` (the net of its same-named
     twin), `wirable` (the library symbol can carry a net on it)."""
     gaps, pads, kinds = store.pin_gaps(project), store.pad_gaps(project), store.pad_kinds(project)
+    single = store.single_pin_nets(project)
 
     def tag(i):
+        keep = store.nc_keep_reason(i.get("name"), single)      # never swept up by "Mark all as NC": a question for the student or the agent
         k = kinds.get(store.pad_key(i["ref"], i["num"]))
         if not k:
-            return {**i, "kind": "", "twin_net": "", "suggest_net": "", "wirable": True}
+            return {**i, "kind": "", "twin_net": "", "suggest_net": "", "wirable": True, "keep": keep}
         suggest = k["net"] or ("GND" if k["kind"] == "shell" and store._net_known(project, "GND") else "")
-        return {**i, "kind": k["kind"], "twin_net": k["net"], "suggest_net": suggest, "wirable": k["wirable"]}
+        return {**i, "kind": k["kind"], "twin_net": k["net"], "suggest_net": suggest, "wirable": k["wirable"], "keep": keep}
     return {"open": [tag(i) for i in gaps["open"]], "unlisted": [tag(i) for i in gaps["unlisted"]],
             "pads": [tag(i) for i in pads["pads"]], "nopad": pads["nopad"]}
 
@@ -1026,7 +1028,7 @@ def _post(handler, path, body):
     if net != "NC" and (path != "/api/nc/mark" or items is None):
         raise ext.HTTPError(400, "\"net\" other than NC is only for /api/nc/mark with the listed pins")
     try:
-        res = store.approve_nc(project, items) if path == "/api/nc/approve" else store.mark_pins_nc(project, items, net=net)
+        res = store.approve_nc(project, items) if path == "/api/nc/approve" else store.mark_pins_nc(project, items, net=net, bulk=bool(isinstance(body, dict) and body.get("bulk")))
     except ValueError as exc:
         raise ext.HTTPError(400, str(exc))
     return {"ok": True, **res}

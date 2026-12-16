@@ -13,6 +13,7 @@ in their own edits with `sync()` ("Update from Altium").
 
     status(project) -> {"linked", "busy", "changed": [{file, kind, saved_at}], "kinds": [...]}
     adopt(project, since=None) -> [file names]      files that changed (after `since`, a time.time()) become known (the tool wrote them)
+    adopt_written(path, project='')               one file the tool wrote outside an Altium run becomes known
     sync(project) -> [file names]                    every file as it is now is what the system knows
     hand_edit(project, path) -> None | {"edited", "taken_in"}   changed by hand since the tool's last write?
 """
@@ -181,6 +182,19 @@ def adopt(project, since=None):
         m = _mtime(p)
         return m is not None and m >= since - 2.0      # file times are coarse on some file systems
     return _take(project, pick, tool=True)
+
+
+def adopt_written(path, project=""):
+    """The tool itself wrote `path` outside an Altium run (the board shape written into the file, a board copied back from its backup):
+    that file only becomes known as the tool's write, for `project` or else every project linked to an Altium project in its folder (live
+    16/12: the shape written after a Place showed as "Saved in Altium" in the banner). Never raises."""
+    try:
+        want = _key(path)
+        names = [project] if project else sorted({n for prj in pathlib.Path(path).parent.glob("*.PrjPcb") for n in projects_of(prj)})
+        for n in names:
+            _take(n, lambda p, known, sha: _key(p) == want, tool=True)
+    except Exception:          # noqa: BLE001
+        pass
 
 
 def hand_edit(project, path):
