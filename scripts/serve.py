@@ -1577,6 +1577,7 @@ def refs_missing_from_bom(project, reply):
 
 _LCSC_CODE = re.compile(r"(?<![\w-])C\d{4,8}(?!\w)")
 _CLAIM_WORD = re.compile(r"=|\b(?:now|set|has|have|carr(?:y|ies)|gets?|assigned|holds?)\b", re.I)      # words that say it is done, not a suggestion
+_NO_CLAIM = re.compile(r"\?|\b(?:no|not|none|never|without|if|could|would|should|may|might|can|cannot|need(?:s|ed)?|instead|missing|still|suggest\w*|propos\w*)\b|n['\u2019]t\b", re.I)      # a denial, a question or a suggestion
 CLAIM_WARNING = "the reply says these are set, but no BOM line or waiting card holds them: "
 
 
@@ -1591,7 +1592,7 @@ def claims_not_held(project, reply):
     for line in text.splitlines():
         listed = bool(_LISTED_LINE.match(line))
         for sent in re.split(r"(?<=[.;!?])\s+", line):
-            if not _CLAIM_WORD.search(sent):
+            if not _CLAIM_WORD.search(sent) or _NO_CLAIM.search(sent):
                 continue
             groups = _ref_groups("- " + _LCSC_CODE.sub(" ", sent))
             named = list(dict.fromkeys([r for g in groups for r in g] + re.findall(rf"(?<![\w.+-]){_DESIG}", _LCSC_CODE.sub(" ", sent))))

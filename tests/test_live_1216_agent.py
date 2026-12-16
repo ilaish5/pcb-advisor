@@ -114,6 +114,8 @@ def test_a_part_number_or_refs_the_reply_says_were_set_and_the_bom_does_not_hold
     reply = "Done. C1/C2 = C15850, both in stock.\nThe card now carries C15-C17 for the supply pins.\nC2 could also use C1525 or C307331 if you prefer."
     assert serve.claims_not_held(empty, reply) == ["C2 = C15850", "C16", "C17"]
     assert serve.claims_not_held(empty, "C1 = C15850.") == [] and serve.claims_not_held(empty, "C9 = C15850 would be a choice") == []
+    for said in ("C2 does not have C15850 yet.", "C2 has no code; C15850 is out of stock", "Should C2 be set to C15850?", "I suggest C2 = C15850."):
+        assert serve.claims_not_held(empty, said) == [], said
 
 
 def test_the_warning_goes_once_the_bom_holds_what_it_names(empty):
