@@ -286,7 +286,22 @@ function propRowOf(p, extra) {
     role: g('role'), reason: p.reason, nosrc: propNoSource(p), short: p.role_finding, warns: [p.count_warning], fixQty: !!p.count_warning, line: p.line, unverified: propIsUnverified(p), checked: propTicked(p.id), ...extra};
 }
 /* pending list: one row per proposal, with its tick */
-function propListHTML(ps, cls) { return proposalTable(ps.map(p => propRowOf(p)), {cls, stack: true}); }
+/* C15: two or more cards of a list whose quantity is in doubt get ONE button for all of them, above the table, not one per row */
+function propListHTML(ps, cls) {
+  const rows = ps.map(p => propRowOf(p)), qty = rows.filter(r => r.fixQty);
+  if (qty.length > 1) rows.forEach(r => { r.fixQty = false; });
+  const all = qty.length > 1 ? `<div class="acts">${btn(`Ask the agent to fix the quantities (${qty.length})`, {kind: 'line', size: 'sm', act: 'prop-fix-qty-all', lines: qty.map(r => r.line).join(','), title: 'Asks the agent in the chat to correct these cards. You approve them as usual.'})}</div>` : '';
+  return all + proposalTable(rows, {cls, stack: true});
+}
+onAct('prop-fix-qty-all', async (el, d) => {       // the same request as each card's own button, once for every card it names
+  const lines = String(d.lines || '').split(',').filter(Boolean);
+  if (!lines.length) return;
+  const text = `The quantity on the proposal cards for ${lines.join(', ')} does not match each card's own text. Count the parts the requirements and each card's note describe, then send each card again with the right quantity (all refs).`;
+  if (typeof pending !== 'undefined' && pending && chatQueue.some(q => q.text === text)) { toast('Already asked: it waits for the agent to finish its current work.', null, {bad: false}); return; }
+  if (typeof showChat === 'function') showChat();
+  setView('chat');
+  send(text, {ctx: null, generated: true});
+});
 /* The same three buttons under every list: Approve selected (N), Reject selected, Approve all. `ids` are the list's proposals. */
 function propUnverifiedIds(ids) {
   return ids.filter(id => { const p = (S.proposals || []).find(x => x.id === id); return p && propIsUnverified(p); });
@@ -294,9 +309,11 @@ function propUnverifiedIds(ids) {
 function propActsHTML(ids, lead) {
   const n = ids.filter(propTicked).length;
   const unv = propUnverifiedIds(ids).length;       // Approve all takes these too, so the button says so
+  const doubt = ids.filter(id => { const p = (S.proposals || []).find(x => x.id === id); return p && p.count_warning; }).length;      // C14: and the quantities still in doubt
+  const allSays = [unv ? `${unv} unverified` : '', doubt ? `${doubt} ${doubt === 1 ? 'quantity' : 'quantities'} in doubt` : ''].filter(Boolean).join(', ');
   return `<div class="acts prop-acts">${btn(`Approve selected (${n})`, {kind: lead ? 'pri' : 'line', size: 'sm', act: 'prop-decide', decision: 'approved', scope: 'selected', disabled: !n, why: 'Tick at least one change first.'})}` +
     `${btn('Reject selected', {size: 'sm', act: 'prop-decide', decision: 'rejected', scope: 'selected', disabled: !n, why: 'Tick at least one change first.'})}` +
-    `${btn(unv ? `Approve all (${unv} unverified)` : 'Approve all', {kind: 'line', size: 'sm', act: 'prop-decide', decision: 'approved', scope: 'all'})}</div>`;
+    `${btn(allSays ? `Approve all (${allSays})` : 'Approve all', {kind: 'line', size: 'sm', act: 'prop-decide', decision: 'approved', scope: 'all'})}</div>`;
 }
 /* after a tick changes: every copy of that tick, and every count and enabled state, follows the one shared state */
 function propSyncUI() {
@@ -714,6 +731,14 @@ function chatRefusedHTML(a, ctx) {
   return `<details class="chat-act bad" title="Not applied"${dir}><summary>${esc(head)}${bidi(cut)}<span class="more">… more</span></summary>${bidi(why.slice(cut.length))}</details>`;
 }
 /* An applied result with a warning: amber, the first part in a few lines, the whole text one click away (nothing is dropped). */
+/* C28 / C30: the reply says parts or part numbers were set that the BOM does not hold: one click asks the agent again (the server drops the
+   line once the BOM holds them) */
+function chatAskAgainBtn(a, text) {
+  if (!/^bom\.check:/.test(String(a))) return '';
+  const what = String(text || '').replace(/^the reply says these are set, but no BOM line or waiting card holds them:\s*/, '');
+  return btn('Ask the agent again', {kind: 'link', size: 'sm', act: 'ask-agent', ask: `Your reply says these are set, but the BOM does not hold them: ${what}. Send the BOM proposal cards that set them (all refs), or say plainly what is not set.`,
+    title: 'Sends this to the agent in the chat. You approve its cards as usual.'});
+}
 function chatWarnHTML(name, text, he) {
   const s = String(text || '');
   const head = `<b>${esc(name)} ${he ? '\u05d4\u05d5\u05d7\u05dc \u05e2\u05dd \u05d0\u05d6\u05d4\u05e8\u05d5\u05ea' : 'applied with warnings'}:</b> `;
@@ -903,7 +928,7 @@ function msgHTML(m, undoTs) {
     const {notices: chatNotices, fails} = chatRefusedSplit((m.refused || []).filter(a => !heldForYes(a)));
     const he = chatIsHe(m.text);
     const done = chatActsGrouped((m.applied || []).filter(a => a !== 'idea.ready'), warned).map(g => warned[g.a]
-      ? chatWarnHTML(chatActLabel(g.a.split(/[:( ]/)[0], he), warned[g.a], he)
+      ? chatWarnHTML(chatActLabel(g.a.split(/[:( ]/)[0], he), warned[g.a], he) + chatAskAgainBtn(g.a, warned[g.a])
       : chatActGroupChip(g, he))
       .concat(chatNotices.map(a => chatNoticeHTML(a, m.text)), fails.map(a => chatRefusedHTML(a, m.text) +
         (/^(altium|library)\./.test(a) && live && (typeof altiumFailPlain !== 'function' || altiumFailPlain(a, chatFailCtx()).retry) ? btn(he ? '\u05e9\u05d5\u05d1' : 'Retry', {kind: 'link', size: 'sm', act: 'suggest', answer: '1', text: (he ? '\u05dc\u05d4\u05e8\u05d9\u05e5 \u05e9\u05d5\u05d1: ' : 'Run this again: ') + chatRetryWords(a, he)}) : '') +

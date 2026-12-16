@@ -4785,6 +4785,20 @@ def _net_known(project, net):
     return any(p.get("net") == net for sh in sheet_ids(project) for part in load_sheet(project, sh).get("parts", []) for p in part.get("pins", []))
 
 
+def held_supply(project):
+    """({designator}, {designator: {LCSC codes}}) the BOM lines and the cards waiting hold."""
+    held, codes = set(), {}
+    rows = [(l.get("key"), l.get("refs") or [], l.get("lcsc"), l.get("mpn")) for l in bom_lines(project)]
+    rows += [(p.get("line"), (p.get("changes") or {}).get("refs") or [], (p.get("changes") or {}).get("lcsc"), (p.get("changes") or {}).get("mpn"))
+             for p in proposals(project) if p.get("kind") == "bom" and p.get("status") == "pending"]
+    for key, refs, lcsc, mpn in rows:
+        for r in [key, *refs]:
+            if r:
+                held.add(r)
+                codes.setdefault(r, set()).update(str(x).strip().upper() for x in (lcsc, mpn) if x)
+    return held, codes
+
+
 # B (live 16/12): "Mark all as NC" swept the SPI pins of a flash and an IMU, and the JLC zip was made with nets of one pin. A pin whose
 # NAME says it has a function, or a general I/O pin while a net of the design still waits for its other end, is never swept up: it stays
 # a question for the student or the agent. Told by generic pin-name classes and by the netlist's structure, never by a part or net name.

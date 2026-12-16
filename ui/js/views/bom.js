@@ -164,7 +164,7 @@ function bomRow(l) {
   const supCell = sup.text ? `<button type="button" class="sup-btn" data-act="sup-open" data-line="${esc(l.key)}" aria-haspopup="dialog" aria-expanded="${bomSupOpen === l.key}" aria-label="${esc(`Supply of ${label}: ${sup.text}. Open the stock and supplier details`)}" title="${esc(sup.title + '. Click for every supplier')}">${tag(sup.text, sup.tone)}</button>` +
       (sup.risks.length ? tag('+' + sup.risks.length, 'warn', sup.risks.map(x => x.text).join(', ') + '. Click the supply tag to see why.') : '')
     : '<span class="muted">·</span>';
-  const sn = bomStockNum(l), noPn = q && l.supply == null && !(String(mpn).trim() || String(l.lcsc || '').trim());
+  const sn = bomStockNum(l), noPn = bomNoPn(l, mpn);
   const supExtra = (sn != null ? ` <span class="bom-stock-n num muted" title="Stock the last check found">${esc(num(sn))}</span>` : '') +
     (noPn ? ' ' + btn('Find a part', {kind: 'line', size: 'sm', act: 'bom-find-mpn', line: l.key, title: 'Ask the agent to propose a part number for this line. You approve it as usual.'}) : '');
   return `<tr data-key="${esc(l.key)}" tabindex="0" class="${picked ? 'sel' : ''}${q ? '' : ' off'}">
@@ -176,6 +176,9 @@ function bomRow(l) {
     <td class="c-st">${tag(st.text, stTone, st.say + (stTone ? ' Click the Ref to open the details.' : ''))}${stTone && st.why ? `<span class="st-why" title="${esc(st.say)}">${esc(st.why)}</span>` : ''}${noteTag}${stAct}${l.role_finding ? tag('Check qty', 'warn', l.role_finding) : ''}${orphan ? tag('not on any sheet', 'warn', `${label} is on no schematic sheet. If it is not part of the design, delete it (Undo puts it back).`) : ''}</td>
     <td><div class="row-acts">${orphan ? btn('', {icon: 'trash', size: 'sm', title: `Delete ${label} from the BOM`, act: 'bom-delete', line: l.key}) : ''}${btn('', {icon: 'chat', size: 'sm', title: `Ask about ${label}`, act: 'ask-part', line: l.key})}${btn('', {html: BOM_SWAP, cls: 'icon', size: 'sm', title: 'Alternatives', 'aria-label': `Alternatives for ${label}`, act: 'alts', line: l.key})}</div></td></tr>`;
 }
+/* a line to buy with no part number and no supplier code (its row has "Find a part"); C19: two or more get one header button for all */
+function bomNoPn(l, mpn) { return !!qty(l) && l.supply == null && !(String(mpn ?? (l.mpn && !/^[-–—\s]+$/.test(l.mpn) ? l.mpn : '')).trim() || String(l.lcsc || '').trim()); }
+function bomNoPnLines() { return ((typeof lines === 'function' && lines()) || []).filter(l => bomNoPn(l)); }
 /* Two header buttons, side by side and always there: Check stock (the BOM's) and Build library (the models'). viewHeader has one
    primary, so Build library is the primary and Check stock the last action; the stage's Next keeps its own slot. */
 function bomHeader(t) {
@@ -185,6 +188,7 @@ function bomHeader(t) {
   const build = btn(libBusyNow() === 'build' ? 'Building…' : 'Build library', {kind: t.lines ? 'pri' : 'line', act: 'libbuild', disabled: !!libBusyNow() || !t.lines || (typeof altiumCreating !== 'undefined' && altiumCreating),
     title: !t.lines ? 'Nothing to build yet: the BOM has no parts' : impInfo && !impInfo.linked ? 'Create the Altium project first (see the notice under the title)' : 'Download, convert and generate the models, compile the IntLib in Altium and install it'});
   if (!t.lines) return viewHeader({title: 'BOM', actions: check, primary: build});
+  const missing = bomNoPnLines();
   const fee = t.extended_fee || 0, cost = t.cost_per_board ?? t.cost ?? 0;
   const meta = metaLine([
     {n: t.lines, label: t.lines === 1 ? 'line' : 'lines'},
@@ -206,7 +210,7 @@ function bomHeader(t) {
       {label: 'Compare prices', act: 'compare'},
       bomLinked() && {label: 'Import from Altium', act: 'imp-open'},
       {label: 'Prepare library only', act: 'libprepare', disabled: !!libBusyNow(), title: 'Get and convert the models without touching Altium'}]) +
-    check;
+    check + (missing.length > 1 ? btn(`Find the missing part numbers (${missing.length})`, {kind: 'line', act: 'bom-find-mpn-all', title: 'Ask the agent to propose a part number for every line that has none. You approve them as usual.'}) : '');
   return viewHeader({title: 'BOM', meta, actions, primary: build});
 }
 /* What the BOM page has to say, in the shared notice area under its header (kit.js noticeArea): what waits for approval, the part count check, the
@@ -639,6 +643,18 @@ onAct('bom-find-mpn',async (el, d) => {       // a line with no part number: one
   const what = [l.value || l.description, l.package].filter(v => v && !/^[-–—\s]+$/.test(v)).join(' ');
   const text = `Propose a part number (MPN) for ${refsLabel(l.refs || [])}${what ? ` (${what})` : ''} as a BOM proposal card.`;
   // while the agent works send() only queues the ask, which looked like a click that did nothing: say so, and never queue the same ask twice
+  const busy = typeof pending !== 'undefined' && pending;
+  if (busy && chatQueue.some(q => q.text === text)) { toast('Already asked: it waits for the agent to finish its current work.', null, {bad: false}); return; }
+  if (typeof showChat === 'function') showChat();
+  setView('chat');
+  send(text, {ctx: null, generated: true});
+  if (busy) toast('The agent is busy with another request. This one is queued and goes next.', null, {bad: false});
+});
+onAct('bom-find-mpn-all', async () => {       // C19: every line with no part number in one request, one card per line (approved as usual)
+  const ls = bomNoPnLines();
+  if (!ls.length) return;
+  const one = l => { const what = [l.value || l.description, l.package].filter(v => v && !/^[-–—\s]+$/.test(v)).join(' '); return `${refsLabel(l.refs || []) || l.key}${what ? ` (${what})` : ''}`; };
+  const text = `Propose a part number (MPN) for each BOM line that has none: ${ls.map(one).join('; ')}. Send one BOM proposal card per line.`;
   const busy = typeof pending !== 'undefined' && pending;
   if (busy && chatQueue.some(q => q.text === text)) { toast('Already asked: it waits for the agent to finish its current work.', null, {bad: false}); return; }
   if (typeof showChat === 'function') showChat();

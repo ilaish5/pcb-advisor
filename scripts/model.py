@@ -59,10 +59,43 @@ def _chat_with_cites(project, sess):
     import background
     chat = session_mod.load_chat(project, sess)
     backfill_check_chips(project, chat)
+    drop_stale_ref_warnings(project, chat)
     for m in chat:
         c = background.cites_for(project, sess, m)
         if c:
             m["cites"] = c
+    return chat
+
+
+_REF_WARNING = re.compile(r"^bom\.check: WARNING: (?:(.+?) named in the reply but in no BOM line|the reply says these are set, but no BOM line or waiting card holds them: (.+)$)")
+
+
+def drop_stale_ref_warnings(project, chat):
+    """C30: "C16, C17 named in the reply but in no BOM line" (and "the reply says these are set, but ...: C2 = C15850") is true when the turn
+    ends; once BOM lines or cards waiting hold those designators (and codes) it is not. The stored record is kept; what is served names only
+    the ones still missing, and none means no warning."""
+    marks = [(m, a) for m in chat if isinstance(m, dict) for a in m.get("applied") or [] if isinstance(a, str) and _REF_WARNING.match(a)]
+    if not marks:
+        return chat
+    try:
+        held, codes = store.held_supply(project)
+    except Exception:          # noqa: BLE001 - the chat is served as stored
+        return chat
+
+    def missing(item):
+        ref, _, code = item.partition(" = ")
+        return ref not in held if not code else code.upper() not in codes.get(ref, set())
+    for m, a in marks:
+        g = _REF_WARNING.match(a)
+        body = g.group(1) or g.group(2)
+        named = [r.strip() for r in body.split(",") if r.strip()]
+        left = [r for r in named if missing(r)]
+        new = "" if not left else a if left == named else a.replace(body, ", ".join(left), 1)
+        m["applied"] = [x for x in (new if x == a else x for x in m["applied"]) if x]
+        if isinstance(m.get("warned"), dict) and a in m["warned"]:
+            w = m["warned"].pop(a)
+            if new:
+                m["warned"][new] = w.replace(body, ", ".join(left), 1)
     return chat
 
 
