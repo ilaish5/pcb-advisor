@@ -164,7 +164,14 @@ def items(applied):
 def _grouped(did, lang):
     """One phrase per distinct change: the same change 13 times is "added a requirement (x13)", never 13 copies of the phrase."""
     order, count = [], {}
+    cards = sum(1 for k, _ in did if k.startswith("bom.propose"))
     for k, d in did:
+        if k.startswith("bom.propose") and cards > 1:      # C13: 27 cards are one phrase with the count, never 27 copies naming each part
+            ph = f"proposed {cards} BOM changes" if lang != "he" else f"הוצעו {cards} שינויים ב-BOM"
+            if ph not in count:
+                order.append(ph)
+                count[ph] = 1
+            continue
         ph = _label(k, lang) + (f" ({d.split(chr(10))[0][:60]})" if d and k.startswith("bom.propose") else "")
         if k == "netlist.write" and d:           # N7: the sheet the netlist was written for, from the record ("netlist.write:<sheet>[, notes]")
             sheet = re.split(r"[,\s(]", d.strip(), maxsplit=1)[0]

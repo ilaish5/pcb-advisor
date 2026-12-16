@@ -83,3 +83,12 @@ console.log(JSON.stringify([(b.match(/data-act="prop-fix-qty"/g) || []).length, 
   propActsHTML(['p3'], true).includes('Approve all<')]));
 """)
     assert out == "[0,1,true,true,1,true,true]"
+
+
+# ---------------------------------------------------------------- 5 (C13): many BOM cards are one phrase with the count
+def test_many_bom_cards_are_one_phrase_with_the_count():
+    applied = [f"bom.propose: {r}" for r in ("U1", "J1", "R1 (warning: R1: the role names 2 parts)", "C3")] + ["idea.propose: x", "idea.propose: y"]
+    line = te.text(applied, [])
+    assert line == "Changed in this turn: proposed 4 BOM changes; added a requirement (x2)."
+    assert te.text(applied, [], lang="he").startswith("השתנה בתור הזה: הוצעו 4 שינויים ב-BOM;")
+    assert te.text(["bom.propose: U1"], []) == "Changed in this turn: proposed a BOM change (U1)."
