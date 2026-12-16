@@ -97,10 +97,7 @@ def test_back_brings_the_earlier_board_and_its_side_files_and_forward_again(rig)
     assert rig.pcb.read_bytes() == second and rig.side() == second_side
 
 
-def test_the_route_plan_comes_back_with_its_board(rig, monkeypatch):
-    rig.place()
-    rig.pcb.write_text(json.dumps([[c["ref"], c["x_mm"] + 1, c["y_mm"], c["rotation"]] for c in rig.read()]))
-    (rig.pdir / route_cache.NAME).write_bytes(b"plan of the first board")
+def _place_pcb_fakes(rig, monkeypatch):
     monkeypatch.setattr(bridge, "_place_file_refusals", lambda *a, **k: None)
     monkeypatch.setattr(bridge, "_netlist_parts", lambda p: [dict(x) for x in PARTS3])
     monkeypatch.setattr(bridge, "library_paths", lambda p: {"pcblib": rig.lib})
@@ -120,10 +117,26 @@ def test_the_route_plan_comes_back_with_its_board(rig, monkeypatch):
     monkeypatch.setattr(projects_mod, "board", lambda p: {})
     import ledger
     monkeypatch.setattr(ledger, "sync_placement", lambda p, w: None)
+
+
+def test_the_route_plan_comes_back_with_its_board(rig, monkeypatch):
+    rig.place()
+    rig.pcb.write_text(json.dumps([[c["ref"], c["x_mm"] + 1, c["y_mm"], c["rotation"]] for c in rig.read()]))
+    (rig.pdir / route_cache.NAME).write_bytes(b"plan of the first board")
+    _place_pcb_fakes(rig, monkeypatch)
     bridge.place_pcb("p", replace=True, keep_hand=False)
     assert not (rig.pdir / route_cache.NAME).exists()            # a placed board never keeps the old plan ...
     bridge.place_back("p")
     assert (rig.pdir / route_cache.NAME).read_bytes() == b"plan of the first board"      # ... and gets it back with the old board
+
+
+def test_a_keep_with_nothing_to_move_keeps_the_route_plan(rig, monkeypatch):
+    rig.place()
+    rig.pcb.write_text(json.dumps([[c["ref"], c["x_mm"] + (1 if c["ref"] == "R2" else 0), c["y_mm"], c["rotation"]] for c in rig.read()]))
+    (rig.pdir / route_cache.NAME).write_bytes(b"plan of this board")
+    _place_pcb_fakes(rig, monkeypatch)
+    res = bridge.place_pcb("p", replace=True)
+    assert res["unchanged"] and (rig.pdir / route_cache.NAME).read_bytes() == b"plan of this board"
 
 
 def test_a_board_changed_after_the_placement_needs_the_one_confirm(rig):
