@@ -85,7 +85,7 @@ const step = {k: 'sch:step', fact: 'erc', type: 'check', tone: 'ok', label: 'Alt
 const needA = {k: 'a:need', type: 'problem', tone: 'warn', label: 'Needs a look', title: 'a'};
 const needB = {k: 'b:need', type: 'problem', tone: 'warn', label: 'Needs a look', title: 'b'};
 const dupK = {k: 'sch:erc', type: 'check', label: 'again'};
-const count = h => (h.match(/class="pv-chip/g) || []).length;
+const count = h => (h.match(/class="pv-chip(?! na-item)(?! na-more-btn)/g) || []).length;       // the line's own chips (not the "N more" button or its twin rows)
 console.log(JSON.stringify({both: count(noticeArea('sch', [erc, step])), same_word: count(noticeArea('sch', [needA, needB])), same_key: count(noticeArea('sch', [erc, dupK]))}));
 """
     o = run_ui(("js/kit.js",), script, tmp_path)

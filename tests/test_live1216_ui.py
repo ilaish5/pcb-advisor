@@ -108,3 +108,30 @@ def test_c8_c20_c29_the_line_never_wraps_and_moves_what_does_not_fit_to_more():
             if width == 300:
                 assert row["more"].startswith("3 more") and len(row["twins"]) == 2, row             # what left the line is a row of "more"
         b.close()
+
+
+# ---- 3. the answer of the last run in the line; a refused or failed run opens with its buttons
+PREV = (JS / "views" / "previews.js").read_text(encoding="utf-8")
+
+
+def test_c39_the_place_answer_reads_first_in_the_line():
+    chip = PREV[PREV.index("function pvResultChip"):PREV.index("function pcbStatusHTML")]
+    assert "label = String(c.head).replace(/^Altium:\\s*/, '')" in chip and "pvWarnLabel(groups, pvPlaceFindings()).replace(/^Place: /, '')" in chip
+    head = chip.index("panel: `<p>${esc(c.head)}</p><div class=\"acts\">${acts}</div>")
+    assert head < chip.index("pvHistListHTML(n.history)", head)                    # C41: the buttons above the step log, not under it
+
+
+def test_c36_c40_a_refused_or_failed_run_opens_its_panel():
+    assert "if (nn && (nn.kind === 'bad' || nn.unsyncedOffer || nn.saveOffer || nn.outcome)) pvChipOpen[c.page] = c.page + ':step';" in PREV
+
+
+@needs_node
+def test_c40_a_failed_run_always_has_a_way_on(tmp_path):
+    i, j = PREV.index("function pvNoteActs"), PREV.index("function pvStepNote")
+    f = tmp_path / "a.js"
+    f.write_text("const btn=(l,o)=>'['+l+']';let pvBusy='',S={};const PV_STEPS={place:{again:'Replace the existing placement'}};const pvAgainOf=s=>PV_STEPS[s].again;"
+                 "const pvSaveOffer=()=>null,pvUnsyncedBtns=()=>'',pvSizeBtn=()=>'',pvIgnoreBtn=()=>'';\n" + PREV[i:j]
+                 + "\nconsole.log(JSON.stringify(pvNoteActs({kind:'bad', step:'place', text:'designator R1 is over pad J1-3'}, 'pcb', true)));", encoding="utf-8")
+    r = subprocess.run([NODE, str(f)], capture_output=True, text=True, timeout=30)
+    assert r.returncode == 0, r.stderr
+    assert "[Replace the existing placement]" in json.loads(r.stdout) and "[Dismiss]" in json.loads(r.stdout)
