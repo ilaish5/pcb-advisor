@@ -41,7 +41,8 @@ function outGapItems(g) {
     ...(gaps.pads || []).map(i => ({...i, gap: 'pad'})), ...(gaps.nopad || []).map(i => ({...i, gap: 'nopad'}))];
 }
 // the pins one click may mark NC: not a pin naming no pad (nothing to mark), not a shell / exposed / duplicate pad (each is its own decision)
-const outBulkItems = g => outGapItems(g).filter(i => i.gap !== 'nopad' && !OUT_RISKY.includes(i.kind));
+// nor a pin whose name says it has a function or that may be the other end of a one-pin net (i.keep, the server's reason): Ask the agent
+const outBulkItems = g => outGapItems(g).filter(i => i.gap !== 'nopad' && !OUT_RISKY.includes(i.kind) && !i.keep);
 const OUT_KIND = {
   shell: 'is a shell / mounting pad: connect it to GND or mark it no-connect',
   thermal: 'is an exposed pad or a tab: it almost certainly needs a net',
@@ -182,7 +183,7 @@ function outBlockNote(where) {
   const pageBtn = btn(OUT_GATE_PAGE[g.page] || OUT_GATE_PAGE.checks, {kind: 'link', page: OUT_GATE_PAGE[g.page] ? g.page : 'checks'});
   const anyway = g.unchecked ? btn(outAnywayLabel('unchecked'), {kind: 'line', size: 'sm', act: 'out-make-anyway', what: 'unchecked', title: 'Routing is marked "not checked" in the order note and manifest'}) : '';
   const rejBtn = g.reject ? btn(outAnywayLabel('reject', g.reject), {kind: 'line', size: 'sm', act: 'out-make-anyway', what: 'reject', title: 'Makes the files once with these rejects open and lists them in the order manifest'}) : '';
-  const acts = pageBtn + rejBtn + anyway + outNcActs(bulk);
+  const acts = pageBtn + rejBtn + anyway + outNcActs(bulk, items.filter(i => i.keep).length);
   const list = items.length ? `<details class="pv-more"><summary>Show the ${items.length} ${items.length === 1 ? 'pin' : 'pins'}</summary><ul>${items.map(outGapRow).join('')}</ul></details>` : '';
   const panel = `<p>${esc(outWhyWords(why))}</p>${list}<div class="acts">${acts}</div>`;
   if (where === 'sch') {
@@ -196,13 +197,13 @@ function outBlockNote(where) {
   return {k: 'out:gate', type: 'problem', tone: 'warn', label: head, title: outWhyWords(why), panel: did ? `<p>Make anyway covers: ${esc(did)}.</p>` + panel : panel};
 }
 /* N6 (C21): the bulk NC button says when no datasheet backs it, and the safe way out is one click beside it: the agent checks each pin against the datasheet. */
-function outNcActs(bulk) {
-  if (!bulk.length) return '';
+function outNcActs(bulk, kept) {
+  const ask = btn('Ask the agent to check each pin against the datasheet', {kind: 'line', size: 'sm', act: 'nc-ask-ds', title: 'The agent reads the datasheet for each open pin and proposes its net or NC; nothing is marked without your approval'});
+  if (!bulk.length) return kept ? ask : '';       // pins that have a function (or may be a net's other end) are never marked in bulk: the agent's way stays
   const lineOf = i => (S.bom || []).find(b => (b.refs || []).includes(i.ref));
   const missing = new Set(bulk.filter(i => !(lineOf(i) && lineOf(i).datasheet)).map(i => i.ref)).size;
   return btn(`Mark all ${bulk.length} as NC${missing ? ` (no datasheet for ${missing})` : ''}`, {kind: 'line', size: 'sm', act: 'nc-mark-all',
-    title: (missing ? 'No datasheet backs the NC decision for ' + plural(missing, 'part') + ' here. ' : '') + 'Marks these pins no-connect in the netlist (a No ERC cross when drawn). Shell, exposed and duplicate pads are not in it: decide each one. Connect any pin that is not meant to be NC first.'}) +
-    btn('Ask the agent to check each pin against the datasheet', {kind: 'line', size: 'sm', act: 'nc-ask-ds', title: 'The agent reads the datasheet for each open pin and proposes its net or NC; nothing is marked without your approval'});
+    title: (missing ? 'No datasheet backs the NC decision for ' + plural(missing, 'part') + ' here. ' : '') + 'Marks these pins no-connect in the netlist (a No ERC cross when drawn). Shell, exposed and duplicate pads are not in it: decide each one' + (kept ? `; nor are the ${kept} pins whose name says they have a function (or that may be the other end of a net): ask the agent about those` : '') + '. Connect any pin that is not meant to be NC first.'}) + ask;
 }
 function outNcChip() {       // the agent's NC proposal waits for the student's approval: a chip, its card (tick, Approve, Dismiss) in the panel
   const g = outGate();
@@ -228,14 +229,14 @@ function outAltChip(files) {       // the last run's note (the zip was written /
 function outNotices(files) {
   return pvPageNotices('outputs', [outBlockNote(), outNcChip(), outPinsChip(), outReadyChip(), outCplChip(), outAltChip(files), outRisksChip()]);
 }
-async function outNcPost(path, items, said) {
-  const r = await api(path, items ? {items} : {}, {soft: true});
+async function outNcPost(path, items, said, bulk) {
+  const r = await api(path, items ? {items, ...(bulk ? {bulk: true} : {})} : {}, {soft: true});
   if (!r || r.error) { toast((r && r.error) || "Couldn't mark the pins NC.", null, {bad: true}); return; }
   toast(said(r));
   await refresh(true);
 }
-const outMarked = r => `Marked ${r.marked} ${r.marked === 1 ? 'pin' : 'pins'} NC`;
-onAct('nc-mark-all', () => outNcPost('/api/nc/mark', outBulkItems(outGate()).map(ncItem), outMarked));     // exactly the pins the button counts
+const outMarked = r => `Marked ${r.marked} ${r.marked === 1 ? 'pin' : 'pins'} NC` + ((r.kept || []).length ? `; ${r.kept.length} left open for you or the agent (they have a function)` : '');
+onAct('nc-mark-all', () => outNcPost('/api/nc/mark', outBulkItems(outGate()).map(ncItem), outMarked, true));     // exactly the pins the button counts
 onAct('net-set-one', async (el, d) => {      // a shell pad to GND, a duplicate pad to its twin's net
   const r = await api('/api/nc/mark', {items: [{sheet: d.sh, ref: d.ref, num: d.num}], net: d.net}, {soft: true});
   if (!r || r.error) { toast((r && r.error) || "Couldn't set the net.", null, {bad: true}); return; }

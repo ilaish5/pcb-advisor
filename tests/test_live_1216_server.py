@@ -80,3 +80,64 @@ def test_the_mark_of_another_project_is_not_ours(lte, failing):
     (folder / bridge.CREATE_MARK).write_text(json.dumps({**mark, "project": "someone-else"}))
     with pytest.raises(bridge.BridgeError, match="never overwrite"):
         bridge.new_project(lte)
+
+
+# ---------------------------------------------------------------- B: a bulk NC never sweeps a pin with a function; no zip with one-pin nets
+
+import store  # noqa: E402
+import stages  # noqa: E402
+from test_unverified_pins import _add  # noqa: E402
+
+SPI_DESIGN = [            # a flash on its own CS/MOSI nets, the MCU's ends of them left open; and a part with two plain unused pins
+    {"ref": "U1", "section": "A", "pins": [{"num": "1", "name": "PA4", "net": ""}, {"num": "2", "name": "PA7", "net": ""},
+                                           {"num": "3", "name": "NRST", "net": ""}, {"num": "4", "name": "VDD", "net": "+3V3"},
+                                           {"num": "5", "name": "NC", "net": ""}, {"num": "6", "name": "GND", "net": "GND"}]},
+    {"ref": "U3", "section": "A", "pins": [{"num": "1", "name": "CS", "net": "FLASH_CS"}, {"num": "5", "name": "SI", "net": "FLASH_MOSI"},
+                                           {"num": "8", "name": "VCC", "net": "+3V3"}, {"num": "4", "name": "GND", "net": "GND"},
+                                           {"num": "7", "name": "HOLD", "net": ""}]},
+]
+
+
+def _design(project, parts):
+    for ref in {p["ref"] for p in parts}:
+        _add(project, ref, f"MPN{ref}")
+    store.write_sheet(project, "01", {"sections": [{"id": "A", "title": "T"}], "parts": json.loads(json.dumps(parts))})
+
+
+def test_bulk_nc_keeps_function_pins_and_the_possible_other_ends_of_a_one_pin_net(empty):
+    _design(empty, SPI_DESIGN)
+    assert store.single_pin_nets(empty) == {"FLASH_CS": "U3-1", "FLASH_MOSI": "U3-5"}
+    gate = {(g["ref"], g["num"]): g["keep"] for g in stages._gate_gaps(empty)["open"]}
+    assert gate[("U1", "5")] == ""                                               # a pin named NC: free to sweep
+    assert "has a function" in gate[("U1", "3")] and "has a function" in gate[("U3", "7")]      # reset, hold
+    assert "only one connected pin" in gate[("U1", "1")] and "only one connected pin" in gate[("U1", "2")]   # I/O: maybe the other end
+    res = store.mark_pins_nc(empty)                                              # the sweep (no items)
+    assert res["marked"] == 1 and {(k["ref"], k["num"]) for k in res["kept"]} == {("U1", "1"), ("U1", "2"), ("U1", "3"), ("U3", "7")}
+    pins = {(p["ref"], q["num"]): q["net"] for p in store.load_sheet(empty, "01")["parts"] for q in p["pins"]}
+    assert pins[("U1", "5")] == "NC" and pins[("U1", "1")] == pins[("U1", "3")] == pins[("U3", "7")] == ""
+
+
+def test_the_bulk_button_list_is_swept_the_same_way_but_one_pin_by_hand_is_the_students_decision(empty):
+    _design(empty, SPI_DESIGN)
+    every = [{"sheet": "01", "ref": g["ref"], "num": g["num"]} for g in store.pin_gaps(empty)["open"]]
+    assert store.mark_pins_nc(empty, every, bulk=True)["marked"] == 1           # the button sends its list with bulk: the same guard
+    assert store.mark_pins_nc(empty, [{"sheet": "01", "ref": "U3", "num": "7"}])["marked"] == 1     # one pin, one click: allowed
+
+
+def test_with_no_one_pin_net_a_plain_io_pin_may_be_swept(empty):
+    _design(empty, [{"ref": "U1", "section": "A", "pins": [{"num": "1", "name": "PA4", "net": ""}, {"num": "2", "name": "VDD", "net": "+3V3"}]},
+                    {"ref": "C1", "section": "A", "pins": [{"num": "1", "name": "1", "net": "+3V3"}, {"num": "2", "name": "2", "net": "GND"}]},
+                    {"ref": "C2", "section": "A", "pins": [{"num": "1", "name": "1", "net": "GND"}]}])
+    assert store.single_pin_nets(empty) == {}
+    assert store.mark_pins_nc(empty)["marked"] == 1
+
+
+def test_the_jlc_zip_is_refused_while_a_net_has_one_connected_pin(empty, monkeypatch):
+    import jlc_upload
+    _design(empty, SPI_DESIGN)
+    monkeypatch.setattr(jlc_upload, "find_set", lambda p: (_ for _ in ()).throw(AssertionError("no zip may be built")))
+    with pytest.raises(jlc_upload.UploadError) as e:
+        jlc_upload.gerber_zip(empty)
+    msg = str(e.value)
+    assert msg.startswith("The JLC zip was not made: 2 nets of the design have only one connected pin: FLASH_CS (only U3-1), FLASH_MOSI (only U3-5).")
+    assert "Connect the other end of each on the Schematic page" in msg

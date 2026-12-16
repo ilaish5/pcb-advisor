@@ -508,7 +508,17 @@ def zip_info(project: str) -> dict[str, Any]:
 
 def gerber_zip(project: str) -> dict[str, Any]:
     """Build projects/<p>/exports/<p>_gerbers.zip from the newest Gerber + NC drill set in the linked Altium outputs.
-    Raises UploadError when there is nothing to read. The set is written even when layers are missing: `missing` says which."""
+    Raises UploadError when there is nothing to read. The set is written even when layers are missing: `missing` says which.
+    Refused (UploadError, nothing written) while a net of the design has only one connected pin: the board would be made without that
+    connection (live 16/12: a flash and an IMU whose SPI pins were marked NC went to the zip)."""
+    import store
+    single = store.single_pin_nets(project)
+    if single:
+        named = [f"{n} (only {pin})" for n, pin in list(single.items())[:4]]
+        raise UploadError(f"The JLC zip was not made: {len(single)} {'net' if len(single) == 1 else 'nets'} of the design "
+                          f"{'has' if len(single) == 1 else 'have'} only one connected pin: {', '.join(named)}{' ...' if len(single) > 4 else ''}. "
+                          "The board would be made without those connections. Connect the other end of each on the Schematic page "
+                          "(or ask the agent to), then make the zip again.")
     found = find_set(project)
     files, seen = [], set()
     for p, st in found["gerbers"] + found["drills"]:
