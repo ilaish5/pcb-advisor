@@ -32,7 +32,8 @@ def test_a_part_in_the_schematic_but_not_in_the_bom_is_named(empty):
     _sheet(empty, ["R1", "R2", "C1", "U4"])
     c = store.bom_design_count(empty)
     assert c["only_in_design"] == ["U4"] and c["only_in_bom"] == []
-    assert c["message"] == "3 designators in the BOM (DNP and test points included), 4 in the schematic: U4 is in the schematic but not in the BOM"
+    assert c["message"] == "U4 is in the schematic but not in the BOM"                     # the difference first, short, in plain words
+    assert c["detail"] == "The BOM lists 3 designators (DNP and test points included), the schematic 4."      # the counts: in the panel
     import model
     assert model.build(empty)["bom_count_check"] == c
 

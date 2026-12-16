@@ -70,10 +70,11 @@ def test_each_action_is_in_one_place_only(tmp_path):
               + "const n={kind:'warn', unsyncedOffer:true, ignoreHand:'route', saveOffer:{step:'route'}};\n"
               "console.log(JSON.stringify({row: pvNoteActs(n,'pcb'), panel: pvNoteActs(n,'pcb',true)}));")
     out = _node(script, tmp_path)
-    for label in ("Update from Altium", "Draw anyway", "ignoring my hand routing", "Save in Altium and run again"):
-        assert label in out["row"] and label not in out["panel"], label
-    assert "Dismiss" in out["panel"]
+    assert "Save in Altium and run again" in out["row"] and "Save in Altium and run again" not in out["panel"]     # the one button kept in the line (kit.js `keep`)
+    for label in ("Update from Altium", "Draw anyway", "ignoring my hand routing", "Dismiss"):
+        assert label in out["panel"], label                                                                      # everything else: the answer's own panel
     chip = PREV[PREV.index("function pvResultChip"):PREV.index("function pcbStatusHTML")]
+    assert "keep: soBtn || undefined" in chip and "acts:" not in chip.split("return {k: page + ':step', fact")[1]    # no loose buttons beside the chip but Save
     assert "pvNoteActs(n, page, true)" in chip and "pvNoteActs(n, page)" in PREV[PREV.index("function pvStepNote"):PREV.index("let pvRunOpen")]
 
 
@@ -86,7 +87,7 @@ def test_kept_count_is_in_the_head_and_the_ignore_button_beside_the_chip(tmp_pat
     assert "kept as you routed them: 1 net" in out["c"]["head"] and "To route all again" not in out["c"]["head"]
     assert "Route again, ignoring my hand routing" in out["b"]
     chip = PREV[PREV.index("function pvResultChip"):PREV.index("function pcbStatusHTML")]
-    assert "pvIgnoreBtn(n.ignoreHand)" in chip.split("acts:")[1].split("panel:")[0]       # in the chip's own action row
+    assert "pvIgnoreBtn" not in chip and "(n.ignoreHand ? pvIgnoreBtn(n.ignoreHand) : '')" in PREV     # in the answer's own panel (pvNoteActs), not loose in the line
 
 
 # 4. stale is amber, never red

@@ -508,7 +508,7 @@ const pvRest = () => (S && S.route_rest && Array.isArray(S.route_rest.open) && S
 const pvRestOk = () => { const r = pvRest(); return r && !r.no_rest ? r : null; };       // the rest run can work on this board (the server decided it from the board's layers)
 const pvRestBtn = (names, kind) => btn('Route the rest and leave ' + names.join(', ') + ' open', {size: kind ? undefined : 'sm', kind: kind || 'line', act: 'altium-step', step: 'route', partial: '1', disabled: pvBusy ? true : undefined,
   title: 'Routes every net that can be routed, keeps those tracks, and leaves ' + names.join(', ') + ' unrouted for you to finish in Altium'});
-function pvIgnoreBtn(step) {       // "do it all anew": shown in the step's own action row (the chip's, beside it), not only inside its panel
+function pvIgnoreBtn(step) {       // "do it all anew": in the step answer's own panel
   return btn(step === 'route' ? 'Route again, ignoring my hand routing' : 'Place again, ignoring my hand moves', {size: 'sm', kind: 'line', act: 'altium-step', step, replace: '1', ignorehand: '1', disabled: pvBusy ? true : undefined,
     title: step === 'route' ? 'Routes every net anew, the tracks you routed or moved by hand in Altium included' : 'Places every part anew, the parts you moved by hand in Altium included'});
 }
@@ -616,9 +616,9 @@ function pvSizeBtn(size, primary) {
   return btn(`Set board to ${w} × ${h} mm`, {size: 'sm', kind: primary ? 'pri' : 'line', act: 'pcb-size-set', w: String(w), h: String(h), disabled: pvBusy ? true : undefined,
     title: 'Changes the board outline in the PcbDoc to the size the system recommends and sets the idea to it; the file is backed up first and the parts stay where they are'});
 }
-function pvNoteActs(n, page, inRow) {       // the buttons of a step's answer; inRow: the chip's row already shows Save and run again, the ignore button and the unsynced pair: its panel does not repeat them
+function pvNoteActs(n, page, inRow) {       // the buttons of a step's answer; inRow: the chip's line already shows Save and run again (kit.js `keep`): its panel does not repeat it
   const so = inRow ? null : pvSaveOffer(n, pvBusy);
-  return (inRow ? '' : pvUnsyncedBtns(n)) + (n.reloadOffer ? btn(n.reloadOffer === 'sheet' ? 'Reload the sheets from disk' : 'Reload the board from disk', {size: 'sm', kind: 'pri', act: 'altium-reload-board', kind2: n.reloadOffer, disabled: pvBusy ? true : undefined,
+  return pvUnsyncedBtns(n) + (n.reloadOffer ? btn(n.reloadOffer === 'sheet' ? 'Reload the sheets from disk' : 'Reload the board from disk', {size: 'sm', kind: 'pri', act: 'altium-reload-board', kind2: n.reloadOffer, disabled: pvBusy ? true : undefined,
     title: 'Altium closes the board without saving and opens the same file again: every unsaved change to it in Altium is discarded; the file on disk is kept'}) : '') +
     (so ? btn(so.label, {size: 'sm', kind: 'pri', act: 'altium-save-board', step: so.step, replace: so.replace, partial: so.partial, savekind: so.kind, title: so.title}) : '') +
     (n.partial ? btn('Route the rest and leave ' + n.partial.join(', ') + ' open', {size: 'sm', kind: 'line', act: 'altium-step', step: 'route', partial: '1', disabled: pvBusy ? true : undefined,
@@ -629,7 +629,7 @@ function pvNoteActs(n, page, inRow) {       // the buttons of a step's answer; i
     ((n.replace || n.again) ? btn(n.againLabel || pvAgainOf(n.replace || n.again), {size: 'sm', kind: 'line', act: 'altium-step', step: n.replace || n.again, replace: '1', disabled: pvBusy ? true : undefined}) : '') +
     (n.closeOffer && n.step ? btn('Close Altium and retry', {size: 'sm', kind: 'pri', act: 'altium-close-retry', step: n.step, docs: (n.closeOffer.docs || []).join('|'), pid: n.closeOffer.pid || '', known: n.closeOffer.docs_known ? '1' : '', disabled: pvBusy ? true : undefined,
       title: 'Closes the stuck Altium (anything unsaved in it is lost), opens it again and runs this step again'}) : '') +
-    (n.ignoreHand && !inRow ? pvIgnoreBtn(n.ignoreHand) : '') +
+    (n.ignoreHand ? pvIgnoreBtn(n.ignoreHand) : '') +
     (n && n.step === 'place' && n.kind !== 'bad' && typeof S !== 'undefined' && S && S.previous_placement && S.previous_placement.made ? btn('Back to the previous placement', {size: 'sm', kind: 'line', act: 'altium-place-back', disabled: pvBusy ? true : undefined,
       title: 'Brings back the board as it was before the placement of ' + S.previous_placement.made + ', its routing too; the board as it is now is copied to .advisor-backup first, so the same button leads forward again'}) : '') +
     btn(n.replace ? 'Keep it' : 'Dismiss', {size: 'sm', kind: n.replace ? 'pri' : 'line', act: 'altium-step-dismiss', page});
@@ -749,7 +749,7 @@ function pvResultChip(page) {
       : x.id === 'partial' ? btn(x.label, {size: 'sm', kind: 'line', act: 'altium-step', step: 'route', partial: '1', disabled: pvBusy ? true : undefined})
       : btn('Route again', {size: 'sm', kind: 'line', act: 'altium-step', step: 'route', disabled: pvBusy ? true : undefined, title: x.label})).join('');
     const pairs = (o.causes || []).slice(0, 3).map(r => r.words).join('; ') + ((o.causes || []).length > 3 ? ` and ${(o.causes || []).length - 3} more` : '');
-    return {k: page + ':step', type: 'check', tone: o.restored ? 'warn' : 'bad', label: String(o.title).replace(/\.$/, ''), title: o.title,
+    return {k: page + ':step', type: 'check', result: true, tone: o.restored ? 'warn' : 'bad', label: String(o.title).replace(/\.$/, ''), title: o.title,
       panel: `<p>${esc(o.restored_text)}${pairs || o.cause_text ? `<br>${esc('Cause: ' + (pairs || o.cause_text))}` : ''}</p>${full.length ? `<ul>${full.map(w => pvWarnLi(w, n.fix)).join('')}</ul>` : ''}${pvHistListHTML(n.history)}<div class="acts">${next}${btn('Dismiss', {size: 'sm', kind: 'link', act: 'altium-step-dismiss', page})}</div>`};
   }
   const c = pvCompact(n.text, n.from === 999 ? [] : n.warnings || []);
@@ -761,9 +761,9 @@ function pvResultChip(page) {
     label = pvWarnLabel(groups, pvPlaceFindings());
   }
   const grouped = n.seeded && !n.step && page === 'pcb' && S && S.board_check && S.board_check.total ? `<p class="muted">${esc(plural(S.board_check.total, 'violation'))} in all, counted by who rejects them at JLC. The Findings under the drawing are the open findings (one per cause): a different count.</p>` : '';
-  const so = pvSaveOffer(n, pvBusy);       // the refusal "the board was not saved" carries its one click beside the chip, not only inside it
+  const so = pvSaveOffer(n, pvBusy);       // the refusal "the board was not saved": its one click stays beside the chip in the line (kit.js `keep`), the only button that does
   const soBtn = so ? btn(so.label, {size: 'sm', kind: 'pri', act: 'altium-save-board', step: so.step, replace: so.replace, partial: so.partial, savekind: so.kind, title: so.title}) : '';
-  return {k: page + ':step', fact: n.step === 'erc' ? 'erc' : undefined, type: 'check', tone, label, title: c.head, acts: (soBtn + (n.ignoreHand ? pvIgnoreBtn(n.ignoreHand) : '') + pvUnsyncedBtns(n)) || undefined, panel: `<p>${esc(c.head)}</p>${rest}${n.diff ? `<p class="muted">${esc(`The last placement had ${plural(n.diff.was, 'warning')}, this one has ${n.diff.now}: ${n.diff.hand ? 'parts you moved by hand stay where you put them and the others are placed around them, so the distances can differ.' : 'the placement was made anew, so the distances can differ.'}`)}</p>` : ''}${warns}${grouped}${pvHistListHTML(n.history)}<div class="acts">${acts}</div>`};
+  return {k: page + ':step', fact: n.step === 'erc' ? 'erc' : undefined, type: 'check', result: true, tone, label, title: c.head, keep: soBtn || undefined, panel: `<p>${esc(c.head)}</p>${rest}${n.diff ? `<p class="muted">${esc(`The last placement had ${plural(n.diff.was, 'warning')}, this one has ${n.diff.now}: ${n.diff.hand ? 'parts you moved by hand stay where you put them and the others are placed around them, so the distances can differ.' : 'the placement was made anew, so the distances can differ.'}`)}</p>` : ''}${warns}${grouped}${pvHistListHTML(n.history)}<div class="acts">${acts}</div>`};
 }
 /* Layout's notes, all as chips of one status row (never banners above the drawing): constraints to settle, the Update PCB hint, the routing audit,
    the board-size offer and the last step's answer. */
@@ -804,8 +804,12 @@ window.addEventListener('resize', pvStageSync);
 onAct('pv-panel-close', el => { const p = el.closest('.pv-status-panel'), chip = p && document.querySelector(`[data-act="pv-chip"][aria-controls="${p.id}"]`); if (chip) { chip.click(); chip.focus(); } });
 document.addEventListener('keydown', function pvChipEscape(e) {       // Escape closes the open chip panel (like the findings dock) and returns to its chip
   if (e.key !== 'Escape' || e.defaultPrevented || !e.target || !e.target.closest) return;
-  const panel = e.target.closest('.pv-status-panel:not([hidden])');
-  let chip = panel ? document.querySelector(`[data-act="pv-chip"][aria-controls="${panel.id}"]`) : e.target.closest('[data-act="pv-chip"][aria-expanded="true"]');
+  let chip = e.target.closest('[data-act="pv-chip"][aria-expanded="true"]');       // an open chip: it closes (inside "more", back to the list)
+  if (!chip) {
+    let panel = e.target.closest('.pv-status-panel:not([hidden])');
+    if (panel && panel.classList.contains('na-more')) panel = panel.querySelector('.na-sub:not([hidden])') || panel;       // the list: its open row first, then the list
+    chip = panel ? document.querySelector(`[data-act="pv-chip"][aria-controls="${panel.id}"]`) : null;
+  }
   if (!chip && !e.target.closest('input, textarea, select, [contenteditable], dialog, .modal, #chat, .chat-drawer')) {       // a floating panel is open and the focus is on the page (the drawing): Escape closes it
     const open = document.querySelector('.pv > .pv-status-panel:not([hidden])');
     chip = open && document.querySelector(`[data-act="pv-chip"][aria-controls="${open.id}"]`);
@@ -1215,14 +1219,7 @@ function ercDetailsHTML(e) {
 const pvChipId = naChipId;
 const pvChipOpen = NA_OPEN;       // page -> the key of the chip whose details are open (kept across redraws)
 const pvStatusRow = noticeArea;       // kit.js: ONE notice area for every page; the previews' status row is the same function
-onAct('pv-chip', el => {
-  pvStageSync();
-  const row = el.closest('.pv-status'), page = row.dataset.pageOf, was = el.getAttribute('aria-expanded') === 'true';
-  row.querySelectorAll('[data-act="pv-chip"]').forEach(b => b.setAttribute('aria-expanded', 'false'));
-  row.parentElement.querySelectorAll('.pv-status-panel').forEach(p => { p.hidden = true; });
-  pvChipOpen[page] = '';
-  if (!was) { el.setAttribute('aria-expanded', 'true'); const p = document.getElementById(el.getAttribute('aria-controls')); if (p) p.hidden = false; pvChipOpen[page] = el.dataset.k; }
-});
+onAct('pv-chip', el => { pvStageSync(); naToggle(el); });       // kit.js: one panel at a time, a chip of the "more" list keeps the list open
 function ercHTML() {       // the chip of Altium's own check
   if (!pvAltiumLinked()) return null;
   const e = S && S.erc;

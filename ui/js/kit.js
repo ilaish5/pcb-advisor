@@ -104,7 +104,7 @@ function menu(trigger, items, o) {
   const t = Object.assign({}, trigger);
   const label = t.label || '';
   delete t.label;
-  t['aria-haspopup'] = 'menu';
+  t['aria-haspopup'] = o.role || 'menu';
   t['aria-expanded'] = 'false';
   t['data-menu'] = true;
   const body = items.filter(Boolean).map(it => {
@@ -116,7 +116,7 @@ function menu(trigger, items, o) {
     const role = it.checked != null ? 'menuitemradio' : 'menuitem';
     return `<button type="button" role="${role}"${it.checked != null ? ` aria-checked="${!!it.checked}"` : ''}${it.danger ? ' class="danger"' : ''}${kattrs(a)}>${it.icon ? icon(it.icon) : ''}<span>${kesc(it.label)}</span>${it.hint ? `<span class="d">${kesc(it.hint)}</span>` : ''}</button>`;
   }).join('');
-  return `<span class="menu-anchor${o.cls ? ' ' + o.cls : ''}">${btn(label, t)}<div class="menu" role="menu" hidden>${body}</div></span>`;
+  return `<span class="menu-anchor${o.cls ? ' ' + o.cls : ''}">${btn(label, t)}<div class="menu"${o.role ? ` role="${o.role}"` : ' role="menu"'} hidden>${body}</div></span>`;
 }
 function tag(text, tone, title) {
   return `<span class="tag${tone ? ' ' + tone : ''}"${title ? ` title="${kesc(title)}"` : ''}>${kesc(text)}</span>`;
@@ -181,35 +181,47 @@ function banner(o) {
 function errorLine(what, message, actions) {
   return banner({tone: 'bad', text: `Couldn't ${what}: ${message}`, actions});
 }
-/* noticeArea(page, items, {aside}) -> THE ONE place every screen keeps its notices: a single row of small chips right under the page header,
-   on the page's own 24 px column, with the details of a chip in a panel under the row (a real button, aria-expanded, Escape closes it).
-   A chip is {k, type, tone, label, title, panel, acts, page, cls, extra}:
-     type  'problem' (needs you: a decision or a fault), 'check' (the answer of a check or a run) or 'info' (a fact, a limit, a tip).
-           Default: warn/bad tones are problems, anything else is info. The row groups chips by type, problems first.
-     tone  'ok' | 'warn' | 'bad' | '' (the dot). Only a real problem is amber or red: counts and tips stay neutral.
-     panel the html the chip opens (without it the chip is plain text); cls adds a class to the chip.
-     acts  small buttons that stay beside the chip (a decision that must not hide behind a click: Save, Revert).
-     page  the chip is a link to that page instead of a panel.
-     extra html shown under the row (a card that is more than a note, e.g. the NC proposal).
+/* noticeArea(page, items, aside) -> THE ONE place every screen keeps its notices: ONE line of small chips right under the page header, on the
+   page's own 24 px column, the details of a chip in a panel under the row (a real button, aria-expanded, Escape closes it, the focus goes back).
+   At rest the line holds at most: the ONE leading notice (what the student must do now: the header's Now item when it is on this page, else the
+   worst tone, else the producers' order), the answer of the last action or run, "N open findings" (small, grey), and a quiet "N more" that
+   opens everything else as a list under the row, each row with its words and its own buttons (grouped under a heading by type).
+   A chip is {k, type, tone, label, title, panel, acts, keep, page, cls, extra, result, quiet}:
+     type   'problem' (needs you: a decision or a fault), 'check' (the answer of a check or a run) or 'info' (a fact, a limit, a tip).
+            Default: warn/bad tones are problems, anything else is info. Only the "more" list shows the type, as its headings.
+     tone   'ok' | 'warn' | 'bad' | '' (the dot). Only a real problem is amber or red: counts and tips stay neutral.
+     panel  the html the chip opens; acts: its buttons, drawn in its panel (and in its row of the "more" list), never loose in the line.
+     keep   a one-click decision that stays beside the chip in the line (only Save in Altium and run again after a refusal: see pvResultChip).
+     result the answer of the last action or run (a step's answer, a toast that succeeded, the stock check's end): it has its own place in the line.
+     quiet  never the leading notice and never in the line at rest: it waits in "more" (e.g. the BOM count while a BOM proposal waits).
+     page   the chip is a link to that page instead of a panel.  extra: html shown under the row (a card that is more than a note).
    The previews' status row (pvStatusRow) is this same function; Rules, Outputs, DFM, BOM, Sources, Settings and Idea call it too. */
-const NA_OPEN = {};       // page -> the key of the chip whose panel is open ('' = the student closed it), kept across redraws
+const NA_OPEN = {};       // page -> the key of the chip whose panel is open ('more' = the list, '' = closed), kept across redraws
 const NA_TYPES = {problem: 'Needs you', check: 'Checks', info: 'Good to know'};
 /* a chip label is short: the first sentence, cut at a word; the whole text is the chip's title and its panel */
 const naShort = (t, n) => { t = String(t || '').trim(); const one = t.split(/(?<=[.!?])\s/)[0].replace(/[.:]$/, ''); n = n || 64; return one.length <= n ? one : one.slice(0, n - 1).replace(/\s+\S*$/, '') + '…'; };
 const naChipId = (page, k) => `pvsp-${page}-${String(k).replace(/[^\w]/g, '-')}`;
+/* the tooltip of a chip: only when it says something the label does not (never the same words again); a label cut by the width gets its own words on hover (below) */
+const naWords = s => String(s || '').toLowerCase().replace(/…/g, ' ').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+const naTip = c => { const t = naWords(c.title), l = naWords(c.label); return t && !l.includes(t) ? String(c.title) : ''; };
+const NA_ROW_CHARS = 96;       // a hidden notice shows itself instead of "1 more" when the line's words stay under this
 /* R-#3: the result of an action (a toast that succeeded) is ONE chip of the page's notice area, replaced by the next result and kept across redraws for a minute.
-   naResult(msg) puts it in the area on screen and says so (true); without an area on the page the toast shows as before. */
+   naResult(msg) puts it in the area on screen and says so (true); without an area on the page, or while the line shows a run's answer (it is never
+   pushed out), the toast shows as before. */
 let NA_RESULT = null;
-const naResultChip = r => ({k: 'result', fact: 'result', type: 'check', tone: '', cls: 'pv-result', label: naShort(r.text, 64), title: r.text});
+const naResultChip = r => ({k: 'result', fact: 'result', result: true, type: 'check', tone: '', cls: 'pv-result', label: naShort(r.text, 64), title: r.text});
 function naResult(msg) {
   const v = typeof $ === 'function' ? $('#view') : null, st = v && v.querySelector('.pv-status'), page = st && st.getAttribute('data-page-of');
-  if (!page) return false;
+  if (!page || st.querySelector('.na-result:not(.pv-result)')) return false;
   NA_RESULT = {page, text: String(msg), at: Date.now()};
   st.querySelectorAll('.pv-result').forEach(e => e.remove());
-  const c = naResultChip(NA_RESULT);
-  st.insertAdjacentHTML('beforeend', `<span class="pv-chip pv-result" title="${kesc(c.title)}"><span class="pv-dot" aria-hidden="true"></span><span>${kesc(c.label)}</span></span>`);       // neutral: a toast does not say whether it succeeded
+  const c = naResultChip(NA_RESULT), tip = naTip(c);
+  const html = `<span class="pv-chip pv-result na-result"${tip ? ` title="${kesc(tip)}"` : ''}><span class="pv-dot" aria-hidden="true"></span><span>${kesc(c.label)}</span></span>`;       // neutral: a toast does not say whether it succeeded
+  const after = st.querySelector('.na-lead');
+  if (after) after.insertAdjacentHTML('afterend', html); else st.insertAdjacentHTML('afterbegin', html);
   return true;
 }
+const NA_RANK = {bad: 3, warn: 2};
 function noticeArea(page, items, aside) {
   // U10: one notice per key or per fact (c.fact, e.g. 'erc'): the same fact offered by two producers shows once; two notices that only share wording both show
   const seenN = new Set();
@@ -224,24 +236,79 @@ function noticeArea(page, items, aside) {
   });
   const extra = chips.map(c => c.extra || '').join('');
   if (!chips.length && !aside) return extra ? `<div class="pv-status-extra">${extra}</div>` : '';
-  const withPanel = chips.filter(c => c.panel && !c.page);
-  const open = NA_OPEN[page] || '';
+  chips.forEach(c => { if (!c.k) c.k = 'n' + chips.indexOf(c); if (c.acts && !c.panel && !c.page) c.panel = `<p>${kesc(c.title || c.label)}</p>`; });       // buttons always have a panel to live in
+  // the line: (b) the answer of the last action, a run's answer first; (c) the open findings; (a) the one leading notice
+  const isResult = c => !!c.result || /:step$/.test(c.k);
+  const result = chips.filter(isResult).sort((x, y) => (/:step$/.test(y.k) ? 1 : 0) - (/:step$/.test(x.k) ? 1 : 0))[0] || null;
+  const finds = chips.find(c => c.k === 'findings' && c.type === 'problem') || null;       // open findings (or an unreadable list): their place in the line
+  const cands = chips.filter(c => c !== result && c.k !== 'findings' && !c.quiet);
+  const nowTop = typeof nowList === 'function' ? (nowList()[0] || {}).id : '';
+  const rank = c => NA_RANK[c.tone] || 0;
+  const lead = (nowTop && cands.find(c => c.fact === 'now:' + nowTop)) || cands.slice().sort((x, y) => rank(y) - rank(x))[0] || null;
+  let rest = chips.filter(c => c !== lead && c !== result && c !== finds);
+  let shown = null;       // one hidden notice that fits: itself instead of "1 more"
+  if (rest.length === 1 && !rest[0].quiet && [lead, result, finds, rest[0]].filter(Boolean).reduce((n, c) => n + String(c.label).length + 4, 0) <= NA_ROW_CHARS) { shown = rest[0]; rest = []; }
+  const inLine = [lead, result, shown, finds].filter(Boolean);       // the grey count and "N more" always close the line
   const typeOf = c => c.type || (c.tone === 'warn' || c.tone === 'bad' ? 'problem' : 'info');
-  const one = c => {
+  rest = Object.keys(NA_TYPES).flatMap(t => rest.filter(c => typeOf(c) === t));
+  let open = NA_OPEN[page] || '';
+  if (open && open !== 'more' && !chips.some(c => c.k === open && c.panel && !c.page)) open = '';
+  const hiddenOpen = !!open && rest.some(c => c.k === open);
+  const moreOpen = open === 'more' || hiddenOpen;
+  const one = (c, listed) => {
     const dot = `<span class="pv-dot ${c.tone || ''}" aria-hidden="true"></span>`;
-    const cls = 'pv-chip' + (c.cls ? ' ' + c.cls : '');
-    if (c.page) return `<button type="button" class="${cls} pv-chip-link" data-page="${kesc(c.page)}" title="${kesc(c.title || '')}">${dot}<span>${kesc(c.label)}</span></button>`;
-    if (!c.panel) return `<span class="${cls}" title="${kesc(c.title || '')}">${dot}<span>${kesc(c.label)}</span></span>`;
-    return `<button type="button" class="${cls}" data-act="pv-chip" data-k="${kesc(c.k)}" aria-expanded="${open === c.k}" aria-controls="${naChipId(page, c.k)}" title="${kesc(c.title || '')}">${dot}<span>${kesc(c.label)}</span><span class="pv-chev" aria-hidden="true"></span></button>` +
-      (c.acts ? `<span class="pv-chip-acts">${c.acts}</span>` : '');
+    const cls = 'pv-chip' + (listed ? ' na-item' : '') + (c.cls ? ' ' + c.cls : '') + (c === lead ? ' na-lead' : '') + (c === result ? ' na-result' : '') + (c === finds ? ' na-findings' : '');
+    const tip = naTip(c), t = tip ? ` title="${kesc(tip)}"` : '';
+    if (c.page) return `<button type="button" class="${cls} pv-chip-link" data-page="${kesc(c.page)}"${t}>${dot}<span>${kesc(c.label)}</span></button>`;
+    if (!c.panel) return `<span class="${cls}"${t}>${dot}<span>${kesc(c.label)}</span></span>`;
+    return `<button type="button" class="${cls}" data-act="pv-chip" data-k="${kesc(c.k)}" aria-expanded="${open === c.k}" aria-controls="${naChipId(page, c.k)}"${t}>${dot}<span>${kesc(c.label)}</span><span class="pv-chev" aria-hidden="true"></span></button>`;
   };
-  const groups = Object.keys(NA_TYPES).map(t => [t, chips.filter(c => typeOf(c) === t)]).filter(g => g[1].length);
-  // the type word and the group's first chip are one unit (.na-lead): the word never ends a line alone
-  const row = groups.map(([t, list]) => `<span class="na-group" role="group" aria-label="${kesc(NA_TYPES[t])}" data-type="${t}"><span class="na-lead">` +
-    (groups.length > 1 ? `<span class="na-type" aria-hidden="true">${kesc(NA_TYPES[t])}</span>` : '') + one(list[0]) + '</span>' + list.slice(1).map(one).join('') + '</span>').join('') +
+  const x = '<button type="button" class="pv-panel-x" data-act="pv-panel-close" aria-label="Close" title="Close (Esc)">✕</button>';
+  const panelOf = (c, sub) => `<div class="pv-status-panel${sub ? ' na-sub' : ''}" id="${naChipId(page, c.k)}" data-k="${kesc(c.k)}" role="region" aria-label="${kesc(c.label)}"${open === c.k ? '' : ' hidden'}>${sub ? '' : x}` +
+    c.panel + (c.acts && !sub ? `<div class="acts na-acts">${c.acts}</div>` : '') + '</div>';
+  const row = inLine.map(c => one(c) + (c.keep ? `<span class="pv-chip-acts">${c.keep}</span>` : '')).join('') +
+    (rest.length ? `<button type="button" class="pv-chip na-more-btn" data-act="pv-chip" data-k="more" aria-expanded="${moreOpen}" aria-controls="${naChipId(page, 'more')}">${kesc(rest.length + ' more')}<span class="pv-chev" aria-hidden="true"></span></button>` : '') +
     (aside ? `<span class="pv-aside">${kesc(aside)}</span>` : '');
-  const panels = withPanel.map(c => `<div class="pv-status-panel" id="${naChipId(page, c.k)}" role="region" aria-label="${kesc(c.label)}"${open === c.k ? '' : ' hidden'}><button type="button" class="pv-panel-x" data-act="pv-panel-close" aria-label="Close" title="Close (Esc)">✕</button>${c.panel}</div>`).join('');
-  return `<div class="pv-status" data-page-of="${kesc(page)}" role="group" aria-label="Notices on this page">${row}</div>${panels}${extra ? `<div class="pv-status-extra">${extra}</div>` : ''}`;
+  const groups = Object.keys(NA_TYPES).map(t => [t, rest.filter(c => typeOf(c) === t)]).filter(g => g[1].length);
+  const list = groups.map(([t, l]) => (groups.length > 1 ? `<h3 class="na-h">${kesc(NA_TYPES[t])}</h3>` : '') +
+    `<ul class="na-list">${l.map(c => `<li class="na-row">${one(c, true)}${c.keep || c.acts ? `<span class="na-row-acts">${c.keep || ''}${c.acts || ''}</span>` : ''}${c.panel && !c.page ? panelOf(c, true) : ''}</li>`).join('')}</ul>`).join('');
+  const more = rest.length ? `<div class="pv-status-panel na-more" id="${naChipId(page, 'more')}" data-k="more" role="region" aria-label="More notices"${moreOpen ? '' : ' hidden'}>${x}${list}</div>` : '';
+  const panels = inLine.filter(c => c.panel && !c.page).map(c => panelOf(c)).join('');
+  return `<div class="pv-status" data-page-of="${kesc(page)}" role="group" aria-label="Notices on this page">${row}</div>${panels}${more}${extra ? `<div class="pv-status-extra">${extra}</div>` : ''}`;
+}
+/* The open state of a page's area, applied to what is on screen: one panel at a time; a panel inside "more" keeps the list open around it. */
+function naApply(page) {
+  const open = NA_OPEN[page] || '';
+  document.querySelectorAll(`.pv-status[data-page-of="${CSS.escape(page)}"]`).forEach(row => {
+    const root = row.parentElement, moreP = root.querySelector(':scope > .na-more');
+    const inMore = !!(open && moreP && moreP.querySelector(`[data-k="${CSS.escape(open)}"]`));
+    root.querySelectorAll('.pv-status-panel').forEach(p => {
+      const k = p.dataset.k;
+      p.hidden = !(k === open || (k === 'more' && (open === 'more' || inMore)));
+      const chip = root.querySelector(`[data-act="pv-chip"][aria-controls="${p.id}"]`);
+      if (chip) chip.setAttribute('aria-expanded', String(!p.hidden));
+    });
+  });
+}
+/* a click on a chip: its panel opens (any other closes), a second click closes it; a chip of the "more" list closes back to the list */
+function naToggle(el) {
+  const row = el.closest('.pv-status'), list = el.closest('.na-more');
+  const page = (row || (list && list.parentElement.querySelector(':scope > .pv-status')) || {dataset: {}}).dataset.pageOf;
+  if (!page) return;
+  const k = el.dataset.k, was = el.getAttribute('aria-expanded') === 'true';
+  NA_OPEN[page] = !was ? k : list && k !== 'more' ? 'more' : '';
+  naApply(page);
+}
+/* a link or a Now button that leads to a chip opens it wherever it sits (in the line or inside "more"); flash: draw the eye to it */
+function naOpen(page, k, flash) {
+  NA_OPEN[page] = k;
+  const show = () => {
+    naApply(page);
+    const p = document.getElementById(naChipId(page, k));
+    if (p && !p.hidden && flash) { p.classList.add('flash'); try { p.scrollIntoView({block: 'nearest'}); } catch (err) { /* a courtesy */ } }
+    return p;
+  };
+  if (!show() || flash) setTimeout(show, 300);       // the page may still be drawing (a Go to before it)
 }
 function kv(pairs) {
   return '<dl class="kv">' + pairs.filter(p => p && p[1] != null && p[1] !== '').map(([k, v, raw]) => `<dt>${kesc(k)}</dt><dd>${raw ? v : kesc(v)}</dd>`).join('') + '</dl>';
@@ -363,6 +430,7 @@ document.addEventListener('keydown', e => {
   const items = [...kitOpenMenu.menu.querySelectorAll('button:not([disabled])')].filter(b => b.offsetParent !== null);       // not the filtered-out or the collapsed
   if (document.activeElement && document.activeElement.matches('[data-menu-search]') && ['Home', 'End', 'ArrowUp'].includes(e.key)) { if (e.key === 'ArrowUp') e.preventDefault(); return; }       // the box keeps its own cursor keys
   const i = items.indexOf(document.activeElement);
+  if (!items.length && e.key !== 'Escape' && e.key !== 'Tab') return;       // a menu that only says something (a legend): no items to move between
   if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); kitMenuClose(true); }
   else if (e.key === 'ArrowDown') { e.preventDefault(); (items[i + 1] || items[0]).focus(); }
   else if (e.key === 'ArrowUp') { e.preventDefault(); (items[i - 1] || items[items.length - 1]).focus(); }
@@ -371,6 +439,13 @@ document.addEventListener('keydown', e => {
   else if (e.key === 'Tab') kitMenuClose();
 }, true);
 addEventListener('resize', () => kitMenuClose());
+/* a label the width cut short says its own words on hover; one that is whole has no tooltip of its own words */
+document.addEventListener('mouseover', e => {
+  const c = e.target.closest && e.target.closest('.pv-status .pv-chip');
+  if (!c || c.dataset.naTip) return;
+  const s = [...c.children].find(x => !x.matches('.pv-dot, .pv-chev'));
+  if (s && s.scrollWidth > s.clientWidth + 1 && !c.title) { c.title = s.textContent; c.dataset.naTip = '1'; }
+});
 addEventListener('scroll', e => { if (kitOpenMenu && !kitOpenMenu.menu.contains(e.target)) kitMenuClose(); }, true);
 
 /* ---------- theme: 'system' | 'light' | 'dark' (the <head> bootstrap applies it before first paint) ---------- */

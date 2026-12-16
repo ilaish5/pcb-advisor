@@ -210,7 +210,7 @@ function bomHeader(t) {
   return viewHeader({title: 'BOM', meta, actions, primary: build});
 }
 /* What the BOM page has to say, in the shared notice area under its header (kit.js noticeArea): what waits for approval, the part count check, the
-   stock check's end, the library build's note, the pins waiting for a decision, the export's install steps and the icon legend. Live lines (the stock
+   stock check's end, the library build's note, the pins waiting for a decision and the export's install steps (the icon legend is the "?" by the Models column). Live lines (the stock
    check, the library build) come first with their spinner. The functions below each return one chip. */
 function bomLibNote() {       // the library build's note; while the build runs it is a live line (bomLive)
   if (libBusyNow() === 'build') return null;
@@ -245,7 +245,7 @@ function bomLive() {       // the live lines: the library build in Altium, the s
 }
 function bomTop() {
   const pend = bomPending();
-  return bomLive() + noticeArea('bom', [bomPendingNote(pend), bomCountNote(), bomStockNote(), bomLibNote(), pinsWaitingChip(), libExportHTML(), libLegendHTML()]);
+  return bomLive() + noticeArea('bom', [bomPendingNote(pend), bomCountNote(), bomStockNote(), bomLibNote(), pinsWaitingChip(), libExportHTML()]);
 }
 
 /* ---------- the supply card: every supplier's stock and price, the LCSC code and type, when it was checked ----------
@@ -341,9 +341,14 @@ function bomPendingNote(pend) {
     panel: `<div class="bom-pend-note">${esc(bomPl(pend.length, 'proposed change'))} waiting for your approval.${bomPendingBox(pend)}</div>`} : null;
   return own && typeof nowChip === 'function' ? (nowChip('bom:proposals', 'bom', {k: 'bom:pend', panel: own.panel}) || own) : own;       // the words of the header's Now, the page's own approval box
 }
-function bomCountNote() {
+function bomCountNote() {       // the difference first, in plain words; the counts and what to do are in its panel. While a BOM proposal waits it may be the cure: it waits in "more", not as a thing to act on
   const c = S.bom_count_check;
-  return c && c.message ? {k: 'bom:count', type: 'problem', tone: 'warn', label: naShort(c.message), title: c.message, panel: `<p class="bom-count-note">${esc(c.message)}</p>`} : null;
+  if (!(c && c.message)) return null;
+  const waits = bomPending().length > 0;
+  const todo = waits ? 'A proposed change waits for your approval: it may settle this. Approve or dismiss it first.'
+    : 'Add the missing parts to the schematic, or take them out of the BOM (ask the agent in the chat if you want it to do it).';
+  return {k: 'bom:count', type: waits ? 'info' : 'problem', tone: waits ? '' : 'warn', quiet: waits, label: c.message,
+    panel: `<p class="bom-count-note">${esc(c.message)}.</p>${c.detail ? `<p class="muted">${esc(c.detail)}</p>` : ''}<p>${esc(todo)}</p>`};
 }
 /* The stock check's own state line: while it runs (and after 60 s with no answer it says so), and its one end message, kept for this
    browser tab so a reload still shows how the last check ended. */
@@ -362,7 +367,7 @@ function bomStockRunLine() {       // while it runs: a live line (spinner, the s
 }
 function bomStockNote() {       // how the last check ended: a chip that says it in full (it wraps)
   const e = bomStockRun ? null : bomStockEndRead();
-  return e ? {k: 'bom:stock', type: 'check', tone: e.tone === 'info' ? '' : e.tone, cls: 'bom-stock-end wide', label: e.text, title: e.text} : null;
+  return e ? {k: 'bom:stock', type: 'check', result: true, tone: e.tone === 'info' ? '' : e.tone, cls: 'bom-stock-end wide', label: e.text, title: e.text} : null;
 }
 /* what a finished check says it did: which lines were asked, which got an answer, which supplier failed, which lines were not looked up */
 function bomStockEndText(count, res) {       // `count`: the server's ONE count of this check (check_availability.stock_count)
@@ -402,7 +407,7 @@ function bomHTML(container) {
       (linked ? btn('Import from Altium', {kind: agreed ? 'line' : 'pri', act: 'imp-open'}) : ''));
   } else {
     body = `<div class="bom-scroll"><table class="tbl rows bom-tbl"><thead><tr><th>Ref</th><th class="c-part">Part</th><th class="num">Qty</th>
-      <th class="c-mdl" title="Symbol, footprint, 3D, pins: green present, grey missing, red needs fixing">Models</th>
+      <th class="c-mdl"><span class="th-help">Models${libLegendBtn()}</span></th>
       <th class="c-sup" title="Stock at the suppliers. Click a tag for every supplier, the LCSC code and the prices">Supply</th>
       <th class="c-st" title="What the library build made of the part, or what its pins still need">Status</th><th><span class="sr">Actions</span></th></tr></thead>
       <tbody>${lines().map(bomRow).join('')}</tbody></table></div>${bomFoot()}`;

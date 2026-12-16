@@ -80,7 +80,7 @@ function ledgerChip(page) {
   const lims = ledgerLimits.filter(l => l.page === page && l.status !== 'works').length;
   const acc = page === 'outputs' && L.counts && L.counts.accepted ? `, ${L.counts.accepted} accepted` : '';
   const sum = L.error ? 'Findings could not be read' : open ? `${open} open ${open === 1 ? 'finding' : 'findings'}${acc}` : lims ? `${lims} not automated here${acc}` : `No open findings${acc}`;
-  return {k: 'findings', fact: 'findings', type: L.error || open ? 'problem' : 'info', tone: L.error ? 'bad' : open ? 'warn' : '', label: sum, title: sum, panel: card};
+  return {k: 'findings', fact: 'findings', type: L.error || open ? 'problem' : 'info', tone: L.error ? 'bad' : '', label: sum, panel: card};       // small and grey in the line: the count is a fact, the list says what each one needs
 }
 
 /* The card of one page: its open findings, the limits that belong to it. On Outputs: every open finding of the project. */
@@ -142,11 +142,9 @@ onAct('ledger-limit', async (el, d) => {
   ledgerLimitsKey = '';
   await refresh(true);
 });
-onAct('ledger-show', () => {
-  const b = document.querySelector('.pv-status [data-act="pv-chip"][data-k="findings"]');       // the chat's link opens the page's Findings chip
-  if (!b) return;
-  if (b.getAttribute('aria-expanded') !== 'true') b.click();
-  b.scrollIntoView({block: 'nearest'});
+onAct('ledger-show', (el, d) => {       // the chat's link (or a run's answer) opens the page's Findings chip, in the line or inside "more"
+  const st = document.querySelector('.pv-status[data-page-of]'), page = (d && d.page) || (st && st.dataset.pageOf);
+  if (page && typeof naOpen === 'function') naOpen(page, 'findings', true);
 });
 /* Each visit to a page starts with its chip panels closed (they were drawn from the last visit's state). */
 let ledgerDockPage = '';       // the page of the last visit
