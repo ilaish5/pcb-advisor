@@ -214,6 +214,7 @@ function naResult(msg) {
   const v = typeof $ === 'function' ? $('#view') : null, st = v && v.querySelector('.pv-status'), page = st && st.getAttribute('data-page-of');
   if (!page || st.querySelector('.na-result:not(.pv-result)')) return false;
   NA_RESULT = {page, text: String(msg), at: Date.now()};
+  if (NA_FAIL && NA_FAIL.page === page) NA_FAIL = null;
   st.querySelectorAll('.pv-result').forEach(e => e.remove());
   const c = naResultChip(NA_RESULT), tip = naTip(c);
   const html = `<span class="pv-chip pv-result na-result"${tip ? ` title="${kesc(tip)}"` : ''}><span class="pv-dot" aria-hidden="true"></span><span>${kesc(c.label)}</span></span>`;       // neutral: a toast does not say whether it succeeded
@@ -221,11 +222,31 @@ function naResult(msg) {
   if (after) after.insertAdjacentHTML('afterend', html); else st.insertAdjacentHTML('afterbegin', html);
   return true;
 }
+/* C25-C27: the failure of an action (an Altium action that answered with an error) is ONE lasting notice of the page: the server's own words in the
+   line, its panel open at once with the way on as buttons, until the student dismisses it or the next answer replaces it. naFail(text, acts)
+   returns false without a notice area on the page (the caller then toasts). A folder that already holds an Altium project is linked in place. */
+let NA_FAIL = null;
+function naFailActs(text) {
+  const m = /^(.+?) already holds an Altium project/.exec(String(text || ''));
+  return m && typeof btn === 'function' ? btn('Link this project', {size: 'sm', kind: 'pri', act: 'altium-link', path: m[1].trim(), title: 'Links the Altium project that is already in ' + m[1].trim()}) : '';
+}
+function naFail(text, acts) {
+  const v = typeof $ === 'function' ? $('#view') : null, st = v && v.querySelector('.pv-status[data-page-of]');
+  const mi = typeof mainItem !== 'undefined' && mainItem ? (mainItem.stage || mainItem.page || '') : '';       // the page on screen, also before it has a row
+  const page = st ? st.getAttribute('data-page-of') : mi;
+  if (!page) return false;
+  NA_FAIL = {page, text: String(text), acts: naFailActs(text) || acts || '', at: Date.now()};
+  NA_OPEN[page] = 'fail';
+  if (typeof renderCenter === 'function') renderCenter(true);
+  return true;
+}
+const naFailChip = f => ({k: 'fail', result: true, type: 'problem', tone: 'bad', cls: 'na-fail', label: naShort(f.text, 90), title: f.text, panel: `<p>${kesc(f.text)}</p>`,
+  acts: f.acts + (typeof btn === 'function' ? btn('Dismiss', {size: 'sm', kind: 'line', act: 'na-fail-dismiss'}) : '')});
 const NA_RANK = {bad: 3, warn: 2};
 function noticeArea(page, items, aside) {
   // U10: one notice per key or per fact (c.fact, e.g. 'erc'): the same fact offered by two producers shows once; two notices that only share wording both show
   const seenN = new Set();
-  const lastResult = NA_RESULT && NA_RESULT.page === page && Date.now() - NA_RESULT.at < 60000 ? [naResultChip(NA_RESULT)] : [];
+  const lastResult = [NA_FAIL && NA_FAIL.page === page ? naFailChip(NA_FAIL) : null, NA_RESULT && NA_RESULT.page === page && Date.now() - NA_RESULT.at < 60000 && !(NA_FAIL && NA_FAIL.at > NA_RESULT.at) ? naResultChip(NA_RESULT) : null].filter(Boolean);
   const fd = typeof ledgerChip === 'function' ? ledgerChip(page) : null;       // R-#8: the page's Findings are one chip of this area
   const chips = [...(items || []), ...lastResult, ...(fd ? [fd] : [])].filter(c => {
     if (!c || !c.label) return false;
@@ -239,7 +260,8 @@ function noticeArea(page, items, aside) {
   chips.forEach(c => { if (!c.k) c.k = 'n' + chips.indexOf(c); if (c.acts && !c.panel && !c.page) c.panel = `<p>${kesc(c.title || c.label)}</p>`; });       // buttons always have a panel to live in
   // the line: (b) the answer of the last action, a run's answer first; (c) the open findings; (a) the one leading notice
   const isResult = c => !!c.result || /:step$/.test(c.k);
-  const result = chips.filter(isResult).sort((x, y) => (/:step$/.test(y.k) ? 1 : 0) - (/:step$/.test(x.k) ? 1 : 0))[0] || null;
+  const rp = c => c.k === 'fail' ? 2 : /:step$/.test(c.k) ? 1 : 0;       // a failure that just happened, then a run's answer, then the rest
+  const result = chips.filter(isResult).sort((x, y) => rp(y) - rp(x))[0] || null;
   const finds = chips.find(c => c.k === 'findings' && c.type === 'problem') || null;       // open findings (or an unreadable list): their place in the line
   const cands = chips.filter(c => c !== result && c.k !== 'findings' && !c.quiet);
   const nowTop = typeof nowList === 'function' ? (nowList()[0] || {}).id : '';

@@ -1101,7 +1101,7 @@ onAct('alt-update-now', () => { const b = document.querySelector('[data-alt-upda
 onAct('altium-save-board', async (el, d) => {       // the click is the consent: Altium saves the board (nothing is lost), then the step runs again
   if (el.disabled || pvBusy || !PV_STEPS[d.step]) return;
   const r = await api('/api/altium/save-board', d.savekind === 'sheets' ? {kind: 'sheets'} : {}, {soft: true});
-  if (!r || r.error) { toast((r && r.error) || "Couldn't save in Altium.", null, {bad: true}); return; }
+  if (!r || r.error) { const t = (r && r.error) || "Couldn't save in Altium."; if (!naFail(t)) toast(t, null, {bad: true}); return; }
   const last = pvLastRun[d.step] || {};
   await pvRunStep(d.step, d.replace === '1', d.partial === '1', false, last.resize, d.ignorehand === '1' || !!last.ignoreHand, !!last.discardUnsynced, !!last.situs);       // the same click as the refused one (resize and ignoreHand as it was)
 });
@@ -1127,7 +1127,7 @@ onAct('altium-place-back', async el => {
 onAct('altium-reload-board', async (el, d) => {       // the click is the consent: Altium closes the board without saving, the file on disk stays
   if (el.disabled || pvBusy) return;
   const r = await api('/api/altium/reload-board', {kind: d.kind2 === 'sheet' ? 'sheet' : 'board'}, {soft: true});
-  if (!r || r.error) { toast((r && r.error) || "Couldn't reload the board.", null, {bad: true}); return; }
+  if (!r || r.error) { const t = (r && r.error) || "Couldn't reload the board."; if (!naFail(t)) toast(t, null, {bad: true}); return; }
   Object.keys(pvNote).forEach(k => { if (pvNote[k] && pvNote[k].reloadOffer) delete pvNote[k]; });
   toast(r.message || 'Reloaded from disk: the document is open in Altium again.');
   renderCenter(true);
@@ -1561,7 +1561,7 @@ async function pcbResize(el, w, h, setIdea) {
       } else if (await askConfirm({title: 'Resize the board', text: 'Resizing takes up the routing and places the parts again. Place all parts again (removes routing)?', confirm: 'Place all parts again (removes routing)'})) {
         await pvRunStep('place', true, false, false, {width: w, height: h, ...(setIdea ? {set_idea: true} : {})});       // the run's own answer replaces the old notice and reads the state again
       }
-    } else if (r.error) { toast(r.error, null, {bad: true}); el.disabled = false; }       // a refusal is always a failure toast: it stays until dismissed, never a success-looking notice
+    } else if (r.error) { if (!naFail(r.error)) toast(r.error, null, {bad: true}); el.disabled = false; }       // a refusal is always a failure toast: it stays until dismissed, never a success-looking notice
     else {
       toast(r.warnings && r.warnings.length ? 'Board resized. ' + r.warnings[0] : 'Board resized to ' + w + ' × ' + h + ' mm');
       await pcbAfterResize();
