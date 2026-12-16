@@ -286,7 +286,22 @@ function propRowOf(p, extra) {
     role: g('role'), reason: p.reason, nosrc: propNoSource(p), short: p.role_finding, warns: [p.count_warning], fixQty: !!p.count_warning, line: p.line, unverified: propIsUnverified(p), checked: propTicked(p.id), ...extra};
 }
 /* pending list: one row per proposal, with its tick */
-function propListHTML(ps, cls) { return proposalTable(ps.map(p => propRowOf(p)), {cls, stack: true}); }
+/* C15: two or more cards of a list whose quantity is in doubt get ONE button for all of them, above the table, not one per row */
+function propListHTML(ps, cls) {
+  const rows = ps.map(p => propRowOf(p)), qty = rows.filter(r => r.fixQty);
+  if (qty.length > 1) rows.forEach(r => { r.fixQty = false; });
+  const all = qty.length > 1 ? `<div class="acts">${btn(`Ask the agent to fix the quantities (${qty.length})`, {kind: 'line', size: 'sm', act: 'prop-fix-qty-all', lines: qty.map(r => r.line).join(','), title: 'Asks the agent in the chat to correct these cards. You approve them as usual.'})}</div>` : '';
+  return all + proposalTable(rows, {cls, stack: true});
+}
+onAct('prop-fix-qty-all', async (el, d) => {       // the same request as each card's own button, once for every card it names
+  const lines = String(d.lines || '').split(',').filter(Boolean);
+  if (!lines.length) return;
+  const text = `The quantity on the proposal cards for ${lines.join(', ')} does not match each card's own text. Count the parts the requirements and each card's note describe, then send each card again with the right quantity (all refs).`;
+  if (typeof pending !== 'undefined' && pending && chatQueue.some(q => q.text === text)) { toast('Already asked: it waits for the agent to finish its current work.', null, {bad: false}); return; }
+  if (typeof showChat === 'function') showChat();
+  setView('chat');
+  send(text, {ctx: null, generated: true});
+});
 /* The same three buttons under every list: Approve selected (N), Reject selected, Approve all. `ids` are the list's proposals. */
 function propUnverifiedIds(ids) {
   return ids.filter(id => { const p = (S.proposals || []).find(x => x.id === id); return p && propIsUnverified(p); });
@@ -294,9 +309,11 @@ function propUnverifiedIds(ids) {
 function propActsHTML(ids, lead) {
   const n = ids.filter(propTicked).length;
   const unv = propUnverifiedIds(ids).length;       // Approve all takes these too, so the button says so
+  const doubt = ids.filter(id => { const p = (S.proposals || []).find(x => x.id === id); return p && p.count_warning; }).length;      // C14: and the quantities still in doubt
+  const allSays = [unv ? `${unv} unverified` : '', doubt ? `${doubt} ${doubt === 1 ? 'quantity' : 'quantities'} in doubt` : ''].filter(Boolean).join(', ');
   return `<div class="acts prop-acts">${btn(`Approve selected (${n})`, {kind: lead ? 'pri' : 'line', size: 'sm', act: 'prop-decide', decision: 'approved', scope: 'selected', disabled: !n, why: 'Tick at least one change first.'})}` +
     `${btn('Reject selected', {size: 'sm', act: 'prop-decide', decision: 'rejected', scope: 'selected', disabled: !n, why: 'Tick at least one change first.'})}` +
-    `${btn(unv ? `Approve all (${unv} unverified)` : 'Approve all', {kind: 'line', size: 'sm', act: 'prop-decide', decision: 'approved', scope: 'all'})}</div>`;
+    `${btn(allSays ? `Approve all (${allSays})` : 'Approve all', {kind: 'line', size: 'sm', act: 'prop-decide', decision: 'approved', scope: 'all'})}</div>`;
 }
 /* after a tick changes: every copy of that tick, and every count and enabled state, follows the one shared state */
 function propSyncUI() {

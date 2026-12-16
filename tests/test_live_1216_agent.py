@@ -39,3 +39,47 @@ def test_any_other_button_text_is_still_no_consent():
 
 def test_the_same_words_typed_by_the_student_are_judged_as_before():
     assert _draw_why(BUTTON, {"student_said": BUTTON}, generated=False) == ""
+
+
+# ---------------------------------------------------------------- 2 (C14, C15): wrong quantities go back to the agent once; one button for the rest
+import turn_effects as te  # noqa: E402
+
+
+def _card(line, role, **ch):
+    return {"type": "bom.propose", "line": line, "new": True, "changes": {"role": role, **ch}, "reason": "r"}
+
+
+def test_a_designator_keyed_card_without_refs_is_judged_as_the_one_part_the_store_makes_of_it():
+    found = te.check_counts({"actions": [_card("R1", "the two CC pull-down resistors"), _card("C3", "the 2 load caps of the crystal"),
+                                         _card("U1", "the MCU")]})
+    assert len(found) == 2 and "line R1" in found[0] and "line C3" in found[1]
+
+
+def test_a_qty_or_refs_that_match_the_text_is_no_finding():
+    assert te.check_counts({"actions": [_card("R1", "the two CC pull-down resistors", qty=2),
+                                        _card("C3", "the 2 load caps of the crystal", refs=["C3", "C4"])]}) == []
+
+
+def test_a_card_that_changes_only_the_mpn_of_a_line_takes_the_lines_role_and_refs():
+    rows = [("R6", "the two I2C pull-ups", ["R6"])]
+    assert len(te.check_counts({"actions": [{"type": "bom.propose", "line": "R6", "changes": {"mpn": "X"}}]}, rows)) == 1
+    assert te.check_counts({"actions": [{"type": "bom.propose", "line": "R6", "changes": {"mpn": "X"}}]}, [("R6", "the two I2C pull-ups", ["R6", "R7"])]) == []
+
+
+def test_the_store_and_the_turn_check_agree_on_a_designator_keyed_card(empty):
+    import store
+    rec = store.propose_bom(empty, "R1", {"role": "the two CC pull-down resistors", "value": "5.1k"}, "r", new=True)
+    assert bool(rec.get("count_warning")) == bool(te.check_counts({"actions": [_card("R1", "the two CC pull-down resistors")]}))
+
+
+def test_two_or_more_cards_in_doubt_get_one_button_and_approve_all_counts_them():
+    from test_e2e1211_s_qty import _render
+    out = _render("""
+const mkc = (id, line, w) => ({id, kind: 'bom', status: 'pending', line, new: true, changes: {refs: [line], value: '5.1k', role: 'x'}, reason: 'r', count_warning: w});
+S = {proposals: [], bom: []}; S.proposals = [mkc('p1', 'R1', 'says 2'), mkc('p2', 'R6', 'says 2'), mkc('p3', 'C9', '')];
+const b = propListHTML(S.proposals), one = propListHTML([S.proposals[0], S.proposals[2]]);
+console.log(JSON.stringify([(b.match(/data-act="prop-fix-qty"/g) || []).length, (b.match(/prop-fix-qty-all/g) || []).length, b.includes('data-lines="R1,R6"'),
+  b.includes('fix the quantities (2)'), (one.match(/data-act="prop-fix-qty"/g) || []).length, propActsHTML(['p1', 'p2', 'p3'], true).includes('Approve all (2 quantities in doubt)'),
+  propActsHTML(['p3'], true).includes('Approve all<')]));
+""")
+    assert out == "[0,1,true,true,1,true,true]"

@@ -219,6 +219,22 @@ def check_only_talked(text, generated, review, res):
               "the student's decision. Only when no action can do it, say why in one sentence"]
 
 
+def _card_counted(ch, line, row=None):
+    """(role, refs) a card stands for once the store has taken it (store.propose_bom): the line's own role and refs when the card does not
+    change them, a new line keyed by a designator ("R1") is that one part, and a qty adds parts to it (live 16/12 C14: R1, C3, D2 ... sent
+    with a role and no refs were never judged, and their cards came out with "check the quantity")."""
+    role = ch.get("role") if "role" in ch else (row or (None, None))[0]
+    refs = ch.get("refs") if isinstance(ch.get("refs"), list) and ch.get("refs") else list((row or (None, None))[1] or [])
+    if not refs and re.fullmatch(r"[A-Za-z]+\d+", line):
+        refs = [line]
+    want = ch.get("qty")
+    want = int(want) if isinstance(want, str) and want.strip().isdigit() else want
+    if isinstance(want, int) and not isinstance(want, bool) and want > len(refs) and refs:
+        prefix = re.match(r"[A-Za-z]*", str(refs[0])).group(0)
+        refs = refs + [f"{prefix}#{i}" for i in range(want - len(refs))]      # numbered by the store; only how many counts here
+    return role, refs
+
+
 def check_counts(res, rows=()):
     """A bom.propose card whose quantity (its refs) disagrees with its own role / reason / note. Only a card that carries both its role and
     its refs is judged: a missed finding costs less than a wrong re-run. `rows`: (key, role, refs) of the BOM lines, for parts another line holds."""
@@ -226,9 +242,10 @@ def check_counts(res, rows=()):
     import role_refs
     cards = [a for a in (res or {}).get("actions") or [] if isinstance(a, dict) and a.get("type") == "bom.propose" and isinstance(a.get("changes"), dict)]
     out = []
+    have = {k: (r, f) for k, r, f in rows or []}
     for a in cards:
         ch, line = a["changes"], str(a.get("line") or "")
-        role, refs = ch.get("role"), ch.get("refs")
+        role, refs = _card_counted(ch, line, have.get(line))
         if not (isinstance(role, str) and role.strip() and isinstance(refs, list) and refs):
             continue
         others = {k: (r, f) for k, r, f in rows or [] if k != line}
