@@ -1822,8 +1822,12 @@ def _backup(prj_file, files):
     files = [pathlib.Path(f) for f in files if pathlib.Path(f).is_file()]
     if not files:
         return ""
-    dest = pathlib.Path(prj_file).parent / BACKUP_DIR / _stamp()
-    dest.mkdir(parents=True, exist_ok=True)
+    dest = base = pathlib.Path(prj_file).parent / BACKUP_DIR / _stamp()
+    n = 1
+    while dest.exists():                 # two backups in the same second never share (and overwrite) a folder
+        n += 1
+        dest = base.with_name(f"{base.name}-{n}")
+    dest.mkdir(parents=True)
     for f in files:
         shutil.copy2(f, dest / f.name)
     return str(dest)
@@ -3615,14 +3619,46 @@ def _pose(c):
     return (round(c["x_mm"], 4), round(c["y_mm"], 4), int(round(c.get("rotation") or 0)) % 360, str(c.get("layer") or "TOP").upper())
 
 
-def record_placed_poses(pcb, saved, refs):
+def record_placed_poses(pcb, saved, refs, hand=(), outline=None):
     """Keep where the tool's placement put `refs` on the saved board (saved = read_pcbdoc dict), so a later Place can tell the parts the
-    student moved by hand. Never raises: without the record a later Place keeps nothing, as before."""
+    student moved by hand. hand: the parts the student placed by hand and a Place kept (F5: a later Place keeps them too); outline: the board
+    outline the placement was made on (a later Keep refuses a changed one). Never raises: without the record a later Place keeps nothing."""
     try:
         poses = {c["ref"]: list(_pose(c)) for c in saved.get("components", []) if c.get("ref") in set(refs) and _pose(c)}
-        pathlib.Path(pcb).with_name(PLACED_POSES).write_text(json.dumps({"poses": poses}, indent=1), encoding="utf-8")
+        rec = {"poses": poses, "hand": sorted(set(hand) & set(poses))}
+        if outline:
+            rec["outline"] = [round(float(v), 4) for v in outline]
+        pathlib.Path(pcb).with_name(PLACED_POSES).write_text(json.dumps(rec, indent=1), encoding="utf-8")
     except (OSError, TypeError, ValueError):
         pass
+
+
+def hand_state(pcb, refs=None, doc=None):
+    """F5, read only: what Place must know of the board on the table. {"board": {ref: (x, y, rot)} of the top-side parts, "moved_now": the
+    parts moved or turned by hand since the last placement (hand_moved), "hand": those plus the parts a Place kept where the student had put
+    them and that still stand there, "was": {ref: pose at the last placement} of moved_now, "flipped": parts moved to the bottom side,
+    "outline": the outline of the last placement or None, "doc": the board read}. Empty lists when the tool has no record of its placement."""
+    from altium.pcbdoc import read_pcbdoc
+    out = {"board": {}, "moved_now": [], "hand": [], "was": {}, "flipped": [], "outline": None, "doc": doc}
+    try:
+        rec = json.loads(pathlib.Path(pcb).with_name(PLACED_POSES).read_text(encoding="utf-8"))
+        if out["doc"] is None:
+            out["doc"] = read_pcbdoc(pathlib.Path(pcb), geometry=True)
+    except Exception:          # noqa: BLE001  no record, or a board that cannot be read: nothing is known to be the student's
+        return out
+    poses = rec.get("poses") or {}
+    for c in out["doc"].get("components", []):
+        pose = _pose(c)
+        if c.get("ref") and pose and pose[3] == "TOP":
+            out["board"][c["ref"]] = pose[:3]
+    moved, flipped = hand_moved(pcb, refs)
+    out["moved_now"], out["flipped"] = sorted(moved), flipped
+    out["was"] = {r: tuple(poses[r][:3]) for r in moved if r in poses}
+    kept = [r for r in rec.get("hand") or [] if r in out["board"] and r not in moved and (refs is None or r in refs)]
+    out["hand"] = sorted(set(moved) | set(kept))
+    if isinstance(rec.get("outline"), list) and len(rec["outline"]) == 4:
+        out["outline"] = [float(v) for v in rec["outline"]]
+    return out
 
 
 def hand_moved(pcb, refs=None):
@@ -3651,6 +3687,9 @@ def hand_moved(pcb, refs=None):
     return moved, sorted(flipped)
 
 
+CURED_BY_WRITE = re.compile(r" is not on the saved board$| has footprint .*, the netlist says | is on net .*, the netlist says "
+                            r"|^parts on the board that are not in the netlist: | sits at \(")      # read-back problems that writing the board cures
+PLACEMENT_RECORDS = ".advisor-placement-records.json"      # beside the PcbDoc: the decoupling and crystal distances of the last placement
 ROUTED_COPPER = ".advisor-routed-copper.json"      # beside the PcbDoc: the tracks, arcs and vias per net as the tool's last route left them, as saved
 
 
@@ -3746,7 +3785,7 @@ def _previous_board(pcb, parts, replace):
     except Exception:                 # a parse error (struct.error ...) must not stop the placement
         pass
     try:
-        rec = json.loads(pathlib.Path(pcb).with_name(".advisor-placement-records.json").read_text(encoding="utf-8"))
+        rec = json.loads(pathlib.Path(pcb).with_name(PLACEMENT_RECORDS).read_text(encoding="utf-8"))
         return (rec if isinstance(rec, dict) else {}), {}
     except (OSError, ValueError):
         return {}, {}
@@ -3865,8 +3904,7 @@ def place_on(prj, pcb, pcblib, parts, size=None, clearance_mm=0.0, replace=False
         raise BridgeError("The board outline is not a rectangle, so I cannot tell whether the parts fit inside it. Draw a rectangular "
                           "outline in Altium (or delete the outline so I create one from the board size) and try again.")
     warnings = []
-    if replace and routed:
-        warnings.append(layout.Warn("other", f"Placing again deleted the routing of the board ({routed}); the earlier file is in the backup folder."))
+    routing_said = f"Placing again deleted the routing of the board ({routed}); the earlier file is in the backup folder." if replace and routed else ""
     if placeholder:
         outline = layout.plan_outline(size)
         if outline is None:
@@ -3890,21 +3928,73 @@ def place_on(prj, pcb, pcblib, parts, size=None, clearance_mm=0.0, replace=False
     # W20: the board on the table is only compared with (regression_warnings below), never started from. A plan that starts from
     # the last board's caps and IC poses drifts: the same BOM placed twice gave caps 2.5 -> 7.3 mm from their pin (live 11/12).
     previous, _poses = _previous_board(pcb, parts, replace)
-    kept = {}
-    if replace and keep_hand:      # a part the student moved by hand (and saved) stays where they put it: it is placed first, as it is
-        moved, flipped = hand_moved(pcb, {p["ref"] for p in parts})
-        kept = {r: pose for r, pose in moved.items() if r not in rules["fixed"]}
-        rules["fixed"].update(kept)
-        if kept:
-            warnings.append(layout.Warn("other", f"Kept {len(kept)} part{'s' if len(kept) != 1 else ''} where you moved {'them' if len(kept) != 1 else 'it'} "
-                                        f"by hand in Altium: {', '.join(sorted(kept)[:12])}{' ...' if len(kept) > 12 else ''}. The other parts were placed around "
-                                        f"{'them' if len(kept) != 1 else 'it'}."))
-        if flipped:
-            warnings.append(layout.Warn("other", f"{', '.join(flipped[:8])} {'were' if len(flipped) != 1 else 'was'} moved to the bottom side by hand: "
-                                        "this placement works on the top side, so they were placed again on top. Move them back in Altium if they belong underneath."))
-    ph.go(f"Planning where the {len(parts)} parts go")
-    plan = layout.plan_placement(parts + holes, fps, outline, clearance_mm=clearance_mm, connector_dirs=connector_dirs,
-                                 edge_copper_mm=edge_copper_mm, rules=rules)
+    kept, said, state, pre_bad = [], [], None, []
+    if replace and keep_hand and not placeholder:      # F5: parts the student placed by hand: they stay, and so does every other part
+        state = hand_state(pcb, {p["ref"] for p in parts})
+    if state and (state["hand"] or state["flipped"]):
+        kept = state["hand"]
+
+        def refuse(why):
+            err = BridgeError(f"{why}. Nothing was changed. Place everything again to place every part anew (the parts you moved too).")
+            err.full_offer = True          # the page offers "Place everything again" (the click is the consent)
+            return err
+        if state["flipped"]:
+            raise refuse(f"{', '.join(state['flipped'][:8])} {'were' if len(state['flipped']) != 1 else 'was'} moved to the bottom side by hand; "
+                         "keeping the other parts works on the top side only")
+        if state["outline"] and any(abs(a - b) > 0.05 for a, b in zip(state["outline"], outline)):
+            w0, h0 = state["outline"][2] - state["outline"][0], state["outline"][3] - state["outline"][1]
+            raise refuse(f"The board outline changed since the last placement ({w0:g} x {h0:g} mm then, {outline[2] - outline[0]:g} x "
+                         f"{outline[3] - outline[1]:g} mm now), so the parts cannot simply stay where they are")
+        ph.go(f"Keeping the parts where they are, {len(kept)} placed by hand")
+        # the board as it is against the design, with the read-back a written board gets (verify_layout): a problem a write cures (a net, a
+        # footprint, a part, a hole or keep-out of the rules) writes the board with every part where it stands; one it cannot cure (two parts
+        # the student put too close, their silkscreen) is named as a warning and never causes a write, nor an undo of the write
+        import constraints
+        doc0 = state["doc"] or {}
+        comps = {c.get("ref"): c for c in doc0.get("components", [])}
+        ko_refs = {k["ref"] for k in keepouts}
+        known = {p["ref"] for p in parts + holes} | ko_refs
+        stale_ko = sorted(r for r in comps if r not in known and re.fullmatch(re.escape(constraints.KEEPOUT_PREFIX) + r"\d+", str(r)))
+        board_now = {r: pose for r, pose in state["board"].items() if r not in ko_refs and r not in stale_ko}
+        changed_fp = {p["ref"]: p["footprint"] for p in parts + holes
+                      if p["ref"] in comps and comps[p["ref"]].get("pattern") and comps[p["ref"]]["pattern"] != p["footprint"]}
+        mech_places = [{"ref": m["ref"], "x": m["x"], "y": m["y"], "rot": 0} for m in holes + keepouts]
+        design = layout.verify_layout(doc0, parts + holes + keepouts, outline, clearance_mm, places=mech_places, footprints=fps,
+                                      edge_copper_mm=edge_copper_mm)
+        cure = [d for d in design if CURED_BY_WRITE.search(d)]
+        pre_bad = [d for d in design if d not in cure]
+        if layers == 4 and _stack_count(pcb) != 4:
+            cure.append(f"the board is set to 4 copper layers and the file has {_stack_count(pcb) or 'an unknown number of'}")
+        res = layout.keep_placement(parts + holes, fps, outline, board_now, kept, state["moved_now"], clearance_mm=clearance_mm,
+                                    connector_dirs=connector_dirs, edge_copper_mm=edge_copper_mm, rules=rules, was=state["was"], changed_fp=changed_fp)
+        if res["refusal"]:
+            raise refuse(res["refusal"][0].upper() + res["refusal"][1:])
+        cure = [d for d in cure if not any(d.startswith(f"{r} has footprint ") for r in res["changed_fp"])]      # said as its own sentence
+        if cure:
+            res["why_write"] = [f"The board did not match the design ({'; '.join(cure[:4])}{' ...' if len(cure) > 4 else ''}), so it was "
+                                "written again with every part where it stands."]
+            res["unchanged"] = False          # its places are the board's poses: every part is written where it stands
+        said = layout.keep_words(res, kept)
+        warnings += layout.tag_warnings("other", [f"board check: {d}" for d in pre_bad])      # already on the board: a write would not cure it
+        if res["unchanged"]:              # nothing has to move and nothing is missing: no Altium write, the routing stays (F5 item 4)
+            saved = state["doc"]
+            record_placed_poses(pcb, saved, [p["ref"] for p in parts], hand=kept, outline=outline)
+            warnings += mech_warnings + layout.verify_notices(saved) + _new_distance_lines(warnings, layout.decap_distance_warnings(saved, parts))
+            try:
+                from checks import board as board_checks
+                drills = [f["message"] for f in board_checks.check_drills(saved)]
+            except Exception:                                # a check that cannot run must not hide the result
+                drills = []
+            warnings = list(dict.fromkeys(warnings))
+            return {"placed": [], "outline": outline, "outline_created": False, "warnings": warnings, "warning_items": layout.warning_items(warnings),
+                    "backup": "", "problems": [], "pads": len(saved.get("pads", [])), "restored": False, "places": [], "drill_findings": drills,
+                    "kept_by_hand": kept, "unchanged": True, "moved": {}, "new": [], "keep_said": said,
+                    "mechanical": {"holes": [h["ref"] for h in holes], "keepouts": [k["ref"] for k in keepouts]}}
+        plan = {"places": res["places"], "warnings": [], "errors": [], "findings": res["findings"]}
+    else:
+        ph.go(f"Planning where the {len(parts)} parts go")
+        plan = layout.plan_placement(parts + holes, fps, outline, clearance_mm=clearance_mm, connector_dirs=connector_dirs,
+                                     edge_copper_mm=edge_copper_mm, rules=rules)
     if plan["errors"]:
         err = BridgeError("The parts cannot be placed: " + "; ".join(plan["errors"][:6]))
         if plan.get("size_offer"):
@@ -3912,11 +4002,16 @@ def place_on(prj, pcb, pcblib, parts, size=None, clearance_mm=0.0, replace=False
             if size and not placeholder and abs(size[0] * size[1] - (outline[2] - outline[0]) * (outline[3] - outline[1])) > 1.0:
                 err.args = (str(err) + f" (the board file's outline is the one measured; the idea says {layout.size_words(size)})",)
         raise err
+    if routing_said:
+        if kept:
+            said.append(routing_said)        # Keep: said with what moved, so the warnings of the board stay the same on the next Place
+        else:
+            warnings.append(layout.Warn("other", routing_said))
     warnings += mech_warnings + plan["warnings"]
     plan["places"] = plan["places"] + [{"ref": k["ref"], "footprint": k["footprint"], "x": k["x"], "y": k["y"], "rot": 0,
                                         "label": [k["x"], k["y"]], "label_h": layout.LABEL_H, "label_rot": 0} for k in keepouts]
     parts = parts + holes + keepouts
-    backup = _backup(prj, [pcb])
+    backup = board_backup(prj, pcb, kind="place", parts=info["parts"])        # with the side files, so Back to the previous placement can bring it all back
     if layers == 4:          # the stack-up is set before anything is placed (the backup above holds the board as it was)
         try:
             ensure_stack(prj, pcb, 4)
@@ -3946,15 +4041,16 @@ def place_on(prj, pcb, pcblib, parts, size=None, clearance_mm=0.0, replace=False
         raise BridgeError(f"Placed and saved, but the PcbDoc could not be read back: {exc}"
                           + (" The board file was put back as it was before (backup kept)." if back else f" The backup is in {backup}.")) from exc
     ph.go("Checking the placement against the plan and the netlist")
-    problems += layout.verify_layout(saved, parts, outline, clearance_mm, places=plan["places"], footprints=fps,
-                                     edge_copper_mm=edge_copper_mm)
+    found = layout.verify_layout(saved, parts, outline, clearance_mm, places=plan["places"], footprints=fps, edge_copper_mm=edge_copper_mm)
+    problems += [d for d in found if d not in pre_bad]      # Keep: what was on the board before (named as a warning above) never undoes the write
     warnings += layout.verify_notices(saved)                      # what could not be checked: a notice, never a reason to undo
     warnings += _new_distance_lines(warnings, layout.decap_distance_warnings(saved, parts))   # a far decoupling cap is a warning, never a reason to undo the placement
     try:        # R3 / W24: a re-placement that put a constrained part (decoupling cap, crystal) farther from its pin than the last one names that record
-        rec_file = pcb.with_name(".advisor-placement-records.json")
+        rec_file = pcb.with_name(PLACEMENT_RECORDS)
         now_rec = layout.constraint_records(saved, parts)
         before_rec = previous or (json.loads(rec_file.read_text(encoding="utf-8")) if rec_file.is_file() else {})   # the board on the table (the planner is not given it, W20): only the comparison below uses it
-        warnings += layout.regression_warnings(before_rec, now_rec)
+        if not kept:                 # Keep names every part it moved and why (keep_said): no second, changing list in the warnings
+            warnings += layout.regression_warnings(before_rec, now_rec)
         if not problems:
             rec_file.write_text(json.dumps(now_rec, indent=1), encoding="utf-8")
     except (OSError, ValueError, KeyError, TypeError) as exc:
@@ -3989,10 +4085,13 @@ def place_on(prj, pcb, pcblib, parts, size=None, clearance_mm=0.0, replace=False
     mech = {p["ref"] for p in holes + keepouts}
     if not problems:                                     # where this placement put each part: what a later Place compares with (hand_moved)
         forget_routed_copper(pcb)                        # the placement removed the routing: nothing is left of what a route drew
-        record_placed_poses(pcb, saved, [p["ref"] for p in plan["places"] if p["ref"] not in mech])
+        record_placed_poses(pcb, saved, [p["ref"] for p in plan["places"] if p["ref"] not in mech], hand=kept, outline=outline)
+    if not problems and not restored:
+        _mark_done(backup, pcb)        # a real placement: its backup is the board "Back to the previous placement" brings back
     return {"placed": [p["ref"] for p in plan["places"] if p["ref"] not in mech], "outline": outline, "outline_created": create,
             "warnings": warnings, "warning_items": layout.warning_items(warnings), "backup": backup, "problems": problems, "pads": len(saved.get("pads", [])), "restored": restored,
-            "places": plan["places"], "drill_findings": drills, "kept_by_hand": sorted(kept),
+            "places": plan["places"], "drill_findings": drills, "kept_by_hand": sorted(kept), "keep_said": said, "unchanged": False,
+            "moved": dict(res["move"]) if kept else {}, "new": list(res["new"]) if kept else [],
             "mechanical": {"holes": [h["ref"] for h in holes], "keepouts": [k["ref"] for k in keepouts]}}
 
 
@@ -4043,7 +4142,9 @@ def _place_inputs(pcb, pcblib, parts, layers, library=True):
 
 
 def place_check(project, plan=()):
-    """Read-only: raises the refusal Place would give before its first Altium command (BridgeError, the same words), else returns None.
+    """Read-only: raises the refusal Place would give before its first Altium command (BridgeError, the same words), else returns
+    {"hand": parts moved by hand (hand_state), "moved_now": those moved since the last placement, "flipped", "missing": netlist parts not on
+    the board} (empty lists when the tool has no record of its own placement).
     Writes nothing, sends Altium nothing, takes no lock: the page asks this before its "Place the parts again?" question, so an unrelated
     refusal comes first. The same functions as place_pcb / place_on (_place_file_refusals, _place_inputs, constraints.blocking).
     plan: the preparations the step button runs before Place (serve.step_plan): with "library.build" the library checks are left to the run,
@@ -4062,7 +4163,15 @@ def place_check(project, plan=()):
         raise BridgeError(unbound)
     import project as projects_mod
     _place_inputs(pcb, library_paths(project)["pcblib"], parts, projects_mod.layers(project), library=False)
-    return None
+    out = {"hand": [], "moved_now": [], "missing": [], "flipped": []}
+    if pcb is not None and pathlib.Path(pcb).is_file():      # F5: which parts the student moved by hand, which are not on the board yet
+        refs = {p["ref"] for p in parts}
+        state = hand_state(pcb, refs)
+        if state["doc"] is not None and pathlib.Path(pcb).with_name(PLACED_POSES).is_file():
+            on_board = {c.get("ref") for c in state["doc"].get("components", [])}
+            out = {"hand": list(state["hand"]), "moved_now": list(state["moved_now"]), "flipped": list(state["flipped"]),
+                   "missing": sorted(r for r in refs if r not in on_board)}
+    return out
 
 
 def place_pcb(project, replace=False, keep_hand=True):
@@ -4071,6 +4180,11 @@ def place_pcb(project, replace=False, keep_hand=True):
     prj = _linked(project)
     pcb = _project_pcb(project)
     from altium import route_cache
+    plan_file = pathlib.Path(store.pdir(project)) / route_cache.NAME
+    try:
+        kept_plan = plan_file.read_bytes() if plan_file.is_file() else None      # F5: back on disk only if the board is not written
+    except OSError:
+        kept_plan = None
     route_cache.clear(store.pdir(project))      # a placed board never keeps an old route plan
     lp = library_paths(project)
     parts = _netlist_parts(project)
@@ -4088,6 +4202,14 @@ def place_pcb(project, replace=False, keep_hand=True):
                    keep_hand=keep_hand,
                    model_said={m.get("footprint") for m in store.library_manifest(project).values()
                                if isinstance(m, dict) and m.get("model3d") == "unaligned" and m.get("footprint")})
+    if kept_plan is not None:
+        try:
+            if res.get("unchanged"):       # F5: a Keep that had nothing to move wrote nothing: the board's route plan still holds
+                plan_file.write_bytes(kept_plan)
+            else:                          # the plan of the board before goes into its backup: it comes back with that board
+                _backup_route_cache(project, res.get("backup"), kept_plan)
+        except OSError:
+            pass
     if not res["problems"]:
         facts = _record_board_facts(project, pcb, outline=res["outline"])
         res["warnings"] = _unmet_requirements(project, facts) + list(res["warnings"])
@@ -4116,6 +4238,193 @@ def place_pcb(project, replace=False, keep_hand=True):
                           + (" The board file was put back as it was before (backup kept)." if res["restored"] else " The backup is in " + str(res["backup"]) + "."))
     res["warning_items"] = layout.warning_items(res["warnings"])      # the kind of each warning, as it was made (the page groups by it)
     return res
+
+
+# ---------------------------------------------------------------- Back to the previous placement (F5 B)
+
+BOARD_SIDE = (PLACED_POSES, PLACEMENT_RECORDS, ROUTED_COPPER)      # the files beside the PcbDoc that describe it: they go and come back with it
+BACK_MARK = "advisor-board.json"      # in a backup folder: what it holds {kind, pcb, side, route_cache, parts, done, after}
+
+
+def _sha(path):
+    import hashlib
+    try:
+        return hashlib.sha256(pathlib.Path(path).read_bytes()).hexdigest()
+    except OSError:
+        return ""
+
+
+def board_backup(prj, pcb, kind="place", parts=0):
+    """The PcbDoc and its side files (BOARD_SIDE) copied into a new backup folder, with a mark that says what it holds. The mark says done
+    only once the write it was made for succeeded (_mark_done). Returns the folder, or "" when there was no board file."""
+    pcb = pathlib.Path(pcb)
+    side = [pcb.with_name(n) for n in BOARD_SIDE if pcb.with_name(n).is_file()]
+    dest = _backup(prj, [pcb] + side)
+    if dest and pathlib.Path(dest).is_dir():
+        try:
+            (pathlib.Path(dest) / BACK_MARK).write_text(json.dumps({"kind": kind, "pcb": pcb.name, "side": [f.name for f in side],
+                                                                     "route_cache": False, "parts": int(parts or 0), "done": False, "after": ""}), encoding="utf-8")
+        except OSError:
+            pass
+    return dest
+
+
+def _mark(backup):
+    try:
+        m = json.loads((pathlib.Path(backup) / BACK_MARK).read_text(encoding="utf-8"))
+        return m if isinstance(m, dict) else None
+    except (OSError, ValueError, TypeError):
+        return None
+
+
+def _mark_update(backup, **fields):
+    m = _mark(backup) if backup else None
+    if m is None:
+        return
+    try:
+        (pathlib.Path(backup) / BACK_MARK).write_text(json.dumps({**m, **fields}), encoding="utf-8")
+    except OSError:
+        pass
+
+
+def _mark_done(backup, pcb):
+    """The write the backup was made for succeeded: the board as it left it (its sha) is what a later change is measured against."""
+    _mark_update(backup, done=True, after=_sha(pcb))
+
+
+def _backup_route_cache(project, backup, data=None):
+    """The route plan kept for the board before a write (`data`: its bytes, else the file now) goes into that board's backup (the plan
+    is keyed by the board's bytes)."""
+    from altium import route_cache
+    src = pathlib.Path(store.pdir(project)) / route_cache.NAME
+    if not backup or _mark(backup) is None or (data is None and not src.is_file()):
+        return
+    try:
+        if data is None:
+            shutil.copy2(src, pathlib.Path(backup) / route_cache.NAME)
+        else:
+            (pathlib.Path(backup) / route_cache.NAME).write_bytes(data)
+        _mark_update(backup, route_cache=True)
+    except OSError:
+        pass
+
+
+def _previous_mark(prj, pcb):
+    """(folder, mark) of the newest backup a placement (or a step back) finished with, for this board; (None, None) when there is none."""
+    root = pathlib.Path(prj).parent / BACKUP_DIR
+    try:
+        folders = sorted((d for d in root.iterdir() if d.is_dir()), key=lambda d: d.name, reverse=True)
+    except OSError:
+        return None, None
+    for d in folders:
+        m = _mark(d)
+        if m and m.get("done") and m.get("pcb") == pathlib.Path(pcb).name:
+            return d, m
+    return None, None
+
+
+def previous_placement(project, detail=False):
+    """Read only: the earlier board "Back to the previous placement" would bring back, or None. Offered only when the newest finished placement
+    (or step back) replaced a board that held parts: going back to an empty board is no placement. detail: also whether the board changed
+    after that write ("changed") and, if so, what going back removes ("what": plain words)."""
+    try:
+        prj = _linked(project)
+        pcb = _project_pcb(project)
+    except Exception:          # noqa: BLE001  no linked project or board: nothing to go back to
+        return None
+    folder, m = _previous_mark(prj, pcb)
+    if folder is None or int(m.get("parts") or 0) <= 0 or not (folder / m["pcb"]).is_file():
+        return None
+    stamp = folder.name[:15]
+    made = f"{stamp[0:4]}-{stamp[4:6]}-{stamp[6:8]} {stamp[9:11]}:{stamp[11:13]}" if len(stamp) == 15 else folder.name
+    out = {"backup": str(folder), "made": made, "kind": m.get("kind") or "place"}
+    if detail:
+        changed = bool(m.get("after")) and _sha(pcb) != m["after"]
+        out["changed"] = changed
+        out["what"] = _changed_words(pcb) if changed else ""
+    return out
+
+
+def _changed_words(pcb):
+    """What changed on the board since the tool last wrote it, in plain words: the routing, parts moved by hand, else edits."""
+    from altium.pcbdoc import read_pcbdoc
+    said = []
+    try:
+        doc = read_pcbdoc(pathlib.Path(pcb), geometry=True)
+        nets = _copper_items(doc)
+        if nets:
+            said.append(f"the routing of {len(nets)} net{'s' if len(nets) != 1 else ''}")
+        moved, flipped = hand_moved(pcb)
+        hand = sorted(set(moved) | set(flipped))
+        if hand:
+            said.append(f"the moves you made by hand ({', '.join(hand[:8])}{' ...' if len(hand) > 8 else ''})")
+    except Exception:          # noqa: BLE001  a board that cannot be read: the plain sentence below still holds
+        pass
+    return " and ".join(said) if said else "edits saved in Altium"
+
+
+def place_back(project, changed_ok=False):
+    """Back to the previous placement: the board of the newest finished placement's backup comes back, with its side files and route plan.
+    The board as it is now is backed up first (same kind of backup), so the same button leads forward again. A board that changed after that
+    write is put back only with changed_ok (the page's one confirm says what goes). Altium closes the board without saving and the file is
+    copied back (_restore, strict); the restored file is checked against the backup."""
+    from altium import route_cache
+    from altium.pcbdoc import read_pcbdoc
+    prj = _linked(project)
+    pcb = pathlib.Path(_project_pcb(project))
+    prev = previous_placement(project, detail=True)
+    if prev is None:
+        raise BridgeError("There is no earlier placement to go back to. Nothing was changed.")
+    if prev["changed"] and not changed_ok:
+        raise BridgeError(f"The board changed after that placement ({prev['what']}); going back removes that. Nothing was changed.")
+    folder = pathlib.Path(prev["backup"])
+    m = _mark(folder)
+    log = run_commands([("PROJECT", str(prj)), ("PCBCHECK", str(pcb), "1")])      # unsaved changes in Altium: the usual refusal, before anything is copied
+    info = _pcbcheck_info(log) or {"parts": 0}
+    now = board_backup(prj, pcb, kind="back", parts=info["parts"])
+    if not now:
+        raise BridgeError("The board as it is now could not be copied to the backup, so nothing was changed.")
+    _backup_route_cache(project, now)
+    try:
+        back = _restore(prj, pcb, folder, strict=True)
+    except BridgeError as exc:          # the file is the earlier board already; Altium still shows the old document
+        raise BridgeError(f"The earlier board file is back on disk, but Altium did not close the open board ({exc}). Close the board in Altium "
+                          f"without saving and open it again. The board as it was is in {now}.") from exc
+    if not back or _sha(pcb) != _sha(folder / m["pcb"]):
+        raise BridgeError(f"The earlier board could not be copied back. The board as it was is in {now}.")
+    try:            # the copy keeps the backup's old file time: the board gets the time of now, and is the tool's own write (altium_watch)
+        t0 = time.time()
+        os.utime(pcb, None)
+        import altium_watch
+        altium_watch.adopt(project, since=t0)
+    except Exception:          # noqa: BLE001  never a reason to stop: the board is back
+        pass
+    try:
+        read_pcbdoc(pcb, geometry=True)
+    except Exception as exc:          # noqa: BLE001  the copy is byte for byte the backup; a file that does not read is said, never hidden
+        raise BridgeError(f"The earlier board was copied back but cannot be read ({type(exc).__name__}). The board as it was is in {now}.") from exc
+    for name in BOARD_SIDE:            # the side files of that board, and none that it did not have
+        try:
+            if name in (m.get("side") or []):
+                shutil.copy2(folder / name, pcb.with_name(name))
+            else:
+                pcb.with_name(name).unlink(missing_ok=True)
+        except OSError:
+            pass
+    cache = pathlib.Path(store.pdir(project)) / route_cache.NAME
+    try:
+        if m.get("route_cache") and (folder / route_cache.NAME).is_file():
+            shutil.copy2(folder / route_cache.NAME, cache)
+        else:
+            route_cache.clear(store.pdir(project))
+    except OSError:
+        route_cache.clear(store.pdir(project))
+    _mark_update(now, done=True, after=_sha(pcb))
+    _record_board_facts(project, pcb)
+    _log(project, "place-back", pcb=str(pcb), restored=str(folder), backup=now)
+    return {"ok": True, "restored": str(folder), "backup": now, "made": prev["made"],
+            "message": f"The board is back as it was before the placement of {prev['made']}, its routing included. The board as it was "
+                       "a moment ago is kept in the backup: the same button brings it back."}
 
 
 DRC_WATCHED = ("Clearance Constraint", "Short-Circuit", "Un-Routed Net", "Width Constraint", "Hole To Hole", "Minimum Annular Ring")

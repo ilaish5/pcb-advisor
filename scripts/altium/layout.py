@@ -3383,3 +3383,229 @@ def crystal_findings(parts, xy):
                                         f"{y['ref']} is {d:.1f} mm from {pin_text(o['ref'], _num(r), str(r.get('name') or ''))}" +
                                         f"; place the crystal as close as possible ({XTAL_NEAR_MM:g} mm is this tool's check threshold)"})
     return out
+
+
+# ---------------------------------------------------------------- F5: Place after a hand move keeps the other parts where they are
+
+def pose_doc(parts, footprints, poses):
+    """A read_pcbdoc-shaped dict of `parts` standing at `poses` {ref: (x, y, rot)} (top side): components and pads in board mm, with the
+    footprint's own pad turn. The read-back checks (constraint_records, decap_distance_warnings, real_boxes) then measure a set of poses the
+    same way they measure a saved board. A part with no pose or no footprint is left out."""
+    comps, pads = [], []
+    for p in parts:
+        ref, fp = p["ref"], footprints.get(p.get("footprint") or "")
+        if ref not in poses or fp is None:
+            continue
+        x, y, rot = poses[ref][:3]
+        comps.append({"ref": ref, "pattern": p.get("footprint"), "x_mm": x, "y_mm": y, "rotation": rot, "layer": "TOP"})
+        nets = {str(q.get("num", q.get("number", ""))): str(q.get("net") or "") for q in p.get("pins", [])}
+        for q in fp.get("pads", []):
+            if "x" not in q:
+                continue
+            rx, ry = rot_point(q["x"] * MIL, q["y"] * MIL, rot)
+            pads.append({"ref": ref, "name": str(q.get("name")), "x_mm": x + rx, "y_mm": y + ry, "net": nets.get(str(q.get("name")), ""),
+                         "sx_mm": float(q.get("xsize") or 0) * MIL, "sy_mm": float(q.get("ysize") or 0) * MIL,
+                         "rot": (float(q.get("rotation") or 0) + rot) % 360})
+    return {"components": comps, "pads": pads, "tracks": [], "arcs": [], "vias": []}
+
+
+def _part_box(fp, pose):
+    return _moved(rot_box(footprint_box(fp), pose[2]), pose[0], pose[1])
+
+
+def keep_placement(parts, footprints, outline, board, hand, moved_now, clearance_mm=0.0, connector_dirs=None, edge_copper_mm=EDGE_COPPER_MM,
+                   rules=None, was=None, changed_fp=None):
+    """F5 (owner, 15/12): Place after the student moved parts by hand. The parts placed by hand (`hand`) are never moved; every other part on
+    the board (`board` {ref: (x, y, rot)}, as it is now) stays exactly where it is, except:
+      (a) a part of the netlist that is not on the board yet gets a place;
+      (b) a part that now overlaps a part moved by hand since the last placement (`moved_now`), or comes closer to it than the placer ever puts
+          two parts (the IC gap it keeps between an IC and its own caps);
+      (c) a decoupling cap or the crystal of a part moved since the last placement that is now beyond its distance limit (the same records the
+          read-back judges: constraint_records), and the load caps of a crystal that moves or was moved, beyond LOAD_NEAR_MM.
+    A part of (c) first follows the part it belongs to: the hand move's shift and turn applied to where it stood (`was` {ref: pose at the last
+    placement} of the parts moved by hand), when that spot is free. The rest is placed by the planner, with every other part FIXED where it
+    stands (fixed poses, never a search seeded from them, W20).
+    A part of (b) that has caps or a crystal of its own (an IC the records measure to) is not moved: that would take its group along, so the
+    answer is a refusal that offers the whole placement.
+    A part on the board that the netlist no longer has is dropped. `changed_fp` {ref: footprint}: parts whose footprint on the board is not the
+    design's (the BOM pick changed): written again with the new one where they stand; when the new one overlaps or comes too close to a
+    neighbour, the part itself moves, else the neighbour, else the answer is a refusal. Same inputs, same answer: nothing here depends on order or time.
+    Returns {"unchanged": bool, "places", "move": {ref: why}, "new": [refs], "dropped": [refs], "refusal": "" or why the whole placement must be
+    made again (a kept part outside the outline or in a keep-out, two hand-placed parts on top of each other, no free place for a part that
+    must move), "warnings", "errors", "findings"}."""
+    rules = dict(rules or {})
+    by_ref = {p["ref"]: p for p in parts}
+    fixed_rule = dict(rules.get("fixed") or {})               # mounting holes and the like: where their rule puts them
+    min_gap = min(max(GAP_MM, clearance_mm), max(IC_GAP_MM, clearance_mm - 2 * COURT_MM))
+    out = {"unchanged": False, "places": [], "move": {}, "new": [], "dropped": [], "refusal": "", "warnings": [], "errors": [], "findings": [],
+           "changed_fp": {}}
+
+    def fp_of(ref):
+        return footprints.get(by_ref[ref].get("footprint") or "") if ref in by_ref else None
+
+    def box(ref):
+        fp = fp_of(ref)
+        return _part_box(fp, board[ref]) if fp is not None and ref in board else None
+
+    hand = sorted(r for r in hand if r in board and r in by_ref)
+    moved_now = sorted(r for r in moved_now if r in hand)
+    # a kept part must still be a valid part of the board: inside the outline, out of the keep-outs, not on top of another hand-placed part
+    for ref in sorted(board):
+        b = box(ref)
+        if b is None or ref in fixed_rule:
+            continue
+        pads = pads_box(fp_of(ref))
+        copper = _moved(rot_box(pads, board[ref][2]), board[ref][0], board[ref][1]) if pads else b
+        if not _inside(copper, outline, 0.0):         # the copper: a connector's body hangs over the edge on purpose
+            who = "you placed by hand" if ref in hand else "the last placement put there"
+            out["refusal"] = f"{ref}, which {who}, does not fit inside the board outline any more"
+            return out
+        for kb in rules.get("keepouts") or []:
+            if _hit(b, kb, 0.0):
+                out["refusal"] = f"{ref} stands in a keep-out area of the board"
+                return out
+    changed_fp = {r: f for r, f in sorted((changed_fp or {}).items()) if r in board and r in by_ref}
+    for i, a in enumerate(hand):
+        for b2 in hand[i + 1:]:
+            if box(a) and box(b2) and _hit(box(a), box(b2), 0.0):
+                grew = next((r for r in (a, b2) if r in changed_fp), None)
+                out["refusal"] = (f"{grew} has a new footprint ({changed_fp[grew]}) that now overlaps {b2 if grew == a else a}, and neither can be "
+                                  "moved alone. Move one of them in Altium, or place everything again") if grew else f"{a} and {b2}, both placed by hand, overlap"
+                return out
+    doc = pose_doc(parts, footprints, {r: board[r] for r in board if r in by_ref})
+    recs = constraint_records(doc, parts)
+    before = {r: tuple((was or {}).get(r, board[r])[:3]) for r in board if r in by_ref}      # the board as the last placement left it
+    owner = {r: rec["ic"] for r, rec in constraint_records(pose_doc(parts, footprints, before), parts).items()}     # a cap or crystal -> its part
+    loads = crystal_loads(parts)
+    owner.update({cap: xt for cap, (xt, *_rest) in loads.items()})
+    anchors = set(owner.values())
+    move, follow = {}, {}                  # follow: ref -> the part moved by hand it goes along with
+    for ref, fp in changed_fp.items():     # a new footprint where the old one stood: it must not overlap a neighbour
+        if box(ref) is None:
+            continue
+        for o in sorted(board):
+            if o == ref or o not in by_ref or o in fixed_rule or box(o) is None or not _hit(box(ref), box(o), min_gap):
+                continue
+            how = "overlapped" if _hit(box(ref), box(o), 0.0) else "stood too close to"
+            if ref not in hand and ref not in anchors and ref not in move:
+                move[ref] = f"its footprint changed to {fp} and it {how} {o}"
+            elif o not in hand and o not in anchors and o not in changed_fp:
+                move.setdefault(o, f"it {how} {ref}, whose footprint changed to {fp}")
+            else:
+                out["refusal"] = (f"{ref} has a new footprint ({fp}) that now overlaps {o}, and neither can be moved alone. Move one of them in "
+                                  "Altium, or place everything again")
+                return out
+            break
+    for ref in sorted(board):
+        if ref in hand or ref in move or ref not in by_ref or ref in fixed_rule or box(ref) is None:
+            continue
+        for m in moved_now:
+            if box(m) is not None and _hit(box(ref), box(m), min_gap):
+                if ref in anchors and owner.get(ref) != m:          # only a part of the moved one's own group goes along with it
+                    out["refusal"] = (f"{m}, which you moved, now overlaps {ref}; moving {ref} would take its own caps and crystal along, so the "
+                                      f"other parts cannot simply stay. Move {m} to a free spot in Altium, or place everything again")
+                    return out
+                move[ref] = f"it overlapped {m}, which you moved" if _hit(box(ref), box(m), 0.0) else f"it stood too close to {m}, which you moved"
+                if owner.get(ref) == m:
+                    follow[ref] = m
+                break
+    for ref in sorted(recs):
+        rec = recs[ref]
+        if ref in hand or ref in move or ref not in board or rec.get("ic") not in moved_now:
+            continue
+        limit = XTAL_NEAR_MM if rec["kind"] == "crystal" else rec.get("limit", DECAP_NEAR_MM)
+        if rec["mm"] > limit + DECAP_TOL_MM:
+            what = "crystal" if rec["kind"] == "crystal" else "decoupling cap"
+            move[ref] = f"the {what} was {rec['mm']:.1f} mm from {rec['ic']} pin {rec['pin']} after you moved {rec['ic']} (limit {limit:g} mm)"
+            follow[ref] = rec["ic"]
+    at = {(p["ref"], p["name"]): (p["x_mm"], p["y_mm"]) for p in doc["pads"]}
+    for cap, (xt, xpad, _net, cpad) in sorted(loads.items()):
+        if cap in hand or cap in move or cap not in board or not (xt in moved_now or xt in move):
+            continue
+        a, y = at.get((cap, str(cpad))), at.get((xt, str(xpad)))
+        if xt in move:
+            move[cap] = f"its crystal {xt} was moved too"
+            follow[cap] = follow.get(xt, xt)
+        elif a and y and math.hypot(a[0] - y[0], a[1] - y[1]) > LOAD_NEAR_MM + DECAP_TOL_MM:
+            move[cap] = f"the load cap was {math.hypot(a[0] - y[0], a[1] - y[1]):.1f} mm from {xt}, which you moved (limit {LOAD_NEAR_MM:g} mm)"
+            follow[cap] = xt
+    new = sorted(r for r in by_ref if r not in board and r not in fixed_rule)
+    dropped = sorted(r for r in board if r not in by_ref)
+    rule_moved = sorted(r for r, pose in fixed_rule.items() if r in by_ref and tuple(board.get(r, ())[:3]) != tuple(pose[:3]))
+    out.update(move=move, new=new, dropped=dropped, changed_fp=changed_fp)
+    if not move and not new and not dropped and not rule_moved and not changed_fp:
+        out["unchanged"] = True
+        out["places"] = [{"ref": r, "footprint": by_ref[r]["footprint"], "x": board[r][0], "y": board[r][1], "rot": board[r][2]}
+                         for r in sorted(board) if r in by_ref]
+        return out
+    gap = max(GAP_MM, clearance_mm)
+
+    def kin(a, b):                         # a part and its own cap or crystal, or two of the same part's: the placer's close gap holds between them
+        return owner.get(a) == b or owner.get(b) == a or (owner.get(a) is not None and owner.get(a) == owner.get(b))
+
+    def attempt(move, follow):
+        """Place `move` (the others fixed where they stand); a part of `follow` first goes along with its part. -> (plan, move with words)."""
+        move = dict(move)
+        fixed = {r: tuple(board[r][:3]) for r in board if r in by_ref and r not in move}
+        fixed.update(fixed_rule)
+        depth = {r: (1 if follow[r] in follow or owner.get(r) in follow else 0) for r in follow}      # a crystal before its load caps
+        for ref in sorted(follow, key=lambda r: (depth[r], r)):     # the shift and turn of the hand move, applied to where the part stood (when that spot is free)
+            m = follow[ref]
+            if m not in moved_now or m not in (was or {}) or fp_of(ref) is None:
+                continue
+            (ox, oy, orot), (nx, ny, nrot) = tuple(was[m][:3]), tuple(board[m][:3])
+            turn = (int(nrot) - int(orot)) % 360
+            dx, dy = rot_point(board[ref][0] - ox, board[ref][1] - oy, turn)
+            pose = (round(nx + dx, 4), round(ny + dy, 4), (int(board[ref][2]) + turn) % 360)
+            b = _part_box(fp_of(ref), pose)
+            pads = pads_box(fp_of(ref))
+            copper = _moved(rot_box(pads, pose[2]), pose[0], pose[1]) if pads else b
+            if not _inside(copper, outline, edge_copper_mm) or any(_hit(b, kb, gap) for kb in rules.get("keepouts") or []):
+                continue
+            if any(fp_of(o) is not None and _hit(b, _part_box(fp_of(o), op), min_gap if kin(ref, o) else gap) for o, op in fixed.items()):
+                continue
+            fixed[ref] = pose
+            move[ref] += f"; it went along with {m}"
+        plan = plan_placement(parts, footprints, outline, clearance_mm=clearance_mm, connector_dirs=connector_dirs, edge_copper_mm=edge_copper_mm,
+                              rules={**rules, "fixed": fixed})
+        return plan, move
+
+    def score(plan, move):
+        if plan["errors"]:
+            return (1, 0, 0)
+        poses = {p["ref"]: (p["x"], p["y"], p["rot"]) for p in plan["places"]}
+        return (0, len(decap_distance_warnings(pose_doc(parts, footprints, poses), parts)), len(move))
+
+    tries = [attempt(move, follow)]
+    group = {r: m for r, m in sorted(owner.items()) if r in board and r not in hand and r not in fixed_rule and (m in moved_now or owner.get(m) in moved_now)}
+    if any(r not in move for r in group):          # the whole group of a part moved by hand, shifted with it: its own layout stays as it was
+        whole = dict(move, **{r: f"it belongs to {m if m in moved_now else owner[m]}, which you moved" for r, m in group.items() if r not in move})
+        tries.append(attempt(whole, {**follow, **{r: (m if m in moved_now else owner[m]) for r, m in group.items()}}))
+    plan, move = min(tries, key=lambda t: score(*t))         # fewer findings first, then fewer parts moved; the first on a tie
+    out["move"] = move
+    if plan["errors"]:
+        out["refusal"] = "the parts that must move find no free place among the parts that stay: " + "; ".join(plan["errors"][:3])
+        out["errors"] = plan["errors"]
+        return out
+    out.update(places=plan["places"], warnings=plan["warnings"], findings=plan.get("findings", []))
+    return out
+
+
+def keep_words(res, hand):
+    """The plain sentences of a Place that kept the student's hand moves: what stayed, what moved and why, what was added."""
+    said = []
+    if hand:
+        said.append(f"Kept {', '.join(hand[:12])}{' ...' if len(hand) > 12 else ''} where you placed {'it' if len(hand) == 1 else 'them'} by hand.")
+    if res.get("unchanged"):
+        said.append("Nothing else had to move, so the board was not changed: the other parts and the routing are as they were.")
+        return said
+    said += list(res.get("why_write") or [])          # the design changed: why the board is written although no part had to move
+    said += [f"{r} now has footprint {fp} (the BOM changed); it stays where it was." for r, fp in sorted((res.get("changed_fp") or {}).items())
+             if r not in (res.get("move") or {})]
+    said += [f"Moved {r}: {why}." for r, why in sorted(res.get("move", {}).items())]
+    if res.get("new"):
+        said.append(f"Placed {', '.join(res['new'][:12])}: not on the board yet.")
+    if res.get("dropped"):
+        said.append(f"Removed {', '.join(res['dropped'][:12])}: no longer in the netlist.")
+    said.append("Every other part stayed where it was. The routing was removed (the earlier board is in the backup).")
+    return said

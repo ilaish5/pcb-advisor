@@ -624,10 +624,14 @@ function pvNoteActs(n, page, inRow) {       // the buttons of a step's answer; i
     (n.partial ? btn('Route the rest and leave ' + n.partial.join(', ') + ' open', {size: 'sm', kind: 'line', act: 'altium-step', step: 'route', partial: '1', disabled: pvBusy ? true : undefined,
       title: 'Routes every net that can be routed, keeps those tracks, and leaves ' + n.partial.join(', ') + ' unrouted for you to finish in Altium'}) : '') +
     (n.sizeOffer ? pvSizeBtn(n.sizeOffer, n.sizePrimary) : '') +
+    (n.fullOffer ? btn('Place everything again', {size: 'sm', kind: 'pri', act: 'altium-step', step: 'place', replace: '1', ignorehand: '1', disabled: pvBusy ? true : undefined,
+      title: 'Places every part anew, the parts you moved by hand too, and removes the routing (the board as it is now is copied to .advisor-backup first)'}) : '') +
     ((n.replace || n.again) ? btn(n.againLabel || pvAgainOf(n.replace || n.again), {size: 'sm', kind: 'line', act: 'altium-step', step: n.replace || n.again, replace: '1', disabled: pvBusy ? true : undefined}) : '') +
     (n.closeOffer && n.step ? btn('Close Altium and retry', {size: 'sm', kind: 'pri', act: 'altium-close-retry', step: n.step, docs: (n.closeOffer.docs || []).join('|'), pid: n.closeOffer.pid || '', known: n.closeOffer.docs_known ? '1' : '', disabled: pvBusy ? true : undefined,
       title: 'Closes the stuck Altium (anything unsaved in it is lost), opens it again and runs this step again'}) : '') +
     (n.ignoreHand && !inRow ? pvIgnoreBtn(n.ignoreHand) : '') +
+    (n && n.step === 'place' && n.kind !== 'bad' && typeof S !== 'undefined' && S && S.previous_placement && S.previous_placement.made ? btn('Back to the previous placement', {size: 'sm', kind: 'line', act: 'altium-place-back', disabled: pvBusy ? true : undefined,
+      title: 'Brings back the board as it was before the placement of ' + S.previous_placement.made + ', its routing too; the board as it is now is copied to .advisor-backup first, so the same button leads forward again'}) : '') +
     btn(n.replace ? 'Keep it' : 'Dismiss', {size: 'sm', kind: n.replace ? 'pri' : 'line', act: 'altium-step-dismiss', page});
 }
 function pvStepNote(page, busyOnly, slim) {       // under the header: Altium is working, or what the last step answered
@@ -924,24 +928,44 @@ const pvAsksFirst = (step, replace, outline) => step === 'place' && !replace && 
    A check that fails or cannot be reached never stops Place: the question comes as before and the Place checks everything itself.
    The answer is an object ({can_place, refusal, ...}) so it can carry more later. pvChecking: a second click while it runs does nothing. */
 let pvChecking = false;
-async function pvPlaceRefusal() {
+async function pvPlaceCheck() {       // the whole answer (F5: it also names the parts moved by hand and those not on the board yet), or null
   pvChecking = true;
-  try {
-    const r = await api('/api/altium/place-check', undefined, {soft: true});
-    return r && r.can_place === false && r.refusal && r.refusal.error ? r.refusal : null;
-  } catch (err) { return null; } finally { pvChecking = false; }
+  try { return (await api('/api/altium/place-check', undefined, {soft: true})) || null; } catch (err) { return null; } finally { pvChecking = false; }
 }
+const pvRefusalOf = r => r && r.can_place === false && r.refusal && r.refusal.error ? r.refusal : null;
+async function pvPlaceRefusal() { return pvRefusalOf(await pvPlaceCheck()); }
+/* F5: parts moved by hand in Altium since the last placement: ONE question names them and offers the two ways, each said in one sentence.
+   true: keep the other parts (Place with replace, hand moves kept); 'alt': place everything again (ignore_hand); false: Cancel, nothing changes. */
+const pvNames = a => a.slice(0, 8).join(', ') + (a.length > 8 ? ` and ${a.length - 8} more` : '');
+function pvHandAsk(chk) {
+  const hand = chk.hand, missing = Array.isArray(chk.missing) ? chk.missing : [];
+  const them = hand.length === 1 ? 'it' : 'them';
+  return askConfirm({title: 'Place the parts again?',
+    text: `You moved ${pvNames(hand)} by hand. Keep the other parts where they are: ${hand.length === 1 ? 'it stays' : 'they stay'} where you put ${them}, every other part stays too and only a part in ${them === 'it' ? 'its' : 'their'} way or too far from its chip moves` +
+      (missing.length ? `, and ${pvNames(missing)} ${missing.length === 1 ? 'is' : 'are'} placed` : '') + '; the routing is removed only if something moves. ' +
+      `Place everything again: every part is placed anew, ${pvNames(hand)} too, and the routing is removed.`,
+    confirm: 'Keep the other parts where they are', alt: 'Place everything again'});
+}
+const pvHandOf = chk => chk && Array.isArray(chk.hand) && chk.hand.length ? chk : null;
 async function pvRunStep(step, replace, partial, closeAltium, resize, ignoreHand, discardUnsynced, situs) {
   const c = PV_STEPS[step];
   if (pvBusy || pvChecking) return;
   if (pvAsksFirst(step, replace, pcbOutline)) {
-    const refused = await pvPlaceRefusal();
+    const chk = await pvPlaceCheck();
     if (pvBusy) return;
+    const refused = pvRefusalOf(chk);
     if (refused) { await pvFinish(step, refused, false, {replace: false}); return; }
-    const n = pcbOutline.parts;
-    const ans = await askConfirm({title: 'Place the parts again?', text: `The board already holds ${n === 1 ? '1 placed part' : n + ' placed parts'}. ` + pvAskOf(step),
-      confirm: ignoreHand ? 'Replace the placement, move every part anew' : 'Replace the placement, keep my hand moves'});
-    if (!ans || pvBusy) return;
+    const hand = ignoreHand ? null : pvHandOf(chk);
+    if (hand) {
+      const ans = await pvHandAsk(hand);
+      if (!ans || pvBusy) return;
+      ignoreHand = ans === 'alt';
+    } else {
+      const n = pcbOutline.parts;
+      const ans = await askConfirm({title: 'Place the parts again?', text: `The board already holds ${n === 1 ? '1 placed part' : n + ' placed parts'}. ` + pvAskOf(step),
+        confirm: ignoreHand ? 'Replace the placement, move every part anew' : 'Replace the placement, keep my hand moves'});
+      if (!ans || pvBusy) return;
+    }
     replace = true;
   }
   pvLastRun[step] = {resize: resize || null, ignoreHand: !!ignoreHand, discardUnsynced: !!discardUnsynced, situs: !!situs, replace: !!replace};
@@ -960,6 +984,12 @@ async function pvRunStep(step, replace, partial, closeAltium, resize, ignoreHand
     const found = String(r.error || '').replace(/^Altium refused a step: /, '').replace(/; nothing was changed[^]*$/, '').split('. ')[0].replace(/\.$/, '');
     const what = step === 'route' ? (pvKeepsHand() && !ignoreHand ? 'Route again, keep my hand routing' : 'Route again, remove hand routing') : step === 'place' ? (ignoreHand ? 'Replace the placement, move every part anew' : 'Replace the placement, keep my hand moves') : 'Replace the drawing, lose my hand edits';
     const first = r.done_first ? r.done_first + ' ' : '';
+    const hand = step === 'place' && !ignoreHand ? pvHandOf(await pvPlaceCheck()) : null;       // F5: the same one question as before the run
+    if (hand) {
+      const pick = await pvHandAsk(hand);
+      if (pick && !pvBusy) return pvRunStep(step, true, partial, closeAltium, resize, pick === 'alt', discardUnsynced, situs);
+      return;
+    }
     const ans = await askConfirm({title: step === 'route' ? 'Route the board again?' : step === 'place' ? 'Place the parts again?' : 'Draw again?',
       text: first + (found ? found.charAt(0).toUpperCase() + found.slice(1) + '. ' : '') + pvAskOf(step), confirm: what});
     if (ans) return pvRunStep(step, true, partial, closeAltium, resize, ignoreHand, discardUnsynced, situs);
@@ -997,7 +1027,7 @@ async function pvFinish(step, r, lost, flags) {      // the answer of a step (fr
     else if (r && r.gone) pvNote[c.page] = {kind: 'warn', text: 'The step ended while this page was loading, and its answer went to the page that started it. Look at the board in Altium, and at the chat, before starting it again.'};       // ended, not "succeeded": this page never saw the answer
     else if (r && r.stopped) pvNote[c.page] = {kind: 'warn', stopped: true, text: (pvPrepNames(r) ? 'Altium ' + pvPrepNames(r) + '. ' : '') + r.message};       // Stop: "Stopped after <step>; nothing after it ran."
     else if (r && r.outcome && r.outcome.rejected) pvNote[c.page] = {kind: 'warn', text: first + (r.error || r.summary || r.outcome.message || ''), outcome: r.outcome, raw: r.summary_raw || r.error || '', warnings: r.warnings || [], fix: r.warning_fix, from: 0};       // a rejected route always raises: its outcome is shown, with the error text inside it (U4)
-    else if (!r || r.error) pvNote[c.page] = {kind: 'bad', text: first + ((r && r.error) || 'no answer from the server'), partial: r && Array.isArray(r.partial_offer) && r.partial_offer.length ? r.partial_offer : undefined, sizeOffer: r && Array.isArray(r.size_offer) && r.size_offer.length === 2 ? r.size_offer : undefined, closeOffer: r && r.close_offer ? r.close_offer : undefined, saveOffer: r && r.save_offer ? {kind: r.save_kind, byHand: r.save_by_hand, step, replace: !!(flags && flags.replace), partial: !!(flags && flags.partial)} : undefined, reloadOffer: r && r.reload_offer ? r.reload_offer : undefined};
+    else if (!r || r.error) pvNote[c.page] = {kind: 'bad', text: first + ((r && r.error) || 'no answer from the server'), partial: r && Array.isArray(r.partial_offer) && r.partial_offer.length ? r.partial_offer : undefined, sizeOffer: r && Array.isArray(r.size_offer) && r.size_offer.length === 2 ? r.size_offer : undefined, closeOffer: r && r.close_offer ? r.close_offer : undefined, saveOffer: r && r.save_offer ? {kind: r.save_kind, byHand: r.save_by_hand, step, replace: !!(flags && flags.replace), partial: !!(flags && flags.partial)} : undefined, reloadOffer: r && r.reload_offer ? r.reload_offer : undefined, fullOffer: step === 'place' && r && r.full_offer ? true : undefined};
     else pvNote[c.page] = {kind: pvResultTone(step, r), text: 'Altium: ' + (pvPrepNames(r) ? pvPrepNames(r) + ', then: ' : '') + (r.summary || 'done.'), warnings: r.warnings || [], fix: r.warning_fix, items: Array.isArray(r.warning_items) ? r.warning_items : undefined, sizeOffer: Array.isArray(r.size_offer) && r.size_offer.length === 2 ? r.size_offer : undefined, from: c.page === 'outputs' ? 0 : c.page === 'rules' ? 999 : undefined, step};       // outputs: all warnings are listed; rules: the summary already says each one, so the list adds none
     if (pvNote[c.page] && step === 'place' && r && !r.error && !r.needs_replace) {       // C28: the count of warnings of the last placement; a different count after Place again is explained, not left as a riddle
       const now = Array.isArray(r.warning_items) ? r.warning_items.length : (r.warnings || []).length;
@@ -1005,7 +1035,7 @@ async function pvFinish(step, r, lost, flags) {      // the answer of a step (fr
       pvPlaceWarned = {project: PROJECT, n: now};
     }
     if (pvNote[c.page] && step === 'draw' && r && r.unsynced_offer) Object.assign(pvNote[c.page], {kind: 'warn', unsyncedOffer: true});       // saved edits in Altium not taken in: refused before any confirm; Update from Altium, or Draw anyway
-    if (pvNote[c.page] && (step === 'place' || step === 'route') && r && !r.error && Array.isArray(r.kept_by_hand) && r.kept_by_hand.length) pvNote[c.page].ignoreHand = step;       // hand work was kept: one secondary button to do it all anew
+    if (pvNote[c.page] && step === 'route' && r && !r.error && Array.isArray(r.kept_by_hand) && r.kept_by_hand.length) pvNote[c.page].ignoreHand = step;       // hand routing was kept: one secondary button to do it all anew (Place asks its one question before the run instead, F5)
     if (pvNote[c.page] && step === 'route' && !(r && r.error) && (r.warnings || []).some(w => String(w).startsWith('crystal rule, open finding'))) {
       Object.assign(pvNote[c.page], {kind: 'warn', replace: 'route', againLabel: 'Route again'});       // R3 / W31: drawn, with the crystal finding open: one click to route again, one to keep it
     }
@@ -1070,6 +1100,25 @@ onAct('altium-save-board', async (el, d) => {       // the click is the consent:
   if (!r || r.error) { toast((r && r.error) || "Couldn't save in Altium.", null, {bad: true}); return; }
   const last = pvLastRun[d.step] || {};
   await pvRunStep(d.step, d.replace === '1', d.partial === '1', false, last.resize, d.ignorehand === '1' || !!last.ignoreHand, !!last.discardUnsynced, !!last.situs);       // the same click as the refused one (resize and ignoreHand as it was)
+});
+/* F5 B: "Back to the previous placement" in the Place result, shown while the server knows a real earlier placement (S.previous_placement, also after a reload). */
+onAct('altium-place-back', async el => {
+  if ((el && el.disabled) || pvBusy || pvChecking) return;
+  let prev = null;
+  try { prev = await api('/api/altium/previous-placement', undefined, {soft: true}); } catch (err) { prev = null; }
+  if (!prev || !prev.offer) { toast('There is no earlier placement to go back to.'); return; }
+  if (prev.changed && !(await askConfirm({title: 'Back to the previous placement?',
+    text: `The board changed after that placement: going back removes ${prev.what}. The board as it is now is copied to .advisor-backup first, and the same button brings it back.`,
+    confirm: 'Go back'}))) return;
+  if (pvBusy || pvChecking) return;
+  pvChecking = true;       // a second click (or a step button) does nothing while Altium puts the board back
+  let r = null;
+  try { r = await api('/api/altium/place-back', prev.changed ? {changed_ok: true} : {}, {soft: true}); } catch (err) { r = null; } finally { pvChecking = false; }
+  pvNote.pcb = r && !r.error ? {kind: 'ok', text: r.message, warnings: [], step: 'place', at: Date.now()}
+    : {kind: 'bad', text: (r && r.error) || 'no answer from the server', step: 'place', at: Date.now()};
+  try { await refresh(true); } catch (err) { /* the note still says what happened */ }
+  pcbSvgCache = {key: '', text: ''}; pvPcbErr = '';
+  renderCenter(true);
 });
 onAct('altium-reload-board', async (el, d) => {       // the click is the consent: Altium closes the board without saving, the file on disk stays
   if (el.disabled || pvBusy) return;

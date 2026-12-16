@@ -1848,6 +1848,9 @@ def draw_summary(res):
 
 
 def place_summary(res):
+    if res.get("keep_said"):         # F5: a Place that kept the student's hand moves says what stayed, what moved and why
+        head = "" if res.get("unchanged") else f"{len(res['placed'])} parts written to the board, saved and checked against the netlist. "
+        return head + " ".join(res["keep_said"]) + _warn_tail(res)
     return (f"{len(res['placed'])} parts placed" + (", outline created" if res["outline_created"] else ", outline kept")
             + ", saved and checked against the netlist" + _warn_tail(res))
 
@@ -2121,7 +2124,9 @@ def place_check(project):
         why = step_refusal(project, "place")
         if why:
             return {**out, "can_place": False, "refusal": {"error": why}}
-        bridge.place_check(project, step_plan(project, "place"))
+        state = bridge.place_check(project, step_plan(project, "place"))
+        if isinstance(state, dict):         # F5: the parts moved by hand and those not on the board yet: the page's one question names them
+            out.update({k: list(state.get(k) or []) for k in ("hand", "moved_now", "missing", "flipped")})
     except (bridge.BridgeError, bridge.AltiumReadError, OSError) as exc:
         if isinstance(exc, bridge.BridgeError) and not NEEDS_LIBRARY.search(str(exc)):       # a part missing from the library: the button builds it first
             return {**out, "can_place": False, "refusal": {"error": button_words(str(exc))}}
@@ -2526,6 +2531,8 @@ def _step_failed(project, sess, step, done, current, exc, unexpected):
                 body["error"] = exc.short       # only the step's own error is replaced: a preparation's "<prep> failed ... step not done" stays
             body["save_by_hand"] = exc.by_hand
             body["save_kind"] = exc.save_kind
+    if final and not unexpected and step == "place" and getattr(exc, "full_offer", False):
+        body["full_offer"] = True           # F5: the kept parts cannot stay: the page offers "Place everything again" (the click is the consent)
     if not unexpected and getattr(exc, "reload_offer", False):
         body["reload_offer"] = exc.reload_offer         # a step stopped half-way and the board is still open in Altium: the page offers Reload the board from disk
     if final and not unexpected and needs_replace(exc):
@@ -4874,6 +4881,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, {"exports": files})
         if path == "/api/library/progress":          # what the running library build is doing now (the BOM page's live line)
             return self._send(200, dict(LIB_PROGRESS.get(self.project()) or {"running": False}))
+        if path == "/api/altium/previous-placement":        # read only: the earlier board Back would bring back, and what going back removes
+            from altium import bridge
+            prev = bridge.previous_placement(self.project(), detail=True)
+            return self._send(200, {"offer": bool(prev), **(prev or {})})
         if path == "/api/altium/place-check":        # read only: the refusal a Place would give before Altium is asked anything (the page asks it before its question)
             return self._send(200, place_check(self.project()))
         if path == "/api/altium/step-status":        # the live list of the button run for this project (see step_status); take=1 reads a finished run once
@@ -6058,6 +6069,19 @@ class Handler(BaseHTTPRequestHandler):
             finally:
                 STEP_LOCK.release()
             return self._send(200, {"ok": True, "saved": saved})
+
+        if path == "/api/altium/place-back":      # "Back to the previous placement" (the click, and the one confirm when the board changed, is the consent)
+            from altium import bridge
+            if not STEP_LOCK.acquire(blocking=False):
+                return self._send(409, {"error": "Altium is busy with another step; try again when it is done."})
+            try:
+                with project_busy(proj):
+                    res = bridge.place_back(proj, changed_ok=_truthy(data.get("changed_ok")))
+            except bridge.BridgeError as exc:
+                return self._send(409, {"error": str(exc), **({"save_offer": True} if getattr(exc, "save_offer", False) else {})})
+            finally:
+                STEP_LOCK.release()
+            return self._send(200, res)
 
         if path == "/api/altium/reload-board":    # "Reload the board from disk": Altium closes the board without saving (the click is the consent)
             from altium import bridge
