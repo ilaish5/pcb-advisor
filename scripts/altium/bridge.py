@@ -4153,6 +4153,12 @@ def place_pcb(project, replace=False, keep_hand=True):
     prj = _linked(project)
     pcb = _project_pcb(project)
     from altium import route_cache
+    plan_file = pathlib.Path(store.pdir(project)) / route_cache.NAME
+    try:
+        kept_plan = plan_file.read_bytes() if plan_file.is_file() else None      # F5: back on disk only if the board is not written
+    except OSError:
+        kept_plan = None
+    route_cache.clear(store.pdir(project))      # a placed board never keeps an old route plan
     lp = library_paths(project)
     parts = _netlist_parts(project)
     _place_file_refusals(project, prj, parts)
@@ -4164,18 +4170,19 @@ def place_pcb(project, replace=False, keep_hand=True):
     fit = board_fit_check(project)                       # the same estimate the BOM approval gave; the figures also go in the refusal
     items = constraints.confirmed(store.load_idea(project))      # the SAVED idea: only what the student confirmed with Save
     import project as projects_mod
-    try:
-        res = place_on(prj, pcb, lp["pcblib"], parts, size=_board_size(project), clearance_mm=_clearance_mm(project), replace=replace,
-                       layers=projects_mod.layers(project), constraint_items=items, refs_lines=constraints.known_refs(project) if items else None,
-                       keep_hand=keep_hand,
-                       model_said={m.get("footprint") for m in store.library_manifest(project).values()
-                                   if isinstance(m, dict) and m.get("model3d") == "unaligned" and m.get("footprint")})
-    except Exception:
-        route_cache.clear(store.pdir(project))      # a stopped placement may have written the board: never an old route plan on it
-        raise
-    if not res.get("unchanged"):        # F5: a Keep that had nothing to move wrote nothing, so the board's route plan still holds
-        _backup_route_cache(project, res.get("backup"))      # the plan of the board before: it comes back with that board
-        route_cache.clear(store.pdir(project))      # a placed board never keeps an old route plan
+    res = place_on(prj, pcb, lp["pcblib"], parts, size=_board_size(project), clearance_mm=_clearance_mm(project), replace=replace,
+                   layers=projects_mod.layers(project), constraint_items=items, refs_lines=constraints.known_refs(project) if items else None,
+                   keep_hand=keep_hand,
+                   model_said={m.get("footprint") for m in store.library_manifest(project).values()
+                               if isinstance(m, dict) and m.get("model3d") == "unaligned" and m.get("footprint")})
+    if kept_plan is not None:
+        try:
+            if res.get("unchanged"):       # F5: a Keep that had nothing to move wrote nothing: the board's route plan still holds
+                plan_file.write_bytes(kept_plan)
+            else:                          # the plan of the board before goes into its backup: it comes back with that board
+                _backup_route_cache(project, res.get("backup"), kept_plan)
+        except OSError:
+            pass
     if not res["problems"]:
         facts = _record_board_facts(project, pcb, outline=res["outline"])
         res["warnings"] = _unmet_requirements(project, facts) + list(res["warnings"])
@@ -4258,14 +4265,18 @@ def _mark_done(backup, pcb):
     _mark_update(backup, done=True, after=_sha(pcb))
 
 
-def _backup_route_cache(project, backup):
-    """The route plan kept for the board before a write goes into that board's backup (the plan is keyed by the board's bytes)."""
+def _backup_route_cache(project, backup, data=None):
+    """The route plan kept for the board before a write (`data`: its bytes, else the file now) goes into that board's backup (the plan
+    is keyed by the board's bytes)."""
     from altium import route_cache
     src = pathlib.Path(store.pdir(project)) / route_cache.NAME
-    if not backup or _mark(backup) is None or not src.is_file():
+    if not backup or _mark(backup) is None or (data is None and not src.is_file()):
         return
     try:
-        shutil.copy2(src, pathlib.Path(backup) / route_cache.NAME)
+        if data is None:
+            shutil.copy2(src, pathlib.Path(backup) / route_cache.NAME)
+        else:
+            (pathlib.Path(backup) / route_cache.NAME).write_bytes(data)
         _mark_update(backup, route_cache=True)
     except OSError:
         pass
