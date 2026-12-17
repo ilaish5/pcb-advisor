@@ -4688,9 +4688,8 @@ def route_on(prj, pcb, replace=False, seconds=None, keep_partial=False, pitch=0.
                        fills=[f for f in doc.get("fills", []) if f.get("in_component")],
                        regions=[g for g in doc.get("regions", []) if g.get("in_component")])
             shape = _shape_differs(pcb, box) if (pour_net or planes) else None
-        else:           # hand work stays: nothing is poured again, the pour as it is stays, is an obstacle to every other net, joins no net, and is never deleted
-            rules = dict(rules, pour_fixed=True)
-            pour_net = None
+        else:           # hand work stays: no new pour; the pour as it is stays, joins no net, is never deleted, and is no obstacle (route_commands
+            pour_net = None     # ends with REPOUR: Altium pours it again around the new tracks with its own clearance; see route.fixed_shapes)
     if rest_nets and not only:
         raise BridgeError("The open nets (" + ", ".join(map(str, rest_nets[:5])) + ") are not nets of the board file: nothing was changed. Check the board again, then route the rest.")
     if stuck and not rest_nets:          # the student agreed to leave nets open: these stay open, they are never drawn narrower than their rule
@@ -4736,7 +4735,7 @@ def route_on(prj, pcb, replace=False, seconds=None, keep_partial=False, pitch=0.
     shown = {names.get(n, n): w for n, w in plan["widths"].items()}
     pour_skipped = ""
     res = {"routed": plan["routed"], "failed": plan["failed"], "tracks": plan["stats"]["tracks"], "vias": plan["stats"]["vias"],
-           "stats": plan["stats"], "rules": {k: v for k, v in rules.items() if k not in ("net_width", "net_current", "net_estimate", "pour_fixed")}, "widths": shown, "backup": "", "problems": [],
+           "stats": plan["stats"], "rules": {k: v for k, v in rules.items() if k not in ("net_width", "net_current", "net_estimate")}, "widths": shown, "backup": "", "problems": [],
            "restored": False, "drc_before": drc_before, "drc_after": {}, "drills": [], "written": False, "pour": pour_net, "pour_warning": pour_skipped,
            "pour_warnings": [], "capability_warnings": cap_warn, "drc_line": "unchecked (not run)", "drc_clean": False,
            "keepouts_held": len(py_keepouts), "planes": dict(planes), "layers": layers,

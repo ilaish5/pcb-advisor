@@ -195,38 +195,13 @@ def _both(layer):
     return (TOP,) if layer == 1 else (BOT,) if layer == 32 else (TOP, BOT) if layer == KEEPOUT_LAYER else (MID2,) if layer == 3 else ()
 
 
-def _pour_strips(g, step=0.1):
-    """Rectangles (x0, y0, x1, y1) that cover the copper of one poured piece (outline g["points_mm"] minus g["holes"], even-odd), in strips
-    `step` mm high: the piece's holes stay free (other nets' pads and tracks sit in them), a bounding box would not."""
-    rings = [r for r in [g["points_mm"]] + [h for h in g.get("holes") or () if len(h) > 2] if len(r) > 2]
-    y0, y1 = _pts_rect(g["points_mm"])[1], _pts_rect(g["points_mm"])[3]
-    out, n = [], max(1, int(math.ceil((y1 - y0) / step)))
-    for k in range(n):
-        a, b = y0 + k * step, min(y1, y0 + (k + 1) * step)
-        spans = []
-        for y in (a, (a + b) / 2, b):
-            xs = []
-            for r in rings:
-                for i in range(len(r)):
-                    (xa, ya), (xb, yb) = r[i], r[(i + 1) % len(r)]
-                    if (ya <= y < yb) or (yb <= y < ya):
-                        xs.append(xa + (y - ya) * (xb - xa) / (yb - ya))
-            xs.sort()
-            spans += [(xs[j], xs[j + 1]) for j in range(0, len(xs) - 1, 2)]
-        merged = []
-        for lo, hi in sorted(spans):
-            if merged and lo <= merged[-1][1]:
-                merged[-1][1] = max(merged[-1][1], hi)
-            elif hi > lo:
-                merged.append([lo, hi])
-        out += [(lo, a, hi, b) for lo, hi in merged]
-    return out
-
-
 def fixed_shapes(doc, rules):
     """Every piece of copper (and keep-out) that is on the board before routing, as
     {"kind": pad|copper|hole|keepout, "tag", "net", "layers", "geo", "smd"}; geo is ("rect", box), ("seg", a, b, half width) or
-    ("circ", centre, radius). Copper of a poured polygon is not fixed (it is poured again around the tracks), unless rules["pour_fixed"] (nothing is poured again)."""
+    ("circ", centre, radius). Copper of a poured polygon is never fixed: every route write ends with a pour (POLY) or REPOUR before
+    PCBSAVE (route_commands), so Altium pours it again around the new tracks with its own clearance. What still holds a track off is
+    kept: keep-out regions and fills, copper regions and fills that are not a pour, and footprint copper. A ground pad that is joined
+    by a kept pour alone and that a new track cuts off is not hidden: the saved board's own open-net check and Altium's DRC name it."""
     out = []
     for p in doc.get("pads", []):
         if "x_mm" not in p:
@@ -275,13 +250,6 @@ def fixed_shapes(doc, rules):
             k = "keepout" if g["layer"] == KEEPOUT_LAYER else "copper"
             out.append({"kind": k, "tag": "region", "net": g.get("net") if k == "copper" else None, "layers": lay, "smd": False,
                         "geo": ("rect", _pts_rect(g["points_mm"]))})
-    if rules.get("pour_fixed"):       # a run that does not pour again (the rest run): the copper as poured is there, other nets keep off it
-        for g in doc.get("regions", []):
-            lay = _both(g.get("layer"))
-            if lay and g.get("layer") in (1, 32) and g.get("polygon") and not g.get("in_component") and g.get("kind", 0) == 0 and len(g.get("points_mm") or ()) > 2:
-                net = g.get("polygon_net") or g.get("net")
-                for r in _pour_strips(g):
-                    out.append({"kind": "copper", "tag": "pour", "net": net, "layers": lay, "smd": False, "geo": ("rect", r)})
     for v in doc.get("vias", []):
         out.append({"kind": "copper", "tag": "via", "net": v.get("net"), "layers": (TOP, BOT), "smd": False,
                     "geo": ("circ", (v["x_mm"], v["y_mm"]), (v.get("dia_mm") or 0) / 2)})
