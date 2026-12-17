@@ -730,7 +730,7 @@ function altiumGateApply(root) {
   // a button the page itself already holds (no parts yet, no project linked, busy) keeps its own reason: that is the step to take first, and
   // opening Altium would not free it
   const els = [...root.querySelectorAll(ALTIUM_ACTS.map(a => `[data-act="${a}"]`).join(','))]
-    .filter(el => el.dataset.altiumGated || el.getAttribute('aria-disabled') !== 'true');
+    .filter(el => (el.dataset && el.dataset.altiumGated) || !el.getAttribute || el.getAttribute('aria-disabled') !== 'true');
   if (!els.length) return 0;
   const why = altiumReachText();
   els.forEach(el => { el.disabled = true; el.setAttribute('aria-disabled', 'true'); el.title = why; el.dataset.altiumGated = '1'; });
