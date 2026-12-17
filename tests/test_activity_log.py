@@ -244,3 +244,11 @@ def test_the_project_menu_has_one_export_entry():
     shell = (root / "shell.js").read_text(encoding="utf-8")
     assert shell.count("act: 'activity-export'") == 1
     assert "/api/activity/export" in (root / "views" / "pages.js").read_text(encoding="utf-8")
+
+
+def test_the_rerun_join_keeps_the_calls_elif_with_its_own_if():
+    import pathlib
+    src = (pathlib.Path(__file__).resolve().parents[1] / "scripts" / "serve.py").read_text(encoding="utf-8")
+    i = src.index('u2["calls"] = u1["calls"] + u2["calls"]')
+    nxt = src[i:].split("\n")[1].strip()
+    assert nxt.startswith("elif isinstance(u2, dict)"), nxt

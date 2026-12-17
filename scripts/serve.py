@@ -3778,12 +3778,12 @@ def _turn_contract(proj, res, text, generated, review, cancel, rerun):
                 u1, u2 = res.get("usage"), out.get("usage")
                 if isinstance(u1, dict) and isinstance(u2, dict) and isinstance(u1.get("calls"), list) and isinstance(u2.get("calls"), list):
                     u2["calls"] = u1["calls"] + u2["calls"]
-                if isinstance(u1, dict) and isinstance(u2, dict) and isinstance(u1.get("activity_calls"), list):
-                    u2["activity_calls"] = u1["activity_calls"] + list(u2.get("activity_calls") or [])     # activity.jsonl: both runs
                 elif isinstance(u2, dict) and not (isinstance(u1, dict) and u1.get("stream") and not u1.get("calls")):
                     u2["calls_dropped"] = True        # the first run's calls are not known: the guard must not call its writes foreign
                 if isinstance(u1, dict) and u1.get("calls_dropped") and isinstance(u2, dict):
                     u2["calls_dropped"] = True
+                if isinstance(u1, dict) and isinstance(u2, dict) and isinstance(u1.get("activity_calls"), list):       # after the calls chain: never its elif
+                    u2["activity_calls"] = u1["activity_calls"] + list(u2.get("activity_calls") or [])     # activity.jsonl: both runs
         return out, still
     except Exception as exc:       # noqa: BLE001 - the check never costs the reply
         print(f"[contract] not checked: {type(exc).__name__}: {exc}", file=sys.stderr, flush=True)
