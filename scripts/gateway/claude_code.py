@@ -65,6 +65,16 @@ def _result_text(part):
 
 
 _clip_input = events.clip_input
+FULL_CUT = 20000                # one tool result kept for the project's activity log (activity.jsonl)
+MAX_FULL_CALLS = 2000
+
+
+def _full_text(part):
+    c = part.get("content")
+    if isinstance(c, list):
+        c = " ".join(str(x.get("text", "")) for x in c if isinstance(x, dict))
+    c = str(c or "")
+    return c if len(c) <= FULL_CUT else c[:FULL_CUT] + f"...[cut: {len(c) - FULL_CUT} more of {len(c)} chars]"
 
 
 class _Turn:
@@ -79,6 +89,7 @@ class _Turn:
         self.runs = []                  # script runs: {"id", "label", "failed"}
         self.calls_dropped = 0
         self.calls = []                 # every tool call for the debug record: {"id", "tool", "input", "result", "failed"}
+        self.full = []                  # the same calls for the activity log: input and result in full (activity.py cuts each field)
         self.denied = {}                # tool_use_id (or an index key) -> entry
         self.result = None
         self.events = 0                 # JSON event lines seen: tells a stream from plain text
@@ -123,6 +134,8 @@ class _Turn:
                     name, inp = str(part.get("name") or ""), part.get("input") or {}
                     self.uses[part.get("id")] = (name, inp)
                     lab = events.label(name, inp)
+                    if len(self.full) < MAX_FULL_CALLS:
+                        self.full.append({"id": part.get("id"), "ts": events.now_iso(), "tool": name, "label": lab, "input": inp})
                     if len(self.calls) < MAX_CALLS:
                         self.calls.append({"id": part.get("id"), "ts": events.now_iso(), "tool": name, "label": lab, "input": _clip_input(inp), "failed": False})
                     else:
@@ -140,6 +153,10 @@ class _Turn:
             content = (ev.get("message") or {}).get("content")
             for part in content if isinstance(content, list) else []:
                 if isinstance(part, dict) and part.get("type") == "tool_result":
+                    for call in self.full:
+                        if call["id"] == part.get("tool_use_id"):
+                            call.update(result=_full_text(part), failed=_result_failed(part), error=bool(part.get("is_error")),
+                                        result_ts=events.now_iso())
                     for call in self.calls:
                         if call["id"] == part.get("tool_use_id"):
                             call["result"] = _result_text(part)
@@ -199,6 +216,8 @@ class _Turn:
             meta["calls"] = [{k: v for k, v in c.items() if k != "id"} for c in self.calls]
             if self.calls_dropped:
                 meta["calls_dropped"] = self.calls_dropped
+        if self.full:
+            meta["activity_calls"] = [{k: v for k, v in c.items() if k != "id"} for c in self.full]
         den = self.denials()
         if den:
             meta["denied"] = den

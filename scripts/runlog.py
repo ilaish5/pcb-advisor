@@ -45,6 +45,7 @@ USAGE_ROLL = 5 * 1024 * 1024    # usage-log.jsonl becomes usage-log.1.jsonl (one
 KEEP_REPORTS = 5
 NO_PROJECT_FIELDS = ("view", "name", "text", "id", "act", "level", "choice", "ok", "session")      # all a project-less page event may leave in the run log
 NO_TEXT_KINDS = ("queued", "message", "answer")      # chat text only ever goes to a project's usage log
+ACTIVITY_KINDS = ("exception", "crash", "chat", "report")     # run-log kinds with a project that also go to its activity.jsonl
 
 
 def log_dir():
@@ -109,6 +110,10 @@ def event(kind, **fields):
             _prune(d)
             with open(d / f"run-{now.date().isoformat()}.jsonl", "a", encoding="utf-8", newline="\n") as fh:
                 fh.write(line + "\n")
+        if fields.get("project") and isinstance(fields["project"], str) and (
+                kind in ACTIVITY_KINDS or (kind == "request" and (fields.get("status") or 0) >= 400)):
+            import activity             # the server's failures and chat phases of a project also go to its timeline (never pruned)
+            activity.add(fields["project"], "system", str(kind), {k: v for k, v in fields.items() if k != "project"})
     except Exception:
         pass
 
@@ -218,6 +223,8 @@ def usage(project, kind, **fields):
                 pass
             with open(target, "a", encoding="utf-8", newline="\n") as fh:
                 fh.write(line + "\n")
+        import activity
+        activity.from_usage(project, str(kind), fields)        # the full texts (up to activity.FIELD_MAX), in the project's timeline
     except Exception:
         pass
 
@@ -617,6 +624,7 @@ logs/server-output-*.log what the server printed to the console: this project's 
 project/*-log*.jsonl    per-project logs: usage (clicks, views, messages, answers, steps), turns (agent tool calls and results),
                         altium, bom, library, sheet, supply, lineage; rotated files too
 project/proposals.jsonl proposals the agent made and what was decided
+project/activity.jsonl  the whole project in one time-ordered file: user, agent (every tool call in full), altium, chat, system
 project/chats/          full chat transcripts
 state/                  project.json, idea.json, bom.json, netlist/*.json, notes.md, design-model.json (no datasheets, PDFs or Altium files)
 """
@@ -692,7 +700,7 @@ def _fill_project_report(z, project):
     if not base.is_dir():
         z.writestr("project-error.txt", f"no project folder named {project}")
         return
-    for f in sorted([*base.glob("*-log*.jsonl"), base / "proposals.jsonl"]):
+    for f in sorted([*base.glob("*-log*.jsonl"), base / "proposals.jsonl", base / "activity.jsonl"]):
         if f.is_file():
             _add_capped(z, f, f"project/{f.name}")
     if (base / "chats").is_dir():

@@ -307,14 +307,14 @@ function reportFileName(r) {
   const plain = /filename="([^"]+)"/i.exec(d);
   return plain ? plain[1] : 'pcb-advisor-report.zip';
 }
-onAct('report-project', async () => {
+async function pgDownloadZip(endpoint, what) {
   if (!PROJECT || PG_PROJ_REPORT_BUSY) return;
   PG_PROJ_REPORT_BUSY = true; render(true);
-  toast('Preparing the report...');
+  toast('Preparing the ' + what + '...');
   try {
-    const r = await fetch('/api/report/project?project=' + encodeURIComponent(PROJECT), {headers: {'X-PCB-Report': '1'}});
+    const r = await fetch(endpoint + '?project=' + encodeURIComponent(PROJECT), {headers: {'X-PCB-Report': '1'}});
     if (!r.ok) {
-      let msg = 'The report could not be made (' + r.status + ')';
+      let msg = 'The ' + what + ' could not be made (' + r.status + ')';
       try { const j = await r.json(); if (j && j.error) msg = j.error; } catch (e) { /* keep the status text */ }
       toast(msg);
       return;
@@ -324,11 +324,14 @@ onAct('report-project', async () => {
     a.href = url; a.download = reportFileName(r);
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 10000);
-    toast('Report downloaded: ' + a.download);
+    toast('Downloaded: ' + a.download);
   } catch (err) {
-    toast('The report could not be made: ' + (err && err.message ? err.message : err));
+    toast('The ' + what + ' could not be made: ' + (err && err.message ? err.message : err));
   } finally { PG_PROJ_REPORT_BUSY = false; render(true); }
-});
+}
+onAct('report-project', () => pgDownloadZip('/api/report/project', 'report'));
+/* the project's full activity log (activity.jsonl, every per-project log and the chats) as a zip */
+onAct('activity-export', () => pgDownloadZip('/api/activity/export', 'activity log'));
 onAct('report-save', async () => {
   PG_REPORT_BUSY = true; render(true);
   try { PG_REPORT = await api('/api/report', {}); } finally { PG_REPORT_BUSY = false; render(true); }

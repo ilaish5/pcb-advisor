@@ -3778,6 +3778,8 @@ def _turn_contract(proj, res, text, generated, review, cancel, rerun):
                 u1, u2 = res.get("usage"), out.get("usage")
                 if isinstance(u1, dict) and isinstance(u2, dict) and isinstance(u1.get("calls"), list) and isinstance(u2.get("calls"), list):
                     u2["calls"] = u1["calls"] + u2["calls"]
+                if isinstance(u1, dict) and isinstance(u2, dict) and isinstance(u1.get("activity_calls"), list):
+                    u2["activity_calls"] = u1["activity_calls"] + list(u2.get("activity_calls") or [])     # activity.jsonl: both runs
                 elif isinstance(u2, dict) and not (isinstance(u1, dict) and u1.get("stream") and not u1.get("calls")):
                     u2["calls_dropped"] = True        # the first run's calls are not known: the guard must not call its writes foreign
                 if isinstance(u1, dict) and u1.get("calls_dropped") and isinstance(u2, dict):
@@ -4513,6 +4515,26 @@ class Handler(BaseHTTPRequestHandler):
         return self._send(200, data, "application/zip", {
             "Content-Disposition": _disposition("attachment", zpath.name, ascii_name)})
 
+    def _activity_export(self):
+        """GET /api/activity/export?project=<name>: activity.jsonl, every per-project log and the chats of that project as one zip
+        (activity.export_zip). Made in memory, nothing kept; same-origin only, like the report."""
+        import activity
+        name = self.query("project")
+        site = self.headers.get("Sec-Fetch-Site") or ""
+        if self._cross_origin() or not (site in ("same-origin", "none") or self.headers.get("X-PCB-Report") == "1"):
+            return self._send(403, {"error": "forbidden"})
+        if not runlog.project_ok(name):
+            return self._send(404, {"error": "no such project"})
+        try:
+            data = activity.export_zip(name)
+        except Exception as exc:
+            runlog.exception("exception", exc, where="activity.export", project=name)
+            return self._send(500, {"error": f"The activity log could not be exported ({type(exc).__name__}: {exc})"})
+        stamp = time.strftime("%Y%m%d-%H%M%S")
+        ascii_name = "pcb-advisor-activity-" + (re.sub(r"[^A-Za-z0-9._-]+", "_", name).strip("_") or "project") + "-" + stamp + ".zip"
+        return self._send(200, data, "application/zip", {
+            "Content-Disposition": _disposition("attachment", f"pcb-advisor-activity-{name}-{stamp}.zip", ascii_name)})
+
     def _send_ui_static(self, rel):
         """GET /ui/<rel>: any file under ui_dir with an allowed extension (scripts, styles, images, fonts, json).
         Anything that resolves outside ui_dir is refused (403); unknown extensions and missing files are 404."""
@@ -4741,6 +4763,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(422, {"error": str(exc)})
         if path == "/api/report/project":      # the tester's one button: this project's activity zip, as a download
             return self._report_project()
+        if path == "/api/activity/export":     # the project's full activity log (activity.jsonl, every log, the chats) as a zip
+            return self._activity_export()
         if path == "/api/report":              # downloads one report made earlier; making one is POST only
             return self._report(make=False)
         if path == "/api/doctor":                  # the same list as `pcb.py doctor --json`; ?refresh=1 runs it again

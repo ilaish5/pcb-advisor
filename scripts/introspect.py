@@ -81,6 +81,11 @@ def record(project, session, kind, res, seconds, reply="", applied=0, proposed=0
         store.append(project, LOG, rec)
     except OSError:
         pass                        # a full disk must not lose the answer the student is waiting for
+    try:
+        import activity             # the project's timeline: this turn, then every tool call with its full input and result
+        activity.from_turn(store.pdir(project).name, session, kind, res, rec)
+    except Exception:
+        pass
     return rec
 
 

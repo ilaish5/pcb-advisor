@@ -1569,11 +1569,32 @@ def run_commands(commands, start_timeout=45, stall_timeout=60, total_timeout=300
         foreground.stop()              # the student may now be told to go to Altium: nothing pulls the window back
         runlog.event("altium", commands=names, args=_cmd_args(commands), project=project, seconds=round(time.time() - t0, 1), ok=False,
                      error=f"{type(exc).__name__}: {exc}", dialogs=DIALOG_LOG[-10:])
+        _activity(project, commands, t0, False, error=f"{type(exc).__name__}: {exc}", dialogs=list(DIALOG_LOG[-10:]))
         raise
     foreground.stop(grace=1.0)         # Altium may still be coming to the front from the last launch
     runlog.event("altium", commands=names, args=_cmd_args(commands), project=project, seconds=round(time.time() - t0, 1), ok=True,
                  result=[str(x)[:300] for x in (log or [])[-15:]] if isinstance(log, (list, tuple)) else "")
+    _activity(project, commands, t0, True, result=[str(x) for x in log] if isinstance(log, (list, tuple)) else str(log or ""))
     return log
+
+
+def _activity(project, commands, t0, ok, **fields):
+    """The batch in full in the project's activity log (activity.jsonl, never pruned, unlike the run log): every command with all of
+    its fields, the script's log lines, seconds, ok or the error. Never raises."""
+    if not project:
+        return
+    try:
+        import activity
+        cmds = []
+        for c in commands:
+            try:
+                cmds.append([str(x) for x in c])
+            except Exception:
+                cmds.append([repr(c)])
+        activity.from_altium(project, {"commands": [c[0] if c else "" for c in cmds], "args": cmds,
+                                       "seconds": round(time.time() - t0, 2), "ok": ok, **fields})
+    except Exception:
+        pass
 
 
 def _run_commands(commands, start_timeout=45, stall_timeout=60, total_timeout=300, on_sent=None):
