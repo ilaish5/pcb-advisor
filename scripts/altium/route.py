@@ -2219,6 +2219,93 @@ def _merge(cur, res, rip, fixed):
                 plane_signals=({"layer": "Mid-Layer 2", "nets": len({i["net"] for i in segs}), "segments": len(segs)} if segs else None), stats=stats)
 
 
+RIPUP_STEPS = (1, 2, 4, 8)      # the rest run beside kept copper: nets taken up per try, nearest the blocked exit first, widened step by step
+BLOCKER_MM = 2.0                # a track or via of another net this near a blocked pad is named as its blocker (else the nearest pad)
+
+
+def _exit_points(doc, net, why):
+    """[(x, y)] of the pads of `net` that the reason `why` names (the blocked exits, e.g. "pad U1-11 ..."); all its pads when it names none."""
+    mine = [p for p in doc.get("pads", []) if p.get("net") == net and p.get("x_mm") is not None]
+    named = [p for p in mine if re.search(r"(?<![\w-])" + re.escape(f"{p.get('ref') or 'free'}-{p.get('name')}") + r"(?!\w)", why or "")]
+    return [(p["x_mm"], p["y_mm"]) for p in (named or mine)]
+
+
+def _copper_dist(o, pts):
+    """The distance in mm from a board track or via (read_pcbdoc dict) to the nearest of `pts`."""
+    if "x1_mm" in o:
+        return min(_pt_seg(x, y, o["x1_mm"], o["y1_mm"], o["x2_mm"], o["y2_mm"]) - (o.get("width_mm") or 0) / 2 for x, y in pts)
+    return min(math.hypot(x - o["x_mm"], y - o["y_mm"]) - (o.get("dia_mm") or 0) / 2 for x, y in pts)
+
+
+def rest_ripup(doc, box, rules, plan, movable, only=None, pitch=0.1, seconds=SEGMENT_S, planes=None, layers=2, progress=None, steps=RIPUP_STEPS):
+    """The rest run beside kept copper (nothing is redrawn): `plan` (plan_routes of the open nets `only`, all copper of `doc` fixed) left
+    nets open. `movable` ({net: [the board's track and via dicts of that net, objects of doc]}) is the copper this program drew and the
+    student did not change: the only copper that may be taken up. Each try takes up the nets of `movable` nearest the blocked exits (the
+    pads the reasons name), RIPUP_STEPS of them, and plans the open nets and those nets again together; the first try that closes every
+    open net is kept, else the one that closes the most. A try is kept only when every net it took up is routed again and it leaves fewer
+    nets open. Returns `plan`, or the kept try with "ripped_up": {"nets": [...], "copper": [the doc dicts to delete]}."""
+    failed = [n for n, _ in plan["failed"] if only is None or n in only]
+    order = []
+    if failed and movable:
+        pts = [pt for n, why in plan["failed"] if n in failed for pt in _exit_points(doc, n, why)]
+        dist = {net: min(_copper_dist(o, pts) for o in objs) for net, objs in movable.items() if objs and net not in failed and pts}
+        order = sorted(dist, key=lambda n: (dist[n], n))
+    if not order:
+        return plan
+    deadline = time.time() + seconds
+    best, tried = None, set()
+    for k in steps:
+        take = tuple(order[:k])
+        left = deadline - time.time()
+        if take in tried or left < 1.0:
+            continue
+        tried.add(take)
+        gone = {id(o) for n in take for o in movable[n]}
+        rest_doc = dict(doc, tracks=[t for t in doc.get("tracks", []) if id(t) not in gone], vias=[v for v in doc.get("vias", []) if id(v) not in gone])
+        if progress:
+            progress({"event": {"text": f"{', '.join(failed[:3])}: taking up {', '.join(take)} to make room", "ok": None}})
+        res = plan_routes(rest_doc, box, rules, only=set(only or failed) | set(take), pitch=pitch, seconds=left, planes=planes, layers=layers)
+        still = [n for n, _ in res["failed"]]
+        lost = (set(take) | (set(plan["routed"]) & set(only or failed))) - set(res["routed"])      # a net routed before that is not now
+        if lost or len(still) >= len(failed) or violations(rest_doc, res["items"], rules, box):
+            continue
+        if best is None or len(still) < best[0]:
+            best = (len(still), dict(res, ripped_up={"nets": sorted(take), "copper": [o for n in take for o in movable[n]]}))
+        if not still:
+            break
+    return best[1] if best else plan
+
+
+def blocker_words(doc, net, why, movable=(), hand=()):
+    """`why` (the reason `net` stays open) with the copper that blocks its exit named: the track or via of another net nearest the pads
+    the reason names (within BLOCKER_MM), else the nearest pad of another net; its net, what it is, where it is in mm and whose it is
+    (`movable`: nets this program drew and may move; `hand`: nets the student routed by hand; anything else is not known and is kept)."""
+    pts = _exit_points(doc, net, why)
+    if not pts or "blocked at its exit" in (why or ""):
+        return why
+    near = [(_copper_dist(o, pts), "track" if "x1_mm" in o else "via", o) for o in doc.get("tracks", []) + doc.get("vias", [])
+            if o.get("net") != net and o.get("layer", 1) != KEEPOUT_LAYER and ("x1_mm" in o or "x_mm" in o)]
+    near = [n for n in near if n[0] <= BLOCKER_MM]
+    if near:
+        _, kind, o = min(near, key=lambda n: (n[0], n[1]))
+        x, y = ((o["x1_mm"] + o["x2_mm"]) / 2, (o["y1_mm"] + o["y2_mm"]) / 2) if kind == "track" else (o["x_mm"], o["y_mm"])
+        whose = ("part of a footprint" if o.get("in_component") else "routed by this program; taking it up did not free the way"
+                 if o.get("net") in movable else "your hand routing, not moved" if o.get("net") in hand
+                 else "not known to be this program's routing, so it is kept like hand routing")
+        what = f"a {kind} of {o.get('net') or 'no net'} at ({x:.2f}, {y:.2f}) mm ({whose})"
+        said = re.sub(r"blocked by fixed copper \([^)]*\)(, not by other tracks)?", "blocked by fixed copper", why or "")
+        if said != why:         # the search's own words say pads or the edge only: the fixed copper here is this track or via
+            return said.replace("blocked by fixed copper", f"blocked at its exit by {what}", 1)
+    else:
+        pads = [(min(math.hypot(x - p["x_mm"], y - p["y_mm"]) for x, y in pts), p) for p in doc.get("pads", [])
+                if p.get("net") != net and p.get("x_mm") is not None]
+        if not pads:
+            return why
+        p = min(pads, key=lambda n: n[0])[1]
+        what = f"the pad {p.get('ref') or 'free'}-{p.get('name')} of {p.get('net') or 'no net'} at ({p['x_mm']:.2f}, {p['y_mm']:.2f}) mm"
+    return f"{why}; blocked at its exit by {what}"
+
+
 POUR_KEEPOUT_MARGIN_MM = 0.2      # the pour stays this far from a keep-out (the polygon clearance rule adds its own)
 POUR_MIN_PIECE_MM = 1.0           # a leftover piece of the pour smaller than this in either direction is not drawn
 
@@ -2271,14 +2358,21 @@ def _pour_lines(d, layer, net, box, keepouts, edge):
     return cuts + [("POLY", d, layer, net, *(f"{v:.4f}" for v in r))]
 
 
-def route_commands(pcb, items, replace=False, pour_net=None, box=None, edge=0.3, keepouts=None, planes=None):
-    """Script lines: ROUTEBEGIN doc replace, TRACK doc layer x1 y1 x2 y2 width net, VIA doc x y dia hole net, then, for pour_net, POLY
+def route_commands(pcb, items, replace=False, pour_net=None, box=None, edge=0.3, keepouts=None, planes=None, add=False, remove=()):
+    """Script lines: ROUTEBEGIN doc replace (add: "2", the copper on the board stays and the new copper is added to it), then for each of
+    `remove` (track and via dicts of the board, read_pcbdoc: the copper a rest run took up) TRACKDEL doc layer x1 y1 x2 y2 1 or VIADEL doc
+    x y net, each of which stops the run when that exact object is not on the board, TRACK doc layer x1 y1 x2 y2 width net, VIA doc x y dia hole net, then, for pour_net, POLY
     doc layer net x0 y0 x1 y1 (a pour on the bottom layer over the box: ONE POLY, with a CUTOUT doc layer x0 y0 x1 y1 before it for
     each of the `keepouts`, see pour_cutouts), PCBSAVE doc. planes ({net: "mid1" | "mid2"}, a 4 layer board): the same on the net's
     inner layer, one POLY per plane net, after the tracks and vias. With no pour drawn, REPOUR doc before the save pours the board's own
     pours again (live 17/12: a kept pour left unpoured stopped Altium's DRC on a question)."""
     d = str(pcb)
-    cmds = [("ROUTEBEGIN", d, "1" if replace else "0")]
+    cmds = [("ROUTEBEGIN", d, "1" if replace else "2" if add else "0")]
+    for o in remove or ():
+        if "x1_mm" in o:
+            cmds.append(("TRACKDEL", d, str(o["layer"]), f"{o['x1_mm']:.4f}", f"{o['y1_mm']:.4f}", f"{o['x2_mm']:.4f}", f"{o['y2_mm']:.4f}", "1"))
+        else:
+            cmds.append(("VIADEL", d, f"{o['x_mm']:.4f}", f"{o['y_mm']:.4f}", o.get("net") or ""))
     for it in items:
         if it["kind"] == "track":
             cmds.append(("TRACK", d, TRACK_LAYERS[it["layer"]], f"{it['x1']:.4f}", f"{it['y1']:.4f}", f"{it['x2']:.4f}",
