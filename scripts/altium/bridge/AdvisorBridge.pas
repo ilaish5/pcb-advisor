@@ -2322,7 +2322,8 @@ begin
 end;
 
 { ROUTEBEGIN path replace: with replace 1 the copper on signal layers (tracks, vias, arcs, pours, copper regions, the cut-outs of CUTOUT, fills) goes; parts,
-  footprint objects and keep-out layer objects stay }
+  footprint objects and keep-out layer objects stay. With replace 2 (the rest run beside kept copper) nothing goes: the new copper is added to what is
+  there, and TRACKDEL / VIADEL take up exactly the objects the rest run moves. With replace 0 a board that has copper is refused. }
 procedure PcbRouteBegin(Path: String; Replace: String);
 var
     B : IDispatch;
@@ -2335,12 +2336,12 @@ begin
         Exit;
     end;
     n := PcbPlacedCount(B) - PcbObjCount(B, eComponentObject);
-    if (n > 0) and (Replace <> '1') then
+    if (n > 0) and (Replace <> '1') and (Replace <> '2') then
     begin
         Say('ERR the board already has ' + IntToStr(n) + ' tracks, vias or pours; nothing was changed');
         Exit;
     end;
-    if (n > 0) then
+    if (n > 0) and (Replace = '1') then
     begin
         PcbRemoveKind(B, eTrackObject);
         Log('removed tracks');
@@ -2729,9 +2730,10 @@ begin
     Log('situs ok ' + IntToStr(Round((Now - t0) * 86400)) + ' locked=' + IntToStr(nLock));
 end;
 
-{ TRACKDEL path layer x1 y1 x2 y2: removes the one track on that layer (layer code, mm) whose ends are those points (either order), if it is
-  not part of a footprint: a dead stub left by a router. Logs "trackdel 1" or "trackdel 0". }
-procedure PcbTrackDelete(Path, Layer, X1, Y1, X2, Y2: String);
+{ TRACKDEL path layer x1 y1 x2 y2 [strict]: removes the one track on that layer (layer code, mm) whose ends are those points (either order), if it is
+  not part of a footprint: a dead stub left by a router, or a track the rest run takes up. Logs "trackdel 1" or "trackdel 0"; with strict 1 a track
+  that is not there stops the run (ERR), so the rest run never draws beside copper it meant to take up. }
+procedure PcbTrackDelete(Path, Layer, X1, Y1, X2, Y2, Strict: String);
 var
     B, It, O, Hit : IDispatch;
     Tol           : Integer;
@@ -2762,6 +2764,7 @@ begin
     if (Hit = nil) then
     begin
         Log('trackdel 0');
+        if (Strict = '1') then Say('ERR the track to take up at ' + X1 + ' ' + Y1 + ' - ' + X2 + ' ' + Y2 + ' mm is not on the board; nothing more was changed');
         Exit;
     end;
     PCBServer.PreProcess;
@@ -2771,6 +2774,51 @@ begin
         PCBServer.PostProcess;
     end;
     Log('trackdel 1');
+end;
+
+{ VIADEL path x y net: removes the one via at that point (mm) that is not part of a footprint and is on that net (any net when net is
+  empty): a via the rest run takes up to route it again. A via that is not there stops the run (ERR). Logs "viadel 1". }
+procedure PcbViaDelete(Path, X, Y, NetName: String);
+var
+    B, It, O, Hit : IDispatch;
+    Tol           : Integer;
+    ax, ay        : Integer;
+begin
+    B := BoardOf(Path);
+    if (B = nil) then
+    begin
+        Say('ERR could not open ' + Path);
+        Exit;
+    end;
+    Tol := MilsToCoord(0.1);
+    ax := MmCoord(X); ay := MmCoord(Y);
+    Hit := nil;
+    It := B.BoardIterator_Create;
+    It.AddFilter_ObjectSet(MkSet(eViaObject));
+    It.AddFilter_LayerSet(AllLayers);
+    It.AddFilter_Method(eProcessAll);
+    O := It.FirstPCBObject;
+    while (O <> nil) and (Hit = nil) do
+    begin
+        if (not O.InComponent) and (Abs(O.X - ax) <= Tol) and (Abs(O.Y - ay) <= Tol) then
+            if (NetName = '') then Hit := O
+            else if (O.Net <> nil) then
+                if (O.Net.Name = NetName) then Hit := O;
+        O := It.NextPCBObject;
+    end;
+    B.BoardIterator_Destroy(It);
+    if (Hit = nil) then
+    begin
+        Say('ERR the via of ' + NetName + ' to take up at ' + X + ' ' + Y + ' mm is not on the board; nothing more was changed');
+        Exit;
+    end;
+    PCBServer.PreProcess;
+    try
+        B.RemovePCBObject(Hit);
+    finally
+        PCBServer.PostProcess;
+    end;
+    Log('viadel 1');
 end;
 
 procedure PcbBegin(Path: String; Replace: String);
@@ -3430,7 +3478,8 @@ begin
     else if (Cmd = 'POLYDEL') then PcbPolyDelete(Field(Line, 1))
     else if (Cmd = 'REPOUR') then PcbRepour(Field(Line, 1))
     else if (Cmd = 'SITUS') then PcbSitus(Field(Line, 1), Field(Line, 2), Field(Line, 3))
-    else if (Cmd = 'TRACKDEL') then PcbTrackDelete(Field(Line, 1), Field(Line, 2), Field(Line, 3), Field(Line, 4), Field(Line, 5), Field(Line, 6))
+    else if (Cmd = 'TRACKDEL') then PcbTrackDelete(Field(Line, 1), Field(Line, 2), Field(Line, 3), Field(Line, 4), Field(Line, 5), Field(Line, 6), Field(Line, 7))
+    else if (Cmd = 'VIADEL') then PcbViaDelete(Field(Line, 1), Field(Line, 2), Field(Line, 3), Field(Line, 4))
     else if (Cmd = 'PCBBEGIN') then PcbBegin(Field(Line, 1), Field(Line, 2))
     else if (Cmd = 'OUTLINE') then PcbOutline(Field(Line, 1), Field(Line, 2), Field(Line, 3), Field(Line, 4), Field(Line, 5))
     else if (Cmd = 'OUTLINERESIZE') then PcbOutlineResize(Field(Line, 1), Field(Line, 2), Field(Line, 3), Field(Line, 4), Field(Line, 5), Field(Line, 6))

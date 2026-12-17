@@ -3833,6 +3833,25 @@ def hand_routed(pcb, doc=None):
     return sorted(n for n in set(rec) | set(now) if _net_differs(rec.get(n) or [], now.get(n) or []))
 
 
+def movable_copper(pcb, doc, exclude=()):
+    """{net: [the track and via dicts of `doc` (read_pcbdoc) of that net]}: the routed copper a rest run may take up and route again.
+    Only a net whose copper on the board is exactly what the tool's last route recorded (ROUTED_COPPER) counts, all of it tracks and
+    vias outside footprints; a net the student routed or changed by hand (hand_routed), a net with arcs, copper without a net, the nets
+    of `exclude`, and everything when there is no record, are not known to be the tool's own: they are never moved."""
+    try:
+        rec = json.loads(pathlib.Path(pcb).with_name(ROUTED_COPPER).read_text(encoding="utf-8")).get("nets")
+    except (OSError, ValueError, AttributeError):
+        return {}
+    if not isinstance(rec, dict):
+        return {}
+    out = {}
+    for net, items in _copper_items(doc).items():
+        if net in exclude or net not in rec or any(i[0] == "a" for i in items) or _net_differs(rec.get(net) or [], items):
+            continue
+        out[net] = [o for k in ("tracks", "vias") for o in doc.get(k, []) if o.get("net") == net and not o.get("in_component")]
+    return out
+
+
 def _previous_board(pcb, parts, replace):
     """(records, poses) of the placement that is on the board now: layout.constraint_records of the saved PcbDoc and {IC ref: (x, y, rot)}
     of its U/IC parts, so the student's own moves count and a record file of an older version without offsets does no harm. When
@@ -4725,6 +4744,21 @@ def route_on(prj, pcb, replace=False, seconds=None, keep_partial=False, pitch=0.
                 route_cache.save(plan_cache, ckey, plan, bfp)
             else:
                 route_cache.clear(plan_cache)
+    moved = []
+    if rest_nets and not kept and plan["failed"]:
+        # the rest run beside kept copper: an open net whose exit another net's routed copper blocks may take that copper up (the nets
+        # nearest the exit first, more in steps) and route those nets again with it. Only the tool's own routing moves, never hand work.
+        poured = {g.get("polygon_net") or g.get("net") for g in doc.get("regions", []) if g.get("polygon")}
+        hand_now = set(hand or ()) | set(hand_routed(pcb, doc))
+        movable = movable_copper(pcb, doc, exclude=hand_now | set(only or ()) | set(planes) | poured)
+        if movable:
+            plan = route.rest_ripup(doc, box, rules, plan, movable, only=only, pitch=pitch, seconds=seconds or route.SEGMENT_S, planes=planes,
+                                    layers=layers, progress=progress_fn())
+        moved = list((plan.get("ripped_up") or {}).get("nets") or [])
+        if moved:       # the copper taken up is deleted by the write: the checks below see the board as it will be
+            gone = {id(o) for o in plan["ripped_up"]["copper"]}
+            doc = dict(doc, tracks=[t for t in doc.get("tracks", []) if id(t) not in gone], vias=[v for v in doc.get("vias", []) if id(v) not in gone])
+        plan["failed"] = [(n, route.blocker_words(doc, n, why, movable, hand_now)) for n, why in plan["failed"]]
     held_hand = sorted(plan.get("hand") or ()) if kept else sorted(n for n in (hand or ()) if n in pre_nets and n not in (only or ()))
     no_gain = bool(kept) and len(plan["failed"]) >= len(kept["failed"])      # the rest run closed no net: the board is left as it is
     if stuck:
@@ -4793,7 +4827,8 @@ def route_on(prj, pcb, replace=False, seconds=None, keep_partial=False, pitch=0.
               done=n_done, total=n_all, unit="nets", open=n_all - n_done)
         run_commands([("PROJECT", str(prj))] + route.route_commands(pcb, plan["items"], bool(replace or kept), pour_net=pour_net, box=box,
                                                                      edge=rules["edge"], keepouts=_footprint_keepouts(doc) + py_keepouts + npth,
-                                                                     planes=None if rest_nets and not kept else planes), total_timeout=1500)
+                                                                     planes=None if rest_nets and not kept else planes, add=bool(rest_nets and not kept),
+                                                                     remove=(plan.get("ripped_up") or {}).get("copper") or ()), total_timeout=1500)
     except BridgeError as exc:
         if str(exc).startswith("The board is open in Altium with unsaved changes"):      # nothing was drawn: leave the student's edits alone
             raise
@@ -4933,17 +4968,20 @@ def route_on(prj, pcb, replace=False, seconds=None, keep_partial=False, pitch=0.
         route_cache.keep_after_draw(plan_cache, pcb, rules, plan, **kin)
     # copper this run did not draw stays as the record had it; a net the tool itself routed now gets a fresh record; an open net that
     # had hand copper keeps the old one (its hand copper is still the student's)
-    keep_rec = set(held_hand) if kept else (set(pre_nets) - set(only or ()) | open_hand) if rest_nets else set()
+    keep_rec = set(held_hand) if kept else (set(pre_nets) - set(only or ()) - set(moved) | open_hand) if rest_nets else set()
     if res["written"] and not res["restored"]:
         record_routed_copper(pcb, saved, keep=keep_rec)
     res["kept_by_hand"] = [names.get(n, n) for n in held_hand]
+    res["moved_nets"] = [names.get(n, n) for n in moved]
     res["summary"] = (f"{len(plan['routed'])} nets routed with {res['tracks']} tracks and {res['vias']} vias"
                       + (f", {pour_net} poured on the bottom layer" if res["pour"] else "")
                       + (", planes: " + ", ".join(f"{n} on {pl}" for n, pl in sorted(planes.items(), key=lambda kv: kv[1])) if planes else "") + f", saved; own check: "
                       f"{'no open nets' if not open_nets else str(len(open_nets)) + ' open nets'}; Altium DRC: "
                       f"{res['drc_line']} ({drc_before.get('Clearance Constraint', 0)} clearance before routing)"
                       + ("; " + wl if (wl := _width_line(shown)) else "")
-                      + (f"; kept as you routed them: {len(held_hand)} net{'s' if len(held_hand) != 1 else ''}" if held_hand else ""))
+                      + (f"; kept as you routed them: {len(held_hand)} net{'s' if len(held_hand) != 1 else ''}" if held_hand else "")
+                      + (f"; to make room, this program took up its own earlier routing of {', '.join(res['moved_nets'])} and routed "
+                         f"{'it' if len(moved) == 1 else 'them'} again (your hand routing was not moved)" if moved and not res["restored"] else ""))
     return res
 
 
