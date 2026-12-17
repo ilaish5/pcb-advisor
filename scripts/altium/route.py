@@ -2307,7 +2307,8 @@ def route_commands(pcb, items, replace=False, pour_net=None, box=None, edge=0.3,
     """Script lines: ROUTEBEGIN doc replace, TRACK doc layer x1 y1 x2 y2 width net, VIA doc x y dia hole net, then, for pour_net, POLY
     doc layer net x0 y0 x1 y1 (a pour on the bottom layer over the box: ONE POLY, with a CUTOUT doc layer x0 y0 x1 y1 before it for
     each of the `keepouts`, see pour_cutouts), PCBSAVE doc. planes ({net: "mid1" | "mid2"}, a 4 layer board): the same on the net's
-    inner layer, one POLY per plane net, after the tracks and vias."""
+    inner layer, one POLY per plane net, after the tracks and vias. With no pour drawn, REPOUR doc before the save pours the board's own
+    pours again (live 17/12: a kept pour left unpoured stopped Altium's DRC on a question)."""
     d = str(pcb)
     cmds = [("ROUTEBEGIN", d, "1" if replace else "0")]
     for it in items:
@@ -2321,6 +2322,8 @@ def route_commands(pcb, items, replace=False, pour_net=None, box=None, edge=0.3,
     if planes and box:
         for net, layer in sorted(planes.items(), key=lambda kv: (kv[1], kv[0])):
             cmds += _pour_lines(d, layer, net, box, keepouts, edge)
+    if not ((pour_net or planes) and box):       # no pour drawn here: a pour already on the board (kept with the hand work) is poured again around the new copper
+        cmds.append(("REPOUR", d))
     cmds.append(("PCBSAVE", d))
     return cmds
 

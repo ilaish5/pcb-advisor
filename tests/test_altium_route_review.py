@@ -175,7 +175,7 @@ def test_pour_net_needs_three_ground_pads():
     assert route.pour_net_for(gnd(2)) is None and route.pour_net_for(gnd(3)) == "GND"
     cmds = route.route_commands("X.PcbDoc", [], False, pour_net="GND", box=[0, 0, 20, 10], edge=0.3)
     assert cmds[-2][:4] == ("POLY", "X.PcbDoc", "bottom", "GND") and cmds[-1][0] == "PCBSAVE"
-    assert route.route_commands("X.PcbDoc", [], False)[-2][0] == "ROUTEBEGIN"
+    assert [c[0] for c in route.route_commands("X.PcbDoc", [], False)] == ["ROUTEBEGIN", "REPOUR", "PCBSAVE"]      # no pour drawn: the board's own pours poured again
 
 
 def test_pcbdoc_parsers_read_regions_fills_and_component_flags():

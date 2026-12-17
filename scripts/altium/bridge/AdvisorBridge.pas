@@ -2526,6 +2526,46 @@ begin
     Log('polydel ' + IntToStr(n));
 end;
 
+{ pours every polygon on the board again (outline and settings kept), as Altium's Repour All does; returns how many }
+function RepourAll(B: IDispatch): Integer;
+var
+    It, O : IDispatch;
+begin
+    Result := 0;
+    It := B.BoardIterator_Create;
+    It.AddFilter_ObjectSet(MkSet(ePolyObject));
+    It.AddFilter_LayerSet(AllLayers);
+    It.AddFilter_Method(eProcessAll);
+    O := It.FirstPCBObject;
+    while (O <> nil) do
+    begin
+        PCBServer.PreProcess;
+        try
+            O.Rebuild;
+        finally
+            PCBServer.PostProcess;
+        end;
+        Result := Result + 1;
+        O := It.NextPCBObject;
+    end;
+    B.BoardIterator_Destroy(It);
+end;
+
+{ REPOUR path: RepourAll. The route that keeps the hand work adds tracks through a pour it leaves in place: without this the saved pour is
+  'modified but not repoured'. Logs "repour N". }
+procedure PcbRepour(Path: String);
+var
+    B : IDispatch;
+begin
+    B := BoardOf(Path);
+    if (B = nil) then
+    begin
+        Say('ERR could not open ' + Path);
+        Exit;
+    end;
+    Log('repour ' + IntToStr(RepourAll(B)));
+end;
+
 { ---- Altium's own autorouter (Situs) as the fallback after our router (docs/router-research-2026-12-13.md, Q5) ---- }
 
 function InBars(List, Item: String): Boolean;
@@ -3083,6 +3123,7 @@ begin
         Exit;
     end;
     if FileExists(Report) then DeleteFile(Report);
+    RepourAll(B);       { live 17/12: a pour left unpoured (hand edits, copper deleted) stops the batch DRC on a modal question; Altium's own answer is to repour first. The repour stays in Altium's copy only (the step wrapper keeps the document's modified flag as it was); a write step reopens the file first (REVERT) }
     ok := B.RunBatchDesignRuleCheck(Report, eDRC_Text, False, False);       { False also means 'violations found' }
     if (not FileExists(Report)) then
     begin
@@ -3354,6 +3395,7 @@ begin
     else if (Cmd = 'POLY') then PcbPoly(Field(Line, 1), Field(Line, 2), Field(Line, 3), Field(Line, 4), Field(Line, 5), Field(Line, 6), Field(Line, 7))
     else if (Cmd = 'CUTOUT') then PcbCutout(Field(Line, 1), Field(Line, 2), Field(Line, 3), Field(Line, 4), Field(Line, 5), Field(Line, 6))
     else if (Cmd = 'POLYDEL') then PcbPolyDelete(Field(Line, 1))
+    else if (Cmd = 'REPOUR') then PcbRepour(Field(Line, 1))
     else if (Cmd = 'SITUS') then PcbSitus(Field(Line, 1), Field(Line, 2), Field(Line, 3))
     else if (Cmd = 'TRACKDEL') then PcbTrackDelete(Field(Line, 1), Field(Line, 2), Field(Line, 3), Field(Line, 4), Field(Line, 5), Field(Line, 6))
     else if (Cmd = 'PCBBEGIN') then PcbBegin(Field(Line, 1), Field(Line, 2))

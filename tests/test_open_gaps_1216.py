@@ -98,7 +98,8 @@ def test_on_its_own_page_the_step_the_now_names_is_the_filled_button():
 
 # ---------------------------------------------------------------- 17/12: the three small gaps of the live re-check
 
-UI = pathlib.Path(__file__).resolve().parents[1] / "ui" / "js"
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+UI = ROOT / "ui" / "js"
 
 
 def test_c52_the_chat_is_not_drawn_before_the_project_is_read():
@@ -132,3 +133,23 @@ def test_the_way_back_stays_in_the_layout_header_after_a_reload():
     assert "pvStepBtn('drc') + pvBackMenu()" in pv
     fn = pv[pv.index("function pvBackMenu()"):pv.index("function pvStepNote")]
     assert "S.previous_placement.made" in fn and "act: 'altium-place-back'" in fn
+
+
+def test_a_route_with_no_new_pour_pours_the_boards_own_pour_again_before_the_save():
+    import sys
+    sys.path.insert(0, str(ROOT / "scripts"))
+    from altium import route
+    items = [{"kind": "track", "layer": next(iter(route.TRACK_LAYERS)), "x1": 0, "y1": 0, "x2": 1, "y2": 0, "width": 0.2, "net": "A"}]
+    c = route.route_commands("X.PcbDoc", items)
+    assert c[-2] == ("REPOUR", "X.PcbDoc") and c[-1][0] == "PCBSAVE"
+    c = route.route_commands("X.PcbDoc", items, pour_net="GND", box=(0, 0, 10, 10))
+    assert "REPOUR" not in [x[0] for x in c]
+    pas = (ROOT / "scripts" / "altium" / "bridge" / "AdvisorBridge.pas").read_text(encoding="utf-8")
+    assert "else if (Cmd = 'REPOUR') then PcbRepour(Field(Line, 1))" in pas and "procedure PcbRepour(Path: String);" in pas
+
+
+def test_the_drc_pours_the_pours_again_first_so_altium_asks_nothing():
+    pas = (ROOT / "scripts" / "altium" / "bridge" / "AdvisorBridge.pas").read_text(encoding="utf-8")
+    drc = pas[pas.index("procedure PcbDrc("):pas.index("function DocDirty(")]
+    assert drc.index("RepourAll(B);") < drc.index("RunBatchDesignRuleCheck")
+    assert pas.index("function RepourAll(") < pas.index("procedure PcbDrc(")
