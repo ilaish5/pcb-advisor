@@ -177,7 +177,7 @@ def user_home(text):
         found = re.match(r"(?i)(.*?Users" + runlog._SEP + ")", m.group(0))
         lead = found.group(1) if found else m.group(0)
         return "C" + lead[1:] + "<user>"
-    return runlog._PROFILE_RE.sub(one, text)
+    return runlog.profile_slugs(runlog._PROFILE_RE.sub(one, text))
 
 
 def export_files(project):

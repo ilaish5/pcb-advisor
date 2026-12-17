@@ -252,3 +252,13 @@ def test_the_rerun_join_keeps_the_calls_elif_with_its_own_if():
     i = src.index('u2["calls"] = u1["calls"] + u2["calls"]')
     nxt = src[i:].split("\n")[1].strip()
     assert nxt.startswith("elif isinstance(u2, dict)"), nxt
+
+
+def test_a_claude_folder_name_hides_the_users_name_too():
+    import sys, pathlib
+    sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "scripts"))
+    import activity
+    import runlog
+    t = "projects\\\\C--Users-jdoe-AppData-Local-x and c--Users-Public-Documents"
+    for out in (activity.user_home(t), runlog.home_paths(t)):
+        assert "jdoe" not in out and "C--Users-<user>-AppData" in out and "c--Users-Public-Documents" in out

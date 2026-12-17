@@ -405,9 +405,19 @@ _PROFILE_RE = re.compile(r"(?i)(?:(?<![a-z0-9])|(?<=\\[ntr]))[a-z](?::|%3A)" + _
                          r"(?:[^\\/\s\"'<>|:*?%]|%20|\s(?=[^\\/\s\"'<>|:*?]+(?:[\\/]|%5C|%2F)))+")
 
 
+# The same folder as Claude Code names it in a folder of its own ("C--Users-<name>-AppData-...", one dash for each separator): live 17/12,
+# a tool result that cited such a folder carried the name into the export.
+_SLUG_RE = re.compile(r"(?i)(?<![a-z0-9])([a-z])--Users-(?!(?:Public|Default)-)[^-\\/\s\"'<>|:*?]+(?=-|\b)")
+
+
+def profile_slugs(text):
+    """The name in such a folder name written as <user> (C--Users-<user>-AppData-...)."""
+    return _SLUG_RE.sub(lambda m: m.group(1) + "--Users-<user>", text) if isinstance(text, str) else text
+
+
 def home_paths(text):
     """C:\\Users\\<name> (a person's profile folder) written as %USERPROFILE%: the tester's name stays out of a report that is sent on."""
-    return _PROFILE_RE.sub("%USERPROFILE%", text) if isinstance(text, str) else text
+    return profile_slugs(_PROFILE_RE.sub("%USERPROFILE%", text)) if isinstance(text, str) else text
 
 
 class _ScrubbedZip(zipfile.ZipFile):
