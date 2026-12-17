@@ -249,6 +249,7 @@ function navHTML() {
       ...PROJECTS.map(p => ({label: p.title || p.name, attrs: {proj: p.name}, checked: p.name === PROJECT})), 'sep',
       PROJECTS.length > 1 ? {label: 'Archive this project', act: 'archive-project', icon: 'file', title: 'Moves it to the Archived group below; nothing is deleted'} : null,
       {label: 'Download activity report (zip)', act: 'report-project', icon: 'file'},
+      {label: 'Export activity log (zip)', act: 'activity-export', icon: 'file', title: 'Everything in this project in time order: your actions, the chat, every agent tool call and Altium run'},
       PROJECTS_ARCHIVED.length ? {html: projArchivedHTML()} : null]);
   const here = mainView();
   const stage = ([id, label]) => {

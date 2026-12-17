@@ -227,6 +227,8 @@ def append(project, filename, record):
     path.parent.mkdir(parents=True, exist_ok=True)
     with project_guard.writing(path):
         safeio.append_line(path, json.dumps(record, ensure_ascii=False))
+    import activity
+    activity.from_store(pdir(project).name, filename, record)     # the project's timeline (activity.jsonl) gets the same line
     return record
 
 

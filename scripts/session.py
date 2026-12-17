@@ -235,6 +235,8 @@ def append(project, session, record):
     path = chat_path(project, session)
     path.parent.mkdir(parents=True, exist_ok=True)
     safeio.append_line(path, json.dumps(record, ensure_ascii=False))
+    import activity
+    activity.from_chat(workspace.project_dir(project).name, session, record)
     fields = {}
     # the first thing the student says names the conversation, like a chat app
     row = next((r for r in load_index(project) if r["id"] == session), {})
