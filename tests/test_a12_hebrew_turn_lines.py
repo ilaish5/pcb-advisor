@@ -79,7 +79,9 @@ def test_a_hebrew_red_box_names_the_action_not_its_id_and_isolates_the_reason():
     assert "netlist.write" not in he and "כתיבת רשימת החיבורים" in he and "Main" in he
     assert '<bdi dir="ltr">J1: pin name EH is not a pin of library symbol KH-TYPE-C-16P</bdi>' in he
     assert "refused:" not in he
-    assert "netlist.write:Main refused:" in en and "<bdi" not in en        # an English chat keeps the record as it was
+    # 13/12 (6cacc13d, 43652b09): no raw tool id in the chat in either language: English names the step in words too
+    assert "netlist.write" not in en and "Writing the netlist (sheet Main) did not run: " in en
+    assert "J1: pin name EH is not a pin of library symbol KH-TYPE-C-16P" in en and "refused:" not in en
 
 
 def test_the_hebrew_end_line_isolates_english_inside_the_hebrew_line():

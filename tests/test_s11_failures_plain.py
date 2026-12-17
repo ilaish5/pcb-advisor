@@ -164,35 +164,39 @@ def test_n5_a_turn_quiet_for_60_s_says_no_progress_with_the_last_step_and_not_be
 def _stock(pg, answer):
     pg.route("**/api/skill*", lambda r: r.fulfill(status=200, content_type="application/json", body=json.dumps(answer)))
     pg.evaluate("bomCheckStock()")
-    pg.wait_for_selector(".bom-stock-end")
-    return pg.locator(".bom-stock-end").inner_text()
+    pg.wait_for_selector(".pv-status .bom-stock-end")
+    return pg.locator(".pv-status .bom-stock-end").inner_text()        # f8027498: the chip of the line (its twin in "N more" stays hidden)
 
 
 def test_n5_a_stock_check_ends_with_one_message_saying_what_was_and_was_not_checked(server, home, browser):
     _bom_project("stk", n=2, no_mpn=1)
     pg = _open(browser, server, "stk", page="bom")
     state = pg.evaluate("api('/api/state')")
-    ok = {"state": state, "result": {"results": [{"line": "X1", "supplier": "LCSC", "stock": 5}, {"line": "X2", "supplier": "LCSC", "stock": 9}]}}
+    # the end words are the server's ONE count of the check (check_availability.stock_count, result.count), here as the server sends it
+    ok = {"state": state, "result": {"results": [{"line": "X1", "supplier": "LCSC", "stock": 5}, {"line": "X2", "supplier": "LCSC", "stock": 9}],
+                                     "count": {"lines": 3, "in_stock": 2, "short": 0, "looked_up": 2, "no_part_number": 1, "no_answer": 0}}}
     t = _stock(pg, ok)
-    assert "Stock check finished: 2 of 2 lines got an answer" in t and "1 line without a part number was not looked up" in t
+    assert "Stock checked: 2 in stock, 0 short, 1 unknown" in t and "Looked up 2 of 3 lines (1 has no part number yet)" in t, t
     pg.reload()
-    pg.wait_for_selector(".bom-stock-end")                              # still there after a reload
-    assert "Stock check finished" in pg.locator(".bom-stock-end").inner_text()
+    pg.wait_for_selector(".pv-status .bom-stock-end")                   # still there after a reload
+    assert "Stock checked: 2 in stock" in pg.locator(".pv-status .bom-stock-end").inner_text()
 
 
 def test_n5_a_half_answered_and_a_refused_check_name_who_did_not_answer(server, home, browser):
     _bom_project("stk2", n=2)
     pg = _open(browser, server, "stk2", page="bom")
     state = pg.evaluate("api('/api/state')")
-    half = {"state": state, "result": {"results": [{"line": "X1", "supplier": "LCSC", "stock": 5}, {"line": "X1", "supplier": "Mouser", "error": "down"}]}}
+    half = {"state": state, "result": {"results": [{"line": "X1", "supplier": "LCSC", "stock": 5}, {"line": "X1", "supplier": "Mouser", "error": "down"}],
+                                       "count": {"lines": 2, "in_stock": 1, "short": 0, "looked_up": 1, "no_part_number": 0, "no_answer": 1}}}
     t = _stock(pg, half)
-    assert "1 of 2 lines got an answer" in t and "Mouser did not answer" in t
+    assert "Looked up 1 of 2 lines" in t and "Mouser did not answer" in t and "1 line with a part number has no stock answer yet" in t, t
     pg.unroute("**/api/skill*")
-    none = {"state": state, "result": {"results": [{"line": "X1", "supplier": "LCSC", "error": "Network error: [Errno 111] Connection refused"}]}}
+    none = {"state": state, "result": {"results": [{"line": "X1", "supplier": "LCSC", "error": "Network error: [Errno 111] Connection refused"}],
+                                       "count": {"lines": 2, "in_stock": 0, "short": 0, "looked_up": 0, "no_part_number": 0, "no_answer": 2}}}
     pg.route("**/api/skill*", lambda r: r.fulfill(status=200, content_type="application/json", body=json.dumps(none)))
     pg.evaluate("bomCheckStock()")
-    pg.wait_for_function("document.querySelector('.bom-stock-end') && /not checked/.test(document.querySelector('.bom-stock-end').innerText)")
-    assert "Errno" not in pg.locator(".bom-stock-end").inner_text()
+    pg.wait_for_function("document.querySelector('.pv-status .bom-stock-end') && /not checked/.test(document.querySelector('.pv-status .bom-stock-end').innerText)")
+    assert "Errno" not in pg.locator(".pv-status .bom-stock-end").inner_text()
 
 
 def test_n5_a_stock_check_that_hangs_says_no_progress_after_60_s(server, home, browser):
@@ -298,6 +302,11 @@ def test_n9_the_reply_says_what_was_not_done_and_what_to_do_instead_once(server,
 def test_n9_the_outputs_page_shows_the_refusal_at_the_control(server, home, browser, monkeypatch):
     _ask_readme(server, monkeypatch, "I cannot make a README here, the outputs have none.")
     pg = _open(browser, server, "n9", page="outputs")
+    # f8027498 (16/12): one calm notice line; the Findings list is the panel of its chip, in "N more" when it is not an open problem: open it
+    pg.wait_for_selector(".lg-card", state="attached")
+    if not pg.locator('.pv-status [data-act="pv-chip"][data-k="findings"]').is_visible():
+        pg.click('.pv-status [data-k="more"]')
+    pg.locator('[data-act="pv-chip"][data-k="findings"]:visible').first.click()
     pg.wait_for_selector(".lg-card")
     main = pg.evaluate("() => (document.querySelector('main') || document.body).innerText")
     line = [ln for ln in main.splitlines() if "cannot make a README" in ln]

@@ -224,15 +224,15 @@ def _project(name, idea=False, pending=0, approved=0):
 # state -> (the one filled button on the page, the action it does)
 W3_TABLE = [
     ("empty, idea not confirmed, nothing waiting", dict(), "Confirm the idea", "go to the Idea page"),
-    ("empty, idea not confirmed, 2 parts waiting", dict(pending=2), "Approve selected (2)", "approve the proposed parts"),
+    ("empty, idea not confirmed, 2 parts waiting", dict(pending=2), "Approve all", "approve the proposed parts"),       # U14: no card starts ticked
     ("empty, idea confirmed, nothing waiting", dict(idea=True), "Propose parts from the idea", "ask the agent for the parts"),
-    ("empty, idea confirmed, 2 parts waiting", dict(idea=True, pending=2), "Approve selected (2)", "approve the proposed parts"),
+    ("empty, idea confirmed, 2 parts waiting", dict(idea=True, pending=2), "Approve all", "approve the proposed parts"),
     ("2 approved lines, library not built", dict(idea=True, approved=2), "Build library", "build the library"),
 ]
 
 
 @pytest.mark.parametrize("state,kw,primary,_what", W3_TABLE, ids=[r[0] for r in W3_TABLE])
-def test_w3_the_primary_button_is_an_action_that_can_work_in_this_state(server, home, state, kw, primary, _what):
+def test_w3_the_primary_button_is_an_action_that_can_work_in_this_state(server, home, state, kw, primary, _what, altium_up):       # Altium open, as on the student's PC
     pw = pytest.importorskip("playwright.sync_api")
     if not os.path.exists(CHROMIUM):
         pytest.skip("no preinstalled Chromium")
@@ -250,6 +250,12 @@ def test_w3_the_primary_button_is_an_action_that_can_work_in_this_state(server, 
             filled = pg.eval_on_selector_all(".bom-view button.pri", "els => els.map(e => [e.innerText.trim(), e.disabled])")
             assert filled == [[primary, False]], (state, filled)          # exactly one filled button, enabled, and it is this one
             assert not errors, errors
+            if primary == "Approve all":                                   # a tick makes Approve selected the filled one, and back
+                pg.locator(".bom-view input[data-ptick]").first.check()
+                filled = pg.eval_on_selector_all(".bom-view button.pri", "els => els.map(e => [e.innerText.trim(), e.getAttribute('aria-disabled')])")
+                assert filled == [["Approve selected (1)", None]], filled
+                pg.locator(".bom-view input[data-ptick]").first.uncheck()
+                assert pg.eval_on_selector_all(".bom-view button.pri", "els => els.map(e => e.innerText.trim())") == ["Approve all"]
             if primary == "Confirm the idea":                              # and pressing it goes where the idea is confirmed
                 pg.click(".bom-view button.pri")
                 pg.wait_for_timeout(500)

@@ -45,7 +45,7 @@ def test_n4_the_gate_line_is_hidden_while_the_run_line_says_the_sign_in_wait(tmp
     block = SHELL[a:SHELL.index("/* ALTIUM-REACH END */", a)]
     script = ("const esc = s => String(s), btn = (l, o) => `<button data-act=\"${o.act}\">${l}</button>`;\nlet pvRun = null;\n" + block + """
 let inserted = '';
-const el = {dataset: {}, setAttribute() {}, insertAdjacentHTML: (_, h) => { inserted += h; }};
+const el = {dataset: {}, setAttribute() {}, getAttribute: () => null, insertAdjacentHTML: (_, h) => { inserted += h; }};
 const root = {querySelectorAll: () => [el], querySelector: () => (inserted ? {} : null)};
 altiumReach = {reachable: false, state: 'modal', reason: 'Altium is showing its Sign In window.', action: ''};
 const out = [];

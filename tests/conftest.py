@@ -67,6 +67,14 @@ def real_host_check():
     return True
 
 
+@pytest.fixture
+def altium_up(monkeypatch):
+    """The page asks /api/altium/reach after it is drawn; off Windows the answer is "unsupported" and every Altium button is gated with a
+    "Check Altium again" notice. A browser test of a page as the student sees it on their Windows PC with Altium open asks for this."""
+    from altium import bridge
+    monkeypatch.setattr(bridge, "reach", lambda: bridge.classify_reach(True, [1], ["Altium Designer"], ""))
+
+
 @pytest.fixture(autouse=True)
 def routed_board(request, monkeypatch):
     """The board gate (store.route_state: unrouted nets, a board never routed or checked) reads board-log.jsonl, which a test

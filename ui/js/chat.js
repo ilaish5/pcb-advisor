@@ -311,9 +311,10 @@ function propActsHTML(ids, lead) {
   const unv = propUnverifiedIds(ids).length;       // Approve all takes these too, so the button says so
   const doubt = ids.filter(id => { const p = (S.proposals || []).find(x => x.id === id); return p && p.count_warning; }).length;      // C14: and the quantities still in doubt
   const allSays = [unv ? `${unv} unverified` : '', doubt ? `${doubt} ${doubt === 1 ? 'quantity' : 'quantities'} in doubt` : ''].filter(Boolean).join(', ');
-  return `<div class="acts prop-acts">${btn(`Approve selected (${n})`, {kind: lead ? 'pri' : 'line', size: 'sm', act: 'prop-decide', decision: 'approved', scope: 'selected', disabled: !n, why: 'Tick at least one change first.'})}` +
+  // the filled one is a button that works now: Approve selected once something is ticked, else Approve all (no card starts ticked, U14)
+  return `<div class="acts prop-acts"${lead ? ' data-lead="1"' : ''}>${btn(`Approve selected (${n})`, {kind: lead && n ? 'pri' : 'line', size: 'sm', act: 'prop-decide', decision: 'approved', scope: 'selected', disabled: !n, why: 'Tick at least one change first.'})}` +
     `${btn('Reject selected', {size: 'sm', act: 'prop-decide', decision: 'rejected', scope: 'selected', disabled: !n, why: 'Tick at least one change first.'})}` +
-    `${btn(allSays ? `Approve all (${allSays})` : 'Approve all', {kind: 'line', size: 'sm', act: 'prop-decide', decision: 'approved', scope: 'all'})}</div>`;
+    `${btn(allSays ? `Approve all (${allSays})` : 'Approve all', {kind: lead && !n ? 'pri' : 'line', size: 'sm', act: 'prop-decide', decision: 'approved', scope: 'all'})}</div>`;
 }
 /* after a tick changes: every copy of that tick, and every count and enabled state, follows the one shared state */
 function propSyncUI() {
@@ -323,6 +324,10 @@ function propSyncUI() {
     box.querySelectorAll('button[data-act="prop-decide"][data-scope="selected"]').forEach(b => {
       kitSetDisabled(b, !n, 'Tick at least one change first.');
       if (b.dataset.decision === 'approved') { const sp = b.querySelector('span'); if (sp) sp.textContent = `Approve selected (${n})`; }
+    });
+    box.querySelectorAll('.prop-acts[data-lead] button[data-act="prop-decide"][data-decision="approved"]').forEach(b => {       // the filled one follows the ticks
+      const pri = (b.dataset.scope === 'selected') === n > 0;
+      b.classList.toggle('pri', pri); b.classList.toggle('line', !pri);
     });
   });
 }

@@ -92,9 +92,10 @@ def test_w2_every_requirement_and_the_bulk_buttons_are_reachable(server, empty, 
     for i in range(9):
         row = pg.locator(".req-row").nth(i)
         row.scroll_into_view_if_needed()
+        # F3 (3562de5e): the bulk buttons live in the fixed dock under the list, so they are on screen and uncovered whatever the list's scroll
         r = pg.evaluate("""(i) => { const row = document.querySelectorAll('.req-row')[i], s = document.querySelector('.req-scroll').getBoundingClientRect(), b = row.getBoundingClientRect();
-            const bulk = document.querySelector('.req-bulk').getBoundingClientRect();
-            return {inside: b.top >= s.top - 1 && b.bottom <= s.bottom + 1, bulkIn: bulk.top >= s.top - 1 && bulk.bottom <= s.bottom + 1}; }""", i)
+            const el = document.querySelector('.idea-dock .req-bulk'), bulk = el.getBoundingClientRect(), hit = document.elementFromPoint(bulk.left + 4, bulk.top + bulk.height / 2);
+            return {inside: b.top >= s.top - 1 && b.bottom <= s.bottom + 1, bulkIn: bulk.top >= 0 && bulk.bottom <= innerHeight && bulk.top >= s.bottom - 1 && !!hit && el.contains(hit)}; }""", i)
         assert r["inside"], f"row {i} cannot be brought into view"
         assert r["bulkIn"], f"Accept all / Dismiss all scrolled away at row {i}"
         seen.add(i)
@@ -221,8 +222,13 @@ def test_r5_only_unverified_items_means_no_bulk_buttons(server, empty, browser):
     pg = _open(browser, server, "empty", 1366, 768)
     pg.wait_for_selector(".req-row")
     assert pg.locator(".req-bulk").count() == 0
-    nxt = pg.inner_text(".idea-nextstep")
-    assert "accept" not in nxt.lower() and "1 unverified item" in nxt and "Still true" in nxt, nxt
+    # the next step is the header's Now (09365cb, 389c23b: one next step), no separate line: it asks for no Accept, and the header's
+    # "1 unverified" says what to do (Still true on the row)
+    nxt = pg.inner_text(".vh-now")
+    assert "accept" not in nxt.lower(), nxt
+    unv = pg.locator(".vh .meta .warn-t")
+    assert "1 unverified" in unv.inner_text() and "Still true" in unv.get_attribute("title")
+    assert pg.locator('.req-row [data-act="confirm-req"]').inner_text().strip() == "Still true"
 
 
 def test_r5_every_number_about_proposals_on_the_page_is_the_same(server, empty, browser):
@@ -233,13 +239,13 @@ def test_r5_every_number_about_proposals_on_the_page_is_the_same(server, empty, 
     pg.wait_for_selector(".req-bulk")
     n = int(re.search(r"\((\d+)\)", _btn_text(pg, "accept-all")).group(1))
     header = pg.inner_text(".vh .meta")
-    nxt = pg.inner_text(".idea-nextstep")
+    nxt = pg.inner_text(".vh-now-t")             # the next step is the header's Now (09365cb, 389c23b), not a line of its own
     bar = pg.inner_text(".idea-draft") if pg.locator(".idea-draft").count() else ""
     assert f"{n} proposed" in header and "1 unverified" in header, header
-    assert f"Accept the {n} proposed" in nxt and "check the 1 unverified item" in nxt, nxt
+    assert f"{n} idea proposals waiting" in nxt, nxt
     if bar:
         assert f"{n} proposals to accept" in bar, bar
-    nums = {int(x) for x in re.findall(r"(\d+) proposed|Accept the (\d+) proposed|(\d+) proposals", header + nxt + bar) for x in x if x}
+    nums = {int(x) for x in re.findall(r"(\d+) proposed|(\d+) idea proposals|(\d+) proposals", header + "\n" + nxt + "\n" + bar) for x in x if x}
     assert nums == {n}, nums
 
 
@@ -372,8 +378,8 @@ def _outputs_project(home, name="demo", files=10):
 
 
 @pytest.mark.parametrize("w,h", VIEWPORTS)
-def test_o5_every_file_row_is_on_screen_under_the_advice_cards(server, home, browser, w, h):
-    """With the pin warning and the advice card on the page, the files table starts in the top 30% of the page (on the base it started at 47%, behind ~250 px of cards)."""
+def test_o5_every_file_row_is_on_screen_under_the_advice_cards(server, home, browser, w, h, altium_up):
+    """On the Windows PC with Altium open (altium_up: off Windows the page gates every Altium button with its own notice). With the pin warning and the advice card on the page, the files table starts in the top 30% of the page (on the base it started at 47%, behind ~250 px of cards)."""
     name, exp = _outputs_project(home)
     _post(server, name, "/api/altium/link", {"path": str(ROOT / "tests/fixtures/altium/project/WCTopping.PrjPcb")})
     pg = _open(browser, server, name, w, h, page="outputs")
@@ -387,17 +393,16 @@ def test_o5_every_file_row_is_on_screen_under_the_advice_cards(server, home, bro
 
 
 @pytest.mark.parametrize("w,h", VIEWPORTS)
-def test_o5_full_folder_path_is_shown_and_breaks_only_after_a_separator(server, home, browser, w, h):
+def test_o5_the_header_names_the_exports_folder_without_the_user_path(server, home, browser, w, h):
+    # changed on purpose (Windows run 11/12, docs/e2e-2026-12-08/WIN-RUN-1211.md "F-outputs Path"): the header says "in exports/", never the
+    # full folder path with the user's own folder in it; it fits on one line and the page never scrolls sideways
     name, exp = _outputs_project(home, files=3)
     pg = _open(browser, server, name, w, h, page="outputs")
     pg.wait_for_selector(".out-tbl")
-    # the text of the path is whole (copying it gives the real path) and the only break opportunities are <wbr> after / or \
-    html = pg.inner_html(".vh .meta")
-    assert str(exp) in pg.inner_text(".vh .meta")
-    assert html.count("<wbr>") >= 3
-    r = pg.evaluate("""() => { const span = [...document.querySelectorAll('.vh .meta span')].find(s => /^in \\//.test(s.textContent) || /^in [A-Za-z]:/.test(s.textContent));
-        const range = document.createRange(); range.selectNodeContents(span); const rects = [...range.getClientRects()];
-        const lines = new Set(rects.map(r => Math.round(r.top))); const words = span.textContent.split(/[\\\\/]/).filter(Boolean);
-        return {lines: lines.size, text: span.textContent}; }""")
-    assert r["text"] == "in " + str(exp) and r["lines"] <= 2, r
+    meta = pg.inner_text(".vh .meta")
+    assert "3 files" in meta and "in exports/" in meta and str(exp.parent) not in meta, meta
+    r = pg.evaluate("""() => { const span = [...document.querySelectorAll('.vh .meta span')].find(s => s.textContent.trim() === 'in exports/');
+        const range = document.createRange(); range.selectNodeContents(span);
+        return {lines: new Set([...range.getClientRects()].map(r => Math.round(r.top))).size, title: span.title || span.getAttribute('title') || ''}; }""")
+    assert r["lines"] == 1 and "exports folder" in r["title"], r
     assert pg.evaluate("() => document.querySelector('.view').scrollWidth <= document.querySelector('.view').clientWidth")

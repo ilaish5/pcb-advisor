@@ -727,7 +727,10 @@ function altiumGateApply(root) {
   if (!root || !altiumDown()) return 0;
   if (typeof pvRun !== 'undefined' && pvRun && pvRun.running && pvRun.waiting) return 0;
   if (typeof altiumCreating !== 'undefined' && altiumCreating) return 0;       // C53: the create itself starts Altium and its row says "Creating in Altium...": one message, no "click Check Altium again"       // the run line already says the Sign In wait: one message per page (the buttons are off while the run goes)
-  const els = [...root.querySelectorAll(ALTIUM_ACTS.map(a => `[data-act="${a}"]`).join(','))];
+  // a button the page itself already holds (no parts yet, no project linked, busy) keeps its own reason: that is the step to take first, and
+  // opening Altium would not free it
+  const els = [...root.querySelectorAll(ALTIUM_ACTS.map(a => `[data-act="${a}"]`).join(','))]
+    .filter(el => el.dataset.altiumGated || el.getAttribute('aria-disabled') !== 'true');
   if (!els.length) return 0;
   const why = altiumReachText();
   els.forEach(el => { el.disabled = true; el.setAttribute('aria-disabled', 'true'); el.title = why; el.dataset.altiumGated = '1'; });

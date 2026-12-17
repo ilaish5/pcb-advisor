@@ -88,13 +88,30 @@ def frozen(tmp_path, monkeypatch):
     httpd.server_close()
 
 
-def _page_text(base, b, nav, w=1366, h=768):
+def _open_chip(pg, k):
+    """f8027498 (16/12): a page's notices are ONE line of chips, the rest in "N more"; each chip's words and buttons are in its panel,
+    closed until the chip is clicked. Opens chip `k` the way a student does and returns its open panel."""
+    chip = pg.locator(f'.pv-status [data-act="pv-chip"][data-k="{k}"]')
+    if not (chip.count() and chip.first.is_visible()):
+        if not pg.locator(".na-more").locator("visible=true").count():
+            pg.click('.pv-status [data-act="pv-chip"][data-k="more"]')
+        chip = pg.locator(f'.na-more [data-act="pv-chip"][data-k="{k}"]')
+    chip.locator("visible=true").first.click()
+    panel = pg.locator(f'.pv-status-panel[data-k="{k}"]').locator("visible=true").first
+    panel.wait_for()
+    return panel
+
+
+def _page_text(base, b, nav, w=1366, h=768, chips=()):
+    """The page as the student reads it, and the panel of each chip in `chips` opened in turn (one panel is open at a time)."""
     pg = b.new_page(viewport={"width": w, "height": h})
     pg.goto(f"{base}/?project=Final-E2E-4L")
     pg.wait_for_selector(f'[data-nav="{nav}"]')
     pg.click(f'[data-nav="{nav}"]')
     pg.wait_for_timeout(2500)
     t = pg.inner_text("main") if pg.query_selector("main") else pg.inner_text("body")
+    for k in chips:
+        t += "\n" + _open_chip(pg, k).inner_text()
     pg.close()
     return t
 
@@ -103,7 +120,7 @@ def test_unverified_parts_on_the_dfm_page_is_the_oracles_count_and_the_gate_agre
     base, b, pdir = frozen
     want = _oracle_not_checked(pdir)
     assert want, "the frozen project must have parts to check"
-    n = int(re.search(r"Unverified parts \((\d+)\)", _page_text(base, b, "checks")).group(1))
+    n = int(re.search(r"Unverified parts \((\d+)\)", _page_text(base, b, "checks", chips=("dfm:unv",))).group(1))
     import readiness
     import store
     assert n == len(want) == 10                                                            # lines, as the oracle counts them
@@ -113,7 +130,7 @@ def test_unverified_parts_on_the_dfm_page_is_the_oracles_count_and_the_gate_agre
 
 def test_accepted_risks_on_the_outputs_page_is_the_oracles_count(frozen):
     base, b, pdir = frozen
-    n = int(re.search(r"Accepted risks\s*\((\d+)\)", _page_text(base, b, "outputs")).group(1))
+    n = int(re.search(r"Accepted risks\s*\((\d+)\)", _page_text(base, b, "outputs", chips=("out:risks",))).group(1))
     assert n == len(_oracle_risks(pdir)) == 3
 
 
@@ -128,14 +145,15 @@ def test_a_part_that_cannot_be_decided_yet_is_listed_with_its_reason_and_no_cont
     import store
     store.propose_bom("Final-E2E-4L", "U99", {"mpn": "QRST9999", "refs": ["U99"]}, new=True)      # a part on no sheet
     store.decide("Final-E2E-4L", store.proposals("Final-E2E-4L")[-1]["id"], "approved")
-    t = _page_text(base, b, "checks")
+    t = _page_text(base, b, "checks", chips=("dfm:unv",))
     assert re.search(r"Unverified parts \((\d+)\)", t).group(1) == "11"                      # the gate counts it
     assert "not on a sheet yet" in t and "1 is not on a sheet or not wired yet" in t
     pg = b.new_page(viewport={"width": 1366, "height": 768})
     pg.goto(f"{base}/?project=Final-E2E-4L")
     pg.click('[data-nav="checks"]')
     pg.wait_for_timeout(2500)
-    row = pg.locator("li.unv-row", has_text="U99")
+    panel = _open_chip(pg, "dfm:unv")
+    row = panel.locator("li.unv-row", has_text="U99")
     assert row.count() == 1 and row.locator("button").count() == 0                           # reason, no accept control
-    assert "Accept all (10)" in pg.inner_text("body")                                        # K = what it will settle
+    assert "Accept all (10)" in panel.inner_text()                                           # K = what it will settle
     pg.close()
