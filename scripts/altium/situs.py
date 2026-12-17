@@ -103,6 +103,8 @@ def press_dialog(win, pids, wait=DIALOG_WAIT_S, settle=1.0, sleep=time.sleep, cl
         sleep(0.5)
         dlg = win.find_dialog(pids)
     if dlg is None:
+        if stop and stop.is_set() and clock() - t0 < wait:       # the script gave Altium back before the wait was over: say that, not the wait
+            return {"state": "no_dialog", "notes": [f"Altium's autorouter ended after {int(clock() - t0)} s without showing its dialog"]}
         return {"state": "no_dialog", "notes": [f"Altium's autorouter dialog did not appear within {int(wait)} s"]}
     sleep(settle)
     for text, want in ((RIP_UP, True), (LOCK_PRE, False)):

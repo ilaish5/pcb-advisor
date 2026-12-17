@@ -153,3 +153,17 @@ def test_the_drc_pours_the_pours_again_first_so_altium_asks_nothing():
     drc = pas[pas.index("procedure PcbDrc("):pas.index("function DocDirty(")]
     assert drc.index("RepourAll(B);") < drc.index("RunBatchDesignRuleCheck")
     assert pas.index("function RepourAll(") < pas.index("procedure PcbDrc(")
+
+
+def test_the_autorouter_has_the_connection_lines_to_route():
+    pas = (ROOT / "scripts" / "altium" / "bridge" / "AdvisorBridge.pas").read_text(encoding="utf-8")
+    fn = pas[pas.index("procedure PcbSitus("):]
+    assert fn.index("B.ConnectivelyValidateNets;") < fn.index("RunProcess('PCB:AutoRoute');")
+
+
+def test_the_autorouter_runs_on_the_board_in_front():
+    pas = (ROOT / "scripts" / "altium" / "bridge" / "AdvisorBridge.pas").read_text(encoding="utf-8")
+    fn = pas[pas.index("procedure PcbSitus("):]
+    assert fn.index("if (not FrontBoard(Path)) then") < fn.index("Locked := TInterfaceList.Create;")
+    front = pas[pas.index("function FrontBoard("):pas.index("procedure PcbSitus(")]
+    assert "Client.ShowDocument(D);" in front and "PCBServer.GetCurrentPCBBoard" in front

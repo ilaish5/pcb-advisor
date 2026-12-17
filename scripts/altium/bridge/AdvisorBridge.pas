@@ -2587,6 +2587,31 @@ end;
   offlayers ('|' between mid1, mid2 ...) off the Routing Layers rule, runs Altium's autorouter (PCB:AutoRoute, Action All: it opens the Situs
   dialog, which the Python side presses from outside) and, whatever happens, puts the rule back, unlocks what it locked and pours the polygons
   again. Logs "situs ok <seconds> locked=<n>" and "situs rule restored". }
+{ the board open in a view of its own and in front: PCB:AutoRoute acts on the current PCB view and quietly does nothing without one (live 17/12:
+  a board the script had reopened was loaded with no view, and the autorouter returned at once without its dialog) }
+function FrontBoard(Path: String): Boolean;
+var
+    D, C : IDispatch;
+    N    : Integer;
+begin
+    Result := False;
+    D := OpenDocOf(Path);
+    if (D = nil) then D := Client.OpenDocument('PCB', Path);
+    if (D = nil) then Exit;
+    for N := 1 to 5 do
+    begin
+        Client.ShowDocument(D);
+        Sleep(500);
+        C := PCBServer.GetCurrentPCBBoard;
+        if (C <> nil) then
+            if SameFile(C.FileName, Path) then
+            begin
+                Result := True;
+                Exit;
+            end;
+    end;
+end;
+
 procedure PcbSitus(Path, LockNets, OffLayers: String);
 var
     B, It, O, R, Made : IDispatch;
@@ -2601,6 +2626,12 @@ begin
         Say('ERR could not open ' + Path);
         Exit;
     end;
+    if (not FrontBoard(Path)) then
+    begin
+        Say('ERR the board could not be brought to the front in Altium for its autorouter');
+        Exit;
+    end;
+    B := BoardOf(Path);       { the board of the view now open (the same document) }
     Locked := TInterfaceList.Create;
     Was := TStringList.Create;
     Made := nil;
@@ -2658,6 +2689,8 @@ begin
                 end;
         O := OpenDocOf(Path);
         if (O <> nil) then O.Focus;          { PCB:AutoRoute acts on the focused PCB document }
+        B.ConnectivelyValidateNets;          { live 17/12: a board the script opened (REVERT) has no connection lines until this: PCB:AutoRoute then
+                                             found nothing to route and returned at once, without its dialog }
         ResetParameters;
         AddStringParameter('Action', 'All');
         RunProcess('PCB:AutoRoute');
