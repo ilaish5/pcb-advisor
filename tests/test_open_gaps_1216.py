@@ -94,3 +94,27 @@ def test_on_its_own_page_the_step_the_now_names_is_the_filled_button():
     run = "S = {now: [{id: 'stage:pcb', what: 'Route the board', page: 'pcb', run: 'route'}]}; asked.push(pvStepBtn('route'), pvStepBtn('place'));"
     route, place = kp._page("true", SETTLED, run)["asked"]
     assert 'class="btn pri' in route and 'class="btn line' in place
+
+
+# ---------------------------------------------------------------- 17/12: the three small gaps of the live re-check
+
+UI = pathlib.Path(__file__).resolve().parents[1] / "ui" / "js"
+
+
+def test_c52_the_chat_is_not_drawn_before_the_project_is_read():
+    chat = (UI / "chat.js").read_text(encoding="utf-8")
+    fn = chat[chat.index("function renderThread(force) {"):chat.index("function chatRenderFailed")]
+    assert fn.index("if (!S || !Array.isArray(S.chat)) return;") < fn.index("renderThreadInner")
+
+
+def test_c53_no_check_altium_again_while_our_own_create_starts_it():
+    a = SHELL.index("function altiumGateApply(root)")
+    fn = SHELL[a:SHELL.index("/* ALTIUM-REACH END */", a)]
+    assert "altiumCreating) return 0;" in fn and fn.index("altiumCreating) return 0;") < fn.index("querySelectorAll")
+
+
+def test_c51_a_red_message_stays_on_its_page():
+    out = (UI / "views" / "outputs.js").read_text(encoding="utf-8")
+    assert "if (!naFail(t)) toast(t, null, {bad: true}); return; }" in out
+    go = SHELL[SHELL.index("function go(p, t) {"):SHELL.index("const NEIGHBOUR")]
+    assert "tb.classList.contains('bad')" in go and "mainKey() !== was) tb.hidden = true;" in go

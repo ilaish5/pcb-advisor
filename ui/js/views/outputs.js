@@ -546,7 +546,7 @@ onAct('gen-gerber-zip', async (el, d, e) => {     // the newest Gerber and NC dr
   if (held) { toast(held, null, {bad: true}); return; }       // the server refuses it too; the menu item is disabled, this is for the palette
   const r = await outMakeZip();
   if (!r) {
-    toast(outZipErr || "Couldn't make the Gerber zip.", null, {bad: true});
+    if (!naFail(outZipErr || "Couldn't make the Gerber zip.")) toast(outZipErr || "Couldn't make the Gerber zip.", null, {bad: true});
     return;
   }
   const gaps = (r.missing || []).filter(m => m.level === 'problem').map(m => m.layer.toLowerCase());
@@ -578,7 +578,7 @@ onAct('jlc-order-zip', async (el, d, e) => {       // C41: BOM + CPL are made fr
     let r = null, err = '';
     try { r = await api('/api/jlc/order-zip', {}, {soft: true}); } catch (x) { err = (x && x.message) || ''; }
     if (p !== PROJECT) return;
-    if (!r || r.error) { toast((r && r.error) || err || "Couldn't make the JLC zip.", null, {bad: true}); return; }
+    if (!r || r.error) { const t = (r && r.error) || err || "Couldn't make the JLC zip."; if (!naFail(t)) toast(t, null, {bad: true}); return; }       // C51: the refusal stays on this page's notice area, not over the next pages
     await refresh(true);
     const gaps = (r.missing || []).filter(m => m.level === 'problem').map(m => m.layer.toLowerCase());
     const miss = r.missing_assembly || [];

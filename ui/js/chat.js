@@ -1101,6 +1101,7 @@ function chatJump() {
 }
 /* a render error must never blank the conversation: keep what is on screen and offer a retry */
 function renderThread(force) {
+  if (!S || !Array.isArray(S.chat)) return;       // C52: the Altium probe can answer before the project is read: nothing to draw yet, which is no failure
   try { renderThreadInner(force); chatRenderFailed(false); }
   catch (e) { console.error('chat render failed', e); lastChatKey = ''; chatRenderFailed(true); }
 }

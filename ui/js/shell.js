@@ -471,8 +471,11 @@ function go(p, t) {
   else if (PAGE_TITLES[p]) item = pageItem(p);
   else if (p === 'file' && mainItem.kind === 'file') item = mainItem;
   if (!item) return;
+  const was = typeof mainKey === 'function' ? mainKey() : '';
   setMain(item);
   setView('work');
+  const tb = $('#toast');       // C51: a red message is about the page it came from: it does not follow the student to another page
+  if (tb && !tb.hidden && tb.classList.contains('bad') && was && typeof mainKey === 'function' && mainKey() !== was) tb.hidden = true;
 }
 const NEIGHBOUR = {idea: 'bom', bom: 'sch', sch: 'bom', pcb: 'sch'};
 function defaultSideItem() {
@@ -722,7 +725,8 @@ function altiumFailPlain(text, ctx) {
 }
 function altiumGateApply(root) {
   if (!root || !altiumDown()) return 0;
-  if (typeof pvRun !== 'undefined' && pvRun && pvRun.running && pvRun.waiting) return 0;       // the run line already says the Sign In wait: one message per page (the buttons are off while the run goes)
+  if (typeof pvRun !== 'undefined' && pvRun && pvRun.running && pvRun.waiting) return 0;
+  if (typeof altiumCreating !== 'undefined' && altiumCreating) return 0;       // C53: the create itself starts Altium and its row says "Creating in Altium...": one message, no "click Check Altium again"       // the run line already says the Sign In wait: one message per page (the buttons are off while the run goes)
   const els = [...root.querySelectorAll(ALTIUM_ACTS.map(a => `[data-act="${a}"]`).join(','))];
   if (!els.length) return 0;
   const why = altiumReachText();
