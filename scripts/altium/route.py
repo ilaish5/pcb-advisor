@@ -200,8 +200,8 @@ def fixed_shapes(doc, rules):
     {"kind": pad|copper|hole|keepout, "tag", "net", "layers", "geo", "smd"}; geo is ("rect", box), ("seg", a, b, half width) or
     ("circ", centre, radius). Copper of a poured polygon is never fixed: every route write ends with a pour (POLY) or REPOUR before
     PCBSAVE (route_commands), so Altium pours it again around the new tracks with its own clearance. What still holds a track off is
-    kept: keep-out regions and fills, copper regions and fills that are not a pour, and footprint copper. A ground pad that is joined
-    by a kept pour alone and that a new track cuts off is not hidden: the saved board's own open-net check and Altium's DRC name it."""
+    kept: keep-out regions and fills, copper regions and fills that are not a pour, and footprint copper. A pad that is joined by a
+    kept pour alone and that a new track cuts off is not hidden: Altium's DRC after the repour names it (Un-Routed Net, saved_open)."""
     out = []
     for p in doc.get("pads", []):
         if "x_mm" not in p:
