@@ -118,3 +118,17 @@ def test_c51_a_red_message_stays_on_its_page():
     assert "if (!naFail(t)) toast(t, null, {bad: true}); return; }" in out
     go = SHELL[SHELL.index("function go(p, t) {"):SHELL.index("const NEIGHBOUR")]
     assert "tb.classList.contains('bad')" in go and "mainKey() !== was) tb.hidden = true;" in go
+
+
+def test_back_to_the_previous_placement_shows_it_is_working():
+    pv = (UI / "views" / "previews.js").read_text(encoding="utf-8")
+    h = pv[pv.index("onAct('altium-place-back'"):pv.index("onAct('altium-reload-board'")]
+    assert h.index("waiting: true") < h.index("api('/api/altium/place-back'")
+    assert "if (pvNote[page] && pvNote[page].waiting) return" in pv
+
+
+def test_the_way_back_stays_in_the_layout_header_after_a_reload():
+    pv = (UI / "views" / "previews.js").read_text(encoding="utf-8")
+    assert "pvStepBtn('drc') + pvBackMenu()" in pv
+    fn = pv[pv.index("function pvBackMenu()"):pv.index("function pvStepNote")]
+    assert "S.previous_placement.made" in fn and "act: 'altium-place-back'" in fn

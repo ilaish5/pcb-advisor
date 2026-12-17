@@ -637,9 +637,17 @@ function pvNoteActs(n, page, inRow) {       // the buttons of a step's answer; i
       title: 'Brings back the board as it was before the placement of ' + S.previous_placement.made + (n.step === 'route' ? '; this also removes the routing just made;' : ', its routing too;') + ' the board as it is now is copied to .advisor-backup first, so the same button leads forward again'}) : '') +
     btn(n.replace ? 'Keep it' : 'Dismiss', {size: 'sm', kind: n.replace ? 'pri' : 'line', act: 'altium-step-dismiss', page});
 }
+/* live 17/12: the way back to the earlier board stays after a reload (the step answer that also offers it is gone then): one quiet menu */
+function pvBackMenu() {
+  const prev = typeof S !== 'undefined' && S && S.previous_placement && S.previous_placement.made ? S.previous_placement : null;
+  if (!prev || !pvAltiumLinked()) return '';
+  return menu({label: '⋯', kind: 'line', title: 'More board actions'}, [{label: 'Back to the previous placement', hint: 'The board as it was before ' + prev.made,
+    act: 'altium-place-back', disabled: pvBusy ? true : undefined, title: 'Puts the board saved before ' + prev.made + ' back in Altium; the board as it is now is kept, and the same button brings it back'}]);
+}
 function pvStepNote(page, busyOnly, slim) {       // under the header: Altium is working, or what the last step answered
   pvResume();
   const busy = pvBusy && PV_STEPS[pvBusy].page === page ? pvRunLine() : '';       // one row everywhere (slim or not)
+  if (pvNote[page] && pvNote[page].waiting) return `<div class="pv-note"><div class="loading" role="status"><span class="spin" aria-hidden="true"></span>${esc(pvNote[page].text)}</div></div>`;       // Back to the previous placement: Altium works, no step run
   if (pvNote[page] && pvNote[page].kind !== 'ok' && (pvLaterOk(pvNote[page]) || pvCauseGone(pvNote[page]))) delete pvNote[page];
   const n = pvNote[page] || pvSeedNote(page);
   if (busy || !n || busyOnly) return busy;
@@ -1128,6 +1136,8 @@ onAct('altium-place-back', async el => {
     confirm: 'Go back'}))) return;
   if (pvBusy || pvChecking) return;
   pvChecking = true;       // a second click (or a step button) does nothing while Altium puts the board back
+  pvNote.pcb = {kind: 'ok', text: 'Altium is putting the earlier board back (about half a minute)...', step: 'place', at: Date.now(), waiting: true};       // live 17/12: 35 s with nothing on screen
+  renderCenter(true);
   let r = null;
   try { r = await api('/api/altium/place-back', prev.changed ? {changed_ok: true} : {}, {soft: true}); } catch (err) { r = null; } finally { pvChecking = false; }
   pvNote.pcb = r && !r.error ? {kind: 'ok', text: r.message, warnings: [], step: 'place', at: Date.now()}
@@ -1517,7 +1527,7 @@ function pcbHTML(container) {
   const inner = pvPcbErr ? `<div class="pv-note">${errorLine('draw the layout', pvPcbErr, btn('Try again', {size: 'sm', act: 'pcb-retry'}))}</div>` : formatPcbPreview(text);
   const zoom = text || pvPcbErr ? pvZoomHTML('pcb') : '';
   return `<div class="pv" data-pv="pcb">` +
-    viewHeader({title: 'Layout', meta, actions: pvStepBtn('place') + pvStepBtn('route') + pvStepBtn('drc')}) + pcbStatusHTML() + planesHTML() +
+    viewHeader({title: 'Layout', meta, actions: pvStepBtn('place') + pvStepBtn('route') + pvStepBtn('drc') + pvBackMenu()}) + pcbStatusHTML() + planesHTML() +
     `<div class="pv-stage"><div class="pv-canvas pcb-canvas" id="pcbwrap" tabindex="0" aria-label="PCB layout. Ctrl+scroll or the + and - buttons zoom, drag to pan.">${inner}</div>${zoom}${pvBarHTML('pcb', pvLayersHTML(layers))}</div></div>`;
 }
 async function loadPcb(container) {
