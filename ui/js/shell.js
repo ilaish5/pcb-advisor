@@ -474,7 +474,7 @@ function go(p, t) {
   const was = typeof mainKey === 'function' ? mainKey() : '';
   setMain(item);
   setView('work');
-  const tb = $('#toast');       // C51: a red message is about the page it came from: it does not follow the student to another page
+  const tb = typeof document !== 'undefined' ? document.getElementById('toast') : null;       // C51: a red message is about the page it came from: it does not follow the student to another page
   if (tb && !tb.hidden && tb.classList.contains('bad') && was && typeof mainKey === 'function' && mainKey() !== was) tb.hidden = true;
 }
 const NEIGHBOUR = {idea: 'bom', bom: 'sch', sch: 'bom', pcb: 'sch'};
