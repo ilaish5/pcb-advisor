@@ -181,8 +181,9 @@ def _run(expr, st, exports):
     code = "\n".join([
         "const esc = x => String(x), tag = (t, tone, why) => `[${t}|${why}]`, outFull = x => x, plural = (n, w) => n + ' ' + w, btn = () => '';",
         "const S = %s; const stageOf = () => (%s); let OUT_ALT = null;" % (json.dumps({"exports": exports}), json.dumps(st)),
-        "const OUT_GATE_PAGE = {}, outGapItems = () => [], outBulkItems = () => [], outGapRow = () => '';",
+        "const OUT_GATE_PAGE = {}, outGapItems = () => [], outBulkItems = () => [], outGapRow = () => '', outReady = () => null;",
         _slice("function outGate()", "const OUT_RISKY"),
+        _slice("function outAnywayWords", "/* MADE-ANYWAY END */"),       # outBlockNote names what Make anyway covered (none here)
         _slice("function outWhyWords", "function outNcChip"), _slice("function outCplChip", "function outAltChip"),
         _slice("const OUT_LIN", "/* ---------- Make again"),
         "return " + expr,

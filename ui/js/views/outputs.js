@@ -30,9 +30,9 @@ const OUT_GATED_FILE = /\.(gbr|gbl|gtl|gbo|gto|gbs|gts|gbp|gtp|gko|gml|gm\d+|g\d
 function outGatedMade() {
   return (S.exports || []).some(f => OUT_GATED_FILE.test(f.name || '')) || !!(typeof OUT_ALT !== 'undefined' && OUT_ALT && OUT_ALT.files);
 }
-function outBlockWhy() {
+function outBlockWhy() {       // in the page's words: with files of the gated kind made, "Not made again yet" (outWhyWords), the same as the notice says
   const g = outGate();
-  return g ? g.why : '';
+  return g ? outWhyWords(g.why) : '';
 }
 const OUT_RISKY = ['shell', 'thermal', 'duplicate'];      // pin_model.RISKY_KINDS: never swept up by "Mark all as NC"
 function outGapItems(g) {

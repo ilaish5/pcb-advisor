@@ -50,6 +50,11 @@ def _text(pg, sel):
 # ---------------------------------------------------------------- X5
 def test_x5_outputs_never_says_requirements_are_met_when_the_board_was_not_measured(server, empty, browser):
     pg = _open(browser, server, "empty", "outputs")
+    # f8027498 (16/12): the "Before you order" card is the panel of a chip of the notice line (in "N more" when the line is full): open it
+    pg.wait_for_selector("section.out-ready", state="attached")
+    if not pg.locator('.pv-status [data-act="pv-chip"][data-k="out:ready"]').is_visible():
+        pg.click('.pv-status [data-k="more"]')
+    pg.locator('[data-act="pv-chip"][data-k="out:ready"]:visible').first.click()
     card = _text(pg, "section.out-ready")
     assert "is met" not in card and "are met" not in card and "every confirmed requirement" not in card
     assert "requirement" in card.lower()            # the line is still there (the acceptance oracle looks for "condition|requirement")

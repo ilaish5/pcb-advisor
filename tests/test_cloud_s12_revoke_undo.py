@@ -2,7 +2,7 @@
 import json
 import store
 import readiness
-from test_cloud_s10_three_numbers import frozen  # noqa: F401
+from test_cloud_s10_three_numbers import frozen, _open_chip  # noqa: F401
 
 
 def _dec(line):
@@ -18,12 +18,13 @@ def test_revoke_then_undo_restores_the_exact_decision_and_the_gate(frozen):
     pg.goto(f"{base}/?project=Final-E2E-4L")
     pg.click('[data-nav="outputs"]')
     pg.wait_for_timeout(2500)
-    pg.locator("li", has_text="LSM6DSOTR").get_by_role("button", name="Revoke").click()
+    _open_chip(pg, "out:risks").locator("li", has_text="LSM6DSOTR").get_by_role("button", name="Revoke").click()       # the pin decisions chip (f8027498)
     pg.wait_for_selector("#toast button", timeout=5000)
     assert "Undo" in pg.inner_text("#toast")                                  # the toast offers it
     assert _dec("U2")["status"] == "revoked" and len(readiness.unchecked_pin_lines("Final-E2E-4L")) == n0 + 1
     pg.click("#toast button")
-    pg.wait_for_function("document.querySelector('#toast') && /restored/.test(document.querySelector('#toast').innerText)", timeout=5000)
+    # R-#3 (kit.js naResult): a plain result stays in the page's notice line as its answer chip, it is not a toast
+    pg.wait_for_function("[...document.querySelectorAll('#view .pv-status .na-result, #toast:not([hidden])')].some(e => /restored/.test(e.innerText))", timeout=5000)
     assert _dec("U2") == orig                                                  # same basis, reason, evidence, timestamp
     assert len(readiness.unchecked_pin_lines("Final-E2E-4L")) == n0
     pg.close()

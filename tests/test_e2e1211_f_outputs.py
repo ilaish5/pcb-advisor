@@ -27,7 +27,7 @@ def _run(tmp_path, code):
 def _src(tmp_path, gate):
     gate_js = ("let S={exports:[]};const stageOf=()=>({gate:" + json.dumps(gate) + "});")
     head = OUT[OUT.index("function outGate"):OUT.index("function outBoardOpen")]
-    why = OUT[OUT.index("function outBlockWhy"):OUT.index("const OUT_RISKY")]
+    why = OUT[OUT.index("const OUT_GATED_FILE"):OUT.index("const OUT_RISKY")] + OUT[OUT.index("function outWhyWords"):OUT.index("/* The gate as a chip")]
     plan = OUT[OUT.index("const OUT_REMAKE_NO"):OUT.index("// An in-page confirm dialog")]
     lin = OUT[OUT.index("const outOld"):OUT.index("function outLineage")]
     bom = BOM[BOM.index("const BOM_EXPORTS"):BOM.index("const BOM_STALE_MS")]       # the Export menu's one rule for BOM / CPL (exportBomWhy, exportCplWhy)
