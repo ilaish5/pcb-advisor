@@ -178,13 +178,38 @@ def _turn_end(key, turn=None):
             TURNS.pop(key, None)
 
 
-def cancel_followups(match, wait=3.0):
+def cancel_turn(turn, why):
+    """Cancel a turn and keep WHY on its cancel event: "stop" (the student pressed Stop), "message" (the student sent a new message) or
+    "step" (a step button). Only a real Stop is ever worded as the student's stop; the first reason given wins."""
+    ev = turn["cancel"]
+    if not ev.is_set():
+        ev.why = why
+    ev.set()
+
+
+def cancel_why(cancel, project=None, sess=None, since=None):
+    """Why a turn's work was cancelled: "stop" when the student pressed Stop (the mark or the reason), else the reason kept by cancel_turn."""
+    if project is not None and stopped_since(project, sess, since):
+        return "stop"
+    return getattr(cancel, "why", None) or "stop"
+
+
+def cancelled_refusal(kind, why, finished=False):
+    """The refusal line of an action that did not run because its turn was cancelled, in words that say who cancelled it."""
+    if why == "message":
+        return f"{kind}: not run, because your new message came first" + ("; nothing after it ran" if finished else "")
+    if why == "step":
+        return f"{kind}: not run, because a step button was pressed first" + ("; nothing after it ran" if finished else "")
+    return f"{kind}: stopped by the student before it finished; nothing after it ran" if finished else f"{kind}: stopped by the student before it ran"
+
+
+def cancel_followups(match, wait=3.0, why="message"):
     """Stop every follow-up turn whose key `match`es and wait (bounded) until its entry is gone: a student message or a step button
     comes before a correction of an earlier reply. The engine dies within some 50 ms of the cancel. True when none is left."""
     with TURNS_LOCK:
         mine = [(k, t) for k, t in TURNS.items() if t.get("followup") and match(k)]
         for _, t in mine:
-            t["cancel"].set()
+            cancel_turn(t, why)
     end = time.time() + wait
     while time.time() < end:
         with TURNS_LOCK:
@@ -2031,7 +2056,7 @@ STEP_NAMES = {"draw": "Drew the schematic", "place": "Placed the parts", "route"
 def altium_start(project):
     """A button is about to drive Altium: '' with STEP_LOCK held (the caller releases it), or why it cannot start now. The agent may
     look at Altium while it answers, and that stops a running script, so no button starts while the chat answers for this project."""
-    cancel_followups(lambda k: k[0] == project)       # a correction of an earlier reply never blocks a button
+    cancel_followups(lambda k: k[0] == project, why="step")       # a correction of an earlier reply never blocks a button
     with TURNS_LOCK:              # with the checks in /api/chat under the same lock: a turn and a button operation never start together
         if any(k[0] == project for k in TURNS):
             return "The chat is still answering for this project and may be using Altium; wait for it to finish."
@@ -3111,7 +3136,7 @@ def _apply_actions(project, actions, sess=None, last_user="", meta=None, turn_st
         if (cancel is not None and cancel.is_set()) or stopped_since(project, sess, turn_start):
             # Stop: what has not started does not run (a running Altium step is not interrupted). A Stop that came while no turn was
             # registered (between a turn and its follow-up round) counts too: it is the student's word for everything begun before it.
-            refused.append(f"{kind}: stopped by the student before it ran")
+            refused.append(cancelled_refusal(kind, cancel_why(cancel, project, sess, turn_start)))
             continue
         if review and (why_not := turn_effects.review_refusal(kind)):       # a review chip or a question only answers or proposes (W11)
             refused.append(why_not)
@@ -3422,7 +3447,7 @@ def _apply_actions(project, actions, sess=None, last_user="", meta=None, turn_st
                 else:
                     applied.append(res)
         except _AgentStopped:
-            refused.append(f"{kind}: stopped by the student before it finished; nothing after it ran")
+            refused.append(cancelled_refusal(kind, cancel_why(cancel, project, sess, turn_start), finished=True))
             break
         except StepStopped:
             raise
@@ -3453,7 +3478,7 @@ _FU_WARNED = re.compile(r"^(netlist\.write|altium\.|library\.|jlc\.|order\.check
 # H15: a card whose role names more parts than its refs hold: the reply says "C1 and C2" while the
 # proposal carries C1 only, so the follow-up corrects the text (a missing ref is the student's to approve, the card is not blocked)
 _FU_REFS = re.compile(r"^bom\.propose:.*\bnames \d+ parts\b")
-_FU_SKIP = ("stopped by the student", "Another step is still running")
+_FU_SKIP = ("stopped by the student", "because your new message came first", "because a step button was pressed first", "Another step is still running")
 
 
 # ---- W3: a refusal the server can fix mechanically is retried in the follow-up (docs/WAVE2-DESIGN-2026-11-23.md, "consent-neutral refusals").
@@ -3728,6 +3753,16 @@ def _bom_facts(project):
     return facts
 
 
+def _turn_facts(project):
+    """_bom_facts plus the step buttons as they are AFTER the turn's actions ran (turn_truth.disabled_button_correction)."""
+    facts = _bom_facts(project)
+    try:
+        facts["buttons"] = step_buttons(project)
+    except Exception:
+        pass
+    return facts
+
+
 def _turn_contract(proj, res, text, generated, review, cancel, rerun):
     """F1: turn_effects' contract on the agent's turn, before its actions are applied. (the result to apply and show, the findings still open).
     One re-run at most; a stopped turn is not re-run; nothing here can fail the turn. The engine's tool calls of both runs stay on the result,
@@ -3956,7 +3991,7 @@ def _run_retry(proj, sess, tkey, fturn, user_text, orig_rec, applied, refused, f
         if turn_truth.real_refusals(r_refused):
             text = (text + "\n\n" + turn_truth.not_applied_text(lang, r_refused)).strip()
         retry_next = bool(r_refused) and retry_expected({}, r_fix, fturn["cancel"].is_set(), rnd)
-        lines = turn_truth.closing_lines(reply, r_applied, r_proposals, r_refused, retry_follows=retry_next, lang=lang, facts=_bom_facts(proj), live=live)
+        lines = turn_truth.closing_lines(reply, r_applied, r_proposals, r_refused, retry_follows=retry_next, lang=lang, facts=_turn_facts(proj), live=live)
         text = (text + "".join("\n\n" + x for x in lines)).strip() or "(Retry: nothing to report)"
         rec = {"ts": now(), "role": "agent", "followup": True, "retry": rnd, "text": text, "applied": r_applied}
         if res.get("provider") and res.get("provider") != "external":
@@ -4079,6 +4114,51 @@ def chat_next_step(raw):
         out["blocked"] = True
         out["why"] = re.sub(r"\s+", " ", str(raw.get("why") or "")).strip()[:160]
     return out
+
+
+# UX 18/12: the reasons the page shows on a greyed-out Altium step button, word for word as ui/js/views/previews.js has them (PV_*)
+STEP_BUTTON_WHY = {
+    "unlinked": "The Altium project is not linked yet: create or link it in Settings > Altium first",
+    "draw": "There is no netlist sheet yet: ask the agent to write the schematic first.",
+    "place": "Pick the part of each constraint listed on the Layout page first",
+}
+STEP_BUTTON_LABELS = (("draw", "Draw in Altium", "Schematic"), ("place", "Place parts", "Layout"), ("route", "Route board", "Layout"))
+
+
+def step_buttons(project):
+    """The Altium step buttons of the Schematic and Layout pages as the page shows them now, from the same project state the page reads:
+    [{step, label, page, shown, disabled, why}]. A greyed-out button carries the page's own reason, which names the step that unlocks it.
+    With no Altium project linked the buttons are not shown at all (AGENTS.md "Who draws" already words that case).
+    Read before a turn (what the agent is told) and again after its actions (a netlist written in the turn unlocks Draw)."""
+    try:
+        linked = bool(project_mod.altium_link(project).get("project_file"))
+    except Exception:
+        linked = False
+    try:
+        has_sheets = bool(store.sheet_ids(project))
+    except Exception:
+        has_sheets = True          # unknown: never claim a button is greyed out
+    try:
+        import constraints
+        targets = bool(constraints.unresolved(project))
+    except Exception:
+        targets = False
+    why = {"draw": "" if has_sheets else STEP_BUTTON_WHY["draw"], "place": STEP_BUTTON_WHY["place"] if targets else "", "route": ""}
+    out = []
+    for step, label, page in STEP_BUTTON_LABELS:
+        w = why[step] if linked else STEP_BUTTON_WHY["unlinked"]
+        out.append({"step": step, "label": label, "page": page, "shown": linked, "disabled": bool(w), "why": w})
+    return out
+
+
+def chat_buttons_ask(ask, buttons):
+    """The turn's text with the greyed-out step buttons in front: the agent never sends the student to a button that cannot be pressed."""
+    off = [b for b in buttons or [] if b.get("disabled") and b.get("shown", True)]
+    if not off:
+        return ask
+    names = "; ".join(f"\"{b['label']}\" on the {b['page']} page: {b['why']}" for b in off)
+    return (f"[greyed out on the page right now, so the student cannot press them: {names}. Never tell the student to press one of these "
+            "(not \"again\", not \"with replace\"); name the step that unlocks it, or do that step yourself when they asked for it]\n" + ask)
 
 
 def chat_now_ask(ask, nxt, m):
@@ -5201,7 +5281,7 @@ class Handler(BaseHTTPRequestHandler):
                 break
             if running:            # before saving: the client queue resends it when the answer is a 409, so it must not be stored twice
                 runlog.usage(proj, "message", ok=False, shown="this conversation is still answering", **_msg)
-                return self._send(409, {"error": "this conversation is still answering"})
+                return self._send(409, {"error": "this conversation is still answering", "busy": "answering"})      # the page queues it and sends it when the answer ends
             if stepping:           # the agent may look at Altium while it answers, and that stops the script that is running there
                 runlog.usage(proj, "message", ok=False, shown="Altium is busy with another step; send this again when it has finished", **_msg)
                 return self._send(409, {"error": "Altium is busy with another step; send this again when it has finished"})
@@ -5267,6 +5347,7 @@ class Handler(BaseHTTPRequestHandler):
                                f"{json.dumps(ctx, ensure_ascii=False, indent=2)}\n\n{text}")
                 ask = turn_effects.parts_turn_ask(text, generated, ask)
                 ask = chat_now_ask(ask, chat_next_step(data.get("next_step")), m)
+                ask = chat_buttons_ask(ask, step_buttons(proj))
                 if review:
                     ask = ("[this message only asks: answer it. Do not start anything in Altium and do not change the project; the only actions "
                            "allowed are chat.ask, ledger.track and proposals]\n\n") + ask
@@ -5368,7 +5449,7 @@ class Handler(BaseHTTPRequestHandler):
                     reply += "\n\n" + turn_truth.not_applied_text(lang, refused)
                 if not partial and not res.get("error"):     # the text was written before the actions ran: the server's records win (ledger 31, 39)
                     will_retry = retry_expected({}, fixables, turn["cancel"].is_set(), 0)
-                    reply += "".join("\n\n" + x for x in turn_truth.closing_lines(said_reply, applied, proposals, refused, will_retry, lang, facts=_bom_facts(proj), first_reply=True, live=live))
+                    reply += "".join("\n\n" + x for x in turn_truth.closing_lines(said_reply, applied, proposals, refused, will_retry, lang, facts=_turn_facts(proj), first_reply=True, live=live))
                     reply, ledger_ids = ledger.annotate_reply(proj, reply, applied)       # hand steps and stated limits get items; false limits are corrected
                 else:
                     ledger_ids = []
@@ -5376,7 +5457,7 @@ class Handler(BaseHTTPRequestHandler):
                     reply += "\n\n" + chat_meta["confirm"]["question"]       # the question is in the reply, so the next message is read as its answer
                 if contract_open:          # F1: the repair turn failed its check too: the turn shows, with one quiet line
                     reply += "\n\n" + turn_effects.contract_line(lang)
-                _stopped = bool(turn["cancel"].is_set() or stopped_since(proj, sess, turn["started"]))
+                _stopped = bool((turn["cancel"].is_set() and cancel_why(turn["cancel"]) == "stop") or stopped_since(proj, sess, turn["started"]))
                 _eff = turn_effects.text(applied, refused, lang, stopped=_stopped, review=review, tracked=ledger_ids) if (review or _stopped or applied or refused or ledger_ids) else ""
                 if _eff:
                     reply += "\n\n" + _eff
@@ -5465,7 +5546,7 @@ class Handler(BaseHTTPRequestHandler):
                 STOP_MARKS[(proj, sess)] = time.time()
             if not turn:
                 return self._send(409, {"error": "nothing is running"})
-            turn["cancel"].set()
+            cancel_turn(turn, "stop")
             return self._send(200, {"ok": True})
 
         if path == "/api/chat/allow":

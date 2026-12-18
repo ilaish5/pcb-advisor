@@ -323,6 +323,8 @@ MSG = {
     "acts_none": {"en": "No action ran in this reply", "he": "לא רצה שום פעולה בתשובה הזו"},
     "fix_constraint": {"en": "(Note: a constraint change is only proposed. Place and the checks read the saved idea until you press Save on the Idea page)",
                        "he": "(הערה: שינוי באילוץ רק הוצע. Place והבדיקות קוראים את הרעיון השמור עד שתלחץ Save בדף הרעיון)"},
+    "fix_button_off": {"en": "(Note: \"{label}\" is greyed out on the page right now, so it cannot be pressed yet. {why}.)",
+                       "he": "(הערה: הכפתור \"{label}\" אפור בדף כרגע ואי אפשר ללחוץ עליו עדיין. {why}.)"},
     "no_followup": {"en": "the follow-up that was to fix this could not start", "he": "תשובת ההמשך שהייתה אמורה לתקן את זה לא יכלה להתחיל"},
 }
 # what an applied record means in words, by its kind (the part before ":")
@@ -480,12 +482,23 @@ def stopped_line(refused, applied=None, reply="", lang="en", proposals=None, liv
     return msg("stopped", lang, why=why[:200].rstrip())
 
 
+def disabled_button_correction(reply, facts, lang="en"):
+    """UX 18/12: a reply that names a page button which is greyed out right now (facts["buttons"], read after the turn's actions) gets one
+    line with the page's own reason, which names the step that unlocks it. The labels come from the state, not from a word list; a wrong
+    trigger only adds a true sentence."""
+    low = str(reply or "").lower()
+    off = [b for b in (facts or {}).get("buttons") or [] if b.get("disabled") and b.get("shown", True) and b.get("label") and b["label"].lower() in low]
+    if not off:
+        return ""
+    return " ".join(msg("fix_button_off", lang, label=b["label"], why=str(b.get("why") or "").rstrip(".")) for b in off)
+
+
 def fact_lines(reply, facts, lang="en"):
     """The corrections of what a reply states about the project's own records (BOM totals, prices by break, a stale description): [] when it agrees.
     A text-only follow-up reply gets these too; cards and promises are about a turn's actions and are not checked there."""
     out = []
     for fix in (bom_state_correction(reply, facts, lang), price_break_correction(reply, facts, lang), stale_correction(reply, facts, lang),
-                complete_correction(reply, facts, lang), pins_claim_correction(reply, facts, lang)):
+                complete_correction(reply, facts, lang), pins_claim_correction(reply, facts, lang), disabled_button_correction(reply, facts, lang)):
         if fix:
             out.append(fix)
     return out

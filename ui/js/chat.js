@@ -455,7 +455,7 @@ function chatEnqueue(text, opts) {
   const own = !(opts && 'ctx' in opts);
   const ctx = own ? chatChip() : opts.ctx;
   if (own && ctx) chatSetChip(null);
-  chatQueue = [...chatQueue, {id: ++chatQid, text, ctx, session: S.session, answer: !!(opts && opts.answer), chip: !!(opts && opts.chip)}];
+  chatQueue = [...chatQueue, {id: ++chatQid, text, ctx, session: S.session, answer: !!(opts && opts.answer), chip: !!(opts && opts.chip), generated: !!(opts && opts.generated)}];
   chatAtEnd = true;                     // the student's own words: show them
   renderThread(true);
 }
@@ -471,7 +471,7 @@ async function chatFlush(session) {
   if (!mine.length || !S || S.session !== session) return;
   chatQueue = chatQueue.filter(q => q.session !== session);
   const withCtx = mine.find(q => q.ctx);
-  await send(mine.map(q => q.text).join('\n\n'), {ctx: withCtx ? withCtx.ctx : null, queued: true});
+  await send(mine.map(q => q.text).join('\n\n'), {ctx: withCtx ? withCtx.ctx : null, queued: true, generated: mine.every(q => q.generated)});
 }
 
 /* ---------- messages ---------- */
@@ -1388,7 +1388,7 @@ async function send(text, opts) {
   chatStopping = false;
   chatStepsOpen = false;                // each turn's steps start closed
   const turnSession = S.session;
-  let outcome = 'ok';
+  let outcome = 'ok', busy = false;
   clearInterval(chatTimer);
   chatTimer = setInterval(chatTick, 1000);
   clearInterval(chatPoller);
@@ -1410,6 +1410,7 @@ async function send(text, opts) {
     if (opts && opts.chip) payload.chip = true;
     if (opts && opts.answer) payload.answer = true;      // a button answered the agent's question: the student's decision, not a question
     const res = await api('/api/chat', payload, {soft: true});      // soft: the error is drawn under the box, not toasted
+    if (res && res.busy === 'answering') { busy = true; throw new Error(res.error); }      // the server still answers (a follow-up, another tab): queued below, no error
     if (!res || res.error) throw new Error((res && res.error) || 'no answer');
     setState(res);
     outcome = chatOutcome(S.chat.at(-1));
@@ -1420,9 +1421,16 @@ async function send(text, opts) {
     }
   } catch (e) {
     outcome = 'error';
+    S.chat = S.chat.filter(m => m !== entry);
+    if (busy) {        // the message waits in the queue and goes by itself when the running answer ends (chatResume polls it)
+      pending = false; clearInterval(chatTimer); clearInterval(chatPoller); chatProg = null;
+      chatEnqueue(text, {ctx, generated: !!(opts && opts.generated), answer: !!(opts && opts.answer), chip: !!(opts && opts.chip)});
+      await chatResume();
+      if (!pending) { await new Promise(r => setTimeout(r, 1000)); if (!pending) await chatFlush(turnSession); }      // it ended in between: send it now (never a tight loop)
+      return;
+    }
     const msg = /failed to fetch|networkerror/i.test(e.message) ? 'no connection to the server' : e.message;
     chatError = {message: msg, text, ctx, session: S.session};
-    S.chat = S.chat.filter(m => m !== entry);
     const inp = $('#input');
     if (inp && !inp.value.trim()) { inp.value = text; chatAutosize(); if (ctx && !chatChip()) chatSetChip(ctx); }     // the text is not lost
   }
