@@ -32,8 +32,24 @@ up, checks it, and starts the app. It asks before installing anything (Enter = y
 
 It puts the tool in `pcb-advisor` in your home folder. Run the same command again any time to repair or update it.
 
-**Or let an AI agent do it.** Open Claude Code (or any CLI agent) and paste:
-`Install pcb-advisor from https://github.com/ilaish5/pcb-advisor following INSTALL-AGENT.md`
+**Or let an AI agent do it.** Open a terminal (PowerShell) in any folder, start Claude Code (`claude`) or Antigravity (`agy`),
+paste this prompt and wait. The agent does everything itself and stops only for a browser sign-in or a yes to installing a program:
+
+```text
+Install and run pcb-advisor for me from https://github.com/ilaish5/pcb-advisor.
+Follow INSTALL-AGENT.md in that repo step by step, and run every command yourself and check its result.
+- Ask me only for a browser sign-in, a Windows UAC prompt, or a yes/no before installing a program.
+- Run the doctor (.venv\Scripts\python pcb.py doctor) until it says Ready, and fix every FIX line.
+- I have Altium Designer: when you reach that step, tell me to open it, then run `pcb.py doctor --altium`.
+  The Altium line must say it runs the advisor's scripts.
+- Also install the optional altium-mcp server as INSTALL-AGENT.md describes.
+- Start the server and check that http://localhost:8931 answers, then tell me to open it.
+- Never print or store a password or token. Do not edit tracked files in the repo.
+- At the end, report in a few short lines: what was installed, what the doctor said, any warning left,
+  and how to start it next time.
+```
+
+No Altium? Delete the two Altium lines; everything except the Altium steps still works.
 
 **Or by hand:** `git clone https://github.com/ilaish5/pcb-advisor.git` (or *Code > Download ZIP* and unzip; for the in-app
 Update, install git later and run the installer again: it turns the folder into a clone and keeps your projects), then double-click `install.bat` (macOS/Linux: `./install.sh`). Install and sign in to an AI
