@@ -523,7 +523,7 @@ const pvSitusBtn = rest => rest.situs ? btn(rest.situs, {kind: 'line', act: 'alt
 function pvStepBtn(step, o) {       // o.disabled / o.title: the page can hold the button back with its reason (Outputs: unverified pins)
   const c = PV_STEPS[step];
   o = o || {};
-  if (step === 'place' && typeof constraintTargetsOpen === 'function' && constraintTargetsOpen().length) o = {...o, disabled: true, title: 'Pick the part of each constraint listed on the Layout page first'};
+  if (step === 'place' && typeof constraintTargetsOpen === 'function' && constraintTargetsOpen().length) o = {...o, disabled: true, title: PV_PLACE_TARGETS};
   const rest = step === 'route' && !pvBusy && pvAltiumLinked() ? pvRestOk() : null;
   if (rest) return pvRestBtn(rest.open, 'pri') + pvSitusBtn(rest) + btn(c.label, {kind: 'line', act: 'altium-step', step, title: c.title});       // the rest first; the full route asks once (the click handler)
   const rep = pvAltiumLinked() ? pvReplaceAction(step, pvNote[c.page], pvBusy) : null;       // the replace is offered where the step is offered
@@ -1277,11 +1277,14 @@ const pvSheetOrder = sheets => sheets.map((s, i) => [s, i]).sort((a, b) => {
   const na = pvSheetNum(a[0]), nb = pvSheetNum(b[0]);
   return (na ? 1 : 0) - (nb ? 1 : 0) || (na && nb ? Number(na) - Number(nb) : 0) || a[1] - b[1];
 }).map(x => x[0]);
-/* N5 (C20): with no netlist sheet Draw cannot run: it is disabled with the reason and the page's one step is the button that asks the agent. */
+/* N5 (C20): with no netlist sheet Draw cannot run: it is disabled with the reason and the page's one step is the button that asks the agent.
+   The same reasons, word for word, are what the agent is told (serve.py step_buttons). */
+const PV_DRAW_NO_NETLIST = 'There is no netlist sheet yet: ask the agent to write the schematic first.';
+const PV_PLACE_TARGETS = 'Pick the part of each constraint listed on the Layout page first';
 function pvDrawActions() {
   if (pvNetlistSheets().length) return pvStepBtn('draw');
   return btn('Ask the agent to write the schematic', {kind: 'pri', act: 'sch-ask-draw', title: 'Sends this to the agent in the chat: it writes the schematic from the approved parts'}) +
-    pvStepBtn('draw', {disabled: true, title: 'There is no netlist sheet yet: ask the agent to write the schematic first.'});
+    pvStepBtn('draw', {disabled: true, title: PV_DRAW_NO_NETLIST});
 }
 function schHTML(container) {
   const sheets = pvSheetOrder(S.sheets || []);

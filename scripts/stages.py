@@ -82,6 +82,28 @@ def idea_stage(model):
     return _stage("idea", "in_progress" if has else "not_started", "Not confirmed yet", next_={"label": "Confirm the idea", "act": "go:idea"})
 
 
+_NONE = re.compile(r"^[-\u2013\u2014\s]*$")          # "-" and an em dash stand for "none", as on the BOM page
+
+
+def no_part_number(lines):
+    """UX 18/12: the BOM lines to buy that have no part number yet (no MPN and no supplier code) and no library part (a line whose symbol
+    and footprint the library already holds, or a standard part, is drawn as a real part): the library has no model to fetch for them, so a
+    drawing shows them as placeholders unless the tool can generate the package. [(line, placeholder?)]"""
+    try:
+        from partlib_generate import package_key
+    except Exception:          # noqa: BLE001 - every bare line is then counted as a placeholder
+        def package_key(_pkg):
+            return None
+    out = []
+    for l in lines or []:
+        if l.get("dnp") or l.get("nobuy") or not l.get("refs") or not store.qty(l):
+            continue
+        if any(not _NONE.match(str(l.get(k) or "")) for k in ("mpn", "lcsc", "code")) or l.get("library") in ("ok", "review", "std"):
+            continue
+        out.append((l, not package_key(l.get("package") or "")))
+    return out
+
+
 def bom_stage(model, pins=0):
     """The BOM's counts, server side (what shell.js stageStatus('bom') used to count in the browser)."""
     total = out = wrong = review = unchecked = n_parts = 0
@@ -123,6 +145,11 @@ def bom_stage(model, pins=0):
     nxt = _go("sch", "Next: Schematic")
     if out + wrong:
         return _stage("bom", "issues", ", ".join(parts), "bad", out + wrong, next_={"label": "Fix the BOM", "act": "go:bom"})
+    bare = [] if held else no_part_number(model.get("bom"))
+    if bare:            # UX 18/12: finishing the BOM comes before the drawing; never "BOM approved ... Next: draw" while lines have no part number
+        n, ph = len(bare), sum(1 for _, x in bare if x)
+        return {**_stage("bom", "issues", f"{n} of {_plural(total, 'BOM line')} {'has' if n == 1 else 'have'} no part number", "warn", n,
+                         next_={"label": f"Find the missing part numbers ({n})", "act": "go:bom"}), "no_pn": n, "no_pn_placeholders": ph}
     if review + unchecked:
         return _stage("bom", "in_progress" if unchecked and not review else "issues", approved, "warn", review + unchecked, next_={"label": "Review the BOM", "act": "go:bom"})
     if pins:       # stock and library are fine; the parts whose pins nobody checked yet wait (store.pins_to_resolve, the gate's own count): amber, never blocking
@@ -182,8 +209,8 @@ def sch_stage(project, model):
     drawn = bool(store.sheet_docs(project))
     if not drawn:
         if not store.sheet_ids(project):       # the same condition the bridge refuses on (no netlist sheet): never offer Draw with nothing to draw
-            return _stage("sch", "in_progress", f"{_plural(counts['total'], 'sheet')} planned, no netlist written yet", next_={"label": "Ask the agent to write the schematic", "act": "go:sch"})       # C16: the words of the page's primary button (previews.js pvAskDraw)
-        return _stage("sch", "in_progress", f"{_plural(counts['total'], 'sheet')} planned, not drawn in Altium yet", next_={"label": "Draw in Altium", "act": "go:sch"})
+            return {**_stage("sch", "in_progress", f"{_plural(counts['total'], 'sheet')} planned, no netlist written yet", next_={"label": "Ask the agent to write the schematic", "act": "go:sch"}), "undrawn": True}       # C16: the words of the page's primary button (previews.js pvAskDraw)
+        return {**_stage("sch", "in_progress", f"{_plural(counts['total'], 'sheet')} planned, not drawn in Altium yet", next_={"label": "Draw in Altium", "act": "go:sch"}), "undrawn": True}
     erc = _erc(project)
     if not erc or erc.get("state") == "unchecked" or erc.get("stale"):       # green needs the required check to have run on the file as it is
         why = "ERC has not been run yet" if not erc else "the last ERC is out of date or was not read in full"
@@ -921,7 +948,13 @@ def derive_now(model, stages, pins=0, idea_change=None):
             what = st["reason"]           # E-M7: the one end state; its next step is added below, from the item that follows it
         elif sid == "bom" and what == "Review the BOM" and st.get("reason"):
             what = f"Review the BOM: {st['reason']}"           # E-#8: the item says why it stays, from the very state that keeps it
-        item = _item("stage:" + sid, what, st.get("reason") or "", page, act, blocks,
+        why = st.get("reason") or ""
+        if sid == "bom" and st.get("no_pn"):
+            why += ". Ask the agent to find them at JLC (Find the missing part numbers on the BOM page); you approve each card as usual"
+        elif sid == "sch" and (by.get("bom") or {}).get("no_pn_placeholders") and (st.get("undrawn") or st["state"] == "not_started"):
+            k = by["bom"]["no_pn_placeholders"]
+            why += f". You can draw now, but {_plural(k, 'part')} with no part number {'is' if k == 1 else 'are'} then drawn as placeholders"
+        item = _item("stage:" + sid, what, why, page, act, blocks,
                      "bad" if blocks else ("warn" if st.get("severity") == "bad" else (st.get("severity") or "")),
                      nxt.get("run") if what == nxt.get("label") else None)
         if blocks:

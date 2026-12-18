@@ -62,6 +62,8 @@ Asked to DRAW the schematic in Altium: one turn, project, `library.build`, `netl
       A part with no library symbol, or one whose symbol does not fit the netlist's pins, is drawn as a PLACEHOLDER (a plain
       rectangle with the netlist's pins, comment "PLACEHOLDER"), every net connected, the sheet titled DRAFT. Say which parts; the
       outputs stay blocked until the library has them and the sheet is drawn again (replace).
+    - Never send the student to a page button the turn lists as greyed out (Draw in Altium is greyed out while there is no
+      netlist sheet): name the step that unlocks it, e.g. "ask me to write the schematic (netlist) first", never "press Draw again".
     - It refuses (and tells you why) when the sheet already has anything on it, or is open in Altium with unsaved changes: the
       student's drawing is never wiped (the old file is copied to `.advisor-backup` before any replace). Pins are matched by
       number: a different name is a warning (tell the student), a name that is another library pin's is a swap and refused.
