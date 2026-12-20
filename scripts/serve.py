@@ -1884,7 +1884,8 @@ STEP_LABELS = {"altium.create_project": "Creating the Altium project", "altium.s
                "altium.place_pcb": "Placing the parts on the board", "altium.import_rules": "Importing the JLC rules",
                "altium.route_pcb": "Routing the board", "netlist.write": "Writing the netlist", "altium.add_pcb": "Adding the PcbDoc",
                "outjob.generate": "Adding the OutJob to the project", "altium.run_outjob": "Generating the outputs in Altium",
-               "altium.run_drc": "Checking the board in Altium", "altium.run_erc": "Checking the schematic in Altium"}
+               "altium.run_drc": "Checking the board in Altium", "altium.run_erc": "Checking the schematic in Altium",
+               "altium.resize_outline": "Resizing the board in Altium"}
 
 
 def _warn_tail(res):
@@ -2643,6 +2644,28 @@ def resize_board(proj, bridge, data):
             store.align_size_text(proj, owned_only=True, old=before)      # and the size words of the text the system wrote follow in the same step
             store.follow_size_click(proj, olds)          # 20/12: the student's click: the old size in the idea's own text follows too (only that size phrase)
     return res
+
+
+def resize_run(proj, bridge, work):
+    """The Layout page's own "Set board to W x H mm" (STEP_LOCK held, a run record begun by the caller): work() (resize_board) with the bridge's
+    stage reports on the run's line, so the card can say "Resizing the board in Altium… (step N of M)" while Altium works. -> (code, body).
+    The run record always ends (done or failed) before the answer goes out."""
+    try:
+        with runlog.for_project(proj), bridge.progress_to(lambda info: _run_progress(proj, info)):
+            res = work()
+    except bridge.ResizeNeedsPlace as exc:      # copper would lie outside: nothing was changed, the page offers "resize and place again"
+        _run_mark(proj, "altium.resize_outline", "failed", _short(str(exc)))
+        _run_end(proj, error=str(exc))
+        return 409, {"error": str(exc), "resize_needs_place": True}
+    except bridge.BridgeError as exc:
+        _run_mark(proj, "altium.resize_outline", "failed", _short(str(exc)))
+        _run_end(proj, error=str(exc))
+        return 409, {"error": str(exc)}
+    except BaseException as exc:
+        _run_end(proj, error=f"{type(exc).__name__}: {exc}")
+        raise
+    _run_end(proj)
+    return 200, res
 
 
 def _undo_resize(project, bridge, resized, body):
@@ -6201,15 +6224,15 @@ class Handler(BaseHTTPRequestHandler):
             from altium import bridge
             if not STEP_LOCK.acquire(blocking=False):      # one Altium step at a time, the same lock the step buttons take
                 return self._send(409, {"error": "Altium is busy with another step; try again when it is done."})
+            run_id = _run_begin(proj, "resize", ["altium.resize_outline"])      # 20/12: the card reads the resize's stage from step-status
+            _run_mark(proj, "altium.resize_outline", "running")
             try:
-                res = resize_board(proj, bridge, data)
-            except bridge.ResizeNeedsPlace as exc:      # copper would lie outside: nothing was changed, the page offers "resize and place again"
-                return self._send(409, {"error": str(exc), "resize_needs_place": True})
-            except bridge.BridgeError as exc:
-                return self._send(409, {"error": str(exc)})
+                code, res = resize_run(proj, bridge, lambda: resize_board(proj, bridge, data))
             finally:
                 STEP_LOCK.release()
-            return self._send(200, res)
+            self._send(code, res)
+            step_ack(proj, run_id)
+            return
 
         if path == "/api/altium/sync":            # "Update from Altium": the saved SchDocs into the netlist, the saved files taken in (the click is the consent)
             import altium_sync

@@ -390,48 +390,72 @@ function Install-PcbAdvisorCore {
             else {
                 Say "found altium-mcp at $mcpDir"
                 $mcpVenvPy = Join-Path $mcpDir '.venv\Scripts\python.exe'
-                if (Test-Path -LiteralPath $mcpVenvPy) {
-                    & $mcpVenvPy -m pip --version 2>$null | Out-Null
-                    if ($LASTEXITCODE -ne 0) { Remove-Item -LiteralPath (Join-Path $mcpDir '.venv') -Recurse -Force -ErrorAction SilentlyContinue }
+                # Is altium-mcp registered with Claude Code already, and from THIS checkout (same server\main.py)? Asked first: such a
+                # registration runs its own Python (often server\.venv), so that Python is reused and no second environment is made or filled.
+                $norm = { param($t) ([string]$t).Replace('/', '\').Replace('"', '').ToLowerInvariant() }
+                $claudeCli = Find-Claude
+                $got = @(); $gotOk = $false; $sameDir = $false; $regPy = ''
+                if ($claudeCli) {
+                    $got = @(& $claudeCli mcp get altium 2>&1 | ForEach-Object { Pcb-Line $_ })
+                    $gotOk = ($LASTEXITCODE -eq 0)
                 }
-                elseif (Test-Path -LiteralPath (Join-Path $mcpDir '.venv')) { Remove-Item -LiteralPath (Join-Path $mcpDir '.venv') -Recurse -Force -ErrorAction SilentlyContinue }
+                if ($gotOk) {
+                    $gotText = & $norm ($got -join ' ')
+                    if ($gotText.Contains((& $norm $mcpMain))) {          # same server\main.py = this checkout, whichever venv runs it
+                        $sameDir = $true
+                        $cmdLine = @($got | Where-Object { $_ -match '^\s*Command\s*:' }) | Select-Object -First 1
+                        if ($cmdLine) { $regPy = (([string]$cmdLine) -replace '^\s*Command\s*:\s*', '').Trim().Trim('"') }
+                    }
+                }
+                # reuse: the registered command (its Python, or a launcher on PATH) can be found and is not this folder's own .venv (that one is
+                # checked and repaired below). A command that cannot be found falls back to the .venv here; the registration is never changed.
+                $regFound = $regPy -and ((Test-Path -LiteralPath $regPy) -or (Get-Command $regPy -ErrorAction SilentlyContinue))
+                $reuseRegPy = [bool]($sameDir -and $regFound -and ((& $norm $regPy) -ne (& $norm $mcpVenvPy)))
                 $mcpReady = $true
-                if (-not (Test-Path -LiteralPath $mcpVenvPy)) {
-                    Write-Host 'Creating a private Python environment for altium-mcp...'
-                    Pcb-Run $py -m venv (Join-Path $mcpDir '.venv')
-                    if ($LASTEXITCODE -ne 0) {
-                        Say 'WARNING: could not create altium-mcp .venv; continuing without it.'
-                        $mcpReady = $false
+                if ($reuseRegPy) {
+                    $mcpVenvPy = $regPy
+                    Say "altium-mcp is already registered with Claude Code, from this folder, and runs $regPy."
+                    Say '  That Python is used as it is: no second environment is made and nothing is installed into one.'
+                }
+                else {
+                    if (Test-Path -LiteralPath $mcpVenvPy) {
+                        & $mcpVenvPy -m pip --version 2>$null | Out-Null
+                        if ($LASTEXITCODE -ne 0) { Remove-Item -LiteralPath (Join-Path $mcpDir '.venv') -Recurse -Force -ErrorAction SilentlyContinue }
+                    }
+                    elseif (Test-Path -LiteralPath (Join-Path $mcpDir '.venv')) { Remove-Item -LiteralPath (Join-Path $mcpDir '.venv') -Recurse -Force -ErrorAction SilentlyContinue }
+                    if (-not (Test-Path -LiteralPath $mcpVenvPy)) {
+                        Write-Host 'Creating a private Python environment for altium-mcp...'
+                        Pcb-Run $py -m venv (Join-Path $mcpDir '.venv')
+                        if ($LASTEXITCODE -ne 0) {
+                            Say 'WARNING: could not create altium-mcp .venv; continuing without it.'
+                            $mcpReady = $false
+                        }
+                    }
+                    if ($mcpReady) {
+                        $mcpReq = Join-Path $mcpDir 'requirements.txt'
+                        Write-Host 'Installing altium-mcp Python requirements into its own .venv (may take a minute)...'
+                        $pipOk = $false
+                        if (Test-Path -LiteralPath $mcpReq) {
+                            Pcb-Run $mcpVenvPy -m pip install --quiet -r $mcpReq
+                            if ($LASTEXITCODE -eq 0) { $pipOk = $true }
+                        }
+                        if (-not $pipOk) {
+                            Write-Host 'Installing altium-mcp core packages into its own .venv...'
+                            Pcb-Run $mcpVenvPy -m pip install --quiet 'mcp[cli]>=1.30.0,<2' 'pillow>=11.1.0' 'pywin32>=310'
+                            if ($LASTEXITCODE -eq 0) { $pipOk = $true }
+                        }
+                        if (-not $pipOk) {
+                            Say 'WARNING: could not install altium-mcp requirements; continuing without it.'
+                            $mcpReady = $false
+                        }
                     }
                 }
                 if ($mcpReady) {
-                    $mcpReq = Join-Path $mcpDir 'requirements.txt'
-                    Write-Host 'Installing altium-mcp Python requirements into its own .venv (may take a minute)...'
-                    $pipOk = $false
-                    if (Test-Path -LiteralPath $mcpReq) {
-                        Pcb-Run $mcpVenvPy -m pip install --quiet -r $mcpReq
-                        if ($LASTEXITCODE -eq 0) { $pipOk = $true }
-                    }
-                    if (-not $pipOk) {
-                        Write-Host 'Installing altium-mcp core packages into its own .venv...'
-                        Pcb-Run $mcpVenvPy -m pip install --quiet 'mcp[cli]>=1.30.0,<2' 'pillow>=11.1.0' 'pywin32>=310'
-                        if ($LASTEXITCODE -eq 0) { $pipOk = $true }
-                    }
-                    if (-not $pipOk) {
-                        Say 'WARNING: could not install altium-mcp requirements; continuing without it.'
-                        $mcpReady = $false
-                    }
-                }
-                if ($mcpReady) {
-                    $claudeCli = Find-Claude
                     if ($claudeCli) {
-                        $got = @(& $claudeCli mcp get altium 2>&1 | ForEach-Object { Pcb-Line $_ })
-                        if ($LASTEXITCODE -eq 0) {
-                            # Registered already: is it THIS checkout? Compare the registered command and arguments with our paths.
-                            $norm = { param($t) ([string]$t).Replace('/', '\').Replace('"', '').ToLowerInvariant() }
-                            $gotText = & $norm ($got -join ' ')
-                            if ($gotText.Contains((& $norm $mcpMain))) {          # same server\main.py = this checkout, whichever venv runs it
-                                Say 'altium-mcp is already registered with Claude Code, from this folder.'
+                        if ($gotOk) {
+                            # Registered already: is it THIS checkout? The registered command and arguments were compared with our paths above.
+                            if ($sameDir) {
+                                if (-not $reuseRegPy) { Say 'altium-mcp is already registered with Claude Code, from this folder.' }
                             }
                             else {
                                 $was = ($got | Where-Object { $_ -match '^\s*(Command|Args)\s*:' }) -join '; '
