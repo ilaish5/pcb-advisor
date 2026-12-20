@@ -2632,11 +2632,16 @@ def resize_board(proj, bridge, data):
                      hold=False)      # no run line and no Stop on this button: a window of Altium's is refused at once, never waited for
         if _truthy(data.get("set_idea")) and not res.get("problems"):
             import idea_stale
-            old_board = dict((store.load_idea_working(proj) or {}).get("board") or {})
-            before = idea_stale.want_size(store.load_idea_working(proj))
+            from altium import layout
+            working = store.load_idea_working(proj) or {}
+            old_board = dict(working.get("board") or {})
+            before = idea_stale.want_size(working)
+            said = layout.board_size(working)          # the size the idea's text states when no field holds one ("25x20 mm" in the description)
+            olds = [o for o in (before, sorted(said) if said else None) if o]
             store.set_board_size(proj, w, h)
             res["idea_before"] = {"board": old_board, "size": before, "new": idea_stale.want_size(store.load_idea_working(proj))}      # a recommended size the student took is the idea's size too
             store.align_size_text(proj, owned_only=True, old=before)      # and the size words of the text the system wrote follow in the same step
+            store.follow_size_click(proj, olds)          # 20/12: the student's click: the old size in the idea's own text follows too (only that size phrase)
     return res
 
 
@@ -2653,6 +2658,7 @@ def _undo_resize(project, bridge, resized, body):
             ob = ib.get("board") or {}
             store.set_board_size(project, ob.get("width_mm") or None, ob.get("height_mm") or None)
             store.align_size_text(project, owned_only=True, old=ib.get("new"))
+            store.follow_size_click(project, ib.get("new"))      # the idea's own text goes back to the old size too
         except Exception:       # noqa: BLE001
             pass
     old = resized.get("old_box") or [0, 0, 0, 0]
@@ -4443,10 +4449,11 @@ def _no_project(name):
 
 
 def _open_default(projects):
-    """The project the page opens when the address names none: the last one opened, else the server's default, else the first; always one
-    that exists. None when there is none: the page then starts with "Create a project"."""
+    """The project the page opens when the address names none: the last one opened, else the server's default, else a shipped example
+    (a fresh install opens "LED chaser", never an empty project), else the first; always one that exists. None when there is none: the
+    page then starts with its start screen (Create a project)."""
     names = [p["name"] for p in projects or []]
-    for name in (workspace.last_project(), DEFAULT_PROJECT or workspace.default_project()):
+    for name in (workspace.last_project(), DEFAULT_PROJECT or workspace.default_project(), *workspace.example_names()):
         if name and workspace.safe_name(name) in names:
             return workspace.safe_name(name)
     return names[0] if names else None

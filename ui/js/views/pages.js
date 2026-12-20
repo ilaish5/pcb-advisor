@@ -133,7 +133,7 @@ onAct('lib-find-another', async (el, d) => {       // C12: no footprint from the
   if (typeof showChat === 'function') showChat();
   setView('chat');
   send(text, {ctx: null, generated: true});
-  if (busy) toast('The agent is busy with another request. This one is queued and goes next.', null, {bad: false});
+  if (busy) toast('The agent is busy with another request. This one is queued and goes next.', null, {bad: false, turn: true});       // ends with the turn (kit.js naTurnEnded)
 });
 function libIssues(r) {
   const found = (r.findings || []).map(f => f.text);

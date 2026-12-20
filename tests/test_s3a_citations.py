@@ -96,6 +96,6 @@ def test_r6_every_status_reaches_the_student_as_text_that_is_true(tmp_path):
     for k in ("unreadable", "missing", "weird", "ok", "moved", "file_only"):
         assert "quote not found" not in out[k], k
     assert "file could not be read" in out["unreadable"] and "could not be read, so the quote was not checked" in out["unreadable"]
-    assert "file not in Sources" in out["missing"]
+    assert "no such file in this project" in out["missing"]       # 20/12: plain words, not the tool status "file not in Sources"
     assert "not checked" in out["weird"]
     assert "file only · quote is on p. 71 of the file" in out["moved"] and "cite-file" in out["moved"] and "cite-ok" not in out["moved"] and "✓" not in out["moved"]

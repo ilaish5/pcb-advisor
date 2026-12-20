@@ -456,6 +456,14 @@ def init(force=False):
     return {"home": str(home()), "config": str(path), "created": made}
 
 
+def example_names():
+    """The shipped example projects (examples/<name>/), as project names: what a fresh install opens first."""
+    src = REPO / "examples"
+    if not src.is_dir():
+        return []
+    return [safe_name(ex.name) for ex in sorted(src.iterdir()) if ex.is_dir() and not ex.name.startswith(".")]
+
+
 def _copy_examples():
     """Give a new workspace the shipped example projects (examples/<name>/ -> projects/<name>/).
     A project that already exists is never touched, so deleting an example and re-running init

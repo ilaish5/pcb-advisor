@@ -200,7 +200,8 @@ function citeState(name, where) {
   if (it.status === 'file_only') return {cls: 'cite-file', mark: '◦', tip: 'File only, claim not verified: ' + (it.reason || ''), page: !!it.page,
     label: it.found_page ? `file only · quote is on p. ${it.found_page} of the file` : ''};
   if (it.status === 'unreadable') return {cls: 'cite-file', mark: '?', tip: 'The file could not be read, so the quote was not checked: ' + (it.reason || ''), page: !!it.page, label: 'file could not be read'};
-  if (it.status === 'missing_file') return {cls: 'cite-bad', mark: '⚠', tip: it.reason || 'File not in Sources', page: !!it.page, label: 'file not in Sources'};
+  // 20/12: the agent cited a file this project does not hold: said in plain words (what it means for the claim), not as a tool status
+  if (it.status === 'missing_file') return {cls: 'cite-bad', mark: '⚠', tip: `The agent cited ${name}, but this project has no such file (Sources page), so this claim could not be checked against it.`, page: !!it.page, label: 'not checked: no such file in this project'};
   if (it.status === 'not_found') return {cls: 'cite-bad', mark: '⚠', tip: 'Quote not found in file: ' + (it.reason || ''), page: !!it.page, label: 'quote not found'};
   return {cls: 'cite-file', mark: '◦', tip: 'Not checked: ' + (it.reason || it.status || ''), page: !!it.page, label: 'not checked'};   // a status this code does not know claims nothing
 }
@@ -385,8 +386,9 @@ function toast(msg, action, opts) {
   const bad = opts && opts.bad != null ? !!opts.bad : /^(error|failed|couldn.t|could not|can.t|cannot)\b/i.test(String(msg));
   if (window.usageShown) window.usageShown(msg, bad ? 'error' : 'ok', true);
   if (!bad && !action && !t.hidden && t.classList.contains('bad')) return;      // a failure stays until dismissed: a short success does not cover it
-  if (!bad && !action && typeof naResult === 'function' && naResult(msg)) return;      // R-#3: a result stays in the page's one notice area
+  if (!bad && !action && typeof naResult === 'function' && naResult(msg, opts)) return;      // R-#3: a result stays in the page's one notice area
   t.className = 'toast' + (bad ? ' bad' : '');
+  if (t.dataset) { if (opts && opts.turn) t.dataset.turn = '1'; else delete t.dataset.turn; }       // a notice of the running turn: naTurnEnded hides it
   t.setAttribute('role', bad ? 'alert' : 'status');
   t.textContent = '';
   clearTimeout(toast.h);

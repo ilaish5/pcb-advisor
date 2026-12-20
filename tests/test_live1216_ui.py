@@ -118,8 +118,9 @@ PREV = (JS / "views" / "previews.js").read_text(encoding="utf-8")
 def test_c39_the_place_answer_reads_first_in_the_line():
     chip = PREV[PREV.index("function pvResultChip"):PREV.index("function pcbStatusHTML")]
     assert "label = String(c.head).replace(/^Altium:\\s*/, '')" in chip and "pvWarnLabel(groups, pvPlaceFindings()).replace(/^Place: /, '')" in chip
-    head = chip.index("panel: `<p>${esc(c.head)}</p><div class=\"acts\">${acts}</div>")
-    assert head < chip.index("pvHistListHTML(n.history)", head)                    # C41: the buttons above the step log, not under it
+    head = chip.index("panel: `<p>${esc(c.head)}</p>${rest}")                      # 20/12: the whole sentence first (head, then its rest) ...
+    acts = chip.index("<div class=\"acts\">${acts}</div>", head)                   # ... then the buttons, never between the two
+    assert acts < chip.index("pvHistListHTML(n.history)", head)                    # C41: the buttons above the step log, not under it
 
 
 def test_c36_c40_a_refused_or_failed_run_opens_its_panel():

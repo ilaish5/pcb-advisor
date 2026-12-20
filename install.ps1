@@ -67,12 +67,23 @@ function Pcb-Finish {
     } catch { }
 }
 
+# One line of a native tool's output as the tool wrote it. With 2>&1, Windows PowerShell 5.1 wraps each stderr line in an
+# ErrorRecord, and an empty one turns into the text "System.Management.Automation.RemoteException": print the message only.
+function Pcb-Line($item) {
+    if ($item -is [System.Management.Automation.ErrorRecord]) {
+        $m = [string]$item.Exception.Message
+        if ($m -eq 'System.Management.Automation.RemoteException') { $m = '' }
+        return $m
+    }
+    return "$item"
+}
+
 # Runs a native command with its output shown AND written to the log (Windows PowerShell 5.1 transcripts miss native output).
 # $LASTEXITCODE is the command's own when this returns.
 function Pcb-Run {
     $exe = $args[0]; $rest = @(); if ($args.Count -gt 1) { $rest = $args[1..($args.Count - 1)] }
     Pcb-Note ('run: ' + (($args | ForEach-Object { "$_" }) -join ' '))
-    & $exe @rest 2>&1 | ForEach-Object { $line = "$_"; Write-Host $line; Pcb-Note ('  ' + $line) }
+    & $exe @rest 2>&1 | ForEach-Object { $line = Pcb-Line $_; Write-Host $line; Pcb-Note ('  ' + $line) }
 }
 
 function Install-PcbAdvisor {
@@ -138,7 +149,7 @@ function Install-PcbAdvisorCore {
 
     function Winget-Install($id) {
         Write-Host "Installing $id with winget. This can take a few minutes; wait for it to finish..."
-    & winget install -e --id $id --scope user --accept-package-agreements --accept-source-agreements 2>&1 | ForEach-Object { Write-Host "$_"; Pcb-Note ("  $_") }
+    & winget install -e --id $id --scope user --accept-package-agreements --accept-source-agreements 2>&1 | ForEach-Object { $line = Pcb-Line $_; Write-Host $line; Pcb-Note ("  $line") }
         Refresh-Path
     }
 
@@ -372,7 +383,7 @@ function Install-PcbAdvisorCore {
             $mcpMain = Join-Path $mcpDir 'server\main.py'
             if (-not (Test-Path -LiteralPath $mcpMain)) {
                 Say "Optional: altium-mcp was not found at $mcpDir."
-                Say '  To add it later, clone it and run this installer again:'
+                Say '  To add it, clone it into that folder, then run this installer again (a second run only repairs):'
                 Say "    git clone https://github.com/coffeenmusic/altium-mcp.git `"$mcpDir`""
                 Say '  (Or set PCB_ALTIUM_MCP_DIR to an existing altium-mcp folder.)'
             }
@@ -414,9 +425,29 @@ function Install-PcbAdvisorCore {
                 if ($mcpReady) {
                     $claudeCli = Find-Claude
                     if ($claudeCli) {
-                        & $claudeCli mcp get altium 2>&1 | Out-Null
+                        $got = @(& $claudeCli mcp get altium 2>&1 | ForEach-Object { Pcb-Line $_ })
                         if ($LASTEXITCODE -eq 0) {
-                            Say 'altium-mcp is already registered with Claude Code.'
+                            # Registered already: is it THIS checkout? Compare the registered command and arguments with our paths.
+                            $norm = { param($t) ([string]$t).Replace('/', '\').Replace('"', '').ToLowerInvariant() }
+                            $gotText = & $norm ($got -join ' ')
+                            if ($gotText.Contains((& $norm $mcpMain)) -and $gotText.Contains((& $norm $mcpVenvPy))) {
+                                Say 'altium-mcp is already registered with Claude Code, from this folder.'
+                            }
+                            else {
+                                $was = ($got | Where-Object { $_ -match '^\s*(Command|Args)\s*:' }) -join '; '
+                                if (-not $was) { $was = ($got | Where-Object { $_ } | Select-Object -First 3) -join '; ' }
+                                $fix = "& `"$claudeCli`" mcp remove -s user altium; & `"$claudeCli`" mcp add -s user altium -- `"$mcpVenvPy`" `"$mcpMain`""
+                                Say "altium-mcp is registered with Claude Code, but from another folder ($($was.Trim()))."
+                                Say "  This install uses $mcpDir. To register this one instead, run:"
+                                Say "    $fix"
+                                if ($yes -or ((Can-Prompt) -and (Ask 'Re-register altium-mcp from this folder now? (changes your Claude Code settings)'))) {
+                                    Pcb-Run $claudeCli mcp remove -s user altium
+                                    Pcb-Run $claudeCli mcp add -s user altium '--' $mcpVenvPy $mcpMain
+                                    if ($LASTEXITCODE -eq 0) { Say 'altium-mcp re-registered from this folder.' }
+                                    else { Say 'WARNING: could not re-register altium-mcp; run the command above yourself. Continuing.' }
+                                }
+                                else { Say '  Left as it is (no yes given).' }
+                            }
                         }
                         else {
                             Write-Host 'Registering altium-mcp with Claude Code...'

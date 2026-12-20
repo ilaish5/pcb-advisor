@@ -30,10 +30,11 @@ up, checks it, and starts the app. It asks before installing anything (Enter = y
   curl -fsSL https://raw.githubusercontent.com/ilaish5/pcb-advisor/main/install.sh | bash
   ```
 
-It puts the tool in `pcb-advisor` in your home folder. Run the same command again any time to repair or update it.
+It puts the tool in `pcb-advisor` in your home folder (about 400 MB, most of it git history and docs). Run the same command again any time to repair or update it.
 
 **Or let an AI agent do it.** Open a terminal (PowerShell) in any folder, start Claude Code (`claude`) or Antigravity (`agy`),
-paste this prompt and wait. The agent does everything itself and stops only for a browser sign-in or a yes to installing a program:
+paste this prompt and wait. The agent does everything itself and stops only for a browser sign-in or a yes to installing a program.
+In its default mode Claude Code also asks you to approve each command it runs: read it and approve.
 
 ```text
 Install and run pcb-advisor for me from https://github.com/ilaish5/pcb-advisor.
@@ -77,10 +78,11 @@ DFM > Unverified parts; the Altium outputs and the Gerber zip are not made until
 ## Run
 
 Double-click `start.bat` (macOS/Linux: `./start.sh`); the installer already started it the first time. The browser opens at http://localhost:8931.
-Create a project, describe your board in the chat, and follow the tabs from left to right:
-Idea, BOM, Schematic, Layout, Rules, Outputs, DFM.
 
-The install comes with an example project, "LED chaser" (USB-C, NE555, CD4017, 10 LEDs): idea, BOM and a schematic sheet, no Altium files yet.
+The first time, it opens the example project that comes with the install, "LED chaser" (USB-C, NE555, CD4017, 10 LEDs): idea, BOM
+and a schematic sheet, no Altium files yet. Look around, then press **New project** (project menu, top left) for your own board.
+With no project at all, the page shows a start screen with **Create a project**. In a project, describe your board in the chat and
+follow the tabs from left to right: Idea, BOM, Schematic, Layout, Rules, Outputs, DFM.
 
 **Updates.** At every start the tool checks GitHub. When there is a new version, an **Update** button shows at the bottom left: it lists what changed, updates, and restarts by itself (your projects and settings are not touched; if the new version does not start, it goes back). This needs the `git clone` install; a ZIP install shows the download link instead. From a terminal: `.venv\Scripts\python pcb.py update`.
 
