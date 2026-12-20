@@ -5235,8 +5235,7 @@ def route_state(project):
         import violation_pairs
         out["open_nets"] = [n for n, _ in violation_pairs.unrouted(d.get("violations") or [])]
     if chk.get("stale"):
-        out["why"] = (f"the board changed since its last check (that check counted DRC Un-Routed {out['unrouted']}), "
-                      "so nothing on record says the copper is complete")
+        out["why"] = "the board changed since its last check, so it is not known whether every connection is routed"
         return out
     if d.get("complete") is False:
         out["why"] = "the last design rule check was not read in full, so the unrouted nets are not known"
