@@ -26,3 +26,13 @@ def test_a_cut_after_an_ellipsis_in_the_text_keeps_one_ellipsis():
         assert ln.endswith("…") and ln.count("…") == 1 and "..." not in ln, ln
         assert not re.search(r"[,;:]\s*…$", ln), ln
     assert lines[2] == "Short text"
+
+
+def test_student_lists_in_refusals_say_and_n_more_not_three_dots():
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts" / "altium"))
+    import bridge
+    assert bridge._more([f"C{i}" for i in range(1, 12)], 8) == "C1, C2, C3, C4, C5, C6, C7, C8 and 3 more"
+    assert bridge._more(["R1", "R2"], 8) == "R1, R2"
+    src = (Path(__file__).resolve().parents[1] / "scripts" / "altium" / "bridge.py").read_text(encoding="utf-8")
+    assert "' ...' if len(refs) > 8" not in src and '" ..." if len(undrawn) > 8' not in src

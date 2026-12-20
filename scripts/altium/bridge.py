@@ -112,6 +112,12 @@ class BoardUnsaved(BridgeError):
     save_offer = True
 
 
+def _more(items, n):
+    """A list for the student: the first n, then "and N more". Never a bare "..." that a cut label turns into "... …"."""
+    items = [str(x) for x in items]
+    return ", ".join(items[:n]) + (f" and {len(items) - n} more" if len(items) > n else "")
+
+
 def unsaved_error(text):
     """The refusal for unsaved changes, with how to clear it (once): Save in Altium on the page, or Ctrl+S in Altium. One wording for every
     place that refuses on them (the script's own ERR line, the stack and outline steps)."""
@@ -3576,7 +3582,7 @@ def resize_outline(project, width_mm=None, height_mm=None, replace=False):
     if outside:
         warnings.insert(0, f"The parts were not moved: place the parts again. {len(outside)} part{'s' if len(outside) != 1 else ''} "
                         f"fall{'s' if len(outside) == 1 else ''} outside the new {w:g} x {h:g} mm outline: "
-                        f"{', '.join(outside[:12])}{' ...' if len(outside) > 12 else ''}")
+                        f"{_more(outside, 12)}")
     try:
         tracks, vias, polys = _copper_of(pcb)
     except (AltiumReadError, OSError, KeyError):
@@ -4211,14 +4217,14 @@ def _place_file_refusals(project, prj, parts, footprints=True):
     draft = store.draft_parts(project)
     if draft:           # the one place a draft schematic stops work: the redraw that replaces a placeholder gives the part a new schematic id
         refs = [x["ref"] for x in draft]
-        raise BridgeError(f"The schematic is still a draft: {', '.join(refs[:8])}{' ...' if len(refs) > 8 else ''} "
+        raise BridgeError(f"The schematic is still a draft: {_more(refs, 8)} "
                           f"{'is a placeholder' if len(refs) == 1 else 'are placeholders'}, not the library symbol. Build the library and draw the "
                           "schematic again (Schematic page), then place the parts: a part placed now is linked to the placeholder's schematic id, "
                           "the redraw makes a new component with a new id, and Update PCB would then add the part again. Nothing was changed.")
     links = _sch_links(prj)
     undrawn = sorted({p["ref"] for p in parts if p["ref"] not in links})
     if undrawn:                  # parts placed without their schematic link are added a second time by the first Update PCB
-        raise BridgeError("The schematic is not drawn in Altium for " + ", ".join(undrawn[:8]) + (" ..." if len(undrawn) > 8 else "")
+        raise BridgeError("The schematic is not drawn in Altium for " + _more(undrawn, 8)
                           + ": draw it first (altium.draw_schematic, with the student's agreement). A part placed without the link to its "
                           "schematic symbol is duplicated by the first Update PCB. Nothing was changed.")
 
@@ -4475,7 +4481,7 @@ def _changed_words(pcb):
         moved, flipped = hand_moved(pcb)
         hand = sorted(set(moved) | set(flipped))
         if hand:
-            said.append(f"the moves you made by hand ({', '.join(hand[:8])}{' ...' if len(hand) > 8 else ''})")
+            said.append(f"the moves you made by hand ({_more(hand, 8)})")
     except Exception:          # noqa: BLE001  a board that cannot be read: the plain sentence below still holds
         pass
     return " and ".join(said) if said else "edits saved in Altium"
@@ -5228,7 +5234,7 @@ def _route_refusals(project):
     missing = rules_missing(project)      # widths, clearances and vias come from the board rules: Altium's defaults are not JLC's
     if missing:
         raise Fixable("prereq.rules_not_imported", "Import the JLC rules first (altium.import_rules), then route: the board does not have "
-                      + ", ".join(missing[:6]) + (" ..." if len(missing) > 6 else "") + ". Nothing was changed.")
+                      + _more(missing, 6) + ". Nothing was changed.")
 
 
 def _no_rest_refusal(project):
