@@ -4649,9 +4649,11 @@ class Handler(BaseHTTPRequestHandler):
         """The run log around every request; the work itself is _guarded_run."""
         t0 = time.time()
         self._status, self._err, self._tb = 0, "", ""
+        self._req_body = None
         runlog.ctx.session = (self.headers.get("X-Usage-Session") or "")[:40]       # the page load this request belongs to
         try:
-            return self._guarded_run(fn)
+            with runlog.for_project(self._log_project()):        # every Altium batch this request runs lands in the project's activity log
+                return self._guarded_run(fn)
         except BaseException as exc:
             if getattr(self, "_client_gone", False):
                 self._err = self._err or f"client gone ({type(exc).__name__})"
@@ -4681,6 +4683,14 @@ class Handler(BaseHTTPRequestHandler):
         if self._tb:
             rec["traceback"] = self._tb
         runlog.event("request", **rec)
+        if (project and self.command == "POST" and 0 < self._status < 400 and path not in QUIET_PATHS
+                and not path.startswith("/api/log/") and not path.startswith("/api/activity")):
+            try:                        # a change the student made, with what was sent: the activity log keeps it (failures go there via runlog)
+                import activity
+                activity.add(project, "user", "change", {"path": path, "status": self._status, "ms": rec["ms"],
+                                                          "session": runlog.ctx.session or "", "body": self._req_body})
+            except Exception:
+                pass
 
     def _unreadable(self, exc):
         """A file that cannot be opened (not a sharing violation): the answer names it."""
@@ -5234,6 +5244,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(413, {"error": "too large"})       # a report from the page is small; refuse the rest unread
         try:
             data = json.loads(self.rfile.read(n) or b"{}")
+            self._req_body = data
         except json.JSONDecodeError:
             return self._send(400, {"error": "bad json"})
         if not isinstance(data, dict) and path != "/api/log/usage":
