@@ -295,6 +295,7 @@ function outLineage(f) {
   // "Current" only says the file matches the design; while the server's gate is closed the board itself is not finished (not routed or checked)
   const open = l.status === 'fresh' || gated ? outBoardOpen() : '';       // the board's own state from the server, whatever the gate page or a Make anyway says
   if (!open) return t;
+  if (l.status === 'fresh' && outBoardKind() !== 'accepted') return tag(gated ? 'Board unfinished: JLC may reject it' : 'Board unfinished', 'warn', open);   // live 20/12: never a green "Current" beside it
   return t + ' ' + (outBoardKind() === 'accepted' ? tag('Made with accepted risks', '', open) : tag(gated ? 'Board unfinished: JLC may reject it' : 'Board unfinished', 'warn', open));
 }
 

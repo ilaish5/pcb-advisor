@@ -204,11 +204,11 @@ def _run(expr, st, exports):
 FRESH = {"name": "x_BOM_jlc.csv", "lineage": {"status": "fresh", "written": "2026-12-07T04:11", "tool": "export_bom"}}
 
 
-def test_current_gets_a_board_unfinished_tag_whatever_the_gate_page_is():
+def test_an_unfinished_board_says_board_unfinished_instead_of_current_whatever_the_gate_page_is():
     for page, blocked in (("sch", True), ("checks", True), ("pcb", True), ("", False)):      # pins open, design warning, board, Make anyway
         st = {"gate": {"blocked": blocked, "why": "w", "page": page}, "board_open": "unrouted nets (DRC Un-Routed 158)"}
         out = _run("outLineage(" + json.dumps(FRESH) + ")", st, [])
-        assert "Current" in out and "Board unfinished" in out and "Un-Routed 158" in out, (page, out)
+        assert "Current" not in out and "Board unfinished" in out and "Un-Routed 158" in out, (page, out)     # live 20/12: no green "Current" beside it
 
 
 def test_current_is_plain_when_the_board_is_finished():
