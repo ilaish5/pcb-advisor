@@ -2715,12 +2715,20 @@ def run_step_button(project, sess, step, data, resize=None):
         return 409, {"error": busy}, ""
     resized = None
     if resize is not None:
+        # live 20/12: the step's card shows the resize's own stages and clock, not "Starting"; the step's run record replaces this one after
+        _run_begin(project, step, ["altium.resize_outline"])
+        _run_mark(project, "altium.resize_outline", "running")
         try:
-            resized = resize_board(project, bridge, {**resize, "replace": True})
+            with runlog.for_project(project), bridge.progress_to(lambda info: _run_progress(project, info)):
+                resized = resize_board(project, bridge, {**resize, "replace": True})
+            _run_mark(project, "altium.resize_outline", "done")
         except bridge.BridgeError as exc:
+            _run_mark(project, "altium.resize_outline", "failed", _short(str(exc)))
+            _run_end(project, error=str(exc))
             STEP_LOCK.release()
             return 409, {"error": str(exc)}, ""
-        except BaseException:
+        except BaseException as exc:
+            _run_end(project, error=f"{type(exc).__name__}: {exc}")
             STEP_LOCK.release()
             raise
         data = {**data, "replace": True}

@@ -37,7 +37,7 @@ def test_a_layout_stage_says_place_again_when_parts_lie_outside(tmp_path, monkey
     st = stages.pcb_stage("p", PLACED, {})
     assert st["state"] == "issues" and st["severity"] == "bad"
     assert st["reason"] == "1 part lies outside the 55 x 55 mm board: place the parts again"
-    assert st["next"] == {"label": "Place the parts again", "act": "go:pcb"}
+    assert {k: st["next"][k] for k in ("label", "act")} == {"label": "Place the parts again", "act": "go:pcb"}       # plus the button words (E2E 20/12 #1)
     now = stages.derive_now({"idea": {"confirmed": True}}, [st], 0)
     assert "Route the board" not in str(now)
 

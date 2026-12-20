@@ -967,6 +967,9 @@ def derive_now(model, stages, pins=0, idea_change=None):
         act = nxt.get("act") or "go:" + sid
         page = act[3:] if act.startswith("go:") and act[3:] in LABELS else sid       # the page the step is on (a blocked Outputs says "Route the board": Layout)
         what = nxt.get("label") or LABELS[sid]
+        if page != sid and what == f"Next: {LABELS[page]}":           # E2E 20/12 (b): a bare pointer to another page says that page's own step
+            own = str(((by.get(page) or {}).get("next") or {}).get("label") or "")           # on DFM: "Add a DFM report", never "Next: DFM"
+            what = own if own and not own.startswith("Next: ") else f"Go to {LABELS[page]}"
         if sid == "bom" and str(st.get("reason") or "").startswith("BOM approved"):
             what = st["reason"]           # E-M7: the one end state; its next step is added below, from the item that follows it
         elif sid == "bom" and what == "Review the BOM" and st.get("reason"):
