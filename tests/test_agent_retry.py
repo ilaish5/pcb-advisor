@@ -266,7 +266,7 @@ def test_a_promise_nothing_keeps_is_stopped_by_the_server():
     assert turn_truth.promises_work("I will now draw the sheet.", [], [])
     assert not turn_truth.promises_work("I will now draw the sheet.", ["altium.draw_schematic: ok"], [])
     assert not turn_truth.promises_work("Sheet 01 is drawn.", [], [])
-    assert turn_truth.stopped_line(["altium.draw_schematic: not run. no consent"]).startswith("(Stopped: altium.draw_schematic")
+    assert turn_truth.stopped_line(["altium.draw_schematic: not run. no consent"]).startswith("(Note: altium.draw_schematic")
     assert "nothing ran" in turn_truth.stopped_line([])
     assert turn_truth.closing_lines("next reply", [], [], [], retry_follows=True) == []
 
@@ -282,4 +282,4 @@ def test_no_stopped_line_when_a_retry_is_about_to_do_the_work(server, empty, mon
     scripted_respond(monkeypatch, [{"reply": "I will now draw it.", "actions": [DRAW]}, {"reply": "done", "actions": [DRAW]}])
     assert call(server, "POST", "/api/chat", empty, {"text": SAID})[0] == 200
     assert wait_for(lambda: followups(empty)) and idle(server, empty)
-    assert "(Stopped:" not in agent_calls(empty)[0]["text"]
+    assert "(Note:" not in agent_calls(empty)[0]["text"]

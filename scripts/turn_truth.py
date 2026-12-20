@@ -5,7 +5,8 @@ The agent writes its text BEFORE its actions run, so the text can say a number o
 applied / refused records are the truth; this module appends short correction lines to the stored text, and rewrites only the number in the
 first sentence that counts cards (when that is unambiguous):
   - a count of BOM cards / lines that differs from the cards this turn really created (row 39);
-  - a promise of work "in the next reply" (or "I will now ...") when nothing ran: the student is told it stopped and why (row 31).
+  - a promise of work "in the next reply" (or "I will now ...") when nothing ran: the student is told that nothing ran and why (row 31),
+    in neutral words ("Stopped" is said only when the student pressed Stop); a reply that already says so gets no line.
 """
 import re
 
@@ -264,11 +265,29 @@ def diagram_claim_correction(reply, applied, refused, lang="en"):
 
 def promises_work(reply, applied, proposals):
     """True when the reply promises work it did not do: a deferral to a later reply (always), or "I will now / I'm drawing" with
-    nothing applied this turn."""
+    nothing applied this turn. A negated sentence ("I'm not drawing anything now") promises nothing."""
     text = str(reply or "")
     if _DEFER.search(text):
         return True
-    return bool(_NOW.search(text)) and not (applied or proposals)
+    return any(_NOW.search(sn) and not _NEGATED.search(sn) for sn in _SENT_SPLIT.split(text)) and not (applied or proposals)
+
+
+# 20/12: the reply itself says that nothing was done / started / run this turn (or that it could not do it): a line that says it again adds nothing
+_HE_NOT = "(?<![\u05d0-\u05ea])(?:\u05dc\u05d0|\u05d0\u05d9\u05df|\u05e9\u05d5\u05dd)(?![\u05d0-\u05ea])"          # lo / ein / shum
+_NEGATED = re.compile(r"\b(?:not|never|no|nothing|cannot|unable)\b|n't\b|" + _HE_NOT, re.I)
+_HE_DID = ("\u05d4\u05ea\u05d7\u05dc\u05ea\u05d9|\u05e6\u05d9\u05d9\u05e8\u05ea\u05d9|\u05d4\u05e8\u05e6\u05ea\u05d9|\u05d9\u05db\u05d5\u05dc|\u05d9\u05db\u05d5\u05dc\u05d4|"
+           "\u05d9\u05db\u05dc\u05ea\u05d9|\u05e8\u05e5|\u05d1\u05d5\u05e6\u05e2|\u05e6\u05d5\u05d9\u05e8|\u05d4\u05ea\u05d7\u05d9\u05dc|\u05e7\u05e8\u05d4")      # started, drew, ran, can, could, ran, done, drawn, began, happened
+_SAYS_NOTHING_RAN = re.compile(
+    r"\b(?:nothing|no\s+(?:action|change|step|command|tool)s?)\b[^.!?\n]{0,60}?\b(?:ran|run|running|started|done|drawn|placed|routed|changed|sent|happened|applied|executed|built|created)\b|"
+    r"\b(?:I|we)(?:\s+have\s+not|\s+haven't|'ve\s+not|\s+did\s+not|\s+didn't|\s+could\s+not|\s+couldn't|\s+cannot|\s+can't|\s+can\s+not|\s+was\s+unable\s+to|\s+am\s+unable\s+to|"
+    r"\s+am\s+not\s+able\s+to|'m\s+not\s+able\s+to|\s+was\s+not\s+able\s+to)\s+(?:\w+\s+){0,2}?(?:start|draw|place|route|run|do|build|send|make|change|create|generate|import|write|apply|execute)\w*\b|"
+    r"\bnot\s+(?:been\s+)?(?:started|drawn|placed|routed|run|done|sent|applied|built|created)\b|"
+    "(?<![\u05d0-\u05ea])(?:\u05dc\u05d0|\u05e9\u05d5\u05dd \u05d3\u05d1\u05e8 \u05dc\u05d0)\\s+(?:" + _HE_DID + ")(?![\u05d0-\u05ea])", re.I)
+
+
+def says_nothing_ran(reply):
+    """True when the reply already tells the student that nothing was done this turn (or that it could not do it)."""
+    return bool(_SAYS_NOTHING_RAN.search(str(reply or "")))
 
 
 # 20/12: a reply that says an Altium draw / place / route happened or is happening, checked against THIS turn's own records (applied / refused):
@@ -281,7 +300,7 @@ def _claimed_kinds(reply):
     out = []
     done = set(done_sentences(reply))
     for sent in _SENT_SPLIT.split(str(reply or "")):
-        if not sent.strip() or not (_NOW.search(sent) or sent in done):
+        if not sent.strip() or not ((_NOW.search(sent) and not _NEGATED.search(sent)) or sent in done):       # "I'm not drawing now" claims nothing
             continue
         for m in _PROMISE_VERB.finditer(sent):
             word = m.group(0).lower()
@@ -334,7 +353,7 @@ MSG = {
                 "he": "לא נשלחה פעולה עם התשובה הזו, אז שום דבר לא רץ; כתוב שוב או לחץ על הכפתור"},
     "cards_done": {"en": "{n} BOM cards proposed", "he": "{n} כרטיסי BOM הוצעו"},
     "card_done_1": {"en": "1 BOM card proposed", "he": "כרטיס BOM אחד הוצע"},
-    "stopped": {"en": "(Stopped: {why})", "he": "(נעצר: {why})"},
+    "stopped": {"en": "(Note: {why})", "he": "(הערה: {why})"},          # 20/12: nothing ran; neutral words, "Stopped" is said only for a real Stop (chat.js)
     "partial": {"en": "(Done: {done}. Not done: {todo}; {hint})", "he": "(בוצע: {done}. לא בוצע: {todo}; {hint})"},
     "hint_verb": {"en": "say '{verb} it'", "he": "כתוב לי להמשיך"},
     "hint": {"en": "say 'go on'", "he": "כתוב לי להמשיך"},
@@ -573,7 +592,8 @@ def closing_lines(reply, applied, proposals, refused, retry_follows=False, lang=
     if note and not retry_follows:
         out.append(note)
     if not retry_follows and promises_work(reply, applied, proposals):
-        out.append(stopped_line(refused, applied, reply, lang, proposals, live))      # names what ran and what did not (a promised draw too)
+        if not (says_nothing_ran(reply) and not _ran(applied, lang) and not n_cards(applied, [], live)):       # 20/12: a reply that already says nothing was done gets no line (a refusal is in its "(Not applied: ...)")
+            out.append(stopped_line(refused, applied, reply, lang, proposals, live))      # names what ran and what did not (a promised draw too)
     elif first_reply and not retry_follows:       # only the first reply to a user message: a retry round or follow-up shares its exchange's actions
         line = actions_line(reply, applied, lang) or altium_claim_correction(reply, applied, refused, lang)       # nothing ran / a claimed Altium step that did not
         if line:
