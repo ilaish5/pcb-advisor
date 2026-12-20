@@ -11,6 +11,7 @@ import json
 import os
 import pathlib
 import pickle
+import re
 
 NAME = "route-plan.pkl"
 VERSION = 1          # raise it when the plan's shape changes: old files then never match
@@ -111,5 +112,82 @@ def clear(folder):
     try:
         if folder:
             (pathlib.Path(folder) / NAME).unlink()
+    except Exception:       # noqa: BLE001
+        pass
+
+
+# ---- routes that Altium's check rejected after they were drawn
+# The planner is deterministic: "Route again" on the board that was put back makes the very plan that was rejected. The rejection is
+# kept (the board's fingerprint, the hash of each rejected plan, the vias Altium found joined to nothing) so that the next run on the
+# same board plans without those via sites and never draws a plan that was rejected already.
+REJECTED = "route-rejected.json"
+_VIA_AT = re.compile(r"\bVia\s*\(\s*(-?\d+(?:\.\d+)?)\s*mil\s*,\s*(-?\d+(?:\.\d+)?)\s*mil\s*\)", re.I)
+_NET_OF = re.compile(r"\bNet\s+(\S+)\s+Between\b", re.I)
+
+
+def plan_hash(plan):
+    """sha256 of the copper a plan draws (every track and via, in a fixed order): two plans with the same hash draw the same board."""
+    rows = []
+    for it in (plan or {}).get("items") or ():
+        if it.get("kind") == "via":
+            rows.append(("v", it.get("net"), round(float(it["x"]), 4), round(float(it["y"]), 4), round(float(it.get("dia") or 0), 4)))
+        else:
+            rows.append(("t", it.get("net"), it.get("layer"), round(float(it["x1"]), 4), round(float(it["y1"]), 4), round(float(it["x2"]), 4),
+                         round(float(it["y2"]), 4), round(float(it.get("width") or 0), 4)))
+    body = json.dumps(sorted(rows, key=repr))
+    return hashlib.sha256(body.encode("utf-8")).hexdigest()
+
+
+def open_vias(lines):
+    """[[net, x_mm, y_mm]] of the vias that Un-Routed Net lines of Altium's check name (one end of an open connection)."""
+    out = []
+    for v in lines or ():
+        if not str(v).startswith("Un-Routed"):
+            continue
+        n = _NET_OF.search(str(v))
+        for m in _VIA_AT.finditer(str(v)):
+            row = [n.group(1) if n else "", round(float(m.group(1)) * 0.0254, 4), round(float(m.group(2)) * 0.0254, 4)]
+            if row not in out:
+                out.append(row)
+    return out
+
+
+def remember_rejected(folder, board, plan, lines=(), said=""):
+    """Keep that the plan drawn on the board with fingerprint `board` was rejected by Altium's check (`lines`: its report lines; said:
+    the words of what was open). A record of another board is replaced. Never raises."""
+    if not folder or not board:
+        return False
+    try:
+        old = rejected(folder, board) or {}
+        rec = {"board": board, "plans": (list(old.get("plans") or []) + [plan_hash(plan)])[-8:],
+               "avoid_vias": [list(v) for v in old.get("avoid_vias") or []], "said": said or old.get("said", "")}
+        for v in open_vias(lines):
+            if v not in rec["avoid_vias"]:
+                rec["avoid_vias"].append(v)
+        path = pathlib.Path(folder) / REJECTED
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(rec), encoding="utf-8")
+        os.replace(tmp, path)
+        return True
+    except Exception:       # noqa: BLE001
+        return False
+
+
+def rejected(folder, board):
+    """The rejection record of the board with fingerprint `board`, or None (none kept, or kept for another board)."""
+    if not folder or not board:
+        return None
+    try:
+        rec = json.loads((pathlib.Path(folder) / REJECTED).read_text(encoding="utf-8"))
+        return rec if isinstance(rec, dict) and rec.get("board") == board else None
+    except Exception:       # noqa: BLE001
+        return None
+
+
+def forget_rejected(folder):
+    """Remove the rejection record (a route that checked out). Never raises."""
+    try:
+        if folder:
+            (pathlib.Path(folder) / REJECTED).unlink()
     except Exception:       # noqa: BLE001
         pass

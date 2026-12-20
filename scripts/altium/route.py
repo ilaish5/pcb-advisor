@@ -108,12 +108,85 @@ def rules_from_doc(doc):
                 out["width"], out["width_min"], out["width_max"] = w, mn if mn is not None else w, mx if mx is not None else 10.0
     if clear:
         out["clearance"] = max(clear)
+    relief = pour_relief_of(doc)
+    if relief is not None:
+        out["pour_relief"] = relief
     # "via_web" is the extra copper gap an OPEN via (mask opening) needs to an SMD pad so the mask dam between the two openings is not
     # under the sliver rule. Every via the router draws is tented by the tool (manual mask mode, both sides, A50) and has no opening,
     # so there is no dam to keep: it is always 0 and costs no routing room.
     out["via_web"] = 0.0
     out["edge"] = max(out["edge"], out["clearance"])
     return out
+
+
+def pour_relief_of(doc):
+    """How Altium joins a via or a pad to a pour of its own net (the PolygonConnect rule that applies to vias: scope All or IsVia, the
+    first by priority): {"style": "relief", "gap": air gap mm, "width": spoke width mm, "angle": 90 | 45} (four spokes across a ring of
+    air), {"style": "direct"} (the pour runs into the copper) or {"style": "none"} (the pour never joins it). None when the board has no
+    such rule: nothing is assumed then. E2E 20/12: a ground via between two bottom tracks had no room for any spoke, so Altium left it
+    unjoined (Un-Routed Net, Net Antennae) while the router counted it as in the pour."""
+    best = None
+    for r in doc.get("rules", []):
+        if r.get("RULEKIND") != "PolygonConnect" or str(r.get("ENABLED", "TRUE")).upper() != "TRUE":
+            continue
+        scope = str(r.get("SCOPE1EXPRESSION", "All")).strip().lower()
+        if scope not in ("all", "isvia"):
+            continue
+        try:
+            pr = int(r.get("PRIORITY") or 1)
+        except ValueError:
+            pr = 1
+        if best is None or pr < best[0]:
+            best = (pr, r)
+    if best is None:
+        return None
+    r = best[1]
+    style = str(r.get("CONNECTSTYLE", "Relief")).strip().lower()
+    if style.startswith("direct"):
+        return {"style": "direct"}
+    if style.startswith("no"):
+        return {"style": "none"}
+    gap, width = _len(r.get("AIRGAPWIDTH")), _len(r.get("RELIEFCONDUCTORWIDTH"))
+    return {"style": "relief", "gap": gap if gap is not None else 0.254, "width": width if width is not None else 0.254,
+            "angle": 45 if str(r.get("POLYGONRELIEFANGLE", "")).strip().startswith("45") else 90}
+
+
+RELIEF_MARGIN = 0.01      # a relief spoke is counted only when it keeps the clearance with this much to spare (Altium drops one that does not)
+
+
+def relief_spokes(net, x, y, half, relief, clear, others, box, edge):
+    """The end points of those of the four relief spokes Altium can draw from a via or pad of `net` at (x, y) into a pour of its net: a spoke runs from
+    the copper's edge across the air gap into the pour, `relief["width"]` wide, and is drawn only where it keeps the clearance from every
+    copper of another net on the pour's layer (`others`: geo shapes as fixed_shapes gives them) and stays inside the pour (the board box
+    less `edge`). half = (half width, half height) of the copper (a via: its radius twice). None when relief is not a relief rule
+    (direct: the pour runs into the copper wherever the clearance lets it), [] for "none"."""
+    if not relief or relief.get("style") == "direct":
+        return None
+    if relief.get("style") == "none":
+        return []
+    gap, w = relief["gap"], relief["width"]
+    hx, hy = half
+    if relief.get("angle") == 45:
+        d = min(hx, hy) * SQ2
+        dirs = [(1 / SQ2, 1 / SQ2, d), (-1 / SQ2, 1 / SQ2, d), (-1 / SQ2, -1 / SQ2, d), (1 / SQ2, -1 / SQ2, d)]
+    else:
+        dirs = [(1, 0, hx), (0, 1, hy), (-1, 0, hx), (0, -1, hy)]
+    out = []
+    for dx, dy, h in dirs:
+        L = h + gap + w / 2                      # the spoke's end lies half its width inside the pour copper
+        b = (x + dx * L, y + dy * L)
+        if not (box[0] + edge + w / 2 <= b[0] <= box[2] - edge - w / 2 and box[1] + edge + w / 2 <= b[1] <= box[3] - edge - w / 2):
+            continue
+        a = (x + dx * h, y + dy * h)
+        reach = L + w / 2 + clear + RELIEF_MARGIN
+        if all(_dist(g, a, b) - w / 2 >= clear + RELIEF_MARGIN for g in others if _near_bb(g, x, y, reach)):
+            out.append(b)
+    return out
+
+
+def _near_bb(geo, x, y, r):
+    bb = _bbox(geo)
+    return not (bb[2] < x - r or bb[0] > x + r or bb[3] < y - r or bb[1] > y + r)
 
 
 def _pad_rect(p):
@@ -292,6 +365,7 @@ class Router:
         self.pour_lenient = False                       # a poured net: a pad that cannot be joined is left out and named (pour_unjoined), not a failure
         self.pour_unjoined = []                         # [(pad tag, why)] of the last pour routing
         self.pour_tree = {}                             # {(layer, cell): pad tag} of the copper the last pour routing drew or found (see _route_pour)
+        self.pour_path_tags = []                        # the pad tag of each path the last pour routing returned (commit marks its items "drop")
         self.tie = {}                                   # net -> {"items", "cells", "vias", "pads": (tag, tag)}: copper that joins two pads of the net
         self.spent = 0                                  # cells expanded by all searches so far
         self.cap = float("inf")                         # the most cells all searches together may expand (the deterministic limit)
@@ -304,6 +378,9 @@ class Router:
             else:
                 self._add_shape(s)
         self._crystals(doc)
+        for v in rules.get("avoid_vias") or ():          # vias that Altium's check found joined to nothing on this very board: no via there again
+            for j in self._cells_within(("circ", (float(v[1]), float(v[2])), 0.0), rules["via_dia"]):
+                self.novia[j] = 1
 
     def _crystals(self, doc):
         """R3 / W31: foreign nets keep out of a crystal's courtyard (its outer layer), and the crystal's own nets take no via (altium.crystal)."""
@@ -864,6 +941,7 @@ class Router:
         self.pour_links: {pad tag: ("pour", cell) | ("pad", other tag)} for the check that the pour really reaches each of them, and
         self.pour_tree. tie = (tree, tags): only those pads, each joined by a track to the copper in tree (no drop to the pour)."""
         paths = []
+        self.pour_path_tags = path_tags = []
         self.pour_links = links = {}
         self.pour_unjoined = unjoined = []
         plane = any(self.netid.get(n) == nid for n in self.planes)      # the net lies on an inner plane: a pad of either outer layer drops to it
@@ -911,6 +989,7 @@ class Router:
             end = path[-1]
             links[pad["tag"]] = ("pad", tree[end]) if end in tree else ("pour", end[1])
             paths.append(path)
+            path_tags.append(pad["tag"])
             for c in path:
                 tree.setdefault(c, pad["tag"])
             for l, cs in pad["cells"].items():
@@ -986,14 +1065,50 @@ class Router:
                     return [(l, i), (1 - l, i)], {"escape": pts, "layer": l, "cell": i, "tag": pad["tag"]}
         return None
 
-    def pour_region(self, nid, neck=POUR_NECK):
+    def pour_joints(self, net, links):
+        """{pad tag: (x, y, half width, half height, geo)} of the copper by which each pad of the poured net that `links` joins to the
+        pour straight (("pour", cell): its drop via; ("pour", None): the pad itself, a through hole or bottom pad) meets the pour."""
+        out = {}
+        r = self.rules["via_dia"] / 2
+        by_tag = {p["tag"]: p for p in self.pads.get(net, ())}
+        for tag, (kind, ref) in links.items():
+            if kind != "pour" or tag not in by_tag:
+                continue
+            if ref is not None:
+                x, y = self.xy(ref)
+                out[tag] = (x, y, r, r, ("circ", (x, y), r))
+            else:
+                rc = by_tag[tag]["rect"]
+                out[tag] = ((rc[0] + rc[2]) / 2, (rc[1] + rc[3]) / 2, (rc[2] - rc[0]) / 2, (rc[3] - rc[1]) / 2, ("rect", tuple(rc)))
+        return out
+
+    def pour_others(self, net):
+        """Geo shapes of all copper (and keep-outs, unplated holes) on the bottom layer that is not of `net`: the fixed shapes and what
+        the other nets have routed (bottom tracks, every via)."""
+        out = [s["geo"] for s in self.shapes if BOT in s["layers"] and s["net"] != net]
+        for other, rr in self.routed.items():
+            if other == net:
+                continue
+            for it in rr["items"]:
+                if it["kind"] == "via":
+                    out.append(("circ", (it["x"], it["y"]), it["dia"] / 2))
+                elif it.get("layer") == LAYER_CODE[BOT]:
+                    out.append(("seg", (it["x1"], it["y1"]), (it["x2"], it["y2"]), it["width"] / 2))
+        return out
+
+    def pour_region(self, nid, neck=POUR_NECK, cut=()):
         """(mask, labels, sizes): the bottom layer cells where copper of net nid can be (not blocked by the fixed copper or the tracks
         of other nets, and room for a `neck` wide corridor), the connected piece each belongs to (4 neighbours) and the sizes of the
         pieces. mask is 1 on the biggest piece: what a pour of the net fills as one body; a via in a smaller piece would sit in an
-        island that is cut off from it."""
+        island that is cut off from it. cut: cells where the pour has no copper whatever the other nets do (the air gap rings of the
+        net's own reliefs)."""
         base = self._blocked(nid, False)[BOT]
         extra = max(0.0, (neck - self.wb) / 2)
         blocked = self._dilate(base, self.reach(extra)) if extra > 1e-9 else base
+        if cut:
+            blocked = bytearray(blocked)
+            for j in cut:
+                blocked[j] = 1
         ny, nx, n = self.ny, self.nx, self.n
         labels = [0] * n
         sizes = [0]
@@ -1024,23 +1139,30 @@ class Router:
         mask = bytearray(1 if (best and lab_ == best) else 0 for lab_ in labels)
         return mask, labels, sizes
 
-    def commit(self, net, paths, stubs, width, extend=False):
-        """Draw `paths` (and the stubs) as the copper of net; extend: add it to what the net has drawn already."""
+    def commit(self, net, paths, stubs, width, extend=False, tags=None):
+        """Draw `paths` (and the stubs) as the copper of net; extend: add it to what the net has drawn already. tags (a poured net's
+        drops: the pad tag of each path, _route_pour's pour_path_tags): each item of a path or a stub is marked "drop": its pad's tag."""
         nid = self.netid[net]
         cells, vias, items = [], [], []
+        vtags = []
         tht = self.tht.get(nid, ())
-        for path in paths:
+        for k, path in enumerate(paths):
+            n0 = len(items)
             run = [path[0]]
             for a, b in zip(path, path[1:]):
                 if a[0] != b[0]:
                     self._emit(net, run, width, items)
                     if b[1] not in tht:
                         vias.append(b[1])
+                        vtags.append(tags[k] if tags else None)
                     run = [b]
                 else:
                     run.append(b)
             self._emit(net, run, width, items)
             cells += path
+            if tags:
+                for it in items[n0:]:
+                    it["drop"] = tags[k]
         necks = []
         for pad in stubs:
             if "escape" in pad:                                    # a fine pitch pad: out along its axis, checked exactly
@@ -1050,7 +1172,7 @@ class Router:
                                   "len_mm": round(sum(math.hypot(b[0] - a[0], b[1] - a[1]) for a, b in zip(pts, pts[1:])) - pad.get("inside", 0), 2)})
                 for (x1, y1), (x2, y2) in zip(pts, pts[1:]):
                     items.append({"kind": "track", "layer": LAYER_CODE[pad["layer"]], "x1": x1, "y1": y1, "x2": x2, "y2": y2,
-                                  "width": pad.get("neck") or width, "net": net})
+                                  "width": pad.get("neck") or width, "net": net, **({"drop": pad.get("tag")} if tags else {})})
                     steps = max(1, int(math.hypot(x2 - x1, y2 - y1) / (self.g / 2)))
                     for k in range(steps + 1):                     # its cells, so that later nets keep clear of it
                         cells.append((pad["layer"], self.idx(*self.cell_of(x1 + (x2 - x1) * k / steps, y1 + (y2 - y1) * k / steps))))
@@ -1062,10 +1184,11 @@ class Router:
             cx, cy = self.xy(c)
             if math.hypot(cx - pad["x"], cy - pad["y"]) > 0.002:
                 items.append({"kind": "track", "layer": LAYER_CODE[l], "x1": round(cx, 4), "y1": round(cy, 4), "x2": pad["x"],
-                              "y2": pad["y"], "width": width, "net": net})
-        for i in vias:
+                              "y2": pad["y"], "width": width, "net": net, **({"drop": pad.get("tag")} if tags else {})})
+        for i, vt in zip(vias, vtags):
             x, y = self.xy(i)
-            items.append({"kind": "via", "x": x, "y": y, "dia": self.rules["via_dia"], "hole": self.rules["via_hole"], "net": net})
+            items.append({"kind": "via", "x": x, "y": y, "dia": self.rules["via_dia"], "hole": self.rules["via_hole"], "net": net,
+                          **({"drop": vt} if vt else {})})
         t = self.tie.get(net)
         if extend and net in self.routed:
             r0 = self.routed[net]
@@ -1186,12 +1309,40 @@ def _pour_cut_off(rt, net, links, skip=()):
     """The pads of a poured net (routed by drops, `links` from Router._route_pour) that the pour does not reach now that all the
     tracks are drawn: the copper a pour of the net can fill (Router.pour_region) is split by the bottom layer tracks and vias of
     other nets, and a pad whose via or own bottom copper is not in the biggest piece is cut off. Returns the pad tags (not those in
-    `skip`: pads that were left out of the pour routing, and are reported as such)."""
+    `skip`: pads that were left out of the pour routing, and are reported as such).
+    With a relief rule (rules["pour_relief"], see pour_relief_of) a joint counts only as Altium makes it: the via, or the pad that is
+    in the pour by itself, needs at least one relief spoke that keeps the clearance and ends in the biggest piece, and the air gap
+    rings of the net's own joints are cut out of the pour before its pieces are told apart (a ring can sever a narrow corridor)."""
     nid = rt.netid[net]
-    mask, labels, sizes = rt.pour_region(nid)
+    relief = rt.rules.get("pour_relief")
+    joints = rt.pour_joints(net, links) if relief else {}
+    ring = set()
+    if relief and relief.get("style") == "relief":
+        for (x, y, hx, hy, geo) in joints.values():
+            ring.update(rt._cells_within(geo, relief["gap"]))
+    mask, labels, sizes = rt.pour_region(nid, cut=ring)
     best = max(range(1, len(sizes)), key=lambda k: (sizes[k], -k), default=0)
     by_tag = {p["tag"]: p for p in rt.pads[net]}
     memo = {}
+    others = rt.pour_others(net) if relief else []
+    edge = rt.rules["edge"]
+
+    def lands(tag):
+        """The joint of pad `tag` (its via, or the pad itself) has a relief spoke that ends in the biggest piece of the pour."""
+        x, y, hx, hy, _geo = joints[tag]
+        ends = relief_spokes(net, x, y, (hx, hy), relief, rt.clear, others, rt.box, edge)
+        if ends is None:            # direct: the pour runs into the copper
+            return True
+        if not ends:
+            return False
+        near = rt.offsets(relief["width"] / 2 + rt.g)
+        for ex, ey in ends:
+            ix, iy = rt.cell_of(ex, ey)
+            for ddx, ddy in near:
+                jx, jy = ix + ddx, iy + ddy
+                if 0 <= jx < rt.nx and 0 <= jy < rt.ny and labels[rt.idx(jx, jy)] == best:
+                    return True
+        return False
 
     def joined(tag, seen=()):
         if tag in memo:
@@ -1201,6 +1352,8 @@ def _pour_cut_off(rt, net, links, skip=()):
             ok = False
         elif kind == "pad":
             ok = joined(ref, seen + (tag,))
+        elif tag in joints:
+            ok = best != 0 and lands(tag)
         elif ref is not None:
             ok = best != 0 and labels[ref] == best
         else:
@@ -1208,6 +1361,22 @@ def _pour_cut_off(rt, net, links, skip=()):
         memo[tag] = ok
         return ok
     return sorted(t for t in by_tag if t not in skip and not joined(t))
+
+
+def _take_off_drops(rt, net, tags):
+    """Take the drops of the pads `tags` of the poured net off its copper: their stub tracks and vias (the items commit marked with the
+    pad's tag as "drop"). Used once those pads are joined by tracks instead (tie_cut): a via the pour does not reach would be joined to
+    its pad alone, a dead end on the pour layer (Altium: Net Antennae)."""
+    r = rt.routed.get(net)
+    tags = set(tags)
+    if r is None or not tags:
+        return
+    gone = [i for i in r["items"] if i.get("drop") in tags]
+    if not gone:
+        return
+    cells = {rt.idx(*rt.cell_of(i["x"], i["y"])) for i in gone if i["kind"] == "via"}
+    rt.routed[net] = dict(r, items=[i for i in r["items"] if i.get("drop") not in tags], vias=[v for v in r["vias"] if v not in cells])
+    rt.rebuild()
 
 
 def _spanning_nets(pads):
@@ -1667,7 +1836,7 @@ def _plan_routes_once(doc, box, rules=None, pitch=0.1, seconds=120.0, only=None,
             for sw in [None] + ([x for x in necks(w) if x >= nfloor - 1e-9] if w > mn + 1e-9 else []):
                 paths, stubs, why_ = rt.route_net(n, w, deadline=deadline, margin=margin, stub_width=sw, pour_mask=mask)
                 if paths is not None:
-                    rt.commit(n, paths, stubs, w)
+                    rt.commit(n, paths, stubs, w, tags=rt.pour_path_tags if n == pour and mask is not None and n not in rt.planes else None)
                     return None
                 last = why_ or "no way"
                 if stopped() or (sw is None and not last.startswith("pad ")):
@@ -1921,6 +2090,7 @@ def _plan_routes_once(doc, box, rules=None, pitch=0.1, seconds=120.0, only=None,
         if ok:
             links = dict(pour_state["links"])
             links.update(rt.pour_links)
+            _take_off_drops(rt, pour, cut)        # their drops, which the pour does not reach, go: a via joined to nothing below (Net Antennae)
             rt.commit(pour, paths, stubs, w, extend=True)
             pour_state["links"], pour_state["tree"] = links, dict(rt.pour_tree)
             for m in moved:                                 # the nets that were in the way, laid again round the new copper
