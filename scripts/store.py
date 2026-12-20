@@ -3102,6 +3102,63 @@ def align_size_text(project, owned_only=False, old=None, fallback=False):
     return n
 
 
+# A bare size pair with no unit ("25x20"), as students write it. Only ever rewritten when its numbers are exactly the board's old size.
+_BARE_PAIR = re.compile(r"(?<![\w.,])(\d+(?:[.,]\d+)?)\s*(?:x|×)\s*(\d+(?:[.,]\d+)?)(?![\w.,])(?!\s*(?:mm|cm)\b)", re.I)
+
+
+def _follow_old_size(text, olds, new_w, new_h):
+    """`text` with each size phrase whose numbers are EXACTLY one of the old board sizes replaced by the new size; nothing else changes (no
+    other word, no other number pair). "25 x 20 mm" -> "30 x 25 mm", a bare "25x20" -> "30x25" (the student's own format kept)."""
+    import idea_stale
+    if not text or not olds:
+        return text
+    olds = [sorted(round(float(v), 1) for v in o) for o in olds]
+    out = idea_stale.SIZE.sub(lambda m: f"{new_w:g} x {new_h:g} mm" if idea_stale._size_mm(m) in olds else m.group(0), text)
+
+    def bare(m):
+        size = sorted([round(float(m.group(1).replace(",", ".")), 1), round(float(m.group(2).replace(",", ".")), 1)])
+        return f"{new_w:g}x{new_h:g}" if size in olds else m.group(0)
+    return _BARE_PAIR.sub(bare, out)
+
+
+def follow_size_click(project, old):
+    """The student's own click set the board size (Layout's "Set board to W x H mm", which also sets the idea's size): the size phrases of
+    the idea's own text that say the OLD size follow, in the saved idea and in the draft, so the description and the board can no longer
+    disagree. Only a phrase whose numbers are exactly an old size is rewritten, never another word or number of the text. Returns how
+    many texts changed."""
+    import idea_stale
+    olds = _olds(old)
+    n = 0
+    saved = load_idea(project)
+    draft = load_idea_working(project) if has_idea_draft(project) else None
+    for idea in (saved, draft):
+        if idea is None:
+            continue
+        want = idea_stale.want_size(idea)
+        b = idea.get("board") if isinstance(idea.get("board"), dict) else None
+        if not want or not b:
+            continue
+        olds_here = [o for o in olds if o != want]
+        changed = 0
+        if idea.get("goal"):
+            new = _follow_old_size(str(idea["goal"]), olds_here, float(b["width_mm"]), float(b["height_mm"]))
+            if new != idea["goal"]:
+                idea["goal"], changed = new, changed + 1
+        for it in idea.get("agreed") or []:
+            if isinstance(it, dict) and it.get("text"):
+                new = _follow_old_size(str(it["text"]), olds_here, float(b["width_mm"]), float(b["height_mm"]))
+                if new != it["text"]:
+                    it["text"], changed = new, changed + 1
+        left = _set_size_left(idea, old)
+        if changed or left:
+            if idea is saved:
+                save_idea(project, saved)
+                n += changed
+            else:
+                save_idea_draft(project, draft)
+    return n
+
+
 def _align_left(idea, entry):
     """Put the board's size in place of one listed phrase (size_text_left) of the student's text. 1 when the text changed."""
     import idea_stale

@@ -24,7 +24,7 @@ _DEFER = re.compile(r"\b(?:next|following)\s+(?:reply|message|turn|answer)\b|\bi
 # ... or work announced as under way / about to start
 _NOW = re.compile(r"\bI(?:'ll|\s+will|\s+am\s+going\s+to)\s+(?:now\s+)?(?:draw|place|route|build|write|send|run|create|generate|import)\b"
                   r"|\bI(?:'m|\s+am)\s+(?:now\s+)?(?:drawing|placing|routing|building|writing|sending|running|creating|generating|importing)\b"
-                  r"|\bnow\s+(?:drawing|placing|routing|building)\b|מצייר עכשיו|אצייר עכשיו|אשלח עכשיו|אבנה עכשיו|אמקם עכשיו|אנתב עכשיו", re.I)
+                  r"|\bnow\s+(?:drawing|placing|routing|building)\b|\b(?:drawing|placing|routing)\b[^.!?\n]{0,40}\bnow\b|מצייר עכשיו|אצייר עכשיו|אשלח עכשיו|אבנה עכשיו|אמקם עכשיו|אנתב עכשיו", re.I)
 
 
 def n_cards(applied, proposals, live=None):
@@ -271,6 +271,47 @@ def promises_work(reply, applied, proposals):
     return bool(_NOW.search(text)) and not (applied or proposals)
 
 
+# 20/12: a reply that says an Altium draw / place / route happened or is happening, checked against THIS turn's own records (applied / refused):
+# the claim's verb is the one the promise check already reads (_PROMISE_VERB), the truth is whether that action's record is in `applied`.
+_ALTIUM_KIND = {"draw": "altium.draw_schematic", "place": "altium.place_pcb", "rout": "altium.route_pcb"}
+
+
+def _claimed_kinds(reply):
+    """The Altium action kinds the reply states as done or under way (a sentence with "I'm drawing", "now routing", "I placed the parts" ...)."""
+    out = []
+    done = set(done_sentences(reply))
+    for sent in _SENT_SPLIT.split(str(reply or "")):
+        if not sent.strip() or not (_NOW.search(sent) or sent in done):
+            continue
+        for m in _PROMISE_VERB.finditer(sent):
+            word = m.group(0).lower()
+            key = _HE_VERB.get(word) or next((k for k in _PROMISE_WORDS if word.startswith(k)), None)
+            if key in _ALTIUM_KIND and _ALTIUM_KIND[key] not in out:
+                out.append(_ALTIUM_KIND[key])
+    return out
+
+
+def altium_claim_correction(reply, applied, refused, lang="en"):
+    """'' or one line per claimed Altium action that this turn did not do: the reply says it draws / placed / routes in Altium, and no record
+    of that action is in `applied` (it was refused, or never sent). The reason is the server's own refusal of that action when there is one."""
+    ran = {str(a).split(":", 1)[0].strip() for a in applied or []}
+    out = []
+    for kind in _claimed_kinds(reply):
+        if kind in ran:
+            continue
+        why = next((str(r).split(":", 1)[1] for r in refused or [] if str(r).split(":", 1)[0].strip() == kind and ":" in str(r)), "")
+        why = re.sub(r"^\s*not run\.?\s*", "", why.strip(), flags=re.I).replace("\n", " ")
+        if len(why) > 200:
+            why = why[:200].rsplit(" ", 1)[0] + " ..."
+        what = _ALTIUM_WORDS[kind][1 if lang == "he" else 0]
+        out.append(msg("fix_altium_why" if why else "fix_altium", lang, what=what, why=why.rstrip(". ")))
+    return " ".join(out)
+
+
+_ALTIUM_WORDS = {"altium.draw_schematic": ("the schematic was not drawn", "הסכמה לא צוירה"), "altium.place_pcb": ("the parts were not placed", "החלקים לא מוקמו"),
+                 "altium.route_pcb": ("the board was not routed", "הלוח לא נותב")}
+
+
 # the server's own lines, in the student's language (one small table: key -> {lang: text})
 MSG = {
     "external_chat": {"en": "Nothing in this tool answers chat while Settings > Engine is set to External agent. Your message is saved for an agent outside the tool that works in the project folder. To chat here, open Settings, then Engine, and pick an engine that can run.",
@@ -304,6 +345,10 @@ MSG = {
                          "he": "הדיאגרמה לא שונתה: אחת העריכות לא תקינה, ולכן שום חלק מהקבוצה לא הוחל. בקש/י שוב ואבצע את כל העריכה מחדש"},
     "fix_diagram": {"en": "(Correction: the diagram was not changed this turn; the edit was refused)",
                     "he": "(תיקון: הדיאגרמה לא שונתה בתור הזה; העריכה נדחתה)"},
+    "fix_altium": {"en": "(Correction: {what} in Altium this turn; no such action ran)",
+                   "he": "(תיקון: {what} באלטיום בתור הזה; פעולה כזו לא רצה)"},
+    "fix_altium_why": {"en": "(Correction: {what} in Altium this turn; it was refused: {why})",
+                       "he": "(תיקון: {what} באלטיום בתור הזה; הפעולה נדחתה: {why})"},
     "not_applied": {"en": "(Not applied: {what})", "he": "(לא הוחל: {what})"},
     "not_run": {"en": "(Not run: {what})", "he": "(לא הורץ: {what})"},
     "followup_no_actions": {"en": "this reply could not make changes ({what}); write again or press the button",
@@ -528,9 +573,9 @@ def closing_lines(reply, applied, proposals, refused, retry_follows=False, lang=
     if note and not retry_follows:
         out.append(note)
     if not retry_follows and promises_work(reply, applied, proposals):
-        out.append(stopped_line(refused, applied, reply, lang, proposals, live))
+        out.append(stopped_line(refused, applied, reply, lang, proposals, live))      # names what ran and what did not (a promised draw too)
     elif first_reply and not retry_follows:       # only the first reply to a user message: a retry round or follow-up shares its exchange's actions
-        line = actions_line(reply, applied, lang)
+        line = actions_line(reply, applied, lang) or altium_claim_correction(reply, applied, refused, lang)       # nothing ran / a claimed Altium step that did not
         if line:
             out.append(line)
     return out

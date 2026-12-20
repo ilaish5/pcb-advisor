@@ -82,7 +82,8 @@ def test_a_long_next_label_cannot_squeeze_the_header_now_away():
     """The Next button now carries now[0]'s words (long ones too): its width is capped, or the Now chip beside the title gets zero width."""
     css = (JS.parent / "styles" / "base.css").read_text(encoding="utf-8")
     rule = re.search(r"\.vh-next \.btn\{[^}]*\}", css).group(0)
-    assert "max-width" in rule and "text-overflow:ellipsis" in rule and "min-width:0" in rule
+    assert "max-width" in rule and "min-width:0" in rule
+    assert "white-space:normal" in rule and "overflow:hidden" not in rule       # 20/12: a long label wraps between words, never clipped on both sides
 
 
 def test_no_second_producer_of_next_remains():

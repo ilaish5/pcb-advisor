@@ -648,7 +648,7 @@ onAct('bom-find-mpn',async (el, d) => {       // a line with no part number: one
   if (typeof showChat === 'function') showChat();
   setView('chat');
   send(text, {ctx: null, generated: true});
-  if (busy) toast('The agent is busy with another request. This one is queued and goes next.', null, {bad: false});
+  if (busy) toast('The agent is busy with another request. This one is queued and goes next.', null, {bad: false, turn: true});       // ends with the turn (kit.js naTurnEnded)
 });
 onAct('bom-find-mpn-all', async () => {       // C19: every line with no part number in one request, one card per line (approved as usual)
   const ls = bomNoPnLines();
@@ -660,7 +660,7 @@ onAct('bom-find-mpn-all', async () => {       // C19: every line with no part nu
   if (typeof showChat === 'function') showChat();
   setView('chat');
   send(text, {ctx: null, generated: true});
-  if (busy) toast('The agent is busy with another request. This one is queued and goes next.', null, {bad: false});
+  if (busy) toast('The agent is busy with another request. This one is queued and goes next.', null, {bad: false, turn: true});       // ends with the turn (kit.js naTurnEnded)
 });
 onAct('bom-find-lcsc', async (el, d) => {       // the line has a part number but no supplier (LCSC) code: ask for the code of THAT part, not another part number
   const l = lineByKey(d.line || d.key);
@@ -671,7 +671,7 @@ onAct('bom-find-lcsc', async (el, d) => {       // the line has a part number bu
   if (typeof showChat === 'function') showChat();
   setView('chat');
   send(text, {ctx: null, generated: true});
-  if (busy) toast('The agent is busy with another request. This one is queued and goes next.', null, {bad: false});
+  if (busy) toast('The agent is busy with another request. This one is queued and goes next.', null, {bad: false, turn: true});       // ends with the turn (kit.js naTurnEnded)
 });
 onAct('prop-fix-qty', async (el, d) => {       // a card's quantity disagrees with its own text: one click asks the agent to correct it (no typed reason)
   const text = `The quantity on the proposal card for ${d.line || 'this line'} does not match the card's own text. Count the parts the requirements and the card's note describe, then send the card again with the right quantity (all refs).`;
@@ -680,7 +680,7 @@ onAct('prop-fix-qty', async (el, d) => {       // a card's quantity disagrees wi
   if (typeof showChat === 'function') showChat();
   setView('chat');
   send(text, {ctx: null, generated: true});
-  if (busy) toast('The agent is busy with another request. This one is queued and goes next.', null, {bad: false});
+  if (busy) toast('The agent is busy with another request. This one is queued and goes next.', null, {bad: false, turn: true});       // ends with the turn (kit.js naTurnEnded)
 });
 onAct('check-all',async () => { await bomCheckStock(); });
 /* UX 10 (C33): approving proposals makes new BOM lines that have no stock answer yet (the agent's own lookup is not a supply record).

@@ -109,6 +109,10 @@ code,kbd{font-family:var(--f-mono)}
 /* ONE hierarchy: pri = filled (one per view), a plain .btn = outlined (secondary: it looks like a button, not like text),
    .link and .icon = bare (tertiary), .danger = outlined in red. kit.js btn() draws all of them. */
 .btn{border:1px solid var(--line-2);background:var(--sheet)}
+/* A label wider than its button never loses both ends: "safe center" puts the overflow at the end only, and a long label wraps
+   between words (kit.js btn() also puts the full label in the title). Never clipped mid-word on both sides. */
+.btn{justify-content:safe center;max-width:100%}
+.btn>span{min-width:0}
 .btn:hover{background:var(--hover);color:var(--ink);border-color:var(--ink-4)}
 .btn:active{background:var(--press)}
 .btn.pri{background:var(--btn);color:var(--btn-ink);padding:0 14px;font-weight:600;border-color:transparent}
@@ -188,7 +192,7 @@ select.in{padding-right:28px;appearance:none;background-image:url("data:image/sv
 .vh-t{flex:1 1 220px;min-width:0;display:grid;gap:2px}
 .vh-main>.acts{margin-left:auto;justify-content:flex-end;row-gap:4px}
 .vh-next{grid-column:2;grid-row:1;display:flex;align-self:start;min-height:30px}
-.vh-next .btn{flex:0 1 auto;min-width:0;max-width:min(26vw,280px);padding:0 12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}       /* the step is the server's words, long or short: it never squeezes the header's Now chip away */
+.vh-next .btn{flex:0 1 auto;min-width:0;max-width:min(26vw,280px);padding:4px 12px;height:auto;min-height:30px;white-space:normal;text-align:center;line-height:1.25;overflow-wrap:normal}       /* the step is the server's words, long or short: it never squeezes the header's Now chip away */
 .vh-tt{display:flex;align-items:center;gap:12px;min-width:0}
 .vh-tt h1{flex:none}
 .vh-now{display:flex;align-items:center;gap:6px;min-width:0;flex:0 1 auto;max-width:min(40vw,420px);height:30px;font-size:13px;color:var(--ink-2)}
@@ -288,6 +292,8 @@ tr.flash td{animation:flash 1.6s ease-out}   /* a row that has just appeared (a 
 .note{flex-wrap:wrap}
 .note>span:not(.acts){flex:1 1 14em;min-width:min(14em,100%);overflow-wrap:anywhere}
 .note .acts{margin-left:auto;flex:0 1 auto;max-width:100%;justify-content:flex-end}
+.note.note-stack .acts{flex:1 0 100%;margin-left:0;justify-content:flex-start}   /* a step's answer: the text first, then its buttons on their own line */
+.note.note-stack{align-items:flex-start}
 .note>.note-i{margin-top:1px;color:var(--ink-3);flex:none}
 .note.warn>.note-i{color:var(--warn)}
 .note.bad>.note-i{color:var(--bad)}

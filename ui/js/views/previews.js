@@ -657,7 +657,7 @@ function pvStepNote(page, busyOnly, slim) {       // under the header: Altium is
   const op = k => pvMoreOpen[page + ':' + k] ? ' open' : '';
   const more = c.warnings.length ? `<details class="pv-more" data-pvk="${page}:w"${op('w')}><summary>Show ${c.warnings.length} ${c.warnings.length === 1 ? 'warning' : 'warnings'}</summary><ul>${c.warnings.map(w => pvWarnLi(w, n.fix)).join('')}</ul></details>` : '';
   const rest = c.rest ? `<details class="pv-more" data-pvk="${page}:r"${op('r')}><summary>Show details</summary><p>${esc(c.rest)}</p></details>` : '';
-  return `<div class="pv-note">${banner({tone: n.kind, html: `${esc(c.head)}${rest}${more}`, actions: acts})}</div>`;
+  return `<div class="pv-note">${banner({tone: n.kind, html: `${esc(c.head)}${rest}${more}`, actions: acts, cls: 'note-stack'})}</div>`;       // 20/12: the whole sentence first, the buttons on their own line
 }
 let pvRunOpen = false;       // the full list of the run on screen is open under its status line (kept across redraws)
 const pvFirstSentence = t => String(t).split(/(?<=\.)\s/)[0];
@@ -774,7 +774,7 @@ function pvResultChip(page) {
   const grouped = n.seeded && !n.step && page === 'pcb' && S && S.board_check && S.board_check.total ? `<p class="muted">${esc(plural(S.board_check.total, 'violation'))} in all, counted by who rejects them at JLC. The Findings under the drawing are the open findings (one per cause): a different count.</p>` : '';
   const so = pvSaveOffer(n, pvBusy);       // the refusal "the board was not saved": its one click stays beside the chip in the line (kit.js `keep`), the only button that does
   const soBtn = so ? btn(so.label, {size: 'sm', kind: 'pri', act: 'altium-save-board', step: so.step, replace: so.replace, partial: so.partial, savekind: so.kind, title: so.title}) : '';
-  return {k: page + ':step', fact: n.step === 'erc' ? 'erc' : undefined, type: 'check', result: true, tone, label, title: c.head, keep: soBtn || undefined, panel: `<p>${esc(c.head)}</p><div class="acts">${acts}</div>${rest}${n.diff ? `<p class="muted">${esc(`The last placement had ${plural(n.diff.was, 'warning')}, this one has ${n.diff.now}: ${n.diff.hand ? 'parts you moved by hand stay where you put them and the others are placed around them, so the distances can differ.' : 'the placement was made anew, so the distances can differ.'}`)}</p>` : ''}${warns}${grouped}${pvHistListHTML(n.history)}`};
+  return {k: page + ':step', fact: n.step === 'erc' ? 'erc' : undefined, type: 'check', result: true, tone, label, title: c.head, keep: soBtn || undefined, panel: `<p>${esc(c.head)}</p>${rest}${n.diff ? `<p class="muted">${esc(`The last placement had ${plural(n.diff.was, 'warning')}, this one has ${n.diff.now}: ${n.diff.hand ? 'parts you moved by hand stay where you put them and the others are placed around them, so the distances can differ.' : 'the placement was made anew, so the distances can differ.'}`)}</p>` : ''}<div class="acts">${acts}</div>${warns}${grouped}${pvHistListHTML(n.history)}`};
 }
 /* Layout's notes, all as chips of one status row (never banners above the drawing): constraints to settle, the Update PCB hint, the routing audit,
    the board-size offer and the last step's answer. */
@@ -1726,5 +1726,5 @@ function pvOutcomeHTML(page, n, acts) {
   const full = [n.raw, ...(n.warnings || [])].filter(Boolean);
   const more = `<details class="pv-more" data-pvk="${page}:o"${pvMoreOpen[page + ':o'] ? ' open' : ''}><summary>Details</summary><p>${esc(o.cause_text || '')}</p>${full.length ? `<ul>${full.map(w => pvWarnLi(w, n.fix)).join('')}</ul>` : ''}</details>`;
   const html = `<strong class="pv-title">${esc(o.title)}</strong><br>${esc(o.restored_text)}${pairs || o.cause_text ? `<br>${esc('Cause: ' + (pairs || o.cause_text))}` : ''}${more}`;
-  return `<div class="pv-note" data-outcome="route-rejected">${banner({tone: o.restored ? 'warn' : 'bad', html, actions: next + btn('Dismiss', {size: 'sm', kind: 'link', act: 'altium-step-dismiss', page})})}</div>`;
+  return `<div class="pv-note" data-outcome="route-rejected">${banner({tone: o.restored ? 'warn' : 'bad', html, actions: next + btn('Dismiss', {size: 'sm', kind: 'link', act: 'altium-step-dismiss', page}), cls: 'note-stack'})}</div>`;
 }

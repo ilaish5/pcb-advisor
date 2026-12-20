@@ -77,6 +77,7 @@ function btn(label, o) {
     rest.why = rest.why || rest.title || 'Not available right now.';
     delete rest.disabled;
   } else delete rest.why;
+  if (label && !rest.title && String(label).length > 32) rest.title = label;       // a long label may wrap in a narrow slot: its full words on hover too
   const c = ['btn', kind, size, iconOnly ? 'icon' : '', cls].filter(Boolean).join(' ');
   return `<button type="button" class="${c}"${kattrs(rest)}>${ic ? icon(ic) : ''}${html || (label ? `<span>${kesc(label)}</span>` : '')}${iconAfter ? icon(iconAfter, 's') : ''}</button>`;
 }
@@ -211,17 +212,26 @@ const NA_ROW_CHARS = 96;       // a hidden notice shows itself instead of "1 mor
    pushed out), the toast shows as before. */
 let NA_RESULT = null;
 const naResultChip = r => ({k: 'result', fact: 'result', result: true, type: 'check', tone: '', cls: 'pv-result', label: naShort(r.text, 64), title: r.text});
-function naResult(msg) {
+function naResult(msg, opts) {
   const v = typeof $ === 'function' ? $('#view') : null, st = v && v.querySelector('.pv-status'), page = st && st.getAttribute('data-page-of');
   if (!page || st.querySelector('.na-result:not(.pv-result)')) return false;
-  NA_RESULT = {page, text: String(msg), at: Date.now()};
+  NA_RESULT = {page, text: String(msg), at: Date.now(), turn: !!(opts && opts.turn)};
   if (NA_FAIL && NA_FAIL.page === page) NA_FAIL = null;
   st.querySelectorAll('.pv-result').forEach(e => e.remove());
   const c = naResultChip(NA_RESULT), tip = naTip(c);
-  const html = `<span class="pv-chip pv-result na-result"${tip ? ` title="${kesc(tip)}"` : ''}><span class="pv-dot" aria-hidden="true"></span><span>${kesc(c.label)}</span></span>`;       // neutral: a toast does not say whether it succeeded
+  const html = `<span class="pv-chip pv-result na-result"${NA_RESULT.turn ? ' data-turn="1"' : ''}${tip ? ` title="${kesc(tip)}"` : ''}><span class="pv-dot" aria-hidden="true"></span><span>${kesc(c.label)}</span></span>`;       // neutral: a toast does not say whether it succeeded
   const after = st.querySelector('.na-lead');
   if (after) after.insertAdjacentHTML('afterend', html); else st.insertAdjacentHTML('afterbegin', html);
   return true;
+}
+/* A notice that is true only while the agent's current turn runs ("The agent is busy… queued") ends with that turn, on every path (answer, error,
+   Stop, a queued send): such a toast carries {turn: true}, and chat.js calls naTurnEnded() wherever `pending` goes back to false. Nothing else is cleared. */
+function naTurnEnded() {
+  if (NA_RESULT && NA_RESULT.turn) NA_RESULT = null;
+  const v = typeof $ === 'function' ? $('#view') : null;
+  if (v) v.querySelectorAll('.pv-result[data-turn]').forEach(e => e.remove());
+  const t = typeof $ === 'function' ? $('#toast') : null;
+  if (t && !t.hidden && t.dataset && t.dataset.turn) { t.hidden = true; delete t.dataset.turn; }
 }
 /* C25-C27: the failure of an action (an Altium action that answered with an error) is ONE lasting notice of the page: the server's own words in the
    line, its panel open at once with the way on as buttons, until the student dismisses it or the next answer replaces it. naFail(text, acts)

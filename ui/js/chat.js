@@ -1321,6 +1321,7 @@ async function chatResume() {
 }
 async function chatResumeEnd() {
   pending = false;
+  if (typeof naTurnEnded === 'function') naTurnEnded();       // "busy… queued" was about the turn that just ended
   chatResumed = false;
   chatStopping = false;
   clearInterval(chatTimer);
@@ -1435,6 +1436,7 @@ async function send(text, opts) {
     if (inp && !inp.value.trim()) { inp.value = text; chatAutosize(); if (ctx && !chatChip()) chatSetChip(ctx); }     // the text is not lost
   }
   pending = false;
+  if (typeof naTurnEnded === 'function') naTurnEnded();       // done, error or Stop: the "busy… queued" notice ends with the turn, before a queued send
   chatStopping = false;
   clearInterval(chatTimer);
   clearInterval(chatPoller);

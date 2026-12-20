@@ -45,17 +45,16 @@ import workspace   # noqa: E402
 
 def cmd_init(args):
     report = workspace.init(force="--force" in args)
-    default = workspace.default_project()
-    if not project.exists(default):
-        project.create(default, title=default)
-        report["created"].append(f"projects/{default}")
+    # No empty project is made here: the shipped examples are copied by workspace.init, and with no project at all the
+    # page shows its start screen (New project). An empty "demo" made here used to be the first thing a new install opened.
     print(f"workspace  {report['home']}")
     print(f"config     {report['config']}")
     for made in report["created"]:
         print(f"  created  {made}")
     if not report["created"]:
         print("  already set up — nothing to do")
-    print(oscompat.py("\nnext: python3 pcb.py serve"))
+    # One next step, the same one the installers print: the start script (it starts the server in the venv).
+    print("\nnext: double-click start.bat" if oscompat.WINDOWS else "\nnext: ./start.sh")
 
 
 def cmd_serve(args):
