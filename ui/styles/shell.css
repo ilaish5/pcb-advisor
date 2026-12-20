@@ -153,6 +153,7 @@ body.resizing-col{cursor:col-resize !important;user-select:none !important}
 .upd-dlg{width:min(520px,calc(100% - 32px))}
 .upd-list{list-style:none;margin:0 0 12px;padding:0;max-height:240px;overflow:auto;display:grid;gap:6px;font-size:13px}
 .upd-list .m{font-family:var(--mono,monospace);color:var(--ink-3);margin-right:6px}
+.upd-undo{margin:8px 0 0;padding:8px 10px;border-radius:8px;background:var(--warn-soft);font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere;user-select:all}
 .upd-dlg p{margin:0 0 10px}
 
 /* readiness banner (ready.js): what is not ready on open, one fix each */

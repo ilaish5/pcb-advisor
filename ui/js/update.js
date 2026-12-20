@@ -19,10 +19,23 @@ async function updLoad(refresh) {
   if (UPD && UPD.state === 'checking') { setTimeout(() => updLoad(false), 3000); return; }  // the start-up check is still running
   renderNav();
   if (mainView() === 'settings') renderCenter(true);
+  updSayDone();
   if (UPD && UPD.behind > 0 && !updToasted) {
     updToasted = true;
     toast(`An update is available (${plural(UPD.behind, 'change')}).`, {label: 'See what is new', onClick: updDialog});
   }
+}
+
+/* E2E 20/12 #10c: after the update and the reload, ONE quiet "Updated to <version>" in the page's notice area (toast -> naResult), once: the
+   version is kept in sessionStorage over the reload and dropped as soon as it was said, or when the server runs another version. */
+const UPD_DONE_KEY = 'pcb-advisor-updated-to';
+function updMarkDone(to) { try { sessionStorage.setItem(UPD_DONE_KEY, String(to || '')); } catch (e) { /* no storage: nothing is said */ } }
+function updSayDone() {
+  let to = '';
+  try { to = sessionStorage.getItem(UPD_DONE_KEY) || ''; } catch (e) { return; }
+  if (!to || !UPD || !UPD.version) return;
+  try { sessionStorage.removeItem(UPD_DONE_KEY); } catch (e) { /* said once anyway */ }
+  if (UPD.version.commit === to) toast(`Updated to ${to}`);
 }
 
 function updNavBtn() {           // only when there is something to update to
@@ -39,31 +52,41 @@ function updDialog() {
   dlg.setAttribute('aria-labelledby', 'upd-title');
   const v = UPD.version || {};
   const list = (UPD.commits || []).map(c => `<li><span class="m">${esc(c.sha)}</span> ${esc(c.subject)} <span class="muted">${esc((c.date || '').slice(0, 10))}</span></li>`).join('');
-  const more = UPD.behind > (UPD.commits || []).length ? `<li class="muted">and ${UPD.behind - UPD.commits.length} more</li>` : '';
+  const more = updMoreLine(UPD);
+  const undo = !UPD.can_update && Array.isArray(UPD.undo) && UPD.undo.length
+    ? `<pre class="upd-undo m">${UPD.undo.map(esc).join('\n')}</pre>` : '';
   const why = UPD.can_update
     ? `<p class="muted">The server restarts on the new version; your projects and settings stay as they are. If the new version does not start, it goes back to ${esc(v.commit || 'this one')} by itself.</p>`
-    : banner({tone: 'warn', text: UPD.reason || 'This install cannot update itself.'});
+    : banner({tone: 'warn', text: UPD.reason || 'This install cannot update itself.'}) + undo;
+  const backup = !UPD.can_update && UPD.can_backup && !(UPD.ahead > 0);
   dlg.innerHTML = `<form method="dialog"><h2 id="upd-title">${plural(UPD.behind, 'new change')}</h2>
     <p class="muted">This install: ${esc(v.commit || '?')}${v.date ? ' (' + esc(v.date.slice(0, 10)) + ')' : ''}. Latest: ${esc(UPD.latest || '?')}.</p>
     <ul class="upd-list">${list}${more}</ul>${why}
-    <div class="acts"><button type="button" class="btn" data-cancel>${UPD.can_update ? 'Later' : 'Close'}</button>${UPD.can_update ? '<button type="submit" class="btn pri" value="ok">Update now</button>' : ''}</div></form>`;
+    <div class="acts"><button type="button" class="btn" data-cancel>${UPD.can_update ? 'Later' : 'Close'}</button>${UPD.can_update ? '<button type="submit" class="btn pri" value="ok">Update now</button>' : ''}${backup ? '<button type="submit" class="btn pri" value="backup" title="Copies the edited files of the tool aside (update-backup in the workspace folder), undoes the edits, then updates">Back up and update</button>' : ''}</div></form>`;
   dlg.querySelector('[data-cancel]').addEventListener('click', () => dlg.close('cancel'));
   dlg.addEventListener('close', () => {
-    const ok = dlg.returnValue === 'ok';
+    const ok = dlg.returnValue === 'ok', bk = dlg.returnValue === 'backup';
     dlg.remove();
-    if (ok) updApply();
+    if (ok || bk) updApply(bk);
   });
   document.body.appendChild(dlg);
   dlg.showModal();
 }
 
-async function updApply() {
+/* E2E 20/12 #10b: the list shows the changes of the tool; merges, handoff notes, tests, CI and docs-only commits are counted in one short line */
+function updMoreLine(u) {
+  const shown = (u.commits || []).length, skipped = u.skipped || 0, rest = Math.max(0, (u.behind || 0) - shown - skipped);
+  const bits = [rest ? `${plural(rest, 'older change')}` : '', skipped ? `${plural(skipped, 'merge, test or docs commit', 'merge, test or docs commits')}` : ''].filter(Boolean);
+  return bits.length ? `<li class="muted">and ${bits.join(' and ')}</li>` : '';
+}
+
+async function updApply(backup) {
   if (updBusy) return;
   updBusy = true;
-  toast('Updating. This takes a few seconds.');
+  toast(backup ? 'Backing up your edits, then updating. This takes a few seconds.' : 'Updating. This takes a few seconds.');
   let r;
   try {
-    r = await api('/api/update', {});
+    r = await api('/api/update', backup ? {backup: true} : {});
   } catch (err) {           // the error toast already said why (agent busy, local edits, the new version did not start)
     updBusy = false;
     updLoad(false);
@@ -83,7 +106,7 @@ function updWaitForServer(to, t0) {   // the old server stops, the new one answe
     try {
       const res = await fetch('/api/update', {cache: 'no-store'});
       const st = res.ok ? await res.json() : null;
-      if (st && st.version && st.version.commit === to) { location.reload(); return; }
+      if (st && st.version && st.version.commit === to) { updMarkDone(to); location.reload(); return; }
     } catch (e) {
       /* not up yet */
     }

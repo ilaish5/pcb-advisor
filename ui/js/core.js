@@ -5,6 +5,11 @@
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+/* THE way a list is said to the student (E2E 20/12 #5, the same rule as scripts/names_text.py names_list): the first n, then "and N more", never " ...". */
+const namesList = (items, n = 4, sep = ', ') => {
+  const l = (items || []).map(x => String(x ?? '').trim().replace(/\.+$/, '')).filter(Boolean), k = Math.max(1, n | 0);
+  return l.length <= k ? l.join(sep) : l.slice(0, k).join(sep) + ` and ${l.length - k} more`;
+};
 const SUPS = ['LCSC','Mouser','DigiKey'];
 const URLQ = new URLSearchParams(location.search);
 
@@ -383,11 +388,15 @@ let TOAST_FADE_MS = 12000;       // a refused Altium step is also in the page's 
 function toast(msg, action, opts) {
   const t = $('#toast');
   if (!t) return;
-  const bad = opts && opts.bad != null ? !!opts.bad : /^(error|failed|couldn.t|could not|can.t|cannot)\b/i.test(String(msg));
+  // E2E 20/12 #7: ONE tone mapping. opts.tone ('ok' | 'warn' | 'bad') wins; red ('bad') is for an action that failed, never for one that
+  // succeeded with open items ('warn': amber, calm, stays longer). Without a tone, opts.bad, else the words, decide as before.
+  const tone = opts && ['ok', 'warn', 'bad'].includes(opts.tone) ? opts.tone : null;
+  const bad = tone ? tone === 'bad' : opts && opts.bad != null ? !!opts.bad : /^(error|failed|couldn.t|could not|can.t|cannot)\b/i.test(String(msg));
+  const warn = tone === 'warn';
   if (window.usageShown) window.usageShown(msg, bad ? 'error' : 'ok', true);
   if (!bad && !action && !t.hidden && t.classList.contains('bad')) return;      // a failure stays until dismissed: a short success does not cover it
-  if (!bad && !action && typeof naResult === 'function' && naResult(msg, opts)) return;      // R-#3: a result stays in the page's one notice area
-  t.className = 'toast' + (bad ? ' bad' : '');
+  if (!bad && !warn && !action && typeof naResult === 'function' && naResult(msg, opts)) return;      // R-#3: a result stays in the page's one notice area
+  t.className = 'toast' + (bad ? ' bad' : warn ? ' warn' : '');
   if (t.dataset) { if (opts && opts.turn) t.dataset.turn = '1'; else delete t.dataset.turn; }       // a notice of the running turn: naTurnEnded hides it
   t.setAttribute('role', bad ? 'alert' : 'status');
   t.textContent = '';
@@ -406,7 +415,7 @@ function toast(msg, action, opts) {
     t.appendChild(span);
     addAction(t);
     t.hidden = false;
-    toast.h = setTimeout(() => { t.hidden = true; }, action ? 6000 : 3600);
+    toast.h = setTimeout(() => { t.hidden = true; }, warn ? 12000 : action ? 6000 : 3600);
     return;
   }
   const v = failureView(msg, opts);

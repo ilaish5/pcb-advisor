@@ -26,6 +26,7 @@ from typing import Any
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import dfm  # noqa: E402
 import gerber_check  # noqa: E402
+from names_text import names_list  # noqa: E402
 from outputs_check import is_side_file  # noqa: E402
 import project as project_mod  # noqa: E402
 import workspace  # noqa: E402
@@ -211,14 +212,22 @@ def _is_excellon(path: pathlib.Path) -> bool:
         return False
 
 
+_X2_CMD = re.compile(rb"^[ \t]*%T[FAO][.A-Za-z]", re.M)       # an X2 extended command: %TF.FileFunction*%, %TA.AperFunction*%, %TO.N,...*%
+X2_FIX = ("These are Gerber X2 files (they hold %TF/%TA/%TO attribute commands). JLC's Altium guide asks for Gerber Files (RS-274X). "
+          "Fix: in Altium open the OutJob, remove the \"Gerber X2 Files\" output under Fabrication Outputs and add \"Gerber Files\" "
+          "(RS-274X) to the same Folder Structure container, then press Generate outputs again. An OutJob this app makes already uses "
+          "Gerber Files (RS-274X).")
+
+
 def _is_x2(path: pathlib.Path) -> bool:
-    """Gerber X2 attributes (as %TF. or as G04 comments): JLC reads them before the file name (files-and-formats F1, F5)."""
+    """A real Gerber X2 file: one %TF, %TA or %TO extended command on a line of its own (E2E 20/12 #6). Altium's RS-274X export writes the
+    same facts as "G04 #@! TF." comments: a comment is no command, every RS-274X reader skips it, so a file with only those is RS-274X."""
     try:
         with open(path, "rb") as fh:
-            head = fh.read(4096)
+            body = fh.read(1 << 20)
     except OSError:
         return False
-    return b"%TF." in head or b"G04 #@! TF." in head
+    return bool(_X2_CMD.search(body))
 
 
 def _walk(roots: list[pathlib.Path]):
@@ -553,7 +562,7 @@ def gerber_zip(project: str) -> dict[str, Any]:
     if found["drills"] and abs(max(st.st_mtime for _, st in found["drills"]) - max(st.st_mtime for _, st in found["gerbers"])) > 3600:
         res["warnings"].append("The drill files were written more than an hour apart from the Gerbers: generate both again.")
     if any(_is_x2(p) for p, _ in found["gerbers"]):
-        res["warnings"].append("These look like Gerber X2 files. JLC's Altium guide asks for Gerber Files (RS-274X), not X2.")
+        res["warnings"].append(X2_FIX)
     res["source"] = str(found["gerbers"][0][0].parent)
     if found["drills"] and found["drills"][0][0].parent != found["gerbers"][0][0].parent:
         res["drill_source"] = str(found["drills"][0][0].parent)
@@ -564,8 +573,7 @@ def gerber_zip(project: str) -> dict[str, Any]:
     except Exception:                                    # the zip is still made; this only adds a warning
         design = []
     if design:
-        res["warnings"].append(f"The board does not match the design ({len(design)} problem(s)): " + " | ".join(design[:5])
-                               + (" ..." if len(design) > 5 else "") + " These Gerbers would be made without those connections.")
+        res["warnings"].append(f"The board does not match the design ({len(design)} problem(s)): " + names_list(design, 5, " | ") + ". These Gerbers would be made without those connections.")
     import lineage
     pcb = lineage.linked_pcb(project)
     rec = lineage.note(project, out, lambda: [lineage.file_input("drill" if classify(p.name)[0] == "drill" else "gerber", p)
@@ -636,7 +644,7 @@ def order_package(project: str) -> dict[str, Any]:
         needs = []
     res["needs_lcsc"] = needs
     if needs:
-        res.setdefault("warnings", []).append(f"{len(needs)} BOM line(s) have no LCSC Part # in the zip: {', '.join(needs[:8])}{' ...' if len(needs) > 8 else ''}. JLC cannot match them to a part.")
+        res.setdefault("warnings", []).append(f"{len(needs)} BOM line(s) have no LCSC Part # in the zip: {names_list(needs, 8)}. JLC cannot match them to a part.")
     return res
 
 

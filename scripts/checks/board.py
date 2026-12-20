@@ -32,6 +32,7 @@ from typing import Any
 REPO = pathlib.Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(REPO / "scripts"))
 import oscompat  # noqa: E402
+from names_text import names_list  # noqa: E402
 from altium.layout import _abs_pad_rect, is_linear_in_out, real_body_boxes  # noqa: E402
 from altium.pcbdoc import read_pcbdoc  # noqa: E402
 from checks.orientation import check_passive_orientation  # noqa: E402
@@ -857,10 +858,9 @@ def check_cpl_vs_model_rotation(cpl: list[dict[str, Any]], model_offsets: dict[s
             bad.append((ref, float(by_ref[ref].get("rotation", 0.0)), float(off) % 360.0))
     if not bad:
         return []
-    shown = ", ".join(f"{r} (CPL {c:.0f}, model offset {o:.0f})" for r, c, o in bad[:6])
+    shown = names_list([f"{r} (CPL {c:.0f}, model offset {o:.0f})" for r, c, o in bad], 6)
     return [{"id": "cpl_rotation_mismatch", "severity": "error", "refs": [r for r, _, _ in bad],
-             "message": f"{len(bad)} CPL rotation(s) disagree with the JLC 3D model orientation: {shown}"
-                        + (" ..." if len(bad) > 6 else "") + ".",
+             "message": f"{len(bad)} CPL rotation(s) disagree with the JLC 3D model orientation: {shown}.",
              "evidence": "CPL rotation vs JLC model offset per part"}]
 
 

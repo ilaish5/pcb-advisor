@@ -165,19 +165,23 @@ def _ui(body):
 
 
 CLICK = """
-  const sent = [];
-  api = async (url, body) => { sent.push(url); return url === '/api/altium/outline' ? {parts: 0} : {summary: 'done'}; };
-  refresh = async () => {}; loadAltium = () => {}; renderCenter = () => {}; pvPollStart = () => {}; pvPollStop = () => {}; pcbStatusHTML = () => '';
-  askConfirm = async () => true; go = () => {}; pvAltiumLinked = () => true; constraintTargetsOpen = () => [];
+  const pressed = [];
+  let shownPage = '';
+  go = (p, t) => { shownPage = t || p; }; mainView = () => shownPage; loadPcbOutline = async () => {};
+  // the target page's own buttons: one fake per selector of NEXT_RUN_BUTTON; a click is recorded with the run it stands for
+  const fake = sel => ({click() { pressed.push(Object.keys(NEXT_RUN_BUTTON).find(k => NEXT_RUN_BUTTON[k] === sel)); }});
+  const qs0 = document.querySelector;
+  document.querySelector = q => q === '#view' ? {querySelector: sel => fake(sel)} : qs0(q);
   const CASES = %s, out = [];
   (async () => {
-    for (const [label, run] of CASES) {
-      sent.length = 0; pvBusy = '';
-      S = {stages: [{id: 'pcb', state: 'in_progress'}, {id: 'rules', state: 'clean'}], now: [{id: 'stage:pcb', what: label, page: 'pcb', ...(run ? {run} : {})}], bom: []};
-      const html = stageNextBtn('rules');
-      const d = {stage: 'rules', to: 'pcb', run: (html.match(/data-run="([^"]*)"/) || [])[1]};
+    for (const [label, run, to] of CASES) {
+      pressed.length = 0; shownPage = '';
+      const here = to === 'rules' ? 'outputs' : 'rules';
+      S = {stages: [{id: 'pcb', state: 'in_progress'}, {id: 'rules', state: 'clean'}], now: [{id: 'stage:x', what: label, page: to, ...(run ? {run} : {})}], bom: []};
+      const html = stageNextBtn(here);
+      const d = {stage: here, to, run: (html.match(/data-run="([^"]*)"/) || [])[1]};
       await ACTIONS['stage-next']({closest: () => null}, d);
-      out.push({label, run, btn: (html.match(/>([^<>]*)<\\/span><\\/button>/) || [])[1] || '', dataRun: d.run || null, started: sent.filter(u => /altium\\/(place|route)$/.test(u))});
+      out.push({label, run, to, btn: (html.match(/>([^<>]*)<\\/span><\\/button>/) || [])[1] || '', dataRun: d.run || null, shown: shownPage, pressed: pressed.slice()});
     }
     console.log(JSON.stringify(out)); process.exit(0);
   })();
@@ -185,24 +189,32 @@ CLICK = """
 
 
 def test_the_next_button_runs_what_the_record_says_for_every_label_of_the_walk():
+    """E2E 20/12 #1: ONE rule. A record with run: the button says the action, the click goes to the page and presses that page's own button
+    for the step (once). Without run: the button says "Go to <page>" and the click only moves."""
     _node()
-    cases = sorted({(w[2], w[3]) for w in WALK if w[1] != "issues" and "{}" not in w[2]})
+    cases = sorted({(w[2], w[3], "pcb" if w[3] in ("place", "route", "drc") else {"propose": "bom", "write_sch": "sch", "draw": "sch", "erc": "sch",
+                                                                                       "outputs": "outputs"}.get(w[3], w[0] if w[0] != "rules" else "pcb"))
+                    for w in WALK if w[1] != "issues" and "{}" not in w[2]})
     out = json.loads(_ui(CLICK % json.dumps(cases)))
     assert len(out) == len(cases)
+    titles = {"idea": "Idea", "bom": "BOM", "sch": "Schematic", "pcb": "Layout", "rules": "Rules", "outputs": "Outputs", "checks": "DFM"}
     for r in out:
-        assert r["btn"] == r["label"]                          # the button names the item (88e33b9)
+        assert r["shown"] == r["to"], r                                    # every Next goes to its page
         names = any(r["label"].split()[0:1] == [verb] for verb in VERBS.values())
         if r["run"]:
-            assert r["dataRun"] == r["run"] and r["started"] == ["/api/altium/" + r["run"]], r
+            assert r["btn"] == r["label"] and r["dataRun"] == r["run"] and r["pressed"] == [r["run"]], r       # the action, started once
         else:
-            assert r["dataRun"] is None and r["started"] == [], r          # a label without run only moves
+            assert r["btn"] == "Go to " + titles[r["to"]], r                 # a move says it is a move
+            assert r["dataRun"] is None and r["pressed"] == [], r
             assert not names, r                                            # ... and so never names a step the click could start
 
 
 def test_the_button_ignores_a_label_without_run():
-    """Before: shell.js mapped the words 'Place parts' / 'Route the board' to a run. Now a record without run never runs, whatever its words."""
+    """A record without run never runs, whatever its words: the button says where it goes."""
     _node()
-    out = json.loads(_ui(CLICK % json.dumps([["Place parts", None], ["Route the board", None]])))
-    assert all(r["dataRun"] is None and r["started"] == [] for r in out)
+    out = json.loads(_ui(CLICK % json.dumps([["Place parts", None, "pcb"], ["Route the board", None, "pcb"]])))
+    assert all(r["dataRun"] is None and r["pressed"] == [] and r["btn"] == "Go to Layout" for r in out)
     shell = (ROOT / "ui" / "js" / "shell.js").read_text(encoding="utf-8")
-    assert "'Route the board': 'route'" not in shell and "const runKey = n.run || null;" in shell
+    assert "'Route the board': 'route'" not in shell and "NEXT_RUN_BUTTON[n.run]" in shell
+    assert set(stages.RUNS) == set(__import__("re").findall(r"^\s*(?:const NEXT_RUN_BUTTON = \{)?\s*(\w+): '\[data-act", shell, __import__("re").M)) or \
+        all(f"{k}: '[data-act" in shell for k in stages.RUNS)              # every run the server can send has its page button

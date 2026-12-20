@@ -10,6 +10,8 @@ first sentence that counts cards (when that is unambiguous):
 """
 import re
 
+from names_text import names_list
+
 _SENT = re.compile(r"[^.!?\n]+[.!?]?")
 _CARD_NOUN = r"(?:cards?|proposals?|כרטיסים|כרטיס|הצעות)"
 _LINE_NOUN = r"(?:lines?|rows?|שורות|שורה)"
@@ -24,8 +26,12 @@ _DEFER = re.compile(r"\b(?:next|following)\s+(?:reply|message|turn|answer)\b|\bi
                     r"|בתשובה הבאה|בהודעה הבאה|בתור הבא|בתגובה הבאה", re.I)
 # ... or work announced as under way / about to start
 _NOW = re.compile(r"\bI(?:'ll|\s+will|\s+am\s+going\s+to)\s+(?:now\s+)?(?:draw|place|route|build|write|send|run|create|generate|import)\b"
-                  r"|\bI(?:'m|\s+am)\s+(?:now\s+)?(?:drawing|placing|routing|building|writing|sending|running|creating|generating|importing)\b"
-                  r"|\bnow\s+(?:drawing|placing|routing|building)\b|\b(?:drawing|placing|routing)\b[^.!?\n]{0,40}\bnow\b|מצייר עכשיו|אצייר עכשיו|אשלח עכשיו|אבנה עכשיו|אמקם עכשיו|אנתב עכשיו", re.I)
+                  r"|\bI(?:'m|\s+am)\s+(?:now\s+)?(?:re-?)?(?:drawing|placing|routing|building|writing|sending|running|creating|generating|importing)\b"
+                  r"|\bnow\s+(?:drawing|placing|routing|building)\b|\b(?:drawing|placing|routing)\b[^.!?\n]{0,40}\bnow\b"
+                  # E2E 20/12 #8: "routing it again", "re-routing now", "re-placing the parts": an action under way, said without "I'm"
+                  # (only as the sentence's own statement: its start, or after "OK," / "so" / "now"; "press Draw to start drawing it again" is an instruction)
+                  r"|(?:^\s*|[,;:]\s*|\b(?:ok(?:ay)?|so|now|then|alright)\s+)(?:re-?)?(?:drawing|placing|routing)\b(?:\s+(?:it|them|the\s+\w+|all|everything))?\s+(?:again|now)\b"
+                  r"|מצייר עכשיו|אצייר עכשיו|אשלח עכשיו|אבנה עכשיו|אמקם עכשיו|אנתב עכשיו", re.I)
 
 
 def n_cards(applied, proposals, live=None):
@@ -198,7 +204,7 @@ def pins_claim_correction(reply, facts, lang="en"):
             named |= {f"{a}{n}" for n in range(int(lo), int(hi) + 1)}
         refs = [r for r in unchecked if r in named] if named else list(unchecked)
         if refs:
-            return msg("fix_pins", lang, refs=", ".join(refs[:12]) + (" ..." if len(refs) > 12 else ""))
+            return msg("fix_pins", lang, refs=names_list(refs, 12))
     return ""
 
 
@@ -292,7 +298,7 @@ def says_nothing_ran(reply):
 
 # 20/12: a reply that says an Altium draw / place / route happened or is happening, checked against THIS turn's own records (applied / refused):
 # the claim's verb is the one the promise check already reads (_PROMISE_VERB), the truth is whether that action's record is in `applied`.
-_ALTIUM_KIND = {"draw": "altium.draw_schematic", "place": "altium.place_pcb", "rout": "altium.route_pcb"}
+_ALTIUM_KIND = {"draw": "altium.draw_schematic", "plac": "altium.place_pcb", "rout": "altium.route_pcb"}
 
 
 def _claimed_kinds(reply):
@@ -372,15 +378,24 @@ MSG = {
     "not_run": {"en": "(Not run: {what})", "he": "(לא הורץ: {what})"},
     "followup_no_actions": {"en": "this reply could not make changes ({what}); write again or press the button",
                             "he": "התשובה הזו לא יכלה לבצע שינויים ({what}); כתוב שוב או לחץ על הכפתור"},
+    "followup_not_run": {"en": "this was the agent's short answer to a refusal, and such an answer can only explain, never start a step, so nothing it describes was done ({what}). {how}",
+                         "he": "זו הייתה תשובה קצרה של הסוכן לסירוב, ותשובה כזו רק מסבירה ולא מפעילה שלב, ולכן שום דבר שהיא מתארת לא בוצע ({what}). {how}"},
+    "followup_press": {"en": "To do it now, press {buttons}, or write again and ask for it", "he": "כדי לעשות את זה עכשיו, לחץ על {buttons}, או כתוב שוב ובקש"},
+    "followup_write": {"en": "To do it now, write again and ask for it", "he": "כדי לעשות את זה עכשיו, כתוב שוב ובקש"},
     "denied_not_rerun": {"en": "the denied command was not run again; no script ran in this reply",
                          "he": "הפקודה שנדחתה לא הורצה שוב; אף סקריפט לא רץ בתשובה הזו"},
     "schematic_ask": {"en": "Parts chosen. Draw an example schematic?", "he": "הרכיבים נבחרו. לצייר סכמה לדוגמה?"},
-    "schematic_nopn": {"en": "{n} BOM line(s) have no part number yet: {refs}. Ask me to search JLC for part numbers.",
-                       "he": "ל-{n} שורות ב-BOM אין עדיין מספר חלק: {refs}. אפשר לבקש ממני לחפש מספרי חלק ב-JLC."},
+    "schematic_nopn": {"en": "{n} BOM line(s) have no part number yet: {refs}.",
+                       "he": "ל-{n} שורות ב-BOM אין עדיין מספר חלק: {refs}."},
     "schematic_nopn_ph": {"en": " If we draw now, the ones with no package either are drawn as placeholders, without a real symbol: {prefs}.",
                           "he": " אם נצייר עכשיו, השורות שגם בלי חבילה (package) יצוירו כרכיבים זמניים (placeholder) בלי סימבול אמיתי: {prefs}."},
     "schematic_short_row": {"en": "{line}: the role says {n} parts, the lines with this role hold {have}.", "he": "{line}: התפקיד מדבר על {n} חלקים, בשורות עם התפקיד הזה יש {have}."},
     "schematic_short_tail": {"en": "Add the missing parts and I'll ask about the drawing.", "he": "צריך להוסיף את החלקים החסרים, ואז אשאל על הציור."},
+    "nopn_ask": {"en": "I can search JLC for them before we draw. Find the missing part numbers first?",
+                 "he": "אפשר לחפש אותם ב-JLC לפני הציור. למצוא קודם את מספרי החלק החסרים?"},
+    "nopn_ask_q": {"en": "Find the missing part numbers first?", "he": "למצוא קודם את מספרי החלק החסרים?"},
+    "nopn_ask_yes": {"en": "Find the missing part numbers ({n})", "he": "חיפוש מספרי החלק החסרים ({n})"},
+    "nopn_ask_no": {"en": "Draw the schematic anyway", "he": "לצייר את הסכמה בכל זאת"},
     "schematic_ask_q": {"en": "Draw an example schematic?", "he": "לצייר סכמה לדוגמה?"},
     "schematic_ask_yes": {"en": "Yes, draw it", "he": "כן, תצייר"},
     "schematic_ask_no": {"en": "Not yet", "he": "עוד לא"},
@@ -409,6 +424,30 @@ _DROPPED = {"bom.propose": ("BOM cards", "כרטיסי BOM"), "bom.delete": ("BO
             "altium.run_erc": ("checking the schematic", "בדיקת הסכמה")}
 
 
+# E2E 20/12 #8: the button on the page that does what a dropped follow-up action would have done: (button label, page) as the page says them
+_DROPPED_BUTTON = {"altium.route_pcb": ("Route board", "Layout"), "altium.place_pcb": ("Place parts", "Layout"),
+                   "altium.draw_schematic": ("Draw in Altium", "Schematic"), "altium.run_outjob": ("Generate outputs in Altium", "Outputs"),
+                   "altium.run_drc": ("Check board", "Layout"), "altium.run_erc": ("Check in Altium", "Schematic"),
+                   "altium.import_rules": ("Apply rules in Altium", "Rules"), "library.build": ("Build library", "BOM")}
+_ON_PAGE = {"he": "{b} בעמוד {p}", "en": "{b} on the {p} page"}
+
+
+def dropped_not_run(kinds, lang="en"):
+    """The plain reason for the "(Not run: ...)" line of a text-only follow-up whose actions were dropped: why it could not run (a follow-up
+    note explains only) and what to press, by the page's own button labels; a kind with no button says to write again. No internal ids, and
+    never the bare "a change" of an unknown kind when a known one is there."""
+    he = lang == "he"
+    known = [k for k in kinds or [] if str(k) in _DROPPED]
+    words = dropped_words(known, lang) if known else ("השינוי שהוא תיאר" if he else "the change it described")
+    buttons = []
+    for k in known:
+        b = _DROPPED_BUTTON.get(str(k))
+        if b and (one := _ON_PAGE["he" if he else "en"].format(b=f'"{b[0]}"', p=b[1])) not in buttons:
+            buttons.append(one)
+    how = msg("followup_press", lang, buttons=(" או " if he else " or ").join(buttons)) if buttons else msg("followup_write", lang)
+    return msg("followup_not_run", lang, what=words, how=how)
+
+
 def dropped_words(kinds, lang="en"):
     """Plain words for the action kinds a text-only follow-up dropped (no internal ids), deduplicated, in order."""
     out = []
@@ -420,12 +459,12 @@ def dropped_words(kinds, lang="en"):
 
 
 # a promised verb -> (gerund, imperative, Hebrew gerund)
-_PROMISE_VERB = re.compile(r"\b(draw|place|route|build|writ|send|run|creat|generat|import)\w*|(?:מצייר|אצייר)|(?:אשלח)|(?:אבנה)|(?:אמקם)|(?:אנתב)", re.I)
-_PROMISE_WORDS = {"draw": ("drawing", "draw", "ציור"), "place": ("placing", "place", "מיקום"), "rout": ("routing", "route", "ניתוב"),
+_PROMISE_VERB = re.compile(r"\b(draw|plac|rout(?:e|ing)|build|writ|send|run|creat|generat|import)\w*|(?:מצייר|אצייר)|(?:אשלח)|(?:אבנה)|(?:אמקם)|(?:אנתב)", re.I)
+_PROMISE_WORDS = {"draw": ("drawing", "draw", "ציור"), "plac": ("placing", "place", "מיקום"), "rout": ("routing", "route", "ניתוב"),
                   "build": ("building", "build", "בנייה"), "writ": ("writing", "write", "כתיבה"), "send": ("sending", "send", "שליחה"),
                   "run": ("running", "run", "הרצה"), "creat": ("creating", "create", "יצירה"),
                   "generat": ("generating", "generate", "יצירה"), "import": ("importing", "import", "ייבוא")}
-_HE_VERB = {"מצייר": "draw", "אצייר": "draw", "אשלח": "send", "אבנה": "build", "אמקם": "place", "אנתב": "rout"}
+_HE_VERB = {"מצייר": "draw", "אצייר": "draw", "אשלח": "send", "אבנה": "build", "אמקם": "plac", "אנתב": "rout"}
 
 
 def msg(key, lang="en", **kw):

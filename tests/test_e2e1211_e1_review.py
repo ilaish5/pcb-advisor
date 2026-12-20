@@ -73,7 +73,7 @@ def test_e1_real_path_no_project_goes_to_layout(monkeypatch):
 
 def test_e1_real_path_linked_draft_goes_to_schematic(monkeypatch):
     n = _outputs(monkeypatch, True)
-    assert n["what"] == "Draw the schematic with real parts" and n["act"] == "go:sch"
+    assert n["what"] == "Build the library, draw again" and n["act"] == "go:sch"
 
 
 def test_e8_item_leaves_when_the_bom_stage_is_done():

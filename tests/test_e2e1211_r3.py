@@ -73,4 +73,4 @@ toast('Error: Altium is busy', null, {bad: true});
 console.log(JSON.stringify({shown: !tEl.hidden, area: status.html}));
 """))
     assert out["shown"] is True and out["area"] == ""      # shown as a toast; nothing was put in the area
-    assert 'data-result' not in out["area"] and "if (!bad && !action && typeof naResult" in CORE
+    assert 'data-result' not in out["area"] and "if (!bad && !warn && !action && typeof naResult" in CORE

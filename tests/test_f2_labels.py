@@ -29,12 +29,11 @@ def test_c21_counts_not_slashed():
 
 
 def test_next_button_names_action_only_when_it_runs():
+    """E2E 20/12 #1: the button says the action only with a run the page has a button for; the page's own button keeps its gates (pvBusy,
+    the Altium link, the open constraint targets: pvStepBtn), so the Next never re-checks them."""
     sh = (ROOT / "ui/js/shell.js").read_text(encoding="utf-8")
-    a = sh.index("const canRun")
-    seg = sh[a:a + 700]
-    for need in ("'rules'", "'outputs'", "'issues'", "pvBusy", "pvAltiumLinked()", "constraintTargetsOpen"):
-        assert need in seg
-    assert "const run = canRun ? runKey : null" in sh
+    seg = sh[sh.index("function stageNextBtn"):sh.index("async function nextRunPress")]
+    assert "NEXT_RUN_BUTTON[n.run] ? n.run : null" in seg and "'Go to ' + STAGE_TITLES[n.to]" in seg
 
 
 def test_chat_next_he_has_new_schematic_label():

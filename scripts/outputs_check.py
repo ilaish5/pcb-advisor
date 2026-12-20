@@ -23,6 +23,7 @@ import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import store  # noqa: E402
+from names_text import names_list  # noqa: E402
 
 RECORD = "outputs-check.json"
 
@@ -125,7 +126,7 @@ def check_cpl(project: str) -> dict:
         got = {r["Designator"]: r for r in rows}
         twice = sorted(ref for ref, n in collections.Counter(r["Designator"] for r in rows).items() if n > 1)
         if twice:
-            res["problems"].append(f"{path.name} lists {', '.join(twice[:6])}" + (" ..." if len(twice) > 6 else "")
+            res["problems"].append(f"{path.name} lists {names_list(twice, 6)}"
                                    + " more than once: export the CPL again")
         want = {r["Designator"]: r for r in export_cpl.cpl_rows(project, pcb)}
         bad = sorted(ref for ref in set(got) | set(want) if got.get(ref) != want.get(ref))
@@ -133,8 +134,8 @@ def check_cpl(project: str) -> dict:
         res["problems"].append(f"{path.name} was not checked ({type(exc).__name__}: {exc})")
         return res
     if bad:
-        res["problems"].append(f"{path.name} differs from the linked PcbDoc for {', '.join(bad[:6])}"
-                               + (" ..." if len(bad) > 6 else "") + ": export the CPL again")
+        res["problems"].append(f"{path.name} differs from the linked PcbDoc for {names_list(bad, 6)}"
+                               + ": export the CPL again")
     return res
 
 
@@ -156,9 +157,9 @@ def _summary(res: dict) -> None:
                         + ". Open the OutJob in Altium and check that output and its container, then generate again.")
     absent, empty = res["absent"], res["empty"]
     if absent:
-        warnings.append("Reported as written but not on the disk: " + ", ".join(absent[:6]) + (" ..." if len(absent) > 6 else ""))
+        warnings.append("Reported as written but not on the disk: " + names_list(absent, 6))
     if empty:
-        warnings.append("Written empty: " + ", ".join(empty[:6]) + (" ..." if len(empty) > 6 else "") + ". An empty output cannot be used.")
+        warnings.append("Written empty: " + names_list(empty, 6) + ". An empty output cannot be used.")
     problems = (res.get("cpl") or {}).get("problems", [])
     warnings += problems
     res["warnings"] = warnings

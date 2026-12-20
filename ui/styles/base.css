@@ -340,6 +340,7 @@ details.disc>summary:hover{color:var(--ink)}
   background:var(--btn);color:var(--btn-ink);font-size:13px;box-shadow:var(--float);animation:pop .14s var(--ease)}
 .toast button{color:inherit;font-weight:600;text-decoration:underline;text-underline-offset:2px}
 .toast.bad{background:var(--bad);color:#fff;align-items:flex-start;max-height:70vh;overflow:auto}
+.toast.warn{box-shadow:inset 4px 0 0 var(--warn),var(--float);max-height:70vh;overflow:auto}
 .toast-body{display:grid;gap:4px;min-width:0}
 .toast-head{display:flex;gap:12px;align-items:flex-start;justify-content:space-between}
 .toast-title{font-weight:700;overflow-wrap:anywhere}

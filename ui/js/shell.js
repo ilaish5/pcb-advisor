@@ -118,22 +118,44 @@ function nextStepOf() {
   const top = nowList()[0];
   return top && STAGE_TITLES[top.page] ? {id: top.id, to: top.page, label: top.what, why: top.why || '', run: top.run || null} : null;
 }
+/* E2E 20/12 #1: ONE rule for every Next (scripts/stages.py RUNS). A record with `run` names an action: its button says the action, and a click
+   on it from another page goes to the page AND presses that page's own button for the step, so the gates, the disabled reason and the
+   confirmations are exactly the in-page button's. A record without run only moves, and its button says so: "Go to <page>". The key, never
+   the label, says which button is pressed. Never a replace or a "lose my edits" variant: only the plain button, which asks its own question. */
+const NEXT_RUN_BUTTON = {
+  propose: '[data-act="bom-propose-parts"]', write_sch: '[data-act="sch-ask-draw"]',
+  draw: '[data-act="altium-step"][data-step="draw"]:not([data-replace]):not([data-discardunsynced])',
+  erc: '[data-act="altium-step"][data-step="erc"]', drc: '[data-act="altium-step"][data-step="drc"]',
+  place: '[data-act="altium-step"][data-step="place"]:not([data-replace]):not([data-ignorehand])',
+  route: '[data-act="altium-step"][data-step="route"]:not([data-replace]):not([data-partial]):not([data-situs]):not([data-ignorehand])',
+  outputs: '[data-act="altium-step"][data-step="outputs"]'};
 function stageNextBtn(id) {
   const n = nextStepOf();
   if (!n || n.to === id) return '';
   // THE filled button of the page: it is the header's Now, so the page's own action steps down beside it (kit.js viewHeader) and the two never disagree
-  // which step the click starts comes from the server's record (stages.py RUNS: now[0].run), never from the label; it runs only under the same
-  // condition as views/previews.js (Rules / Outputs page, Layout open, Altium linked, nothing running, no open constraint targets for placing); otherwise the button only moves
-  const runKey = n.run || null;
-  const pcbSt = typeof stageOf === 'function' ? stageOf('pcb') : null;
-  const canRun = !!runKey && (id === 'rules' || id === 'outputs') && n.to === 'pcb' && !(pcbSt && pcbSt.state === 'issues') && !(typeof pvBusy !== 'undefined' && pvBusy)
-    && typeof pvAltiumLinked === 'function' && pvAltiumLinked() && !(runKey === 'place' && typeof constraintTargetsOpen === 'function' && constraintTargetsOpen().length);
-  const run = canRun ? runKey : null;
-  return btn(String(n.label).trim(), {kind: 'pri', act: 'stage-next', stage: id, to: n.to, run, nowid: n.id, title: runBusyWhy() || n.why || n.label});       // data-run says which step this Next starts (the label no longer does); the button names the item (data-nowid keeps the pins item opening its chip); the header chip then drops its own copy of the words (nowHeaderHTML)
+  const run = n.run && typeof NEXT_RUN_BUTTON !== 'undefined' && NEXT_RUN_BUTTON[n.run] ? n.run : null;
+  const words = run ? String(n.label).trim() : STAGE_TITLES[n.to] ? 'Go to ' + STAGE_TITLES[n.to] : String(n.label || '').trim();       // the action, or where it goes
+  return btn(words, {kind: 'pri', act: 'stage-next', stage: id, to: n.to, run, nowid: n.id, title: runBusyWhy() || (n.why ? `${n.label}: ${n.why}` : n.label)});       // data-run says which step this Next starts; the header chip keeps the item's own words (nowHeaderHTML)
 }
-onAct('stage-next', (el, d) => {
+/* After the move, the page's own button for the step: pressed once it is drawn (a page may still be loading), never a copy of its handler. A
+   disabled one is pressed too, so the student sees its reason (kit.js answers a click on aria-disabled with data-why). Gone after 3 s: the
+   page is left as it is. */
+async function nextRunPress(run, to) {
+  const sel = NEXT_RUN_BUTTON[run];
+  if (!sel) return false;
+  if (run === 'place' && typeof loadPcbOutline === 'function') { try { await loadPcbOutline(); } catch (e) { /* the button's own question still comes */ } }       // C32: "parts already on the board" is asked with the board as it is now
+  for (let i = 0; i < 30; i++) {
+    const v = typeof $ === 'function' ? $('#view') : null;
+    const b = v && v.querySelector(sel);
+    if (b && (typeof mainView !== 'function' || mainView() === to)) { b.click(); return true; }       // only on the page it went to (the student may have moved on)
+    await new Promise(r => setTimeout(r, 100));
+  }
+  return false;
+}
+onAct('stage-next', async (el, d) => {
   if (d.to && STAGE_TITLES[d.to]) go('workspace', d.to);
   if (d.nowid && typeof naOpenNow === 'function') naOpenNow(d.to, d.nowid);       // C48: the step's own notice opens where it leads (the list of pins, the proposals)
+  if (d.run && d.to && d.stage !== d.to) await nextRunPress(String(d.run), d.to);
 });
 onAct('now-open', (el, d) => { if (typeof naOpenNow === 'function') naOpenNow('', d.nowid); });
 
@@ -146,7 +168,7 @@ const nowList = () => { const l = S && Array.isArray(S.now) ? S.now.filter(n => 
 const nowRecord = id => nowList().find(n => n.id === id) || null;
 function nowView(n, here) {
   const own = n.page === here, to = STAGE_TITLES[n.page] ? n.page : '';
-  return {id: n.id, text: n.what, why: n.why || '', tone: n.blocks ? 'bad' : (n.tone || ''), blocks: !!n.blocks, page: n.page, own,
+  return {id: n.id, text: n.what, why: n.why || '', tone: n.blocks ? 'bad' : (n.tone || ''), blocks: !!n.blocks, page: n.page, own, run: n.run && typeof NEXT_RUN_BUTTON !== 'undefined' && NEXT_RUN_BUTTON[n.run] ? n.run : '',
     go: to && !own ? {label: 'Go to ' + STAGE_TITLES[to], to} : null, title: n.why ? `${n.what}: ${n.why}` : n.what};
 }
 /* the same fact as a chip of the page's notice area; `extra` keeps what the page adds to it (its own panel and buttons).
@@ -178,12 +200,12 @@ function nowHeaderHTML(here, nextHtml) {
   const dotc = `<span class="pv-dot ${v.tone}" aria-hidden="true"></span>`;
   const dup = v.go && nextHtml && String(nextHtml).includes('>' + esc(v.text) + '<') ? ' dup' : '';      // the Next button already says these words: the chip keeps them only for screen readers
   const head = v.go
-    ? `<button type="button" class="vh-now-t link${dup}" data-act="stage-next" data-to="${esc(v.go.to)}" data-nowid="${esc(v.id)}" title="${esc(v.title)}">${esc(v.text)}</button>`
+    ? `<button type="button" class="vh-now-t link${dup}" data-act="stage-next" data-stage="${esc(here)}" data-to="${esc(v.go.to)}"${v.run ? ` data-run="${esc(v.run)}"` : ''} data-nowid="${esc(v.id)}" title="${esc(v.title)}">${esc(v.text)}</button>`
     : v.own ? `<button type="button" class="vh-now-t link${dup}" data-act="now-open" data-nowid="${esc(v.id)}" title="${esc(v.title)}">${esc(v.text)}</button>`       // C48: on its own page the words open the notice that answers them
     : `<span class="vh-now-t${dup}" title="${esc(v.title)}">${esc(v.text)}</span>`;
   const rest = nowRest(list, here);
   const more = rest.length ? menu({label: `+${rest.length} more`, kind: 'line', size: 'sm', title: 'All steps still to do, most important first'},
-    rest.map(n => { const w = nowView(n, here); return {label: w.text, hint: w.why, title: w.title, act: 'stage-next', attrs: {to: w.page, nowid: w.id}}; }), {cls: 'vh-now-more'}) : '';
+    rest.map(n => { const w = nowView(n, here); return {label: w.text, hint: w.why, title: w.title, act: 'stage-next', attrs: {stage: here, to: w.page, nowid: w.id, ...(w.run && !w.own ? {run: w.run} : {})}}; }), {cls: 'vh-now-more'}) : '';
   return `<div class="vh-now ${v.tone}" data-now="${esc(list[0].id)}" role="status" aria-label="What is next">${dotc}${head}${more}</div>`;
 }
 

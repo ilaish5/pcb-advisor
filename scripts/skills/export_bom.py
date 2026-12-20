@@ -19,6 +19,7 @@ import sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 import oscompat   # noqa: E402
 import store      # noqa: E402
+from names_text import names_list  # noqa: E402
 import workspace  # noqa: E402
 
 FORMATS = {
@@ -139,10 +140,10 @@ def left_out_text(res):
     """One line naming what the export left out ("" when nothing): DNP lines and designators on no drawn sheet."""
     said = []
     if res.get("dnp"):
-        said.append(f"{len(res['dnp'])} DNP line(s): {', '.join(res['dnp'][:8])}{' ...' if len(res['dnp']) > 8 else ''}")
+        said.append(f"{len(res['dnp'])} DNP line(s): {names_list(res['dnp'], 8)}")
     off = [r for x in res.get("off_sheet") or [] for r in x["refs"]]
     if off:
-        said.append(f"{len(off)} part(s) on no drawn sheet: {', '.join(off[:10])}{' ...' if len(off) > 10 else ''}")
+        said.append(f"{len(off)} part(s) on no drawn sheet: {names_list(off, 10)}")
     return ("Left out of the JLC BOM: " + "; ".join(said) + ".") if said else ""
 
 

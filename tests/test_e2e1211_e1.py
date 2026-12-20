@@ -11,7 +11,7 @@ def test_blocked_outputs_item_never_says_the_generic_label_and_names_the_blocker
         lbl = stages.blocker_label(design=design, page="sch", pins=kw.get("open", 0), draft=0, linked=True)
         assert lbl and lbl != GENERIC
     assert stages.blocker_label(design="x", page="sch", pins=0, draft=3, linked=False) == "No Altium project linked"
-    assert stages.blocker_label(design="x", page="sch", pins=0, draft=3, linked=True) == "Draw the schematic with real parts"
+    assert stages.blocker_label(design="x", page="sch", pins=0, draft=3, linked=True) == "Build the library, draw again"
     assert stages.blocker_label(design="x", page="sch", pins=2, draft=0, linked=True) == "Decide 2 open pins"
     assert stages.blocker_label(design="x", page="checks", pins=0, draft=0, linked=True) != GENERIC
 

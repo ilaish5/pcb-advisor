@@ -24,6 +24,7 @@ import sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import project as project_mod  # noqa: E402
 import store                   # noqa: E402
+from names_text import names_list  # noqa: E402
 
 BY = "altium-sync"
 
@@ -226,8 +227,7 @@ def note_text(res):
     """One paragraph for the agent and the page: what the update took in."""
     bits = []
     if res.get("pins"):
-        bits.append(_words(len(res["pins"]), "pin connection") + " (" + ", ".join(f"{p['ref']}.{p['pin']} {p['before'] or 'open'} -> {p['after'] or 'open'}" for p in res["pins"][:6])
-                    + (" ..." if len(res["pins"]) > 6 else "") + ")")
+        bits.append(_words(len(res["pins"]), "pin connection") + " (" + names_list([f"{p['ref']}.{p['pin']} {p['before'] or 'open'} -> {p['after'] or 'open'}" for p in res["pins"]], 6) + ")")
     if res.get("added"):
         bits.append("added " + ", ".join(a["ref"] for a in res["added"][:8]))
     if res.get("removed"):

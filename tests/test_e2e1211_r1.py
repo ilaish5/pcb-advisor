@@ -64,12 +64,15 @@ def test_chip_list_and_button_say_the_same_item(page):
         if top["page"] == page:
             assert r["btn"] == ""                 # the page is where the step is: the chip says it, no second button
         else:
-            assert r["btn"] == top["what"] and r["to"] == top["page"]
+            # E2E 20/12 #1: the button says the action only when its click starts it (run); else where it goes. The chip keeps the words.
+            want = top["what"] if top.get("run") else "Go to " + {"idea": "Idea", "bom": "BOM", "sch": "Schematic", "pcb": "Layout", "rules": "Rules",
+                                                                 "outputs": "Outputs", "checks": "DFM"}[top["page"]]
+            assert r["btn"] == want and r["to"] == top["page"]
 
 
 def test_after_routing_the_button_does_not_keep_the_old_step():
     r = _run(_harness(NOW[1:], STAGES, "pcb"))
-    assert r["chipText"] == "14 parts' pins to check" and r["btn"] == r["chipText"] and r["to"] == "bom"
+    assert r["chipText"] == "14 parts' pins to check" and r["btn"] == "Go to BOM" and r["to"] == "bom"
 
 
 def test_not_started_page_gets_the_one_filled_button_from_now():

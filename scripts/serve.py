@@ -37,6 +37,7 @@ import board_layers      # noqa: E402
 import ext               # noqa: E402
 import gateway           # noqa: E402
 import model             # noqa: E402
+from names_text import names_list  # noqa: E402
 import ledger           # noqa: E402
 import progress          # noqa: E402
 import project as project_mod  # noqa: E402
@@ -481,6 +482,11 @@ def _say_short_lines(project, sess, short):
     say(project, sess, {"ts": now(), "role": "agent", "text": " ".join(rows) + " " + turn_truth.msg("schematic_short_tail", lang)})
 
 
+def _ref_names(rows):
+    """The refs of BOM rows as one student-facing list (shared names_list: "U2, J1, C1, C2 and 3 more")."""
+    return names_list([str(r) for l in rows for r in l.get("refs") or []])
+
+
 def schematic_question(project, sess):
     """After the last pending BOM card is decided: once per chat, ask "Draw an example schematic?" with the two answers as buttons. Only when
     BOM lines exist, no BOM card still waits and no sheet exists yet. No engine turn follows an approval, so the server asks (the line
@@ -499,19 +505,22 @@ def schematic_question(project, sess):
             return False
         (store.pdir(project) / "short-said.json").unlink(missing_ok=True)
         lang = _lang_of(project, sess)
-        import partlib
-        bare = [l for l in store.bom_lines(project)
-                if l.get("refs") and not (l.get("dnp") or l.get("nobuy")) and not any(str(l.get(k) or "").strip() for k in ("mpn", "lcsc", "code"))]
-        if bare:                                                # A13: say it before the question, not after a draft full of placeholders
-            def _names(rows):
-                refs = [str(r) for l in rows for r in l["refs"]]
-                return ", ".join(refs[:4]) + (" ..." if len(refs) > 4 else "")
-            # a line with a package the tool generates is drawn as a real part even without a part number (partlib._generate)
-            holes = [l for l in bare if not partlib.package_key(l.get("package", ""))]
-            text = turn_truth.msg("schematic_nopn", lang, n=len(bare), refs=_names(bare))
+        import stages
+        bare = [l for l, _ in stages.no_part_number(store.bom(project, write=False))]       # THE rule of the BOM's Next (stages.bom_stage)
+        if bare:
+            # E2E 20/12 #4: while lines have no part number the offer is to find them first (the BOM Next says the same), never "Parts chosen.
+            # Draw an example schematic?"; drawing stays one click away (the second answer carries a draw word). Asked once per count.
+            holes = [l for l, ph in stages.no_part_number(store.bom(project, write=False)) if ph]
+            find = turn_truth.msg("nopn_ask_yes", lang, n=len(bare))
+            if any(((r.get("ask") or {}).get("yes") == find) for r in session_mod.load_chat(project, sess) if isinstance(r, dict)):
+                return False
+            text = turn_truth.msg("schematic_nopn", lang, n=len(bare), refs=_ref_names(bare))
             if holes:
-                text += turn_truth.msg("schematic_nopn_ph", lang, m=len(holes), prefs=_names(holes))
-            say(project, sess, {"ts": now(), "role": "agent", "text": text})
+                text += turn_truth.msg("schematic_nopn_ph", lang, m=len(holes), prefs=_ref_names(holes))
+            say(project, sess, {"ts": now(), "role": "agent", "text": text + " " + turn_truth.msg("nopn_ask", lang),
+                                "ask": {"question": turn_truth.msg("nopn_ask_q", lang), "yes": find,
+                                        "no": turn_truth.msg("nopn_ask_no", lang), "keep": "draw"}})
+            return True
         say(project, sess, {"ts": now(), "role": "agent", "text": turn_truth.msg("schematic_ask", lang),
                             "ask": {"question": turn_truth.msg("schematic_ask_q", lang), "yes": turn_truth.msg("schematic_ask_yes", lang),
                                     "no": turn_truth.msg("schematic_ask_no", lang), "keep": "draw"}})      # keep: the chat keeps the buttons until a sheet exists or it is answered
@@ -1903,10 +1912,10 @@ def draw_summary(res):
     fitted = res.get("fitted") or []
     ph = [x["ref"] for x in res.get("placeholders") or []]
     draft = (f" as a DRAFT: {len(ph)} {'part is a placeholder' if len(ph) == 1 else 'parts are placeholders'} "
-             f"({', '.join(ph[:8])}{' ...' if len(ph) > 8 else ''}), no real library symbol yet; build the library and draw again to replace "
+             f"({names_list(ph, 8)}), no real library symbol yet; build the library and draw again to replace "
              f"{'it' if len(ph) == 1 else 'them'}; the outputs stay blocked until then") if ph else ""
     return (f"{res['parts']} parts and {len(res['nets'])} nets drawn on {len(res['sheets'])} sheet(s){draft}, saved and checked against the netlist"
-            + (f", pin numbers of {', '.join(fitted[:12])}{' ...' if len(fitted) > 12 else ''} matched by pin name to the library symbols" if fitted else "")
+            + (f", pin numbers of {names_list(fitted, 12)} matched by pin name to the library symbols" if fitted else "")
             + _warn_tail(res))
 
 
@@ -3258,7 +3267,7 @@ def _apply_actions(project, actions, sess=None, last_user="", meta=None, turn_st
                 if res["ok"] and held:
                     store.propose_nc(project, held)
                     notes.append(f"{len(held)} {'pin' if len(held) == 1 else 'pins'} left open: the NC marks wait as one proposal for the student to approve "
-                                 f"with one click ({', '.join(i['ref'] + ' pin ' + (i['num'] or i['name']) for i in held[:10])}{' ...' if len(held) > 10 else ''})")
+                                 f"with one click ({names_list([i['ref'] + ' pin ' + (i['num'] or i['name']) for i in held], 10)})")
                 if res["ok"]:
                     # pin numbers filled from the library symbol are how it is meant to work, not a warning: one short remark, no amber chip
                     filled = [n.split(":")[0] for n in notes if "matched by pin name" in n]
@@ -3267,7 +3276,7 @@ def _apply_actions(project, actions, sess=None, last_user="", meta=None, turn_st
                         warns.insert(0, fit)
                     if pad_note(project):
                         warns.append(pad_note(project).strip())
-                    note = (f", pin numbers of {', '.join(filled[:12])}{' ...' if len(filled) > 12 else ''} matched by pin name to the library symbols" if filled else "") + (f" (warnings: {'; '.join(warns[:8])})" if warns else "")
+                    note = (f", pin numbers of {names_list(filled, 12)} matched by pin name to the library symbols" if filled else "") + (f" (warnings: {'; '.join(warns[:8])})" if warns else "")
                     applied.append(f"netlist.write:{res['sheet']}{note}")
                 else:
                     refused.append(f"netlist.write:{a['sheet']} refused: " + "; ".join(res["errors"][:8]))
@@ -3927,7 +3936,7 @@ def _run_followup(proj, sess, tkey, fturn, user_text, orig_rec, applied, refused
             if turn_truth.real_refusals(f_refused):
                 rec["text"] += "\n\n" + turn_truth.not_applied_text(lang, f_refused)
         if dropped:                                 # its text must not pass as a claim that something ran
-            rec["text"] += "\n\n" + turn_truth.msg("not_run", lang, what=turn_truth.msg("followup_no_actions", lang, what=turn_truth.dropped_words(dropped, lang)))
+            rec["text"] += "\n\n" + turn_truth.msg("not_run", lang, what=turn_truth.dropped_not_run(dropped, lang))
         rec["text"] += "".join("\n\n" + x for x in turn_truth.fact_lines(reply, _bom_facts(proj), lang))      # W8: a total the follow-up states is checked too
         for k in ("tools", "steps"):
             if res.get(k):
@@ -4329,8 +4338,9 @@ def update_state():
     return {"state": UPDATE["state"], **(UPDATE["result"] or {}), "version": update.version()}
 
 
-def apply_update():
-    """Apply, then restart into the new code. Refused while the agent is answering: the restart would cut it off."""
+def apply_update(backup=False):
+    """Apply, then restart into the new code. Refused while the agent is answering: the restart would cut it off.
+    backup: the dialog's Back up and update (local edits copied aside, then undone: update.apply)."""
     import update
     if BUSY["chat"]:
         why = "The agent is answering. Update when it is done."
@@ -4346,7 +4356,7 @@ def apply_update():
                 return 409, {"ok": False, "reason": why, "error": why}
             UPDATE["state"] = "applying"
         try:
-            res = update.apply()
+            res = update.apply(backup=True) if backup else update.apply()
         except Exception as exc:                    # apply() reports its own failures; this is the unforeseen one
             res = {"ok": False, "reason": f"The update failed: {exc}"}
         finally:
@@ -4706,12 +4716,14 @@ class Handler(BaseHTTPRequestHandler):
         if self._tb:
             rec["traceback"] = self._tb
         runlog.event("request", **rec)
-        if (project and self.command == "POST" and 0 < self._status < 400 and path not in QUIET_PATHS
+        if (project and self.command == "POST" and self._status > 0 and path not in QUIET_PATHS
                 and not path.startswith("/api/log/") and not path.startswith("/api/activity")):
-            try:                        # a change the student made, with what was sent: the activity log keeps it (failures go there via runlog)
+            try:                        # a change the student made (or tried: E2E 20/12 #9, a refused one too), with what was sent and the answer
                 import activity
-                activity.add(project, "user", "change", {"path": path, "status": self._status, "ms": rec["ms"],
-                                                          "session": runlog.ctx.session or "", "body": self._req_body})
+                data = {"path": path, "status": self._status, "ms": rec["ms"], "session": runlog.ctx.session or "", "body": self._req_body}
+                if self._status >= 400:
+                    data["error"] = self._err or f"HTTP {self._status}"
+                activity.add(project, "user", "change", data)
             except Exception:
                 pass
 
@@ -6303,7 +6315,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200 if not res["failed"] else 409, {**res, **({"error": res["message"]} if res["failed"] else {})})
 
         if path == "/api/update":
-            code, res = apply_update()
+            code, res = apply_update(backup=data.get("backup") is True)
             return self._send(code, res)
 
         # ---- settings, sessions, projects

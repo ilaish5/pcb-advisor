@@ -25,6 +25,8 @@ import re
 import threading
 import time
 
+from names_text import names_list
+
 try:
     from .pcbdoc import _arc_extent_points
 except ImportError:                                      # pragma: no cover - run outside the package
@@ -1954,8 +1956,7 @@ def _plan_routes_once(doc, box, rules=None, pitch=0.1, seconds=120.0, only=None,
             rt.routed.pop(pour)
             partial.pop(pour, None)
             rt.rebuild()
-            pour_state["mode"], pour_state["note"] = "tracks", ("the bottom layer tracks of other nets cut the pour off from " + ", ".join(cut[:4])
-                                                                  + (" ..." if len(cut) > 4 else "") + ": the net is routed by tracks")
+            pour_state["mode"], pour_state["note"] = "tracks", ("the bottom layer tracks of other nets cut the pour off from " + names_list(cut, 4) + ": the net is routed by tracks")
             r = _try_widths(pour, 0.0, None)
             if r:
                 failed.append(pour)
