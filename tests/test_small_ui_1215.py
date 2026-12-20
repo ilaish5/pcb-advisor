@@ -171,25 +171,11 @@ def test_close_and_retry_on_an_empty_board_asks_only_about_closing():
 
 # ---------------------------------------------------------------- Next (Place) before the Layout page has read its outline
 
-NEXT_PLACE = """
-  const asked = [], sent = [];
-  askConfirm = async o => { asked.push(o.text); return true; };
-  api = async (url, body) => { sent.push({url, body}); return url === '/api/altium/outline' ? {parts: 4} : {summary: 'done'}; };
-  refresh = async () => {}; loadAltium = () => {}; renderCenter = () => {}; pvPollStart = () => {}; pvPollStop = () => {}; pcbStatusHTML = () => '';
-  go = () => {}; pvAltiumLinked = () => true; constraintTargetsOpen = () => [];
-  S = {stages: [{id: 'pcb', state: 'not_started'}], now: []};
-  (async () => {
-    pcbOutline = %s;
-    await ACTIONS['stage-next']({closest: () => null}, {stage: 'rules', to: 'pcb', run: 'place'});
-    console.log(JSON.stringify({asked, sent})); process.exit(0);
-  })();
-"""
-
-
-@pytest.mark.parametrize("outline", ["null", "{parts: 0}"])         # never read on this page load / read before the parts were placed
-def test_next_place_reads_the_outline_before_it_runs(outline):
-    out = json.loads(_ui(NEXT_PLACE % outline, extra=("js/views/pins.js", "js/views/previews.js")))
-    urls = [s["url"] for s in out["sent"]]
-    assert urls[0] == "/api/altium/outline" and urls[-1] == "/api/altium/place"
-    assert len(out["asked"]) == 1 and "4 placed parts" in out["asked"][0]        # the question first, with the board as it is now
-    assert out["sent"][-1]["body"]["replace"] is True
+def test_next_place_reads_the_outline_before_it_runs():
+    """E2E 20/12: the header Next now opens Layout and presses the page's own Place button (no copy of its handler), so the
+    outline is read just before that press and the button's own question is asked with the board as it is now."""
+    s = (ROOT / "ui" / "js" / "shell.js").read_text(encoding="utf-8")
+    body = s[s.index("async function nextRunPress"):]
+    body = body[:body.index("\n}\n")]
+    assert "run === 'place'" in body and "await loadPcbOutline()" in body
+    assert body.index("await loadPcbOutline()") < body.index("b.click()")

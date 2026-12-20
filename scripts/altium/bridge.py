@@ -3536,7 +3536,7 @@ RESIZE_STAGES = 3
 
 
 def resize_stage_text(n, what, total=RESIZE_STAGES):
-    """The words of a board resize's stage on its card: "Resizing the board in Altium… (step 2 of 3: changing the outline and saving)"."""
+    """The words of a board resize's stage on its card: "Resizing the board in Altium… (step N of M: changing the outline and saving)"."""
     return f"Resizing the board in Altium… (step {n} of {total}: {what})"
 
 

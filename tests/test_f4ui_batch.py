@@ -35,7 +35,7 @@ def test_no_literal_null_project():
 
 def test_stage_next_button_does_not_repeat_the_chip():
     s = _t("js/shell.js")
-    assert "btn(String(n.label).trim(), {kind: 'pri'" in s and "'Go to ' + STAGE_TITLES[n.to], {kind" not in s and "const dup = v.go && nextHtml" in s
+    assert "run ? String(n.label).trim()" in s and "btn(words, {kind: 'pri'" in s and "'Go to ' + STAGE_TITLES[n.to], {kind" not in s and "const dup = v.go && nextHtml" in s
 
 
 def test_no_hebrew_literals_in_new_js():

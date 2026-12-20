@@ -74,5 +74,5 @@ def test_k3_resize_with_sign_in_open_refuses_at_once_and_frees_the_lock(monkeypa
 
 def test_k3_the_resize_route_passes_hold_false():
     src = (SCRIPTS / "serve.py").read_text(encoding="utf-8")
-    i = src.index('"altium.resize_outline"')
+    i = src.index('_gated(proj, bridge, "altium.resize_outline"')       # the call itself (the name is also a step label now)
     assert "hold=False" in src[i:i + 400]
