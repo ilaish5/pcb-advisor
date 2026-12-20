@@ -36,3 +36,12 @@ def test_student_lists_in_refusals_say_and_n_more_not_three_dots():
     assert bridge._more(["R1", "R2"], 8) == "R1, R2"
     src = (Path(__file__).resolve().parents[1] / "scripts" / "altium" / "bridge.py").read_text(encoding="utf-8")
     assert "' ...' if len(refs) > 8" not in src and '" ..." if len(undrawn) > 8' not in src
+
+
+def test_the_one_pin_zip_refusal_says_and_n_more():
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+    import jlc_upload
+    w = jlc_upload._single_pin_words({f"N{i}": f"U1-{i}" for i in range(9)})
+    assert w.endswith(" and 5 more.") and "..." not in w
+    assert jlc_upload._single_pin_words({"N0": "U1-1"}).endswith("(only U1-1).")

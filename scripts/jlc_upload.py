@@ -516,7 +516,7 @@ def zip_info(project: str) -> dict[str, Any]:
 def _single_pin_words(single):
     named = [f"{n} (only {pin})" for n, pin in list(single.items())[:4]]
     return (f"{len(single)} {'net' if len(single) == 1 else 'nets'} of the design {'has' if len(single) == 1 else 'have'} only one connected pin: "
-            f"{', '.join(named)}{' ...' if len(single) > 4 else ''}.")
+            f"{', '.join(named)}{f' and {len(single) - 4} more' if len(single) > 4 else ''}.")
 
 
 def gerber_zip(project: str) -> dict[str, Any]:
