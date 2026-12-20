@@ -201,7 +201,9 @@ function errorLine(what, message, actions) {
 const NA_OPEN = {};       // page -> the key of the chip whose panel is open ('more' = the list, '' = closed), kept across redraws
 const NA_TYPES = {problem: 'Needs you', check: 'Checks', info: 'Good to know'};
 /* a chip label is short: the first sentence, cut at a word; the whole text is the chip's title and its panel */
-const naShort = (t, n) => { t = String(t || '').trim(); const one = t.split(/(?<=[.!?])\s/)[0].replace(/[.:]$/, ''); n = n || 64; return one.length <= n ? one : one.slice(0, n - 1).replace(/\s+\S*$/, '') + '…'; };
+const naShort = (t, n) => { t = String(t || '').trim(); const one = t.split(/(?<=[.!?])\s/)[0].replace(/[.:]$/, ''); n = n || 64; if (one.length <= n) return one;
+  const cut = one.slice(0, n - 1).replace(/\s+\S*$/, '').replace(/[\s,;:(\-–—]*(…|\.{3})?[\s,;:(\-–—]*$/, '');   // never a second ellipsis, nor a dangling comma before it
+  return cut + '…'; };
 const naChipId = (page, k) => `pvsp-${page}-${String(k).replace(/[^\w]/g, '-')}`;
 /* the tooltip of a chip: only when it says something the label does not (never the same words again); a label cut by the width gets its own words on hover (below) */
 const naWords = s => String(s || '').toLowerCase().replace(/…/g, ' ').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
