@@ -229,6 +229,51 @@ def usage(project, kind, **fields):
         pass
 
 
+SHOWN_KEEP = 2000          # the notice states remembered per project (the oldest are forgotten first)
+_SHOWN = {}                # project -> {key: None} of the notice states already in its usage log (insertion ordered)
+
+
+def _shown_key(f):
+    return f"{f.get('level') or 'ok'}|{' '.join(str(f.get('text') or '').split())}"
+
+
+def shown_before(project, f):
+    """20/12: a page reload draws every notice again, and each was logged again as a new "shown" line. A notice STATE (a note on the page,
+    sent with state=1; never a toast or a dialog, which are events) is logged the first time the project shows it, and again only when its
+    words or level change: True when this exact state is already in the project's usage log. The memory is seeded once from the usage log
+    itself, so a restarted server does not log the same notes again either. A project whose usage log is gone (removed, made again) starts afresh."""
+    import workspace
+    target = workspace.projects_dir() / project / "usage-log.jsonl"
+    key = _shown_key(f)
+    with _lock:
+        if not target.exists():
+            _SHOWN.pop(project, None)
+        known = _SHOWN.get(project)
+        if known is None:
+            known = _SHOWN[project] = {}
+            for path in (target.with_name("usage-log.1.jsonl"), target):
+                try:
+                    with open(path, encoding="utf-8") as fh:
+                        for line in fh:
+                            if '"shown"' not in line or '"state"' not in line:
+                                continue
+                            try:
+                                r = json.loads(line)
+                            except ValueError:
+                                continue
+                            if r.get("kind") == "shown" and r.get("state"):
+                                known.pop(_shown_key(r), None)
+                                known[_shown_key(r)] = None
+                except OSError:
+                    pass
+        if key in known:
+            return True
+        known[key] = None
+        while len(known) > SHOWN_KEEP:
+            known.pop(next(iter(known)))
+        return False
+
+
 def usage_batch(batch):
     """A page's batch {session, events:[{kind, project, ts, ...}]} -> (status, message). Unknown kinds are dropped; a project name that
     is not a project refuses the whole batch (nothing is written)."""
@@ -241,7 +286,10 @@ def usage_batch(batch):
             return 400, "unknown project"
     for e in events:
         f = {k: v for k, v in e.items() if k not in ("kind", "project", "session") and isinstance(k, str)}
-        usage(e.get("project") or "", e["kind"], session=session, **f)
+        proj = e.get("project") or ""
+        if e["kind"] == "shown" and f.get("state") and project_ok(proj) and shown_before(proj, f):
+            continue                # the same notice, unchanged, drawn again (a reload, a page visited again): not a new event
+        usage(proj, e["kind"], session=session, **f)
     return 200, ""
 
 

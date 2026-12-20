@@ -614,8 +614,8 @@ function pvSaveOffer(n, busy) {
 /* The recommended board size (the server's one rule, layout.recommend_size) on the existing resize path; it is gated like the resize button. */
 function pvSizeBtn(size, primary) {
   const w = Number(size[0]), h = Number(size[1]);
-  return btn(`Set board to ${w} × ${h} mm`, {size: 'sm', kind: primary ? 'pri' : 'line', act: 'pcb-size-set', w: String(w), h: String(h), disabled: pvBusy ? true : undefined,
-    title: 'Changes the board outline in the PcbDoc to the size the system recommends and sets the idea to it; the file is backed up first and the parts stay where they are'});
+  return pcbResizeBtnOr(btn(`Set board to ${w} × ${h} mm`, {size: 'sm', kind: primary ? 'pri' : 'line', act: 'pcb-size-set', w: String(w), h: String(h), disabled: pvBusy ? true : undefined,
+    title: 'Changes the board outline in the PcbDoc to the size the system recommends and sets the idea to it; the file is backed up first and the parts stay where they are'}));
 }
 function pvNoteActs(n, page, inRow) {       // the buttons of a step's answer; inRow: the chip's line already shows Save and run again (kit.js `keep`): its panel does not repeat it
   const so = inRow ? null : pvSaveOffer(n, pvBusy);
@@ -785,7 +785,7 @@ function pcbStatusHTML() {
   const o = pcbOutline, mm = v => Math.round(v * 10) / 10;
   const outline = o && o.differs && o.idea && o.pcb && pvAltiumLinked() ? {k: 'pcb:outline', tone: 'warn', label: 'Board size differs from the idea', title: 'The board in Altium is not the size the idea says',
     panel: `<p>The board in Altium is ${mm(o.pcb[0])} × ${mm(o.pcb[1])} mm, the idea says ${mm(o.idea[0])} × ${mm(o.idea[1])} mm.</p><div class="acts">` +
-      btn(`Set board to ${mm(o.idea[0])} × ${mm(o.idea[1])} mm`, {size: 'sm', kind: 'line', act: 'pcb-outline-resize', disabled: pvBusy ? true : undefined, title: 'Changes the board outline in the PcbDoc; the file is backed up first and the parts stay where they are'}) + '</div>'} : null;
+      pcbResizeBtnOr(btn(`Set board to ${mm(o.idea[0])} × ${mm(o.idea[1])} mm`, {size: 'sm', kind: 'line', act: 'pcb-outline-resize', disabled: pvBusy ? true : undefined, title: 'Changes the board outline in the PcbDoc; the file is backed up first and the parts stay where they are'})) + '</div>'} : null;
   const layersChip = o && o.layers_differ && pvAltiumLinked() ? (() => {
     const adds = o.layers === 4 && o.pcb_layers === 2;
     const text = `The project says ${o.layers} copper layers, the board in Altium has ${o.pcb_layers}.` +
@@ -888,7 +888,7 @@ function pvWarnLabel(groups, fromPlace) {
   return `Place: ${total} ${total === 1 ? 'warning' : 'warnings'}${parts.length ? ` (${parts.join(', ')})` : ''}${tie}`;
 }
 function pvWarnGroupsHTML(groups, page, state) {       // state: data-pvk -> open (what the student toggled); nothing toggled = only the requirement group open
-  const size = r => !r.size ? '' : typeof btn === 'function' ? ' ' + btn(`Set board to ${r.size[0]} × ${r.size[1]} mm`, {kind: 'line', size: 'sm', act: 'pcb-size-set', w: String(r.size[0]), h: String(r.size[1]), title: 'Changes the board outline to the recommended size'})
+  const size = r => !r.size ? '' : typeof btn === 'function' ? ' ' + pcbResizeBtnOr(btn(`Set board to ${r.size[0]} × ${r.size[1]} mm`, {kind: 'line', size: 'sm', act: 'pcb-size-set', w: String(r.size[0]), h: String(r.size[1]), title: 'Changes the board outline to the recommended size'}))
     : ` <button type="button" class="btn line sm" data-act="pcb-size-set" data-w="${esc(r.size[0])}" data-h="${esc(r.size[1])}"><span>Set board to ${esc(r.size[0])} × ${esc(r.size[1])} mm</span></button>`;
   const ask = r => !r.ask ? '' : typeof btn === 'function' ? ' ' + btn('Ask the agent to add them', {kind: 'line', size: 'sm', act: 'ask-agent', ask: r.ask, title: 'Sends this to the agent in the chat'})
     : ` <button type="button" class="btn line sm" data-act="ask-agent" data-ask="${esc(r.ask)}"><span>Ask the agent to add them</span></button>`;
@@ -1575,6 +1575,38 @@ async function pcbAfterResize() {       // a resize changes what the stages and 
   try { await refresh(true); } catch (e) { /* the toast already said it */ }
   await loadPcb();
 }
+/* 20/12: while "Set board to W × H mm" runs (minutes in Altium), the card itself says what is happening, in place of its button: the stage the
+   server's run record holds ("Resizing the board in Altium… (step 2 of 3: …)", step-status, the same record the step buttons read) and a clock.
+   No second notice area: the line lives where the button was and goes when the answer is in. */
+let pcbResizing = null, pcbResizeTimer = null;       // {text, at}: the resize running now
+const PCB_RESIZE_FIRST = 'Resizing the board in Altium…';
+const pcbResizeClock = () => pcbResizing ? pvClock(Date.now() - pcbResizing.at) : '';
+const pcbResizeLineHTML = () => `<span class="loading pcb-resize-line"><span class="spin" aria-hidden="true"></span><span class="pcb-resize-txt" role="status">${esc(pcbResizing ? pcbResizing.text : '')}</span> <span class="pcb-resize-clock muted" aria-hidden="true">${pcbResizeClock()}</span></span>`;
+const pcbResizeBtnOr = html => pcbResizing ? pcbResizeLineHTML() : html;       // a redraw mid-resize keeps the line, never the old button
+function pcbResizeShow() {
+  const t = pcbResizing ? pcbResizing.text : '', c = pcbResizeClock();       // the stage is announced when it changes; the clock is not read out
+  document.querySelectorAll('.pcb-resize-txt').forEach(x => { if (x.textContent !== t) x.textContent = t; });
+  document.querySelectorAll('.pcb-resize-clock').forEach(x => { if (x.textContent !== c) x.textContent = c; });
+}
+function pcbResizeBegin(el) {
+  pcbResizing = {text: PCB_RESIZE_FIRST, at: Date.now()};
+  if (el && el.isConnected) { el.hidden = true; el.insertAdjacentHTML('afterend', pcbResizeLineHTML()); }
+  let busy = false;
+  pcbResizeTimer = setInterval(async () => {
+    pcbResizeShow();       // the clock moves every tick, the stage when the server says a new one
+    if (busy || !pcbResizing) return;
+    busy = true;
+    let r = null;
+    try { r = await api('/api/altium/step-status', undefined, {soft: true}); } catch (e) { r = null; } finally { busy = false; }
+    if (pcbResizing && r && r.running && r.step === 'resize' && r.progress && r.progress.text) { pcbResizing.text = String(r.progress.text); pcbResizeShow(); }
+  }, 1000);
+}
+function pcbResizeEnd(el) {
+  if (pcbResizeTimer) clearInterval(pcbResizeTimer);
+  pcbResizeTimer = null; pcbResizing = null;
+  document.querySelectorAll('.pcb-resize-line').forEach(x => x.remove());
+  if (el) el.hidden = false;
+}
 /* One resize path for both buttons. A board with routing that the new outline would cut refuses and changes nothing; the student gets ONE
    confirm, and the click resizes and places again (Replace) in one run with the progress row. */
 async function pcbResize(el, w, h, setIdea) {
@@ -1590,8 +1622,10 @@ async function pcbResize(el, w, h, setIdea) {
   let resized = false;
   const onlyOutline = !!(pcbOutline && pcbOutline.parts > 0);       // the student already chose "Only change the outline": never asked a second time
   el.disabled = true;
+  pcbResizeBegin(el);
   try {
-    const r = await api('/api/altium/outline-resize', {width: w, height: h, ...(setIdea ? {set_idea: true} : {})}, {soft: true});
+    let r;
+    try { r = await api('/api/altium/outline-resize', {width: w, height: h, ...(setIdea ? {set_idea: true} : {})}, {soft: true}); } finally { pcbResizeEnd(el); }
     if (r.resize_needs_place) {
       el.disabled = false;
       if (onlyOutline) {

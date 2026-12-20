@@ -65,10 +65,16 @@
     seen[key] = 1;
     return true;
   }
-  /* what the page shows the person: a toast, a note, a prompt (level: ok | error | prompt). force: a toast, which is an event, not a state */
+  /* what the page shows the person: a toast, a note, a prompt (level: ok | error | prompt). force: a toast, which is an event, not a state.
+     A note is a state (state: 1): the server logs it the first time the project shows it and when its words change, never again after a
+     reload (runlog.shown_before); a toast or a dialog is an event and is always logged */
   window.usageShown = function (text, level, force) {
     text = cut(text, 600);
-    if (text && (force || once(view() + '|' + level + '|' + text))) usage('shown', {text: text, level: level || 'ok'});
+    if (text && (force || once(view() + '|' + level + '|' + text))) {
+      var f = {text: text, level: level || 'ok'};
+      if (!force && level !== 'prompt') f.state = 1;
+      usage('shown', f);
+    }
   };
 
   // the screen shown: checked once a second, so every way of navigating is covered without touching it

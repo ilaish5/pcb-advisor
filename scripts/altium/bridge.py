@@ -3532,6 +3532,14 @@ def _copper_refusal(n, w, h):
             "place the parts again first (Place, Replace: the routing is removed), then set the size. Nothing was changed.")
 
 
+RESIZE_STAGES = 3
+
+
+def resize_stage_text(n, what, total=RESIZE_STAGES):
+    """The words of a board resize's stage on its card: "Resizing the board in Altium… (step 2 of 3: changing the outline and saving)"."""
+    return f"Resizing the board in Altium… (step {n} of {total}: {what})"
+
+
 def resize_outline(project, width_mm=None, height_mm=None, replace=False):
     """Change the board outline of the project's existing PcbDoc to width x height mm (default: the idea's board size), the lower
     left corner stays where it is. The PcbDoc is copied to .advisor-backup first; a board that is open in Altium with unsaved changes
@@ -3562,10 +3570,14 @@ def resize_outline(project, width_mm=None, height_mm=None, replace=False):
                 raise _copper_refusal(len(early), w, h)
     except (AltiumReadError, OSError, KeyError):
         pass                    # the full check after the board state is read says it again
-    state = run_commands([("PROJECT", str(prj)), ("DOCSTATE", str(pcb))])
+    ph = phases(RESIZE_STAGES)          # the card says which stage the resize is in (step-status): a 3 minute wait never looks frozen
+    ph.go(resize_stage_text(1, "reading the board"))
+    # 20/12: the unsaved-changes check and the outline read in ONE batch (one Altium round trip less). PCBCHECK only reads, and the batch
+    # dispatcher clears any modified mark a read leaves; when the board holds unsaved changes the answer below refuses before anything is written.
+    state = run_commands([("PROJECT", str(prj)), ("DOCSTATE", str(pcb)), ("PCBCHECK", str(pcb), "1")])
     if any(l.startswith("docstate open modified=1") for l in state):
         raise unsaved_error("The board is open in Altium with unsaved changes. Nothing was changed.")
-    info = _pcbcheck_info(run_commands([("PROJECT", str(prj)), ("PCBCHECK", str(pcb), "1")]))
+    info = _pcbcheck_info(state)
     if info is None:
         raise BridgeError("Altium did not report the state of the board. Nothing was changed.")
     if not info["rect"]:
@@ -3595,17 +3607,20 @@ def resize_outline(project, width_mm=None, height_mm=None, replace=False):
         warnings.append("the board is already routed or poured: its copper stays as it is and a pour keeps its old shape; "
                         "route again (Replace) after the new size so the pours and the clearances to the edge are redone")
     backup = _backup(prj, [pcb])
+    ph.go(resize_stage_text(2, "changing the outline and saving"))
+    # the close (REVERT) rides in the same batch as the save: a refused step ends the batch, so the board is closed only after PCBSAVE
+    # reported its save, and the read-back below still checks the saved file (one Altium round trip less)
     cmds = [("PROJECT", str(prj)), ("OUTLINERESIZE", str(pcb)) + tuple(f"{v:g}" for v in box) + (f"{layout.OUTLINE_WIDTH_MM:g}",),
-            ("PCBSAVE", str(pcb))]
+            ("PCBSAVE", str(pcb)), ("REVERT", str(pcb))]          # closed: the board shape below is written in the file
     try:
         log = run_commands(cmds)
-        run_commands([("PROJECT", str(prj)), ("REVERT", str(pcb))])      # closed: the board shape below is written in the file
     except BridgeError as exc:
         raise _half_changed(exc, prj, pcb, "resized", f" The earlier file is in {backup}." if backup else "") from exc
     if any("outlineresize drawn=0 kept=" in l and not l.endswith("kept=0") for l in log):
         warnings.append("the outline on Mechanical 1 is a drawing of your own (not our four lines), so it was left as it was: redraw it "
                         "in Altium (Design > Board Shape > Create Primitives From Board Shape)")
     problems = []          # a resize that changed nothing is caught by the read-back below (the saved outline and board shape against the new box)
+    ph.go(resize_stage_text(3, "checking the saved board"))
     why = _write_shape(pcb, box)
     if why:
         warnings.append(f"The board shape Altium holds could not be set ({why}). A ground pour would stay empty: redefine the board "
