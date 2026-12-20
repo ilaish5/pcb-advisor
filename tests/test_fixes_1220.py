@@ -118,7 +118,9 @@ def test_a5_a_registration_from_another_folder_is_named_and_changed_only_after_a
     assert "$mcpMain" in blk and "$mcpVenvPy" in blk and ".Contains(" in blk       # the registered command is compared with this checkout
     assert "from another folder" in blk and "To register this one instead, run:" in blk
     assert "mcp remove -s user altium" in blk and "mcp add -s user altium" in blk
-    assert "if ($yes -or ((Can-Prompt) -and (Ask " in blk                    # PCB_YES=1, or the person's own yes; no console = no change
+    assert "if ((Can-Prompt) -and (Ask " in blk                              # only the person's own yes; no console = no change
+    assert "$yes -or ((Can-Prompt)" not in blk                              # PCB_YES=1 alone never replaces a working registration
+    assert "if ($gotText.Contains((& $norm $mcpMain))) {" in blk             # same main.py = this checkout, whichever venv runs it
     assert "Left as it is" in blk
     assert "already registered with Claude Code, from this folder" in blk
 

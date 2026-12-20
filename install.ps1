@@ -430,7 +430,7 @@ function Install-PcbAdvisorCore {
                             # Registered already: is it THIS checkout? Compare the registered command and arguments with our paths.
                             $norm = { param($t) ([string]$t).Replace('/', '\').Replace('"', '').ToLowerInvariant() }
                             $gotText = & $norm ($got -join ' ')
-                            if ($gotText.Contains((& $norm $mcpMain)) -and $gotText.Contains((& $norm $mcpVenvPy))) {
+                            if ($gotText.Contains((& $norm $mcpMain))) {          # same server\main.py = this checkout, whichever venv runs it
                                 Say 'altium-mcp is already registered with Claude Code, from this folder.'
                             }
                             else {
@@ -440,7 +440,7 @@ function Install-PcbAdvisorCore {
                                 Say "altium-mcp is registered with Claude Code, but from another folder ($($was.Trim()))."
                                 Say "  This install uses $mcpDir. To register this one instead, run:"
                                 Say "    $fix"
-                                if ($yes -or ((Can-Prompt) -and (Ask 'Re-register altium-mcp from this folder now? (changes your Claude Code settings)'))) {
+                                if ((Can-Prompt) -and (Ask 'Re-register altium-mcp from this folder now? (changes your Claude Code settings)')) {   # never on PCB_YES alone: it would replace a working registration
                                     Pcb-Run $claudeCli mcp remove -s user altium
                                     Pcb-Run $claudeCli mcp add -s user altium '--' $mcpVenvPy $mcpMain
                                     if ($LASTEXITCODE -eq 0) { Say 'altium-mcp re-registered from this folder.' }

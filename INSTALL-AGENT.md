@@ -42,7 +42,7 @@ password or token. The installer is safe to run twice: it repairs and never dele
    When present, the installer installs `altium-mcp`'s requirements into its own `.venv` inside that folder and registers
    it with Claude Code (`claude mcp add -s user altium -- <mcp>\.venv\Scripts\python.exe <mcp>\server\main.py`) only if
    the `claude` CLI is installed. If `altium` is already registered but points to another folder, the installer says so
-   and prints the one command that re-registers it; it changes the Claude config only after a yes (`PCB_YES=1` counts),
+   and prints the one command that re-registers it; it changes the Claude config only after the person's own yes at the prompt (`PCB_YES=1` does not count),
    so ask the person before you run that command. Any failure in this step prints a warning and continues; it never
    fails the `pcb-advisor` install.
 8. Optional: offer `pcb.py seed` (a finished example project).
