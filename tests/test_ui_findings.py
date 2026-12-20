@@ -85,8 +85,8 @@ def _compact(text, warnings=()):          # line for line the JS pvCompact
             segs.append(t[start:i])
             start = i + 2
     segs.append(t[start:])
-    if len(segs) > 1:
-        keep = lambda x, i: i == 0 or re.search(r"^own check|Altium DRC|^JLC classes|^PARTIAL ROUTE", x)  # noqa: E731
+    keep = lambda x, i: i == 0 or re.search(r"^own check|Altium DRC|^JLC classes|^PARTIAL ROUTE", x)  # noqa: E731
+    if len(segs) > 1 and (re.match(r"Altium\b", t) or any(keep(x, i) for i, x in enumerate(segs) if i)):     # a step's own summary; prose keeps its "; "
         return ("; ".join(x for i, x in enumerate(segs) if keep(x, i)), "; ".join(x for i, x in enumerate(segs) if not keep(x, i)), warns, alerts)
     return t, "", warns, alerts
 

@@ -21,7 +21,7 @@ def test_promise_with_actions_that_ran_names_done_and_not_done():
 def test_nothing_ran_still_says_so():
     line = turn_truth.closing_lines("In my next reply I will draw it.", [], [], [])[0]
     assert "nothing ran" in line
-    assert turn_truth.closing_lines("In my next reply I will draw it.", [], [], ["altium.draw_schematic: busy"])[0] == "(Stopped: altium.draw_schematic: busy)"
+    assert turn_truth.closing_lines("In my next reply I will draw it.", [], [], ["altium.draw_schematic: busy"])[0] == "(Note: altium.draw_schematic: busy)"
 
 
 def test_stop_line_in_hebrew():
@@ -243,8 +243,8 @@ def test_a_deferral_whose_retry_cannot_start_gets_its_stop_line(server, empty, m
     monkeypatch.setattr(serve, "start_followup", lambda *a, **k: False)          # the TURNS race / a step running
     assert call(server, "POST", "/api/chat", empty, {"text": SAID})[0] == 200
     recs = agent_calls(empty)
-    assert recs[0]["text"].count("(Stopped:") == 0                                # the first record left the promise to the retry
-    assert len(recs) == 2 and "(נעצר:" in recs[1]["text"] and "לא יכלה להתחיל" in recs[1]["text"]     # the student's language
+    assert recs[0]["text"].count("(Note:") == 0                                # the first record left the promise to the retry
+    assert len(recs) == 2 and "(הערה:" in recs[1]["text"] and "לא יכלה להתחיל" in recs[1]["text"]     # the student's language
 
 
 def test_retry_records_carry_engine_and_model_and_the_server_lines_follow_the_language(server, empty, monkeypatch):

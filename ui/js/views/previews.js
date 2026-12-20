@@ -924,15 +924,28 @@ function pvCompact(text, warnings) {
     const bad = items.filter(i => !/ 0$/.test(i));
     return lead + (bad.length ? bad.join(', ') + ', ' + total : clean ? 'clean' : total);
   });
-  const segs = pvSegments(t);
-  if (segs.length > 1) {
-    const keep = (x, i) => i === 0 || /^own check|Altium DRC|^JLC classes|^PARTIAL ROUTE|^kept as you routed/.test(x);
+  const segs = pvSegments(t), keepRe = /^own check|Altium DRC|^JLC classes|^PARTIAL ROUTE|^kept as you routed/;
+  if (segs.length > 1 && (/^Altium\b/.test(t) || segs.some((x, i) => i > 0 && keepRe.test(x)))) {       // a step's own summary ("Altium: ...; own check: ..."): its clauses; a "; " in prose is mid-sentence and never a break
+    const keep = (x, i) => i === 0 || keepRe.test(x);
     return {head: segs.filter(keep).map(x => /^kept as you routed/.test(x) ? x.replace(/\.\s.*$/, '').replace(/\.$/, '') : x).join('; '), rest: segs.filter((x, i) => !keep(x, i)).join('; '), warnings: warns};
   }
   const max = 220;
   if (t.length <= max) return {head: t, rest: '', warnings: warns};
-  const sp = t.lastIndexOf(' ', max);
-  return {head: t.slice(0, sp) + ' ...', rest: t.slice(sp).trim(), warnings: warns};
+  const sp = pvSentenceBreak(t, max);       // 20/12: only at a sentence or paragraph end; none: the whole text, never a cut sentence
+  return sp > 0 ? {head: t.slice(0, sp).trim(), rest: t.slice(sp).trim(), warnings: warns} : {head: t, rest: '', warnings: warns};
+}
+/* The last sentence or paragraph end at or before `max` (the index where the rest starts), 0 when there is none. A sentence ends at . ! ?
+   (with a closing quote or bracket) followed by space and a capital, a digit, an opening quote or bracket or a Hebrew letter: "e.g. the",
+   "3.3 V" and "R4.1" are no ends. A line break is a paragraph end. */
+const PV_SENT_END = /[.!?]["')\]]?(?=\s+["'(\[A-Z0-9\u0590-\u05FF])|\n/g;
+function pvSentenceBreak(t, max) {
+  let at = 0;
+  for (const m of String(t).matchAll(PV_SENT_END)) {
+    const end = m.index + m[0].length;
+    if (end > max) break;
+    if (String(t).slice(end).trim()) at = end;
+  }
+  return at;
 }
 const pvLastRun = {};       // per step: the resize and ignoreHand of its last run, so that the retry after "Save board" is the same click
 /* C4: Place on a board that already holds placed parts always ends in the replace question. The page knows it (the outline's count of parts), so the
