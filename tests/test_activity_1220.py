@@ -1,5 +1,7 @@
 """Activity log gaps found on 20/12: an Altium batch run by a plain request (the board resize) and a change the student
 saved with a POST both land in the project's activity.jsonl."""
+import time
+
 import activity
 import pytest
 
@@ -23,6 +25,10 @@ def test_an_altium_batch_run_by_a_request_is_in_the_projects_log(server, empty, 
     assert code == 200
     b = rows(empty, "altium", "batch")[-1]["data"]
     assert b["commands"][:2] == ["PROJECT", "PCBCHECK"] and b["ok"] is True
+    for _ in range(50):                 # the change line is written after the answer is sent: wait for the server thread
+        if rows(empty, "user", "change"):
+            break
+        time.sleep(0.1)
     ch = rows(empty, "user", "change")[-1]["data"]
     assert ch["path"] == "/api/altium/outline-resize" and ch["status"] == 200 and ch["body"] == {"width_mm": 30, "height_mm": 25}
 
