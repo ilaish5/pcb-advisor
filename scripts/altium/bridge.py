@@ -4674,6 +4674,13 @@ def route_on(prj, pcb, replace=False, seconds=None, keep_partial=False, pitch=0.
     rules.update(net_current=currents or {}, net_estimate=estimates or {}, allow_narrow=bool(keep_partial), **(copper or {}))      # widths by current (netcurrent.py)
     rules["crystal_refs"] = list(crystal_refs or ())        # R3 / W31: crystals the BOM names by role (a Y or X ref is found by itself)
     rules["crystal_as_finding"] = True                      # a crystal rule break is drawn and recorded as an open finding, never a reason to draw nothing
+    # E2E 20/12: Altium's check rejected a route the router counted as complete, and "Route again" on the board put back made the very
+    # same plan. A rejection kept for this board (route_cache.remember_rejected) moves the vias Altium found joined to nothing, and a plan
+    # that was rejected already is never drawn again.
+    from altium import route_cache
+    rejected_before = route_cache.rejected(plan_cache, route_cache.fingerprint(board_bytes)) if plan_cache and board_bytes is not None else None
+    if rejected_before and rejected_before.get("avoid_vias"):
+        rules["avoid_vias"] = [list(v) for v in rejected_before["avoid_vias"]]
     cap_warn = []
     py_keepouts = []
     if keepout_fn:          # the keep-outs this program holds itself: obstacles of the router and cut-outs of the pour, whatever Altium keeps
@@ -4740,7 +4747,6 @@ def route_on(prj, pcb, replace=False, seconds=None, keep_partial=False, pitch=0.
     # O1: a plan that left nets open is kept (route_cache) with a key of everything it was made from. The "Route the rest and leave X open"
     # click asks for that same plan, with the failed nets left open: it takes the kept plan instead of planning for minutes again. Any
     # change of the board file or of the rules is another key.
-    from altium import route_cache
     kin = dict(replace=bool(replace), layers=layers, pitch=pitch, only=sorted(only) if only else None, planes=planes,
                pour_net=None if shape else pour_net, shaped=bool(shape))
     ckey = route_cache.key(board_bytes, rules, **kin) if plan_cache and not rest_nets else ""      # a rest run plans the open nets only: its plan is not the board's
@@ -4800,6 +4806,15 @@ def route_on(prj, pcb, replace=False, seconds=None, keep_partial=False, pitch=0.
         cap_warn.extend(route_outcome.plane_notices(plan))
     if plan["failed"] and (not keep_partial or (rest_nets and (not plan["items"] or no_gain))):      # a rest run that closed nothing draws nothing
         res["summary"] = route_failure_words(plan["routed"], plan["failed"], names)
+        res["board_mm"] = [round(box[2] - box[0], 3), round(box[3] - box[1], 3)]
+        return res
+    if rejected_before and route_cache.plan_hash(plan) in (rejected_before.get("plans") or ()):
+        said = ("not routed, nothing was drawn: the router found the same route that Altium's check rejected on this board before"
+                + (f" ({rejected_before['said']})" if rejected_before.get("said") else "")
+                + ", so drawing it again would fail the same way. Give the router other room: move the parts named there apart, or make "
+                "the board larger (Place again after), then route again")
+        res["problems"] = [said]
+        res["summary"] = said
         res["board_mm"] = [round(box[2] - box[0], 3), round(box[3] - box[1], 3)]
         return res
     from altium import netcurrent as netcurrent_mod
@@ -4985,6 +5000,12 @@ def route_on(prj, pcb, replace=False, seconds=None, keep_partial=False, pitch=0.
     res["saved_open"] = list(dict.fromkeys([n for n, _ in open_nets] + ([n for n, _ in vp.unrouted(drc.get("violations"))] if after.get("Un-Routed Net", 0) else [])))
     if probs and not (keep_partial and all(_partial_ok(p, plan["failed"]) for p in probs)):
         res["restored"] = _restore(prj, pcb, res["backup"])
+    if res["restored"] and new_probs and plan_cache and bfp:      # put back for what Altium's check found (not for a check that could not be read): never drawn again on this board
+        opened = vp.unrouted(drc.get("violations")) if after.get("Un-Routed Net", 0) else []
+        route_cache.remember_rejected(plan_cache, bfp, plan, drc.get("violations") or (),
+                                      "; ".join(f"{n}: {t}" if t else n for n, t in opened[:3]) or "; ".join(probs[:2])[:300])
+    elif res["written"] and not res["restored"] and plan_cache:
+        route_cache.forget_rejected(plan_cache)
     if ckey and plan["failed"]:     # the board now has other bytes than the plan was made from: keep the plan under the key of the board as it stands, so the rest click finds it
         route_cache.keep_after_draw(plan_cache, pcb, rules, plan, **kin)
     # copper this run did not draw stays as the record had it; a net the tool itself routed now gets a fresh record; an open net that
