@@ -28,4 +28,5 @@ def test_first_step_button_uses_now_0_when_bom_is_clean_but_proposals_wait(tmp_p
     r = subprocess.run([shutil.which("node"), str(tmp_path / "t.js")], capture_output=True, text=True, encoding="utf-8")
     assert r.returncode == 0, r.stderr
     html = json.loads(r.stdout)
-    assert "2 proposed parts waiting" in html and 'data-to="bom"' in html and "Next: Schematic" not in html
+    # E2E 20/12 #1: an item with no run is a move, and its button says so; the chip beside it keeps the item's words
+    assert "Go to BOM" in html and 'data-to="bom"' in html and "Next: Schematic" not in html

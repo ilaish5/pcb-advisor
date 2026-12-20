@@ -15,6 +15,8 @@ import contextvars
 import math
 import re
 
+from names_text import names_list
+
 EDGE_MM = 1.0           # parts keep this far from the board edge (connectors may touch it: see CONNECTOR_OVERHANG)
 GAP_MM = 0.6            # clearance between two courtyards (never below the JLC clearance rule passed in)
 IC_GAP_MM = 0.0         # ... but between an IC and the crystal and decoupling caps placed beside its pins, when with GAP_MM a crystal found no place within
@@ -3595,7 +3597,7 @@ def keep_words(res, hand):
     """The plain sentences of a Place that kept the student's hand moves: what stayed, what moved and why, what was added."""
     said = []
     if hand:
-        said.append(f"Kept {', '.join(hand[:12])}{' ...' if len(hand) > 12 else ''} where you placed {'it' if len(hand) == 1 else 'them'} by hand.")
+        said.append(f"Kept {names_list(hand, 12)} where you placed {'it' if len(hand) == 1 else 'them'} by hand.")
     if res.get("unchanged"):
         said.append("Nothing else had to move, so the board was not changed: the other parts and the routing are as they were.")
         return said

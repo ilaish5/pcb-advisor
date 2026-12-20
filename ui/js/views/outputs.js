@@ -52,7 +52,7 @@ function outGapRow(i) {
   const pin = `<span class="m">${esc(i.ref)}</span> ${i.gap === 'pad' || i.kind ? 'pad' : 'pin'} ${esc(i.num || i.name)}${i.name && i.num && i.name !== i.num ? ` (${esc(i.name)})` : ''}`;
   const ask = btn('Ask the agent', {kind: 'link', size: 'sm', act: 'nc-ask', ref: i.ref, num: i.num, pname: i.name, why: i.gap});
   if (i.gap === 'nopad') {
-    const shown = (i.pads || []).slice(0, 12).join(', ') + ((i.pads || []).length > 12 ? ' ...' : '');
+    const shown = namesList(i.pads || [], 12);
     return `<li>${pin}${i.net ? ` on net ${esc(i.net)}` : ''} is in the netlist, but footprint ${esc(i.footprint)} has no such pad (its pads: ${esc(shown)}) ${ask}</li>`;
   }
   const what = OUT_KIND[i.kind] || (i.gap === 'open' ? 'has no net and is not marked NC' : i.gap === 'unlisted' ? 'is in the library symbol but missing from the netlist' : 'is on the footprint but in no net');
@@ -584,10 +584,13 @@ onAct('jlc-order-zip', async (el, d, e) => {       // C41: BOM + CPL are made fr
     const miss = r.missing_assembly || [];
     const warns = (r.warnings || []).filter(w => typeof w === 'string' && w);       // the pins warning, the unmade or old BOM/CPL, lines with no LCSC code: a zip with open items is never said in a calm tone
     toast(`JLC zip made: ${(r.order_zip_files || []).length} files${miss.length ? `. Without the ${miss.join(' and ')}: not made yet` : ''}${gaps.length ? `. Gerber layers missing: ${gaps.join(', ')}` : ''}${warns.length ? `. Open: ${warns.slice(0, 3).join(' ')}` : ''}`,
-      {label: 'Download', onClick: () => bomDownload(r.order_zip)}, {bad: !!(miss.length || gaps.length || warns.length || r.pins_warning)});
+      {label: 'Download', onClick: () => bomDownload(r.order_zip)}, {tone: outZipTone(r, miss, gaps, warns)});
     bomDownload(r.order_zip);
   } finally { outJlcBusy = false; }
 });
+/* E2E 20/12 #7: the zip was made, so its notice is never red: amber while something is still open (a missing layer, the BOM or CPL not made,
+   a warning, open pins), else calm. Red stays for a zip that could not be made (the refusal above). */
+function outZipTone(r, miss, gaps, warns) { return (miss || []).length || (gaps || []).length || (warns || []).length || (r && r.pins_warning) ? 'warn' : 'ok'; }
 onAct('gen-altium-outputs', async (el, d, e) => {      // the palette's way in: the same step button as the header's
   if (outBlockWhy()) { toast(outBlockWhy(), null, {bad: true}); return; }
   await pvRunStep('outputs');

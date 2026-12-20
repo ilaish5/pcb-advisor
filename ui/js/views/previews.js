@@ -1113,23 +1113,8 @@ onAct('altium-step', async (el, d, e) => {
   }
   await pvRunStep(d.step, d.replace === '1', d.partial === '1', false, null, d.ignorehand === '1', d.discardunsynced === '1', d.situs === '1');
 });
-/* C32: a Next button that says "Route the board" / "Place parts" on another page (Rules, Outputs) does what it says, in one click: it opens the Layout page
-   and starts the step (a board that already has content gets the one question of pvRunStep). Every other Next only moves. */
-const PV_NEXT_FROM = ['rules', 'outputs'];
-const PV_NEXT_RUNS = {route: 'route', place: 'place'};       // keyed by the button's data-run (set in shell.js stageNextBtn), never by its label
-(prevGo => onAct('stage-next', async (el, d, e) => {
-  const step = PV_NEXT_RUNS[String(d && d.run || '')];
-  if (prevGo) prevGo(el, d, e);
-  // only the page's own Next button on a page AFTER the layout (Rules, Outputs), and only while the Layout stage has no flag raised (an amber "the board changed: look at the parts" only opens the page);
-  // the header's Now button and the Next buttons of Idea, BOM and Schematic never start a run
-  const pcbSt = typeof stageOf === 'function' ? stageOf('pcb') : null;
-  if (step && PV_NEXT_FROM.includes(d.stage) && !(pcbSt && pcbSt.state === 'issues') && d.to === 'pcb' && !pvBusy && pvAltiumLinked() && !(step === 'place' && typeof constraintTargetsOpen === 'function' && constraintTargetsOpen().length)) {
-    // the Layout page reads its outline without waiting (afterPcb): Place reads it here first, so the "parts already on the board" question is asked
-    // before the run, with the board as it is now (a null or stale outline would leave the question to the server's refusal, after a progress line)
-    if (step === 'place') await loadPcbOutline();
-    await ACTIONS['altium-step']({}, {step});       // the same path as the Layout button (a partly routed board asks its one question there)
-  }
-}))(ACTIONS['stage-next']);
+/* C32 -> E2E 20/12 #1: a Next that names a step (Route the board, Place parts, Draw in Altium ...) is pressed on its page by shell.js
+   nextRunPress: the page's own altium-step button, with its own questions. No second copy of the run lives here. */
 onAct('alt-update-now', () => { const b = document.querySelector('[data-alt-update]'); if (b) b.click(); else toast('The saved changes show in the bar at the top: press Update from Altium there.'); });       // the banner's own button (altiumsync.js)
 onAct('altium-save-board', async (el, d) => {       // the click is the consent: Altium saves the board (nothing is lost), then the step runs again
   if (el.disabled || pvBusy || !PV_STEPS[d.step]) return;

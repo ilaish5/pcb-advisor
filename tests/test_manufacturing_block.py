@@ -121,7 +121,7 @@ def test_unrouted_nets_block_with_the_open_nets_the_drc_count_and_one_next_step(
     _log(empty, "drc", drc={"rules": {"Un-Routed Net Constraint": 234}, "total": 370, "unrouted": 234, "clean": False, "complete": True,
                             "violations": [f"Un-Routed Net Constraint: Net NET{i} between a and b" for i in range(1, 8)]})   # the newer check names the nets
     msg = store.manufacturing_block(empty)
-    assert "DRC Un-Routed 234" in msg and "NET1, NET2, NET3, NET4, NET5, NET6 ..." in msg and "7 open" in msg
+    assert "DRC Un-Routed 234" in msg and "NET1, NET2, NET3, NET4, NET5, NET6 and 1 more" in msg and "7 open" in msg
     assert msg.count("Next:") == 1 and "Route board" in msg and "Check board" in msg
     for code, body in _both(server, empty):
         assert code == 400 and "DRC Un-Routed 234" in body["error"]

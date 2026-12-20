@@ -28,6 +28,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import board_layers  # noqa: E402
 import diagram_route  # noqa: E402
 import pinnames  # noqa: E402
+from names_text import names_list  # noqa: E402
 import project_guard  # noqa: E402
 import qty_text  # noqa: E402
 import role_refs  # noqa: E402
@@ -2907,6 +2908,9 @@ def confirm_idea_item(project, index=None, topic=None, seen=None):
     re-check and still says exactly that; else IdeaItemChanged and nothing changes."""
     idea = load_idea_working(project)
     agreed = idea.get("agreed", [])
+    target = (agreed[index] if isinstance(index, int) and 0 <= index < len(agreed) else
+              next((it for it in agreed if topic and it.get("topic") == topic), None))
+    recheck = dict(target) if target and target.get("status") == "unverified" else None
     if seen is not None:
         item = next((it for it in agreed if topic and it.get("topic") == topic), None)
         if item is None or item.get("status") != "unverified" or str(item.get("text") or "") != str(seen):
@@ -2936,8 +2940,31 @@ def confirm_idea_item(project, index=None, topic=None, seen=None):
             if it.get("status") == "proposed" and not is_assumed(it):
                 it["status"] = "confirmed"
                 it["ts"] = now_ms()
+    if recheck:
+        _recheck_in_saved(project, recheck)
     save_idea_draft(project, idea)
     return idea
+
+
+def _recheck_in_saved(project, was):
+    """E2E 20/12 #3: "Still true" on a requirement a part change flagged is no edit of the idea: the SAVED idea (where idea_cites put the flag)
+    gets the same item back as confirmed, so a confirmed idea stays confirmed and no draft is left to "Confirm again". Only the very item the
+    student saw (same topic and text, still unverified there)."""
+    if not idea_exists(project):
+        return
+    saved = load_idea(project)
+    it = next((i for i in saved.get("agreed", []) if i.get("topic") == was.get("topic") and i.get("text") == was.get("text")
+               and i.get("status") == "unverified"), None)
+    if it is None:
+        return
+    if it.get("by") != "student":
+        it["agent_origin"] = True
+    it["status"] = "confirmed"
+    it["by"] = "student"
+    clear_assumed(it)
+    _drop_swap_flag(it)
+    it["ts"] = now_ms()
+    save_idea(project, saved)
 
 
 def move_idea_item(project, from_index, to_index):
@@ -4434,7 +4461,7 @@ def _unchecked_pins_warnings(project, sheet, refs):
         l = by_ref.get(r)
         origin = pins_origin(project, l, {sheet["id"]: sheet["parts"]}) if l else {"kind": "agent"}
         groups.setdefault(origin_text(origin), []).append(r)
-    return [f"{', '.join(rs[:8])}{' ...' if len(rs) > 8 else ''}: {text}; check them against the datasheet page "
+    return [f"{names_list(rs, 8)}: {text}; check them against the datasheet page "
             "(DFM > Unverified parts > Confirm pins)" for text, rs in groups.items()]
 
 
@@ -4888,7 +4915,7 @@ def nc_keep_reason(name, single=None):
         return f"its name ({name}) says it has a function"
     if single and any(_GPIO_TOKEN.match(t) for t in tokens):
         nets = list(single)
-        return (f"{', '.join(nets[:3])}{' ...' if len(nets) > 3 else ''} {'has' if len(nets) == 1 else 'have'} only one connected pin; "
+        return (f"{names_list(nets, 3)} {'has' if len(nets) == 1 else 'have'} only one connected pin; "
                 f"this I/O pin may be the other end")
     return ""
 
@@ -5068,8 +5095,7 @@ def footprint_error_text(items, what):
     if not items:
         return ""
     names = [r for i in items for r in i["refs"]]
-    detail = "; ".join(f"{', '.join(i['refs'][:4])}{' ...' if len(i['refs']) > 4 else ''} ({i['footprint']}: {' / '.join(i['errors'][:2])})"
-                       for i in items[:8]) + (" ..." if len(items) > 8 else "")
+    detail = names_list([f"{names_list(i['refs'], 4)} ({i['footprint']}: {' / '.join(i['errors'][:2])})" for i in items], 8, "; ")
     return (f"{what}: {len(names)} {'part has' if len(names) == 1 else 'parts have'} a footprint with errors: {detail}. "
             "Fix: pick another LCSC code for the part, or clear the LCSC code so the tool generates the footprint from the package, "
             "then build the library again.")
@@ -5128,12 +5154,12 @@ def draft_text(items, cut=12):
     if not refs:
         return ""
     return (f"the schematic is a draft: {len(refs)} {'part is a placeholder' if len(refs) == 1 else 'parts are placeholders'} "
-            f"(no real library symbol yet): {', '.join(refs[:cut])}{' ...' if len(refs) > cut else ''}")
+            f"(no real library symbol yet): {names_list(refs, cut)}")
 
 
 def _ref_list(rows, cut=12):
     names = [ref for r in rows for ref in (r.get("refs") or [r["line"]])]
-    return names, f"{', '.join(names[:cut])}{' ...' if len(names) > cut else ''}"
+    return names, f"{names_list(names, cut)}"
 
 
 def manufacturing_warning(project):
@@ -5225,7 +5251,7 @@ def route_state(project):
         return out
     if out["unrouted"] or out["open_nets"]:
         nets = out["open_nets"]
-        shown = f"; open nets: {', '.join(nets[:6])}{' ...' if len(nets) > 6 else ''}" if nets else ""
+        shown = f"; open nets: {names_list(nets, 6)}" if nets else ""
         out["why"] = (f"the board has unrouted nets (DRC Un-Routed {out['unrouted']}" + (f", {len(nets)} open" if nets else "") + ")" + shown)
         out["unrouted_only"] = True            # the one refusal Make anyway may pass: a complete, current check that counts unrouted nets
         return out

@@ -17,6 +17,7 @@ import hashlib
 import json
 import os
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
@@ -118,12 +119,12 @@ def check(fetch=True, repo=None) -> dict:
         res["ahead"], res["behind"] = int(ahead), int(behind)
         res["latest"] = _out("rev-parse", "--short", "@{u}", repo=repo)
         if res["behind"]:
-            for line in _out("log", f"--max-count={MAX_COMMITS}", "--format=%h%x09%cI%x09%s", "HEAD..@{u}",
-                             repo=repo).splitlines():
-                sha, date, subject = (line.split("\t", 2) + ["", ""])[:3]
-                res["commits"].append({"sha": sha, "date": date, "subject": subject})
-        porcelain = git("status", "--porcelain", "--untracked-files=no", repo=repo).stdout   # not stripped: "XY path"
-        res["dirty"] = [ln[3:] for ln in porcelain.splitlines() if ln.strip()]
+            shown, skipped = _change_list(repo)
+            res["commits"], res["skipped"] = shown[:MAX_COMMITS], skipped
+        rows = _status_rows(repo)
+        res["dirty"] = [f for _, f in rows]
+        res["undo"] = [undo_command(xy, f) for xy, f in rows]
+        res["can_backup"] = bool(rows) and all(xy.strip() in ("M", "MM", "D") for xy, _ in rows)
     except (RuntimeError, ValueError, OSError, subprocess.SubprocessError) as exc:
         res["error"] = str(exc)
         return res
@@ -134,11 +135,81 @@ def check(fetch=True, repo=None) -> dict:
         res["reason"] = (f"This install has {res['ahead']} commit(s) of its own that are not on GitHub: "
                          "update by hand (git pull).")
     elif res["dirty"]:
-        res["reason"] = (f"{len(res['dirty'])} file(s) of the tool were edited here ({', '.join(res['dirty'][:3])}"
-                         f"{'...' if len(res['dirty']) > 3 else ''}). Undo the edits or update by hand.")
+        n = len(res["dirty"])
+        res["reason"] = (f"{n} file(s) of the tool were edited here ({', '.join(res['dirty'][:3])}"
+                         + (f" and {n - 3} more" if n > 3 else "") + "). To undo the edits, run in the tool's folder: "
+                         + "; ".join(res["undo"]) + "."
+                         + (" Or press Back up and update: the edited files are copied aside first." if res["can_backup"] else ""))
     else:
         res["can_update"] = True
     return res
+
+
+def _status_rows(repo=None):
+    """[(XY, path)] of the tracked files edited here, the raw names (-z: no quoting); a rename gives its new name, marked by its R."""
+    raw = git("status", "--porcelain", "-z", "--untracked-files=no", repo=repo).stdout
+    parts, rows, i = raw.split("\0"), [], 0
+    while i < len(parts):
+        ent = parts[i]
+        i += 1
+        if len(ent) < 4:
+            continue
+        xy, path = ent[:2], ent[3:]
+        if "R" in xy or "C" in xy:
+            i += 1                      # the old name of a rename / copy follows
+        rows.append((xy, path))
+    return rows
+
+
+def _quote(path):
+    """A path as one argument of a command the student pastes (a space or a shell character gets double quotes)."""
+    return f'"{path}"' if any(c in path for c in " \t&()[]{};'$`!") else path
+
+
+def undo_command(xy, path):
+    """The exact command that undoes one local edit (E2E 20/12 #10a): `git checkout -- <file>` puts back the committed file; an edit that
+    was also staged (git add) needs `git checkout HEAD -- <file>`, which the plain form would leave as it is."""
+    staged = xy[:1] not in (" ", "?")
+    return f"git checkout {'HEAD ' if staged else ''}-- {_quote(path)}"
+
+
+# E2E 20/12 #10b: what the student is shown of an update. Merges, handoff notes, test-only, CI and docs-only commits are not a change of the tool
+# they use: they are counted, never listed.
+_NOT_A_CHANGE = re.compile(r"^(?:merge\b|handoff\b|ci\b|tests?\b|docs?\b|wip\b)|\bci (?:green|fix|only)\b", re.I)
+_DOC_FILE = re.compile(r"(?:^|/)(?:docs?|tests?)/|\.(?:md|txt|rst)$", re.I)
+
+
+def _change_list(repo=None):
+    """([{sha, date, subject}] the student-facing commits, newest first; the number of the others) of HEAD..@{u}."""
+    log = _out("log", "--format=%x00%h%x09%cI%x09%P%x09%s", "--name-only", "HEAD..@{u}", repo=repo, timeout=60)
+    shown, skipped = [], 0
+    for block in log.split("\x00")[1:]:
+        head, _, files = block.partition("\n")
+        sha, date, parents, subject = (head.split("\t", 3) + ["", "", ""])[:4]
+        names = [f for f in files.splitlines() if f.strip()]
+        merge = len(parents.split()) > 1
+        if merge or _NOT_A_CHANGE.search(subject.strip()) or (names and all(_DOC_FILE.search(f) for f in names)):
+            skipped += 1
+            continue
+        shown.append({"sha": sha, "date": date, "subject": subject})
+    return shown, skipped
+
+
+def _backup_edits(files, repo=None, into=None):
+    """Copy the edited files of the tool aside (into <workspace>/update-backup/<time>/, same relative paths) and undo the edits. Returns the
+    folder. A file that cannot be copied stops it before anything is undone."""
+    root = pathlib.Path(repo or REPO)
+    if into is None:
+        import workspace
+        into = workspace.home() / "update-backup"
+    dest = pathlib.Path(into) / dt.datetime.now().strftime("%Y%m%d-%H%M%S")
+    for f in files:
+        src = root / f
+        if src.is_file():
+            (dest / f).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src, dest / f)
+    _out("checkout", "HEAD", "--", *files, repo=repo)
+    return dest
 
 
 def _requirements_sha(repo=None):
@@ -167,13 +238,21 @@ def smoke(repo=None) -> str:
     return ""
 
 
-def apply(repo=None, smoke_check=None) -> dict:
+def apply(repo=None, smoke_check=None, backup=False, backup_into=None) -> dict:
     """Fast-forward to the remote branch, install requirements if they changed, smoke-check, roll back on failure.
+    backup: when local edits are the only thing in the way (check: can_backup), copy them aside and undo them first (`backup` in the result).
     {ok, from, to, commits, reason, rolled_back}."""
     smoke_check = smoke_check or smoke
     st = check(fetch=True, repo=repo)
     res = {"ok": False, "from": st["current"], "to": st["current"], "commits": st["commits"], "rolled_back": False,
            "reason": ""}
+    if backup and not st["can_update"] and st.get("can_backup") and st["behind"] and not st["ahead"] and not st["error"]:
+        try:
+            res["backup"] = str(_backup_edits(st["dirty"], repo=repo, into=backup_into))
+        except (RuntimeError, OSError, subprocess.SubprocessError) as exc:
+            res["reason"] = f"The edited files could not be backed up ({exc}); nothing was changed."
+            return res
+        st = check(fetch=False, repo=repo)
     if not st["can_update"]:
         res["reason"] = st["error"] or st["reason"]
         return res

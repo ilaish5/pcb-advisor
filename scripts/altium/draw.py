@@ -18,6 +18,7 @@ import unicodedata
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 import pinnames  # noqa: E402
+from names_text import names_list  # noqa: E402
 from partlib_convert import NAME_CHAR, NAME_HEIGHT, NUMBER_RAISE  # noqa: E402
 
 TAG = "[advisor]"                      # the same first word the skeleton frames carry
@@ -864,7 +865,7 @@ def _too_big_message(cells, sections, texts=None, sizes=SHEET_ORDER):
         if not sid:
             return "the design"
         r = [x for x in (only or refs.get(sid, [])) if x]
-        shown = ", ".join(r[:6]) + (" ..." if len(r) > 6 else "")
+        shown = names_list(r, 6)
         return (titles.get(sid) or f"section {sid}") + (f" ({shown})" if shown else "")
     nets = {}
     for sid, c in cells:

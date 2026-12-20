@@ -35,6 +35,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import pinnames  # noqa: E402
 from partlib_convert import altium_name, clean  # noqa: E402
 import store  # noqa: E402
+from names_text import names_list  # noqa: E402
 
 BASIS = "library_model"
 ROLES = {"A": "A", "ANODE": "A", "+": "A", "K": "K", "C": "K", "CATHODE": "K", "-": "K"}
@@ -496,7 +497,7 @@ def pad_text(report, limit=20):
         return f"{r['ref']} pad {r['num']}" + (f" ({r['name']})" if r["name"] else "") + (f": {why}" if why else "")
 
     def missing(r):
-        shown = ", ".join(r["pads"][:12]) + (" ..." if len(r["pads"]) > 12 else "")
+        shown = names_list(r["pads"], 12)
         return (f"{r['ref']} pin {r['num'] or r['name']}" + (f" on net {r['net']}" if r["net"] else "")
                 + f": footprint {r['footprint']} has no such pad (its pads: {shown})")
 

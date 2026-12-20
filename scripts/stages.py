@@ -23,12 +23,16 @@ import sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import ext  # noqa: E402
 import pinnames  # noqa: E402
+from names_text import names_list  # noqa: E402
 import store  # noqa: E402
 
 ORDER = ("idea", "bom", "sch", "pcb", "rules", "outputs", "checks")
-# The steps a Next click on another page (Rules, Outputs) starts, with the one label that names each (ui/js/views/previews.js PV_NEXT_RUNS).
-# A Layout stage with a flag raised (state "issues") only opens the page: the student looks first, so those records carry no run.
-RUNS = {"place": "Place parts", "route": "Route the board"}
+# E2E 20/12 #1: ONE rule for every Next. A next record either names an action, and then carries `run` (a key of RUNS) and its label is
+# RUNS[run]: a click on it from any other page goes to the page AND presses that page's own button for the step (ui/js/shell.js
+# NEXT_RUN_BUTTON), so the gates and the confirmations are the in-page button's; or it carries no run, and then the button says where
+# it goes ("Go to Layout", next_button). A stage with a flag raised (state "issues") only opens the page: the student looks first.
+RUNS = {"propose": "Propose the parts", "write_sch": "Ask the agent to write the schematic", "draw": "Draw in Altium",
+        "erc": "Run ERC", "place": "Place parts", "route": "Route the board", "drc": "Check the board", "outputs": "Generate outputs"}
 LABELS = {"idea": "Idea", "bom": "BOM", "sch": "Schematic", "pcb": "Layout", "rules": "Rules", "outputs": "Outputs", "checks": "DFM"}
 STATES = ("not_started", "in_progress", "issues", "clean", "done", "blocked")       # done: the work is finished and every open item was accepted on purpose (green, with the accepted risks named)
 
@@ -57,12 +61,27 @@ def proposed_counts(model):
 
 
 def _stage(sid, state, reason="", severity="", open_=0, gate=None, next_=None):
+    nxt = dict(next_ or {"label": "", "act": ""})
+    if not nxt.get("run"):
+        nxt.pop("run", None)
+    if nxt.get("label"):
+        nxt["button"] = next_button(nxt)
     return {"id": sid, "state": state, "severity": severity, "reason": reason, "open": int(open_ or 0),
-            "gate": gate or {"blocked": False, "why": "", "page": ""}, "next": next_ or {"label": "", "act": ""}, "primary": False}
+            "gate": gate or {"blocked": False, "why": "", "page": ""}, "next": nxt, "primary": False}
 
 
 def _go(sid, label=None):
     return {"label": label or LABELS[sid], "act": "go:" + sid}
+
+
+def next_button(nxt):
+    """The words of the Next BUTTON for a next record (E2E 20/12 #1): the action itself when the click starts it (run), else where it goes."""
+    nxt = nxt or {}
+    if nxt.get("run") in RUNS:
+        return RUNS[nxt["run"]]
+    act = str(nxt.get("act") or "")
+    page = act[3:] if act.startswith("go:") else ""
+    return f"Go to {LABELS[page]}" if page in LABELS else str(nxt.get("label") or "")
 
 
 # ---------------------------------------------------------------- the rules, one per stage
@@ -129,7 +148,7 @@ def bom_stage(model, pins=0):
             return _stage("bom", "not_started", f"{count_words(pc['lines'], pc['parts'])} proposed, waiting for your approval", next_={"label": "Approve the proposed parts", "act": "go:bom"})
         # the next step is the idea only while it is not confirmed; after that the parts are the work (the chat chip said "Idea" for ever)
         if (model.get("idea") or {}).get("confirmed"):
-            return _stage("bom", "not_started", "No parts yet", next_={"label": "Propose the parts", "act": "go:bom"})
+            return _stage("bom", "not_started", "No parts yet", next_={"label": "Propose the parts", "act": "go:bom", "run": "propose"})
         return _stage("bom", "not_started", "No parts yet", next_={"label": "Confirm the idea", "act": "go:idea"})
     parts = []
     if out:
@@ -169,6 +188,10 @@ def sheets_counts(model):
 def sch_stage(project, model):
     counts = sheets_counts(model)
     if not counts["total"]:
+        # E2E 20/12 #2: once the BOM has lines the work here is the schematic itself, never a pointer back to the BOM ("Next: BOM" after
+        # "BOM approved"); only with no BOM line yet does the schematic wait on the BOM
+        if any(not (l.get("dnp") or l.get("nobuy")) for l in model.get("bom") or []):
+            return _stage("sch", "not_started", "No schematic yet", next_={"label": "Ask the agent to write the schematic", "act": "go:sch", "run": "write_sch"})
         return _stage("sch", "not_started", "No schematic yet", next_=_go("bom"))
     gaps = store.pin_gaps(project)
     sg = model.get("sheet_gaps") or {}
@@ -194,8 +217,7 @@ def sch_stage(project, model):
             said.append(f"{_plural(len(draft), 'placeholder part')} (draft)")
         return _stage("sch", "issues", ", ".join(said), "warn", opened + len(draft), next_={"label": "Fix the schematic", "act": "go:sch"})
     if draft:           # drawn, but not finished: never "clean" while a part is only a rectangle with the netlist's pins
-        return _stage("sch", "in_progress", f"Draft: {_plural(len(draft), 'placeholder part')} ({', '.join(x['ref'] for x in draft[:4])}"
-                      f"{' ...' if len(draft) > 4 else ''}), no real library symbol yet", "warn", len(draft),
+        return _stage("sch", "in_progress", f"Draft: {_plural(len(draft), 'placeholder part')} ({names_list([x['ref'] for x in draft], 4)}), no real library symbol yet", "warn", len(draft),
                       next_={"label": "Build the library, draw again", "act": "go:sch"})
     missing, failed = store.undrawn_sheets(project)
     if failed:          # a draw that missed a planned sheet failed: never green on the sheets that did get drawn
@@ -203,18 +225,18 @@ def sch_stage(project, model):
                          len(failed), next_={"label": "Fix the schematic", "act": "go:sch"}), "undrawn": True}
     if missing:
         return {**_stage("sch", "in_progress", f"{'Sheet' if len(missing) == 1 else 'Sheets'} {', '.join(missing)} not drawn in Altium yet",
-                         "warn", len(missing), next_={"label": "Draw in Altium", "act": "go:sch"}), "undrawn": True}
+                         "warn", len(missing), next_={"label": "Draw in Altium", "act": "go:sch", "run": "draw"}), "undrawn": True}
     # a drawn title note about pins that is out of date never turns the stage amber or offers "Draw again" (a redraw would lay out a
     # hand-edited sheet anew): it is a quiet chip on the sheet (model.sheets "redraw_needed", ui pvRedrawNote)
     drawn = bool(store.sheet_docs(project))
     if not drawn:
         if not store.sheet_ids(project):       # the same condition the bridge refuses on (no netlist sheet): never offer Draw with nothing to draw
-            return {**_stage("sch", "in_progress", f"{_plural(counts['total'], 'sheet')} planned, no netlist written yet", next_={"label": "Ask the agent to write the schematic", "act": "go:sch"}), "undrawn": True}       # C16: the words of the page's primary button (previews.js pvAskDraw)
-        return {**_stage("sch", "in_progress", f"{_plural(counts['total'], 'sheet')} planned, not drawn in Altium yet", next_={"label": "Draw in Altium", "act": "go:sch"}), "undrawn": True}
+            return {**_stage("sch", "in_progress", f"{_plural(counts['total'], 'sheet')} planned, no netlist written yet", next_={"label": "Ask the agent to write the schematic", "act": "go:sch", "run": "write_sch"}), "undrawn": True}       # C16: the words of the page's primary button (previews.js pvAskDraw)
+        return {**_stage("sch", "in_progress", f"{_plural(counts['total'], 'sheet')} planned, not drawn in Altium yet", next_={"label": "Draw in Altium", "act": "go:sch", "run": "draw"}), "undrawn": True}
     erc = _erc(project)
     if not erc or erc.get("state") == "unchecked" or erc.get("stale"):       # green needs the required check to have run on the file as it is
         why = "ERC has not been run yet" if not erc else "the last ERC is out of date or was not read in full"
-        return _stage("sch", "in_progress", f"{_plural(counts['total'], 'sheet')} drawn; {why}", next_={"label": "Run ERC", "act": "go:sch"})
+        return _stage("sch", "in_progress", f"{_plural(counts['total'], 'sheet')} drawn; {why}", next_={"label": "Run ERC", "act": "go:sch", "run": "erc"})
     if erc.get("state") == "violations":
         n = (erc.get("counts") or {}).get("total")
         if _erc_all_accepted(project, erc, n):
@@ -255,9 +277,9 @@ def draft_summary(project):
     said = []
     if parts:
         said.append(f"Draft: {_plural(len(parts), 'part')} drawn as {'a placeholder' if len(parts) == 1 else 'placeholders'}, no real library symbol yet "
-                    f"({', '.join(x['ref'] for x in parts[:8])}{' ...' if len(parts) > 8 else ''})")
+                    f"({names_list([x['ref'] for x in parts], 8)})")
     if fp:
-        said.append(f"{', '.join(fp[:8])}{' ...' if len(fp) > 8 else ''}: footprint in error")
+        said.append(f"{names_list(fp, 8)}: footprint in error")
     return {"parts": parts, "footprint_errors": fp, "text": "; ".join(said)}
 
 
@@ -349,9 +371,9 @@ def pcb_stage(project, model, lt):
         if changed:
             return _stage("pcb", "issues", "The board changed since the last step (the outline was resized or the board was edited): check it again", "warn", 1,
                           next_={"label": "Check the board", "act": "go:pcb"})
-        return _stage("pcb", "in_progress", "Routed, board check not run", next_={"label": "Check the board", "act": "go:pcb"})
+        return _stage("pcb", "in_progress", "Routed, board check not run", next_={"label": "Check the board", "act": "go:pcb", "run": "drc"})
     if not chk["complete"]:
-        return _stage("pcb", "in_progress", "The board check stopped at Altium's violation limit: fix some, check again" if chk.get("stopped") else "The board check report was incomplete: run it again", "warn", 0, next_={"label": "Check the board", "act": "go:pcb"})
+        return _stage("pcb", "in_progress", "The board check stopped at Altium's violation limit: fix some, check again" if chk.get("stopped") else "The board check report was incomplete: run it again", "warn", 0, next_={"label": "Check the board", "act": "go:pcb", "run": "drc"})
     if chk["stale"]:       # a check that is out of date (a resize, a hand edit) is not a fault: amber, one click to check again, never "Fix the board"
         return _stage("pcb", "issues", "The board changed since the last check: check it again", "warn", 1, next_={"label": "Check the board again", "act": "go:pcb"})
     if chk["total"]:
@@ -642,7 +664,7 @@ def blocker_label(design="", page="", pins=0, draft=0, linked=True):
     if pins:
         return f"Decide {_plural(pins, 'open pin')}"
     if draft:
-        return "Draw the schematic with real parts"
+        return "Build the library, draw again"       # the Schematic stage's own words for a draft (no run: the build comes first)
     if page == "checks":
         return "Fix the design problems"
     return "Fix what holds the outputs back"
@@ -719,7 +741,7 @@ def outputs_stage(project, model):
         if label == NO_PROJECT:        # the control that unblocks it is the Layout page's link / create button
             page = gate["page"] = "pcb"
         st = _stage("outputs", "blocked", why, "bad", len(gaps["open"]) + len(gaps["unlisted"]) + len(gaps["pads"]) + len(gaps["nopad"]) or 1, gate=gate,
-                    next_={"label": label, "act": "go:" + page, "run": "route" if label == RUNS["route"] else None})
+                    next_={"label": label, "act": "go:" + page, "run": "route" if label == RUNS["route"] else ("drc" if label == RUNS["drc"] else None)})
         st["pins_warning"] = warn
         st["readiness"] = ready
         st.update(board_open=board_open, board_open_kind=board_kind, cpl_flags=cpl_flags)
@@ -732,7 +754,7 @@ def outputs_stage(project, model):
     theirs = [i for i in ready["items"] if i["id"] in NOT_OUTPUTS]
     waiting = ("; waiting on DFM: " + "; ".join(i["label"] for i in theirs)) if theirs else ""
     if not ex:
-        st = _stage("outputs", "not_started", "Nothing generated yet", next_={"label": "Generate outputs", "act": "go:outputs"})
+        st = _stage("outputs", "not_started", "Nothing generated yet", next_={"label": "Generate outputs", "act": "go:outputs", "run": "outputs"})
     else:
         old = [e for e in ex if (e.get("lineage") or {}).get("status") in ("stale", "edited")]
         if old:
@@ -884,6 +906,7 @@ def _item(id_, what, why, page, act=None, blocks=False, tone="", run=None):
     it = {"id": id_, "what": what, "why": why, "page": page, "act": act or "go:" + page, "blocks": bool(blocks), "tone": tone}
     if run:
         it["run"] = run         # the click starts this step (RUNS): only when the item says the next record's own words
+    it["button"] = next_button({"run": run, "act": it["act"], "label": what})       # E2E 20/12 #1: the Next button's words, one rule
     return it
 
 
@@ -968,7 +991,9 @@ def derive_now(model, stages, pins=0, idea_change=None):
         non.insert(min(1, len(non)), _idea_changed_item(idea_change))
     out = blockers + non
     if out and out[0]["id"] == "stage:bom" and out[0]["what"].startswith("BOM approved"):       # E-M7: ONE next step, the item that comes after
-        step = next((n["what"] for n in out[1:]), None) or ((by.get("bom") or {}).get("next") or {}).get("label") or "Schematic"
+        # E2E 20/12 #2: "Next:" never names the stage that is done (an item that only points back to the BOM is skipped)
+        step = next((n["what"] for n in out[1:] if n["page"] != "bom" and n["what"] not in (LABELS["bom"], "Next: BOM")), None) or \
+            ((by.get("bom") or {}).get("next") or {}).get("label") or "Schematic"
         out[0]["what"] = f"{out[0]['what']}. Next: {str(step).removeprefix('Next: ')}"
     return out
 

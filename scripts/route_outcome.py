@@ -15,6 +15,7 @@ import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import violation_pairs as vp  # noqa: E402
+from names_text import names_list  # noqa: E402
 
 _RULE_WORDS = {"Clearance": "clearance", "Short-Circuit": "short", "Un-Routed Net": "unrouted connection", "Width": "track width",
                "Minimum Annular Ring": "annular ring", "Board Outline Clearance": "board edge clearance",
@@ -198,7 +199,7 @@ def build(project, res, pcb=None):
             n_conn = open_count(res)
             every_net = False
             if kind == "open_nets" and n_conn and not res.get("failed"):     # the router drew every net; Altium's check found connections open
-                shown = f" ({', '.join(nets[:5])}{' ...' if len(nets) > 5 else ''})" if nets else ""
+                shown = f" ({names_list(nets, 5)})" if nets else ""
                 title = f"Route rejected: {_plural(n_conn, 'connection')} left open on the routed board{shown}"
                 pads = "; ".join(f"{n}: {b}" if b else n for n, b in open_conns(res)[:3])
                 others = "; ".join(" ".join(str(p).split()) for p in (res.get("problems") or []) if "un-routed" not in str(p).lower())
@@ -206,7 +207,7 @@ def build(project, res, pcb=None):
                 cause = (_drawn_words(res) + f"Altium's check of that routed board found {_plural(n_conn, 'connection')} still open"
                          + (f" ({pads})" if pads else "") + ("; also: " + others if others else ""))
             elif kind == "open_nets" and nets:
-                title = f"Route rejected: {_plural(len(nets), 'net')} could not be routed ({', '.join(nets[:5])}{' ...' if len(nets) > 5 else ''})"
+                title = f"Route rejected: {_plural(len(nets), 'net')} could not be routed ({names_list(nets, 5)})"
                 cause = _drawn_words(res) + cause
             count = n_conn if every_net else len(nets) if kind == "open_nets" and nets else (open_count(res) or len(res.get("problems") or [])) if kind == "open_nets" else len(res.get("problems") or [])
             first = _NEXT[kind]
@@ -217,7 +218,7 @@ def build(project, res, pcb=None):
                     "The board file could NOT be confirmed as restored: it differs from the backup. Look at the file in Altium before going on.")
         nxt = [{"id": "findings", "label": "See the problems in Findings"}, {"id": "route_again", "label": first}]
         if kind == "open_nets" or res.get("partial_offer"):
-            left = ", ".join(nets[:4]) + (" ..." if len(nets) > 4 else "") if nets else _plural(open_count(res), "connection") if open_count(res) else "the open nets"
+            left = names_list(nets, 4) if nets else _plural(open_count(res), "connection") if open_count(res) else "the open nets"
             nxt.append({"id": "partial", "label": f"Route again, keep the tracks, and leave {left} open"})
         out = {"rejected": True, "kind": kind, "kinds": kinds_of(res, total), "raw_problems": [str(p) for p in res.get("problems") or []], "title": title, "count": count or None, "causes": rows[:30], "cause_text": cause, "restored": verified,
                "restored_claimed": bool(res.get("restored")), "backup_sha256": bsha, "pcb_sha256": csha, "next": nxt,

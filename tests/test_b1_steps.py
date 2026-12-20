@@ -46,13 +46,13 @@ def test_ui_one_question_instead_of_two_clicks():
     assert "askConfirm(" in click and "alt: 'Route all again'" in click and "pvNote.pcb = " not in click.split("onAct('altium-step-stop'")[0].split("const PV_NEXT_RUNS")[0]
 
 
-def test_ui_next_route_button_runs_the_step():          # C32
-    i = PREV.index("const PV_NEXT_RUNS")
-    seg = PREV[i:i + 1900]
-    assert "route: 'route'" in seg and "place: 'place'" in seg and "d.run" in seg and "textContent" not in seg.split("onAct('alt-update-now'")[0]
+def test_ui_next_route_button_runs_the_step():          # C32, generalised by E2E 20/12 #1 (shell.js NEXT_RUN_BUTTON)
     shell = (REPO / "ui" / "js" / "shell.js").read_text(encoding="utf-8")
-    assert "const runKey = n.run || null;" in shell          # the run is the server's record (stages.RUNS), no longer read from the label (15/12)
-    assert "ACTIONS['altium-step']" in seg and "ACTIONS['stage-next']" in seg
+    i = shell.index("const NEXT_RUN_BUTTON")
+    seg = shell[i:shell.index("onAct('now-open'")]
+    assert "route: '[data-act=\"altium-step\"][data-step=\"route\"]" in seg and "place: '[data-act=\"altium-step\"][data-step=\"place\"]" in seg
+    assert "d.run" in seg and "b.click()" in seg and "textContent" not in seg       # the page's own button is pressed, keyed by the record's run
+    assert "const PV_NEXT_RUNS" not in PREV                                          # no second copy of the run in previews.js
 
 
 def test_ui_stalled_nets_words_and_place_chip_and_unsynced_cause():
@@ -107,10 +107,16 @@ def test_d3_place_chip_says_which_warnings_are_in_findings_and_why_the_count_mov
     assert "pvPlaceWarned" in PREV and "n.diff" in PREV and "parts you moved by hand stay where you put them" in PREV and "pvPlaceWarned.project === PROJECT" in PREV and "n.diff.hand" in PREV
 
 
-def test_d4_next_runs_only_from_rules_and_outputs_and_not_while_amber():
-    i = PREV.index("const PV_NEXT_FROM")
-    seg = PREV[i:i + 1700]
-    assert "['rules', 'outputs']" in seg and "PV_NEXT_FROM.includes(d.stage)" in seg and "pcbSt.state === 'issues'" in seg
+def test_d4_next_runs_from_any_other_page_but_never_while_amber():
+    """E2E 20/12 #1 replaced "only from Rules and Outputs": a Next that names its step starts it from any other page. A stage with a flag
+    raised still only opens its page, because the server gives such a record no run (stages.py)."""
+    import stages
+    st = [stages._stage("idea", "clean"), stages._stage("bom", "clean"), stages._stage("sch", "clean"),
+          stages._stage("pcb", "issues", "x", "warn", 1, next_={"label": "Route the board", "act": "go:pcb"})]
+    top = stages.derive_now({}, st)[0]
+    assert "run" not in top and top["button"] == "Go to Layout"
+    shell = (REPO / "ui" / "js" / "shell.js").read_text(encoding="utf-8")
+    assert "if (d.run && d.to && d.stage !== d.to) await nextRunPress(" in shell
 
 
 def test_d5_route_time_is_in_the_stored_summary_before_run_end():

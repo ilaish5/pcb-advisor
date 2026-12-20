@@ -68,7 +68,8 @@ def test_a_refused_action_triggers_exactly_one_text_only_followup(server, empty,
     assert len(seen) == 1                                           # A: the follow-up's actions were dropped, never applied
     f = followups(empty)[0]
     assert f["text"].startswith("Sorry, the sheet was not written.") and f["applied"] == [] and not f.get("proposals")
-    assert f["text"].endswith("(Not run: this reply could not make changes (writing the sheet, BOM cards); write again or press the button)") and "text-only reply" in msg
+    assert f["text"].endswith("(Not run: this was the agent's short answer to a refusal, and such an answer can only explain, never start a step, "
+                              "so nothing it describes was done (writing the sheet, BOM cards). To do it now, write again and ask for it)") and "text-only reply" in msg
 
 
 def test_a_followup_that_only_asks_a_question_has_no_not_run_note(server, empty, monkeypatch):

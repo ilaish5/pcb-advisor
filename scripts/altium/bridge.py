@@ -71,6 +71,7 @@ import rule_kinds  # noqa: E402
 import rules as rules_mod  # noqa: E402
 import runlog  # noqa: E402
 import store  # noqa: E402
+from names_text import names_list  # noqa: E402
 import violation_pairs as vp  # noqa: E402
 import workspace  # noqa: E402
 from altium import AltiumReadError, foreground, layout, registry, winproc  # noqa: E402
@@ -114,8 +115,7 @@ class BoardUnsaved(BridgeError):
 
 def _more(items, n):
     """A list for the student: the first n, then "and N more". Never a bare "..." that a cut label turns into "... …"."""
-    items = [str(x) for x in items]
-    return ", ".join(items[:n]) + (f" and {len(items) - n} more" if len(items) > n else "")
+    return names_list(items, n)       # the shared helper (names_text): one rule for every list the student reads
 
 
 def unsaved_error(text):
@@ -4090,7 +4090,7 @@ def place_on(prj, pcb, pcblib, parts, size=None, clearance_mm=0.0, replace=False
             raise refuse(res["refusal"][0].upper() + res["refusal"][1:])
         cure = [d for d in cure if not any(d.startswith(f"{r} has footprint ") for r in res["changed_fp"])]      # said as its own sentence
         if cure:
-            res["why_write"] = [f"The board did not match the design ({'; '.join(cure[:4])}{' ...' if len(cure) > 4 else ''}), so it was "
+            res["why_write"] = [f"The board did not match the design ({names_list(cure, 4, '; ')}), so it was "
                                 "written again with every part where it stands."]
             res["unchanged"] = False          # its places are the board's poses: every part is written where it stands
         if settled and not res["unchanged"]:       # the board would be written and its routing removed: never without the question
@@ -6450,11 +6450,10 @@ def run_outjob(project):
                                 "defaults. Import the rules again."] if missing else [])
     drills = drill_problems(project)
     if drills:
-        warnings.append(f"{len(drills)} hole(s) JLC cannot make: " + "; ".join(drills[:5]) + (" ..." if len(drills) > 5 else ""))
+        warnings.append(f"{len(drills)} hole(s) JLC cannot make: " + names_list(drills, 5, "; "))
     design = design_problems(project)
     if design:
-        warnings.append(f"The board does not match the design ({len(design)} problem(s)): " + " | ".join(design[:5])
-                        + (" ..." if len(design) > 5 else "") + " Fix this before ordering.")
+        warnings.append(f"The board does not match the design ({len(design)} problem(s)): " + names_list(design, 5, " | ") + ". Fix this before ordering.")
     warnings += bom_notes                  # the least urgent: last
     import order_options
     import outputs_check
