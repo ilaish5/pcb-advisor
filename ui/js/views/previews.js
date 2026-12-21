@@ -387,7 +387,7 @@ function pvPlaceSeed(lp, chk, gone, fileGone) {
   if (fileGone || !lp || !lp.ts || lp.ts === gone) return null;       // no board file linked: an old answer says nothing about it
   if (chk && chk.ts && String(chk.ts) > String(lp.ts)) return null;
   const warnings = (lp.warnings || []).map(String);
-  const text = (lp.summary ? 'Altium: ' + endDot(lp.summary) : 'Altium placed the parts.') + (lp.stale ? ' The board changed after this placement.' : '');
+  const text = (lp.summary ? 'Altium: ' + (typeof endDot === 'function' ? endDot : String)(lp.summary) : 'Altium placed the parts.') + (lp.stale ? ' The board changed after this placement.' : '');
   return {kind: warnings.length && (!Array.isArray(lp.warning_items) || !lp.warning_items.length || pvWarnNeedsYou(lp.warning_items)) ? 'warn' : 'ok', text, warnings, items: Array.isArray(lp.warning_items) && lp.warning_items.length ? lp.warning_items : undefined, step: 'place', seeded: true, seedTs: lp.ts};
 }
 /* PLACE-SEED END */
