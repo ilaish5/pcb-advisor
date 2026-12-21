@@ -5609,6 +5609,11 @@ class Handler(BaseHTTPRequestHandler):
                 live = _cards_on_page(proj, proposals)
                 if not partial and not res.get("error"):
                     reply = turn_truth.fix_card_counts(reply, applied, proposals, live)      # the card count says what the BOM page shows
+                    try:
+                        from altium import bridge as _brg
+                        reply = turn_truth.fix_board_size(reply, ((_brg.board_size_advice(proj) or {}).get("recommended_mm")))      # E2E 21/12 (c): the size is the button's, not the agent's own
+                    except Exception:          # a check of the reply must never lose the reply
+                        pass
                 said_reply = reply
                 if turn_truth.real_refusals(refused):
                     reply += "\n\n" + turn_truth.not_applied_text(lang, refused)
@@ -5620,8 +5625,8 @@ class Handler(BaseHTTPRequestHandler):
                     ledger_ids = []
                 if chat_meta.get("confirm") and not ask_of(res.get("actions")) and not partial and not res.get("error"):
                     reply += "\n\n" + chat_meta["confirm"]["question"]       # the question is in the reply, so the next message is read as its answer
-                if contract_open:          # F1: the repair turn failed its check too: the turn shows, with one quiet line
-                    reply += "\n\n" + turn_effects.contract_line(lang)
+                # E2E 21/12 (c): the repair turn failed its check too: the turn shows as it is. No line "an automatic check did not pass": the student cannot act on it
+                # (the failed check stays in rec["contract"] and the run log)
                 _stopped = bool((turn["cancel"].is_set() and cancel_why(turn["cancel"]) == "stop") or stopped_since(proj, sess, turn["started"]))
                 _eff = turn_effects.text(applied, refused, lang, stopped=_stopped, review=review, tracked=ledger_ids) if (review or _stopped or applied or refused or ledger_ids) else ""
                 if _eff:

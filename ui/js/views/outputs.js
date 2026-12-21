@@ -165,7 +165,8 @@ onAct('out-make-anyway', async (el, d) => {
    "Not made again yet:". The words are the page's; the server's text (and its tests) stay as they are. */
 function outWhyWords(why) {
   const made = outGatedMade();
-  const clean = String(why).replace(/;\s*open nets:\s*Constraint:?(?=\s*\.)/, '');       // "open nets: Constraint:." names no net: an empty internal name is not said
+  // E2E 21/12 (c): the one Next is the header's (the server's now[0]); a gate text's own "Next: press Route board, ..." is a second one and is not said
+  const clean = String(why).replace(/;\s*open nets:\s*Constraint:?(?=\s*\.)/, '').replace(/\s*Next:\s[^\n]*$/, '');       // "open nets: Constraint:." names no net: an empty internal name is not said
   return made ? clean.replace(/^Not made yet:/, 'Not made again yet:') : clean;
 }
 /* The gate as a chip of the notice area. On Outputs it is this page's own problem (why the files are not made); on the Schematic page only what the

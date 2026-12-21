@@ -21,10 +21,8 @@ def test_dock_reserves_height():
     assert re.search(r"\.idea-dock\{[^}]*min-height:\d+px", CSS)
 
 
-def test_accept_and_save_one_click():
-    assert "act: 'accept-save'" in JS
-    body = JS.split("onAct('accept-save'", 1)[1].split("onAct('accept-all'", 1)[0]
-    assert "/api/idea/items/accept-all" in body and "/api/idea/draft/save" in body
+def test_accept_all_is_the_one_bulk_button():
+    assert "act: 'accept-save'" not in JS and "act: 'accept-all'" in JS      # E2E 21/12 (c): accept, then one Confirm idea
 
 
 def test_bulk_buttons_in_dock_not_in_requirements():
@@ -39,5 +37,3 @@ def test_expanded_dock_sticky():
 
 def test_accept_save_title_and_partial_failure():
     assert "confirm the guesses and save" not in JS
-    body = JS.split("onAct('accept-save'", 1)[1].split("onAct('accept-all'", 1)[0]
-    assert "not saved yet" in body

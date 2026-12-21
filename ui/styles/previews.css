@@ -165,6 +165,9 @@
 
 /* with the inspector open the pane is narrow: the meta wraps to its own line (no cut), the actions stay on one row, the legend gives way to the chips */
 .work:has(>#detail:not([hidden])) .pv>.vh .vh-t{flex-wrap:wrap}
+/* E2E 21/12 (c): the agent's working line takes its own row in the header (at 1366 it ran over the "+N more" chip) */
+.pv>.vh .vh-t:has(>.vh-agent){flex-wrap:wrap}
+.pv>.vh .vh-t>.vh-agent{flex:0 0 100%;max-width:100%}
 .work:has(>#detail:not([hidden])) .pv>.vh .meta{flex:1 0 100%;white-space:normal}
 .work:has(>#detail:not([hidden])) .pv>.vh .vh-main>.acts{flex-wrap:nowrap}
 .work:has(>#detail:not([hidden])) .pv-aside{display:none}

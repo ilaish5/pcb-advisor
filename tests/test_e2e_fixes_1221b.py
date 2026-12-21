@@ -136,7 +136,7 @@ def test_3_the_outputs_row_keeps_download_whole():
 
 def test_4_the_bom_table_fits_without_a_sideways_scroll():
     css = _css("bom.css")
-    assert ".bom-tbl td.c-st .tag{white-space:normal;max-width:100%}" in css and ".bom-tbl td.c-st .btn{white-space:nowrap}" in css
+    assert ".bom-tbl td.c-st .tag{white-space:normal;max-width:100%;height:auto;min-height:20px" in css and ".bom-tbl td.c-st .btn{white-space:nowrap}" in css
     assert "@container (max-width:860px){.bom-tbl td.c-sup{white-space:normal;min-width:6rem}" in css
     assert "@container (max-width:560px){.bom-tbl th:last-child,.bom-tbl td:last-child{display:none}}" in css      # the icons stay at 1366 px
 

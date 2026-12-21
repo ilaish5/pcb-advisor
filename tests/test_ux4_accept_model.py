@@ -63,5 +63,5 @@ console.log(JSON.stringify({a, open, b, m, k, j}));
 """)
     o = _run(script, tmp_path)
     assert o["open"] == 2 and "37" not in o["a"] and "2 proposals to accept" in o["a"] and "Not saved yet" in o["a"]
-    assert "Save keeps it" in o["b"] and "to accept" not in o["b"]
+    assert "Confirm idea keeps it" in o["b"] and "to accept" not in o["b"]
     assert o["m"] == "Li-ion cell (assumed)" and "Accepted" in o["k"] and "Added" in o["j"] and "New" not in o["k"]
