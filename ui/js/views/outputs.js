@@ -500,8 +500,8 @@ function outputsHTML(container) {
   }
   if (!files.length) {
     const linked = outLinked();
-    return viewHeader({title: 'Outputs'}) + outNotices(files) + emptyState('Nothing exported yet', linked ? 'Altium generates the outputs from the OutJob, or export the BOM and the pick and place file.' : 'Generate the OutJob for Altium, or export the BOM and the pick and place file.',
-      (linked ? outAltiumBtn(true) + outOutjobBtn(false) : outOutjobBtn(true)) + menu({label: 'Export', iconAfter: 'chev'}, outExportItems()),
+    return viewHeader({title: 'Outputs'}) + outNotices(files) + emptyState('Nothing exported yet', linked ? 'Generate outputs makes, in Altium, every file the factory needs: the board drawings (Gerber), the drill file, the BOM, the pick and place file and a schematic PDF. Export makes only the BOM and the pick and place file.' : 'No Altium project is linked. Generate OutJob downloads the Altium settings file (OutJob) that makes the factory files when you run it in Altium; Export makes only the BOM and the pick and place file.',
+      (linked ? outAltiumBtn(true) : outOutjobBtn(true)) + menu({label: 'Export', iconAfter: 'chev'}, outExportItems()),
       outLimits(linked));
   }
   // O5: the files are what the page is for: they come right after the header and the notice area; every note (the gate, the pins, what to settle before ordering) is a chip of that area

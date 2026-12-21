@@ -32,7 +32,8 @@ ORDER = ("idea", "bom", "sch", "pcb", "rules", "outputs", "checks")
 # NEXT_RUN_BUTTON), so the gates and the confirmations are the in-page button's; or it carries no run, and then the button says where
 # it goes ("Go to Layout", next_button). A stage with a flag raised (state "issues") only opens the page: the student looks first.
 RUNS = {"propose": "Propose the parts", "write_sch": "Ask the agent to write the schematic", "draw": "Draw in Altium",
-        "erc": "Run ERC", "place": "Place parts", "route": "Route the board", "drc": "Check the board", "outputs": "Generate outputs"}
+        "erc": "Run ERC", "place": "Place parts", "route": "Route the board", "drc": "Check the board", "outputs": "Generate outputs",
+        "jlc_zip": "Download for JLC (zip)"}
 LABELS = {"idea": "Idea", "bom": "BOM", "sch": "Schematic", "pcb": "Layout", "rules": "Rules", "outputs": "Outputs", "checks": "DFM"}
 STATES = ("not_started", "in_progress", "issues", "clean", "done", "blocked")       # done: the work is finished and every open item was accepted on purpose (green, with the accepted risks named)
 
@@ -673,6 +674,15 @@ def blocker_label(design="", page="", pins=0, draft=0, linked=True):
 NOT_OUTPUTS = ("unverified_parts",)       # readiness items an earlier step owns: Outputs lists them, but they do not count for its dot
 
 
+def _order_zip_made(project):
+    """True when the zip for JLC (Gerbers, drill, BOM, pick and place) is on disk. Unknown counts as made: Next then goes on to DFM as before."""
+    try:
+        import jlc_upload
+        return jlc_upload.order_zip_path(project).is_file()
+    except Exception:       # noqa: BLE001 - a courtesy for the Next words, never a failure of the stages
+        return True
+
+
 def outputs_stage(project, model):
     """Blocked exactly when store.manufacturing_block says so: one gate for the button, the dot, the banner and the agent. That is the
     design (store.manufacturing_warning: footprints, open pins, a draft) and the board (store.route_block: unrouted nets, or a board
@@ -753,6 +763,11 @@ def outputs_stage(project, model):
     ready["owned_open"] = own["open"]
     theirs = [i for i in ready["items"] if i["id"] in NOT_OUTPUTS]
     waiting = ("; waiting on DFM: " + "; ".join(i["label"] for i in theirs)) if theirs else ""
+    # E2E 21/12: once the files are made, the zip for JLC comes before DFM (DFM reads that zip): Next never skips it. Its click presses the
+    # page's own zip button, so the gate is that button's (a blocked board keeps it disabled, with its reason)
+    after = {"label": RUNS["jlc_zip"], "act": "go:outputs", "run": "jlc_zip"}
+    if _order_zip_made(project):
+        after = _go("checks", "Next: DFM")
     if not ex:
         st = _stage("outputs", "not_started", "Nothing generated yet", next_={"label": "Generate outputs", "act": "go:outputs", "run": "outputs"})
     else:
@@ -762,9 +777,9 @@ def outputs_stage(project, model):
         elif own["open"]:
             # green is for "nothing open", never for "files exist": the checks Outputs owns are named and counted; an earlier step's item is said once, plain
             st = _stage("outputs", "issues", f"{_plural(len(ex), 'file')} made; before you order: " + "; ".join(i["label"] for i in own["items"]) + waiting,
-                        "bad" if any(i["id"] in ("drc_reject",) for i in own["items"]) else "warn", own["open"], next_=_go("checks", "Next: DFM"))
+                        "bad" if any(i["id"] in ("drc_reject",) for i in own["items"]) else "warn", own["open"], next_=after)
         else:
-            st = _stage("outputs", "clean", _plural(len(ex), "file") + waiting, next_=_go("checks", "Next: DFM"))
+            st = _stage("outputs", "clean", _plural(len(ex), "file") + waiting, next_=after)
     st["pins_warning"] = warn
     st["readiness"] = ready
     st.update(board_open=board_open, board_open_kind=board_kind, cpl_flags=cpl_flags)
@@ -977,6 +992,10 @@ def derive_now(model, stages, pins=0, idea_change=None):
         why = st.get("reason") or ""
         if sid == "bom" and st.get("no_pn"):
             why += ". Ask the agent to find them at JLC (Find the missing part numbers on the BOM page); you approve each card as usual"
+        elif sid == "rules" and blocks and (by.get("pcb") or {}).get("state") not in ("clean", "done"):
+            # E2E 21/12: Rules ahead of Route is on purpose (the router reads its widths and clearances from the board's rules); said, not surprising
+            why += ". This comes before Route: the router reads the track widths and clearances from these rules, so applying them first keeps the tracks within what JLC can make"
+            what = f"{what} before you route"
         elif sid == "sch" and (by.get("bom") or {}).get("no_pn_placeholders") and (st.get("undrawn") or st["state"] == "not_started"):
             k = by["bom"]["no_pn_placeholders"]
             why += f". You can draw now, but {_plural(k, 'part')} with no part number {'is' if k == 1 else 'are'} then drawn as placeholders"
@@ -995,9 +1014,15 @@ def derive_now(model, stages, pins=0, idea_change=None):
     out = blockers + non
     if out and out[0]["id"] == "stage:bom" and out[0]["what"].startswith("BOM approved"):       # E-M7: ONE next step, the item that comes after
         # E2E 20/12 #2: "Next:" never names the stage that is done (an item that only points back to the BOM is skipped)
-        step = next((n["what"] for n in out[1:] if n["page"] != "bom" and n["what"] not in (LABELS["bom"], "Next: BOM")), None) or \
-            ((by.get("bom") or {}).get("next") or {}).get("label") or "Schematic"
+        then = next((n for n in out[1:] if n["page"] != "bom" and n["what"] not in (LABELS["bom"], "Next: BOM")), None)
+        step = (then or {}).get("what") or ((by.get("bom") or {}).get("next") or {}).get("label") or "Schematic"
         out[0]["what"] = f"{out[0]['what']}. Next: {str(step).removeprefix('Next: ')}"
+        if then:        # E2E 21/12: the words say the next step, so the button goes there too (never "Next: write the schematic" beside "Go to BOM")
+            out[0].update({k: then[k] for k in ("page", "act", "button") if k in then})
+            if then.get("run"):
+                out[0]["run"] = then["run"]
+            else:
+                out[0].pop("run", None)
     return out
 
 

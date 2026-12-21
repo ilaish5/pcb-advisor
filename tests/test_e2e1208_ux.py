@@ -63,7 +63,7 @@ def test_u07_new_project_layer_choice_is_visible_and_has_unit():
 
 def test_u08_guesses_can_be_confirmed_in_one_click_and_are_not_hover_only():
     idea = js("views/idea.js")
-    assert "confirm-guesses" in idea and "Confirm all guesses" in idea
+    assert "confirm-guesses" in idea and "Mark all guesses as checked" in idea
     css = (UI / "styles" / "idea.css").read_text(encoding="utf-8")
     assert ".req-row.is-assumed .req-acts{opacity:1}" in css
 
