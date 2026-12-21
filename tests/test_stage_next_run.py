@@ -169,13 +169,15 @@ CLICK = """
   let shownPage = '';
   go = (p, t) => { shownPage = t || p; }; mainView = () => shownPage; loadPcbOutline = async () => {};
   // the target page's own buttons: one fake per selector of NEXT_RUN_BUTTON; a click is recorded with the run it stands for
-  const fake = sel => ({click() { pressed.push(Object.keys(NEXT_RUN_BUTTON).find(k => NEXT_RUN_BUTTON[k] === sel)); }});
+  // two runs may press the same page button (the JLC zip, first or again): the click counts for the case's own run when its selector is that one
+  let caseRun = null;
+  const fake = sel => ({click() { pressed.push(NEXT_RUN_BUTTON[caseRun] === sel ? caseRun : Object.keys(NEXT_RUN_BUTTON).find(k => NEXT_RUN_BUTTON[k] === sel)); }});
   const qs0 = document.querySelector;
   document.querySelector = q => q === '#view' ? {querySelector: sel => fake(sel)} : qs0(q);
   const CASES = %s, out = [];
   (async () => {
     for (const [label, run, to] of CASES) {
-      pressed.length = 0; shownPage = '';
+      pressed.length = 0; shownPage = ''; caseRun = run;
       const here = to === 'rules' ? 'outputs' : 'rules';
       S = {stages: [{id: 'pcb', state: 'in_progress'}, {id: 'rules', state: 'clean'}], now: [{id: 'stage:x', what: label, page: to, ...(run ? {run} : {})}], bom: []};
       const html = stageNextBtn(here);

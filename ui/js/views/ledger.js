@@ -2,6 +2,8 @@
    State: S.ledger = {counts, items[]} from the server (scripts/ledger.py); the limits come from /api/limits (scripts/limits.py).
    A finding moves open -> "Done, check again" -> closed (only when the tool re-checked the file), or -> accepted with a reason. */
 
+/* A finding's words without markdown, the rule of scripts/ledger.py plain(): items stored before it still read plain (live 21/12: "IC pins:**") */
+const lgPlain = t => String(t || '').replace(/\{\{src:[^}]*\}\}|\{\{ref:([^}]*)\}\}|\*\*|__|`|\[([^\]]*)\]\([^)]*\)/g, (m, r, l) => r || l || '').replace(/\s+/g, ' ').trim();
 let ledgerLimits = [];          // [{id, title, page, says, instead, status, item}]
 let ledgerLimitsKey = '';
 let ledgerBusy = '';            // the id of the item whose check is running

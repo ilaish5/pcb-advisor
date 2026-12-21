@@ -49,12 +49,12 @@ def test_1_the_list_and_the_chat_name_a_finding_by_its_words():
     assert '<span class="chip m">${esc(it.id)}</span> <strong>' not in view          # no bare id chip above the sentence
     assert "<strong>${esc(lgPlain(it.title) || it.id)}</strong>" in view and "esc(lgPlain(it.detail)" in view
     kit = _js("kit.js")
-    assert "const lgPlain = " in kit and "function lgName(id)" in kit and "`${lgPlain(it.title)} (${id})`" in kit
+    assert "const lgPlain = " in view and "function lgName(id)" in kit and "typeof lgPlain === 'function' ? lgPlain(it.title) : it.title" in kit
     assert "if (m[1] === 'ledger.track' && /^F-\\d+$/.test(rest) && typeof lgName === 'function') rest = lgName(rest);" in _js("chat.js")
 
 
 def test_1_the_ui_rule_is_the_servers():
-    kit = _js("kit.js")
+    kit = _js("views/ledger.js")
     rule = re.search(r"const lgPlain = t => String\(t \|\| ''\)\.replace\(/(.*?)/g,", kit).group(1)
     assert rule == r"\{\{src:[^}]*\}\}|\{\{ref:([^}]*)\}\}|\*\*|__|`|\[([^\]]*)\]\([^)]*\)" == ledger._MARK.pattern
 
@@ -172,7 +172,7 @@ def test_2_the_header_next_is_the_zip_not_dfm(monkeypatch, zip_state, words, run
 
 
 def test_5_the_page_ends_a_summary_before_the_board_changed_note():
-    assert "const endDot = t => { t = String(t || '').trim(); return !t || /[.!?:]$/.test(t) ? t : t + '.'; };" in _js("kit.js")
+    assert "const endDot = t => { t = String(t || '').trim(); return !t || /[.!?:]$/.test(t) ? t : t + '.'; };" in _js("views/previews.js")
     assert "'Altium: ' + endDot(lp.summary) : 'Altium placed the parts.') + (lp.stale ? ' The board changed" in _js("views/previews.js")
 
 

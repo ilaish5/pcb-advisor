@@ -400,14 +400,10 @@ function naOpen(page, k, flash) {
   };
   if (!show() || flash) setTimeout(show, 300);       // the page may still be drawing (a Go to before it)
 }
-/* A sentence that ends in a period before the next is added (live 21/12: "...or use fewer parts The board ..."); the rule of names_text.sentence */
-const endDot = t => { t = String(t || '').trim(); return !t || /[.!?:]$/.test(t) ? t : t + '.'; };
-/* A finding's words without markdown, the rule of scripts/ledger.py plain(): items stored before it still read plain (live 21/12: "IC pins:**") */
-const lgPlain = t => String(t || '').replace(/\{\{src:[^}]*\}\}|\{\{ref:([^}]*)\}\}|\*\*|__|`|\[([^\]]*)\]\([^)]*\)/g, (m, r, l) => r || l || '').replace(/\s+/g, ' ').trim();
 /* A finding named by its words, its id after them (never the id alone: "F-001" told the student nothing) */
 function lgName(id) {
   const it = (((typeof S !== 'undefined' && S && S.ledger) || {}).items || []).find(i => i && i.id === id);
-  return it && it.title ? `${lgPlain(it.title)} (${id})` : id;
+  return it && it.title ? `${typeof lgPlain === 'function' ? lgPlain(it.title) : it.title} (${id})` : id;      // lgPlain: views/ledger.js
 }
 /* E2E 21/12: the trade words a student meets in the BOM, explained where they stand (a tooltip on the word itself) */
 const TERM_TIPS = {MPN: 'Manufacturer part number: the exact part, as its maker names it (the BOM orders by it)',

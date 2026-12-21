@@ -2,6 +2,8 @@
    Picking a part or a net only toggles classes on the drawn picture (applyFocus, highlightNet); the SVG is never rebuilt for
    it, so the zoom and the pan stay. What is selected is shown by the inspector (inspector.js). */
 
+/* A sentence that ends in a period before the next is added (live 21/12: "...or use fewer parts The board ..."); the rule of names_text.sentence */
+const endDot = t => { t = String(t || '').trim(); return !t || /[.!?:]$/.test(t) ? t : t + '.'; };
 const PV_MIN = 0.3, PV_MAX = 8;
 let pvReveal = null;        // {kind: 'sch' | 'pcb', ref?, net?}: bring this into view as soon as its picture is drawn
 let pvSchErr = '', pvPcbErr = '', pvSchBusy = '', pcbFetching = null;
