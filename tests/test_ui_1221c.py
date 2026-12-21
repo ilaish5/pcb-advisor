@@ -1,6 +1,5 @@
 """E2E 21/12 (c): source checks for the ten UI fixes (the node tests run the JS blocks alone; these read the sources)."""
 import pathlib
-import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -33,7 +32,7 @@ def test_2_one_path_to_confirm_the_idea():
 
 def test_3_findings_in_chat_text_are_named_by_their_words():
     chat, kit = js("chat.js"), js("kit.js")
-    assert "CHAT_FID_PAREN" in chat and "chatFindingWords" in chat and "typeof lgName === 'function'" in chat
+    assert "typeof chatFindingWords === 'function'" in chat and "function chatFindingWords" in chat and "typeof lgName === 'function'" in chat
     body = kit[kit.index("function lgName"):]
     body = body[:body.index("\n}\n")]
     assert "(${id})" not in body

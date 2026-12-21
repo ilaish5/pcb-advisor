@@ -1669,7 +1669,6 @@ const CHAT_SCRUB = [
   [/\bp20\d{12,}\b/g, 'this proposal'], [/\bchecks\//g, 'the checks '], [/\b[\w-]+\.py\b/g, 'the tool'],
 ];
 /* E2E 21/12 (c): a finding in student text is named by its words; "(F-001)" after the words is dropped, a bare "F-001" becomes the words (or "a finding"). The id stays on the Findings page's chip. */
-const CHAT_FID_PAREN = /[ \t]*\(\s*F-\d+(?:\s*(?:,|;|\/|and)\s*F-\d+)*\s*\)/g;
 function chatFindingWords(id) {
   const w = typeof lgName === 'function' ? lgName(id) : id;
   return w && w !== id ? w : 'a finding';
@@ -1677,7 +1676,7 @@ function chatFindingWords(id) {
 function chatScrub(text) {
   let t = String(text || '');
   for (const [rx, to] of CHAT_SCRUB) t = t.replace(rx, to);
-  t = t.replace(CHAT_FID_PAREN, '').replace(/\bF-\d{3,}\b/g, id => chatFindingWords(id));
+  t = t.replace(/[ \t]*\(\s*F-\d+(?:\s*(?:,|;|\/|and)\s*F-\d+)*\s*\)/g, '').replace(/\bF-\d{3,}\b/g, id => typeof chatFindingWords === 'function' ? chatFindingWords(id) : 'a finding');       // standalone block: no helper without a typeof guard
   // E2E 21/12 (c): notes the student cannot act on are not said ("the denied command was not run again": the denied row under the message has its own words), and a note line is said once
   t = t.replace(/\n*\((?:Not run|\u05dc\u05d0 \u05d4\u05d5\u05e8\u05e5): (?:the denied command was not run again|\u05d4\u05e4\u05e7\u05d5\u05d3\u05d4 \u05e9\u05e0\u05d3\u05d7\u05ea\u05d4)[^)\n]*\)/g, '');
   const seenNote = new Set();

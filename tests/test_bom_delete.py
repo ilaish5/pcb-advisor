@@ -220,5 +220,5 @@ def test_approve_all_never_takes_a_delete(server, lte):  # noqa: F811
 
 
 def test_the_ui_keeps_deletes_out_of_the_group_card_and_toasts_what_an_undo_could_not_restore():
-    assert "pendDel = pending.filter(p => propDelete(p))" in CHAT_JS and "pendDel.map(diffHTML)" in CHAT_JS
+    assert "pendDel = pendDia.filter(p => propDelete(p))" in CHAT_JS and "pendDel.map(diffHTML)" in CHAT_JS      # E2E 21/12 (c): BOM deletes are the BOM page's cards; the chat links to them
     assert "r.superseded" in CHAT_JS and "dels.map(diffHTML)" in BOM_JS
