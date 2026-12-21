@@ -990,6 +990,8 @@ def derive_now(model, stages, pins=0, idea_change=None):
         if st["state"] in ("not_started", "blocked") or real:       # only work that really comes first holds later stages back: warn-level issues and items said elsewhere do not
             earlier_open = True
         nxt = st.get("next") or {}
+        if sid == "sch" and st["state"] == "in_progress" and nxt.get("run") == "erc":
+            earlier_open = True         # E2E 21/12 (c): a drawn schematic whose ERC has not run comes before Layout: Next says "Run ERC", never "Route the board" over a page that says ERC has not been run
         act = nxt.get("act") or "go:" + sid
         page = act[3:] if act.startswith("go:") and act[3:] in LABELS else sid       # the page the step is on (a blocked Outputs says "Route the board": Layout)
         what = nxt.get("label") or LABELS[sid]

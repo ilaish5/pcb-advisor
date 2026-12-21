@@ -151,9 +151,7 @@ def test_5_rules_ahead_of_route_says_why():
 
 def test_6_one_count_one_place():
     chat, idea = _js("chat.js"), _js("views/idea.js")
-    assert "wait in all: the full list is on the BOM page" in chat
-    assert "act: 'chat-confirm-idea'" in chat and "/api/idea/confirm" not in chat.split("onAct('chat-confirm-idea'")[1].split("\n")[0]
-    assert "guesses > 0 && !(S.idea && S.idea.confirmed)" in idea
+    assert "act: 'chat-confirm-idea'" not in chat and "Mark all guesses as checked" not in idea      # E2E 21/12 (c): one path, the Idea page's Confirm idea
     assert "typeof ideaOpenAsks === 'function' && !!ideaOpenAsks()" in chat
 
 

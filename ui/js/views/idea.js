@@ -275,25 +275,24 @@ function ideaNotices() {
   const conflicts = cs.length ? {k: 'idea:conflicts', type: 'problem', tone: 'warn', label: cs.length === 1 ? '1 conflict between requirements' : `${cs.length} conflicts between requirements`, title: 'Requirements that cannot both hold (Confirm stays available)', panel: ideaConflictsHTML()} : null;
   const nAssumed = ideaItems().filter(i => i.status === 'confirmed' && reqAssumed(i)).length;
   const assumed = nAssumed ? {k: 'idea:assumed', type: 'info', label: nAssumed === 1 ? "1 value is the agent's guess" : `${nAssumed} values are the agent's guesses`, title: ASSUMED_TIP,
-    panel: `<p>${esc(nAssumed === 1 ? "One requirement was accepted in bulk but is still the agent's guess" : nAssumed + " requirements were accepted in bulk but are still the agent's guesses")}. They do not stop you: you can confirm the idea and go on. ${esc(ASSUMED_TIP)} (Confirm on its row, or Mark all guesses as checked before the idea is confirmed).</p>`} : null;
+    panel: `<p>${esc(nAssumed === 1 ? "One requirement was accepted in bulk but is still the agent's guess" : nAssumed + " requirements were accepted in bulk but are still the agent's guesses")}. They do not stop you: you can confirm the idea and go on. ${esc(ASSUMED_TIP)} (Confirm on its row if you want it marked as yours).</p>`} : null;
   return noticeArea('idea', [nowChip('idea:changed', 'idea'), nowChip('idea:waiting', 'idea'), saved, stale, conflicts, assumed]);
 }
 const ideaTopHTML = () => ideaNotices() + ideaQuestionsHTML();       // F3: the draft bar is not here: it lives in the fixed dock below, so notices and questions coming and going never move it       // the notice area is first, under the header, like on every other page
 
 function ideaBulkHTML() {
   const {accept, dismiss} = ideaBulkCounts();
-  const guesses = ideaItems().filter(i => i.status === 'confirmed' && reqAssumed(i)).length;      // U08: Accept all leaves guesses behind: one click confirms them all
-  return accept > 0 || dismiss > 0 || (guesses > 0 && !(S.idea && S.idea.confirmed))       // E2E 21/12: never beside 'Idea: Confirmed' (it reads as a second confirm)
-    ? `<div class="req-bulk">${guesses > 0 && !(S.idea && S.idea.confirmed) ? btn(`Mark all guesses as checked (${guesses})`, {size: 'sm', kind: accept > 0 ? 'line' : 'pri', icon: 'check', act: 'confirm-guesses', title: 'The agent guessed these values and Accept all kept them as guesses. Confirm every one as yours.'}) : ''}${accept > 0 ? btn(`Accept all and save`, {size: 'sm', kind: 'pri', icon: 'check', act: 'accept-save', title: 'One click: agree to every proposal, and save the idea. The guesses stay marked as guesses.'}) + btn(`Accept all (${accept})`, {size: 'sm', kind: 'line', icon: 'check', act: 'accept-all', title: 'Agree to every proposed requirement, the proposed description and the proposed board constraints, including what the agent marked as an assumption. Items to re-check ("unverified") are not included: use Still true on each.'}) : ''}${dismiss > 0 ? btn(`Dismiss all (${dismiss})`, {size: 'sm', act: 'dismiss-all', title: 'Remove every proposed requirement and the proposed description. Board constraints and items to re-check ("unverified") stay.'}) : ''}</div>`
+  return accept > 0 || dismiss > 0       // E2E 21/12 (c): ONE path, Accept all then Confirm idea: no Accept-and-save, no bulk guess button (Confirm idea saves the draft too)
+    ? `<div class="req-bulk">${accept > 0 ? btn(`Accept all (${accept})`, {size: 'sm', kind: 'pri', icon: 'check', act: 'accept-all', title: 'Agree to every proposed requirement, the proposed description and the proposed board constraints, including what the agent marked as an assumption. Then press Confirm idea. Items to re-check ("unverified") are not included: use Still true on each.'}) : ''}${dismiss > 0 ? btn(`Dismiss all (${dismiss})`, {size: 'sm', act: 'dismiss-all', title: 'Remove every proposed requirement and the proposed description. Board constraints and items to re-check ("unverified") stay.'}) : ''}</div>`
     : '';
 }
 function draftBarHTML() {
   const D = (S && S.idea_draft) || {};
   if (D.active && (D.changes || 0) > 0) {        // a draft that differs from nothing is no draft: no bar (it appeared as "Draft · 0/1 change" while the agent worked)
     const open = ideaOpenCount();      // plain words: the proposals still to answer, never the internal count of every changed object
-    const said = (D.first ? 'Not saved yet' : 'Draft, not saved') + (open ? ` · ${open} ${open === 1 ? 'proposal' : 'proposals'} to accept` : ' · Save keeps it');
+    const said = (D.first ? 'Not saved yet' : 'Draft, not saved') + (open ? ` · ${open} ${open === 1 ? 'proposal' : 'proposals'} to accept` : ' · Confirm idea keeps it');
     return `<div class="idea-draft is-active" role="status">${dot('warn')}<span class="idea-draft-msg">${said}</span>
-      <span class="acts">${btn('Save', {size: 'sm', kind: 'line', act: 'draft-save', title: 'Make the draft the idea'})}${btn('Revert', {size: 'sm', act: 'draft-revert', title: 'Throw the draft away and go back to the last saved version'})}</span></div>`;
+      <span class="acts">${btn('Revert', {size: 'sm', act: 'draft-revert', title: 'Throw the draft away and go back to the last saved version'})}</span></div>`;
   }
   return '';
 }
@@ -301,7 +300,7 @@ function draftBarHTML() {
 // What the draft changed since the last Save: a quiet tag, so the student sees what Save would keep.
 // An agent proposal the student accepted reads "Accepted" (not "New"); one the student wrote reads "Added".
 function draftMark(kind, accepted) {
-  return kind ? tag(accepted ? 'Accepted' : kind === 'new' ? 'Added' : 'Changed', 'sig', 'Not saved yet: Save keeps it, Revert drops it') + ' ' : '';
+  return kind ? tag(accepted ? 'Accepted' : kind === 'new' ? 'Added' : 'Changed', 'sig', 'Not saved yet: Confirm idea keeps it, Revert drops it') + ' ' : '';
 }
 // An agent's assumption (the assumed field or "(assumed)" at the end of its text) stays marked, accepted or not, until the student edits
 // it or confirms that one item; Accept all alone does not make it theirs. The server drops the field and the mark on edit or confirm.
@@ -874,12 +873,6 @@ onAct('idea-restore', async (el, d) => {
     ideaRedraw();
     toast('Previous version is in the draft. Save it, or Revert.');
   }
-});
-onAct('accept-save', async () => {       // F3/C4: three decisions, one click
-  if (!(await ideaPost('/api/idea/items/accept-all', {include_assumed: true}))) return;
-  if (await ideaPost('/api/idea/draft/save', {})) toast('Accepted and saved');
-  else toast('Accepted, but not saved yet: press Save');
-  ideaRedraw();
 });
 onAct('accept-all', async () => {
   if (await ideaPost('/api/idea/items/accept-all', {include_assumed: true})) ideaRedraw();

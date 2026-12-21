@@ -173,7 +173,7 @@ function bomRow(l) {
     <td class="num">${l.dnp ? 'DNP' : q || '—'}</td>
     <td class="c-mdl">${bomModels(l)}</td>
     <td class="c-sup">${supCell}${supExtra}</td>
-    <td class="c-st">${tag(st.text, stTone, st.say + (stTone ? ' Click the Ref to open the details.' : ''))}${stTone && st.why ? `<span class="st-why" title="${esc(st.say)}">${esc(st.why)}</span>` : ''}${noteTag}${stAct}${l.role_finding ? tag('Check qty', 'warn', l.role_finding) : ''}${orphan ? tag('not on any sheet', 'warn', `${label} is on no schematic sheet. If it is not part of the design, delete it (Undo puts it back).`) : ''}</td>
+    <td class="c-st"><div class="st-stack">${tag(st.text, stTone, st.say + (stTone ? ' Click the Ref to open the details.' : ''))}${stTone && st.why ? `<span class="st-why" title="${esc(st.say)}">${esc(st.why)}</span>` : ''}${noteTag}${stAct}${l.role_finding ? tag('Check qty', 'warn', l.role_finding) : ''}${orphan ? tag('not on any sheet', 'warn', `${label} is on no schematic sheet. If it is not part of the design, delete it (Undo puts it back).`) : ''}</div></td>
     <td><div class="row-acts">${orphan ? btn('', {icon: 'trash', size: 'sm', title: `Delete ${label} from the BOM`, act: 'bom-delete', line: l.key}) : ''}${btn('', {icon: 'chat', size: 'sm', title: `Ask about ${label}`, act: 'ask-part', line: l.key})}${btn('', {html: BOM_SWAP, cls: 'icon', size: 'sm', title: 'Alternatives', 'aria-label': `Alternatives for ${label}`, act: 'alts', line: l.key})}</div></td></tr>`;
 }
 /* a line to buy with no part number and no supplier code (its row has "Find a part"); C19: two or more get one header button for all */
@@ -409,7 +409,7 @@ function bomHTML(container) {
     const text = agreed ? 'The idea is confirmed. The agent proposes the parts from it, and you approve them here.'
       : 'Confirm the idea first. The agent proposes the parts from it.';
     body = emptyState('No parts yet', text + (linked ? ' Or import the BOM you exported from Altium.' : ''),
-      (agreed ? btn('Propose parts from the idea', {kind: 'pri', act: 'bom-propose-parts', title: 'Ask the agent in the chat to propose the parts for your confirmed idea'}) : '') +
+      (agreed ? btn('Propose parts from the idea', {kind: 'pri', act: 'bom-propose-parts', title: 'Ask the agent in the chat to propose the parts for your confirmed idea', ...(typeof pending !== 'undefined' && pending ? {disabled: true, why: 'The agent is already working on a request: it can propose the parts when it has answered.'} : {})}) : '') +
       (linked ? btn('Import from Altium', {kind: agreed ? 'line' : 'pri', act: 'imp-open'}) : ''));
   } else {
     body = `<div class="bom-scroll"><table class="tbl rows bom-tbl"><thead><tr><th>Ref</th><th class="c-part">Part</th><th class="num">Qty</th>
@@ -637,7 +637,7 @@ onAct('bom-propose-missing', async (el, d) => {       // the role warning's one 
   const res = await api('/api/bom/propose-missing', {line: d.line});
   setState(res);
   render(true);
-  toast(`Proposed the missing refs for ${d.line}. Approve them in the chat.`);
+  toast(`Proposed the missing refs for ${d.line}. Approve them on this page.`);
 });
 onAct('bom-find-mpn',async (el, d) => {       // a line with no part number: one click asks the agent for a proposal card (approved as usual)
   const l = lineByKey(d.line || d.key);

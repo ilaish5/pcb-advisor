@@ -380,9 +380,18 @@ function propsHTML(ids) {
   const gone = ps.filter(p => p.status === 'rejected' && p.decided_by === 'superseded');       // UX 10: a newer card took their place; the student rejected nothing
   const goneLine = gone.length ? `<div class="prop-done no"><span>${icon('minus', 's')}</span><span>Replaced: ${gone.length} older ${gone.length === 1 ? 'change' : 'changes'} (a newer one took ${gone.length === 1 ? 'its' : 'their'} place)</span></div>` : '';
   // a delete is never part of Approve all: each pending delete is its own card (Delete / Keep), the rest is the group card
-  const pendDel = pending.filter(p => propDelete(p)), pendRest = pending.filter(p => !propDelete(p));
+  // E2E 21/12 (c): the BOM page is where the parts waiting for approval are shown (the whole list, one table); the chat only points to it. A diagram change stays a card here.
+  const pendBom = pending.filter(p => p.kind !== 'idea_diagram'), pendDia = pending.filter(p => p.kind === 'idea_diagram');
+  const pendDel = pendDia.filter(p => propDelete(p)), pendRest = pendDia.filter(p => !propDelete(p));
   return (done.length > 1 ? propGroupHTML(done, false) : done.map(diffHTML).join('')) +
-    other.map(diffHTML).join('') + goneLine + (pendRest.length > 1 ? propGroupHTML(pendRest, true) : pendRest.map(diffHTML).join('')) + pendDel.map(diffHTML).join('');
+    other.map(diffHTML).join('') + goneLine + (pendBom.length ? propBomLinkHTML() : '') +
+    (pendRest.length > 1 ? propGroupHTML(pendRest, true) : pendRest.map(diffHTML).join('')) + pendDel.map(diffHTML).join('');
+}
+/* One line instead of a second copy of the table: the total waiting (the same count the BOM page and the header say), and the way there. */
+function propBomLinkHTML() {
+  const all = (S.proposals || []).filter(p => p.status === 'pending' && p.kind !== 'idea_diagram');
+  if (!all.length) return '';
+  return `<div class="prop prop-link"><span>${esc(propGroupTitle(all))} waiting for your approval.</span> ${btn('Review on the BOM page', {size: 'sm', kind: 'line', act: 'stage-next', to: 'bom', nowid: 'bom:proposals', title: 'The proposed parts are listed on the BOM page: approve or dismiss them there'})}</div>`;
 }
 
 /* ---------- partial turns, denials, queue ---------- */
@@ -519,7 +528,7 @@ const CHAT_ACT_LABELS = {
 };
 /* Several chips of one kind are one chip with a count: "13 requirements proposed", never 13 green copies. */
 const CHAT_ACT_MANY = {
-  'idea.propose': n => `${n} requirements proposed`, 'idea.constrain': n => `${n} constraints proposed (Save on the Idea page to confirm)`,
+  'idea.propose': n => `${n} requirements proposed`, 'idea.constrain': n => `${n} constraints proposed (confirm them on the Idea page)`,
   'bom.propose': n => `${n} BOM proposals`, 'net.set_current': n => `${n} net currents proposed`,
 };
 /* What a chip may count: only what really happened, under its own verb. A constraint removed or changed is not "proposed"; a requirement the server
@@ -532,7 +541,7 @@ function chatActVerb(a) {
   return '';
 }
 const CHAT_ACT_VERB_MANY = {
-  'idea.constrain:update': n => `${n} constraints changed (Save on the Idea page to confirm)`, 'idea.constrain:remove': n => `${n} constraints removed (Save on the Idea page to confirm)`,
+  'idea.constrain:update': n => `${n} constraints changed (confirm them on the Idea page)`, 'idea.constrain:remove': n => `${n} constraints removed (confirm them on the Idea page)`,
   'idea.propose:kept': n => `${n} requirements already there, unchanged`,
 };
 /* The same groups in Hebrew: each count says what really happened (a kept requirement and a removed constraint are not "added"). */
@@ -557,7 +566,7 @@ function chatActsGrouped(list, warned) {
 /* A chip that names a part ("BOM proposal: R1") is a button: it opens the part, or the card that waits for it. Other chips stay text. */
 const CHAT_ACT_REF = /^bom\.propose\s*:\s*([A-Za-z]+\d+[A-Za-z0-9_]*)/i;
 const CHAT_ACT_NOTES = /^notes\.write\b/;      // the agent wrote notes.md: the chip opens it in the side sheet
-/* "(Save on the Idea page ...)": a real link from the same `now` record when the idea has changes waiting, else plain text */
+/* "(confirm them on the Idea page)": a real link from the same `now` record when the idea has changes waiting, else plain text */
 const CHAT_ACT_IDEA = /^idea\.(?:propose|constrain)\b/;
 function chatIdeaLink(kind, cls, label, tip) {
   const n = CHAT_ACT_IDEA.test(String(kind)) && typeof nowRecord === 'function' ? nowRecord('idea:waiting') : null;
@@ -572,7 +581,14 @@ function chatActChip(a, cls, tip, he) {
   return m ? `<button type="button" class="chat-act ${cls}" data-act="chat-act-open" data-ref="${esc(m[1])}" title="${esc(tip || 'Show it')}">${label}</button>`
     : `<span class="chat-act ${cls}" title="${esc(tip || a)}">${label}</span>`;
 }
+/* E2E 21/12 (c): the page says "6 idea proposals waiting"; the chat chip says the same words (the total waiting, not this turn's own count) */
+function chatIdeaTotalLabel(kind) {
+  const r = CHAT_ACT_IDEA.test(String(kind)) && typeof nowRecord === 'function' ? nowRecord('idea:waiting') : null;
+  return r && r.n ? String(r.label || '') : '';
+}
 function chatActGroupChip(g, he) {
+  const kind0 = String(g.a).split(/[:( ]/)[0], total = !he && kind0 === 'idea.propose' && !chatActVerb(g.a) && typeof chatIdeaTotalLabel === 'function' ? chatIdeaTotalLabel(kind0) : '';
+  if (total) return (typeof chatIdeaLink === 'function' && chatIdeaLink(kind0, 'ok', total)) || `<span class="chat-act ok">${esc(total)}</span>`;
   if (!g.n || g.n < 2) return chatActChip(g.a, 'ok', g.a, he);
   const kind = String(g.a).split(/[:( ]/)[0], many = he ? (CHAT_ACT_VERB_MANY_HE[g.key] || CHAT_ACT_MANY_HE[kind]) : (CHAT_ACT_VERB_MANY[g.key] || CHAT_ACT_MANY[kind]);
   const label = many ? many(g.n) : `${chatActLabel(kind, he)} ×${g.n}`;
@@ -633,7 +649,7 @@ function chatActLabel(a, he) {
   if (m[1] === 'idea.propose' && CHAT_KEPT.test(rest)) return 'Requirement already there, unchanged: ' + rest.replace(/\s*\(.*$/s, '');
   if (m[1] === 'idea.constrain') {         // "add h1 (proposed; the student confirms with Save)": the id is the tool's, the student reads what was done
     const op = (/^(add|update|remove)(?![a-z])/i.exec(rest) || [])[1];
-    return ({add: 'Constraint added', update: 'Constraint changed', remove: 'Constraint removed'}[(op || '').toLowerCase()] || 'Constraint proposed') + ' (Save on the Idea page to confirm)';
+    return ({add: 'Constraint added', update: 'Constraint changed', remove: 'Constraint removed'}[(op || '').toLowerCase()] || 'Constraint proposed') + ' (confirm them on the Idea page)';
   }
   return rest ? `${name}${name.endsWith(':') || /sheet$/.test(name) ? ' ' : ': '}${rest.length > 120 ? rest.slice(0, 120) + '…' : rest}` : name;
 }
@@ -744,12 +760,15 @@ function chatRefusedHTML(a, ctx) {
    line once the BOM holds them) */
 function chatAskAgainBtn(a, text) {
   if (!/^bom\.check:/.test(String(a))) return '';
+  const named = /^(.+?) named in the reply but in no BOM line/.exec(String(text || ''));       // E2E 21/12 (c): the note has one click: the agent sends the card, or says the part is not in the BOM
+  if (named) return btn('Ask the agent again', {kind: 'link', size: 'sm', act: 'ask-agent', ask: `Your reply names ${named[1]}, but no BOM line holds it. Send the BOM proposal card for it (all refs), or say plainly that it is not part of the BOM.`,
+    title: 'Sends this to the agent in the chat. You approve its cards as usual.'});
   const what = String(text || '').replace(/^the reply says these are set, but no BOM line or waiting card holds them:\s*/, '');
   return btn('Ask the agent again', {kind: 'link', size: 'sm', act: 'ask-agent', ask: `Your reply says these are set, but the BOM does not hold them: ${what}. Send the BOM proposal cards that set them (all refs), or say plainly what is not set.`,
     title: 'Sends this to the agent in the chat. You approve its cards as usual.'});
 }
 function chatWarnHTML(name, text, he) {
-  const s = String(text || '');
+  const s = String(text || '').replace(/\s*\(add it to the line's refs\)/g, '');       // the student cannot edit refs: the button asks the agent instead
   const head = `<b>${esc(name)} ${he ? '\u05d4\u05d5\u05d7\u05dc \u05e2\u05dd \u05d0\u05d6\u05d4\u05e8\u05d5\u05ea' : 'applied with warnings'}:</b> `;
   if (s.length <= 200) return `<span class="chat-act warn" title="Applied with warnings">${head}${esc(s)}</span>`;
   // E2E 21/12: several notes ("U1: ...; SW1: ...") fold to their count and the parts they name; the text of each is one click away
@@ -940,8 +959,7 @@ function msgHTML(m, undoTs) {
     const undo = m.ts === undoTs && ((m.applied || []).includes('idea.diagram.edit') || m.diagram_edit)
       ? `<div class="undo">${btn('Undo diagram change', {size: 'sm', icon: 'undo', act: 'undo-diagram', title: 'Undo diagram change'})}</div>` : '';
     // the agent thinks the idea is agreed: the student confirms with one click (no quote check)
-    const ready = (m.applied || []).includes('idea.ready') && S.idea && !S.idea.confirmed
-      ? `<div class="undo">${btn('Confirm it on the Idea page', {size: 'sm', kind: 'line', act: 'chat-confirm-idea', title: 'Opens the Idea page: its Confirm idea button is the one place the idea is confirmed'})}</div>` : '';       // E2E 21/12: one way to confirm, not three
+    const ready = '';       // E2E 21/12 (c): the Idea page's Confirm idea is the one way; the chat does not offer a second button
     // an applied result that carries a warning is amber and shows it in full: "done" must never hide what Altium or a check flagged
     const warned = m.warned || {};
     // a step held for the student's yes (consent refusal) with the one-click question showing is not a failure: the question is the answer
@@ -1292,7 +1310,13 @@ function chatStepsSync(st, steps) {
 }
 /* E2E 21/12: while the agent works (Propose parts, write the schematic) the PAGE says what it is doing now, from its tool calls (the same
    words the chat's working line shows), under the page title like the Altium steps' own progress; gone when the turn ends. The chat may be closed. */
+let pageAgentWas = false;
 function pageAgentSync() {
+  // E2E 21/12 (c): the page's own buttons that the agent's work disables (Propose parts) follow it: drawn again when it starts and when it ends
+  if (!!pending !== pageAgentWas) {
+    pageAgentWas = !!pending;
+    if (document.querySelector('#view [data-act="bom-propose-parts"]') && typeof render === 'function') setTimeout(() => render(true), 0);
+  }
   let el = document.getElementById('vh-agent');
   const head = document.querySelector('#view .vh .vh-t');
   if (!pending || !head) { if (el) el.remove(); return; }
@@ -1644,9 +1668,20 @@ const CHAT_SCRUB = [
   [/\bbom\.propose\b/g, 'BOM proposal'], [/\bstudent_said\b/g, 'your words'], [/\bchat\.ask\b/g, 'question'],
   [/\bp20\d{12,}\b/g, 'this proposal'], [/\bchecks\//g, 'the checks '], [/\b[\w-]+\.py\b/g, 'the tool'],
 ];
+/* E2E 21/12 (c): a finding in student text is named by its words; "(F-001)" after the words is dropped, a bare "F-001" becomes the words (or "a finding"). The id stays on the Findings page's chip. */
+const CHAT_FID_PAREN = /[ \t]*\(\s*F-\d+(?:\s*(?:,|;|\/|and)\s*F-\d+)*\s*\)/g;
+function chatFindingWords(id) {
+  const w = typeof lgName === 'function' ? lgName(id) : id;
+  return w && w !== id ? w : 'a finding';
+}
 function chatScrub(text) {
   let t = String(text || '');
   for (const [rx, to] of CHAT_SCRUB) t = t.replace(rx, to);
+  t = t.replace(CHAT_FID_PAREN, '').replace(/\bF-\d{3,}\b/g, id => chatFindingWords(id));
+  // E2E 21/12 (c): notes the student cannot act on are not said ("the denied command was not run again": the denied row under the message has its own words), and a note line is said once
+  t = t.replace(/\n*\((?:Not run|\u05dc\u05d0 \u05d4\u05d5\u05e8\u05e5): (?:the denied command was not run again|\u05d4\u05e4\u05e7\u05d5\u05d3\u05d4 \u05e9\u05e0\u05d3\u05d7\u05ea\u05d4)[^)\n]*\)/g, '');
+  const seenNote = new Set();
+  t = t.split('\n').filter(ln => { const k = ln.trim(); if (k.length < 25 || !/^(?:\(|Note:|\u05d4\u05e2\u05e8\u05d4:)/.test(k)) return true; if (seenNote.has(k)) return false; seenNote.add(k); return true; }).join('\n');
   const out = [];
   for (const ln of t.split('\n')) {
     if (/^\s*\|.*\|\s*$/.test(ln)) {                       // a table row: its cells, one bullet per row; the |---| line goes

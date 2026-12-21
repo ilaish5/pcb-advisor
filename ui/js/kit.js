@@ -403,7 +403,7 @@ function naOpen(page, k, flash) {
 /* A finding named by its words, its id after them (never the id alone: "F-001" told the student nothing) */
 function lgName(id) {
   const it = (((typeof S !== 'undefined' && S && S.ledger) || {}).items || []).find(i => i && i.id === id);
-  return it && it.title ? `${typeof lgPlain === 'function' ? lgPlain(it.title) : it.title} (${id})` : id;      // lgPlain: views/ledger.js
+  return it && it.title ? `${typeof lgPlain === 'function' ? lgPlain(it.title) : it.title}` : id;      // lgPlain: views/ledger.js. E2E 21/12 (c): the words only; the id is the page chip's, not student text
 }
 /* E2E 21/12: the trade words a student meets in the BOM, explained where they stand (a tooltip on the word itself) */
 const TERM_TIPS = {MPN: 'Manufacturer part number: the exact part, as its maker names it (the BOM orders by it)',
@@ -463,7 +463,9 @@ function proposalTable(rows, o) {
     PTBL_COLS.map(([, label, c]) => `<th class="${c}"${TERM_TIPS[label] ? ` title="${kesc(TERM_TIPS[label])}"` : ''}>${label}</th>`).join('') + (o.stack ? '' : '<th class="c-why">Why</th>') + (o.decided ? '<th class="c-act"><span class="sr">Actions</span></th>' : '');
   const total = rows.reduce((n, r) => n + (r.qty || 0), 0);
   const sum = total ? `<p class="ptbl-total muted">${lineCountText(rows.length, total)}</p>` : '';
-  return `${sum}<div class="ptbl-wrap${o.cls ? ' ' + kesc(o.cls) : ''}" tabindex="0" role="region" aria-label="Proposed parts"><table class="tbl ptbl"><thead><tr>${head}</tr></thead>` +
+  // E2E 21/12 (c): a column no row has a value in (a new part has no MPN yet) is not drawn: the table keeps its room for the columns that say something
+  const empty = PTBL_COLS.filter(([k, , c]) => c !== 'c-qty' && !rows.some(r => r[k] || r[k] === 0)).map(([, , c]) => ' ptbl-no-' + c).join('');
+  return `${sum}<div class="ptbl-wrap${o.cls ? ' ' + kesc(o.cls) : ''}" tabindex="0" role="region" aria-label="Proposed parts"><table class="tbl ptbl${empty}"><thead><tr>${head}</tr></thead>` +
     `<tbody>${rows.map(r => proposalRow(r, o.decided, o.stack)).join('')}</tbody></table></div>`;
 }
 

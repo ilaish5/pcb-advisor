@@ -67,6 +67,24 @@ def _card_claims(reply, real):
 _TOTAL = re.compile(r"\b(?:in total|altogether|so far|overall|in all|total|remaining|rest of|other|another|further|additional|extra)\b|בסך הכול|עד כה", re.I)
 
 
+_SIZE_SAID = re.compile(r"\b(about|around|roughly|approximately|~)\s*(\d+(?:\.\d+)?)\s*(?:x|\u00d7)\s*(\d+(?:\.\d+)?)\s*mm", re.I)
+
+
+def fix_board_size(reply, recommended):
+    """E2E 21/12 (c): a size the agent says ("about 55 x 45 mm") is the server's number (board_size_advice.recommended_mm, the one the Layout
+    page's button sets), never its own: a different "about W x H mm" in the reply is replaced by it. No server number: the reply stays."""
+    if not reply or not recommended or len(recommended) != 2:
+        return reply
+    w, h = float(recommended[0]), float(recommended[1])
+
+    def one(m):
+        a, b = float(m.group(2)), float(m.group(3))
+        if (abs(a - w) < 0.5 and abs(b - h) < 0.5) or (abs(a - h) < 0.5 and abs(b - w) < 0.5):
+            return m.group(0)
+        return f"{m.group(1)} {w:g} x {h:g} mm"
+    return _SIZE_SAID.sub(one, reply)
+
+
 def fix_card_counts(reply, applied, proposals, live=None):
     """The reply with its card count replaced by the number of cards the turn really created (the text was written before the actions ran).
     Only when it is unambiguous: exactly ONE sentence of the reply counts cards (a breakdown with a total later is left alone), it has one count,
@@ -400,7 +418,7 @@ MSG = {
     "schematic_ask_yes": {"en": "Yes, draw it", "he": "כן, תצייר"},
     "schematic_ask_no": {"en": "Not yet", "he": "עוד לא"},
     "acts_none": {"en": "No action ran in this reply", "he": "לא רצה שום פעולה בתשובה הזו"},
-    "fix_constraint": {"en": "(Note: a constraint change is only proposed. Place and the checks read the saved idea until you press Save on the Idea page)",
+    "fix_constraint": {"en": "(Note: a constraint change is only proposed. Place and the checks read the saved idea until you press Confirm idea on the Idea page)",
                        "he": "(הערה: שינוי באילוץ רק הוצע. Place והבדיקות קוראים את הרעיון השמור עד שתלחץ Save בדף הרעיון)"},
     "fix_button_off": {"en": "(Note: \"{label}\" is greyed out on the page right now, so it cannot be pressed yet. {why}.)",
                        "he": "(הערה: הכפתור \"{label}\" אפור בדף כרגע ואי אפשר ללחוץ עליו עדיין. {why}.)"},

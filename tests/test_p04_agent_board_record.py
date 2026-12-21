@@ -100,7 +100,7 @@ def test_a29_a_turn_that_applied_a_constraint_change_gets_the_only_proposed_line
     import turn_truth
     reply = "I'm changing the J2 constraint to the right edge. Next: press Place parts."
     en = turn_truth.closing_lines(reply, ["idea.constrain:update edge-J2-1 (proposed; the student confirms with Save)"], [], [])
-    assert any("only proposed" in x and "Save on the Idea page" in x for x in en)
+    assert any("only proposed" in x and "Confirm idea on the Idea page" in x for x in en)
     he = turn_truth.closing_lines(reply, ["idea.constrain:update edge-J2-1"], [], [], lang="he")
     assert any("Save" in x and "הוצע" in x for x in he)
     assert not any("only proposed" in x for x in turn_truth.closing_lines(reply, ["bom.propose:C1"], [], []))

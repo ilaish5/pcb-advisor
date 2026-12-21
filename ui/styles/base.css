@@ -272,7 +272,13 @@ tr.flash td{animation:flash 1.6s ease-out}   /* a row that has just appeared (a 
 .empty:has(.bom-pend-empty){max-width:min(96%,1000px);padding-top:24px;padding-bottom:24px}
 .bom-pend-empty{width:100%}
 .bom-pend-note .bom-pend{margin-top:6px}
-.bom-pend .ptbl-wrap{max-height:min(38vh,300px)}
+/* E2E 21/12 (c): the proposed parts on the BOM page are one table that fits the sheet at 1366 x 768: no box of its own, no sideways scroll; cells wrap, and the panel around it (one scroll) is taller than a plain notice */
+.bom-pend .ptbl-wrap{max-height:none;overflow:visible}
+.bom-pend .ptbl td{white-space:normal;overflow-wrap:anywhere}
+.bom-pend .ptbl td.c-mpn,.bom-pend .ptbl td.c-lcsc{white-space:nowrap;overflow-wrap:normal}
+.ptbl-no-c-mpn .c-mpn,.ptbl-no-c-mfr .c-mfr,.ptbl-no-c-pkg .c-pkg,.ptbl-no-c-lcsc .c-lcsc,.ptbl-no-c-val .c-val,.ptbl-no-c-role .c-role{display:none}
+.bom-pend .ptbl .c-role,.bom-pend .ptbl .c-val{min-width:0;max-width:none}
+.pv-status-panel:has(.bom-pend){max-height:64vh}
 .prop.batch>.prop-acts{position:sticky;top:0;z-index:3;background:var(--sheet);padding:6px 0;margin-bottom:6px}
 .bom-pend .prop-acts{position:sticky;top:-10px;z-index:3;background:var(--sunk);padding:6px 0}
 
