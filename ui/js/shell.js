@@ -197,8 +197,8 @@ function nowHeaderHTML(here, nextHtml) {
   const list = nowList();
   if (!list.length) return '';
   const v = nowView(list[0], here);
-  const dotc = `<span class="pv-dot ${v.tone}" aria-hidden="true"></span>`;
   const dup = v.go && nextHtml && String(nextHtml).includes('>' + esc(v.text) + '<') ? ' dup' : '';      // the Next button already says these words: the chip keeps them only for screen readers
+  const dotc = dup ? '' : `<span class="pv-dot ${v.tone}" aria-hidden="true"></span>`;      // and its dot goes with them: a dot beside no words says nothing (UI review 21/12)
   const head = v.go
     ? `<button type="button" class="vh-now-t link${dup}" data-act="stage-next" data-stage="${esc(here)}" data-to="${esc(v.go.to)}"${v.run ? ` data-run="${esc(v.run)}"` : ''} data-nowid="${esc(v.id)}" title="${esc(v.title)}">${esc(v.text)}</button>`
     : v.own ? `<button type="button" class="vh-now-t link${dup}" data-act="now-open" data-nowid="${esc(v.id)}" title="${esc(v.title)}">${esc(v.text)}</button>`       // C48: on its own page the words open the notice that answers them
@@ -270,7 +270,7 @@ function navHTML() {
       {label: 'New project', act: 'newproj', icon: 'plus'}, 'sep',        // first: one click, whatever the number of projects below it
       ...PROJECTS.map(p => ({label: p.title || p.name, attrs: {proj: p.name}, checked: p.name === PROJECT})), 'sep',
       PROJECTS.length > 1 ? {label: 'Archive this project', act: 'archive-project', icon: 'file', title: 'Moves it to the Archived group below; nothing is deleted'} : null,
-      {label: 'Download activity report (zip)', act: 'report-project', icon: 'file'},
+      {label: 'Download activity report (zip)', act: 'report-project', icon: 'file', title: 'For the developer: one zip of this project with the setup check; nothing is sent anywhere'},
       {label: 'Export activity log (zip)', act: 'activity-export', icon: 'file', title: 'Everything in this project in time order: your actions, the chat, every agent tool call and Altium run'},
       PROJECTS_ARCHIVED.length ? {html: projArchivedHTML()} : null]);
   const here = mainView();

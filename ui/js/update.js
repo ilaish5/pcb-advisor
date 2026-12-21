@@ -144,7 +144,7 @@ function aboutHTML() {
   if (!ABOUT) return loadingLine('Loading');
   if (ABOUT.error) return errorLine('read the usage', ABOUT.error);
   const v = ABOUT.version || {}, u = (UPD && UPD.state === 'done') ? UPD : (v.update || {});
-  const s = ABOUT.summary || {}, o = ABOUT.outputs || {counts: {}};
+  const s = ABOUT.summary || {};      // no Outputs row: the Outputs page says which files are out of date, in its own words (UI review 21/12)
   const ver = v.commit ? `${v.commit} (${(v.date || '').slice(0, 10)}, ${v.branch})` : 'not a git install';
   const upd = u.behind > 0 ? `${plural(u.behind, 'new change')} waiting` : (u.error ? `could not check: ${u.error}` : (u.reason || 'not checked yet'));
   const rows = [['Version', ver], ['Updates', upd, false]];
@@ -156,7 +156,5 @@ function aboutHTML() {
     const top = Object.entries(s.scripts || {}).slice(0, 5).map(([k, n]) => `${k} ${n}`).join(', ');
     if (top) rows.push(['Scripts run', top]);
   } else rows.push(['Agent turns', 'none recorded in this project yet']);
-  const oc = Object.entries(o.counts || {}).map(([k, n]) => `${n} ${k}`).join(', ');
-  if (oc) rows.push(['Outputs', oc]);
   return kv(rows) + `<p class="set-foot">${btn('Check for updates', {kind: 'line', size: 'sm', act: 'update-check'})}</p>`;
 }

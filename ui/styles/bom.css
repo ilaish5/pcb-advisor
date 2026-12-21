@@ -32,6 +32,8 @@ tr.ptr.flash td{background:var(--sig-soft);transition:background .3s}
 .bom-tbl td.c-mdl .mic{width:24px;height:24px}
 .bom-tbl td.c-mdl .mic-g{width:19px;height:19px}
 .bom-tbl td.c-sup{white-space:nowrap}
+.bom-tbl td.c-st{white-space:normal;min-width:9rem}      /* UI review 21/12: the status note wraps under its tag, so Confirm pins stays in view at 1366 px with the chat open */
+.bom-tbl td.c-st .tag,.bom-tbl td.c-st .btn{white-space:nowrap}
 .bom-tbl td.c-sup .tag+.tag{margin-left:4px}
 .sup-btn{display:inline-flex;padding:0;border:0;background:none;border-radius:var(--r-sm);cursor:pointer;font:inherit}
 .sup-btn:hover .tag{box-shadow:0 0 0 1px var(--line-2)}

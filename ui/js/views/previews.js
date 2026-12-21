@@ -331,19 +331,19 @@ const pvZoomHTML = kind => `<div class="pv-zoom" role="group" aria-label="Zoom">
 
 /* ---------- the Altium step buttons: the click is the consent (the agent asks in words instead) ---------- */
 const PV_STEPS = {
-  draw: {url: '/api/altium/draw-schematic', page: 'sch', doing: 'Drawing', ask: 'Replacing redraws every sheet that already has a drawing, from the netlist: edits you made by hand in Altium are lost; each file as it is now is copied to .advisor-backup first.', label: 'Draw in Altium', again: 'Replace the existing drawing', busy: 'Altium is drawing the schematic. It may take a minute and flash while it works.',
-         title: 'Altium draws the netlist on the schematic sheet, with the parts from the project library, and the saved sheet is checked against the netlist. Any file it changes is copied to .advisor-backup first.'},
-  place: {url: '/api/altium/place', page: 'pcb', doing: 'Placing', ask: 'Replacing removes the copper on the board and places the parts again from the plan. A part you moved by hand in Altium and saved stays where you put it; the others are placed around it. The file as it is now is copied to .advisor-backup first.', label: 'Place parts', again: 'Replace the existing placement', busy: 'Altium is placing the parts. It may take a minute and flash while it works.',
-          title: 'Altium places the parts of the netlist on the PcbDoc, and makes the board outline from the board size when there is none. The saved board is checked. The PcbDoc is copied to .advisor-backup first.'},
-  route: {url: '/api/altium/route', page: 'pcb', doing: 'Routing', ask: 'Routes again: the nets you routed by hand in Altium and saved are kept, the others are routed anew; the file as it is now is copied to .advisor-backup first.', askLose: 'Routes again and removes every track, via and pour, the nets you routed by hand included (on this board the rest cannot be routed around them); the file as it is now is copied to .advisor-backup first.', label: 'Route board', again: 'Route again (nets you routed by hand are kept)', againLose: 'Route again (nets you routed by hand are removed)', busy: 'Altium is routing the board. Altium will flash while it works.',
-          title: 'Draws the tracks and vias on the placed board, plus a ground pour when it can, then checks the result with the design rule check. The PcbDoc is copied to .advisor-backup before it draws, and put back if a check fails.'},
+  draw: {url: '/api/altium/draw-schematic', page: 'sch', doing: 'Drawing', ask: 'Replacing redraws every sheet that already has a drawing, from the netlist: edits you made by hand in Altium are lost; each file as it is now is copied to the backup folder of the project first.', label: 'Draw in Altium', again: 'Replace the existing drawing', busy: 'Altium is drawing the schematic. It may take a minute and flash while it works.',
+         title: 'Altium draws the netlist on the schematic sheet, with the parts from the project library, and the saved sheet is checked against the netlist. Any file it changes is copied to the backup folder of the project first.'},
+  place: {url: '/api/altium/place', page: 'pcb', doing: 'Placing', ask: 'Replacing removes the copper on the board and places the parts again from the plan. A part you moved by hand in Altium and saved stays where you put it; the others are placed around it. The file as it is now is copied to the backup folder of the project first.', label: 'Place parts', again: 'Replace the existing placement', busy: 'Altium is placing the parts. It may take a minute and flash while it works.',
+          title: 'Altium places the parts of the netlist on the board file, and makes the board outline from the board size when there is none. The saved board is checked. The board file is copied to the backup folder of the project first.'},
+  route: {url: '/api/altium/route', page: 'pcb', doing: 'Routing', ask: 'Routes again: the nets you routed by hand in Altium and saved are kept, the others are routed anew; the file as it is now is copied to the backup folder of the project first.', askLose: 'Routes again and removes every track, via and pour, the nets you routed by hand included (on this board the rest cannot be routed around them); the file as it is now is copied to the backup folder of the project first.', label: 'Route board', again: 'Route again (nets you routed by hand are kept)', againLose: 'Route again (nets you routed by hand are removed)', busy: 'Altium is routing the board. Altium will flash while it works.',
+          title: 'Draws the tracks and vias on the placed board, plus a ground pour when it can, then checks the result with the design rule check. The board file is copied to the backup folder of the project before it draws, and put back if a check fails.'},
   drc: {url: '/api/altium/drc', page: 'pcb', doing: 'Checking', label: 'Check board', busy: 'Altium is checking the board against every design rule. It may take a minute and flash while it works.',
-         title: "Runs Altium's design rule check on the PcbDoc and keeps the answer. Nothing on the board is changed."},
+         title: "Runs Altium's design rule check on the board file and keeps the answer. Nothing on the board is changed."},
   erc: {url: '/api/altium/erc', page: 'sch', doing: 'Checking', label: 'Check in Altium', busy: "Altium is running its own electrical rules check (Compile) on the schematic. It may take a minute and flash while it works.",
         title: "Runs Altium's own electrical rules check on the schematic and shows what Altium says, read from the report file it writes. Nothing in your project is changed."},
   /* Rules (Rules page) and outputs (Outputs page) run the same machinery: the live list, Stop, and the answer after a reload. They never replace. */
   rules: {url: '/api/altium/import-rules', page: 'rules', doing: 'Applying', label: 'Apply rules in Altium', busy: 'Altium is applying the rules. It may take a minute and flash while it works.',
-          title: 'Puts these rules into the linked PcbDoc by name; your own rules stay. The PcbDoc is copied to .advisor-backup first.',
+          title: 'Puts these rules into the linked board file by name; your own rules stay. The board file is copied to the backup folder of the project first.',
           after: () => { if (typeof loadRules === 'function') loadRules(true); }},
   outputs: {url: '/api/altium/run-outjob', page: 'outputs', doing: 'Generating', label: 'Generate outputs in Altium', busy: 'Altium is generating the outputs. It may take a minute and flash while it works.',
             title: 'Altium runs the project OutJob: Gerber, NC drill, BOM and pick and place go into its outputs folder. Ours is added to the project first when it has none.',
@@ -516,7 +516,7 @@ function pvUnsyncedBtns(n) {       // the refusal of Draw with saved edits not t
   if (!n || !n.unsyncedOffer) return '';
   return btn('Update from Altium', {size: 'sm', kind: 'pri', act: 'alt-update-now', title: 'Takes your saved changes in Altium into the netlist (shows what changes first)'}) +
     btn('Draw anyway (your changes are lost)', {size: 'sm', kind: 'line', act: 'altium-step', step: 'draw', replace: '1', discardunsynced: '1', disabled: pvBusy ? true : undefined,
-      title: 'Draws the schematic again from the system\'s netlist: the changes you saved in Altium are not in it and are lost (the old file is kept in .advisor-backup)'});
+      title: 'Draws the schematic again from the system\'s netlist: the changes you saved in Altium are not in it and are lost (the old file is kept in the backup folder of the project)'});
 }
 const pvSitusBtn = rest => rest.situs ? btn(rest.situs, {kind: 'line', act: 'altium-step', step: 'route', situs: '1', disabled: pvBusy ? true : undefined,
   title: "Altium's own autorouter routes the open nets with everything already routed locked; our router then closes what it leaves. If the result is not clean (open nets, shorts, clearance, planes), your board is put back as it is now."}) : '';
@@ -626,7 +626,7 @@ function pvNoteActs(n, page, inRow) {       // the buttons of a step's answer; i
       title: 'Routes every net that can be routed, keeps those tracks, and leaves ' + n.partial.join(', ') + ' unrouted for you to finish in Altium'}) : '') +
     (n.sizeOffer ? pvSizeBtn(n.sizeOffer, n.sizePrimary) : '') +
     (n.fullOffer ? btn('Place everything again', {size: 'sm', kind: 'pri', act: 'altium-step', step: 'place', replace: '1', ignorehand: '1', disabled: pvBusy ? true : undefined,
-      title: 'Places every part anew, the parts you moved by hand too, and removes the routing (the board as it is now is copied to .advisor-backup first)'}) : '') +
+      title: 'Places every part anew, the parts you moved by hand too, and removes the routing (the board as it is now is copied to the backup folder of the project first)'}) : '') +
     (n.kind === 'bad' && n.step && PV_STEPS[n.step] && PV_STEPS[n.step].again && !n.replace && !n.again && !n.closeOffer && !n.saveOffer && !n.reloadOffer && !n.unsyncedOffer && !n.outcome && !n.fullOffer && !n.sizeOffer && !n.partial
       ? btn('Try again', {size: 'sm', kind: 'pri', act: 'altium-step', step: n.step, replace: typeof pvLastRun !== 'undefined' && (pvLastRun[n.step] || {}).replace ? '1' : undefined, disabled: pvBusy ? true : undefined}) : '') +       // C40: a failed run always has a way on: the same run again, never a replace the student did not ask for
     ((n.replace || n.again) ? btn(n.againLabel || pvAgainOf(n.replace || n.again), {size: 'sm', kind: 'line', act: 'altium-step', step: n.replace || n.again, replace: '1', disabled: pvBusy ? true : undefined}) : '') +
@@ -634,7 +634,7 @@ function pvNoteActs(n, page, inRow) {       // the buttons of a step's answer; i
       title: 'Closes the stuck Altium (anything unsaved in it is lost), opens it again and runs this step again'}) : '') +
     (n.ignoreHand ? pvIgnoreBtn(n.ignoreHand) : '') +
     (n && (n.step === 'place' || n.step === 'route') && n.kind !== 'bad' && typeof S !== 'undefined' && S && S.previous_placement && S.previous_placement.made ? btn('Back to the previous placement', {size: 'sm', kind: 'line', act: 'altium-place-back', disabled: pvBusy ? true : undefined,
-      title: 'Brings back the board as it was before the placement of ' + S.previous_placement.made + (n.step === 'route' ? '; this also removes the routing just made;' : ', its routing too;') + ' the board as it is now is copied to .advisor-backup first, so the same button leads forward again'}) : '') +
+      title: 'Brings back the board as it was before the placement of ' + S.previous_placement.made + (n.step === 'route' ? '; this also removes the routing just made;' : ', its routing too;') + ' the board as it is now is copied to the backup folder of the project first, so the same button leads forward again'}) : '') +
     btn(n.replace ? 'Keep it' : 'Dismiss', {size: 'sm', kind: n.replace ? 'pri' : 'line', act: 'altium-step-dismiss', page});
 }
 /* live 17/12: the way back to the earlier board stays after a reload (the step answer that also offers it is gone then): one quiet menu */
@@ -1130,7 +1130,7 @@ onAct('altium-place-back', async el => {
   try { prev = await api('/api/altium/previous-placement', undefined, {soft: true}); } catch (err) { prev = null; }
   if (!prev || !prev.offer) { toast('There is no earlier placement to go back to.'); return; }
   if (prev.changed && !(await askConfirm({title: 'Back to the previous placement?',
-    text: `The board changed after that placement: going back removes ${prev.what}. The board as it is now is copied to .advisor-backup first, and the same button brings it back.`,
+    text: `The board changed after that placement: going back removes ${prev.what}. The board as it is now is copied to the backup folder of the project first, and the same button brings it back.`,
     confirm: 'Go back'}))) return;
   if (pvBusy || pvChecking) return;
   pvChecking = true;       // a second click (or a step button) does nothing while Altium puts the board back
@@ -1161,7 +1161,7 @@ function pvCloseRetryAsk(step, d, outline, last) {
   const n = pvAsksFirst(step, false, outline) ? outline.parts : 0;
   const replace = n > 0 || !!(last && last.replace);
   const ask = step === 'place' && last && last.ignoreHand
-    ? 'Replacing removes the copper on the board and places every part anew, the parts you moved by hand too. The file as it is now is copied to .advisor-backup first.'
+    ? 'Replacing removes the copper on the board and places every part anew, the parts you moved by hand too. The file as it is now is copied to the backup folder of the project first.'
     : pvAskOf(step);
   const also = replace ? ' ' + (n ? `The board holds ${n === 1 ? '1 placed part' : n + ' placed parts'}, and the new placement replaces it. ` : '') + ask : '';
   const place = replace && step === 'place';

@@ -399,7 +399,7 @@ function dfmGuideHTML(empty) {
   const unfinished = !!held || (!!open && (typeof outBoardKind !== 'function' || outBoardKind() === 'unfinished'));      // the board is not finished: JLC would reject what is uploaded
   const next = unfinished && typeof nowList === 'function' ? nowList()[0] : null;
   const steps = [
-    dfmStep('Get the Gerber zip', zipBtn, (held ? `<p class="muted dfm-zip-why">The zip is held back: the reason is on Outputs.</p>` : '') + dfmZipBody(), {done: !lock && !(dfmZip.missing || []).some(m => m.level === 'problem')}),
+    dfmStep('Get the Gerber zip', zipBtn, (held ? `<p class="muted dfm-zip-why">${esc(held)}</p>` : '') + dfmZipBody(), {done: !lock && !(dfmZip.missing || []).some(m => m.level === 'problem')}),
     dfmStep('Open jlcdfm.com and sign in', lock ? btn('Open jlcdfm.com', {kind: 'line', size: 'sm', disabled: true, title: lockWhy}) : `<a class="btn line sm" href="${DFM_JLC}" target="_blank" rel="noopener"><span>Open jlcdfm.com</span>${icon('ext', 's')}</a>`,
       lockNote + '<p>Use your own JLCPCB account. The advisor never asks for your password.</p>', {outside: true}),
     dfmStep('Upload and run the checks', '', lockNote + '<p>Upload the zip and run PCB DFM. For assembly, also run SMT DFM with the BOM and CPL. Then export the PDF report.</p>', {outside: true}),
