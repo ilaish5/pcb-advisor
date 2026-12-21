@@ -71,7 +71,7 @@ import rule_kinds  # noqa: E402
 import rules as rules_mod  # noqa: E402
 import runlog  # noqa: E402
 import store  # noqa: E402
-from names_text import names_list  # noqa: E402
+from names_text import names_list, sentence  # noqa: E402
 import violation_pairs as vp  # noqa: E402
 import workspace  # noqa: E402
 from altium import AltiumReadError, foreground, layout, registry, winproc  # noqa: E402
@@ -93,6 +93,12 @@ _lock = threading.Lock()
 
 class BridgeError(ValueError):      # a ValueError, so apply_actions reports it as a refused action
     pass
+
+
+def _then(text, more):
+    """One sentence, then the next: `text` ends in a period before `more` is added (live 21/12: "...or use fewer parts The board ...")."""
+    more = str(more or "").strip()
+    return sentence(text) + (" " + more if more else "")
 
 
 UNSAVED_HOW = " Press Save in Altium here, or click the PCB tab in Altium and press Ctrl+S, then run the step again."
@@ -3330,7 +3336,7 @@ def _half_sheets(exc, project, prj, docs):
     """After a sheet draw stopped: close the half-drawn sheets without saving, or offer one click (Reload the sheets from disk)."""
     try:
         run_commands([("PROJECT", str(prj))] + [("REVERT", str(d)) for d in docs])
-        return BridgeError(str(exc) + " The unfinished sheet was closed in Altium without saving; the file on disk is as it was.")
+        return BridgeError(_then(str(exc), "The unfinished sheet was closed in Altium without saving; the file on disk is as it was."))
     except BridgeError:
         _RELOAD_SHEETS[project] = [str(d) for d in docs]
         err = BoardHalfChanged(_cause_words(exc) + " Altium could not close the half-drawn sheet from here. Click Reload the sheets from disk (it "
@@ -3679,8 +3685,8 @@ def resize_outline(project, width_mm=None, height_mm=None, replace=False):
         restored = _restore(prj, pcb, backup)
     _log(project, "resize-outline", box=box, old_box=old, backup=backup, outside=outside, problems=problems, warnings=warnings, restored=restored)
     if problems:
-        raise BridgeError("The board was resized but did not check out: " + "; ".join(problems[:4])
-                          + (" The board file was put back as it was before (backup kept)." if restored else f" The backup is in {backup}."))
+        raise BridgeError(_then("The board was resized but did not check out: " + "; ".join(problems[:4]),
+                          (" The board file was put back as it was before (backup kept)." if restored else f" The backup is in {backup}.")))
     return {"box": box, "old_box": old, "backup": backup, "outside": outside, "warnings": warnings, "problems": problems, "restored": restored}
 
 
@@ -4154,11 +4160,13 @@ def place_on(prj, pcb, pcblib, parts, size=None, clearance_mm=0.0, replace=False
         plan = layout.plan_placement(parts + holes, fps, outline, clearance_mm=clearance_mm, connector_dirs=connector_dirs,
                                      edge_copper_mm=edge_copper_mm, rules=rules)
     if plan["errors"]:
-        err = BridgeError("The parts cannot be placed: " + "; ".join(plan["errors"][:6]))
-        if plan.get("size_offer"):
-            err.size_offer = list(plan["size_offer"])          # the page offers the recommended size on the resize button
-            if size and not placeholder and abs(size[0] * size[1] - (outline[2] - outline[0]) * (outline[3] - outline[1])) > 1.0:
-                err.args = (str(err) + f" (the board file's outline is the one measured; the idea says {layout.size_words(size)})",)
+        msg = "The parts cannot be placed: " + "; ".join(plan["errors"][:6])
+        offer = plan.get("size_offer")
+        if offer and size and not placeholder and abs(size[0] * size[1] - (outline[2] - outline[0]) * (outline[3] - outline[1])) > 1.0:
+            msg += f" (the board file's outline is the one measured; the idea says {layout.size_words(size)})"
+        err = BridgeError(sentence(msg))              # one sentence, ended: what the page or the server adds after it starts a new one
+        if offer:
+            err.size_offer = list(offer)          # the page offers the recommended size on the resize button
         raise err
     if routing_said:
         if kept:
@@ -4179,7 +4187,7 @@ def place_on(prj, pcb, pcblib, parts, size=None, clearance_mm=0.0, replace=False
             raise
         except BridgeError as exc:           # a stack-up that failed halfway must not leave the file changed
             back = _restore(prj, pcb, backup) if backup else False
-            raise BridgeError(str(exc) + (" The board file was put back as it was before (backup kept)." if back else f" The backup is in {backup}.")) from exc
+            raise BridgeError(_then(str(exc), " The board file was put back as it was before (backup kept)." if back else f" The backup is in {backup}.")) from exc
     links = _sch_links(prj)
     parts = [dict(p, uid=links[p["ref"]][0], sheet=links[p["ref"]][1]) if p["ref"] in links else p for p in parts]
     try:                                                 # did somebody already draw the outline? (it is then never touched)
@@ -4196,8 +4204,8 @@ def place_on(prj, pcb, pcblib, parts, size=None, clearance_mm=0.0, replace=False
         saved = read_pcbdoc(pcb, geometry=True)
     except (AltiumReadError, OSError) as exc:
         back = _restore(prj, pcb, backup) if backup else False
-        raise BridgeError(f"Placed and saved, but the PcbDoc could not be read back: {exc}"
-                          + (" The board file was put back as it was before (backup kept)." if back else f" The backup is in {backup}.")) from exc
+        raise BridgeError(_then(f"Placed and saved, but the PcbDoc could not be read back: {exc}",
+                                " The board file was put back as it was before (backup kept)." if back else f" The backup is in {backup}.")) from exc
     ph.go("Checking the placement against the plan and the netlist")
     found = layout.verify_layout(saved, parts, outline, clearance_mm, places=plan["places"], footprints=fps, edge_copper_mm=edge_copper_mm)
     # Keep: what was on the board before and still is never undoes the write, it is a warning; what the write cured (a part moved out of the way) is not said
@@ -4908,7 +4916,7 @@ def route_on(prj, pcb, replace=False, seconds=None, keep_partial=False, pitch=0.
         # the board shape and the stack-up are written to the file before the route is drawn: the backup goes back, not just a close
         back = _restore(prj, pcb, res["backup"]) if res.get("backup") else False
         if back:
-            raise BridgeError(str(exc) + " The board file was put back as it was before (backup kept).") from exc
+            raise BridgeError(_then(str(exc), " The board file was put back as it was before (backup kept).")) from exc
         raise _half_changed(exc, prj, pcb, "routed", f" The backup is in {res['backup']}.") from exc
     res["written"] = True
     ph.go("Reading the board back and checking the copper in Altium")
@@ -4932,8 +4940,8 @@ def route_on(prj, pcb, replace=False, seconds=None, keep_partial=False, pitch=0.
     except (BridgeError, AltiumReadError, OSError) as exc:
         res["restored"] = _restore(prj, pcb, res["backup"])
         res["problems"] = [f"after drawing, the board could not be read back or checked ({exc})"]
-        res["summary"] = res["problems"][0] + (" The board file was put back as it was before (backup kept)." if res["restored"]
-                                              else f" The backup is in {res['backup']}.")
+        res["summary"] = _then(res["problems"][0], " The board file was put back as it was before (backup kept)." if res["restored"]
+                               else f" The backup is in {res['backup']}.")
         res["written"] = True
         return res
     after = _drc_counts(drc)
@@ -4964,8 +4972,8 @@ def route_on(prj, pcb, replace=False, seconds=None, keep_partial=False, pitch=0.
             except (BridgeError, AltiumReadError, OSError) as exc:
                 res["restored"] = _restore(prj, pcb, res["backup"])
                 res["problems"] = [f"the {pour_net} pour broke the rules and taking it off failed ({exc})"]
-                res["summary"] = res["problems"][0] + (" The board file was put back as it was before (backup kept)." if res["restored"]
-                                                      else f" The backup is in {res['backup']}.")
+                res["summary"] = _then(res["problems"][0], " The board file was put back as it was before (backup kept)." if res["restored"]
+                                       else f" The backup is in {res['backup']}.")
                 return res
             else:
                 after2 = _drc_counts(drc2)
@@ -5366,7 +5374,7 @@ def route_pcb(project, replace=False, keep_partial=False, keep_hand=True):
                         and all(_partial_ok(p) for p in res["problems"]))        # the student asked for it: tracks stay, the answer names the open nets
     if not partial_kept and (res["problems"] or res["failed"] or not res["written"]):
         err = BridgeError(res["summary"] if not res["written"] else
-                          "The route does not check out: " + "; ".join(res["problems"][:5])
+                          sentence("The route does not check out: " + "; ".join(res["problems"][:5]))
                           + f" Altium DRC, every rule: {res.get('drc_line') or 'unchecked'}."
                           + (" The board file was put back as it was before (backup kept)." if res["restored"]
                              else f" Tracks stay on the board (partial, as agreed); backup in {res['backup']}." if keep_partial
@@ -7218,7 +7226,7 @@ def build_library(project, fetch=True):
             else:
                 note += f" {lp['intlib'].name} could NOT be added back to {prj.name}: add it in Altium (Projects panel, Add Existing to Project)."
         _log(project, "build-library", error=str(exc), backup=backup, restored=note)
-        raise BridgeError(f"{exc} {note}") from exc
+        raise BridgeError(_then(str(exc), note)) from exc
     report_progress(progress.make(f"Step {done_steps + 3} of {steps}: checking the library and adding it to the Altium project", phase=done_steps + 3, phases=steps))
     installed = any(ln.startswith("INSTALLED yes") for ln in log)
     intlib = lp["intlib"]

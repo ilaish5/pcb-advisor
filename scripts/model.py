@@ -388,6 +388,14 @@ def _build(project=None, session=None):
         exports_list = [{"name": f.name, "size": f.stat().st_size,
                          "modified": dt.datetime.fromtimestamp(f.stat().st_mtime).isoformat(timespec="seconds")}
                         for f in sorted(exp_dir.iterdir()) if f.is_file()]
+        try:                                     # a JLC zip older than the outputs it is made from says so on its row
+            import jlc_upload
+            zips = {jlc_upload.order_zip_path(project).name, jlc_upload._zip_path(project).name}
+            for e in exports_list:
+                if e["name"] in zips and jlc_upload.zip_stale(project, exp_dir / e["name"]):
+                    e["zip_stale"] = jlc_upload.ZIP_STALE_WHY
+        except Exception:                        # noqa: BLE001 - a courtesy mark, never a failure of the state
+            pass
         try:                                     # where each file came from and whether it still matches the design
             import lineage
             rows = lineage.by_name(project)

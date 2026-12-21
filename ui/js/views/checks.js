@@ -367,6 +367,8 @@ function dfmZipBody() {
   const url = `/api/export/${encodeURIComponent(z.zip)}?${q()}`;
   let out = `<p class="dfm-zip"><span class="m">${esc(z.zip)}</span><span>${(z.files || []).length} files, written <time datetime="${esc(z.generated)}" title="${esc(outFull(z.generated))}">${esc(outAgo(z.generated))}</time></span>` +
     `<a class="btn icon sm" href="${esc(url)}" download="${esc(z.zip)}" title="Download ${esc(z.zip)}" aria-label="Download ${esc(z.zip)}">${icon('download')}</a></p>`;
+  const old = gaps.find(m => m.layer === 'Out of date');        // live 21/12: a zip older than the outputs is said here too, not only on Outputs
+  if (old) out += `<p class="dfm-zip-stale">${tag('Out of date', 'warn')} ${esc(old.why)}</p>`;
   out += dfmNames((z.files || []).map(f => f.name));
   const geoSkip = (z.content_check && z.content_check.geometry_not_checked) || [];
   if (geoSkip.length) out += `<p class="muted">Not checked for mask webs, copper to NPTH and copper to the edge: ${geoSkip.map(esc).join('; ')}.</p>`;

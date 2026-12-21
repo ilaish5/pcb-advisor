@@ -20,6 +20,7 @@ import os
 import pathlib
 import re
 import sys
+import time
 import zipfile
 from typing import Any
 
@@ -519,6 +520,10 @@ def zip_info(project: str) -> dict[str, Any]:
         info["missing"].insert(0, {"layer": "Connections", "ext": path.name, "level": "problem", "why": "Do not send this zip: " + _single_pin_words(single)
                                    + " Connect the other end of each, or mark the pin as NC when it is meant to stay open, then make the zip again."})
         info["complete"] = False
+    if zip_stale(project, path) or zip_stale(project):
+        info["missing"].insert(0, {"layer": "Out of date", "ext": path.name, "level": "problem", "why": ZIP_STALE_WHY})
+        info["complete"] = False
+        info["stale"] = True
     return info
 
 
@@ -596,6 +601,54 @@ def gerber_zip(project: str) -> dict[str, Any]:
 
 def order_zip_path(project: str) -> pathlib.Path:
     return workspace.project_dir(project) / "exports" / f"{workspace.safe_name(project)}_jlc_order.zip"
+
+
+ZIP_SLACK_S = 5.0       # the BOM and CPL are written a moment before the zip that holds them
+
+
+_NEWEST = {}            # project -> (when asked, newest Gerber/drill time): one walk of the outputs folder serves one state build
+
+
+def _gerbers_newest(project: str) -> float:
+    hit = _NEWEST.get(project)
+    if hit and time.monotonic() - hit[0] < 2.0:
+        return hit[1]
+    try:
+        found = find_set(project)
+        newest = max((st.st_mtime for _, st in found["gerbers"] + found["drills"]), default=0.0)
+    except Exception:       # noqa: BLE001 - no outputs to read
+        newest = 0.0
+    _NEWEST[project] = (time.monotonic(), newest)
+    return newest
+
+
+def _sources_newest(project: str, with_csv: bool = True) -> float:
+    """When the newest file a JLC zip is made from was written: the Gerber + drill set in the Altium outputs, and (the order zip) the BOM
+    and CPL csv."""
+    newest = _gerbers_newest(project)
+    if not with_csv:
+        return newest
+    ex = workspace.project_dir(project) / "exports"
+    name = workspace.safe_name(project)
+    for f in (ex / f"{name}_BOM_jlc.csv", ex / f"{name}_cpl.csv"):
+        if f.is_file():
+            newest = max(newest, f.stat().st_mtime)
+    return newest
+
+
+def zip_stale(project: str, path: pathlib.Path | None = None, with_csv: bool | None = None) -> bool:
+    """True when the zip (the order zip by default) is older than a file it is made from (live 21/12: new outputs from Altium, and the
+    zip of the earlier ones still read "1 h ago" with no mark). A zip that does not exist is not stale: it is missing."""
+    path = path or order_zip_path(project)
+    if not path.is_file():
+        return False
+    if with_csv is None:            # the Gerber zip holds only the Gerbers and the drill files; the order zip also the BOM and CPL
+        with_csv = path.name == order_zip_path(project).name
+    return _sources_newest(project, with_csv) > path.stat().st_mtime + ZIP_SLACK_S
+
+
+ZIP_STALE_WHY = ("Files it is made from (the Gerbers, the drill file, the BOM or the pick and place file) are newer than this zip. "
+                 "Make the zip again before you upload it or run DFM.")
 
 
 def order_package(project: str) -> dict[str, Any]:

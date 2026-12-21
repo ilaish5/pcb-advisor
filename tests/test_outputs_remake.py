@@ -89,7 +89,7 @@ class TestPlan:
 
     def test_gerber_zip_with_a_changed_board_goes_through_altium(self):
         p = _plan(_row("demo_gerbers.zip", "gerber_zip", reasons=["demo.PcbDoc was saved after these Gerbers were generated"]))
-        assert (p["kind"], p["label"]) == ("altium", "Generate the outputs in Altium first")
+        assert (p["kind"], p["label"]) == ("altium", "Generate in Altium")
 
     def test_gerber_zip_with_the_board_changed_since_but_gerbers_newer_is_zipped_again(self):
         p = _plan(_row("demo_gerbers.zip", "gerber_zip", reasons=["demo.PcbDoc changed since"]))

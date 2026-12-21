@@ -208,10 +208,11 @@ def test_9_create_project_waits_while_part_numbers_or_cards_wait():
 
 def test_10_next_after_outputs_is_the_zip_until_it_exists(monkeypatch):
     import inspect
+    import jlc_upload
     src = inspect.getsource(stages.outputs_stage)
-    assert 'after = {"label": RUNS["jlc_zip"], "act": "go:outputs", "run": "jlc_zip"}' in src and src.count("next_=after") == 2
+    assert 'after = {"label": RUNS["jlc_zip"], "act": "go:outputs", "run": "jlc_zip"}' in src and src.count("next_=after") == 3
     assert stages.RUNS["jlc_zip"] == "Download for JLC (zip)"
-    monkeypatch.setattr(stages.jlc_upload if hasattr(stages, "jlc_upload") else __import__("jlc_upload"), "order_zip_path", lambda project: ROOT / "no-such.zip")
-    assert stages._order_zip_made("p") is False
+    monkeypatch.setattr(jlc_upload, "order_zip_path", lambda project: ROOT / "no-such.zip")
+    assert stages._order_zip_state("p") == "missing"
     m = re.search(r"const NEXT_RUN_BUTTON = \{(.*?)\};", _js("shell.js"), re.S)
     assert "jlc_zip: '[data-act=\"jlc-order-zip\"]'" in m.group(1)

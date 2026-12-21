@@ -616,7 +616,8 @@ function chatActLabel(a, he) {
   const s = String(a), m = s.match(/^([a-z_]+(?:\.[a-z_]+)+)\s*(?::\s*(.*))?$/is);
   if (!m) return s.length > 120 ? s.slice(0, 120) + '…' : s;
   const name = CHAT_ACT_LABELS[m[1]] || (m[1].replace(/[._]+/g, ' ').replace(/^./, c => c.toUpperCase()));
-  const rest = (m[2] || '').trim();
+  let rest = (m[2] || '').trim();
+  if (m[1] === 'ledger.track' && /^F-\d+$/.test(rest) && typeof lgName === 'function') rest = lgName(rest);       // the step by its words, never "F-001" alone
   if (he) {          // Hebrew keeps the structure: the Hebrew name, then the same detail (cut to 120, English text in an isolate)
     const hn = CHAT_DONE_HE[m[1]], iso = t => /[\u0590-\u05ff]/.test(t) ? t : '\u2068' + t + '\u2069', cut = t => t.length > 120 ? t.slice(0, 120) + '…' : t;
     if (m[1] === 'idea.propose' && CHAT_KEPT.test(rest)) return CHAT_KEPT_HE + ': ' + iso(cut(rest.replace(/\s*\(.*$/s, '')));

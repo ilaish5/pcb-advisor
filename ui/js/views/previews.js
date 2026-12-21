@@ -2,6 +2,8 @@
    Picking a part or a net only toggles classes on the drawn picture (applyFocus, highlightNet); the SVG is never rebuilt for
    it, so the zoom and the pan stay. What is selected is shown by the inspector (inspector.js). */
 
+/* A sentence that ends in a period before the next is added (live 21/12: "...or use fewer parts The board ..."); the rule of names_text.sentence */
+const endDot = t => { t = String(t || '').trim(); return !t || /[.!?:]$/.test(t) ? t : t + '.'; };
 const PV_MIN = 0.3, PV_MAX = 8;
 let pvReveal = null;        // {kind: 'sch' | 'pcb', ref?, net?}: bring this into view as soon as its picture is drawn
 let pvSchErr = '', pvPcbErr = '', pvSchBusy = '', pcbFetching = null;
@@ -385,7 +387,7 @@ function pvPlaceSeed(lp, chk, gone, fileGone) {
   if (fileGone || !lp || !lp.ts || lp.ts === gone) return null;       // no board file linked: an old answer says nothing about it
   if (chk && chk.ts && String(chk.ts) > String(lp.ts)) return null;
   const warnings = (lp.warnings || []).map(String);
-  const text = (lp.summary ? 'Altium: ' + lp.summary : 'Altium placed the parts.') + (lp.stale ? ' The board changed after this placement.' : '');
+  const text = (lp.summary ? 'Altium: ' + (typeof endDot === 'function' ? endDot : String)(lp.summary) : 'Altium placed the parts.') + (lp.stale ? ' The board changed after this placement.' : '');
   return {kind: warnings.length && (!Array.isArray(lp.warning_items) || !lp.warning_items.length || pvWarnNeedsYou(lp.warning_items)) ? 'warn' : 'ok', text, warnings, items: Array.isArray(lp.warning_items) && lp.warning_items.length ? lp.warning_items : undefined, step: 'place', seeded: true, seedTs: lp.ts};
 }
 /* PLACE-SEED END */
