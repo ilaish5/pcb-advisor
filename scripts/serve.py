@@ -232,8 +232,25 @@ def turn_progress(key):
         if not turn:
             return {"running": False, "seconds": 0, "idle_seconds": 0, "steps": [], "current": None}
         t = time.time()
-        return {"running": True, "seconds": round(t - turn["started"]), "idle_seconds": round(t - turn["last"]),
+        idle = round(t - turn["last"])
+        if idle >= NO_PROGRESS_SAY and turn.get("idle_logged") != turn["last"]:
+            turn["idle_logged"] = turn["last"]       # once per quiet stretch: the page says "No progress for N s" from here on
+            _log_no_progress(key, idle, turn["current"])
+        return {"running": True, "seconds": round(t - turn["started"]), "idle_seconds": idle,
                 "steps": [dict(x) for x in turn["steps"][-12:]], "current": turn["current"]}
+
+
+NO_PROGRESS_SAY = 60       # chat.js CHAT_IDLE_SAY: the seconds with no new step after which the page says "No progress"
+
+
+def _log_no_progress(key, idle, current):
+    """The "No progress for N s" notice the page shows, in the project's activity (E2E 21/12: a crash left only a gap). Never raises."""
+    try:
+        import activity
+        project = key[0] if isinstance(key, tuple) and key else ""
+        activity.add(project, "system", "no-progress", {"idle_seconds": idle, "current": str(current or "")})
+    except Exception:        # noqa: BLE001
+        pass
 
 
 def compact_async(project, sess):
@@ -2183,6 +2200,62 @@ def step_refusal(project, step, data=None):
     return button_words(store.manufacturing_block(project)) if step == "outputs" else ""
 
 
+# E2E 21/12: a Place refused for room, pressed again with nothing changed, ran a full minute in Altium to give the same words. The inputs
+# of that refusal are kept here; the same inputs answer at once, without Altium.
+PLACE_REFUSED = {}       # project -> {"fp": fingerprint, "body": the refusal's answer}
+
+
+def place_inputs(project, data=None):
+    """What a Place reads, as one fingerprint: the linked board file's bytes, the netlist sheets, the BOM, the idea, the project and rule
+    files, the library manifest and everything the button sent. None when the board file cannot be read (nothing is then judged the same).
+    More inputs than Place needs is on purpose: a miss costs one run, a false "nothing changed" would leave no way on."""
+    import hashlib
+    import lineage
+    pcb = lineage.linked_pcb(project)
+    if pcb is None:
+        return None
+    h = hashlib.sha256()
+    try:
+        h.update(pcb.read_bytes())
+        base = store.pdir(project)
+        for f in [base / "bom.json", base / "idea.json", base / "project.json", base / "library" / "manifest.json",
+                  *sorted(base.glob("rules*.json")), *sorted((base / "netlist").glob("*.json"))]:
+            if f.is_file():
+                h.update(f.name.encode() + b"\0" + f.read_bytes())
+    except OSError:
+        return None
+    flags = {k: v for k, v in (data or {}).items() if k not in ("close_altium", "resize")}
+    h.update(json.dumps(flags, sort_keys=True, default=str).encode())
+    return h.hexdigest()
+
+
+def place_same_refusal(project, data=None):
+    """The answer of the last Place refused for room when nothing it reads has changed since (no Altium is asked), else None."""
+    last = PLACE_REFUSED.get(project)
+    if not last:
+        return None
+    fp = place_inputs(project, data)
+    if fp is None or fp != last["fp"]:
+        return None
+    body = dict(last["body"])
+    body["error"] = ("Not run again: nothing changed since this Place was refused, so it would fail the same way. "
+                     + ("Press Set board to the size below first, or make the board bigger in Altium and save it. " if body.get("size_offer") else
+                        "Change the board or the parts first. ") + "The refusal was: " + str(last["body"].get("error") or ""))
+    body["same_as_last"] = True
+    return body
+
+
+def place_remember(project, data, code, body):
+    """After a Place: a refusal for room is kept with its inputs; any other end forgets it."""
+    if isinstance(body, dict) and code != 200 and body.get("size_offer") and not body.get("same_as_last"):
+        fp = place_inputs(project, data)
+        if fp:
+            PLACE_REFUSED[project] = {"fp": fp, "body": {k: body[k] for k in ("error", "size_offer") if k in body}}
+            return
+    if not (isinstance(body, dict) and body.get("same_as_last")):
+        PLACE_REFUSED.pop(project, None)
+
+
 def place_check(project):
     """Read only: would the Place button refuse before Altium is asked anything? The page asks this before its one question ("Place the parts
     again?"), so an unrelated refusal comes at once, in the shape a refused Place has: {"can_place": False, "refusal": {"error": ...}}, the
@@ -2775,6 +2848,10 @@ def run_step_button(project, sess, step, data, resize=None):
         if step == "route" and code == 200 and isinstance(body, dict) and not body.get("stopped") and not body.get("error"):
             body["took_s"] = round(time.time() - t0, 1)
             body["summary"] = _summary_with_time(body.get("summary"), body["took_s"])       # C34: how long the run took, said in the answer
+        if step == "place" and resized is None:
+            place_remember(project, data, code, body)
+        elif step == "place":
+            PLACE_REFUSED.pop(project, None)
         _log_step_end(project, step, code, body, t0)
         _ops_end(project, step, t0, code == 200 and not body.get("stopped") and not body.get("error"))
         _record_board(project, step, body if code == 200 and not body.get("stopped") else None, code, body)
@@ -2884,6 +2961,12 @@ def _run_step(project, sess, step, data, bridge):
     final, done, current = _CONSENT_ACTION[step], [], _CONSENT_ACTION[step]
     replace = _truthy(data.get("replace"))        # for the step itself: a preparation never replaces anything
     why = step_refusal(project, step, data)         # a refusal at plan time: nothing runs, and it is an answer, not a crash
+    same = place_same_refusal(project, data) if step == "place" and not why else None
+    if same:                                        # E2E 21/12: the same refused Place again: the answer at once, no minute in Altium
+        _run_begin(project, step, [final])
+        _run_mark(project, final, "failed", same["error"])
+        _run_end(project, error=same["error"])
+        return 400, same
     if why:
         _run_begin(project, step, [final])
         body = {"error": why}
@@ -3516,6 +3599,9 @@ def _apply_actions(project, actions, sess=None, last_user="", meta=None, turn_st
 
 FOLLOWUP_WAIT = ("Results of your actions: {applied}; refused: {refused}; warnings: {warned}. Correct anything in your previous "
                  "reply that claimed otherwise, in one or two short sentences, and do not repeat actions that need the student's approval. "
+                 # E2E 21/12: "my last message was wrong in two places" when nothing was: the student then trusted neither message
+                 "If your previous reply said nothing these results contradict, say only what the warnings ask of the student, in plain words; "
+                 "never say it was wrong. Do not repeat the warnings word for word: the page shows them. "
                  "This is a text-only reply: no actions will run")
 # refusals / warnings whose action the agent's text probably reported as done; value-only warnings, stops, a busy Altium and the
 # guards' notes are not worth a second turn

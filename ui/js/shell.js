@@ -128,7 +128,7 @@ const NEXT_RUN_BUTTON = {
   erc: '[data-act="altium-step"][data-step="erc"]', drc: '[data-act="altium-step"][data-step="drc"]',
   place: '[data-act="altium-step"][data-step="place"]:not([data-replace]):not([data-ignorehand])',
   route: '[data-act="altium-step"][data-step="route"]:not([data-replace]):not([data-partial]):not([data-situs]):not([data-ignorehand])',
-  outputs: '[data-act="altium-step"][data-step="outputs"]'};
+  outputs: '[data-act="altium-step"][data-step="outputs"]', jlc_zip: '[data-act="jlc-order-zip"]'};
 function stageNextBtn(id) {
   const n = nextStepOf();
   if (!n || n.to === id) return '';
@@ -157,7 +157,17 @@ onAct('stage-next', async (el, d) => {
   if (d.nowid && typeof naOpenNow === 'function') naOpenNow(d.to, d.nowid);       // C48: the step's own notice opens where it leads (the list of pins, the proposals)
   if (d.run && d.to && d.stage !== d.to) await nextRunPress(String(d.run), d.to);
 });
-onAct('now-open', (el, d) => { if (typeof naOpenNow === 'function') naOpenNow('', d.nowid); });
+/* E2E 21/12: the header's Now on its own page. It opens the notice that answers it (C48) when the page has one for exactly this item; else it
+   does what the page's Next button does (the same click); else it says why. Never a click with nothing to see, never a notice of another fact. */
+onAct('now-open', (el, d) => nowOpenOrNext(el, d));
+function nowOpenOrNext(el, d) {
+  const chip = document.querySelector(`#view [data-act="pv-chip"][data-now="${CSS.escape(String(d.nowid || ''))}"]`);
+  if (chip && typeof naOpenNow === 'function') return naOpenNow('', d.nowid);
+  const head = el && el.closest && el.closest('.vh');
+  const next = head && head.querySelector('.vh-next .btn:not([aria-disabled="true"]):not([disabled])');
+  if (next) return next.click();
+  if (typeof toast === 'function') toast(el && el.title ? el.title : 'This is the next step.');
+}
 
 /* ---------- THE one Now (S1) ----------
    S.now is the server's ranked list (scripts/stages.py derive_now): [{id, what, why, page, act, blocks, tone}]. The header shows the first item in ONE fixed
@@ -743,6 +753,7 @@ function altiumFailPlain(text, ctx) {
   const raw = String(text || ''), c = ctx || {};
   if (ALTIUM_FAIL_PROJECT.test(raw)) return {kind: 'project', plain: 'No Altium project is linked yet. Link or create one on the Layout page.', raw, retry: !!c.linked};
   if (ALTIUM_FAIL_QUOTE.test(raw)) return {kind: 'quote', plain: 'This step did not run: I could not match it to what you wrote. Say it again in the chat.', raw, retry: false};
+  if (/Altium closed unexpectedly/.test(raw)) return {kind: 'crash', plain: raw, raw, retry: true};       // E2E 21/12: the bridge saw Altium exit mid-step; Retry opens it again
   if (c.reachable === false && ALTIUM_FAIL_DOWN.test(raw)) return {kind: 'altium', plain: altiumReachText(), raw, retry: false};       // only when the probe says it holds: never tell a student Altium is down when it is up
   return {kind: '', plain: raw, raw, retry: true};
 }

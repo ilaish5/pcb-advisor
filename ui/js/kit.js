@@ -193,7 +193,7 @@ function errorLine(what, message, actions) {
             Default: warn/bad tones are problems, anything else is info. Only the "more" list shows the type, as its headings.
      tone   'ok' | 'warn' | 'bad' | '' (the dot). Only a real problem is amber or red: counts and tips stay neutral.
      panel  the html the chip opens; acts: its buttons, drawn in its panel (and in its row of the "more" list), never loose in the line.
-     keep   a one-click decision that stays beside the chip in the line (only Save in Altium and run again after a refusal: see pvResultChip).
+     keep   a one-click decision that stays beside the chip in the line (Save in Altium and run again, or Set board to W x H mm, after a refusal: see pvResultChip).
      result the answer of the last action or run (a step's answer, a toast that succeeded, the stock check's end): it has its own place in the line.
      quiet  never the leading notice and never in the line at rest: it waits in "more" (e.g. the BOM count while a BOM proposal waits).
      page   the chip is a link to that page instead of a panel.  extra: html shown under the row (a card that is more than a note).
@@ -400,8 +400,12 @@ function naOpen(page, k, flash) {
   };
   if (!show() || flash) setTimeout(show, 300);       // the page may still be drawing (a Go to before it)
 }
+/* E2E 21/12: the trade words a student meets in the BOM, explained where they stand (a tooltip on the word itself) */
+const TERM_TIPS = {MPN: 'Manufacturer part number: the exact part, as its maker names it (the BOM orders by it)',
+  LCSC: 'LCSC part code (a C-number): the same part in the stock of LCSC, the shop JLC takes its parts from'};
+const termAttr = k => TERM_TIPS[k] ? ` title="${kesc(TERM_TIPS[k])}" class="th-term"` : '';
 function kv(pairs) {
-  return '<dl class="kv">' + pairs.filter(p => p && p[1] != null && p[1] !== '').map(([k, v, raw]) => `<dt>${kesc(k)}</dt><dd>${raw ? v : kesc(v)}</dd>`).join('') + '</dl>';
+  return '<dl class="kv">' + pairs.filter(p => p && p[1] != null && p[1] !== '').map(([k, v, raw]) => `<dt${termAttr(k)}>${kesc(k)}</dt><dd>${raw ? v : kesc(v)}</dd>`).join('') + '</dl>';
 }
 
 /* proposalTable(rows, {decided, cls}) -> the proposed parts as a real table, ONE ROW PER PROPOSAL, so every checkbox sits
@@ -451,7 +455,7 @@ function lineCountText(lines, parts) { return `${lines} ${lines === 1 ? 'line' :
 function proposalTable(rows, o) {
   o = o || {};
   const head = (o.decided ? '' : '<th class="c-tick"><span class="sr">Include</span></th>') + '<th class="c-ref">Ref</th>' +
-    PTBL_COLS.map(([, label, c]) => `<th class="${c}">${label}</th>`).join('') + (o.stack ? '' : '<th class="c-why">Why</th>') + (o.decided ? '<th class="c-act"><span class="sr">Actions</span></th>' : '');
+    PTBL_COLS.map(([, label, c]) => `<th class="${c}"${TERM_TIPS[label] ? ` title="${kesc(TERM_TIPS[label])}"` : ''}>${label}</th>`).join('') + (o.stack ? '' : '<th class="c-why">Why</th>') + (o.decided ? '<th class="c-act"><span class="sr">Actions</span></th>' : '');
   const total = rows.reduce((n, r) => n + (r.qty || 0), 0);
   const sum = total ? `<p class="ptbl-total muted">${lineCountText(rows.length, total)}</p>` : '';
   return `${sum}<div class="ptbl-wrap${o.cls ? ' ' + kesc(o.cls) : ''}" tabindex="0" role="region" aria-label="Proposed parts"><table class="tbl ptbl"><thead><tr>${head}</tr></thead>` +

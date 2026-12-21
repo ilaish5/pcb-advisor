@@ -90,7 +90,10 @@ function rulesHeader(rd) {
   const actions = linked ? (nowHere ? pvStepBtn('rules', {kind: 'pri'}) : pvStepBtn('rules'))       // a step button like Draw / Place / Route: live list, Stop, the answer after a reload
     + menu({icon: 'more', title: 'More'}, [{label: 'Preset only (.RUL)', act: 'rules-preset'}]) : '';
   const primary = `<a class="btn ${linked && nowHere ? 'line' : 'pri'}" href="/api/rules/export?${q()}" download="${esc(PROJECT)}-rules${linked ? '-board' : ''}.RUL" title="${linked ? 'All the rules of your board, with the JLC values filled in' : 'The JLC preset rules'}">${icon('download')}<span>Download .RUL</span></a>`;
-  return viewHeader({title: 'Rules', meta, actions, primary});
+  // E2E 21/12: what the press does, said before it in plain words (the rule names below are Altium's own; the student need not know them)
+  const fix = sm.below + sm.differ + (rd.missing_in_pcb || []).length;
+  const what = linked && fix ? `<p class="muted rules-what">${esc(`Apply rules in Altium writes the values of the manufacturer (JLC) into your board file: ${[sm.below && plural(sm.below, 'rule') + ' below what JLC can make ' + (sm.below === 1 ? 'is' : 'are') + ' raised to its minimum', sm.differ && plural(sm.differ, 'rule') + ' that differ' + (sm.differ === 1 ? 's' : '') + ' from the preset ' + (sm.differ === 1 ? 'is' : 'are') + ' set to it', !sm.below && !sm.differ && 'the rules missing from it are added'].filter(Boolean).join(', ')}. Rules you added yourself stay. Route and the board check then use these widths and clearances. Nothing to decide row by row.`)}</p>` : '';
+  return viewHeader({title: 'Rules', meta, actions, primary}) + what;
 }
 /* The notices of the page, in the shared notice area (kit.js noticeArea): the board's own design rule check (kept apart from the rule set: a
    matching rule set says nothing about the board), the answer of the last step, and, with no board, the way to link one.

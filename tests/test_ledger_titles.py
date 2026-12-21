@@ -89,7 +89,7 @@ def test_agent_tracked_items_are_not_counted_twice(empty):
     applied = [f"ledger.track:{a['id']}", f"ledger.track:{b['id']}"]
     text, ids = ledger.annotate_reply(empty, "Move Y2 and the two caps by hand in Altium, then press Done.", applied)
     assert ids == [a["id"], b["id"]] and len(ledger.load(empty)["items"]) == 2
-    assert f"{a['id']}, {b['id']}" in text
+    assert text.count(a["id"]) == 1 and text.count(b["id"]) == 1 and text.index(a["id"]) < text.index(b["id"])      # each once, by its words (E2E 21/12)
     # the stored-chat path: a record whose turn applied ledger.track makes no reply-level item
     import json
     (store.pdir(empty) / "chats").mkdir(exist_ok=True)

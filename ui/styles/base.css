@@ -368,3 +368,4 @@ button[aria-busy=true]{pointer-events:none;opacity:.65;cursor:progress}
 .boot-spin{flex:none;width:16px;height:16px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:boot-spin .9s linear infinite}
 @keyframes boot-spin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.boot-spin{animation:none;border-right-color:currentColor;opacity:.5}}
+.th-term{text-decoration:underline dotted;text-underline-offset:2px;cursor:help}

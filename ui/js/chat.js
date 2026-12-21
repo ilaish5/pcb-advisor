@@ -359,7 +359,10 @@ onAct('prop-decide', async (el, d) => {
 function propGroupHTML(ps, pending) {
   if (pending) {
     const lead = chatLead === null || ps.some(p => p.id === chatLead);
-    return `<div class="prop batch" data-pids="${esc(ps.map(p => p.id).join(','))}"><h4>${esc(propGroupTitle(ps))}</h4>` +
+    // E2E 21/12: the BOM page counts every waiting card, a chat card only its own turn's: when they differ the card says both, and where the whole list is
+    const all = (S.proposals || []).filter(p => p.status === 'pending' && p.kind === 'bom'), mine = ps.filter(p => p.kind === 'bom');
+    const whole = all.length > mine.length && mine.length ? ` (${lineCountText(propCounts(all).lines, propCounts(all).parts)} wait in all: the full list is on the BOM page)` : '';
+    return `<div class="prop batch" data-pids="${esc(ps.map(p => p.id).join(','))}"><h4>${esc(propGroupTitle(ps) + whole)}</h4>` +
       propActsHTML(ps.map(p => p.id), lead) + propListHTML(ps, 'ptbl-chat') + '</div>';       // the buttons above the table (and sticky): never out of view while the thread scrolls
   }
   const rows = ps.map(p => propRowOf(p, {struck: p.status === 'undone',
@@ -748,6 +751,12 @@ function chatWarnHTML(name, text, he) {
   const s = String(text || '');
   const head = `<b>${esc(name)} ${he ? '\u05d4\u05d5\u05d7\u05dc \u05e2\u05dd \u05d0\u05d6\u05d4\u05e8\u05d5\u05ea' : 'applied with warnings'}:</b> `;
   if (s.length <= 200) return `<span class="chat-act warn" title="Applied with warnings">${head}${esc(s)}</span>`;
+  // E2E 21/12: several notes ("U1: ...; SW1: ...") fold to their count and the parts they name; the text of each is one click away
+  const items = s.split(/;\s+(?=[A-Z][A-Za-z0-9_+-]*\d*:\s)|\n+/).map(x => x.trim()).filter(Boolean);
+  if (items.length > 1) {
+    const refs = [...new Set(items.map(x => (x.match(/^([A-Z][A-Za-z0-9_+-]*\d*):\s/) || [])[1]).filter(Boolean))];
+    return `<details class="chat-act warn" title="Applied with warnings"><summary>${head}${esc(items.length + ' notes' + (refs.length ? ' (' + refs.slice(0, 6).join(', ') + (refs.length > 6 ? ', …' : '') + ')' : ''))}<span class="more"> · show</span></summary><ul>${items.map(x => `<li>${esc(x)}</li>`).join('')}</ul></details>`;
+  }
   let cut = s.slice(0, 200).replace(/[\s;,(:][^\s;,(:]*$/, '');
   if (cut.length < 120) cut = s.slice(0, 200);
   return `<details class="chat-act warn" title="Applied with warnings"><summary>${head}${esc(cut)}<span class="more">… more</span></summary>${esc(s.slice(cut.length))}</details>`;
@@ -869,7 +878,13 @@ const CHAT_MARKER_HE = {
 function chatMarkerText(text, history) {
   const typed = (history || []).filter(x => x.role === 'user' && !x.generated && x.text).map(x => x.text);
   const he = /[\u0590-\u05ff]/.test(typed.slice(-3).join(' '));
-  return he && CHAT_MARKER_HE[text] ? CHAT_MARKER_HE[text] : String(text).replace(/\.$/, '');
+  if (he && CHAT_MARKER_HE[text]) return CHAT_MARKER_HE[text];
+  // E2E 21/12: a button's long request to the agent is not shown as if the student wrote it: the marker says what was asked in a few words
+  // (its first clause, before the list of parts or the instructions to the agent); the whole text stays in the marker's tooltip
+  const t = String(text).replace(/\.$/, '');
+  if (t.length <= 80) return t;
+  const head = t.split(/:\s|\.\s/)[0].replace(/\s*\([^)]*\)/g, '').trim();
+  return (head.length > 90 ? head.slice(0, 88).replace(/\s+\S*$/, '') + '…' : head) || t.slice(0, 80) + '…';
 }
 /* The language of the conversation: what the student typed last (a button's own text is the tool's English, never a hint). */
 function chatConvIsHe(history) {
@@ -902,7 +917,7 @@ function chatRecheckHTML(m) {
 function msgHTML(m, undoTs) {
   if (m.role === 'user' && m.generated) {
     const about = m.about ? ` <span${(CHAT_CHIPS[m.about.kind] || {}).mono ? ' class="m"' : ''}>${esc(m.about.label)}</span>` : '';
-    return `<div class="msg agent note"><div class="acts"><span class="chat-act" dir="auto" title="Sent by a button">${esc(chatMarkerText(m.text, S.chat))}${about}</span></div></div>`;
+    return `<div class="msg agent note"><div class="acts"><span class="chat-act" dir="auto" title="${esc(String(m.text || '').length > 80 ? 'Sent by a button. The request in full: ' + m.text : 'Sent by a button')}">${esc(chatMarkerText(m.text, S.chat))}${about}</span></div></div>`;
   }
   if (m.role === 'user') {
     const about = m.source ? `<div class="about">About ${chip(m.source, '')}</div>`
@@ -925,7 +940,7 @@ function msgHTML(m, undoTs) {
       ? `<div class="undo">${btn('Undo diagram change', {size: 'sm', icon: 'undo', act: 'undo-diagram', title: 'Undo diagram change'})}</div>` : '';
     // the agent thinks the idea is agreed: the student confirms with one click (no quote check)
     const ready = (m.applied || []).includes('idea.ready') && S.idea && !S.idea.confirmed
-      ? `<div class="undo">${btn('Confirm idea', {size: 'sm', kind: 'line', icon: 'check', act: 'chat-confirm-idea', disabled: !((S.idea.agreed || []).length), title: 'Save the draft and mark the idea as agreed'})}</div>` : '';
+      ? `<div class="undo">${btn('Confirm it on the Idea page', {size: 'sm', kind: 'line', act: 'chat-confirm-idea', title: 'Opens the Idea page: its Confirm idea button is the one place the idea is confirmed'})}</div>` : '';       // E2E 21/12: one way to confirm, not three
     // an applied result that carries a warning is amber and shows it in full: "done" must never hide what Altium or a check flagged
     const warned = m.warned || {};
     // a step held for the student's yes (consent refusal) with the one-click question showing is not a failure: the question is the answer
@@ -1010,7 +1025,8 @@ function chatSuggestionItems() {
     const open = i >= 0 && !(S.sheets && S.sheets.length) && !S.chat.slice(i + 1).some(m => m && m.role === 'user' && !m.generated && [S.chat[i].ask.yes, S.chat[i].ask.no].includes(String(m.text || '').trim()));
     last = open ? S.chat[i] : null;
   }
-  if (last && last.role === 'agent' && last.ask && last.ask.question) {
+  const onPage = chatStage() === 'idea' && typeof ideaOpenAsks === 'function' && !!ideaOpenAsks();       // E2E 21/12: the Idea page answers the agent's questions in place: one place, not chips too
+  if (last && last.role === 'agent' && last.ask && last.ask.question && !onPage) {
     const ch = Array.isArray(last.ask.options) && last.ask.options.length ? last.ask.options : [last.ask.yes || 'Yes', last.ask.no || 'No'];
     ch.forEach(text => items.push({text, quick: true}));
   }
@@ -1273,7 +1289,18 @@ function chatStepsSync(st, steps) {
   d.querySelector('.n').textContent = steps.length;
   d.querySelector('ul').innerHTML = steps.map(x => `<li dir="auto" title="${esc(x)}">${esc(x)}</li>`).join('');
 }
+/* E2E 21/12: while the agent works (Propose parts, write the schematic) the PAGE says what it is doing now, from its tool calls (the same
+   words the chat's working line shows), under the page title like the Altium steps' own progress; gone when the turn ends. The chat may be closed. */
+function pageAgentSync() {
+  let el = document.getElementById('vh-agent');
+  const head = document.querySelector('#view .vh .vh-t');
+  if (!pending || !head) { if (el) el.remove(); return; }
+  if (!el || !head.contains(el)) { if (el) el.remove(); el = document.createElement('span'); el.id = 'vh-agent'; el.className = 'vh-why vh-agent'; el.setAttribute('role', 'status'); head.appendChild(el); }
+  const s = Math.floor((Date.now() - chatSince) / 1000), cur = chatProg && chatProg.current ? String(chatProg.current) : '';
+  el.textContent = chatStopping ? 'The agent is stopping…' : `The agent is working: ${cur || 'reading the project'} · ${s} s (the steps are in the chat)`;
+}
 function chatTick() {
+  pageAgentSync();
   const el = $('#chat-clock');
   if (!el) return;
   const s = Math.floor((Date.now() - chatSince) / 1000);
@@ -1324,7 +1351,7 @@ async function chatResumeEnd() {
   if (typeof naTurnEnded === 'function') naTurnEnded();       // "busy… queued" was about the turn that just ended
   chatResumed = false;
   chatStopping = false;
-  clearInterval(chatTimer);
+  clearInterval(chatTimer); setTimeout(pageAgentSync, 0);
   clearInterval(chatPoller);
   chatProg = null;
   const before = S.chat.length;
@@ -1390,7 +1417,7 @@ async function send(text, opts) {
   chatStepsOpen = false;                // each turn's steps start closed
   const turnSession = S.session;
   let outcome = 'ok', busy = false;
-  clearInterval(chatTimer);
+  clearInterval(chatTimer); setTimeout(pageAgentSync, 0);
   chatTimer = setInterval(chatTick, 1000);
   clearInterval(chatPoller);
   chatPoller = setInterval(chatPoll, 1000);
@@ -1424,7 +1451,7 @@ async function send(text, opts) {
     outcome = 'error';
     S.chat = S.chat.filter(m => m !== entry);
     if (busy) {        // the message waits in the queue and goes by itself when the running answer ends (chatResume polls it)
-      pending = false; clearInterval(chatTimer); clearInterval(chatPoller); chatProg = null;
+      pending = false; clearInterval(chatTimer); clearInterval(chatPoller); chatProg = null; setTimeout(pageAgentSync, 0);
       chatEnqueue(text, {ctx, generated: !!(opts && opts.generated), answer: !!(opts && opts.answer), chip: !!(opts && opts.chip)});
       await chatResume();
       if (!pending) { await new Promise(r => setTimeout(r, 1000)); if (!pending) await chatFlush(turnSession); }      // it ended in between: send it now (never a tight loop)
@@ -1438,7 +1465,7 @@ async function send(text, opts) {
   pending = false;
   if (typeof naTurnEnded === 'function') naTurnEnded();       // done, error or Stop: the "busy… queued" notice ends with the turn, before a queued send
   chatStopping = false;
-  clearInterval(chatTimer);
+  clearInterval(chatTimer); setTimeout(pageAgentSync, 0);
   clearInterval(chatPoller);
   chatProg = null;
   render(true);
@@ -1598,7 +1625,7 @@ onAct('chat-settings', async (el, d, e) => {
   setTimeout(() => { const row = $('#set-provider'); if (row) row.scrollIntoView({block: 'center'}); }, 200);
 });
 onAct('chat-checks', async () => { go('settings'); setTimeout(() => { if (typeof pgDoctorRun === 'function') pgDoctorRun(); }, 200); });
-onAct('chat-confirm-idea', async () => { setState(await api('/api/idea/confirm', {})); render(true); toast('Idea confirmed'); });
+onAct('chat-confirm-idea', () => { if (typeof go === 'function') go('idea'); });
 onAct('review-diagram', async (el, d, e) => { go('workspace', 'idea'); });
 // Undo one applied change: the server appends a compensating entry; if later changes depend on it, it says so (409)
 onAct('undo-change', async (el, d, e) => {

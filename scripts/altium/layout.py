@@ -944,8 +944,12 @@ def _plan_placement(parts, footprints, outline, clearance_mm, keep, connector_di
         figures = (f" (the {len(info)} parts need only about {area:.0f} mm2 of the {board:.0f} mm2 board, {100 * area / board:.0f}%: "
                    "the area is enough, so the cause is the shape of the board or a keep-out, not its size)")
     else:
-        figures = (f" (the {len(info)} parts need about {area:.0f} mm2 of the {board:.0f} mm2 board, {100 * area / board:.0f}%"
+        # E2E 21/12: "451 mm2 of the 875 mm2 board, 52%" read as if the parts fit. The parts' own outlines are only part of what a board
+        # needs: the space between them and for the tracks comes on top, which is why the place search found no room
+        figures = (f" (the footprints of the {len(info)} parts alone cover about {area:.0f} mm2, {100 * area / board:.0f}% of the {board:.0f} mm2 board; "
+                   "with the space between them and for the tracks they do not fit"
                    + (f"; try about {bigger[0]:g} x {bigger[1]:g} mm)" if bigger else ")"))
+    no_room_offer = bigger if bigger and board > 0 and area / board >= LOW_FILL else None      # a size that helps: offered on the refusal's button
     if area > MAX_FILL * board:
         return {"places": [], "warnings": warnings, "size_offer": bigger, "errors": [
             f"the parts need {area:.0f} mm2 (pads, silkscreen, 3D body) and the board outline is {size_words(here)}, so {100 * area / board:.0f}% "
@@ -2285,7 +2289,10 @@ def _plan_placement(parts, footprints, outline, clearance_mm, keep, connector_di
     for f in near:
         findings.append(dict(f, role_near=True))
         warnings.append(Warn("other", f["text"]))
-    return {"places": places, "warnings": warnings, "errors": errors, "findings": findings, "crystals": crystals, "decap_swaps": swaps, "bare_pins": bare_pins}
+    out = {"places": places, "warnings": warnings, "errors": errors, "findings": findings, "crystals": crystals, "decap_swaps": swaps, "bare_pins": bare_pins}
+    if no_room_offer and any("no free place inside the board" in e for e in errors):
+        out["size_offer"] = list(no_room_offer)       # E2E 21/12: the refusal itself carries "Set board to W x H mm" as its primary button
+    return out
 
 
 def _area(i):

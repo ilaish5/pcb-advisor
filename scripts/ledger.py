@@ -337,7 +337,7 @@ _NOT_STEP = re.compile(
     r"without having to|(?:you )?(?:need|have) not)\b", re.I)
 _WIDE = re.compile(r"\bin Altium\b[^.\n]{0,80}\b(?:move|set|change|edit|tent|fix|delete|add|run|open|drag|disable)\b|\b(?:by hand|manually|yourself)\b", re.I)
 _REFS = re.compile(r"\b[A-Z]{1,3}\d{1,3}\b")
-_ANNOTATION = re.compile(r"\n\n(?:Do not follow the (?:step in F-\d+|advice in this reply)|Tracked on your Findings list:|Nothing in this reply was added to your Findings list|A limit of this tool:|Correction:|Not done:).*\Z", re.S)
+_ANNOTATION = re.compile(r"\n\n(?:Do not follow the (?:step in F-\d+|advice in this reply)|Tracked on your Findings list(?::| \()|Nothing in this reply was added to your Findings list|A limit of this tool:|Correction:|Not done:).*\Z", re.S)
 
 
 def original(text):
@@ -1436,6 +1436,12 @@ def annotate_reply(project, reply, applied=None):
         tail = (" Press Done there when you have done it and the tool checks the file again." if steps
                 else "" if unfinished_ids and len(unfinished_ids) == len(ids) else " It stays there as a reminder of what the tool does not do.")
         if unfinished_ids:
-            tail += " Not done yet: " + ", ".join(unfinished_ids) + " stay" + ("s" if len(unfinished_ids) == 1 else "") + " on your Findings list until checked."
-        notes.append("Tracked on your Findings list: " + ", ".join(ids) + "." + tail)
+            tail += " " + ("It stays" if len(unfinished_ids) == 1 else "They stay") + " there until checked."
+        # E2E 21/12: never a bare "F-001": the item is said by its own words, and the list by what it is (a number alone told the student nothing)
+        try:
+            titles = {it["id"]: it.get("title") or "" for it in load(project).get("items") or []}
+        except LedgerCorrupt:
+            titles = {}
+        named = "; ".join(f'"{_cut(titles[i], 80)}" ({i})' if titles.get(i) else i for i in ids)
+        notes.append("Tracked on your Findings list (the to-do list of checks this tool cannot make itself; open it with Findings on the page): " + named + "." + tail)
     return (text + "".join("\n\n" + n for n in notes)).strip(), ids

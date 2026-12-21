@@ -186,7 +186,7 @@ function bomHeader(t) {
   const check = btn(bomChecking ? 'Checking…' : 'Check stock', {kind: 'line', act: 'check-all', disabled: bomChecking || !t.lines, title: t.lines ? 'Look up stock and prices for every line' : 'Nothing to check yet: the BOM has no parts'});
   // an empty BOM has nothing to build: both stay (disabled, outlined) and the empty state's own button is the one filled button
   const build = btn(libBusyNow() === 'build' ? 'Building…' : 'Build library', {kind: t.lines ? 'pri' : 'line', act: 'libbuild', disabled: !!libBusyNow() || !t.lines || (typeof altiumCreating !== 'undefined' && altiumCreating),
-    title: !t.lines ? 'Nothing to build yet: the BOM has no parts' : impInfo && !impInfo.linked ? 'Create the Altium project first (see the notice under the title)' : 'Download, convert and generate the models, compile the IntLib in Altium and install it'});
+    title: !t.lines ? 'Nothing to build yet: the BOM has no parts' : impInfo && !impInfo.linked ? 'Create the Altium project first (Create an Altium project on the Settings page)' : 'Download, convert and generate the models, compile the IntLib in Altium and install it'});
   if (!t.lines) return viewHeader({title: 'BOM', actions: check, primary: build});
   const missing = bomNoPnLines();
   const fee = t.extended_fee || 0, cost = t.cost_per_board ?? t.cost ?? 0;
@@ -223,7 +223,9 @@ function bomLibNote() {       // the library build's note; while the build runs 
     return {k: 'bom:lib', type: 'problem', tone: 'warn', label: 'The last library build was interrupted', title: t, panel: `<p>${esc(t)}</p>`};
   }
   const noProject = btn('Create an Altium project', {size: 'sm', act: 'altium-create', title: 'Altium makes the project, an empty PCB and one sheet per planned sheet, with no components'}) + btn('Link a project', {size: 'sm', act: 'pv-link'});
-  if (!libNote && impInfo && !impInfo.linked && lines().length) {       // known before the click: the build needs an Altium project (the server still refuses without one)
+  // E2E 21/12: ONE next step on the page: while lines still miss a part number or cards wait, that is the step, and the project comes after
+  const earlier = (typeof bomNoPnLines === 'function' && bomNoPnLines().length) || (typeof bomPending === 'function' && bomPending().length);
+  if (!libNote && impInfo && !impInfo.linked && lines().length && !earlier) {       // known before the click: the build needs an Altium project (the server still refuses without one)
     const t = 'Create the Altium project first: Build library installs the parts into it.';
     return {k: 'bom:lib', type: 'problem', tone: 'warn', label: 'Create the Altium project first', title: t, panel: `<p>${esc(t)}</p><div class="acts">${noProject}</div>`};
   }

@@ -275,6 +275,32 @@ def _x2_pids():
         return None
 
 
+def _altium_gone(depends):
+    """True when every X2.EXE process in `depends` (the Altium a script runs in) has exited. False when nothing is known: an empty set
+    (none seen) or a process list that cannot be read is never taken for a crash."""
+    if not depends:
+        return False
+    now = _x2_pids()
+    return now is not None and not (set(depends) & now)
+
+
+def _crashed(commands, depends, where):
+    """The script's Altium is gone: logged (run log and the project's activity, source altium kind crash) and said in plain words."""
+    project = getattr(runlog.ctx, "project", "") or ""
+    info = {"commands": [str(c[0]) for c in commands if c], "pids": sorted(depends), "while": where}
+    runlog.event("altium-crash", project=project, **info)
+    try:
+        import activity
+        activity.add(project, "altium", "crash", info)
+    except Exception:        # noqa: BLE001 - the log never stops the answer
+        pass
+    flag_path("start").unlink(missing_ok=True)       # nothing runs any more: the run is not "in progress"
+    (EXCHANGE / "request.txt").unlink(missing_ok=True)
+    err = BridgeError(ALTIUM_CRASHED)
+    err.crashed = True
+    return err
+
+
 def _note_unreadable(commands):
     runlog.event("x2-process-list", readable=False, commands=[str(c[0]) for c in commands],
                  why="the list of running processes could not be read: the check for a second Altium and the ownership record were skipped")
@@ -1132,6 +1158,8 @@ def _cmd_args(commands):
 
 
 MODAL_PROBE_QUIET = 5.0       # while a script still logs within this many seconds, only Sign In is said (an Altium progress window does not hold a script that writes its log)
+ALTIUM_CRASHED = ("**Altium closed unexpectedly (it crashed).** Press Retry: the app opens Altium again and runs this step again.")
+CRASH_PROBE_EVERY = 2.0       # seconds between two looks at whether the Altium a running script depends on still exists (E2E 21/12: a crash read as "No progress")
 MODAL_PROBE_EVERY = 2.0       # seconds between two looks for a blocking window while a script runs (a run with a gate looks on every tick, chatty script or not: Place keeps logging while Sign In is open): one tick of the progress line (PROGRESS_EVERY), so the line never says "no news" for a tick without a look
 PROGRESS_EVERY = 2.0          # seconds between two progress reports of a running script (the step's line shows them)
 LONG_RUN_FACTOR = 4          # see _run_commands: a script that keeps logging may take this many times total_timeout
@@ -1657,12 +1685,16 @@ def _run_commands(commands, start_timeout=45, stall_timeout=60, total_timeout=30
                         launcher = subprocess.Popen(f'"{exe}" -RScriptingSystem:RunScript(ProjectName="{script}"|ProcName="AdvisorBridge>Run")')
                     t0 = time.time()
                     started = False
-                    t_win = 0.0
+                    t_win = t_crash = 0.0
                     while time.time() - t0 < start_timeout * (8 if cold else 1):
                         if flag_path("start").exists():
                             started = True
                             _RUN["reached"] = True
                             break
+                        if not cold and time.time() - t_crash >= CRASH_PROBE_EVERY:
+                            t_crash = time.time()
+                            if _altium_gone(before):
+                                raise _crashed(commands, before, "start")
                         if time.time() - t_win >= MODAL_PROBE_EVERY:      # Sign In right after the launch: the same hold as before a launch, and its time is nobody's start timeout
                             h0 = time.time()
                             hold_for_modal()
@@ -1710,10 +1742,15 @@ def _run_commands(commands, start_timeout=45, stall_timeout=60, total_timeout=30
             t_log, last, t0 = time.time(), _stat(EXCHANGE / "log.txt"), time.time()
             t_look, t_rep = t_log, 0.0
             t_probe, t_tick, in_modal, shown_modal, stop_asked = 0.0, time.time(), False, False, False
+            depends, t_crash = (_x2_pids() or set()), time.time()      # the Altium the script runs in: if it exits, the run ends at once
             gate = getattr(_PROGRESS, "gate", None)
             hard = total_timeout * LONG_RUN_FACTOR      # the cap of a script that is still logging: only a runaway reaches it (see below)
             try:
                 while not flag_path("end").exists():
+                    if depends and time.time() - t_crash >= CRASH_PROBE_EVERY:
+                        t_crash = time.time()
+                        if _altium_gone(depends) and not flag_path("end").exists():
+                            raise _crashed(commands, depends, "run")
                     now = _stat(EXCHANGE / "log.txt")
                     if now != last:
                         last, t_log = now, time.time()
