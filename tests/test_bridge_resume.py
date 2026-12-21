@@ -42,6 +42,7 @@ class Altium:
         monkeypatch.setattr(bridge, "stage_script", lambda: "x.PrjScr")
         monkeypatch.setattr(bridge, "_running", lambda: not cold)
         monkeypatch.setattr(bridge, "_x2_pids", lambda: set(self.pids))
+        self.other_windows = bridge._x2_windows      # a test's own windows (a Sign In) stay: this fake only adds its processes' main windows
         monkeypatch.setattr(bridge, "_x2_windows", self.windows)
         monkeypatch.setattr(bridge, "_dialog_boxes", self.boxes)
         monkeypatch.setattr(bridge, "_script_state", self.state)
@@ -57,9 +58,11 @@ class Altium:
 
     # ---- what Altium shows
     def windows(self):
-        """A visible main window for the Altium that runs and for every extra process, unless they are windowless (or lingering launchers)."""
-        return [{"hwnd": pid, "pid": pid, "title": "Altium Designer", "cls": "TDocumentForm", "visible": True, "enabled": True, "owner": 0}
-                for pid in self.pids if pid == 100 or not (self.windowless or pid in self.lingering)]
+        """A visible main window for every extra process, unless they are windowless (or lingering launchers); the Altium that runs adds
+        nothing, so a test's own windows decide what it shows."""
+        own = [{"hwnd": pid, "pid": pid, "title": "Altium Designer", "cls": "TDocumentForm", "visible": True, "enabled": True, "owner": 0}
+                for pid in self.pids if pid != 100 and not (self.windowless or pid in self.lingering)]
+        return [w for w in self.other_windows() if w.get("pid") is None or w.get("pid") not in self.pids] + own
 
     def boxes(self):
         return [{"hwnd": 1, "cls": "TMessageForm", "line": f"[TMessageForm] {self.box_title}: OK", "ok_only": True}] if self.box else []

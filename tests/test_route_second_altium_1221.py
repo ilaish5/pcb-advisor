@@ -1,14 +1,8 @@
 """Live 21/12 (E2E-1221c): Route failed four times as "A second Altium was started ... close the extra Altium window" while one Altium was
 open. The first launch of a run waited for a busy Altium and stayed alive (no window); the second launch ran the request. Also: the
 capabilities probe left its scratch caps.PcbLib open and in front, and the notice showed the raw ** marks."""
-import sys
-import pathlib
-
-ROOT = pathlib.Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "scripts" / "altium")]
-
-import bridge  # noqa: E402
-import serve  # noqa: E402
+import serve
+from altium import bridge
 
 
 def test_the_capabilities_probe_closes_its_scratch_library(tmp_path, monkeypatch):
