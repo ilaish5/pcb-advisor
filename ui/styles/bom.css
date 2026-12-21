@@ -33,7 +33,7 @@ tr.ptr.flash td{background:var(--sig-soft);transition:background .3s}
 .bom-tbl td.c-mdl .mic-g{width:19px;height:19px}
 .bom-tbl td.c-sup{white-space:nowrap}
 .bom-tbl td.c-st{white-space:normal;min-width:9rem}      /* UI review 21/12: the status note wraps under its tag, so Confirm pins stays in view at 1366 px with the chat open */
-.bom-tbl td.c-st .tag,.bom-tbl td.c-st .btn{white-space:nowrap}
+.bom-tbl td.c-st .btn{white-space:nowrap}
 .bom-tbl td.c-sup .tag+.tag{margin-left:4px}
 .sup-btn{display:inline-flex;padding:0;border:0;background:none;border-radius:var(--r-sm);cursor:pointer;font:inherit}
 .sup-btn:hover .tag{box-shadow:0 0 0 1px var(--line-2)}
@@ -52,6 +52,11 @@ tr.ptr.flash td{background:var(--sig-soft);transition:background .3s}
 
 /* a narrow sheet: the action icons give way to the Ref button (the part panel has Ask and Alternatives) */
 @container (max-width:560px){.bom-tbl th:last-child,.bom-tbl td:last-child{display:none}}
+/* Live 21/12: at 1366 px with the chat open the sheet is about 740 px wide, and a long status tag ("Check: copper closer than ...", one
+   line) made the table scroll sideways with its Confirm buttons cut. A status tag wraps inside its cell, and below 860 px the Supply
+   cell wraps too (its tag over the stock count), so the table fits with room to spare */
+.bom-tbl td.c-st .tag{white-space:normal;max-width:100%}
+@container (max-width:860px){.bom-tbl td.c-sup{white-space:normal;min-width:6rem}.bom-tbl td.c-sup .tag{display:inline-block;margin-bottom:2px}}
 
 .bom-foot{flex:none;margin:0;padding:8px 24px;border-top:1px solid var(--line);font-size:12px;color:var(--ink-3)}
 .bom-foot.stale{color:var(--warn)}

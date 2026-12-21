@@ -3,7 +3,7 @@
    Names here start with out* because every ui/js file shares one global scope. */
 
 const OUT_NEW_MS = 12000;                     // a file written this recently flashes once when it shows up
-const OUT_OUTJOB = 'The OutJob makes Gerber RS-274X, NC drill, BOM, pick and place (CPL) and a schematic PDF.';
+const OUT_OUTJOB = 'The output settings file (an Altium OutJob) makes Gerber RS-274X, NC drill, BOM, pick and place (CPL) and a schematic PDF.';
 
 const outFlashed = new Set();                 // 'name|written' of the files that have flashed already
 
@@ -312,7 +312,7 @@ function outRemakePlan(f) {
   const edited = l.status === 'edited', tool = l.tool || '';
   if (tool === 'gerber_zip') {       // the zip is built from Altium's Gerbers: when the board was saved after them, Altium must write them again
     if (l.needs_generate)
-      return {kind: 'altium', label: 'Generate the outputs in Altium first', edited,
+      return {kind: 'altium', label: 'Generate in Altium', edited,      // short: the row keeps its Download button whole at 1366 px
         why: 'The board was saved after these Gerbers were generated. Altium writes the Gerbers; then the zip is made again.'};
     return {kind: 'api', label: 'Make again', why: 'Zips the newest Gerber and NC drill set of the linked Altium project again.', edited};
   }
@@ -406,7 +406,7 @@ function outAltiumBtn(primary) {
   const why = outBlockWhy();
   return pvStepBtn('outputs', {kind: primary ? 'pri' : 'line', disabled: !!why, title: why || undefined});
 }
-const outOutjobBtn = primary => btn('Generate OutJob', {kind: primary && !outBlockWhy() ? 'pri' : 'line', act: 'gen-outjob', title: OUT_OUTJOB + ' With a linked Altium project it is saved into that folder; without one you download it.'});
+const outOutjobBtn = primary => btn('Make the output settings file', {kind: primary && !outBlockWhy() ? 'pri' : 'line', act: 'gen-outjob', title: OUT_OUTJOB + ' With a linked Altium project it is saved into that folder; without one you download it.'});
 function outHeader(files, hasAlt) {
   if (!files.length && !hasAlt) return viewHeader({title: 'Outputs'});
   const linked = outLinked();
@@ -430,9 +430,9 @@ function outRow(f, showTimes, showLin) {
   const fresh = !!at && !outFlashed.has(key) && Date.now() - new Date(at).getTime() < OUT_NEW_MS;
   if (at) outFlashed.add(key);
   return `<tr data-file="${esc(f.name)}"${fresh ? ' class="flash"' : ''}>
-    <td class="out-n"><button type="button" class="out-open" data-act="view-export" data-name="${esc(f.name)}" title="Open ${esc(f.name)} beside this sheet">${esc(f.name)}</button></td>
+    <td class="out-n"><button type="button" class="out-open" data-act="view-export" data-name="${esc(f.name)}" title="Open ${esc(f.name)} beside this sheet">${esc(f.name)}</button>${f.zip_stale && !showLin ? ' ' + tag('Out of date', 'warn', f.zip_stale) : ''}</td>
     ${showTimes ? `<td class="muted c-mod" title="${esc(outFull(at))}">${at ? `<time datetime="${esc(at)}" data-ago>${esc(outAgo(at))}</time>` : ''}</td>` : ''}
-    ${showLin ? `<td class="c-lin">${outLineage(f)}</td>` : ''}
+    ${showLin ? `<td class="c-lin">${f.zip_stale ? tag('Out of date', 'warn', f.zip_stale) : outLineage(f)}</td>` : ''}
     <td class="num">${esc(outSize(f.size))}</td>
     <td><div class="row-acts">${typeof GERBER_FILE !== 'undefined' && GERBER_FILE.test(f.name || '') ? btn('View', {kind: 'line', size: 'sm', act: 'gerber-view', name: f.name, title: 'Look at this Gerber layer in the app (basic viewer)'}) : ''}${showLin ? outRemakeBtn(f) : ''}<a class="btn line sm out-dl" href="${esc(outUrl(f.name))}" download="${esc(f.name)}" title="Download ${esc(f.name)}" aria-label="Download ${esc(f.name)}">${icon('download')}<span>Download</span></a></div></td></tr>`;
 }
@@ -500,7 +500,7 @@ function outputsHTML(container) {
   }
   if (!files.length) {
     const linked = outLinked();
-    return viewHeader({title: 'Outputs'}) + outNotices(files) + emptyState('Nothing exported yet', linked ? 'Generate outputs makes, in Altium, every file the factory needs: the board drawings (Gerber), the drill file, the BOM, the pick and place file and a schematic PDF. Export makes only the BOM and the pick and place file.' : 'No Altium project is linked. Generate OutJob downloads the Altium settings file (OutJob) that makes the factory files when you run it in Altium; Export makes only the BOM and the pick and place file.',
+    return viewHeader({title: 'Outputs'}) + outNotices(files) + emptyState('Nothing exported yet', linked ? 'Generate outputs makes, in Altium, every file the factory needs: the board drawings (Gerber), the drill file, the BOM, the pick and place file and a schematic PDF. Export makes only the BOM and the pick and place file.' : 'No Altium project is linked. Make the output settings file downloads the settings file that makes the factory files when you open and run it in Altium; Export makes only the BOM and the pick and place file.',
       (linked ? outAltiumBtn(true) : outOutjobBtn(true)) + menu({label: 'Export', iconAfter: 'chev'}, outExportItems()),
       outLimits(linked));
   }

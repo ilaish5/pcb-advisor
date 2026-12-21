@@ -58,14 +58,14 @@ function ledgerItemHTML(it) {
     ? btn('Ask the agent to fix this footprint', {kind: 'line', size: 'sm', act: 'ask-agent', ask: 'Fix the library footprint of ' + it.fix_footprints.join(', ') + ': it is below the fab minimum (' + it.title + '). Rebuild it with the datasheet land pattern and tell me what you changed.',
         title: 'Sends this to the agent in the chat'}) : '';
   const hist = (it.history || []).slice(-6).map(h => `<li><span class="m">${esc(String(h.ts || '').replace('T', ' ').slice(0, 16))}</span> ${esc(h.note || h.state)}</li>`).join('');
-  return `<li class="lg-item" data-lg="${esc(it.id)}" data-state="${esc(it.state)}"><div class="lg-head"><span class="chip m">${esc(it.id)}</span> <strong>${esc(it.title)}</strong>
+  return `<li class="lg-item" data-lg="${esc(it.id)}" data-state="${esc(it.state)}"><div class="lg-head"><strong>${esc(lgPlain(it.title) || it.id)}</strong> <span class="muted m">${esc(it.id)}</span>
     <span class="tag ${tone}">${esc(stateText)}</span></div>${stale}${conflict}${check}${reason}
-    <details class="lg-more"><summary>Details</summary><p>${esc(it.detail || 'No more detail.')}</p><ul class="lg-hist">${hist}</ul></details>
+    <details class="lg-more"><summary>Details</summary><p>${esc(lgPlain(it.detail) || 'No more detail.')}</p><ul class="lg-hist">${hist}</ul></details>
     <div class="acts">${acts}${fixFp}</div></li>`;
 }
 
 function ledgerLimitHTML(l) {
-  const tracked = l.item ? `<span class="chip m">${esc(l.item.id)}</span> <span class="tag">${esc((LEDGER_STATE[l.item.state] || [l.item.state])[0])}</span>` : '';
+  const tracked = l.item ? `<span class="muted m">${esc(l.item.id)}</span> <span class="tag">${esc((LEDGER_STATE[l.item.state] || [l.item.state])[0])}</span>` : '';
   if (l.status === 'works') return '';
   return `<li class="lg-limit" data-limit="${esc(l.id)}"><strong>${esc(l.title)}</strong> <span class="tag">Not automated</span> ${tracked}
     <p class="muted">${esc(l.says)} ${esc(l.instead)}</p>${l.item ? '' : btn('Add to my list', {kind: 'link', size: 'sm', act: 'ledger-limit', lid: l.id, title: 'Keeps this on your Findings list so it is not forgotten'})}</li>`;

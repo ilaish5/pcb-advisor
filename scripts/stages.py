@@ -33,7 +33,7 @@ ORDER = ("idea", "bom", "sch", "pcb", "rules", "outputs", "checks")
 # it goes ("Go to Layout", next_button). A stage with a flag raised (state "issues") only opens the page: the student looks first.
 RUNS = {"propose": "Propose the parts", "write_sch": "Ask the agent to write the schematic", "draw": "Draw in Altium",
         "erc": "Run ERC", "place": "Place parts", "route": "Route the board", "drc": "Check the board", "outputs": "Generate outputs",
-        "jlc_zip": "Download for JLC (zip)"}
+        "jlc_zip": "Download for JLC (zip)", "jlc_zip_again": "Make the JLC zip again"}
 LABELS = {"idea": "Idea", "bom": "BOM", "sch": "Schematic", "pcb": "Layout", "rules": "Rules", "outputs": "Outputs", "checks": "DFM"}
 STATES = ("not_started", "in_progress", "issues", "clean", "done", "blocked")       # done: the work is finished and every open item was accepted on purpose (green, with the accepted risks named)
 
@@ -674,13 +674,16 @@ def blocker_label(design="", page="", pins=0, draft=0, linked=True):
 NOT_OUTPUTS = ("unverified_parts",)       # readiness items an earlier step owns: Outputs lists them, but they do not count for its dot
 
 
-def _order_zip_made(project):
-    """True when the zip for JLC (Gerbers, drill, BOM, pick and place) is on disk. Unknown counts as made: Next then goes on to DFM as before."""
+def _order_zip_state(project):
+    """"made", "missing" or "stale" (older than the outputs it is made from) for the zip for JLC (Gerbers, drill, BOM, pick and place).
+    Unknown counts as made: Next then goes on to DFM as before."""
     try:
         import jlc_upload
-        return jlc_upload.order_zip_path(project).is_file()
+        if not jlc_upload.order_zip_path(project).is_file():
+            return "missing"
+        return "stale" if jlc_upload.zip_stale(project) else "made"
     except Exception:       # noqa: BLE001 - a courtesy for the Next words, never a failure of the stages
-        return True
+        return "made"
 
 
 def outputs_stage(project, model):
@@ -765,8 +768,14 @@ def outputs_stage(project, model):
     waiting = ("; waiting on DFM: " + "; ".join(i["label"] for i in theirs)) if theirs else ""
     # E2E 21/12: once the files are made, the zip for JLC comes before DFM (DFM reads that zip): Next never skips it. Its click presses the
     # page's own zip button, so the gate is that button's (a blocked board keeps it disabled, with its reason)
+    # A zip older than the outputs is made again first (live 21/12: Next said "Add a DFM report" over a zip of the earlier files). A clean
+    # stage is passed over by derive_now, so a missing or old zip keeps this stage open (warn) with the zip as its one next step.
+    zip_state = _order_zip_state(project)
     after = {"label": RUNS["jlc_zip"], "act": "go:outputs", "run": "jlc_zip"}
-    if _order_zip_made(project):
+    if zip_state == "stale":
+        after = {"label": RUNS["jlc_zip_again"], "act": "go:outputs", "run": "jlc_zip_again"}
+    zip_why = {"missing": "the zip for JLC is not made yet", "stale": "the zip for JLC is older than these files: make it again before DFM"}.get(zip_state, "")
+    if zip_state == "made":
         after = _go("checks", "Next: DFM")
     if not ex:
         st = _stage("outputs", "not_started", "Nothing generated yet", next_={"label": "Generate outputs", "act": "go:outputs", "run": "outputs"})
@@ -778,6 +787,8 @@ def outputs_stage(project, model):
             # green is for "nothing open", never for "files exist": the checks Outputs owns are named and counted; an earlier step's item is said once, plain
             st = _stage("outputs", "issues", f"{_plural(len(ex), 'file')} made; before you order: " + "; ".join(i["label"] for i in own["items"]) + waiting,
                         "bad" if any(i["id"] in ("drc_reject",) for i in own["items"]) else "warn", own["open"], next_=after)
+        elif zip_why:
+            st = _stage("outputs", "issues", _plural(len(ex), "file") + " made; " + zip_why + waiting, "warn", 1, next_=after)
         else:
             st = _stage("outputs", "clean", _plural(len(ex), "file") + waiting, next_=after)
     st["pins_warning"] = warn

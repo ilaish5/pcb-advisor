@@ -80,7 +80,7 @@ function palActions() {
   const mk = (label, fn, kw, d) => ({g: 'Actions', label, d, fields: [[label, 1], [kw, .8]], run: fn});
   return [
     palAct('Check stock', 'check-all', null, 'bom prices availability'),
-    palAct('Generate OutJob', 'gen-outjob', null, 'altium outputs'),
+    palAct('Make the output settings file', 'gen-outjob', null, 'altium outputs outjob'),
     exportBomWhy() ? mk('Export BOM (JLC)', () => toast(exportBomWhy(), null, {bad: true}), 'bom csv jlcpcb assembly', exportBomWhy()) : palAct('Export BOM (JLC)', 'export', {fmt: 'jlc'}, 'bom csv jlcpcb assembly'),
     mk(chatShown() ? 'Hide chat' : 'Show chat', () => toggleChat(), 'agent ask', 'Ctrl J'),
     mk(sideItem ? 'Close side sheet' : 'Open side sheet', () => toggleSide(), 'side by side split'),

@@ -31,3 +31,4 @@
 
 .out-tbl tr.out-alt-file td.out-n{padding-inline-start:28px;font-weight:400}
 .out-alt-toggle{margin-inline-start:8px}
+.out-tbl .row-acts>.btn,.out-tbl .row-acts>.out-dl{flex:none}   /* live 21/12: a long button beside it never cuts Download to "Down" */

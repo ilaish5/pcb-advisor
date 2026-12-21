@@ -205,6 +205,7 @@ def add(project, key, kind, title, detail="", page="", check=None, source="", se
     re-opened (its history says so). An accepted item stays accepted until the file changes (see view)."""
     if kind not in KINDS:
         raise ValueError(f"unknown kind {kind!r}")
+    title, detail = plain(title), _unmark(detail)        # stored as the student reads them, never raw markdown (live 21/12: "IC pins:**")
     with _LOCK:
         doc = load(project)
         sk = (extra or {}).get("skey")
@@ -1439,7 +1440,7 @@ def annotate_reply(project, reply, applied=None):
             tail += " " + ("It stays" if len(unfinished_ids) == 1 else "They stay") + " there until checked."
         # E2E 21/12: never a bare "F-001": the item is said by its own words, and the list by what it is (a number alone told the student nothing)
         try:
-            titles = {it["id"]: it.get("title") or "" for it in load(project).get("items") or []}
+            titles = {it["id"]: plain(it.get("title")) for it in load(project).get("items") or []}
         except LedgerCorrupt:
             titles = {}
         named = "; ".join(f'"{_cut(titles[i], 80)}" ({i})' if titles.get(i) else i for i in ids)

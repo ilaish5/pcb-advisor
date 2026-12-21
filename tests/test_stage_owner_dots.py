@@ -13,6 +13,7 @@ def _outputs(monkeypatch, items, why=""):
     monkeypatch.setattr(store, "pins_warning", lambda p: "")
     monkeypatch.setattr(readiness, "summary", lambda p, b=None: {"ready": not items, "open": sum(i["count"] for i in items), "items": items, "drc": {}})
     monkeypatch.setattr(readiness, "board_state", lambda p: {"text": "", "kind": ""})
+    monkeypatch.setattr(stages, "_order_zip_state", lambda p: "made")      # the zip for JLC has its own test (test_e2e_fixes_1221b)
     return stages.outputs_stage("x", {"exports": [{"name": "a.zip"}]})
 
 

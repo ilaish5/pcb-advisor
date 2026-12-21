@@ -128,7 +128,8 @@ const NEXT_RUN_BUTTON = {
   erc: '[data-act="altium-step"][data-step="erc"]', drc: '[data-act="altium-step"][data-step="drc"]',
   place: '[data-act="altium-step"][data-step="place"]:not([data-replace]):not([data-ignorehand])',
   route: '[data-act="altium-step"][data-step="route"]:not([data-replace]):not([data-partial]):not([data-situs]):not([data-ignorehand])',
-  outputs: '[data-act="altium-step"][data-step="outputs"]', jlc_zip: '[data-act="jlc-order-zip"]'};
+  outputs: '[data-act="altium-step"][data-step="outputs"]', jlc_zip: '[data-act="jlc-order-zip"]',
+  jlc_zip_again: '[data-act="jlc-order-zip"]'};
 function stageNextBtn(id) {
   const n = nextStepOf();
   if (!n || n.to === id) return '';
