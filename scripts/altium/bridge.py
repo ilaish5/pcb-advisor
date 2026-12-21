@@ -327,6 +327,24 @@ def _new_x2(before, launcher=None):
     return sorted(now - before - ({own} if own else set()))
 
 
+def _windowed(pids):
+    """The processes among `pids` that own a visible, titled top-level window: an Altium the student can see and close. A launcher that
+    waits to hand its RunScript over to a busy Altium has none (live 21/12: four Routes failed as "a second Altium" while only one
+    Altium was open: the first launch of a run waited for an Altium that had not taken it yet, and the second launch was answered)."""
+    pids = set(pids or ())
+    return {w.get("pid") for w in _x2_windows() if w.get("pid") in pids and w.get("visible") and not w.get("owner") and w.get("title")}
+
+
+def _let_go(proc, why):
+    """A launch of ours that is still alive with no window of its own: the RunScript that waits to be handed over. It is ended (it is our
+    own process; a late hand-over would run a request that is not its own) and logged; nobody is told to close a window that is not there."""
+    try:
+        proc.terminate()
+    except Exception:        # noqa: BLE001 - it ended by itself meanwhile
+        pass
+    runlog.event("x2-launcher-ended", project=getattr(runlog.ctx, "project", "") or "", pid=getattr(proc, "pid", None), why=why)
+
+
 def _ok_only(parts):
     """True for a box whose only button is OK (the script error box: "[TMessageForm] Error: OK"). Any other box (Yes/No/Cancel,
     "Save changes?") is a question for the owner: Enter would pick its default button, so nothing is ever pressed on it."""
@@ -405,7 +423,7 @@ def _x2_windows():
                 cls, title = ctypes.create_unicode_buffer(128), ctypes.create_unicode_buffer(512)
                 user32.GetClassNameW(hwnd, cls, 128)
                 user32.GetWindowTextW(hwnd, title, 512)
-                found.append({"hwnd": hwnd, "title": title.value.strip(), "cls": cls.value, "visible": bool(user32.IsWindowVisible(hwnd)),
+                found.append({"hwnd": hwnd, "pid": pid.value, "title": title.value.strip(), "cls": cls.value, "visible": bool(user32.IsWindowVisible(hwnd)),
                               "enabled": bool(user32.IsWindowEnabled(hwnd)), "owner": int(user32.GetWindow(hwnd, 4) or 0),    # 4 = GW_OWNER
                               "tool": bool(user32.GetWindowLongW(hwnd, -20) & 0x80)})       # -20 = GWL_EXSTYLE, 0x80 = WS_EX_TOOLWINDOW
             return True
@@ -1680,7 +1698,7 @@ def _run_commands(commands, start_timeout=45, stall_timeout=60, total_timeout=30
                 # written only now: while Altium was waited for or cleaned up (RunMacro runs AdvisorBridge>Run) there was nothing to run,
                 # so a refused step cannot run later
                 (EXCHANGE / "request.txt").write_bytes(body.encode("ascii"))     # bytes: text mode would double the CR on Windows
-                launcher = None
+                launcher, launchers = None, []
                 for attempt in (1, 2):
                     # a start that came late needs no second RunScript; and a cold start is launched ONCE: a second X2.EXE launched into an
                     # Altium that is still starting finds no running instance to hand over to and becomes a second Altium (live 16/12: a slow
@@ -1689,6 +1707,7 @@ def _run_commands(commands, start_timeout=45, stall_timeout=60, total_timeout=30
                         sent = True
                         foreground.watch(_x2_pids)         # Altium comes to the front for this: the student's window gets it back
                         launcher = subprocess.Popen(f'"{exe}" -RScriptingSystem:RunScript(ProjectName="{script}"|ProcName="AdvisorBridge>Run")')
+                        launchers.append(launcher)
                     t0 = time.time()
                     started = False
                     t_win = t_crash = 0.0
@@ -1708,11 +1727,16 @@ def _run_commands(commands, start_timeout=45, stall_timeout=60, total_timeout=30
                             t0 += t_win - h0
                         time.sleep(0.5)
                     extra = _new_x2(before, None if cold else launcher)       # a cold start's launcher IS the Altium that starts
+                    if extra and not cold:
+                        extra = sorted(_windowed(extra))      # a new process with no window is a hand-over of someone's launch, not an Altium
                     if cold and started:
                         _note_altium(commands, True, before, _x2_pids())
                     if len(extra) > (1 if cold else 0):    # a new Altium beyond the one a cold start makes: its answer is not trusted
                         raise BridgeError(SECOND_ALTIUM + f" (X2.EXE process {', '.join(map(str, extra))})." + SECOND_ALTIUM_TAIL)
                     if started:
+                        for old in ([] if cold else launchers[:-1]):
+                            if getattr(old, "poll", None) and old.poll() is None:      # one with a window was a second Altium above
+                                _let_go(old, "the first launch waited for an Altium that was busy; the next launch started the script")
                         if released:
                             _note_release(released)         # the run that was paused is gone: this script started
                         if on_sent:
@@ -1835,7 +1859,9 @@ def _run_commands(commands, start_timeout=45, stall_timeout=60, total_timeout=30
                 while watch.poll() is None and time.time() - t_w < stall_timeout:
                     time.sleep(0.5)
                 if watch.poll() is None:
-                    raise BridgeError(SECOND_ALTIUM + f" (X2.EXE process {getattr(watch, 'pid', '?')})." + SECOND_ALTIUM_TAIL)
+                    if getattr(watch, "pid", None) in _windowed({getattr(watch, "pid", None)}):
+                        raise BridgeError(SECOND_ALTIUM + f" (X2.EXE process {getattr(watch, 'pid', '?')})." + SECOND_ALTIUM_TAIL)
+                    _let_go(watch, "the launch did not exit after the run ended and has no window: the script ran in the open Altium")
             resp, log = _read(EXCHANGE / "response.txt"), _read(EXCHANGE / "log.txt")
             errs = [r for r in resp if r.startswith("ERR")]
             if errs:
@@ -6676,7 +6702,9 @@ def capabilities(force=False, runner=None, cache=None):
         shutil.copyfile(TEMPLATES / "Template.PcbLib", lib)
         spec = tmp / "caps_spec.txt"
         _write_ansi(spec, "\r\n".join(CAPS_SPEC).replace("<PCBLIB>", str(lib)) + "\r\n")
-        run([("FPBATCH", str(lib), str(spec)), ("SAVELIB", str(lib), "PcbLib")], stall_timeout=120, total_timeout=300)
+        # REVERT closes the scratch library again: left open it stays the active document in Altium, and its file is deleted below
+        # (live 21/12: "caps.PcbLib *" in front after Build library)
+        run([("FPBATCH", str(lib), str(spec)), ("SAVELIB", str(lib), "PcbLib"), ("REVERT", str(lib))], stall_timeout=120, total_timeout=300)
         fp = next((f for f in read_pcblib(lib)["footprints"] if f["name"] == "CAPS_TEST"), None)
         if fp is None:
             problems.append("the probe footprint is not in the scratch library")

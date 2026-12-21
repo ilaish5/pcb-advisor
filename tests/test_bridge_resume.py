@@ -17,13 +17,17 @@ _REAL_SLEEP = time.sleep          # the fixture caps time.sleep (the same module
 
 class Altium:
     def __init__(self, tmp_path, monkeypatch, paused=False, late=0.0, resume_ends=True, stuck=False, ok_lets_go=False, cold=False, box=None,
-                 extra_x2=0, launcher_s=None, slow=0.0, hang=False, box_title="Error", box_once=False, boot=0.0):
+                 extra_x2=0, launcher_s=None, slow=0.0, hang=False, box_title="Error", box_once=False, boot=0.0,
+                 windowless=False, linger=False):
         self.dir, self.cmds, self.runs, self.queue = tmp_path, [], [], []
         # the processes of X2.EXE: the one that runs (none on a cold start); a RunScript launch adds `extra_x2` that stay alive, or that exit
         # after launcher_s seconds (the launcher that hands its request to the running Altium); slow: the script logs for that long before
         # its end; hang: it starts, logs once and never ends
         self.pids, self.extra_x2, self.launcher_s, self.slow, self.hang = (set() if cold else {100}), extra_x2, launcher_s, slow, hang
         self.killed, self.stopped = [], False
+        # windowless: the extra processes show no window (a launcher that waits to hand over, not an Altium); linger: every launch into the
+        # running Altium stays alive, windowless, until it is ended (live 21/12: the first launch of a run waited for a busy Altium)
+        self.windowless, self.linger, self.ended, self.lingering = windowless, linger, [], set()
         # boot: a cold start takes that long before it runs scripts; any X2.EXE launched meanwhile finds no instance to hand over to and
         # stays alive as a second Altium (the hypothesis of the live 16/12 failure)
         self.boot, self.booting_until = boot, 0.0
@@ -38,6 +42,7 @@ class Altium:
         monkeypatch.setattr(bridge, "stage_script", lambda: "x.PrjScr")
         monkeypatch.setattr(bridge, "_running", lambda: not cold)
         monkeypatch.setattr(bridge, "_x2_pids", lambda: set(self.pids))
+        monkeypatch.setattr(bridge, "_x2_windows", self.windows)
         monkeypatch.setattr(bridge, "_dialog_boxes", self.boxes)
         monkeypatch.setattr(bridge, "_script_state", self.state)
         monkeypatch.setattr(bridge, "_post_enter", self.enter)
@@ -51,6 +56,11 @@ class Altium:
         monkeypatch.setattr(bridge.macro_budget, "depth", 0)
 
     # ---- what Altium shows
+    def windows(self):
+        """A visible main window for the Altium that runs and for every extra process, unless they are windowless (or lingering launchers)."""
+        return [{"hwnd": pid, "pid": pid, "title": "Altium Designer", "cls": "TDocumentForm", "visible": True, "enabled": True, "owner": 0}
+                for pid in self.pids if pid == 100 or not (self.windowless or pid in self.lingering)]
+
     def boxes(self):
         return [{"hwnd": 1, "cls": "TMessageForm", "line": f"[TMessageForm] {self.box_title}: OK", "ok_only": True}] if self.box else []
 
@@ -151,7 +161,12 @@ class Altium:
                 lpid = pid if (i == 0 and not cold) else lpid         # the first extra process IS the launcher that stays
                 if self.launcher_s is not None:
                     self.later(self.launcher_s, lambda pid=pid: self.pids.discard(pid))
-            proc = type("Proc", (), {"pid": lpid, "poll": lambda s, a=self, p=lpid: None if p in a.pids else 0})()
+            if self.linger and not cold:
+                lpid = 500 + self.sent("RunScript")
+                self.pids.add(lpid)
+                self.lingering.add(lpid)
+            proc = type("Proc", (), {"pid": lpid, "poll": lambda s, a=self, p=lpid: None if p in a.pids else 0,
+                                     "terminate": lambda s, a=self, p=lpid: (a.pids.discard(p), a.ended.append(p))})()
             if self.paused or self.stuck:
                 self.box = not (self.box_once and self.sent("RunScript") > 1)       # the executor is busy: an error box, nothing starts
             else:
@@ -694,3 +709,27 @@ def test_a_cold_start_slower_than_both_waits_says_so_and_launches_nothing_more(w
         bridge.run_commands([("PING",)], start_timeout=0.1)
     assert "second Altium" not in str(err.value) and a.sent("RunScript") == 1 and a.sent("EditScript") == 0 and a.pids == {100}
     assert not (a.dir / "request.txt").exists()       # taken back: the late RunScript finds nothing to run
+
+
+# ------------------------------------------------------------------ live 21/12: a launch that waits is not a second Altium
+
+def test_a_launcher_that_stays_alive_with_no_window_is_ended_and_the_run_passes(world):
+    """The run answered in the open Altium; its launch did not exit and has no window. Nothing to close for the student: ours is ended."""
+    a = world(extra_x2=1, windowless=True)
+    assert run(stall_timeout=1) == [f"ours {a.runs[0]}"]
+    assert a.ended, "the launch of ours that stayed alive is ended"
+
+
+def test_the_first_launch_that_waited_for_a_busy_altium_is_not_a_second_altium(world):
+    """Live 21/12: the first RunScript of a run waits for a paused executor and stays alive; the release frees Altium and the second
+    launch runs the request. The waiting first launch is ended, the run passes, and no 'close the extra Altium window' is said."""
+    a = world(paused=True, box=False, linger=True)
+    log = run()
+    assert len(a.runs) == 1 and log == [f"ours {a.runs[0]}"]
+    assert a.ended, "the launches that waited are ended, not left to hand a request over later"
+
+
+def test_a_new_process_with_its_own_window_is_still_a_second_altium(world):
+    world(extra_x2=1)
+    with pytest.raises(bridge.BridgeError, match="second Altium.*close the extra Altium window"):
+        run(stall_timeout=1)

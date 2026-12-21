@@ -774,4 +774,4 @@ def test_a_chat_action_shows_the_paused_script_line_as_a_warning(empty, monkeypa
 def test_a_step_button_shows_the_paused_script_line_as_a_warning(server, empty, monkeypatch):
     _place_with_note(monkeypatch, empty)
     code, body = call(server, "POST", ENDPOINTS["place"], empty, {})
-    assert code == 200 and body["warnings"][-1] == NOTE and body["warnings"][:2] == PLACED["warnings"]
+    assert code == 200 and body["warnings"][-1] == NOTE.replace("**", "") and body["warnings"][:2] == PLACED["warnings"]      # the answer shows no ** marks

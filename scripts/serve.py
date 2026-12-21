@@ -720,6 +720,22 @@ def library_issue_count(project):
     return sum(1 for e in store.library_manifest(project).values() if e.get("issues") or e.get("built_issues"))
 
 
+_BOLD = re.compile(r"\*\*([^*\n]+)\*\*")
+
+
+def _unbold_answer(body):
+    """An answer's "error" and "warnings" without the **bold** marks some messages carry (the notices show plain text: live 21/12, a raw
+    "**A second Altium was started**" in the notice area). Only those two fields: chat text keeps its markdown."""
+    if not isinstance(body.get("error"), str) and not isinstance(body.get("warnings"), list):
+        return body
+    out = dict(body)
+    if isinstance(out.get("error"), str):
+        out["error"] = _BOLD.sub(r"\1", out["error"])
+    if isinstance(out.get("warnings"), list):
+        out["warnings"] = [_BOLD.sub(r"\1", w) if isinstance(w, str) else w for w in out["warnings"]]
+    return out
+
+
 def _truthy(v):
     """A flag from JSON or a model: true, 1, "true", "yes" are on; "false", "0", "", None are off."""
     return v is True or v == 1 or str(v).strip().lower() in ("1", "true", "yes", "on")
@@ -4614,6 +4630,8 @@ class Handler(BaseHTTPRequestHandler):
         return {k: v[0] for k, v in parse_qs(urlparse(self.path).query).items()}
 
     def _send(self, code, body, ctype="application/json; charset=utf-8", extra=None):
+        if isinstance(body, dict):
+            body = _unbold_answer(body)
         if isinstance(body, (dict, list)):
             body = json.dumps(body, ensure_ascii=False)
         if isinstance(body, str):
