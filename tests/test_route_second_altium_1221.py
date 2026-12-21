@@ -1,4 +1,4 @@
-"""Live 21/12 (E2E-1221c): Route failed four times as "A second Altium was started ... close the extra Altium window" while one Altium was
+"""Live 21/12: Route failed four times as "A second Altium was started ... close the extra Altium window" while one Altium was
 open. The first launch of a run waited for a busy Altium and stayed alive (no window); the second launch ran the request. Also: the
 capabilities probe left its scratch caps.PcbLib open and in front, and the notice showed the raw ** marks."""
 import serve
