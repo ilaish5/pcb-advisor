@@ -78,6 +78,9 @@ def fix_board_size(reply, recommended):
     w, h = float(recommended[0]), float(recommended[1])
 
     def one(m):
+        before = m.string[max(0, m.start() - 60):m.start()].lower()
+        if not re.search(r"board|outline|pcb|\u05dc\u05d5\u05d7", before):      # only a size said of the board: "the module is about 18 x 10 mm" stays
+            return m.group(0)
         a, b = float(m.group(2)), float(m.group(3))
         if (abs(a - w) < 0.5 and abs(b - h) < 0.5) or (abs(a - h) < 0.5 and abs(b - w) < 0.5):
             return m.group(0)

@@ -76,8 +76,9 @@ def test_8_notes_the_student_cannot_act_on_are_not_shown_or_repeated():
 
 def test_9_the_size_the_agent_says_is_the_servers():
     import turn_truth
-    assert turn_truth.fix_board_size("Try about 55 x 45 mm.", [65, 50]) == "Try about 65 x 50 mm."
+    assert turn_truth.fix_board_size("The board is too small: try about 55 x 45 mm.", [65, 50]) == "The board is too small: try about 65 x 50 mm."
     assert turn_truth.fix_board_size("Try about 50 x 65 mm.", [65, 50]) == "Try about 50 x 65 mm."
+    assert turn_truth.fix_board_size("U1 is about 18 x 10 mm.", [65, 50]) == "U1 is about 18 x 10 mm."      # a part's size is not the board's
     assert turn_truth.fix_board_size("Try about 55 x 45 mm.", None) == "Try about 55 x 45 mm."
     assert "fix_board_size" in (ROOT / "scripts" / "serve.py").read_text(encoding="utf-8")
 
