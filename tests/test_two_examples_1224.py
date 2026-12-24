@@ -108,3 +108,13 @@ def test_an_example_holds_no_private_data(name):
             assert not re.search(rb"Users\\+(?!Public)[A-Za-z]", b), f       # no Windows user name
             assert f.suffix.lower() != ".pdf" or "altium" in f.parts          # no vendor datasheet
     assert not [f for f in (EX / name / "chats").iterdir() if f.name != ".gitkeep"]
+
+
+def test_paths_packed_on_windows_are_real_paths_on_other_systems():
+    import workspace
+    js = rb'{"output": "@@ALTIUM_JSON@@\\Outputs\\a b.GTL", "note": "@@PROJECT_JSON@@\\x.txt\nnext \\ line"}'
+    got = workspace._own_separators(js, "/")
+    assert got == rb'{"output": "@@ALTIUM_JSON@@/Outputs/a b.GTL", "note": "@@PROJECT_JSON@@/x.txt\nnext \\ line"}'
+    json.loads(got)
+    assert workspace._own_separators(b"@@ALTIUM@@\\Library\\p.PcbLib|1", "/") == b"@@ALTIUM@@/Library/p.PcbLib|1"
+    assert workspace._own_separators(js, "\\") == js

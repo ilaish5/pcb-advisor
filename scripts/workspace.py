@@ -497,6 +497,15 @@ def _example_altium_dir(ex, dest):
     return folder
 
 
+def _own_separators(data, sep=os.sep):
+    """The examples are packed on Windows: the rest of a path after a mark gets this system's separator (doubled inside JSON on Windows only)."""
+    if sep == "\\":
+        return data
+    for mark, one in ((rb"@@(?:ALTIUM|PROJECT)_JSON@@", rb"\\\\"), (rb"@@(?:ALTIUM|PROJECT)@@", rb"\\")):
+        data = re.sub(rb"(" + mark + rb")((?:" + one + rb"[^\\\"<>|\t\r\n]+)+)", lambda m: m[1] + re.sub(rb"\\+", b"/", m[2]), data)
+    return data
+
+
 def _place_example(ex, dest):
     """Copy the Altium files of an example, link them, put the real folders where the pack left its marks and give every file its own time
     back (tools/pack_example.py). A folder that cannot be written leaves the files inside the project: the example still opens."""
@@ -514,7 +523,7 @@ def _place_example(ex, dest):
     for f in dest.rglob("*"):
         if f.suffix.lower() in (".json", ".jsonl", ".md", ".txt", ".html", ".csv") and f.is_file() and folder not in f.parents:
             data = f.read_bytes()
-            new = data
+            new = _own_separators(data)
             for a, b in marks.items():
                 new = new.replace(a.encode(), b.encode("utf-8"))
             if new != data:
