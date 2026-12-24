@@ -1,0 +1,418 @@
+{
+ "seq": 4,
+ "items": [
+  {
+   "id": "F-001",
+   "key": "erc:0",
+   "kind": "drc",
+   "title": "ERC: 4 violations on the schematic",
+   "detail": "0 errors, 4 warnings",
+   "page": "sch",
+   "state": "closed",
+   "severity": "warn",
+   "source": "ERC",
+   "check": {
+    "type": "erc",
+    "seq": 0
+   },
+   "opened_sha256": "83c5c7898bdfc2f774a4785970bb876d413ff87eac0c3aa62ca12831ee6b490d",
+   "last_check": null,
+   "reason": "",
+   "history": [
+    {
+     "ts": "2026-12-24T10:46:47",
+     "state": "open",
+     "note": "opened by ERC"
+    },
+    {
+     "ts": "2026-12-24T10:55:29",
+     "state": "closed",
+     "note": "a newer ERC run replaced this one"
+    }
+   ],
+   "created": "2026-12-24T10:46:47",
+   "count": 4
+  },
+  {
+   "id": "F-002",
+   "key": "drc:Silk To Solder Mask",
+   "kind": "drc",
+   "title": "DRC Silk To Solder Mask: 46 violations: 46 cosmetic (printed, not cut)",
+   "detail": "Silk To Solder Mask: pad U1-4 and track at (490.945, 571.654) (2); Silk To Solder Mask: pad U1-5 and track at (490.945, 451.968) (2); Silk To Solder Mask: track at (490.945, 571.654) and track at (515.748, 586.614) (2); Silk To Solder Mask: track at (490.945, 571.654) and track at (566.929, 582.677) (2); Silk To Solder Mask: track at (522.047, 571.654) and track at (566.929, 582.677) (2); Silk To Solder Mask: track at (566.929, 582.677) and track at (572.047, 571.654) (2); Silk To Solder Mask: arc at (687.008, 629.921) and pad U1-1 (1); Silk To Solder Mask: arc at (969.291, 295.276) and pad D1-1 (1)",
+   "page": "pcb",
+   "state": "accepted",
+   "severity": "warn",
+   "source": "design rule check",
+   "check": {
+    "type": "drc_rule",
+    "rule": "Silk To Solder Mask"
+   },
+   "opened_sha256": "67832b030f993bc1c91a6fb83afa9d0957408c1439d9a8e801154b17bfa63d39",
+   "last_check": {
+    "ts": "2026-12-24T11:02:22",
+    "check": "drc_rule",
+    "sha256": "bc4305866e930cd0491da6494e7995f7bfd5dfd9a1d17132cd30ab297367d9bb",
+    "in_scope": 47,
+    "examined": 47,
+    "failed": 46,
+    "detail": "",
+    "status": "fail"
+   },
+   "reason": "Cosmetic only: silkscreen near solder mask or other silkscreen, which JLC trims when it prints",
+   "history": [
+    {
+     "ts": "2026-12-24T10:48:52",
+     "state": "open",
+     "note": "opened by design rule check"
+    },
+    {
+     "ts": "2026-12-24T10:57:49",
+     "state": "accepted",
+     "note": "accepted: Cosmetic only: silkscreen near solder mask or other silkscreen, which JLC trims when it prints"
+    }
+   ],
+   "created": "2026-12-24T10:48:52",
+   "wording_class": "",
+   "count": 46,
+   "jlc_item": null,
+   "jlc_reject": false,
+   "objects": [
+    {
+     "rule": "Silk To Solder Mask",
+     "a": "pad U1-4",
+     "b": "track at (490.945, 571.654)",
+     "count": 2,
+     "example": "Silk To Solder Mask (Clearance=7mil) (All),(All): Silk To Solder Mask Clearance Constraint: (5.248mil < 7mil) Between Pad U1-4(515.748mil,614.173mil) on Top Layer And Track (490.945mil,571.654mil)(509.055mil,571.654mil) on Top Overlay [Top Overlay] to [Top Solder] clearance [5.248mil]"
+    },
+    {
+     "rule": "Silk To Solder Mask",
+     "a": "pad U1-5",
+     "b": "track at (490.945, 451.968)",
+     "count": 2,
+     "example": "Silk To Solder Mask (Clearance=7mil) (All),(All): Silk To Solder Mask Clearance Constraint: (5.248mil < 7mil) Between Pad U1-5(515.748mil,409.449mil) on Top Layer And Track (490.945mil,451.968mil)(509.055mil,451.968mil) on Top Overlay [Top Overlay] to [Top Solder] clearance [5.248mil]"
+    },
+    {
+     "rule": "Silk To Solder Mask",
+     "a": "track at (490.945, 571.654)",
+     "b": "track at (515.748, 586.614)",
+     "count": 2,
+     "example": "Silk To Solder Mask (Clearance=7mil) (All),(All): Silk To Solder Mask Clearance Constraint: (6.422mil < 7mil) Between Track (490.945mil,571.654mil)(509.055mil,571.654mil) on Top Overlay And Track (515.748mil,586.614mil)(665.354mil,437.008mil) on Top Layer [Top Overlay] to [Top Solder] clearance [6.422mil]"
+    },
+    {
+     "rule": "Silk To Solder Mask",
+     "a": "track at (490.945, 571.654)",
+     "b": "track at (566.929, 582.677)",
+     "count": 2,
+     "example": "Silk To Solder Mask (Clearance=7mil) (All),(All): Silk To Solder Mask Clearance Constraint: (4.093mil < 7mil) Between Track (490.945mil,571.654mil)(690.157mil,571.654mil) on Top Overlay And Track (566.929mil,582.677mil)(566.929mil,586.614mil) on Top Layer [Top Overlay] to [Top Solder] clearance [4.093mil]"
+    },
+    {
+     "rule": "Silk To Solder Mask",
+     "a": "track at (522.047, 571.654)",
+     "b": "track at (566.929, 582.677)",
+     "count": 2,
+     "example": "Silk To Solder Mask (Clearance=7mil) (All),(All): Silk To Solder Mask Clearance Constraint: (6.545mil < 7mil) Between Track (522.047mil,571.654mil)(559.055mil,571.654mil) on Top Overlay And Track (566.929mil,582.677mil)(566.929mil,586.614mil) on Top Layer [Top Overlay] to [Top Solder] clearance [6.545mil]"
+    },
+    {
+     "rule": "Silk To Solder Mask",
+     "a": "track at (566.929, 582.677)",
+     "b": "track at (572.047, 571.654)",
+     "count": 2,
+     "example": "Silk To Solder Mask (Clearance=7mil) (All),(All): Silk To Solder Mask Clearance Constraint: (5.162mil < 7mil) Between Track (566.929mil,582.677mil)(566.929mil,586.614mil) on Top Layer And Track (572.047mil,571.654mil)(609.055mil,571.654mil) on Top Overlay [Top Overlay] to [Top Solder] clearance [5.162mil]"
+    },
+    {
+     "rule": "Silk To Solder Mask",
+     "a": "arc at (687.008, 629.921)",
+     "b": "pad U1-1",
+     "count": 1,
+     "example": "Silk To Solder Mask (Clearance=7mil) (All),(All): Silk To Solder Mask Clearance Constraint: (5.893mil < 7mil) Between Arc (687.008mil,629.921mil) on Top Overlay And Pad U1-1(665.354mil,614.173mil) on Top Layer [Top Overlay] to [Top Solder] clearance [5.893mil]"
+    },
+    {
+     "rule": "Silk To Solder Mask",
+     "a": "arc at (969.291, 295.276)",
+     "b": "pad D1-1",
+     "count": 1,
+     "example": "Silk To Solder Mask (Clearance=7mil) (All),(All): Silk To Solder Mask Clearance Constraint: (Collision < 7mil) Between Arc (969.291mil,295.276mil) on Top Overlay And Pad D1-1(944.882mil,291.339mil) on Top Layer [Top Overlay] to [Top Solder] clearance [0mil]"
+    },
+    {
+     "rule": "Silk To Solder Mask",
+     "a": "pad D1-2",
+     "b": "track at (925.197, 346.457)",
+     "count": 1,
+     "example": "Silk To Solder Mask (Clearance=7mil) (All),(All): Silk To Solder Mask Clearance Constraint: (6.89mil < 7mil) Between Pad D1-2(944.882mil,377.953mil) on Top Layer And Track (925.197mil,346.457mil)(964.567mil,346.457mil) on Top Overlay [Top Overlay] to [Top Solder] clearance [6.89mil]"
+    },
+    {
+     "rule": "Silk To Solder Mask",
+     "a": "pad D1-2",
+     "b": "track at (945.276, 326.772)",
+     "count": 1,
+     "example": "Silk To Solder Mask (Clearance=7mil) (All),(All): Silk To Solder Mask Clearance Constraint: (6.89mil < 7mil) Between Pad D1-2(944.882mil,377.953mil) on Top Layer And Track (945.276mil,326.772mil)(945.276mil,346.457mil) on Top Overlay [Top Overlay] to [Top Solder] clearance [6.89mil]"
+    },
+    {
+     "rule": "Silk To Solder Mask",
+     "a": "pad U1-1",
+     "b": "track at (490.945, 571.654)",
+     "count": 1,
+     "example": "Silk To Solder Mask (Clearance=7mil) (All),(All): Silk To Solder Mask Clearance Constraint: (4.081mil < 7mil) Between Pad U1-1(665.354mil,614.173mil) on Top Layer And Track (490.945mil,571.654mil)(690.157mil,571.654mil) on Top Overlay [Top Overlay] to [Top Solder] clearance [4.081mil]"
+    },
+    {
+     "rule": "Silk To Solder Mask",
+     "a": "pad U1-1",
+     "b": "track at (622.047, 571.654)",
+     "count": 1,
+     "example": "Silk To Solder Mask (Clearance=7mil) (All),(All): Silk To Solder Mask Clearance Constraint: (5.12mil < 7mil) Between Pad U1-1(665.354mil,614.173mil) on Top Layer And Track (622.047mil,571.654mil)(659.055mil,571.654mil) on Top Overlay [Top Overlay] to [Top Solder] clearance [5.12mil]"
+    },
+    {
+     "rule": "Silk To Solder Mask",
+     "a": "pad U1-1",
+     "b": "track at (672.047, 571.654)",
+     "count": 1,
+     "example": "Silk To Solder Mask (Clearance=7mil) (All),(All): Silk To Solder Mask Clearance Constraint: (5.248mil < 7mil) Between Pad U1-1(665.354mil,614.173mil) on Top Layer And Track (672.047mil,571.654mil)(690.157mil,571.654mil) on Top Overlay [Top Overlay] to [Top Solder] clearance [5.248mil]"
+    },
+    {
+     "rule": "Silk To Solder Mask",
+     "a": "pad U1-2",
+     "b": "track at (490.945, 571.654)",
+     "count": 1,
+     "example": "Silk To Solder Mask (Clearance=7mil) (All),(All): Silk To Solder Mask Clearance Constraint: (4.081mil < 7mil) Between Pad U1-2(615.354mil,614.173mil) on Top Layer And Track (490.945mil,571.654mil)(690.157mil,571.654mil) on Top Overlay [Top Overlay] to [Top Solder] clearance [4.081mil]"
+    },
+    {
+     "rule": "Silk To Solder Mask",
+     "a": "pad U1-2",
+     "b": "track at (572.047, 571.654)",
+     "count": 1,
+     "example": "Silk To Solder Mask (Clearance=7mil) (All),(All): Silk To Solder Mask Clearance Constraint: (5.12mil < 7mil) Between Pad U1-2(615.354mil,614.173mil) on Top Layer And Track (572.047mil,571.654mil)(609.055mil,571.654mil) on Top Overlay [Top Overlay] to [Top Solder] clearance [5.12mil]"
+    },
+    {
+     "rule": "Silk To Solder Mask",
+     "a": "pad U1-2",
+     "b": "track at (622.047, 571.654)",
+     "count": 1,
+     "example": "Silk To Solder Mask (Clearance=7mil) (All),(All): Silk To Solder Mask Clearance Constraint: (5.248mil < 7mil) Between Pad U1-2(615.354mil,614.173mil) on Top Layer And Track (622.047mil,571.654mil)(659.055mil,571.654mil) on Top Overlay [Top Overlay] to [Top Solder] clearance [5.248mil]"
+    },
+    {
+     "rule": "Silk To Solder Mask",
+     "a": "pad U1-3",
+     "b": "track at (490.945, 571.654)",
+     "count": 1,
+     "example": "Silk To Solder Mask (Clearance=7mil) (All),(All): Silk To Solder Mask Clearance Constraint: (4.081mil < 7mil) Between Pad U1-3(565.748mil,614.173mil) on Top Layer And Track (490.945mil,571.654mil)(690.157mil,571.654mil) on Top Overlay [Top Overlay] to [Top Solder] clearance [4.081mil]"
+    },
+    {
+     "rule": "Silk To Solder Mask",
+     "a": "pad U1-3",
+     "b": "track at (522.047, 571.654)",
+     "count": 1,
+     "example": "Silk To Solder Mask (Clearance=7mil) (All),(All): Silk To Solder Mask Clearance Constraint: (5.248mil < 7mil) Between Pad U1-3(565.748mil,614.173mil) on Top Layer And Track (522.047mil,571.654mil)(559.055mil,571.654mil) on Top Overlay [Top Overlay] to [Top Solder] clearance [5.248mil]"
+    },
+    {
+     "rule": "Silk To Solder Mask",
+     "a": "pad U1-3",
+     "b": "track at (572.047, 571.654)",
+     "count": 1,
+     "example": "Silk To Solder Mask (Clearance=7mil) (All),(All): Silk To Solder Mask Clearance Constraint: (5.12mil < 7mil) Between Pad U1-3(565.748mil,614.173mil) on Top Layer And Track (572.047mil,571.654mil)(609.055mil,571.654mil) on Top Overlay [Top Overlay] to [Top Solder] clearance [5.12mil]"
+    },
+    {
+     "rule": "Silk To Solder Mask",
+     "a": "pad U1-4",
+     "b": "track at (522.047, 571.654)",
+     "count": 1,
+     "example": "Silk To Solder Mask (Clearance=7mil) (All),(All): Silk To Solder Mask Clearance Constraint: (5.12mil < 7mil) Between Pad U1-4(515.748mil,614.173mil) on Top Layer And Track (522.047mil,571.654mil)(559.055mil,571.654mil) on Top Overlay [Top Overlay] to [Top Solder] clearance [5.12mil]"
+    }
+   ],
+   "fix_footprints": [],
+   "accepted_sha256": "bc4305866e930cd0491da6494e7995f7bfd5dfd9a1d17132cd30ab297367d9bb",
+   "accepted_subject": [
+    "drc",
+    46,
+    [
+     [
+      "arc at (687.008, 629.921)",
+      "pad U1-1"
+     ],
+     [
+      "arc at (969.291, 295.276)",
+      "pad D1-1"
+     ],
+     [
+      "pad D1-2",
+      "track at (925.197, 346.457)"
+     ],
+     [
+      "pad D1-2",
+      "track at (945.276, 326.772)"
+     ],
+     [
+      "pad U1-1",
+      "track at (490.945, 571.654)"
+     ],
+     [
+      "pad U1-1",
+      "track at (622.047, 571.654)"
+     ],
+     [
+      "pad U1-1",
+      "track at (672.047, 571.654)"
+     ],
+     [
+      "pad U1-2",
+      "track at (490.945, 571.654)"
+     ],
+     [
+      "pad U1-2",
+      "track at (572.047, 571.654)"
+     ],
+     [
+      "pad U1-2",
+      "track at (622.047, 571.654)"
+     ],
+     [
+      "pad U1-3",
+      "track at (490.945, 571.654)"
+     ],
+     [
+      "pad U1-3",
+      "track at (522.047, 571.654)"
+     ],
+     [
+      "pad U1-3",
+      "track at (572.047, 571.654)"
+     ],
+     [
+      "pad U1-4",
+      "track at (490.945, 571.654)"
+     ],
+     [
+      "pad U1-4",
+      "track at (522.047, 571.654)"
+     ],
+     [
+      "pad U1-5",
+      "track at (490.945, 451.968)"
+     ],
+     [
+      "track at (490.945, 571.654)",
+      "track at (515.748, 586.614)"
+     ],
+     [
+      "track at (490.945, 571.654)",
+      "track at (566.929, 582.677)"
+     ],
+     [
+      "track at (522.047, 571.654)",
+      "track at (566.929, 582.677)"
+     ],
+     [
+      "track at (566.929, 582.677)",
+      "track at (572.047, 571.654)"
+     ]
+    ]
+   ],
+   "accepted_anyway": false
+  },
+  {
+   "id": "F-003",
+   "key": "drc:Silk to Silk",
+   "kind": "drc",
+   "title": "DRC Silk to Silk: 1 violation: 1 cosmetic (printed, not cut)",
+   "detail": "Silk to Silk: text C2 and track at (640.354, 245.619) (1)",
+   "page": "pcb",
+   "state": "accepted",
+   "severity": "warn",
+   "source": "design rule check",
+   "check": {
+    "type": "drc_rule",
+    "rule": "Silk to Silk"
+   },
+   "opened_sha256": "67832b030f993bc1c91a6fb83afa9d0957408c1439d9a8e801154b17bfa63d39",
+   "last_check": {
+    "ts": "2026-12-24T11:02:22",
+    "check": "drc_rule",
+    "sha256": "bc4305866e930cd0491da6494e7995f7bfd5dfd9a1d17132cd30ab297367d9bb",
+    "in_scope": 47,
+    "examined": 47,
+    "failed": 1,
+    "detail": "",
+    "status": "fail"
+   },
+   "reason": "Cosmetic only: silkscreen near solder mask or other silkscreen, which JLC trims when it prints",
+   "history": [
+    {
+     "ts": "2026-12-24T10:48:52",
+     "state": "open",
+     "note": "opened by design rule check"
+    },
+    {
+     "ts": "2026-12-24T10:57:51",
+     "state": "accepted",
+     "note": "accepted: Cosmetic only: silkscreen near solder mask or other silkscreen, which JLC trims when it prints"
+    }
+   ],
+   "created": "2026-12-24T10:48:52",
+   "wording_class": "",
+   "count": 1,
+   "jlc_item": null,
+   "jlc_reject": false,
+   "objects": [
+    {
+     "rule": "Silk to Silk",
+     "a": "text C2",
+     "b": "track at (640.354, 245.619)",
+     "count": 1,
+     "example": "Silk to Silk (Clearance=10mil) (All),(All): Silk To Silk Clearance Constraint: (6.798mil < 10mil) Between Text \"C2\" (561.811mil,236.22mil) on Top Overlay And Track (640.354mil,245.619mil)(640.354mil,266.192mil) on Top Overlay Silk Text to Silk Clearance [6.798mil]"
+    }
+   ],
+   "fix_footprints": [],
+   "accepted_sha256": "bc4305866e930cd0491da6494e7995f7bfd5dfd9a1d17132cd30ab297367d9bb",
+   "accepted_subject": [
+    "drc",
+    1,
+    [
+     [
+      "text C2",
+      "track at (640.354, 245.619)"
+     ]
+    ]
+   ],
+   "accepted_anyway": false
+  },
+  {
+   "id": "F-004",
+   "key": "erc:1",
+   "kind": "drc",
+   "title": "ERC: 4 violations on the schematic",
+   "detail": "0 errors, 4 warnings",
+   "page": "sch",
+   "state": "accepted",
+   "severity": "warn",
+   "source": "ERC",
+   "check": {
+    "type": "erc",
+    "seq": 1
+   },
+   "opened_sha256": "67832b030f993bc1c91a6fb83afa9d0957408c1439d9a8e801154b17bfa63d39",
+   "last_check": null,
+   "reason": "The two 555 symbol pins sit on a 50 mil grid; the wires reach them, so nothing is disconnected",
+   "history": [
+    {
+     "ts": "2026-12-24T10:55:29",
+     "state": "open",
+     "note": "opened by ERC"
+    },
+    {
+     "ts": "2026-12-24T10:57:53",
+     "state": "accepted",
+     "note": "accepted: The two 555 symbol pins sit on a 50 mil grid; the wires reach them, so nothing is disconnected"
+    }
+   ],
+   "created": "2026-12-24T10:55:29",
+   "count": 4,
+   "accepted_sha256": "bc4305866e930cd0491da6494e7995f7bfd5dfd9a1d17132cd30ab297367d9bb",
+   "accepted_subject": [
+    "drc",
+    4,
+    []
+   ],
+   "accepted_anyway": false
+  }
+ ],
+ "placement_synced": "bc4305866e930cd0491da6494e7995f7bfd5dfd9a1d17132cd30ab297367d9bb"
+}

@@ -1,4 +1,7 @@
-"""The example project that every install ships: examples/led-chaser -> projects/led-chaser."""
+"""The LED chaser test project (tests/fixtures/led-chaser): a confirmed idea, a BOM and one sheet, no Altium files."""
+
+import pathlib
+import shutil
 
 import project
 import render_sheet
@@ -8,33 +11,26 @@ import workspace
 NAME = "led-chaser"
 
 
-def test_init_creates_the_example_and_never_overwrites(home):
-    report = workspace.init()
-    assert f"projects/{NAME}" in report["created"]
-    assert project.exists(NAME)
-
-    notes = project.dir_of(NAME) / "notes.md"
-    notes.write_text("mine", encoding="utf-8")
-    again = workspace.init()
-    assert f"projects/{NAME}" not in again["created"]
-    assert notes.read_text(encoding="utf-8") == "mine"
+def _chaser():
+    workspace.projects_dir().mkdir(parents=True, exist_ok=True)
+    shutil.copytree(pathlib.Path(__file__).resolve().parent / "fixtures" / NAME, project.dir_of(NAME))
 
 
 def test_example_has_no_altium_link(home):
-    workspace.init()
+    _chaser()
     link = project.altium_link(NAME)
     assert not link.get("project_file") and not link.get("pcb_file")
     assert not list(project.dir_of(NAME).rglob("*.PcbDoc")) and not list(project.dir_of(NAME).rglob("*.OutJob"))
 
 
 def test_example_is_in_the_project_list_and_confirmed(home):
-    workspace.init()
+    _chaser()
     row = next(p for p in project.list_all() if p["name"] == NAME)
     assert row["confirmed"] and row["lines"] == 12 and row["sheets"] == 1
 
 
 def test_bom_and_sheet_agree(home):
-    workspace.init()
+    _chaser()
     lines = store.bom(NAME, write=False)
     refs = {r for l in lines for r in l["refs"]}
     assert len(refs) == 23                       # J1, R1-5, U1-2, C1-5, D1-10
@@ -46,7 +42,7 @@ def test_bom_and_sheet_agree(home):
 
 
 def test_clock_and_counter_wiring(home):
-    workspace.init()
+    _chaser()
     sheet = store.load_sheet(NAME, "01")
     pins = {p["ref"]: {q["num"]: q["net"] for q in p["pins"]} for p in sheet["parts"]}
     assert pins["U1"]["2"] == pins["U1"]["6"] == "THR"
@@ -57,6 +53,6 @@ def test_clock_and_counter_wiring(home):
 
 
 def test_sheet_renders(home):
-    workspace.init()
+    _chaser()
     svg = render_sheet.render(NAME, "01")
     assert svg.startswith("<svg") and 'data-ref="U2"' in svg and 'data-ref="D10"' in svg

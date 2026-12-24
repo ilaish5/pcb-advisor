@@ -366,9 +366,10 @@ function drcSummary(c) {
     tone = 'bad'; text = `Board DRC: ${plural(c.total, 'violation')}`;
     // ONE definition of the count on every page: by who rejects it at JLC (the readiness classifier, the same numbers as Outputs' "Before you order")
     const r = typeof outReady === 'function' ? outReady() : null, d = r && r.drc, bc = d && d.state === 'checked' ? d.by_class : null;
-    if (bc && ['JLC-reject', 'JLC-accept', 'cosmetic', 'unclassified'].reduce((n, k) => n + (bc[k] || 0), 0) === c.total) {
+    const took = bc && d.accepted && d.accepted.length && !d.accepted.some(a => a.anyway) ? c.total - d.total : 0;       // findings the student accepted for this very file
+    if (bc && ['JLC-reject', 'JLC-accept', 'cosmetic', 'unclassified'].reduce((n, k) => n + (bc[k] || 0), 0) + took === c.total) {
       const fix = (bc['JLC-reject'] || 0) + (bc.unclassified || 0);
-      text = `Board DRC: ${fix} to fix · ${bc['JLC-accept'] || 0} OK at JLC · ${bc.cosmetic || 0} cosmetic` + (bc.unclassified ? ` (${bc.unclassified} not classified)` : '');
+      text = `Board DRC: ${fix} to fix · ${bc['JLC-accept'] || 0} OK at JLC · ${bc.cosmetic || 0} cosmetic` + (took ? ` · ${took} accepted` : '') + (bc.unclassified ? ` (${bc.unclassified} not classified)` : '');
       tone = drcClassTone(bc);
     }
   }

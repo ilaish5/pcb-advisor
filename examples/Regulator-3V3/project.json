@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "name": "Regulator-3V3",
+  "title": "Regulator 3V3",
+  "brief": "",
+  "created": "2026-11-11T13:57:26",
+  "updated": "2026-12-24T10:52:52",
+  "owner": "",
+  "status": "draft",
+  "tags": [],
+  "board": {
+    "layers": 2,
+    "copper_oz": 1.0,
+    "trace_layer": "external",
+    "ambient_c": 25,
+    "max_temp_rise_c": 10,
+    "min_track_mm": 0.2,
+    "min_clearance_mm": 0.2,
+    "min_via_drill_mm": 0.3,
+    "board_finish": "HASL",
+    "mask_colour": "green",
+    "assembly": "reflow"
+  },
+  "altium": {
+    "project_file": "@@ALTIUM_JSON@@\\Regulator 3V3.PrjPcb",
+    "pcb_file": "@@ALTIUM_JSON@@\\Regulator 3V3.PcbDoc",
+    "outputs_dir": "@@ALTIUM_JSON@@\\Outputs"
+  },
+  "notes": ""
+}

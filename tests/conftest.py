@@ -107,6 +107,8 @@ def home(tmp_path, monkeypatch):
     monkeypatch.setenv("PCB_ADVISOR_HOME", str(tmp_path))
     monkeypatch.setenv("PCB_ADVISOR_CONFIG", str(tmp_path / "config.json"))
     monkeypatch.setattr(pathlib.Path, "home", classmethod(lambda cls: tmp_path / "userhome"))   # no test reads the real Downloads
+    if os.name == "nt":
+        monkeypatch.setenv("PUBLIC", str(tmp_path / "public"))      # init() places the examples' Altium files there: never in the real Altium folder
     import workspace
     workspace.load(reload=True)
     monkeypatch.setattr(workspace, "_shell_downloads", lambda: None)      # nor the real folder Windows points to

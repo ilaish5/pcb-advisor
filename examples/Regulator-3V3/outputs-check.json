@@ -1,0 +1,56 @@
+{
+  "checked": 17,
+  "expected": [
+    {
+      "kind": "pdf",
+      "label": "Schematic PDF",
+      "found": [
+        "Regulator-3V3_Schematics.pdf"
+      ]
+    },
+    {
+      "kind": "bom",
+      "label": "Bill of materials",
+      "found": [
+        "Regulator-3V3_BOM_jlc.csv"
+      ]
+    },
+    {
+      "kind": "gerber",
+      "label": "Gerber files",
+      "found": [
+        "Regulator 3V3.GBL",
+        "Regulator 3V3.GBO",
+        "Regulator 3V3.GBP",
+        "Regulator 3V3.GBS",
+        "Regulator 3V3.GM1",
+        "Regulator 3V3.GTL",
+        "Regulator 3V3.GTO",
+        "Regulator 3V3.GTP",
+        "Regulator 3V3.GTS"
+      ]
+    },
+    {
+      "kind": "drill",
+      "label": "NC drill files",
+      "found": [
+        "Regulator 3V3-Plated.TXT"
+      ]
+    },
+    {
+      "kind": "cpl",
+      "label": "Pick and place (CPL)",
+      "found": [
+        "Pick Place for Regulator 3V3.txt"
+      ]
+    }
+  ],
+  "empty": [],
+  "absent": [],
+  "at": "2026-12-24T10:52:51",
+  "missing": [],
+  "warnings": [],
+  "ok": true,
+  "message": "every expected output is there",
+  "unsaved": []
+}

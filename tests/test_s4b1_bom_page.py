@@ -210,7 +210,7 @@ def _project(name, idea=False, pending=0, approved=0):
     import project as pm
     pm.create(name, title=name)
     if idea:
-        src = pathlib.Path(__file__).resolve().parent.parent / "examples" / "led-chaser" / "idea.json"
+        src = pathlib.Path(__file__).resolve().parent / "fixtures" / "led-chaser" / "idea.json"
         shutil.copy(src, store.pdir(name) / "idea.json")
         store.confirm_idea(name)
     for i in range(pending + approved):

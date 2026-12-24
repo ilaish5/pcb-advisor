@@ -475,9 +475,63 @@ def _copy_examples():
     for ex in sorted(src.iterdir()):
         dest = projects_dir() / safe_name(ex.name)
         if ex.is_dir() and not ex.name.startswith(".") and not dest.exists():
-            shutil.copytree(ex, dest, ignore=shutil.ignore_patterns("__pycache__"))
+            shutil.copytree(ex, dest, ignore=shutil.ignore_patterns("__pycache__", "altium", "files.json"))
+            if (ex / "altium").is_dir():
+                _place_example(ex, dest)
             made.append(f"projects/{dest.name}")
     return made
+
+
+def _example_altium_dir(ex, dest):
+    """Where the Altium files of an example go: the folder of the user's Altium projects (Altium's scripts refuse a path with other signs than
+    letters, digits and spaces), under a name nobody uses yet; the project's own folder where there is no Altium."""
+    root = str(get("altium.projects_dir", "") or "").strip()
+    if not root and os.name != "nt":
+        return dest / "altium"
+    root = pathlib.Path(root).expanduser() if root else pathlib.Path(os.environ.get("PUBLIC") or r"C:\Users\Public") / "Documents" / "Altium"
+    title = next((ex / "altium").glob("*.PrjPcb")).stem
+    folder, n = root / f"{title} example", 1
+    while folder.exists():
+        n += 1
+        folder = root / f"{title} example {n}"
+    return folder
+
+
+def _place_example(ex, dest):
+    """Copy the Altium files of an example, link them, put the real folders where the pack left its marks and give every file its own time
+    back (tools/pack_example.py). A folder that cannot be written leaves the files inside the project: the example still opens."""
+    folder = _example_altium_dir(ex, dest)
+    try:
+        shutil.copytree(ex / "altium", folder)
+    except OSError:
+        shutil.rmtree(folder, ignore_errors=True)
+        folder = dest / "altium"
+        shutil.copytree(ex / "altium", folder)
+    marks = {}
+    for mark, p in (("ALTIUM", folder), ("PROJECT", dest)):
+        p = str(p)
+        marks.update({f"@@{mark}_JSON@@": json.dumps(p, ensure_ascii=False)[1:-1], f"@@{mark}@@": p, f"@@{mark}_FWD@@": p.replace("\\", "/")})
+    for f in dest.rglob("*"):
+        if f.suffix.lower() in (".json", ".jsonl", ".md", ".txt", ".html", ".csv") and f.is_file() and folder not in f.parents:
+            data = f.read_bytes()
+            new = data
+            for a, b in marks.items():
+                new = new.replace(a.encode(), b.encode("utf-8"))
+            if new != data:
+                f.write_bytes(new)
+    meta = dest / "project.json"
+    doc = json.loads(meta.read_text(encoding="utf-8"))
+    prj = next(folder.glob("*.PrjPcb"))
+    doc["altium"] = {"project_file": str(prj), "pcb_file": str(prj.with_suffix(".PcbDoc")), "outputs_dir": str(folder / "Outputs")}
+    meta.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    try:
+        times = json.loads((ex / "files.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        times = {}
+    for rel, t in times.items():
+        f = folder / rel[len("altium/"):] if rel.startswith("altium/") else dest / rel
+        if f.is_file():
+            os.utime(f, (t, t))
 
 
 if __name__ == "__main__":

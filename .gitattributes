@@ -18,3 +18,6 @@
 
 # Vendored third-party code: byte-exact, so the SHA-256 list in ui/vendor/README.md holds for every checkout
 ui/vendor/** -text
+
+# Shipped example projects: byte-exact, their records hold the SHA-256 of these files
+examples/** -text

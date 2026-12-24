@@ -301,7 +301,7 @@ def _drc_words(chk):
 
 
 def _drc_split(project, chk):
-    """{fix, accept, cosmetic} of the board check by the one classifier (readiness.drc_open), the same split the Board DRC chip says
+    """{accepted, fix, accept, cosmetic} of the board check by the one classifier (readiness.drc_open), the same split the Board DRC chip says
     ("N to fix" = JLC-reject + not classified); None when the chip would say the plain violation count instead (the check is stale,
     partial, or its classes do not add up to the total)."""
     try:
@@ -310,9 +310,13 @@ def _drc_split(project, chk):
     except Exception:       # noqa: BLE001 - no split known: the plain total is said
         return None
     bc = d.get("by_class") or {}
-    if d.get("state") != "checked" or sum(bc.get(c, 0) for c in readiness.CLASSES) + d.get("not_routed", 0) != chk.get("total"):
+    # a finding the student accepted for this file leaves drc_open's classes: it is counted as accepted, never as a fault again (live 24/12)
+    if any(a.get("anyway") for a in d.get("accepted") or []):      # passed with Make anyway (JLC may reject it): stays amber or red, never "done"
         return None
-    return {"not_routed": d.get("not_routed", 0), "fix": bc["JLC-reject"] + bc["unclassified"], "accept": bc["JLC-accept"], "cosmetic": bc["cosmetic"]}
+    acc = (chk.get("total") or 0) - d["total"] if d.get("accepted") and isinstance(d.get("total"), int) else 0
+    if d.get("state") != "checked" or sum(bc.get(c, 0) for c in readiness.CLASSES) + d.get("not_routed", 0) + acc != chk.get("total"):
+        return None
+    return {"accepted": acc, "not_routed": d.get("not_routed", 0), "fix": bc["JLC-reject"] + bc["unclassified"], "accept": bc["JLC-accept"], "cosmetic": bc["cosmetic"]}
 
 
 def store_short(name):
@@ -386,7 +390,7 @@ def pcb_stage(project, model, lt):
                           next_={"label": "Route the board", "act": "go:pcb"})
         if split and split["fix"] != chk["total"]:
             # ONE number on every page: the "to fix" count the Board DRC chip shows (the 127 lines are named, not counted as 127 problems)
-            words = f"{split['fix']} to fix · {split['accept']} OK at JLC · {split['cosmetic']} cosmetic; {_drc_words(chk)} in all"
+            words = f"{split['fix']} to fix · {split['accept']} OK at JLC · {split['cosmetic']} cosmetic" + (f" · {split['accepted']} accepted" if split["accepted"] else "") + f"; {_drc_words(chk)} in all"
             if not split["fix"] and not split["accept"] and not chk["stale"] and not _routing_unchecked(project):
                 # only cosmetic items left: done (green), the same as the neutral Board DRC chip - never "clean", the items stay named
                 return _stage("pcb", "done", "Board check: " + words + extra, next_=_go("rules", "Next: Rules"))

@@ -1,0 +1,93 @@
+{
+  "U1": {
+    "symbol": "AMS1117-3.3",
+    "footprint": "SOT-223-3_L6.5-W3.4-P2.30-LS7.0-BR",
+    "step": "easyeda/C6186/lib.3dshapes/SOT-223-4P_L6.5-W3.5-H1.6-LS7.0-P2.30.step",
+    "source": "easyeda",
+    "status": "ok",
+    "issues": [],
+    "package": "SOT-223",
+    "lcsc": "C6186",
+    "value": "3.3V LDO",
+    "mpn": "AMS1117-3.3",
+    "built": true
+  },
+  "J1": {
+    "symbol": "WJ500V-5.08-2P",
+    "footprint": "CONN-TH_2P-P5.00_WJ500V-5.08-2P",
+    "step": "easyeda/C8465/lib.3dshapes/CONN-TH_2P-P5.00_WJ500V-5.08-2P.step",
+    "source": "easyeda",
+    "status": "ok",
+    "issues": [],
+    "package": "Plugin,P=5.08mm",
+    "lcsc": "C8465",
+    "value": "Screw terminal 2P",
+    "mpn": "WJ500V-5.08-2P",
+    "built": true
+  },
+  "J2": {
+    "symbol": "A2541WV-2P",
+    "footprint": "HDR-TH_P2.54-H-M_A2541WV-2P",
+    "step": "easyeda/C225477/lib.3dshapes/HDR-TH_2P-P2.54-M-LI-1X2P.step",
+    "source": "easyeda",
+    "status": "ok",
+    "issues": [],
+    "package": "Plugin,P=2.54mm",
+    "lcsc": "C225477",
+    "value": "Header 1x2",
+    "mpn": "A2541WV-2P",
+    "built": true
+  },
+  "C1": {
+    "symbol": "CL21A226MPQNNNE",
+    "footprint": "C0805",
+    "step": "easyeda/C29277/lib.3dshapes/C0805_L2.0-W1.3-H1.3.step",
+    "source": "easyeda",
+    "status": "ok",
+    "issues": [],
+    "package": "0805",
+    "lcsc": "C29277",
+    "value": "22uF",
+    "mpn": "CL21A226MPQNNNE",
+    "built": true
+  },
+  "D1": {
+    "symbol": "LTST-C191GKT",
+    "footprint": "LED0603-R-RD_GREEN",
+    "step": "easyeda/C99289/lib.3dshapes/LED0603-RD_GREEN.step",
+    "source": "easyeda",
+    "status": "ok",
+    "issues": [],
+    "package": "0603",
+    "lcsc": "C99289",
+    "value": "LED green",
+    "mpn": "LTST-C191GKT",
+    "built": true
+  },
+  "R1": {
+    "symbol": "0603WAF6800T5E",
+    "footprint": "R0603",
+    "step": "easyeda/C23228/lib.3dshapes/R0603.step",
+    "source": "easyeda",
+    "status": "ok",
+    "issues": [],
+    "package": "0603",
+    "lcsc": "C23228",
+    "value": "680",
+    "mpn": "0603WAF6800T5E",
+    "built": true
+  },
+  "C2": {
+    "symbol": "CL21A226MPQNNNE",
+    "footprint": "C0805",
+    "step": "easyeda/C29277/lib.3dshapes/C0805_L2.0-W1.3-H1.3.step",
+    "source": "easyeda",
+    "status": "ok",
+    "issues": [],
+    "package": "0805",
+    "lcsc": "C29277",
+    "value": "22uF",
+    "mpn": "CL21A226MPQNNNE",
+    "built": true
+  }
+}

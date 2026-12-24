@@ -1,9 +1,9 @@
-"""Dev helper, not part of the advisor: rebuild examples/led-chaser/ through the real stores.
+"""Dev helper, not part of the advisor: rebuild the test project tests/fixtures/led-chaser/ through the real stores.
 
     python tools/build_example_led_chaser.py
 
 Builds the project in a throwaway workspace (so projects/ is never touched), then copies it to
-examples/led-chaser/ without the derived files (bom.json, design-model.json, artifacts/). The BOM goes
+tests/fixtures/led-chaser/ without the derived files (bom.json, design-model.json, artifacts/). The BOM goes
 through propose_bom + decide, the idea through the idea stores and the sheet through write_sheet, so the
 example is exactly what the UI would have written.
 """
@@ -16,7 +16,7 @@ import tempfile
 REPO = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "scripts"))
 NAME = "led-chaser"
-DEST = REPO / "examples" / NAME
+DEST = REPO / "tests" / "fixtures" / NAME
 
 
 def P(name, num, net, side=None):
@@ -143,7 +143,7 @@ def main():
     res = store.write_sheet(p, "01", sheet())
     assert res["ok"], res
     (tmp / "projects" / p / "notes.md").write_text(
-        "# Notes\n\nExample project that ships with the install. USB-C 5 V -> NE555 (about 2 Hz) -> CD4017 -> 10 LEDs.\n"
+        "# Notes\n\nTest project. USB-C 5 V -> NE555 (about 2 Hz) -> CD4017 -> 10 LEDs.\n"
         "The schematic sheet is written; the Altium project is yours to make.\n"
         "LCSC codes are empty on purpose: the availability check fills them.\n", encoding="utf-8")
 

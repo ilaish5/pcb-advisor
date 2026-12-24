@@ -1,0 +1,202 @@
+{
+  "goal": "A small 30x20 mm board that blinks a red LED about twice a second. NE555 in SOIC-8 as an astable, 5 V in on a 2-pin header, a decoupling capacitor next to the 555. SMD parts that can be soldered by hand.",
+  "agreed": [
+    {
+      "topic": "Power",
+      "text": "5 V from a 2-pin header, no regulator",
+      "by": "agent",
+      "status": "confirmed",
+      "ts": "2026-11-15T10:24:38"
+    },
+    {
+      "topic": "Board",
+      "text": "30x20 mm, 2 layers",
+      "by": "agent",
+      "status": "confirmed",
+      "ts": "2026-11-15T10:24:38"
+    },
+    {
+      "topic": "Circuit",
+      "text": "NE555 SOIC-8 astable, about 2 Hz, red LED with a resistor",
+      "by": "agent",
+      "status": "confirmed",
+      "ts": "2026-11-15T10:24:38"
+    },
+    {
+      "topic": "Assembly",
+      "text": "SMD parts of a size that can be soldered by hand, about 0805",
+      "by": "agent",
+      "status": "confirmed",
+      "ts": "2026-11-15T10:24:38"
+    }
+  ],
+  "blocks": [
+    {
+      "id": "hdr",
+      "label": "Header 2-pin",
+      "role": "5V / GND",
+      "domain": "power",
+      "x": 80.0,
+      "y": 80.0
+    },
+    {
+      "id": "cap",
+      "label": "Decoupling cap",
+      "role": "next to the 555 VCC pin",
+      "domain": "power",
+      "x": 80.0,
+      "y": 188.0
+    },
+    {
+      "id": "ne555",
+      "label": "NE555 SOIC-8",
+      "role": "astable ~2Hz",
+      "domain": "",
+      "x": 320.0,
+      "y": 80.0
+    },
+    {
+      "id": "led",
+      "label": "Red LED",
+      "role": "+ resistor",
+      "domain": "",
+      "x": 560.0,
+      "y": 80.0
+    }
+  ],
+  "links": [],
+  "confirmed": true,
+  "diagram": {
+    "shapes": [
+      {
+        "id": "hdr",
+        "type": "block",
+        "x": 80.0,
+        "y": 80.0,
+        "w": 160.0,
+        "h": 68.0,
+        "text": "Header 2-pin\n5V / GND",
+        "fill": "#fef3e2",
+        "stroke": "#e67e22",
+        "strokeStyle": "solid",
+        "strokeWidth": 2.0,
+        "fontSize": "M",
+        "bold": true,
+        "align": "center",
+        "z": 1.0,
+        "locked": false,
+        "domain": "power"
+      },
+      {
+        "id": "cap",
+        "type": "block",
+        "x": 80.0,
+        "y": 188.0,
+        "w": 160.0,
+        "h": 68.0,
+        "text": "Decoupling cap\nnext to the 555 VCC pin",
+        "fill": "#fef3e2",
+        "stroke": "#e67e22",
+        "strokeStyle": "solid",
+        "strokeWidth": 2.0,
+        "fontSize": "M",
+        "bold": true,
+        "align": "center",
+        "z": 2.0,
+        "locked": false,
+        "domain": "power"
+      },
+      {
+        "id": "ne555",
+        "type": "block",
+        "x": 320.0,
+        "y": 80.0,
+        "w": 160.0,
+        "h": 68.0,
+        "text": "NE555 SOIC-8\nastable ~2Hz",
+        "fill": "#ffffff",
+        "stroke": "#1e293b",
+        "strokeStyle": "solid",
+        "strokeWidth": 2.0,
+        "fontSize": "M",
+        "bold": true,
+        "align": "center",
+        "z": 3.0,
+        "locked": false
+      },
+      {
+        "id": "led",
+        "type": "block",
+        "x": 560.0,
+        "y": 80.0,
+        "w": 160.0,
+        "h": 68.0,
+        "text": "Red LED\n+ resistor",
+        "fill": "#ffffff",
+        "stroke": "#1e293b",
+        "strokeStyle": "solid",
+        "strokeWidth": 2.0,
+        "fontSize": "M",
+        "bold": true,
+        "align": "center",
+        "z": 4.0,
+        "locked": false
+      }
+    ],
+    "connectors": [
+      {
+        "id": "conn_1",
+        "from": {
+          "shape": "hdr",
+          "side": "right"
+        },
+        "to": {
+          "shape": "ne555",
+          "side": "left"
+        },
+        "label": "5V",
+        "stroke": "#64748b",
+        "style": "solid",
+        "arrows": "end",
+        "route": "elbow"
+      },
+      {
+        "id": "conn_2",
+        "from": {
+          "shape": "cap",
+          "side": "right"
+        },
+        "to": {
+          "shape": "ne555",
+          "side": "left"
+        },
+        "label": "5V",
+        "stroke": "#64748b",
+        "style": "solid",
+        "arrows": "end",
+        "route": "elbow"
+      },
+      {
+        "id": "conn_3",
+        "from": {
+          "shape": "ne555",
+          "side": "right"
+        },
+        "to": {
+          "shape": "led",
+          "side": "left"
+        },
+        "label": "OUT",
+        "stroke": "#64748b",
+        "style": "solid",
+        "arrows": "end",
+        "route": "elbow"
+      }
+    ],
+    "frames": []
+  },
+  "goal_by": "agent",
+  "goal_status": "confirmed",
+  "goal_ts": "2026-11-15T10:24:38",
+  "confirmed_at": "2026-11-15T10:24:51"
+}

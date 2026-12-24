@@ -1,0 +1,6 @@
+LIB|@@ALTIUM@@\Library\Blinker 555-Lib.PcbLib
+FP|SOIC-8_L4.9-W3.9-P1.27-LS6.0-BL|@@ALTIUM@@\Library\3D\SOIC-8_L4.9-W3.9-P1.27-LS6.0-BL.step|0.0|0.0|0.0|0.0|0.0|1
+FP|LED0805-RD|@@ALTIUM@@\Library\3D\LED0805-RD.step|0.0|0.0|0.0|0.0|0.0|1
+FP|R_0805_2012Metric|@@ALTIUM@@\Library\3D\R_0805_2012Metric.step|0.0|0.0|0.0|0.0|0.0|1
+FP|C_0805_2012Metric|@@ALTIUM@@\Library\3D\C_0805_2012Metric.step|0.0|0.0|0.0|0.0|0.0|1
+FP|HDR-TH_2P-P2.54-V-M-3|@@ALTIUM@@\Library\3D\HDR-TH_2P-P2.54-V-M-3.step|0.0|0.0|0.0|0.0|0.0|0

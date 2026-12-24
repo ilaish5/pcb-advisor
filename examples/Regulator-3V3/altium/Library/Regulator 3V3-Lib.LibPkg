@@ -1,0 +1,9 @@
+[Design]
+Version=1.0
+OutputPath=
+
+[Document1]
+DocumentPath=Regulator 3V3-Lib.SchLib
+
+[Document2]
+DocumentPath=Regulator 3V3-Lib.PcbLib

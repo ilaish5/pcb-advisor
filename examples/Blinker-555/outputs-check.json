@@ -1,0 +1,56 @@
+{
+  "checked": 17,
+  "expected": [
+    {
+      "kind": "pdf",
+      "label": "Schematic PDF",
+      "found": [
+        "Blinker-555_Schematics.pdf"
+      ]
+    },
+    {
+      "kind": "bom",
+      "label": "Bill of materials",
+      "found": [
+        "Blinker-555_BOM_jlc.csv"
+      ]
+    },
+    {
+      "kind": "gerber",
+      "label": "Gerber files",
+      "found": [
+        "Blinker 555.GBL",
+        "Blinker 555.GBO",
+        "Blinker 555.GBP",
+        "Blinker 555.GBS",
+        "Blinker 555.GM1",
+        "Blinker 555.GTL",
+        "Blinker 555.GTO",
+        "Blinker 555.GTP",
+        "Blinker 555.GTS"
+      ]
+    },
+    {
+      "kind": "drill",
+      "label": "NC drill files",
+      "found": [
+        "Blinker 555-Plated.TXT"
+      ]
+    },
+    {
+      "kind": "cpl",
+      "label": "Pick and place (CPL)",
+      "found": [
+        "Pick Place for Blinker 555.txt"
+      ]
+    }
+  ],
+  "empty": [],
+  "absent": [],
+  "at": "2026-12-24T11:00:52",
+  "missing": [],
+  "warnings": [],
+  "ok": true,
+  "message": "every expected output is there",
+  "unsaved": []
+}

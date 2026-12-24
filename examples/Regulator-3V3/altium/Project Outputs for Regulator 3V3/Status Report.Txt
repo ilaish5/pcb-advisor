@@ -1,0 +1,10 @@
+Output: Generates Pick and Place Files
+Type  : Pick Place
+From  : PCB Document [Regulator 3V3.PcbDoc]
+   Generated File[Pick Place for Regulator 3V3.txt]
+
+
+Files Generated   : 1
+Documents Printed : 0
+
+Finished Output Generation At 10:52:38 AM On 12/24/2026

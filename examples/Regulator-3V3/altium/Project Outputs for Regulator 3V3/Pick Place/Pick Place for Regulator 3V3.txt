@@ -1,0 +1,20 @@
+Altium Designer Pick and Place Locations
+C:\Users\Public\Documents\Altium\examples-build\Regulator 3V3\Project Outputs for Regulator 3V3\Pick Place\Pick Place for Regulator 3V3.txt
+
+========================================================================================================================
+File Design Information:
+
+Date:       24/12/26
+Time:       10:52
+Revision:   Not in VersionControl
+Variant:    No variations
+Units used: mm
+
+Designator Comment Layer    Footprint                          Center-X(mm) Center-Y(mm) Rotation Description 
+D1         Comment TopLayer LED0603-R-RD_GREEN                 25.0000      4.5000       0        ""          
+R1         Comment TopLayer R0603                              25.0000      9.0000       90       ""          
+C2         Comment TopLayer C0805                              22.2500      8.5000       270      ""          
+C1         Comment TopLayer C0805                              20.0000      15.0000      0        ""          
+U1         Comment TopLayer SOT-223-3_L6.5-W3.4-P2.30-LS7.0-BR 16.0000      9.5000       0        ""          
+J2         Comment TopLayer HDR-TH_P2.54-H-M_A2541WV-2P        28.1970      9.8200       90       ""          
+J1         Comment TopLayer CONN-TH_2P-P5.00_WJ500V-5.08-2P    6.1400       11.4700      90       ""          

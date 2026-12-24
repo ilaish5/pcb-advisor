@@ -1,0 +1,183 @@
+{
+  "goal": "Small 30x20 mm 5V to 3.3V regulator board: 2-pin screw terminal in, AMS1117-3.3 LDO, 22uF caps in and out, green LED power indicator, 2-pin header out (assumed).",
+  "agreed": [
+    {
+      "topic": "Board",
+      "text": "30x20 mm, 2 layers (assumed)",
+      "by": "agent",
+      "status": "confirmed",
+      "ts": "2026-11-11T14:01:58"
+    }
+  ],
+  "blocks": [
+    {
+      "id": "in",
+      "label": "Screw terminal",
+      "role": "5V in",
+      "domain": "power",
+      "x": 80.0,
+      "y": 80.0
+    },
+    {
+      "id": "reg",
+      "label": "AMS1117-3.3",
+      "role": "",
+      "domain": "power",
+      "x": 320.0,
+      "y": 80.0
+    },
+    {
+      "id": "led",
+      "label": "Green LED",
+      "role": "",
+      "domain": "ui",
+      "x": 560.0,
+      "y": 80.0
+    },
+    {
+      "id": "out",
+      "label": "Header 2P",
+      "role": "3V3 out",
+      "domain": "power",
+      "x": 560.0,
+      "y": 188.0
+    }
+  ],
+  "links": [],
+  "confirmed": true,
+  "diagram": {
+    "shapes": [
+      {
+        "id": "in",
+        "type": "block",
+        "x": 80.0,
+        "y": 80.0,
+        "w": 160.0,
+        "h": 68.0,
+        "text": "Screw terminal\n5V in",
+        "fill": "#fef3e2",
+        "stroke": "#e67e22",
+        "strokeStyle": "solid",
+        "strokeWidth": 2.0,
+        "fontSize": "M",
+        "bold": true,
+        "align": "center",
+        "z": 1.0,
+        "locked": false,
+        "domain": "power"
+      },
+      {
+        "id": "reg",
+        "type": "block",
+        "x": 320.0,
+        "y": 80.0,
+        "w": 160.0,
+        "h": 68.0,
+        "text": "AMS1117-3.3",
+        "fill": "#fef3e2",
+        "stroke": "#e67e22",
+        "strokeStyle": "solid",
+        "strokeWidth": 2.0,
+        "fontSize": "M",
+        "bold": true,
+        "align": "center",
+        "z": 2.0,
+        "locked": false,
+        "domain": "power"
+      },
+      {
+        "id": "led",
+        "type": "block",
+        "x": 560.0,
+        "y": 80.0,
+        "w": 160.0,
+        "h": 68.0,
+        "text": "Green LED",
+        "fill": "#f2f4f4",
+        "stroke": "#7f8c8d",
+        "strokeStyle": "solid",
+        "strokeWidth": 2.0,
+        "fontSize": "M",
+        "bold": true,
+        "align": "center",
+        "z": 3.0,
+        "locked": false,
+        "domain": "ui"
+      },
+      {
+        "id": "out",
+        "type": "block",
+        "x": 560.0,
+        "y": 188.0,
+        "w": 160.0,
+        "h": 68.0,
+        "text": "Header 2P\n3V3 out",
+        "fill": "#fef3e2",
+        "stroke": "#e67e22",
+        "strokeStyle": "solid",
+        "strokeWidth": 2.0,
+        "fontSize": "M",
+        "bold": true,
+        "align": "center",
+        "z": 4.0,
+        "locked": false,
+        "domain": "power"
+      }
+    ],
+    "connectors": [
+      {
+        "id": "conn_1",
+        "from": {
+          "shape": "in",
+          "side": "right"
+        },
+        "to": {
+          "shape": "reg",
+          "side": "left"
+        },
+        "label": "5V",
+        "stroke": "#64748b",
+        "style": "solid",
+        "arrows": "end",
+        "route": "elbow"
+      },
+      {
+        "id": "conn_2",
+        "from": {
+          "shape": "reg",
+          "side": "right"
+        },
+        "to": {
+          "shape": "out",
+          "side": "left"
+        },
+        "label": "3V3",
+        "stroke": "#64748b",
+        "style": "solid",
+        "arrows": "end",
+        "route": "elbow"
+      },
+      {
+        "id": "conn_3",
+        "from": {
+          "shape": "reg",
+          "side": "right"
+        },
+        "to": {
+          "shape": "led",
+          "side": "left"
+        },
+        "label": "3V3",
+        "stroke": "#64748b",
+        "style": "solid",
+        "arrows": "end",
+        "route": "elbow"
+      }
+    ],
+    "frames": []
+  },
+  "goal_by": "agent",
+  "goal_status": "confirmed",
+  "goal_ts": "2026-11-11T14:01:58",
+  "confirmed_at": "2026-11-11T14:03:03"
+}

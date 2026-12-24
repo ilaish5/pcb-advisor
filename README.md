@@ -79,14 +79,13 @@ DFM > Unverified parts; the Altium outputs and the Gerber zip are not made until
 
 Double-click `start.bat` (macOS/Linux: `./start.sh`); the installer already started it the first time. The browser opens at http://localhost:8931.
 
-The first time, it opens the example project that comes with the install, "LED chaser" (USB-C, NE555, CD4017, 10 LEDs): idea, BOM
-and a schematic sheet, no Altium files yet. Look around, then press **New project** (project menu, top left) for your own board.
+The first time, it opens one of the two finished example projects that come with the install: "Blinker 555" (NE555, red LED) and
+"Regulator 3V3" (AMS1117, 5 V to 3.3 V). Each has everything from the idea to the JLC zip; the DFM page is left empty on
+purpose, since that report comes from your own JLC account. Their Altium files are in `C:\Users\Public\Documents\Altium\Blinker 555 example` and `...\Regulator 3V3 example`. Look around, then press **New project** (project menu, top left) for your own board.
 With no project at all, the page shows a start screen with **Create a project**. In a project, describe your board in the chat and
 follow the tabs from left to right: Idea, BOM, Schematic, Layout, Rules, Outputs, DFM.
 
 **Updates.** At every start the tool checks GitHub. When there is a new version, an **Update** button shows at the bottom left: it lists what changed, updates, and restarts by itself (your projects and settings are not touched; if the new version does not start, it goes back). This needs the `git clone` install; a ZIP install shows the download link instead. From a terminal: `.venv\Scripts\python pcb.py update`.
-
-Want to see a finished example first? Run `.venv\Scripts\python pcb.py seed` and open the project `lte-tracker`.
 
 ## Capabilities and limits
 

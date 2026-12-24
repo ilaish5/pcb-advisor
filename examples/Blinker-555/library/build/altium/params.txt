@@ -1,0 +1,24 @@
+NE555DR|MPN|NE555DR
+NE555DR|Manufacturer|Texas Instruments
+NE555DR|LCSC|C7593
+NE555DR|Description|NE555 LCSC C7593
+NCD0805R1|MPN|NCD0805R1
+NCD0805R1|Manufacturer|Foshan NationStar Optoelectronics
+NCD0805R1|LCSC|C84256
+NCD0805R1|Description|LED red LCSC C84256
+10k|MPN|10k
+10k|Description|10k
+330k|MPN|330k
+330k|Description|330k
+330|MPN|330
+330|Description|330
+1uF|MPN|1uF
+1uF|Description|1uF
+100nF|MPN|100nF
+100nF|Description|100nF
+10nF|MPN|10nF
+10nF|Description|10nF
+HX_PZ2.54-1x2P_ZZ|MPN|HX PZ2.54-1x2P ZZ
+HX_PZ2.54-1x2P_ZZ|Manufacturer|hanxia
+HX_PZ2.54-1x2P_ZZ|LCSC|C32713268
+HX_PZ2.54-1x2P_ZZ|Description|Header 1x2 LCSC C32713268

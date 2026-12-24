@@ -1,0 +1,35 @@
+{
+  "size": [
+    30.0,
+    19.99
+  ],
+  "on_board": [
+    "C1",
+    "C2",
+    "C3",
+    "D1",
+    "J1",
+    "R1",
+    "R2",
+    "R3",
+    "U1"
+  ],
+  "edge_parts": [],
+  "holes": [],
+  "keepouts": [],
+  "copper_under_keepout": 0,
+  "requirements": [],
+  "measured_at": "2026-12-24T10:56:32",
+  "pcb": "@@ALTIUM_JSON@@\\Blinker 555.PcbDoc",
+  "stamp": {
+    "size": 948736,
+    "mtime_ns": 1798102583391000000
+  },
+  "drc_total": 47,
+  "outline": [
+    0.0,
+    0.0,
+    29.997,
+    19.99
+  ]
+}

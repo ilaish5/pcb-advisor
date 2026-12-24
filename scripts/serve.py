@@ -4593,7 +4593,7 @@ def _no_project(name):
 
 def _open_default(projects):
     """The project the page opens when the address names none: the last one opened, else the server's default, else a shipped example
-    (a fresh install opens "LED chaser", never an empty project), else the first; always one that exists. None when there is none: the
+    (a fresh install opens "Blinker 555", never an empty project), else the first; always one that exists. None when there is none: the
     page then starts with its start screen (Create a project)."""
     names = [p["name"] for p in projects or []]
     for name in (workspace.last_project(), DEFAULT_PROJECT or workspace.default_project(), *workspace.example_names()):

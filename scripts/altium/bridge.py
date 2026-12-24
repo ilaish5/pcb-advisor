@@ -6320,6 +6320,24 @@ def outjob_containers(path):
     return out
 
 
+def _old_pdfs(path):
+    """The files the OutJob's PDF containers wrote before and Altium would ask about ("already exists. Do you wish to overwrite?", a modal
+    box that stops the script; live 24/12): containers with the prompt left on and a plain file name."""
+    cp = configparser.RawConfigParser(strict=False, interpolation=None)
+    cp.optionxform = str
+    cp.read(str(path), encoding="latin-1")
+    out = []
+    for key, val in (cp.items("PublishSettings") if cp.has_section("PublishSettings") else []):
+        m = re.fullmatch(r"OutputFileName(\d+)", key)
+        if not m or not val.strip() or cp.get("PublishSettings", f"PromptOverwrite{m.group(1)}", fallback="1").strip() == "0":
+            continue
+        base = cp.get("PublishSettings", f"OutputBasePath{m.group(1)}", fallback="").replace("\\", "/")
+        f = pathlib.Path(path).parent / base / val.strip()
+        if f.suffix.lower() == ".pdf" and f.is_file():
+            out.append(f)
+    return out
+
+
 def _medium_used(cp, sec, n):
     """Whether any enabled output of the group is sent to medium n (OutputEnabledK_OutputMediumN=1). A group with no such keys at all
     (an OutJob written by hand) counts every medium as used."""
@@ -6513,7 +6531,21 @@ def run_outjob(project):
     cmds += _outjob_close_cmds(prj, target)
     t0 = time.time() - 2
     ph.go("Altium is generating the outputs (Gerber, drill, BOM, pick and place)")
-    run_commands(cmds, total_timeout=600)
+    old, kept = _old_pdfs(target), ""
+    if old:
+        kept = _backup(prj, old)
+        try:
+            for f in old:
+                f.unlink()
+        except OSError as exc:       # open in a PDF reader: Altium could not write it either
+            raise BridgeError(f"{f.name} is open in another program, so Altium cannot write it again: close it and press the button again. Nothing was changed.") from exc
+    try:
+        run_commands(cmds, total_timeout=600)
+    except BaseException:
+        for f in old:                # no new one was written: the earlier PDF is put back
+            if not f.exists():
+                shutil.copy2(pathlib.Path(kept) / f.name, f)
+        raise
     ph.go("Reading the files Altium wrote")
     import outputs_check
     roots = jlc_upload._roots(project) or [prj.parent / "Outputs"]     # the linked folder, Altium's "Project Outputs for ..."

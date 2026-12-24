@@ -367,9 +367,9 @@ def test_r9_a_link_made_elsewhere_lights_the_button(server, empty, browser):
 
 # ------------------------------------------------------------------ O5
 def _outputs_project(home, name="demo", files=10):
-    """The led-chaser example (13 unverified parts: the pin warning and the 'Before you order' card the page draws) with a linked Altium project and exports."""
+    """The led-chaser test project (13 unverified parts: the pin warning and the 'Before you order' card the page draws) with a linked Altium project and exports."""
     import store
-    shutil.copytree(ROOT / "examples" / "led-chaser", home / "projects" / name)
+    shutil.copytree(ROOT / "tests" / "fixtures" / "led-chaser", home / "projects" / name)
     exp = store.pdir(name) / "exports"
     exp.mkdir(exist_ok=True)
     for i in range(files):

@@ -69,7 +69,7 @@ def test_a1_the_page_opens_the_shipped_example_on_a_fresh_install(home):
 
 def test_a1_readme_run_section_says_the_example_opens_first():
     run = README.split("## Run", 1)[1].split("\n## ", 1)[0]
-    assert "LED chaser" in run and "first time" in run.lower() and "Create a project" in run
+    assert "Blinker 555" in run and "Regulator 3V3" in run and "first time" in run.lower() and "Create a project" in run
 
 
 # ---------------------------------------------------------------- A2. altium-mcp: the agent clones it, then runs the installer again

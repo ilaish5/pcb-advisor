@@ -1,0 +1,50 @@
+{
+  "size": [
+    30.0,
+    20.0
+  ],
+  "on_board": [
+    "C1",
+    "C2",
+    "D1",
+    "J1",
+    "J2",
+    "R1",
+    "U1"
+  ],
+  "edge_parts": [
+    {
+      "ref": "J1",
+      "side": "left",
+      "gap_mm": 0.5,
+      "sides": [
+        "left"
+      ]
+    },
+    {
+      "ref": "J2",
+      "side": "right",
+      "gap_mm": 0.5,
+      "sides": [
+        "right"
+      ]
+    }
+  ],
+  "holes": [],
+  "keepouts": [],
+  "copper_under_keepout": 0,
+  "requirements": [],
+  "measured_at": "2026-12-24T10:51:48",
+  "pcb": "@@ALTIUM_JSON@@\\Regulator 3V3.PcbDoc",
+  "stamp": {
+    "size": 2598400,
+    "mtime_ns": 1798102289448000000
+  },
+  "drc_total": 44,
+  "outline": [
+    0.0,
+    0.0,
+    30.0,
+    20.0
+  ]
+}
