@@ -1,0 +1,9 @@
+[Design]
+Version=1.0
+OutputPath=
+
+[Document1]
+DocumentPath=Blinker 555-Lib.SchLib
+
+[Document2]
+DocumentPath=Blinker 555-Lib.PcbLib

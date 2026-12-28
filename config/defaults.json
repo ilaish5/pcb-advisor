@@ -1,0 +1,146 @@
+{
+  "schema_version": 1,
+  "workspace": {
+    "projects_dir": "projects",
+    "shared_dir": "shared",
+    "templates_dir": "templates",
+    "ui_dir": "ui",
+    "downloads_dir": ""
+  },
+  "server": {
+    "host": "127.0.0.1",
+    "port": 8931,
+    "default_project": "demo",
+    "open_browser": true
+  },
+  "user": {
+    "name": "",
+    "language": "auto",
+    "units": "mm",
+    "theme": "auto"
+  },
+  "altium": {
+    "install_path": "",
+    "projects_dir": ""
+  },
+  "chat": {
+    "followup_on_refusal": true
+  },
+  "agent": {
+    "provider": "claude_code",
+    "engine_home": "",
+    "timeout_seconds": 900,
+    "protect_tool_files": true,
+    "idle_timeout_seconds": 180,
+    "history_messages": 8,
+    "autonomy": "important",
+    "memory_every": 10,
+    "memory_max_chars": 2000,
+    "providers": {
+      "claude_code": {
+        "enabled": true,
+        "command": "claude",
+        "args": [
+          "-p",
+          "-",
+          "--output-format",
+          "stream-json",
+          "--verbose",
+          "--strict-mcp-config"
+        ],
+        "model": "sonnet",
+        "tools": {
+          "available": null,
+          "allowed": [
+            "Read",
+            "Skill",
+            "Grep",
+            "Glob",
+            "WebSearch",
+            "WebFetch",
+            "Bash({python} {repo}/scripts/trace_width.py *)",
+            "Bash({python} {repo}/scripts/sources.py *)",
+            "Bash({python} {repo}/scripts/model.py *)",
+            "Edit({projects_rule}/*/notes.md)",
+            "Edit({projects_rule}/*/BOM.md)",
+            "Edit({projects_rule}/*/BOM.csv)",
+            "Edit({projects_rule}/*/sources/*.md)",
+            "Edit({projects_rule}/*/sources/*.md.json)",
+            "Bash({python} {repo}/scripts/skills/*.py *)",
+            "Bash({python} {repo}/scripts/verify_sources.py *)",
+            "Bash({python} {repo}/scripts/jlc.py *)",
+            "Bash({python} {repo}/scripts/library.py *)",
+            "Bash({python} {repo}/scripts/partlib.py *)",
+            "Bash({python} {repo}/scripts/rules.py *)",
+            "Bash({python} {repo}/scripts/calc.py *)",
+            "Bash({python} {repo}/scripts/checks/*.py *)",
+            "Bash({python} {repo}/scripts/preview_sch.py *)",
+            "Bash({python} {repo}/scripts/preview_pcb.py *)",
+            "Bash({python} {repo}/scripts/validate_netlist.py *)",
+            "Bash({python} {repo}/scripts/outjob.py *)",
+            "Bash({python} {repo}/scripts/dfm.py *)",
+            "Bash({python} {repo}/scripts/altium/dump.py *)",
+            "Bash({python} {repo}/scripts/altium/bridge.py *)",
+            "Bash({python} {repo}/scripts/keeping.py *)",
+            "Bash({python} {repo}/scripts/project.py *)",
+            "Bash({python} {repo}/scripts/introspect.py *)",
+            "Bash({python} {repo}/scripts/lineage.py *)",
+            "Bash({python} {repo}/scripts/order_check.py *)"
+          ],
+          "disallowed": [
+            "NotebookEdit"
+          ],
+          "allowed_extra": [],
+          "permission_mode": null
+        }
+      },
+      "external": {
+        "enabled": true
+      },
+      "codex": {
+        "enabled": false,
+        "command": "codex",
+        "args": [],
+        "model": ""
+      },
+      "antigravity": {
+        "enabled": true,
+        "command": "agy",
+        "args": [
+          "-p",
+          "-",
+          "--output-format",
+          "text",
+          "--dangerously-skip-permissions"
+        ],
+        "model": "gemini-4-hydrogen-high",
+        "effort": null
+      },
+      "openai_api": {
+        "enabled": false,
+        "base_url": "",
+        "model": "",
+        "api_key_env": "OPENAI_API_KEY"
+      }
+    }
+  },
+  "engineering_defaults": {
+    "layers": 2,
+    "copper_oz": 1.0,
+    "trace_layer": "external",
+    "ambient_c": 25,
+    "max_temp_rise_c": 10,
+    "min_track_mm": 0.2,
+    "min_clearance_mm": 0.2,
+    "min_via_drill_mm": 0.3,
+    "board_finish": "HASL",
+    "mask_colour": "green",
+    "assembly": "reflow"
+  },
+  "jlc": {
+    "cache_hours": 6,
+    "build_qty": 5,
+    "extended_fee_usd": 3.07,
+    "_comment_fee": "Economic assembly Feeder Loading fee per Extended part, USD: 3.07, from https://jlcpcb.com/help/article/pcb-assembly-price (page dated Sep 09 2026, read 2026-10-14; the Standard tier is 1.53 for Basic and Extended)"
+  }
+}

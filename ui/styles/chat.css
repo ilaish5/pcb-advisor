@@ -1,0 +1,176 @@
+/* chat.css: the chat column. It sits on the frame like the navigation: no panel, no border. Tokens only (base.css). */
+
+/* the column is minmax(0,1fr), not the implicit auto: an auto track grows to the widest unbreakable line (a status note, a long
+   path) and pushes the composer and the send button past the edge of the column, where overflow:hidden cuts them off */
+.chat{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;min-height:0;min-width:0;position:relative;overflow:hidden;overflow:clip;   /* clip, not hidden: focus() and scrollIntoView() cannot scroll a clipped pane, which left it blank or squeezed (U02) */
+  background:none;border:0;border-radius:0;box-shadow:none;padding:0 10px 0 4px}
+
+/* ---------- header ---------- */
+.chat-h{display:flex;align-items:center;gap:2px;height:44px;padding-top:4px}
+.chat-title{flex:1;min-width:0;display:flex;align-items:center;gap:6px;height:30px;padding:0 8px;border-radius:var(--r-md);
+  font-weight:600;text-align:left;color:var(--ink)}
+.chat-title:hover,.chat-title[aria-expanded="true"]{background:var(--hover)}
+.chat-title span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* ---------- conversation list ---------- */
+.convs{position:absolute;z-index:6;top:46px;left:4px;right:10px;max-height:min(72%,480px);overflow:auto;padding:4px;
+  background:var(--sheet);border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:var(--float);animation:pop .12s var(--ease)}
+.conv{display:grid;gap:1px;width:100%;padding:7px 10px;border-radius:var(--r-md);text-align:left}
+.conv:hover,.conv:focus-visible{background:var(--hover)}
+.conv[aria-current="true"]{background:var(--sig-soft)}
+.conv .ct{display:flex;align-items:baseline;gap:8px}
+.conv .cn{flex:1;min-width:0;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.conv .anc{font-family:var(--f-mono);margin-right:6px}
+.conv small{font-size:var(--t-xs);color:var(--ink-3);white-space:nowrap}
+.conv .cp{font-size:var(--t-sm);color:var(--ink-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.conv .cp.none{color:var(--ink-4)}
+
+/* ---------- the thread ---------- */
+.msgs{min-height:0;overflow:auto;display:flex;flex-direction:column;gap:16px;padding:10px 4px 18px 6px}
+.msgs>*{flex:none}
+/* the thread, then the turn in flight (or a status note), then the starter chips: one scrolling list above the composer */
+.chat-thread{display:flex;flex-direction:column;gap:16px}
+.chat-thread>*{flex:none}
+.msgs .hint{color:var(--ink-3)}
+.thread-h{display:flex;align-items:center;gap:6px;min-width:0;font-size:var(--t-sm);color:var(--ink-3);white-space:nowrap;overflow:hidden}
+.thread-h>*+*::before{content:"\00b7";margin-right:6px}
+.thread-h .m{overflow:hidden;text-overflow:ellipsis}
+
+.msg.user{align-self:flex-end;max-width:88%;display:grid;justify-items:end;gap:3px}
+.msg.user .bubble{background:var(--sheet);border:1px solid var(--line);padding:8px 12px;border-radius:14px 14px 4px 14px;
+  white-space:pre-wrap;overflow-wrap:anywhere}
+.msg .about{font-size:var(--t-xs);color:var(--ink-3);margin-inline:2px}
+.msg.agent .txt{overflow-wrap:anywhere}
+.msg.agent .txt p+p{margin-top:8px}
+.msg.agent .txt .tbl-wrap{margin:6px 0}
+.msg.agent .txt .tbl td,.msg.agent .txt .tbl th{overflow-wrap:normal;padding-inline:6px}
+.msg.agent .txt ul,.msg.agent .txt ol{margin:6px 0;padding-inline-start:20px}
+.msg.agent .txt li+li{margin-top:3px}
+.msg .undo{margin-top:6px}
+.msg .acts{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.chat-act{max-width:100%;padding:1px 8px;border-radius:var(--r-sm);font-size:var(--t-xs);overflow-wrap:anywhere}
+.chat-act.ok{background:var(--ok-soft);color:var(--ok)}
+.chat-act.bad{background:var(--bad-soft);color:var(--bad)}
+.chat-act.warn{background:var(--warn-soft);color:var(--warn)}
+.chat-act>summary{cursor:pointer;list-style:none}
+.chat-act>summary::-webkit-details-marker{display:none}
+.chat-act>summary .more{text-decoration:underline}
+.chat-act[open]>summary{display:inline}
+.chat-act[open]>summary .more{display:none}
+
+.chat .ref{font-family:var(--f-mono);font-weight:600;color:var(--ink);border-radius:3px;text-align:left}
+.chat .ref:hover{text-decoration:underline;text-decoration-style:dotted;text-underline-offset:2px}
+
+/* what the agent ran: one muted line that opens to its steps */
+.runs{font-size:var(--t-sm);color:var(--ink-3)}
+.runs>summary,div.runs{display:flex;align-items:center;gap:6px}
+.runs>summary{list-style:none;cursor:pointer;width:fit-content;max-width:100%}
+.runs>summary::-webkit-details-marker{display:none}
+.runs>summary:hover{color:var(--ink)}
+.runs>summary>span:last-child,div.runs>span:last-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.runs ul{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:4px}
+.runs li{display:flex;align-items:baseline;gap:6px}
+.runs li .d{color:var(--ink-4)}
+
+/* proposal card */
+.prop{background:var(--sheet);border:1px solid var(--line);border-radius:var(--r-lg);padding:12px 14px;display:grid;gap:8px}
+.prop h4{font-size:var(--t-md)}
+.prop .chg{display:grid;gap:3px;font-family:var(--f-mono);font-size:var(--t-sm);overflow-wrap:anywhere}
+.prop .chg .k{font-family:var(--f-ui);color:var(--ink-3)}
+.prop .chg .t{font-family:var(--f-ui)}
+.prop .chg s{color:var(--ink-3)}
+.prop .chg b{font-weight:500}
+.prop .why{font-size:var(--t-sm);color:var(--ink-3)}
+.prop .srcs{line-height:1.6}
+.prop .acts{gap:6px}
+.prop .acts .go{margin-left:auto}
+.prop-done{display:flex;align-items:center;gap:6px;font-size:var(--t-sm);color:var(--ink-3)}
+
+/* ---------- composer ---------- */
+/* Fixed: the box and the engine line, nothing else. Progress, notes and chips live in the thread above, so they never move it. */
+.composer{position:relative;flex:none;padding:6px 2px 0}
+.sugs{display:flex;gap:6px;flex-wrap:wrap}
+.sugs:empty{display:none}
+/* "Jump to latest": a row of its own above the box while the student has scrolled up. It takes room from the thread (never floats over it),
+   so it cannot cover a card's buttons. */
+.chat-jump{display:flex;width:max-content;margin:0 auto 6px;align-items:center;gap:4px;
+  height:26px;padding:0 10px 0 8px;border-radius:999px;border:1px solid var(--line-2);background:var(--sheet);box-shadow:var(--float);
+  font-size:var(--t-xs);color:var(--ink-2);white-space:nowrap;animation:pop .12s var(--ease)}
+.chat-jump:hover{color:var(--ink);border-color:var(--ink-4)}
+.chat-jump[hidden]{display:none}
+.sug{min-height:28px;padding:3px 11px;border-radius:999px;border:1px solid var(--line-2);background:var(--sheet);
+  font-size:var(--t-sm);color:var(--ink-2);text-align:left}
+.sug:hover{color:var(--ink);border-color:var(--ink-4)}
+.sug.quick{color:var(--ink);border-color:var(--ink-4);font-weight:600}
+.box{display:grid;gap:4px;padding:8px 8px 8px 12px;background:var(--sheet);border:1px solid var(--line-2);border-radius:14px;
+  transition:border-color .12s,box-shadow .12s}
+.box:hover{border-color:var(--ink-4)}
+.box:focus-within{border-color:var(--sig);box-shadow:0 0 0 3px var(--sig-soft)}
+.box textarea{width:100%;min-height:20px;padding:2px 0;border:0;outline:none;resize:none;background:none;overflow-y:hidden;
+  font-size:var(--t-md);line-height:1.45}
+.box textarea::placeholder{color:var(--ink-4)}
+.box-row{display:flex;align-items:center;gap:6px;min-height:30px}
+.chat-chip{display:inline-flex;align-items:center;min-width:0;max-width:75%;height:24px;padding:0 2px 0 8px;border-radius:var(--r-sm);
+  background:var(--sunk);font-size:12px;color:var(--ink-2)}
+.chat-chip .chip-t{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chat-chip .chip-t.m{font-family:var(--f-mono)}
+.chip-x{flex:none;width:20px;height:20px;display:grid;place-items:center;border-radius:var(--r-sm);color:var(--ink-3)}
+.chip-x:hover{background:var(--hover);color:var(--ink)}
+.send{margin-left:auto;flex:none;width:30px;height:30px;display:grid;place-items:center;border-radius:50%;
+  background:var(--btn);color:var(--btn-ink);transition:background .12s}
+.send:hover{background:var(--btn-hover)}
+.send:disabled{opacity:.35;pointer-events:none}
+/* the last item of the thread: the turn in flight, the follow-up round, or what went wrong */
+.chat-status{display:flex;align-items:center;gap:8px;min-width:0;font-size:var(--t-sm);color:var(--ink-3)}
+.chat-status:empty{display:none}
+.chat-status .note{flex:1;padding:6px 10px;font-size:var(--t-sm)}
+
+/* ---------- grouped proposals and auto-applied lines ---------- */
+.prop-done .btn{margin-left:auto}
+.prop-glist>summary{cursor:pointer;color:var(--ink-3);font-size:var(--t-sm)}
+.prop-done.prop-glist{display:block}
+.prop-done.prop-glist>summary{display:flex;align-items:center;gap:6px}
+
+/* ---------- a turn in flight, a turn that stopped, the queue ---------- */
+.chat-work{flex:1;min-width:0;display:grid;gap:4px}
+.chat-line{display:flex;align-items:center;gap:8px;min-width:0}
+.chat-line #chat-clock{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chat-steps[hidden]{display:none}
+.chat-steps>summary{cursor:pointer;width:fit-content;list-style:none;padding-left:22px}
+.chat-steps>summary::-webkit-details-marker{display:none}
+.chat-steps>summary:hover{color:var(--ink)}
+.chat-steps ul{list-style:none;margin:4px 0 0;padding:0 0 0 22px;display:grid;gap:2px;font-size:var(--t-xs);color:var(--ink-3)}
+.chat-steps li{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chat-stopped{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;font-size:var(--t-sm);color:var(--ink-3)}
+.chat-stopped .acts{display:flex;gap:6px}
+.chat-deny h4 .m{overflow-wrap:anywhere}
+.chat-card a{text-decoration:underline}
+.msg.queued .about{display:flex;align-items:center;gap:2px}
+.msg.queued .bubble{opacity:.65;border-style:dashed}
+/* citation chips: checked in the background after the reply (checking, then ok or not found) */
+.msgs button.src .cite-m{display:inline-block;margin-left:4px;font-size:11px;line-height:1;font-style:normal}
+.msgs button.src.cite-checking{color:var(--ink-3)}
+.msgs button.src.cite-checking .cite-m{opacity:.7}
+.msgs button.src.cite-ok .cite-m{color:var(--ok)}
+.msgs button.src.cite-file .cite-m{color:var(--ink-3)}
+.msgs button.src.cite-bad{color:var(--warn)}
+.msgs button.src.cite-bad .cite-m{color:var(--warn)}
+
+.chat-followup{font-size:11px;color:var(--ink-3);margin-bottom:2px;letter-spacing:.02em}
+
+/* one line of fixed height, empty or not, so the composer is the same height before and after the settings load */
+.chat-engine{height:22px;padding:4px 4px 0;line-height:18px;font-size:var(--t-xs);color:var(--ink-4);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;direction:ltr;text-align:left}
+.msg .eng{margin-top:4px;font-size:var(--t-sm);color:var(--ink-4)}
+.runs li .raw{font-family:var(--mono,monospace);word-break:break-all}
+.msg.agent.note{background:none;padding:0}
+
+.chat button.chat-act{border:0;font:inherit;font-size:var(--t-xs);cursor:pointer;text-align:left}
+.chat button.chat-act:hover{text-decoration:underline}
+.chat-idle{margin-top:4px;font-size:12.5px;color:var(--warn,var(--ink-2));overflow-wrap:anywhere}
+.chat-render-retry{margin:8px 12px;padding:8px 10px;border:1px solid var(--bad);border-radius:8px;font-size:13px}
+/* U02 (C82, S6-19): the three rows of the column are pinned, so no stray in-flow child can push the composer into the middle,
+   and the conversation can never shrink to a strip */
+.chat>.chat-h{grid-row:1}
+.chat>.msgs{grid-row:2;min-height:120px}
+.chat>.composer{grid-row:3}
+.chat>:not(.chat-h):not(.msgs):not(.composer){position:absolute}

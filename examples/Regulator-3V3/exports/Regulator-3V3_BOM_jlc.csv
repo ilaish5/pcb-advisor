@@ -1,0 +1,7 @@
+Comment,Designator,Footprint,LCSC Part #
+3.3V LDO,U1,SOT-223,C6186
+Screw terminal 2P,J1,"Plugin,P=5.08mm",C8465
+Header 1x2,J2,"Plugin,P=2.54mm",C225477
+22uF,"C1, C2",0805,C29277
+LED green,D1,0603,C99289
+680,R1,0603,C23228

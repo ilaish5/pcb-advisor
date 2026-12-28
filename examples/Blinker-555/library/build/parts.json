@@ -1,0 +1,194 @@
+{
+  "symbols": {
+    "NE555DR": {
+      "prefix": "U",
+      "comment": "NE555DR",
+      "params": {
+        "MPN": "NE555DR",
+        "Manufacturer": "Texas Instruments",
+        "LCSC": "C7593",
+        "Description": "NE555 LCSC C7593"
+      },
+      "hide_pin_names": false,
+      "line": "U1"
+    },
+    "NCD0805R1": {
+      "prefix": "D",
+      "comment": "NCD0805R1",
+      "params": {
+        "MPN": "NCD0805R1",
+        "Manufacturer": "Foshan NationStar Optoelectronics",
+        "LCSC": "C84256",
+        "Description": "LED red LCSC C84256"
+      },
+      "hide_pin_names": true,
+      "line": "D1"
+    },
+    "10k": {
+      "prefix": "R",
+      "comment": "10k",
+      "params": {
+        "MPN": "10k",
+        "Manufacturer": "",
+        "LCSC": "",
+        "Description": "10k"
+      },
+      "hide_pin_names": true,
+      "line": "R1"
+    },
+    "330k": {
+      "prefix": "R",
+      "comment": "330k",
+      "params": {
+        "MPN": "330k",
+        "Manufacturer": "",
+        "LCSC": "",
+        "Description": "330k"
+      },
+      "hide_pin_names": true,
+      "line": "R2"
+    },
+    "330": {
+      "prefix": "R",
+      "comment": "330",
+      "params": {
+        "MPN": "330",
+        "Manufacturer": "",
+        "LCSC": "",
+        "Description": "330"
+      },
+      "hide_pin_names": true,
+      "line": "R3"
+    },
+    "1uF": {
+      "prefix": "C",
+      "comment": "1uF",
+      "params": {
+        "MPN": "1uF",
+        "Manufacturer": "",
+        "LCSC": "",
+        "Description": "1uF"
+      },
+      "hide_pin_names": true,
+      "line": "C1"
+    },
+    "100nF": {
+      "prefix": "C",
+      "comment": "100nF",
+      "params": {
+        "MPN": "100nF",
+        "Manufacturer": "",
+        "LCSC": "",
+        "Description": "100nF"
+      },
+      "hide_pin_names": true,
+      "line": "C2"
+    },
+    "10nF": {
+      "prefix": "C",
+      "comment": "10nF",
+      "params": {
+        "MPN": "10nF",
+        "Manufacturer": "",
+        "LCSC": "",
+        "Description": "10nF"
+      },
+      "hide_pin_names": true,
+      "line": "C3"
+    },
+    "HX_PZ2.54-1x2P_ZZ": {
+      "prefix": "J",
+      "comment": "HX PZ2.54-1x2P ZZ",
+      "params": {
+        "MPN": "HX PZ2.54-1x2P ZZ",
+        "Manufacturer": "hanxia",
+        "LCSC": "C32713268",
+        "Description": "Header 1x2 LCSC C32713268"
+      },
+      "hide_pin_names": true,
+      "line": "J1"
+    }
+  },
+  "footprints": {
+    "SOIC-8_L4.9-W3.9-P1.27-LS6.0-BL": {
+      "source": "easyeda",
+      "tht": false,
+      "model": {
+        "file": "@@PROJECT_FWD@@/library/easyeda/C7593/lib.3dshapes/SOIC-8_L4.9-W3.9-H1.7-LS6.0-P1.27.wrl",
+        "rx": 0.0,
+        "ry": 0.0,
+        "rz": 0.0,
+        "dx": 0.0,
+        "dy": 0.0,
+        "seat": 1
+      },
+      "steps": [
+        "easyeda/C7593/lib.3dshapes/SOIC-8_L4.9-W3.9-H1.7-LS6.0-P1.27.step"
+      ]
+    },
+    "LED0805-RD": {
+      "source": "easyeda",
+      "tht": false,
+      "model": {
+        "file": "@@PROJECT_FWD@@/library/easyeda/C84256/lib.3dshapes/LED0805-RD.wrl",
+        "rx": 0.0,
+        "ry": 0.0,
+        "rz": 0.0,
+        "dx": 0.0,
+        "dy": 0.0,
+        "seat": 1
+      },
+      "steps": [
+        "easyeda/C84256/lib.3dshapes/LED0805-RD.step"
+      ]
+    },
+    "R_0805_2012Metric": {
+      "source": "kicad",
+      "tht": false,
+      "model": {
+        "file": "${KICAD10_3DMODEL_DIR}/Resistor_SMD.3dshapes/R_0805_2012Metric.step",
+        "rx": 0.0,
+        "ry": 0.0,
+        "rz": 0.0,
+        "dx": 0.0,
+        "dy": 0.0,
+        "seat": 1
+      },
+      "steps": [
+        "kicad/Resistor_SMD/R_0805_2012Metric.step"
+      ]
+    },
+    "C_0805_2012Metric": {
+      "source": "kicad",
+      "tht": false,
+      "model": {
+        "file": "${KICAD10_3DMODEL_DIR}/Capacitor_SMD.3dshapes/C_0805_2012Metric.step",
+        "rx": 0.0,
+        "ry": 0.0,
+        "rz": 0.0,
+        "dx": 0.0,
+        "dy": 0.0,
+        "seat": 1
+      },
+      "steps": [
+        "kicad/Capacitor_SMD/C_0805_2012Metric.step"
+      ]
+    },
+    "HDR-TH_2P-P2.54-V-M-3": {
+      "source": "easyeda",
+      "tht": true,
+      "model": {
+        "file": "@@PROJECT_FWD@@/library/easyeda/C32713268/lib.3dshapes/HDR-TH_2P-P2.54-M-LI-1X2P.wrl",
+        "rx": 0.0,
+        "ry": 0.0,
+        "rz": 0.0,
+        "dx": 0.0,
+        "dy": 0.0,
+        "seat": 0
+      },
+      "steps": [
+        "easyeda/C32713268/lib.3dshapes/HDR-TH_2P-P2.54-M-LI-1X2P.step"
+      ]
+    }
+  }
+}

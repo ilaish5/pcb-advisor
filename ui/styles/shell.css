@@ -1,0 +1,173 @@
+/* shell.css: the app frame. Navigation (left, on the frame), the main sheet and an optional side sheet, one splitter, the chat
+   column (right, on the frame). Tokens only (base.css). Responsive: <=1280px the nav is a rail, <=1100px the chat is a drawer,
+   <=860px one column with a Work / Chat switch. */
+
+.app{--nav-w:232px;--chat-w:372px;height:100%;display:grid;grid-template-columns:var(--nav-w) minmax(0,1fr) 6px var(--chat-w);padding:8px 0;min-height:0}
+.app>*{min-width:0;min-height:0}
+.app>.nav{grid-column:1}
+.app>.panes{grid-column:2}
+.app>.splitter{grid-column:3}
+.app>.chat{grid-column:4}
+.app.chat-off{grid-template-columns:var(--nav-w) minmax(0,1fr)}
+.app.chat-off>.chat,.app.chat-off>.splitter{display:none}
+.app.chat-off>.panes{margin-right:36px}   /* room for the restore tab */
+.app.will-hide>.chat{opacity:.4}
+
+/* the restore tab on the right edge: always there while the chat is hidden (wide) or closed (drawer), so it can never be lost */
+.chat-tab{display:none;position:fixed;right:10px;top:17px;z-index:30;align-items:center;justify-content:center;
+  width:30px;height:30px;padding:0;border:1px solid var(--line);border-radius:var(--r-md);background:var(--sheet);color:var(--ink-2);box-shadow:var(--float);font-size:var(--t-sm)}
+.chat-tab:hover{background:var(--hover);color:var(--ink)}
+.app.chat-off>.chat-tab{display:flex}
+
+/* ---------- the sheets ---------- */
+.panes{display:flex;gap:8px;position:relative}
+.pane{flex:1 1 0;min-width:0;min-height:0;display:flex;flex-direction:column;position:relative;overflow:hidden;
+  background:var(--sheet);border:1px solid var(--line);border-radius:var(--r-lg)}
+.pane>.view{flex:1;min-height:0}
+.side-h{display:flex;align-items:center;gap:2px;height:40px;padding:0 6px 0 8px;border-bottom:1px solid var(--line);flex:none}
+.side-h .menu-anchor{display:block;min-width:0;margin-right:auto}
+.side-h .side-pick{font-weight:600;color:var(--ink)}
+.pane.side .side-btn{display:none}   /* the button that opens the side sheet has no place inside it */
+.view.doc{display:flex;flex-direction:column;overflow:hidden}
+
+/* ---------- navigation ---------- */
+.nav{display:flex;flex-direction:column;gap:2px;padding:6px 10px 6px 12px;overflow-y:auto;overflow-x:hidden}
+.nav .menu-anchor{display:block}
+.projrow{display:flex;align-items:center;gap:4px}
+.projrow .menu-anchor{flex:1;min-width:0}
+.prj-open{flex:none;color:var(--ink)}
+.prj-open.working{opacity:.6;cursor:progress;animation:prj-pulse 1s ease-in-out infinite}
+@keyframes prj-pulse{50%{opacity:.25}}
+.prj-open.off{color:var(--ink-3);opacity:.5;cursor:not-allowed}
+.app.nav-min .prj-open{display:none}
+.proj{display:flex;align-items:center;justify-content:flex-start;gap:10px;height:40px;padding:0 8px;border-radius:var(--r-md);text-align:left;width:100%;color:var(--ink);font-size:var(--t-md)}
+.proj:hover,.proj[aria-expanded="true"]{background:var(--hover)}
+.proj .mk{width:24px;height:24px;border-radius:7px;background:var(--btn);color:var(--btn-ink);display:grid;place-items:center;font-size:12px;font-weight:700;flex:none}
+.proj .nm{flex:1;min-width:0;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.proj .i{color:var(--ink-3)}
+.navsp{height:10px;flex:none}
+.nitem{display:flex;align-items:center;gap:10px;height:32px;padding:0 8px;border-radius:var(--r-md);color:var(--ink-2);text-align:left;width:100%;min-width:0;font-size:var(--t-md);position:relative}
+.nitem:hover{background:var(--hover);color:var(--ink)}
+.nitem:focus-visible{outline-offset:-2px}
+.nitem[aria-current="page"]{background:var(--sheet);color:var(--ink);font-weight:600;box-shadow:0 0 0 1px var(--line)}
+.nitem .no{width:18px;display:grid;place-items:center;flex:none;color:var(--ink-3)}
+.nitem[aria-current="page"] .no,.nitem[aria-pressed="true"] .no{color:var(--ink)}
+.nitem .lbl{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nitem .hint{flex:none;font-size:var(--t-sm);color:var(--ink-3);font-weight:400;font-variant-numeric:tabular-nums}
+.nitem kbd{flex:none;border:0;background:none;min-width:0;height:auto;padding:0;font-size:var(--t-xs);color:var(--ink-4)}
+.navfoot{margin-top:auto;display:grid;gap:2px;padding-top:8px}
+.viewsw{display:none}
+
+/* the stage trace: a line through the stages, one dot each. Colour only when we know something (ok, warn, bad). */
+.trace{position:relative;display:grid;gap:2px}
+.trace::before{content:"";position:absolute;left:16px;top:16px;bottom:16px;width:2px;background:var(--line-2);border-radius:1px}
+.trace .nitem{z-index:1}
+.via{width:18px;display:grid;place-items:center;flex:none}
+.via i{display:block;width:9px;height:9px;border-radius:50%;background:var(--frame);box-shadow:inset 0 0 0 1.5px var(--ink-4)}
+.nitem[aria-current="page"] .via:not(.ok):not(.warn):not(.bad) i{background:var(--sheet);box-shadow:inset 0 0 0 1.5px var(--ink-2)}
+.via.ok i{background:var(--ok);box-shadow:none}
+.via.warn i{background:var(--warn);box-shadow:none}
+.via.bad i{background:var(--bad);box-shadow:none}
+
+/* ---------- the splitter between the sheets and the chat ---------- */
+.splitter{position:relative;cursor:col-resize;touch-action:none;user-select:none;z-index:5}
+.splitter::before{content:"";position:absolute;inset:0 -3px}
+.splitter::after{content:"";position:absolute;left:2px;top:8px;bottom:8px;width:2px;border-radius:1px;background:transparent;transition:background .15s}
+.splitter:hover::after,.splitter.dragging::after,.splitter:focus-visible::after{background:var(--sig)}
+.splitter:focus-visible{outline:none}
+body.resizing-col{cursor:col-resize !important;user-select:none !important}
+
+/* ---------- a small dialog (askText in core.js) ---------- */
+.dlg{width:min(420px,calc(100% - 32px));padding:20px;border:1px solid var(--line);border-radius:14px;background:var(--sheet);color:var(--ink);box-shadow:var(--float)}
+.dlg::backdrop{background:var(--scrim)}
+.dlg h2{font-size:var(--t-lg);margin-bottom:14px}
+.dlg .in{width:100%}
+.dlg-list{margin:8px 0 0;padding-left:18px;max-height:40vh;overflow:auto;line-height:1.5;font-family:var(--mono,monospace);font-size:var(--t-sm,13px)}
+.dlg .acts{justify-content:flex-end;margin-top:18px}
+
+/* ---------- the command palette: rows added to base.css ---------- */
+.palette li .sub{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink-3);font-size:var(--t-sm)}
+.palette li .pl{flex:none}
+.palette .pe{padding:18px 12px;color:var(--ink-3);font-size:13px}
+
+/* ---------- rail: .nav-min, the nav shows the dots and icons only (every item has a title). shell.js sets it from the toggle
+   at the top of the nav, and by default while the window is <=1280px; it is never set in the one-column mode ---------- */
+.app.nav-min{--nav-w:56px}
+.app.nav-min .nav{padding:6px 8px;align-items:center}
+.app.nav-min .nav .menu-anchor{width:40px}
+.app.nav-min .proj{width:40px;padding:0;justify-content:center}
+.app.nav-min .proj .nm,.app.nav-min .proj .i{display:none}
+.app.nav-min .nitem{width:40px;padding:0;justify-content:center}
+.app.nav-min .nitem .lbl,.app.nav-min .nitem .hint,.app.nav-min .nitem kbd{display:none}
+.app.nav-min .trace{width:40px}
+.app.nav-min .trace::before{left:19px}
+.app.nav-min .navfoot{justify-items:center}
+/* the collapse button: the chevron points where the nav goes (left to fold, right to unfold) */
+.nav-tog .no .i{transform:rotate(90deg);transition:transform .15s}
+.app.nav-min .nav-tog .no .i{transform:rotate(-90deg)}
+
+/* ---------- drawer: <=1100px, the chat opens over the sheets ---------- */
+@media (max-width:1100px){
+  .app,.app.chat-off{grid-template-columns:var(--nav-w) minmax(0,1fr)}
+  .app>.splitter,.app>.chat{display:none}
+  .app>.panes{margin-right:36px}
+  .app:not(.chat-open)>.chat-tab{display:flex}
+  .chat-tab{right:19px;top:18px}   /* level with the hide button in the open drawer, so hide and show are one spot */
+  .app.chat-open>.chat{display:grid;position:fixed;z-index:40;top:8px;right:8px;bottom:8px;width:var(--drawer-w);
+    padding:0 10px;background:var(--sheet);border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:var(--float);animation:slide .18s var(--ease)}
+  /* the open drawer pushes the sheets aside instead of covering them (T17: at 966px it hid Confirm idea and the page), and
+     narrows itself so 420px of the sheet stay; at 861px that is still a 369px chat */
+  .app{--drawer-w:min(var(--chat-w),calc(100vw - var(--nav-w) - 436px))}
+  .app.chat-open>.panes{margin-right:calc(var(--drawer-w) + 16px)}
+}
+
+/* ---------- one column: <=860px, a top bar and one of Work or Chat ---------- */
+@media (max-width:860px){
+  .app,.app.chat-off{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);padding:0 0 8px}
+  .app>.nav{grid-column:1;grid-row:1;flex-direction:row;align-items:center;gap:2px;padding:6px 8px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none}
+  .app>.nav::-webkit-scrollbar{display:none}
+  .app>.panes{grid-column:1;grid-row:2;margin:0 8px}
+  .app>.chat{grid-column:1;grid-row:2}
+  .app[data-view="chat"]>.chat{display:grid;margin:0 8px;padding:0 4px}
+  .app[data-view="chat"]>.panes{display:none}
+  body .app.chat-off>.chat-tab,body .app:not(.chat-open)>.chat-tab{display:none}   /* the Work / Chat switch does this job here */
+  .nav .nav-tog{display:none}
+  .nav .menu-anchor{width:auto;flex:none}
+  .proj{width:auto;padding:0 6px}
+  .viewsw{display:inline-flex;flex:none;margin:0 6px}
+  .trace{display:flex;width:auto;flex:none;gap:0}
+  .trace::before,.navsp{display:none}
+  .nitem{width:auto;flex:none;padding:0 8px;gap:6px}
+  .nitem .lbl{display:inline;flex:none}
+  .app>.nav>.nitem .lbl{display:none}
+  .trace .nitem:not([aria-current="page"]) .lbl{display:none}   /* only the open stage keeps its name; every item has a title */
+  .trace .nitem:not([aria-current="page"]){padding:0 6px}
+  .nitem .hint,.nitem kbd,.navfoot .lbl,.navfoot .chat-sw{display:none}
+  .navfoot{display:flex;margin:0 0 0 auto;padding:0}
+  .pane.side{position:absolute;inset:0;z-index:5}
+  .app.has-side .pane.work{visibility:hidden}
+}
+/* Update (ui/js/update.js): in the nav foot only when this install is behind GitHub */
+.nitem.upd .no{position:relative;color:var(--accent,var(--ink-2))}
+.upd-dot{position:absolute;top:-2px;right:-2px;width:7px;height:7px;border-radius:50%;background:var(--warn,#d08a00)}
+.upd-dlg{width:min(520px,calc(100% - 32px))}
+.upd-list{list-style:none;margin:0 0 12px;padding:0;max-height:240px;overflow:auto;display:grid;gap:6px;font-size:13px}
+.upd-list .m{font-family:var(--mono,monospace);color:var(--ink-3);margin-right:6px}
+.upd-undo{margin:8px 0 0;padding:8px 10px;border-radius:8px;background:var(--warn-soft);font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere;user-select:all}
+.upd-dlg p{margin:0 0 10px}
+
+/* readiness banner (ready.js): what is not ready on open, one fix each */
+.ready{flex:none;padding:8px 8px 0}      /* in the flow of the main sheet: never over its buttons */
+.ready[hidden]{display:none}
+.work:has(>#detail:not([hidden])) .ready{padding-right:calc(min(var(--insp-w,380px), 55%) + 24px)}      /* the open inspector never covers Dismiss / Open */
+.ready-bar{display:flex;align-items:flex-start;gap:12px;padding:10px 14px;border-radius:10px;background:var(--btn);color:var(--btn-ink);font-size:13px}
+.ready-bar ul{list-style:none;margin:0;padding:0;display:grid;gap:6px;flex:1}
+.ready-fix{opacity:.85}
+.alt-host .note{margin:0}
+.alt-pv{margin-top:6px}
+.alt-pv p{margin:4px 0}
+.alt-rows{margin:4px 0 8px;padding-left:18px;max-height:180px;overflow:auto}
+.alt-x{opacity:.85}
+.alt-pv .acts{display:flex;gap:8px;margin-top:6px}
+.alt-err{display:block;margin-top:4px;font-weight:600}
+.ready-bar button{color:inherit;font-weight:600;text-decoration:underline;text-underline-offset:2px;white-space:nowrap}

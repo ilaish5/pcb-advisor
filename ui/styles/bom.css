@@ -1,0 +1,102 @@
+/* bom.css: the BOM view (the parts table with its models, the supply card, footer, right-hand drawer). Tokens only. The shared pieces (.tbl, .drawer, .tag, .btn,
+   .meta, .empty ...) are in base.css. */
+
+/* the sheet holds the header and the footer; only the table scrolls, with its head pinned */
+.view:has(>.bom-view){padding:0;overflow:hidden}
+.bom-view{position:relative;display:flex;flex-direction:column;height:100%;min-height:0}
+.bom-view>.vh{flex:none}
+.bom-view>.empty{margin:auto}
+.bom-scroll{flex:1;min-height:0;overflow:auto;padding:0 24px;container-type:inline-size}
+
+.bom-tbl th,.bom-tbl td{padding-left:8px;padding-right:8px}
+.bom-tbl td{white-space:nowrap}
+.bom-tbl tbody tr:focus-visible{outline-offset:-2px}
+.bom-tbl tr.off td{color:var(--ink-3)}
+tr.ptr.flash td{background:var(--sig-soft);transition:background .3s}
+.bom-tbl .clip{display:inline-block;max-width:100px;overflow:hidden;text-overflow:ellipsis;vertical-align:bottom}
+/* The Part column takes the width the others leave and is cut with an ellipsis (the row's tooltip has the whole text), so the
+   table never needs more than its sheet. The other columns are sized to their content: at 1280px with the chat open the sheet
+   is about 670px wide, and the seven columns fit it with the Part column still readable. */
+.bom-tbl .c-part{width:100%;max-width:0;min-width:96px}      /* never narrower than 96px: a phone scrolls the table sideways instead of cutting Part to a letter */
+.bom-tbl .main,.bom-tbl .sub{display:block;overflow:hidden;text-overflow:ellipsis}
+.bom-tbl .sub{font-size:12px;color:var(--ink-3)}
+.bom-tbl td.bom-ref{max-width:120px;overflow:hidden;text-overflow:ellipsis;font-family:var(--f-mono);font-weight:600}
+/* C8: the row itself opens nothing; the Ref button (with its chevron) opens the part panel */
+.bom-tbl.rows tbody tr{cursor:default}
+.bom-open{display:inline-flex;align-items:center;gap:2px;max-width:100%;padding:1px 2px;margin:-1px -2px;border:0;border-radius:var(--r-sm);background:none;color:inherit;font:inherit;cursor:pointer}
+.bom-open-t{min-width:4ch;overflow:hidden;text-overflow:ellipsis}
+.bom-open .bom-open-i{flex:none;width:14px;height:14px;color:var(--ink-3)}
+.bom-open:hover .bom-open-t{text-decoration:underline}
+.bom-open:hover .bom-open-i{color:var(--ink)}
+.bom-tbl td.c-mdl .mdls{flex-wrap:nowrap;min-width:0;gap:0}
+.bom-tbl td.c-mdl .mic{width:24px;height:24px}
+.bom-tbl td.c-mdl .mic-g{width:19px;height:19px}
+.bom-tbl td.c-sup{white-space:nowrap}
+.bom-tbl td.c-st{white-space:normal;min-width:9rem}      /* UI review 21/12: the status note wraps under its tag, so Confirm pins stays in view at 1366 px with the chat open */
+.bom-tbl td.c-st .btn{white-space:nowrap}
+.bom-tbl td.c-sup .tag+.tag{margin-left:4px}
+.sup-btn{display:inline-flex;padding:0;border:0;background:none;border-radius:var(--r-sm);cursor:pointer;font:inherit}
+.sup-btn:hover .tag{box-shadow:0 0 0 1px var(--line-2)}
+.sup-btn[aria-expanded="true"] .tag{box-shadow:0 0 0 1.5px var(--sig-line)}
+.bom-tbl .row-acts{display:flex;gap:2px;justify-content:flex-end}
+/* C9: the short reason of a pin tag, beside it, only while the row asks for a click */
+.bom-tbl .st-why{margin:0 6px 0 4px;font-size:12px;color:var(--ink-3)}
+
+/* above the table, in the scroller: the build's note, the pins waiting for a decision, the library export, the icon legend */
+.bom-top{display:grid;gap:8px;padding:2px 0 6px}
+.bom-top:empty{display:none}
+.bom-top>*{margin:0}
+
+@media (max-width:520px){.bom-scroll{padding:0 10px}}
+@container (max-width:480px){.bom-tbl th,.bom-tbl td{padding-left:5px;padding-right:5px}}
+
+/* a narrow sheet: the action icons give way to the Ref button (the part panel has Ask and Alternatives) */
+@container (max-width:560px){.bom-tbl th:last-child,.bom-tbl td:last-child{display:none}}
+/* Live 21/12: at 1366 px with the chat open the sheet is about 740 px wide, and a long status tag ("Check: copper closer than ...", one
+   line) made the table scroll sideways with its Confirm buttons cut. A status tag wraps inside its cell, and below 860 px the Supply
+   cell wraps too (its tag over the stock count), so the table fits with room to spare */
+.bom-tbl td.c-st .tag{white-space:normal;max-width:100%;height:auto;min-height:20px;padding-top:2px;padding-bottom:2px;line-height:1.3}
+/* E2E 21/12 (c): the status cell is a column: tag, its note, the build note, the buttons each on their own line, never one over another (a tag is 20 px high by default and spilled over the Confirm button when its text wrapped) */
+.bom-tbl td.c-st .st-stack{display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:0}
+.bom-tbl td.c-st .st-stack>*{max-width:100%}
+@container (max-width:860px){.bom-tbl td.c-sup{white-space:normal;min-width:6rem}.bom-tbl td.c-sup .tag{display:inline-block;margin-bottom:2px}}
+
+.bom-foot{flex:none;margin:0;padding:8px 24px;border-top:1px solid var(--line);font-size:12px;color:var(--ink-3)}
+.bom-foot.stale{color:var(--warn)}
+
+/* drawer: alternatives, price comparison, import */
+.bom-drawer{width:min(440px,100%);outline:none}
+.bom-drawer .drawer-h h2{font-family:var(--f-ui)}
+.bom-drawer .drawer-b{gap:14px;overflow-x:hidden}
+.bom-drawer .drawer-b>*{min-width:0}
+.bom-drawer .drawer-b p{font-size:12.5px}
+.alts,.cmp{list-style:none;margin:0;padding:0}
+.alts li{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+.alts li:last-child,.cmp li:last-child{border-bottom:0}
+.alt-t{display:grid;gap:1px;min-width:0;font-size:12.5px;color:var(--ink-3)}
+.alt-t .alt-mpn{font-size:13px;font-weight:600;color:var(--ink);overflow-wrap:anywhere}
+.alt-e{display:flex;align-items:center;gap:10px}
+.alt-e .num{color:var(--ink-2)}
+.cmp li{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+.cmp-n,.cmp .num{color:var(--ink-3)}
+.cmp li.best .cmp-n,.cmp li.best .num{color:var(--ink);font-weight:600}
+.cmp-d{grid-column:1/-1;font-size:12.5px;color:var(--ink-3)}
+.imp-pick{display:flex;align-items:center;gap:6px}
+.imp-pick select{flex:1;min-width:0}
+.imp-rep{display:grid;gap:10px;font-size:13px}
+.imp-rep td{white-space:normal;vertical-align:top;overflow-wrap:anywhere}
+.imp-rep .sub{max-width:none;white-space:normal}
+
+/* the supply card: every supplier's stock and price, the LCSC code and type, when it was checked (views/bom.js bomSupCardHTML) */
+.sup-pop{position:fixed;z-index:45;width:min(340px,calc(100vw - 16px));max-height:min(460px,calc(100vh - 16px));overflow:auto;
+  background:var(--sheet);border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:var(--float);outline:none;font-size:13px}
+.sup-h{display:flex;align-items:flex-start;gap:8px;padding:12px 10px 6px 16px}
+.sup-h>div{flex:1;min-width:0}
+.sup-h h2{font-size:var(--t-md);font-family:var(--f-mono);overflow-wrap:anywhere}
+.sup-h p{font-size:12px;color:var(--ink-3);overflow-wrap:anywhere}
+.sup-b{display:grid;gap:10px;padding:4px 16px 10px}
+.sup-b p{margin:0;font-size:12.5px}
+.sup-b .kv{row-gap:4px;font-size:12.5px}
+.sup-b section h3{font-size:12px;font-weight:600;color:var(--ink-3);margin-bottom:4px}
+.sup-b .insp-sh .acts{display:none}
+.sup-f{display:flex;gap:6px;padding:8px 16px 12px;border-top:1px solid var(--line)}

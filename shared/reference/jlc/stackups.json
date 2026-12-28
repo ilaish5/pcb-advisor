@@ -1,0 +1,16 @@
+{
+  "about": "JLCPCB layer stacks the tool writes into a PcbDoc and checks it against. Data only. Source: pcb-capabilities.en.md, 'Impedance control and stack-ups': [P16] model values (outer 1 oz 1.6 mil, inner 0.5 oz 0.6 mil), [P17] stack table and core Er 4.6. type: 1 core, 2 prepreg (Altium's dielectric type).",
+  "default": {"4": "JLC04161H-7628"},
+  "altium_default": {"copper_mil": 1.4, "dielectric_mil": 12.6, "er": 4.8, "type": 0, "material": "FR-4"},
+  "stacks": {
+    "JLC04161H-7628": {
+      "board_mm": 1.6,
+      "copper_mil": [1.6, 0.6, 0.6, 1.6],
+      "dielectrics": [
+        {"type": 2, "er": 4.4, "height_mm": 0.2104, "material": "FR-4 7628"},
+        {"type": 1, "er": 4.6, "height_mm": 1.065, "material": "FR-4 core"},
+        {"type": 2, "er": 4.4, "height_mm": 0.2104, "material": "FR-4 7628"}
+      ]
+    }
+  }
+}

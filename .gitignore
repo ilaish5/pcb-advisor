@@ -1,0 +1,34 @@
+# Your machine's settings. config/defaults.json holds the shipped values and IS
+# tracked; this file holds only what you changed. `python3 pcb.py init` makes it.
+config.json
+
+# Vendor documents are not ours to redistribute. The .json beside each one keeps
+# the URL and sha256, and `python3 scripts/sources.py restore` fetches them back.
+shared/datasheets/*
+!shared/datasheets/*.json
+
+# Working state: a project holds someone's real conversation and decisions.
+projects/*
+!projects/.gitkeep
+
+# Diagnostic logs and report zips of this machine (nothing in them is ever sent automatically).
+logs/
+
+__pycache__/
+*.pyc
+.DS_Store
+
+.venv/
+.pytest_cache/
+shared/cache/
+
+# Private material tied to one real student project (replay fixtures, bench run outputs, notes).
+# Stays on the owner's machine; the bench skips cleanly when it is missing.
+local/
+
+# The server's own update check and update history: state of this machine, not of the code.
+update-status.json
+update-log.jsonl
+
+# A15: the owner-held hidden half of every acceptance corpus (never committed)
+hidden-corpora/

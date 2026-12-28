@@ -1,0 +1,22 @@
+Altium Designer Pick and Place Locations
+C:\Users\Public\Documents\Altium\examples-build\Blinker 555\Project Outputs for Blinker 555\Pick Place\Pick Place for Blinker 555.txt
+
+========================================================================================================================
+File Design Information:
+
+Date:       24/12/26
+Time:       11:00
+Revision:   Not in VersionControl
+Variant:    No variations
+Units used: mm
+
+Designator Comment Layer    Footprint                       Center-X(mm) Center-Y(mm) Rotation Description 
+D1         Comment TopLayer LED0805-RD                      24.0000      8.5000       90       ""          
+J1         Comment TopLayer HDR-TH_2P-P2.54-V-M-3           6.5000       14.0000      90       ""          
+R3         Comment TopLayer R_0805_2012Metric               20.5000      8.5000       90       ""          
+C3         Comment TopLayer C_0805_2012Metric               20.5000      13.0000      90       ""          
+C1         Comment TopLayer C_0805_2012Metric               12.0000      5.0000       90       ""          
+R2         Comment TopLayer R_0805_2012Metric               9.5000       9.0000       0        ""          
+R1         Comment TopLayer R_0805_2012Metric               10.0000      13.0000      90       ""          
+C2         Comment TopLayer C_0805_2012Metric               17.0000      6.5000       270      ""          
+U1         Comment TopLayer SOIC-8_L4.9-W3.9-P1.27-LS6.0-BL 15.0000      13.0000      180      ""          

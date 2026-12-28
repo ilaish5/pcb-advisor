@@ -1,0 +1,65 @@
+/* pages.css: the library export block, Sources and Settings. Tokens only. The shared pieces (.tbl .tag .seg .menu .note .sec .kv .in
+   .btn .meta .empty .loading, details.disc) are in base.css. */
+
+/* ---------- library (its table is the BOM's: bom.css; these are the export steps and a line's notes in the part panel) ---------- */
+.lib-issue{margin-top:4px}
+.lib-how{margin-bottom:14px}
+.lib-how-b{display:grid;gap:10px;padding:6px 0 4px 14px;font-size:13px;color:var(--ink-2);max-width:68ch}
+.lib-how ol,.lib-how ul{margin:0;padding-left:18px;display:grid;gap:4px}
+.lib-how h3{font-size:12.5px;color:var(--ink-3)}
+.lib-how p{margin:0}
+
+/* ---------- sources ---------- */
+.vb>.note{margin-bottom:12px}
+.vb>.note code{font-size:12.5px}
+.vb>.loading{padding:0 0 12px}
+.src-tbl td{white-space:nowrap}
+.src-tbl.slim{max-width:760px}
+.src-tbl td.muted{max-width:260px;overflow:hidden;text-overflow:ellipsis}
+/* the name takes the width that is left and is cut with an ellipsis (its tooltip has the whole path); Type and Size keep theirs */
+.src-tbl td.src-n{width:100%;max-width:0}
+.src-cell{display:flex;align-items:center;gap:6px;min-width:0;container-type:inline-size}
+.src-name{display:flex;min-width:0;max-width:100%;text-align:left;font-family:var(--f-mono);font-size:12.5px;color:var(--ink)}
+.src-name .dir,.src-name .file{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.src-name .dir{flex:0 1 auto}         /* the folders give way first ... */
+.src-name .file{flex:none;max-width:100%}   /* ... the file name keeps its width until it alone is longer than the cell */
+@container (max-width:400px){.src-name .dir{display:none}}   /* a narrow cell (the list beside an open document) shows the file name only; the tooltip has the path */
+button.src-name:hover{color:var(--sig);text-decoration:underline}
+button.src-name:hover .dir{color:inherit}
+.src-name.off{color:var(--ink-3)}
+.src-name .dir{color:var(--ink-3)}
+.src-tbl .tag{flex:none}
+
+/* ---------- settings ---------- */
+.set-page{max-width:720px}
+.set-row{display:grid;grid-template-columns:150px minmax(0,1fr);align-items:center;gap:4px 16px;min-height:34px;padding:3px 0}
+.set-row>label{font-size:13px;color:var(--ink-2)}
+.set-c{display:flex;align-items:center;gap:8px;min-width:0;flex-wrap:wrap}
+.set-c .in{width:100%;max-width:360px}
+.set-c select.in{width:auto;min-width:200px;max-width:100%}
+.set-c .sep{color:var(--ink-4)}
+.set-prj{overflow-wrap:anywhere}
+.set-links{display:flex;flex-wrap:wrap;gap:4px 16px}
+.set-hint{padding:2px 0 4px 166px;font-size:12.5px}
+.set-hint .note{font-size:12.5px;padding:6px 10px}
+.set-page details.disc{margin-top:6px}
+.set-page details.disc .set-row{margin-top:6px;margin-left:14px}
+.saved{font-size:12px;color:var(--ok);white-space:nowrap}
+.saved:empty{display:none}
+.set-mem{display:grid;gap:8px;padding:6px 0 0 14px;max-width:560px}
+.set-mem .in{width:100%;font-family:var(--f-mono);font-size:12.5px}
+.set-mem .acts{gap:10px}
+.skills{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.skills li{display:grid;grid-template-columns:230px minmax(0,1fr);gap:4px 16px;font-size:13px}
+.sk-n{font-weight:500}
+.sk-d{color:var(--ink-3)}
+.set-foot{margin:34px 0 0;font-size:13px}
+@container (max-width:620px){
+  .set-row{grid-template-columns:minmax(0,1fr)}
+  .set-hint{padding-left:0}
+  .skills li{grid-template-columns:minmax(0,1fr)}
+}
+.doctor-list{list-style:none;margin:2px 0 8px 166px;padding:0;font-size:13px;display:grid;gap:4px}.doctor-list .m{font-family:var(--mono,monospace);font-size:12px;padding:2px 0 0 18px}
+
+/* R2/F-F: the status line above the Sources table has its own fixed-height slot, so a busy line appearing never moves the rows under the pointer */
+.src-status { min-height: 2.25rem; }

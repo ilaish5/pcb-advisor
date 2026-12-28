@@ -1,0 +1,178 @@
+{
+  "symbols": {
+    "AMS1117-3.3": {
+      "prefix": "U",
+      "comment": "AMS1117-3.3",
+      "params": {
+        "MPN": "AMS1117-3.3",
+        "Manufacturer": "Advanced Monolithic Systems",
+        "LCSC": "C6186",
+        "Description": "3.3V LDO LCSC C6186"
+      },
+      "hide_pin_names": false,
+      "line": "U1"
+    },
+    "WJ500V-5.08-2P": {
+      "prefix": "J",
+      "comment": "WJ500V-5.08-2P",
+      "params": {
+        "MPN": "WJ500V-5.08-2P",
+        "Manufacturer": "Ningbo Kangnex Elec",
+        "LCSC": "C8465",
+        "Description": "Screw terminal 2P LCSC C8465"
+      },
+      "hide_pin_names": true,
+      "line": "J1"
+    },
+    "A2541WV-2P": {
+      "prefix": "J",
+      "comment": "A2541WV-2P",
+      "params": {
+        "MPN": "A2541WV-2P",
+        "Manufacturer": "CJT",
+        "LCSC": "C225477",
+        "Description": "Header 1x2 LCSC C225477"
+      },
+      "hide_pin_names": true,
+      "line": "J2"
+    },
+    "CL21A226MPQNNNE": {
+      "prefix": "C",
+      "comment": "22uF",
+      "params": {
+        "MPN": "CL21A226MPQNNNE",
+        "Manufacturer": "Samsung Electro-Mechanics",
+        "LCSC": "C29277",
+        "Description": "22uF LCSC C29277"
+      },
+      "hide_pin_names": true,
+      "line": "C1",
+      "lines": [
+        "C1",
+        "C2"
+      ]
+    },
+    "LTST-C191GKT": {
+      "prefix": "D",
+      "comment": "LTST-C191GKT",
+      "params": {
+        "MPN": "LTST-C191GKT",
+        "Manufacturer": "Lite-On",
+        "LCSC": "C99289",
+        "Description": "LED green LCSC C99289"
+      },
+      "hide_pin_names": true,
+      "line": "D1"
+    },
+    "0603WAF6800T5E": {
+      "prefix": "R",
+      "comment": "680",
+      "params": {
+        "MPN": "0603WAF6800T5E",
+        "Manufacturer": "UNI-ROYAL",
+        "LCSC": "C23228",
+        "Description": "680 LCSC C23228"
+      },
+      "hide_pin_names": true,
+      "line": "R1"
+    }
+  },
+  "footprints": {
+    "SOT-223-3_L6.5-W3.4-P2.30-LS7.0-BR": {
+      "source": "easyeda",
+      "tht": false,
+      "model": {
+        "file": "@@PROJECT_FWD@@/library/easyeda/C6186/lib.3dshapes/SOT-223-4P_L6.5-W3.5-H1.6-LS7.0-P2.30.wrl",
+        "rx": 0.0,
+        "ry": 0.0,
+        "rz": 180.0,
+        "dx": 0.0,
+        "dy": 0.0,
+        "seat": 1
+      },
+      "steps": [
+        "easyeda/C6186/lib.3dshapes/SOT-223-4P_L6.5-W3.5-H1.6-LS7.0-P2.30.step"
+      ]
+    },
+    "CONN-TH_2P-P5.00_WJ500V-5.08-2P": {
+      "source": "easyeda",
+      "tht": true,
+      "model": {
+        "file": "@@PROJECT_FWD@@/library/easyeda/C8465/lib.3dshapes/CONN-TH_2P-P5.00_WJ500V-5.08-2P.wrl",
+        "rx": 0.0,
+        "ry": 0.0,
+        "rz": 0.0,
+        "dx": 0.0,
+        "dy": 0.0,
+        "seat": 0
+      },
+      "steps": [
+        "easyeda/C8465/lib.3dshapes/CONN-TH_2P-P5.00_WJ500V-5.08-2P.step"
+      ]
+    },
+    "HDR-TH_P2.54-H-M_A2541WV-2P": {
+      "source": "easyeda",
+      "tht": true,
+      "model": {
+        "file": "@@PROJECT_FWD@@/library/easyeda/C225477/lib.3dshapes/HDR-TH_2P-P2.54-M-LI-1X2P.wrl",
+        "rx": 0.0,
+        "ry": 0.0,
+        "rz": 0.0,
+        "dx": 0.0,
+        "dy": 0.0,
+        "seat": 0
+      },
+      "steps": [
+        "easyeda/C225477/lib.3dshapes/HDR-TH_2P-P2.54-M-LI-1X2P.step"
+      ]
+    },
+    "C0805": {
+      "source": "easyeda",
+      "tht": false,
+      "model": {
+        "file": "@@PROJECT_FWD@@/library/easyeda/C29277/lib.3dshapes/C0805_L2.0-W1.3-H1.3.wrl",
+        "rx": 0.0,
+        "ry": 0.0,
+        "rz": 0.0,
+        "dx": 0.0,
+        "dy": 0.0,
+        "seat": 1
+      },
+      "steps": [
+        "easyeda/C29277/lib.3dshapes/C0805_L2.0-W1.3-H1.3.step"
+      ]
+    },
+    "LED0603-R-RD_GREEN": {
+      "source": "easyeda",
+      "tht": false,
+      "model": {
+        "file": "@@PROJECT_FWD@@/library/easyeda/C99289/lib.3dshapes/LED0603-RD_GREEN.wrl",
+        "rx": 0.0,
+        "ry": 0.0,
+        "rz": 0.0,
+        "dx": 0.0,
+        "dy": 0.0,
+        "seat": 1
+      },
+      "steps": [
+        "easyeda/C99289/lib.3dshapes/LED0603-RD_GREEN.step"
+      ]
+    },
+    "R0603": {
+      "source": "easyeda",
+      "tht": false,
+      "model": {
+        "file": "@@PROJECT_FWD@@/library/easyeda/C23228/lib.3dshapes/R0603.wrl",
+        "rx": 0.0,
+        "ry": 0.0,
+        "rz": 90.0,
+        "dx": 0.0,
+        "dy": 0.0,
+        "seat": 1
+      },
+      "steps": [
+        "easyeda/C23228/lib.3dshapes/R0603.step"
+      ]
+    }
+  }
+}

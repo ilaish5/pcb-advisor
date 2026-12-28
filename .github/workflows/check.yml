@@ -1,0 +1,29 @@
+name: check
+
+on:
+  # Started by hand: Actions tab > Run workflow.
+  workflow_dispatch:
+
+jobs:
+  test:
+    # Altium runs only on Windows, so most users are there. All three have to pass.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - run: pip install -r requirements-dev.txt
+      - name: nothing is broken
+        run: python -m pytest tests/ -q
+
+      - name: the worked example builds and checks
+        run: |
+          python pcb.py init
+          python pcb.py seed
+          python pcb.py check

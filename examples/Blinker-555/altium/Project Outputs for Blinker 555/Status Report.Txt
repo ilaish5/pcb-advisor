@@ -1,0 +1,10 @@
+Output: Generates Pick and Place Files
+Type  : Pick Place
+From  : PCB Document [Blinker 555.PcbDoc]
+   Generated File[Pick Place for Blinker 555.txt]
+
+
+Files Generated   : 1
+Documents Printed : 0
+
+Finished Output Generation At 11:00:50 AM On 12/24/2026
