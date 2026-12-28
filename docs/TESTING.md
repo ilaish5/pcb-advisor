@@ -15,7 +15,8 @@ route whole boards. A single file runs on its own, for example `python -m pytest
 | `windows` | Windows itself | `python -m pytest -q -m "windows or altium"` on a Windows PC |
 | `altium` | a running Altium Designer | the same, after `set PCB_ADVISOR_ALTIUM=1` |
 
-A test that lacks what it needs is skipped and says why.
+A test that lacks what it needs is skipped and says why. The browser tests also need `pip install playwright==1.63.0` and
+Chromium at `/opt/pw-browsers/chromium`.
 
 ## GitHub Actions
 

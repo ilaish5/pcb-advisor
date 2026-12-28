@@ -223,11 +223,12 @@ def _project(name, idea=False, pending=0, approved=0):
 
 # state -> (the one filled button on the page, the action it does)
 W3_TABLE = [
-    ("empty, idea not confirmed, nothing waiting", dict(), "Confirm the idea", "go to the Idea page"),
+    ("empty, idea not confirmed, nothing waiting", dict(), "Go to Idea", "go to the Idea page"),
     ("empty, idea not confirmed, 2 parts waiting", dict(pending=2), "Approve all", "approve the proposed parts"),       # U14: no card starts ticked
     ("empty, idea confirmed, nothing waiting", dict(idea=True), "Propose parts from the idea", "ask the agent for the parts"),
     ("empty, idea confirmed, 2 parts waiting", dict(idea=True, pending=2), "Approve all", "approve the proposed parts"),
-    ("2 approved lines, library not built", dict(idea=True, approved=2), "Build library", "build the library"),
+    ("2 approved lines, library not built", dict(idea=True, approved=2),
+     "BOM approved: 2 lines, 2 parts. Next: Ask the agent to write the schematic", "ask the agent for the schematic"),
 ]
 
 
