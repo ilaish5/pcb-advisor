@@ -1,6 +1,7 @@
 """Batch K round 3: scripts/ must parse on Python 3.10 (no backslash inside an f-string's braces), and an action without a run line never holds."""
 import ast
 import pathlib
+import sys
 import threading
 
 import pytest
@@ -32,6 +33,10 @@ def test_k3_no_backslash_inside_fstring_braces(path):
 
 def test_k3_the_check_catches_a_backslash(tmp_path):
     src = "x = f\"{re.split(r'[\\\\/]', y)[-1]}\"\n"
+    if sys.version_info < (3, 12):          # the parser itself refuses it there, so the first test above catches it
+        with pytest.raises(SyntaxError, match="backslash"):
+            ast.parse(src)
+        return
     tree = ast.parse(src)
     found = [n for n in ast.walk(tree) if isinstance(n, ast.FormattedValue) and "\\" in (ast.get_source_segment(src, n.value) or "")]
     assert found

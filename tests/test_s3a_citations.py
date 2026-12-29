@@ -77,7 +77,7 @@ def _chips(tmp_path, items):
         "console.log(JSON.stringify(out));")
     f = tmp_path / "t.js"
     f.write_text(js, encoding="utf-8")
-    p = subprocess.run(["node", str(f)], capture_output=True, text=True, timeout=60)
+    p = subprocess.run(["node", str(f)], capture_output=True, text=True, encoding="utf-8", timeout=60)
     assert p.returncode == 0, p.stderr
     return json.loads(p.stdout.strip().splitlines()[-1])
 

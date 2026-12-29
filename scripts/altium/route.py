@@ -2199,8 +2199,13 @@ def _heartbeat(clock):
                 clock._emit(True)
             except progress_mod.Cancelled:       # Stop: the search thread meets it at its next expired() question
                 clock.cancelled = True
-    threading.Thread(target=beat, name="route-progress", daemon=True).start()
-    return stop.set
+    thread = threading.Thread(target=beat, name="route-progress", daemon=True)
+    thread.start()
+
+    def end():
+        stop.set()
+        thread.join(HEARTBEAT_S)        # a report already on its way lands before the routing's own last word, never after it
+    return end
 
 
 def plan_routes(doc, box, rules=None, pitch=0.1, seconds=120.0, only=None, rounds=None, pour_net=None, max_expansions=None, planes=None,
