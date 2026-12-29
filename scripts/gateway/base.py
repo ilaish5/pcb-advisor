@@ -50,6 +50,10 @@ class Provider:
     # not fail, it invents.
     workspace_access = False
 
+    # Ways to run this engine so that it can open files of one folder and do nothing else (options.read_only, options.read_mode), the strictest
+    # first; () = it cannot be held to that and is never given a file from the network. scripts/reader_check.py picks one.
+    read_modes = ()
+
     def __init__(self, config=None):
         self.config = config or {}
 

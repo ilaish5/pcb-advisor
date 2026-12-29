@@ -104,6 +104,11 @@ Restart `python pcb.py serve` after changing the engine.
   For `claude` the flags go before the variadic tool flags, so they cannot swallow or be swallowed.
 - `--print-timeout` takes a duration (`60s`), not a number.
 - `agy.exe` is a real executable, so the `.cmd` quoting problem of npm-installed CLIs does not apply to it.
+- A datasheet reading (`request.options["read_only"]`) never carries `--dangerously-skip-permissions` or the `--mode` of the config: it
+  runs with `--mode=default --sandbox`, else `--mode=auto --sandbox`, else neither flag (`Provider.read_modes`). From agy's
+  documentation: a tool that needs approval is denied in headless mode, `auto` runs commands inside the terminal sandbox (Windows 11
+  24H2 or later) and falls back to `default` where there is none. The `init` event's `permission_mode` is checked:
+  `always-proceed` is refused. Not yet verified on a real `agy`; `python tools/check_reader.py` does that.
 - When agy auto-denies a tool in headless mode (no allow-rule), it still exits 0 with `status` SUCCESS and an empty
   `response`, plus `result.denied_actions: [{"action":"command","display_name":"RunCommand"}]`. The gateway turns an
   empty response with denials into an error (`agy denied RunCommand in headless mode; ...`), and an empty response

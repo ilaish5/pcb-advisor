@@ -7,6 +7,7 @@ stdin: {"pdf", "job", ...}   stdout: {"result": ...} or {"error": words}
   texts                      [text of each page]
   pages    out, numbers      [file]   a readable picture of each page
   overview out               [file]   small pictures of all pages, twelve on a sheet, with their numbers
+  boxes    wants             [[[x0, y0, x1, y1], ..]]   each [page, quote]: every place where the quoted words stand
   crops    wants             [file]   each [page, [x0, y0, x1, y1], file]: that box (0..1000 of the page) cut out, marked in red
 """
 import json
@@ -75,6 +76,38 @@ def crop(doc, number, box, path, px=2200):
     return path
 
 
+def _words(page):
+    """(the page's letters and digits in lower case, the character index of each) for finding a quote whatever the spaces and line breaks."""
+    tp = page.get_textpage()
+    n = tp.count_chars()
+    text = tp.get_text_range(0, n) if n else ""
+    if len(text) != n:                # the text and the character list of pdfium differ: no place can be trusted
+        return tp, "", []
+    pairs = [(low, i) for i, c in enumerate(text) for low in c.lower() if low.isalnum()]
+    return tp, "".join(c for c, _ in pairs), [i for _, i in pairs]
+
+
+def find_boxes(doc, wants):
+    """The places each quote stands at (0..1000 of the page); none when it is not there, is too short to be sure of, or the page is turned."""
+    pages, out = {}, []
+    for number, quote in wants:
+        page = doc[number - 1]
+        if number not in pages:
+            pages[number] = _words(page) if not page.get_rotation() else (None, "", [])
+        tp, text, at = pages[number]
+        want = "".join(c for c in str(quote).lower() if c.isalnum())
+        spots, start = [], text.find(want) if len(want) >= 8 else -1
+        left, bottom, right, top = page.get_cropbox()
+        while start >= 0 and len(spots) < 60:
+            rects = [tp.get_charbox(i) for i in at[start:start + len(want)]]
+            x0, y0, x1, y1 = min(r[0] for r in rects), max(r[3] for r in rects), max(r[2] for r in rects), min(r[1] for r in rects)
+            spots.append([round(v, 1) for v in ((x0 - left) / (right - left) * 1000, (top - y0) / (top - bottom) * 1000,
+                                                (x1 - left) / (right - left) * 1000, (top - y1) / (top - bottom) * 1000)])
+            start = text.find(want, start + 1)
+        out.append(spots)
+    return out
+
+
 def main(ask):
     import pypdfium2
     try:
@@ -88,6 +121,8 @@ def main(ask):
         return {"result": [str(draw_page(doc, n, pathlib.Path(ask["out"]) / f"page-{n:03d}.png")) for n in ask["numbers"]]}
     if job == "overview":
         return {"result": [str(f) for f in draw_overview(doc, ask["out"])]}
+    if job == "boxes":
+        return {"result": find_boxes(doc, ask["wants"])}
     return {"result": [f for n, box, f in ask["wants"] if crop(doc, n, box, f)]}
 
 

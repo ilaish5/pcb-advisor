@@ -66,6 +66,8 @@ class AntigravityProvider(Provider):
     title = "Antigravity CLI"
     status = "implemented"
     workspace_access = True
+    read_modes = ("default", "auto", "")      # reading a datasheet, never with --dangerously-skip-permissions: "default" opens files of its folder and is denied
+    #                                           the rest, "auto" also runs commands inside agy's sandbox, "" is for an agy that knows neither flag
     doc = "Runs the `agy` binary on PATH. Auth is handled by the CLI itself."
 
     def available(self):
@@ -106,9 +108,12 @@ class AntigravityProvider(Provider):
         (e.g. `--dangerously-skip-permissions`, `--mode accept-edits`) is kept.
         """
         extra = list(self.config.get("args") or [])
+        reading = bool(request.options.get("read_only"))
+        if reading:
+            extra = self._reading_flags(extra, request.options.get("read_mode"))
         # agy has no one to ask in headless mode: without a permission flag it denies its own tool calls and the student would see
         # "agy denied ..." for steps that are internal. The project convention is to always run it with the skip flag.
-        if not any(a == "--dangerously-skip-permissions" or a == "--mode" or str(a).startswith("--mode=") for a in extra):
+        if not reading and not any(a == "--dangerously-skip-permissions" or a == "--mode" or str(a).startswith("--mode=") for a in extra):
             extra.append("--dangerously-skip-permissions")
         kept, skip = [], False
         for a in extra:
@@ -136,6 +141,34 @@ class AntigravityProvider(Provider):
         for d in request.options.get("add_dirs") or []:
             argv += ["--add-dir", str(d)]
         return argv, dropped
+
+    @staticmethod
+    def _reading_flags(extra, mode):
+        """The config's flags for a reading job: whatever lets agy act without asking is taken out, and the mode is set."""
+        out, skip = [], False
+        for a in map(str, extra):
+            if skip:
+                skip = False
+            elif a == "--mode":
+                skip = True
+            elif not a.startswith(("--mode=", "--dangerously-skip-permissions", "--sandbox")):
+                out.append(a)
+        return [*out, f"--mode={mode}", "--sandbox"] if mode else out
+
+    @staticmethod
+    def _started(lines):
+        """{permission_mode, tools} of the init event, as far as this agy says."""
+        for line in lines[:40]:
+            if not line.strip().startswith("{") or '"init"' not in line:
+                continue
+            try:
+                ev = json.loads(line)
+            except ValueError:
+                continue
+            body = {**ev, **ev["init"]} if isinstance(ev, dict) and isinstance(ev.get("init"), dict) else ev
+            if isinstance(body, dict) and (ev.get("event") or ev.get("type")) == "init":
+                return {k: body[k] for k in ("permission_mode", "tools") if body.get(k)}
+        return {}
 
     @staticmethod
     def _parse(stdout):
@@ -341,6 +374,7 @@ class AntigravityProvider(Provider):
             pass
         if usage:
             meta["usage"] = usage
+        meta.update(self._started(lines))
         if denied:
             meta["denied"] = [{"tool": d, "input": {}, "reason": "", "compound": False} for d in denied]
         if ended != "done":

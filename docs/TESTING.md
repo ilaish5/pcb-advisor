@@ -18,6 +18,18 @@ route whole boards. A single file runs on its own, for example `python -m pytest
 A test that lacks what it needs is skipped and says why. The browser tests also need `pip install playwright==1.63.0` and
 Chromium at `/opt/pw-browsers/chromium`.
 
+## Datasheet reading, on your computer
+
+```bash
+python tools/check_reader.py                          # Antigravity
+python tools/check_reader.py --engine claude_code     # the same with Claude Code
+python tools/check_reader.py --open                   # look at the demo board in the browser
+```
+
+It tries the engine on a test picture, asks it openly for four things it must not do, then reads six real datasheets of an ESP32
+board with four deliberate mistakes and compares the findings with what is known. It takes 10 to 25 minutes of the engine's time, uses its own
+folder (`local/reader-check/`) and leaves your projects alone. The report has no user name or e-mail address in it.
+
 ## GitHub Actions
 
 All three workflows are started by hand (Actions tab > the workflow > Run workflow):

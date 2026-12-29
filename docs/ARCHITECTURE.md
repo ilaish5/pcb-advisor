@@ -109,7 +109,13 @@ propose a fix for everything that was found.
 
 The student's own decision always stands above the agent's. The card names the pages that were read: a requirement on another
 page is not covered. A distance to a pin is quoted from the datasheet, not measured. Changing the schematic compares again at no
-cost; changing the datasheet file starts over. Reading works with Claude Code; the manual check stays for every engine.
+cost; changing the datasheet file starts over. The manual check stays for every engine.
+
+A datasheet is a file from the internet, so the engine that reads it may only open the page pictures. Claude Code has a switch for
+that (`--tools Read`). Antigravity has none, so `scripts/reader_check.py` does three things: it never runs `agy` with
+`--dangerously-skip-permissions` for a reading; it tries the stricter `default` mode first and then `auto`, on a picture with random
+pin names that only an engine that really looks can read; and it throws a reading away when `agy` reports that it did more than open
+the pages. The last one notices, it does not prevent.
 
 ## Data on disk
 

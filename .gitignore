@@ -30,5 +30,8 @@ local/
 update-status.json
 update-log.jsonl
 
+# Which way of running the engine reads datasheets on this machine (scripts/reader_check.py)
+reader-check.json
+
 # A15: the owner-held hidden half of every acceptance corpus (never committed)
 hidden-corpora/

@@ -60,6 +60,44 @@ def crops(path, wants):
     return pdf(path, "crops", wants=[[n, box, str(f)] for n, box, f in wants]) if wants else []
 
 
+def _box(v):
+    try:
+        x0, y0, x1, y1 = map(float, v)
+    except (TypeError, ValueError):
+        return None
+    return [x0, y0, x1, y1] if x1 > x0 and y1 > y0 else None
+
+
+def _off(box, spot):
+    """How far (0..1000 units) the middle of the words lies outside the box; 0 inside it."""
+    x, y = (spot[0] + spot[2]) / 2, (spot[1] + spot[3]) / 2
+    return max(box[0] - x, x - box[2], box[1] - y, y - box[3], 0)
+
+
+def place_boxes(path, rows, habit=False):
+    """Read each row's box the way this engine wrote it. Engines differ: some give a box down-across instead of across-down (Gemini's own
+    habit). Where the quoted words really stand on the page settles it, once for the whole reading: a single row proves nothing, since a box may
+    rightly mark a drawing while the quote is the sentence beside it. No words to go by (a scan): the habit the engine showed on the test
+    picture (True: down-across). A row with no usable box gets the place of its words."""
+    spots = pdf(path, "boxes", wants=[[r["page"], r["quote"]] for r in rows]) if rows else []
+    turned = straight = 0
+    for r, found in zip(rows, spots):
+        a, b = (min((_off(x, s) for s in found), default=1e9) if x else 1e9 for x in (_box(r.get("box")), _box(_turn(r.get("box")))))
+        straight += a <= 25 and a < b
+        turned += b <= 25 and b < a
+    flip = turned > 2 * straight if turned or straight else habit
+    for r, found in zip(rows, spots):
+        if flip:
+            r["box"] = _turn(r.get("box"))
+        if found and not _box(r.get("box")):
+            r["box"] = found[0]
+    return {"turned": turned, "straight": straight, "flipped": flip}
+
+
+def _turn(box):
+    return [box[i] for i in (1, 0, 3, 2)] if isinstance(box, list) and len(box) == 4 else box
+
+
 def is_scan(texts):
     return sum(len(t.strip()) > 80 for t in texts) < max(1, len(texts) // 3)
 
@@ -216,7 +254,7 @@ def clean(raw, total):
             "pins": pins[:400], "needs": needs[:80], "not_found": [_s(x) for x in raw.get("not_found") or [] if _s(x)][:12]}
 
 
-def read(path, mpn, package, work, ask, say=lambda words: None):
+def read(path, mpn, package, work, ask, say=lambda words: None, habit=False):
     """Read one datasheet. `work` is a folder for the page pictures; ask(prompt, folder) -> the engine's text (raises ReadError)."""
     work = pathlib.Path(work)
     work.mkdir(parents=True, exist_ok=True)
@@ -249,4 +287,5 @@ def read(path, mpn, package, work, ask, say=lambda words: None):
     out = clean(raw, total)
     for row in [*out["pins"], *out["needs"]]:
         row["on_page"] = on_page(texts[row["page"] - 1], row["quote"])
+    place_boxes(path, [*out["pins"], *out["needs"]], habit)
     return {**out, "schema": SCHEMA, "pages": pages, "total_pages": total, "scan": scan}

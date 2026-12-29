@@ -26,13 +26,13 @@ import datasheet_reader
 import ext
 import gateway
 import pintable
+import reader_check
 import schematic_review as review
 import store
 import workspace
 
 BASIS = "agent_read"
 LANES = ("reads-1", "reads-2")     # two parts are read at once; a reading takes a minute or two and most of it is waiting for the engine
-READERS = ("claude_code",)      # engines that look at pictures and can be held to reading files only: a datasheet is untrusted
 RETRY_AFTER = 3600             # a reading that failed is not tried again by itself for an hour
 READ_SECONDS = 600
 _POLARITY = {"A": "A", "ANODE": "A", "+": "A", "POSITIVE": "A", "K": "K", "C": "K", "CATHODE": "K", "-": "K", "NEGATIVE": "K"}
@@ -341,21 +341,30 @@ def _open_conditions(project, line, rec):
     if part is None:
         return None
     own, nets = review._pins(part), _nets(project)
+
+    def where(n):             # by number and net: on a sheet with swapped pins the name leads to the wrong wire
+        named = [x.upper() for x in n["pins"]]
+        at = [p for p in own if p[0].upper() in named] or [p for p in own if p[1] and any(pintable.name_matches(p[1], x) for x in n["pins"])]
+        return ", ".join(f"pin {num} (net {net or 'none'})" for num, _, net in at[:12])
     rows = {}
     for n in rec["readings"][-1]["needs"]:
         got = check_need(n, own, nets)
         if got["status"] == "maybe":
-            rows[_need_id(n)] = f"when: {n['when']} | pins {', '.join(n['pins'][:12])} | {n['say']}" + (f" | now: {got['words']}" if got["words"] else "")
+            rows[_need_id(n)] = f"when: {n['when']} | {where(n)} | {n['say']} | looked up in the netlist: " + (got["words"] or {"cap": "no such capacitor on these pins", "resistor": "no such resistor on these pins"}.get(n["kind"], "not met"))
     if not rows:
         return None
-    wires = []
+    wires, ds = [], {r["num"].upper(): r["name"] for r in rec["readings"][-1]["pins"] if r["num"]}
     for num, name, net in own:
         on = [f"{r} pin {nm or p} ({nets.part[r].get('value') or '?'})" for r, p, nm in nets.on.get(net.upper(), []) if r != part["ref"]][:10] if store.pin_wired({"net": net}) else []
-        wires.append(f"{num} {name}: {net or 'not connected'}" + (f" -> {', '.join(on)}" if on else ""))
+        real = ds.get(num.upper(), "")
+        call = name if not real or pintable.name_matches(name, real) else f"{real} (the sheet calls it {name})"
+        wires.append(f"{num} {call}: {net or 'not connected'}" + (f" -> {', '.join(on)}" if on else ""))
     text = "\n".join(wires) + "\n\nRULES\n" + "\n".join(f"{i}: {w}" for i, w in rows.items())
     prompt = (f"A student's schematic uses {line.get('mpn') or part['ref']} ({part['ref']}). Its datasheet has rules that hold only for some uses. From the wiring below, say for each "
               "rule whether THIS board has to add or change something because of it: \"yes\" (the use holds here and the rule is not met), \"no\" (the use does not hold here, or the "
               "wiring already meets it another way) or \"unknown\" (the wiring does not tell). \"why\": one short plain sentence that names the wire or part you saw. Do not open files. "
+              "A rule is about the pin NUMBERS it lists and nothing else, whatever signal its sentence names: the sheet may have two pins swapped, and a net's "
+              "name proves nothing. What was looked up in the netlist is certain, and a part on another pin does not meet the rule. "
               "Answer with JSON only: {\"<rule id>\": {\"act\": \"yes|no|unknown\", \"why\": \"...\"}}\n\nWIRING (pin name: net -> what else is on it)\n" + text)
     return prompt, hashlib.sha1(text.encode()).hexdigest()[:16], set(rows)
 
@@ -367,8 +376,11 @@ def settle_conditions(project, key, ask):
     todo = _open_conditions(project, line, rec) if rec else None
     if not todo or (_conditions(project).get(line["key"]) or {}).get("digest") == todo[1]:
         return
-    work = folder(project)
-    got = datasheet_reader.parse(ask(todo[0], work)) or {}
+    work = reader_check.folder()
+    try:
+        got = datasheet_reader.parse(ask(todo[0], work)) or {}
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
     items = {i: {"act": str(v.get("act")).lower(), "why": " ".join(str(v.get("why") or "").split())[:200]} for i, v in got.items()
              if i in todo[2] and isinstance(v, dict) and str(v.get("act")).lower() in ("yes", "no", "unknown")}
     with _WRITE:
@@ -450,23 +462,28 @@ def _engine():
     name = gateway.resolve(None)
     if name == "external":
         return "", "no agent is connected"
-    if name not in READERS:
-        return "", "reading a datasheet works with Claude Code only (Settings, Engine). Compare the pins yourself with Confirm pins"
+    if not _can(name):
+        return "", "this engine cannot be held to reading files only, so it is not given a datasheet. Compare the pins yourself with Confirm pins"
     ok, why = gateway.provider(name).available()
-    return (name, "") if ok else ("", why)
+    if not ok:
+        return "", why
+    seen = reader_check.known(name)           # None: not tried yet; the first reading tries it
+    return ("", reader_check.refusal(seen["why"])) if seen and not seen["ok"] else (name, "")
+
+
+def _can(name):
+    """A datasheet is untrusted: only an engine that can be held to reading files gets one."""
+    return name in gateway.REGISTRY and bool(gateway.REGISTRY[name].read_modes)
 
 
 def _ask(project, name):
     stop = _cancel.setdefault(project, threading.Event())
+    mode = reader_check.mode_for(name)
 
     def ask(prompt, work):
         if stop.is_set():
             raise datasheet_reader.ReadError("stopped")
-        res = gateway.route(gateway.Request(prompt=prompt, timeout=READ_SECONDS, options={"cwd": str(work), "add_dirs": [str(work)], "read_only": True, "idle_timeout": 300,
-                                                                                         "cancel": stop}), name=name)
-        if not res.ok or (getattr(res, "meta", None) or {}).get("partial"):
-            raise datasheet_reader.ReadError(res.error or "the agent stopped before it finished")
-        return res.text
+        return reader_check.ask(name, prompt, work, mode, READ_SECONDS, cancel=stop)
     return ask
 
 
@@ -477,11 +494,15 @@ def read_part(project, key, ask=None, again=False):
     doc = _doc(project, line)
     if not doc:
         raise datasheet_reader.ReadError("no PDF datasheet is linked to this part")
+    habit = False
     if ask is None:
         name, why = _engine()
         if not name:
             raise datasheet_reader.ReadError(why)
+        if reader_check.known(name) is None:
+            _live[(project, line["key"])] = {"state": "reading", "say": "Checking first that this engine can read pictures", "at": time.time()}
         ask = _ask(project, name)
+        habit = bool((reader_check.known(name) or {}).get("turned"))
     rid = _id(project, line, doc[2])
     base = folder(project)
     rec = (None if again else reading(project, line, doc)) or {"doc": doc[0], "sha256": doc[2], "mpn": line.get("mpn") or "", "readings": []}
@@ -495,9 +516,9 @@ def read_part(project, key, ask=None, again=False):
             if not got or not (got["again"] or (got["verdict"] == "match" and table_says_no)):
                 break
             say("Reading it a second time to be sure")
-        work = base / f"{rid}.work"
+        work = reader_check.folder()
         try:
-            one = datasheet_reader.read(doc[1], line.get("mpn"), _package(project, line), work, ask, say)
+            one = datasheet_reader.read(doc[1], line.get("mpn"), _package(project, line), work, ask, say, habit)
         finally:
             shutil.rmtree(work, ignore_errors=True)
         k = len(rec["readings"])
@@ -696,7 +717,7 @@ def _model(project, out):
         lines[line["key"]] = {"state": state, "say": words, "verdict": ((lib.get(line["key"]) or {}).get("agent_read") or {}).get("verdict", ""),
                               "missing": sum(n["status"] == "missing" for n in needs), "check": sum(n["status"] == "check" for n in needs)}
     return {"part_cards": {"lines": lines, "reading": sum(v["state"] in ("queued", "reading") for v in lines.values()),
-                           "auto": bool(workspace.get("datasheet_reading.auto", True)), "can": gateway.resolve(None) in READERS}}
+                           "auto": bool(workspace.get("datasheet_reading.auto", True)), "can": _can(gateway.resolve(None))}}
 
 
 @ext.register("summary")
@@ -740,6 +761,8 @@ def _post(handler, path, body):
     doc = _doc(project, line)
     if not doc:
         raise ext.HTTPError(400, "no PDF datasheet is linked to this part")
+    if _can(gateway.resolve(None)):
+        reader_check.forget_failure(gateway.resolve(None))
     why = _engine()[1]
     if why:
         raise ext.HTTPError(409, why)

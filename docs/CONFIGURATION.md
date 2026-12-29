@@ -98,7 +98,9 @@ the advisor was denied; never a combined command, and never a write to `*.jsonl`
 |---|---|
 | `auto` | `true`: the agent reads the datasheet of a part by itself once the part is wired. `false`: only when you press the button. Each part takes about one or two minutes of the engine's time |
 
-Only Claude Code reads datasheets. With another engine, compare the pins yourself with **Confirm pins**.
+Claude Code and Antigravity read datasheets. Antigravity is first tried on a test picture, once per model and version; the result is
+kept in `reader-check.json`. If it cannot read the picture, the card says why, and you compare the pins yourself with **Confirm pins**.
+[TESTING.md](TESTING.md) has one command that checks an engine on your computer.
 
 ### `engineering_defaults`
 

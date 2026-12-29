@@ -323,11 +323,11 @@ def test_reading_by_itself_can_be_switched_off_in_settings(home):
 
 
 def test_an_engine_that_cannot_be_held_to_reading_is_never_given_a_datasheet(board, monkeypatch):
-    monkeypatch.setattr(part_card.gateway, "resolve", lambda backend: "antigravity")
+    monkeypatch.setattr(part_card.gateway, "resolve", lambda backend: "codex_cli")
     monkeypatch.setattr(part_card, "LIVE", True)
     monkeypatch.setattr(part_card, "read_async", lambda *a, **k: pytest.fail("a reading was started"))
     part_card.sweep(board)
-    assert part_card._engine()[0] == "" and "Claude Code only" in part_card._engine()[1]
+    assert part_card._engine()[0] == "" and "cannot be held to reading files only" in part_card._engine()[1]
     assert part_card._model(board, {})["part_cards"]["can"] is False
 
 
@@ -433,3 +433,16 @@ def test_nothing_the_agent_reads_ever_stops_the_drawing_or_the_outputs(board):
     assert _status(board)[0] == "mismatch" and part_card._summary(board, {})["datasheet_requirements_open"]
     assert store.manufacturing_warning(board) == before and store.pins_warning(board).startswith("Warning (the outputs are still made)")
     store.write_sheet(board, "02", {"title": "Next", "parts": []})
+
+
+def test_a_conditional_rule_is_asked_by_pin_number_when_the_sheet_swapped_two_pins(board):
+    """A sheet with SDI and SCK swapped made the engine say "SDA already has its pull-up": the rule goes by number and net, with the datasheet's own pin name."""
+    swapped = [("1", "GND"), ("2", "OUT"), ("3", "VDD"), ("4", "EN")]
+    needs = [_need(["4"], "resistor", "VDD", "10k", when="the bus is used", say="EN needs a pull-up")]
+    line = part_card._line(board, "U1")
+    rec = {"readings": [reader.clean(_answer(swapped, needs), 3)]}
+    prompt = part_card._open_conditions(board, line, rec)[0]
+    own = {num: (name, net) for num, name, net in part_card.review._pins(part_card._sheet_parts(board, line)[0])}
+    net = own["4"][1]
+    assert own["4"][0] == "OUT" and "4 EN (the sheet calls it OUT): " in prompt
+    assert f"pin 4 (net {net or 'none'})" in prompt and "no such resistor on these pins" in prompt
