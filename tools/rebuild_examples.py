@@ -208,7 +208,7 @@ def pack(project):
 
 def main():
     if not (REPO / "pcb.py").is_file() or not (REPO / "examples" / REG).is_dir():
-        sys.exit("Run this from the pcb-advisor-clean folder (the one with pcb.py in it).")
+        sys.exit("Run this from the pcb-advisor folder (the one with pcb.py in it).")
     if os.name != "nt" and not DRY:
         sys.exit("Altium runs on Windows only. Use --dry-run to try the other steps here.")
     env = {**os.environ, "PCB_ADVISOR_HOME": str(HOME), "PYTHONUTF8": "1"}
