@@ -46,9 +46,20 @@ def test_a_chip_and_a_window_come_together_with_one_part_card(server, lte, seen)
     assert _user(st, "ok?")["about"]["id"] == "U5"
 
 
-def test_talking_beside_the_pins_confirms_nothing(server, lte, seen):  # noqa: F811
-    post(server, "/api/chat", {"text": "confirm the pins", "screen": SCREEN}, lte)
-    assert not any(e.get("pin_decision") for e in store.library_parts(lte).values())
+def test_the_agent_beside_the_pins_cannot_confirm_them(server, lte, monkeypatch):  # noqa: F811
+    """Even an agent that tries: the fields that say a pin check was done or accepted never come from it."""
+    import agent
+    key = next(l["key"] for l in store.bom_lines(lte) if "U5" in l.get("refs", []))
+    before = store.library_parts(lte).get(key) or {}
+    tries = {"symbol": True, "pins_accepted": True, "accepted": True, "verify": "pass", "method": "pin-table",
+             "pin_decision": {"status": "accepted", "basis": "datasheet_page"}}
+    monkeypatch.setattr(agent, "respond", lambda *a, **k: {"reply": "Done.", "tools": [], "actions": [{"type": "library.add", "line": key, "changes": tries}]})
+    monkeypatch.setattr(agent, "compact", lambda *a, **k: {"ok": True})
+    code, st = post(server, "/api/chat", {"text": "confirm the pins of this part now", "screen": SCREEN}, lte)
+    assert code == 200 and any("library.add" in a for m in st["chat"] for a in m.get("applied") or []), "the action ran, so the guard was really asked"
+    after = store.library_parts(lte).get(key) or {}
+    for f in ("pins_accepted", "accepted", "verify", "method", "pin_decision"):
+        assert after.get(f) == before.get(f), f
 
 
 def test_a_screen_is_cleaned():
