@@ -278,6 +278,7 @@ class ClaudeCodeProvider(Provider):
     status = "implemented"
     workspace_access = True
     read_modes = ("",)          # --tools Read holds a reading job to opening files
+    read_proven = True
     doc = "Runs the `claude` binary on PATH. No API key here - the CLI owns auth."
 
     # ------------------------------------------------------------- tools

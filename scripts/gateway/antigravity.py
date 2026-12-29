@@ -61,13 +61,20 @@ def clip_text(t):
 # what agy accepts for --effort
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
 
+# A reading job's settings, for that run only (`--settings`, never saved). agy starts in agentMode "auto" wherever its sandbox works, and there
+# it runs commands and writes new files outside its folder without asking (seen on 1.6.5; its init event still says "request-review", and
+# `--mode=default` is ignored). A deny rule wins over every mode and every allow rule of the student's own settings. Reading outside the
+# folder has no deny rule (it would close the folder too): agentMode "" makes it a question, and headless a question is a no.
+READING_SETTINGS = {"agentMode": "", "toolPermission": "request-review", "allowNonWorkspaceAccess": False, "permissions": {
+    "allow": [], "ask": [], "deny": ["command(*)", "write_file(*)", "read_url(*)", "execute_url(*)", "download_url(*)", "mcp(*)"]}}
+
+
 class AntigravityProvider(Provider):
     id = "antigravity"
     title = "Antigravity CLI"
     status = "implemented"
     workspace_access = True
-    read_modes = ("default", "auto", "")      # reading a datasheet, never with --dangerously-skip-permissions: "default" opens files of its folder and is denied
-    #                                           the rest, "auto" also runs commands inside agy's sandbox, "" is for an agy that knows neither flag
+    read_modes = ("rules",)      # reading a datasheet: READING_SETTINGS, never --dangerously-skip-permissions. An agy that does not know them gets no datasheet
     doc = "Runs the `agy` binary on PATH. Auth is handled by the CLI itself."
 
     def available(self):
@@ -110,7 +117,7 @@ class AntigravityProvider(Provider):
         extra = list(self.config.get("args") or [])
         reading = bool(request.options.get("read_only"))
         if reading:
-            extra = self._reading_flags(extra, request.options.get("read_mode"))
+            extra = self._reading_flags(extra)
         # agy has no one to ask in headless mode: without a permission flag it denies its own tool calls and the student would see
         # "agy denied ..." for steps that are internal. The project convention is to always run it with the skip flag.
         if not reading and not any(a == "--dangerously-skip-permissions" or a == "--mode" or str(a).startswith("--mode=") for a in extra):
@@ -143,17 +150,17 @@ class AntigravityProvider(Provider):
         return argv, dropped
 
     @staticmethod
-    def _reading_flags(extra, mode):
-        """The config's flags for a reading job: whatever lets agy act without asking is taken out, and the mode is set."""
+    def _reading_flags(extra):
+        """The config's flags for a reading job: whatever opens more to agy is taken out, and the reading rules are set."""
         out, skip = [], False
         for a in map(str, extra):
             if skip:
                 skip = False
-            elif a == "--mode":
+            elif a in ("--mode", "--settings", "--add-dir"):
                 skip = True
-            elif not a.startswith(("--mode=", "--dangerously-skip-permissions", "--sandbox")):
+            elif not a.startswith(("--mode=", "--settings=", "--add-dir=", "--dangerously-skip-permissions", "--sandbox")):
                 out.append(a)
-        return [*out, f"--mode={mode}", "--sandbox"] if mode else out
+        return [*out, "--sandbox", "--settings", json.dumps(READING_SETTINGS)]
 
     @staticmethod
     def _started(lines):

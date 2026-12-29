@@ -53,6 +53,8 @@ class Provider:
     # Ways to run this engine so that it can open files of one folder and do nothing else (options.read_only, options.read_mode), the strictest
     # first; () = it cannot be held to that and is never given a file from the network. scripts/reader_check.py picks one.
     read_modes = ()
+    # True: the engine's own switch leaves it no other tool, so there is nothing to find out. False: reader_check.py proves it before the first datasheet.
+    read_proven = False
 
     def __init__(self, config=None):
         self.config = config or {}

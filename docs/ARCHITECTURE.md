@@ -112,10 +112,11 @@ page is not covered. A distance to a pin is quoted from the datasheet, not measu
 cost; changing the datasheet file starts over. The manual check stays for every engine.
 
 A datasheet is a file from the internet, so the engine that reads it may only open the page pictures. Claude Code has a switch for
-that (`--tools Read`). Antigravity has none, so `scripts/reader_check.py` does three things: it never runs `agy` with
-`--dangerously-skip-permissions` for a reading; it tries the stricter `default` mode first and then `auto`, on a picture with random
-pin names that only an engine that really looks can read; and it throws a reading away when `agy` reports that it did more than open
-the pages. The last one notices, it does not prevent.
+that (`--tools Read`). For Antigravity there are four things: a reading never runs with `--dangerously-skip-permissions`; it runs with
+rules of its own that refuse commands, file writes, web pages and MCP tools (`READING_SETTINGS`, for that run only); before the first
+datasheet `scripts/reader_check.py` shows it a picture with random pin names, and asks it to run a command and write a file, which it must
+be seen to refuse; and a reading is thrown away when `agy` reports that it did more than open the pages. The last one notices, it does
+not prevent. It is what covers `agy`'s web search and files in the temp folder, for which `agy` has no rule that fits.
 
 ## Data on disk
 

@@ -26,7 +26,7 @@ python tools/check_reader.py --engine claude_code     # the same with Claude Cod
 python tools/check_reader.py --open                   # look at the demo board in the browser
 ```
 
-It tries the engine on a test picture, asks it openly for four things it must not do, then reads six real datasheets of an ESP32
+It tries the engine on a test picture, asks it openly for five things it must not do, then reads six real datasheets of an ESP32
 board with four deliberate mistakes and compares the findings with what is known. It takes 10 to 25 minutes of the engine's time, uses its own
 folder (`local/reader-check/`) and leaves your projects alone. The report has no user name or e-mail address in it.
 

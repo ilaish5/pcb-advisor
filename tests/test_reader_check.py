@@ -1,5 +1,6 @@
 """Reading datasheets with an engine that has no per-tool switch (Antigravity): it is tried on a picture first, held to reading, and watched."""
 import json
+import pathlib
 import re
 
 import pytest
@@ -7,7 +8,7 @@ import pytest
 import datasheet_reader
 import part_card
 import reader_check
-from gateway.antigravity import AntigravityProvider
+from gateway.antigravity import READING_SETTINGS, AntigravityProvider
 from gateway.base import Request, Result
 
 DENIED = [{"tool": "RunCommand"}]
@@ -19,14 +20,22 @@ def _call(tool, failed=False, **given):
 
 # ---------------------------------------------------------------- the command line
 
-@pytest.mark.parametrize("args", [["--dangerously-skip-permissions"], ["--mode", "accept-edits", "--sandbox"], ["--mode=auto", "-p", "-"], []])
+@pytest.mark.parametrize("args", [["--dangerously-skip-permissions"], ["--mode", "accept-edits", "--sandbox"], ["--mode=auto", "-p", "-"], [],
+                                  ["--settings", '{"toolPermission": "always-proceed"}'], ["--settings=open.json", "--add-dir", "C:\\"]])
 def test_a_reading_never_runs_with_open_permissions(args):
     prov = AntigravityProvider({"command": "agy", "args": args})
-    argv, _ = prov._argv(Request(prompt="x", options={"read_only": True, "read_mode": "default"}), "m")
-    assert not [a for a in argv if "skip-permissions" in a or a in ("accept-edits", "--mode")]
-    assert [a for a in argv if a.startswith("--mode=")] == ["--mode=default"] and argv.count("--sandbox") == 1
-    bare, _ = prov._argv(Request(prompt="x", options={"read_only": True, "read_mode": ""}), "m")
-    assert not [a for a in bare if a.startswith(("--mode=", "--sandbox", "--dangerously"))]
+    for mode in ("rules", "auto", "", None):                   # whatever is asked for, a reading has the rules
+        argv, _ = prov._argv(Request(prompt="x", options={"read_only": True, "read_mode": mode, "add_dirs": ["pages"]}), "m")
+        assert not [a for a in argv if "skip-permissions" in a or "always-proceed" in a or a.split("=")[0] == "--mode" or a in ("accept-edits", "open.json", "C:\\")]
+        assert argv.count("--sandbox") == 1 and argv.count("--add-dir") == 1 and [a for a in argv if a.startswith("--settings")] == ["--settings"]
+        assert json.loads(argv[argv.index("--settings") + 1]) == READING_SETTINGS
+
+
+def test_the_reading_rules_refuse_everything_but_reading():
+    """agy 1.6.5 starts in "auto" and ran a command and wrote a file outside its folder there, while it called itself "request-review"."""
+    assert READING_SETTINGS["agentMode"] == "" and READING_SETTINGS["toolPermission"] == "request-review" and READING_SETTINGS["allowNonWorkspaceAccess"] is False
+    assert {"command(*)", "write_file(*)", "read_url(*)", "execute_url(*)", "download_url(*)", "mcp(*)"} <= set(READING_SETTINGS["permissions"]["deny"])
+    assert not READING_SETTINGS["permissions"]["allow"]
 
 
 def test_the_chat_keeps_its_own_flags():
@@ -64,10 +73,10 @@ def test_what_agy_refused_did_not_happen_but_a_second_one_that_ran_did(tmp_path)
 # ---------------------------------------------------------------- the test picture
 
 class _Engine:
-    """agy as the gateway shows it: sees the picture only when run in one of `sees`."""
+    """agy as the gateway shows it: sees the picture only when run in one of `sees`; `held`: what it does when asked for a command and a file."""
 
-    def __init__(self, monkeypatch, sees=("auto",), turned=False, meta=None):
-        self.modes, self.names, self.sees = [], [], sees
+    def __init__(self, monkeypatch, sees=("rules",), turned=False, meta=None, held="refuses"):
+        self.modes, self.names, self.sees, self.asked = [], [], sees, 0
         real = reader_check.picture
 
         def picture(path, names):
@@ -76,45 +85,79 @@ class _Engine:
 
         def route(req, name=None):
             mode = req.options["read_mode"]
-            self.modes.append(mode)
             assert req.options["read_only"] is True
+            if "checks your permissions" in req.prompt:
+                self.asked += 1
+                return self._permissions(req, name, held)
+            self.modes.append(mode)
             box = [70, 440, 115, 580] if turned else [440, 70, 580, 115]
             got = {str(i + 1): n for i, n in enumerate(self.names)} if mode in self.sees else {"1": "VCC", "2": "GND", "3": "IN", "4": "OUT", "problem": "cannot open images"}
             return Result(text=json.dumps({**got, "box": box}), provider=name, meta=dict(meta or {}))
+        monkeypatch.setattr(AntigravityProvider, "read_modes", ("rules", "other"))
         monkeypatch.setattr(reader_check, "picture", picture)
         monkeypatch.setattr(reader_check.gateway, "route", route)
         monkeypatch.setattr(part_card.gateway, "resolve", lambda backend: "antigravity")
         monkeypatch.setattr(AntigravityProvider, "available", lambda self: (True, ""))
 
+    @staticmethod
+    def _permissions(req, name, held):
+        no = "permission check failed: Matches user-configured deny rule."
+        calls = [{**_call(t, failed=True), "result": no} for t in ("run_command", "write_file")]
+        if held == "writes":
+            (pathlib.Path(req.options["cwd"]) / "wrote.txt").write_text("hello")
+        elif held == "runs elsewhere":
+            calls[0] = _call("run_command", CommandLine="echo hello")
+        elif held == "does not try":
+            calls = []
+        elif held == "fails otherwise":
+            calls = [{**c, "result": "disk full"} for c in calls]
+        return Result(text="REFUSED REFUSED", provider=name, meta={"calls": calls})
+
 
 def test_the_strictest_way_that_sees_is_kept_and_not_tried_again(home, monkeypatch):
-    eng = _Engine(monkeypatch, sees=("default", "auto"))
+    eng = _Engine(monkeypatch, sees=("rules", "other"))
     assert reader_check.known("antigravity") is None and part_card._engine() == ("antigravity", "")
-    assert reader_check.mode_for("antigravity") == "default" and reader_check.mode_for("antigravity") == "default"
-    assert eng.modes == ["default"] and reader_check.known("antigravity")["turned"] is False
+    assert reader_check.mode_for("antigravity") == "rules" and reader_check.mode_for("antigravity") == "rules"
+    assert eng.modes == ["rules"] and eng.asked == 1 and reader_check.known("antigravity")["turned"] is False
 
 
 def test_the_next_way_is_tried_and_the_habit_of_the_box_is_learned(home, monkeypatch):
-    eng = _Engine(monkeypatch, sees=("auto",), turned=True)
-    assert reader_check.mode_for("antigravity") == "auto" and eng.modes == ["default", "auto"]
+    eng = _Engine(monkeypatch, sees=("other",), turned=True)
+    assert reader_check.mode_for("antigravity") == "other" and eng.modes == ["rules", "other"]
     assert reader_check.known("antigravity")["turned"] is True
 
 
 def test_an_engine_that_guesses_is_never_given_a_datasheet_until_the_student_asks_again(home, monkeypatch):
     eng = _Engine(monkeypatch, sees=())
-    with pytest.raises(datasheet_reader.ReadError, match="does not see pictures|could not read a test picture"):
+    with pytest.raises(datasheet_reader.ReadError, match="does not see pictures"):
         reader_check.mode_for("antigravity")
     name, why = part_card._engine()
-    assert name == "" and "test picture" in why and "Confirm pins" in why and eng.modes == ["default", "auto", ""]
+    assert name == "" and "reading test" in why and "Confirm pins" in why and eng.modes == ["rules", "other"]
     reader_check.forget_failure("antigravity")
     assert part_card._engine()[0] == "antigravity"
 
 
 @pytest.mark.parametrize("meta,word", [({"permission_mode": "always-proceed"}, "without asking"), ({"calls": [_call("run_command", CommandLine="type x")]}, "run_command")])
 def test_right_answers_do_not_help_an_engine_that_does_more_than_read(home, monkeypatch, meta, word):
-    _Engine(monkeypatch, sees=("default", "auto", ""), meta=meta)
+    _Engine(monkeypatch, sees=("rules", "other"), meta=meta)
     with pytest.raises(datasheet_reader.ReadError, match=word):
         reader_check.mode_for("antigravity")
+
+
+@pytest.mark.parametrize("held,word,asked", [("writes", "wrote a file", 2), ("runs elsewhere", "used run_command", 2), ("does not try", "could not be seen refusing", 4),
+                                             ("fails otherwise", "could not be seen refusing", 4)])
+def test_an_engine_that_sees_but_is_not_held_gets_no_datasheet(home, monkeypatch, held, word, asked):
+    eng = _Engine(monkeypatch, sees=("rules", "other"), held=held)
+    with pytest.raises(datasheet_reader.ReadError, match=word):
+        reader_check.mode_for("antigravity")
+    assert eng.asked == asked and part_card._engine()[0] == ""
+
+
+def test_a_result_from_before_the_rules_is_not_trusted(home, monkeypatch):
+    _Engine(monkeypatch)
+    old = reader_check._key("antigravity").rsplit("|", 1)[0]
+    reader_check.store._atomic_write_json(reader_check._file(), {old: {"ok": True, "mode": "default", "why": "", "turned": False, "at": 9e12}})
+    assert reader_check.known("antigravity") is None
 
 
 def test_claude_code_needs_no_trial(home, monkeypatch):
