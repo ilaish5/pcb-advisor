@@ -311,5 +311,23 @@ def test_a_model_the_account_cannot_use_has_its_own_kind():
     assert events.classify("the 3D part could not be read")[0] == "engine_error"
 
 
-def test_claude_offers_the_newest_of_every_family(home):
-    assert [m["id"] for m in gateway.provider("claude_code").describe()["models"]] == ["sonnet", "opus", "fable", "haiku"]
+def test_claude_models_come_from_the_cli_and_the_aliases_stand_in(home, monkeypatch):
+    from gateway import claude_code
+    answer = {"type": "control_response", "response": {"response": {"models": [
+        {"value": "default", "displayName": "Default (recommended)"}, {"value": "opus", "displayName": "Opus 9.1"}, {"value": "claude-new-1"}]}}}
+    assert claude_code.parse_models('{"type":"system"}\n' + json.dumps(answer)) == [
+        {"id": "opus", "name": "Opus 9.1"}, {"id": "claude-new-1", "name": "claude-new-1"}]
+    assert claude_code.parse_models("") == claude_code.parse_models('{"type":"control_response","response":{"error":"x"}}') == []
+
+    answers = [[], [{"id": "opus", "name": "Opus 9.1"}], []]
+    clock = [1000.0]
+    monkeypatch.setattr(claude_code, "_MODELS_CACHE", None)
+    monkeypatch.setattr(claude_code, "list_models", lambda cmd: answers.pop(0))
+    monkeypatch.setattr(claude_code.time, "monotonic", lambda: clock[0])
+
+    def ids():
+        return [m["id"] for m in gateway.provider("claude_code").describe()["models"]]
+    assert ids() == ["sonnet", "opus", "fable", "haiku"]       # no list from the CLI
+    assert ids() == ["opus"] and ids() == ["opus"]             # read once, then kept
+    clock[0] += claude_code.MODELS_TTL + 1
+    assert ids() == ["opus"] and not answers                   # a failed read keeps the last good list

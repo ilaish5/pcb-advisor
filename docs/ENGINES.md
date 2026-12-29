@@ -55,8 +55,9 @@ python pcb.py config agent.provider antigravity        # or: claude_code
 
 Open Settings > Engine > Model. New models need no update of this tool:
 
-- **Claude Code** offers Sonnet (the default), Opus, Fable and Haiku. Each one is always the newest model of its family. What
-  your plan includes can differ: Fable, for example, may need usage credits.
+- **Claude Code** shows the list your own account gets from the CLI, read again every hour (no model is called for it). Names such as
+  `opus` and `sonnet` always mean the newest model of that family; the default is `sonnet`. What your plan includes can differ:
+  Fable, for example, may need usage credits.
 - **Antigravity** shows the list your own account gets from `agy models`, read again every hour. The default is
   `gemini-4-hydrogen-high`. If Google retires it, `agy` picks its own default.
 

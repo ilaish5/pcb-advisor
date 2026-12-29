@@ -157,3 +157,10 @@ def pytest_collection_modifyitems(config, items):
             item.add_marker(skip_windows)
         if not with_altium and item.get_closest_marker("altium"):
             item.add_marker(skip_altium)
+
+
+@pytest.fixture(autouse=True)
+def no_live_model_list(monkeypatch):
+    """The model menu asks the installed Claude CLI for its list; a test never starts it."""
+    from gateway import claude_code
+    monkeypatch.setattr(claude_code, "list_models", lambda cmd: [])

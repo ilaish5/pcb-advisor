@@ -1,6 +1,7 @@
 """Claude Code CLI: spawn `claude -p`, take stdout."""
 import json
 import re
+import subprocess
 import time
 
 import oscompat
@@ -236,10 +237,39 @@ class _Turn:
         return text, meta, ""
 
 
-# The CLI's own aliases: each one is the newest model of its family, so a new release needs no change here. A full name
-# (claude-opus-5-6) works too, through config.json: agent.providers.claude_code.model
+# Shown only when the CLI gave no list (an old version, not signed in): its own aliases, each the newest model of its family.
 MODELS = [{"id": "sonnet", "name": "Sonnet (newest)"}, {"id": "opus", "name": "Opus (newest)"},
           {"id": "fable", "name": "Fable (newest)"}, {"id": "haiku", "name": "Haiku (newest)"}]
+MODELS_TTL = 3600                 # read again after an hour, so a new model shows up without a restart
+_MODELS_CACHE = None              # the models this CLI listed
+_MODELS_AT = 0.0                  # when (time.monotonic)
+
+
+def parse_models(out):
+    """The models in the CLI's answer to `initialize`. "default" is left out: Settings has its own "Engine default"."""
+    for line in (out or "").splitlines():
+        if '"control_response"' not in line:
+            continue
+        try:
+            listed = json.loads(line)["response"]["response"]["models"]
+            return [{"id": m["value"], "name": m.get("displayName") or m["value"]} for m in listed if m["value"] != "default"]
+        except (ValueError, KeyError, TypeError, AttributeError):
+            return []
+    return []
+
+
+def list_models(cmd):
+    """The models this account can choose, from the CLI itself ([] when it is missing, fails or hangs). There is no `claude models`
+    command (those words would be sent as a question); the stream-json handshake carries the list, and no model is called."""
+    if not oscompat.which(cmd):
+        return []
+    ask = json.dumps({"type": "control_request", "request_id": "models", "request": {"subtype": "initialize"}}) + "\n"
+    try:
+        return parse_models(subprocess.run(
+            [oscompat.resolve(cmd), "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--strict-mcp-config"],
+            input=ask, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=oscompat.child_env(), timeout=10, **oscompat.TEXT).stdout)
+    except Exception:       # noqa: BLE001 - a list for a menu must never stop the page
+        return []
 
 
 class ClaudeCodeProvider(Provider):
@@ -324,10 +354,15 @@ class ClaudeCodeProvider(Provider):
         return True, ""
 
     def describe(self):
+        global _MODELS_CACHE, _MODELS_AT
         d = super().describe()
         cfg = self.config.get("tools") or {}
         set_keys = [k for k, _ in TOOL_FLAGS if cfg.get(k) is not None]
-        d["models"] = [dict(m) for m in MODELS]
+        if not _MODELS_CACHE or time.monotonic() - _MODELS_AT > MODELS_TTL:
+            # a failed listing is not kept (the next page load tries again) and never replaces a good one
+            _MODELS_CACHE = list_models(self.config.get("command", "claude")) or _MODELS_CACHE
+            _MODELS_AT = time.monotonic()
+        d["models"] = [dict(m) for m in _MODELS_CACHE or MODELS]
         d["tools"] = ", ".join(f"{k}={cfg[k]}" for k in set_keys) if set_keys \
             else "the CLI's own settings"
         return d

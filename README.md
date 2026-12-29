@@ -111,6 +111,10 @@ http://localhost:8931. It needs no administrator rights. Run it again at any tim
 
 Next time, double-click `start.bat` (macOS / Linux: `./start.sh`).
 
+The first time, the app opens one of the two finished example boards, Blinker 555 or Regulator 3V3. For a board of your own, press
+**New project** in the project menu; with no project at all, the start screen shows **Create a project**. In its default mode Claude Code
+may ask you to approve each command it runs: read it, then approve.
+
 <details>
 <summary><b>Let an AI agent install it</b></summary>
 

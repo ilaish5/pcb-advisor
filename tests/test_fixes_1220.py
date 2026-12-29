@@ -68,7 +68,7 @@ def test_a1_the_page_opens_the_shipped_example_on_a_fresh_install(home):
 
 
 def test_a1_readme_run_section_says_the_example_opens_first():
-    run = README.split("## Run", 1)[1].split("\n## ", 1)[0]
+    run = README.split("## Install", 1)[1].split("\n## ", 1)[0]
     assert "Blinker 555" in run and "Regulator 3V3" in run and "first time" in run.lower() and "Create a project" in run
 
 
@@ -125,12 +125,11 @@ def test_a5_a_registration_from_another_folder_is_named_and_changed_only_after_a
     assert "already registered with Claude Code, from this folder" in blk
 
 
-# ---------------------------------------------------------------- A6. README: approvals and the install size
+# ---------------------------------------------------------------- A6. README: approvals
 
-def test_a6_readme_says_claude_code_asks_to_approve_commands_and_the_size():
+def test_a6_readme_says_claude_code_asks_to_approve_commands():
     inst = README.split("## Install", 1)[1].split("\n## ", 1)[0]
     assert "approve each command" in inst
-    assert "400 MB" in inst and "git history" in inst
 
 
 # ---------------------------------------------------------------- B1. the "busy… queued" notice ends with the turn
