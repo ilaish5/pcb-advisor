@@ -154,9 +154,35 @@ _SUBSET_AFTER = re.compile(r"^\s*(?:(?:that|which|who|still|not|without|with|mis
                            r"of which|from|on|in stock|out of stock|unmatched|unchecked|dnp|nobuy|per|for|where|whose|have|has|to|left|ready|placed|approved|(?:are|is|were)\s+(?:missing|without|not|still|waiting|pending|unmatched|out))\b|\()", re.I)
 _SUBSET_BEFORE = re.compile(r"\b(?:only|just|about|of the|of which|another|more|extra|new|additional|other|remaining|missing|unmatched|unchecked)\s+$", re.I)
 
-# what the BOM would have after an approval, and what is only proposed, is not a count of the BOM now
+# what the BOM would have after an approval, and what is only proposed, is not a count of the BOM now. Read in the clause that holds the count:
+# "the cards are below, and the BOM now has 51 parts" still states a total
 _NOT_NOW = re.compile(r"\b(?:will|would|(?:after|once|when|if)\b[^.!?\n]{0,40}\bapprov\w*|propos\w*|suggest\w*|cards?|(?:wait|waits|waiting|pending)\b[^.!?\n]{0,20}\bapprov\w*|for (?:you|your) (?:to )?approv\w*)\b"
                       r"|יהי(?:ה|ו)|אחרי ה?אישור|לאחר ה?אישור|אם תאשר|כשתאשר|לאישור|מוצע|הצע|כרטיס", re.I)
+# ... and a condition said in the clause before it ("When you approve the cards, the BOM has 21 parts"); "after you approved" is the past
+_IF_APPROVED = re.compile(r"\b(?:after|once|when|if)\b[^.!?\n]{0,40}\bapprove\b|\b(?:once|when|if)\b[^.!?\n]{0,40}\bapproved\b|\bafter\b[^.!?\n]{0,40}\b(?:approval|approving)\b"
+                          r"|אחרי ה?אישור|לאחר ה?אישור|אם תאשר|כשתאשר", re.I)
+_PRESENT = re.compile(r"\b(?:now|currently|already)\b|כעת|עכשיו", re.I)
+
+
+# A count that is only the OBJECT of its clause states no total, although the sentence around it can sound like one ("Next: approve the cards, and
+# check the 4 parts' pins on the BOM page"): the owner of something else ("the 4 parts' pins"), or what an instruction to the student is about
+# ("check the pins of the 4 parts in the BOM"). Only while nothing before the number states anything: "check the BOM: it now has 4 parts" and
+# "review all 51 parts" are still totals.
+_OWNER_AFTER = re.compile(r"^['\u2019]s?\s+\w", re.I)
+_ASKS = re.compile(r"^[\s*_>-]*(?:[^:;.!?]{0,24}:[\s*_]*)?(?:(?:please|now|then|also|first|finally|next)\s+)*(?:check|verify|confirm|review|approve|"
+                   r"accept|compare|look\s+(?:at|over)|read|open|decide|answer|fix)\b", re.I)
+
+
+def _only_object(clause, m):
+    """Whether the count `m` of the clause is what something else is said about, not a statement of how many the BOM has."""
+    before = clause[:m.start()]
+    asks = _ASKS.match(before)
+    said = before[asks.end():] if asks else before
+    if _STATE_VERB.search(said):
+        return False
+    if _OWNER_AFTER.match(clause[m.end():]):
+        return True
+    return bool(asks) and ":" not in said and not _STATE_BOM.search(said) and not re.search(r"\b(?:all|every)\b", said, re.I)
 
 
 def _sentences(text):
@@ -168,18 +194,21 @@ def bom_state_correction(reply, facts, lang="en"):
     if not facts or "parts" not in facts:
         return ""
     for sent in _sentences(reply):
-        if not _STATE_BOM.search(sent) or _NOT_NOW.search(sent):
+        if not _STATE_BOM.search(sent):
             continue
         stateful = bool(_STATE_VERB.search(sent)) or ":" in sent or bool(re.search(r"\btotal\b", sent, re.I))
+        before = ""
         for clause in re.split(r";|,|\bso\b|\bbut\b|\band\b|\bthen\b", sent, flags=re.I):      # work done in one clause never hides a count in the next
-            if _VERB.search(clause):
+            future = _NOT_NOW.search(clause) or (_IF_APPROVED.search(before) and not _PRESENT.search(clause))
+            before = clause
+            if _VERB.search(clause) or future:
                 continue
             if not stateful:
                 continue
             found = []
             for pat, key in ((_STATE_PARTS, "parts"), (_STATE_LINES, "lines")):
                 for m in pat.finditer(clause):
-                    if _SUBSET_AFTER.match(clause[m.end():]) or _SUBSET_BEFORE.search(clause[:m.start()]):
+                    if _SUBSET_AFTER.match(clause[m.end():]) or _SUBSET_BEFORE.search(clause[:m.start()]) or _only_object(clause, m):
                         continue
                     found.append((key, int(m.group(1))))
             for m in _STATE_TOTAL.finditer(clause):

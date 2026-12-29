@@ -34,6 +34,44 @@ def test_a_true_total_a_subset_or_this_turns_work_is_not_corrected(text):
     assert turn_truth.bom_state_correction(text, F) == "", text
 
 
+# the count is only what the sentence asks the student to look at: seen on a real reply that proposed 4 cards for a BOM of 15 parts
+NOT_A_TOTAL = ["Next: approve the `R47K`, `C100N`, `C8`, and `JP1` cards, reply to confirm the `U3` pin swap and wiring on the sheets, and check the 4 parts' pins on the BOM page.",
+               "Next: check the 4 parts\u2019 pins on the BOM page.", "**Next:** check the pins of the 4 parts in the BOM.",
+               "The cards are ready, so please confirm the 4 parts in the BOM.", "Then verify all 4 parts' pins on the BOM page: they are new.",
+               "The cards are below, and the 4 parts' pins on the BOM page wait for you.",
+               "Next: the 4 parts' pins on the BOM page need your check.", "Next: confirm the 4 parts in the BOM."]
+STILL_A_TOTAL = ["Check the BOM page: it now has 4 parts.", "Next: check that the BOM has 4 parts.", "Next: review all 4 parts in the BOM.",
+                 "Next: open the BOM: 4 parts across 11 lines.", "Next: check the pins, the BOM now has 4 parts.", "Next: approve the cards. The BOM has 4 parts.",
+                 "Summary: 4 parts in the BOM.", "The BOM now has 4 parts' footprints to check.", "Next: open the BOM with its 4 parts."]
+SMALL = {"parts": 15, "lines": 11}
+
+
+@pytest.mark.parametrize("text", NOT_A_TOTAL)
+def test_a_count_the_student_is_asked_to_look_at_is_not_the_bom_total(text):
+    assert turn_truth.bom_state_correction(text, SMALL) == "", text
+
+
+@pytest.mark.parametrize("text", STILL_A_TOTAL)
+def test_a_wrong_total_beside_an_instruction_is_still_corrected(text):
+    assert "not 4 parts" in turn_truth.bom_state_correction(text, SMALL), text
+
+
+FUTURE = ["After you approve, the BOM will have 21 parts.", "When you approve the cards, the BOM has 21 parts.", "Once approved, the BOM has 21 parts."]
+WRONG_BESIDE_CARDS = ["The cards are below, and the BOM now has 51 parts.", "I proposed the fixes; the BOM now has 51 parts.",
+                      "The BOM now has 51 parts, and 3 cards wait for you.", "After you approved the cards, the BOM has 51 parts.",
+                      "If you approve the cards I will draw them, but the BOM now has 51 parts."]
+
+
+@pytest.mark.parametrize("text", FUTURE)
+def test_what_the_bom_will_have_is_not_its_count_now(text):
+    assert turn_truth.bom_state_correction(text, SMALL) == "", text
+
+
+@pytest.mark.parametrize("text", WRONG_BESIDE_CARDS)
+def test_a_wrong_total_in_a_sentence_that_also_speaks_of_cards_is_corrected(text):
+    assert "not 51 parts" in turn_truth.bom_state_correction(text, SMALL), text
+
+
 def test_the_correction_line_is_added_by_closing_lines_and_the_followup_uses_the_same_call():
     assert turn_truth.closing_lines("The BOM now has 51 parts.", [], [], [], facts=F)
     src = (pathlib.Path(__file__).resolve().parent.parent / "scripts" / "serve.py").read_text(encoding="utf-8")
