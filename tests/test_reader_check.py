@@ -199,6 +199,24 @@ def test_a_box_given_down_across_is_turned_by_the_words_on_the_page(monkeypatch)
     assert none[0]["box"] == spot[0]
 
 
+def test_a_frame_on_the_wrong_row_is_moved_to_its_words():
+    """agy 1.6.5 spread the rows of the ESP32 module's pin table evenly: the frame of pin 30 stood three rows above it."""
+    row = [126, 883, 568, 892]
+    assert datasheet_reader._on_words([113, 804, 887, 822], [row]) == [113, 880, 887, 895]
+    assert datasheet_reader._on_words(None, [row]) == row
+    for right in ([113, 875, 887, 900], [120, 600, 700, 860]):                    # it holds the words; it marks a drawing
+        assert datasheet_reader._on_words(list(right), [row]) == right
+    twice = [row, [126, 300, 568, 309]]
+    assert datasheet_reader._on_words([113, 600, 887, 618], twice) == [113, 600, 887, 618]          # which of the two is not known
+    assert datasheet_reader._on_words([113, 868, 887, 884], twice) == [113, 880, 887, 895]
+
+
+def test_a_raised_digit_is_the_digit_the_page_has():
+    import pdf_pages
+    assert pdf_pages._plain("IO16\u00b3 27") == list("io16327")
+    assert datasheet_reader.on_page("x" * 80 + " IO163 27 I/O GPIO16", "IO16\u00b3 27 I/O")
+
+
 def test_the_words_of_a_real_page_are_found_where_they_stand():
     import pathlib
     pdf = next(iter(sorted(pathlib.Path(__file__).resolve().parent.parent.glob("examples/*/altium/Outputs/Documentation/*.pdf"))), None)

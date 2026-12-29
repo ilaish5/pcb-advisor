@@ -13,6 +13,7 @@ stdin: {"pdf", "job", ...}   stdout: {"result": ...} or {"error": words}
 import json
 import pathlib
 import sys
+import unicodedata
 
 PAGE_PX = 1500                 # the long side of a page picture
 THUMB_PX = 420
@@ -76,6 +77,11 @@ def crop(doc, number, box, path, px=2200):
     return path
 
 
+def _plain(text):
+    """Letters and digits in lower case; a raised 2 is a 2, as the text of a PDF has it."""
+    return [c for c in unicodedata.normalize("NFKC", str(text)).lower() if c.isalnum()]
+
+
 def _words(page):
     """(the page's letters and digits in lower case, the character index of each) for finding a quote whatever the spaces and line breaks."""
     tp = page.get_textpage()
@@ -83,7 +89,7 @@ def _words(page):
     text = tp.get_text_range(0, n) if n else ""
     if len(text) != n:                # the text and the character list of pdfium differ: no place can be trusted
         return tp, "", []
-    pairs = [(low, i) for i, c in enumerate(text) for low in c.lower() if low.isalnum()]
+    pairs = [(low, i) for i, c in enumerate(text) for low in _plain(c)]
     return tp, "".join(c for c, _ in pairs), [i for _, i in pairs]
 
 
@@ -95,8 +101,9 @@ def find_boxes(doc, wants):
         if number not in pages:
             pages[number] = _words(page) if not page.get_rotation() else (None, "", [])
         tp, text, at = pages[number]
-        want = "".join(c for c in str(quote).lower() if c.isalnum())
-        spots, start = [], text.find(want) if len(want) >= 8 else -1
+        want = "".join(_plain(quote))
+        sure = len(want) >= 8 or (len(want) >= 6 and text.count(want) == 1)
+        spots, start = [], text.find(want) if sure else -1
         left, bottom, right, top = page.get_cropbox()
         while start >= 0 and len(spots) < 60:
             rects = [tp.get_charbox(i) for i in at[start:start + len(want)]]

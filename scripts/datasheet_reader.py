@@ -16,6 +16,7 @@ import pathlib
 import re
 import subprocess
 import sys
+import unicodedata
 
 import oscompat
 
@@ -78,7 +79,7 @@ def place_boxes(path, rows, habit=False):
     """Read each row's box the way this engine wrote it. Engines differ: some give a box down-across instead of across-down (Gemini's own
     habit). Where the quoted words really stand on the page settles it, once for the whole reading: a single row proves nothing, since a box may
     rightly mark a drawing while the quote is the sentence beside it. No words to go by (a scan): the habit the engine showed on the test
-    picture (True: down-across). A row with no usable box gets the place of its words."""
+    picture (True: down-across). A row with no usable box, or one on the wrong line, gets the place of its words."""
     spots = pdf(path, "boxes", wants=[[r["page"], r["quote"]] for r in rows]) if rows else []
     turned = straight = 0
     for r, found in zip(rows, spots):
@@ -89,9 +90,21 @@ def place_boxes(path, rows, habit=False):
     for r, found in zip(rows, spots):
         if flip:
             r["box"] = _turn(r.get("box"))
-        if found and not _box(r.get("box")):
-            r["box"] = found[0]
+        if found:
+            r["box"] = _on_words(_box(r.get("box")), found)
     return {"turned": turned, "straight": straight, "flipped": flip}
+
+
+def _on_words(box, found):
+    """The box, moved to the quoted words when it was meant for them and stands on another line. An engine estimates the rows of a long table: agy was three
+    rows off at the end of the ESP32 module's. A box many lines high marks a drawing, and one that holds the words is right already."""
+    if box is None:
+        return found[0]
+    x0, y0, x1, y1 = min(found, key=lambda s: _off(box, s))
+    if y0 >= box[1] - 3 and y1 <= box[3] + 3 or box[3] - box[1] > 5 * (y1 - y0) or (len(found) > 1 and _off(box, (x0, y0, x1, y1)) > 25):
+        return box
+    beside = x1 < box[0] or x0 > box[2]
+    return [x0 if beside else min(x0, box[0]), y0 - 3, x1 if beside else max(x1, box[2]), y1 + 3]
 
 
 def _turn(box):
@@ -131,7 +144,7 @@ def pick_pages(texts, package="", limit=MAX_PAGES):
 # ---------------------------------------------------------------- the proof
 
 def _norm(t):
-    return re.sub(r"[^a-z0-9µ]+", "", str(t).lower().replace("μ", "µ"))
+    return re.sub(r"[^a-z0-9µ]+", "", unicodedata.normalize("NFKC", str(t)).lower().replace("μ", "µ"))
 
 
 def on_page(text, quote):
