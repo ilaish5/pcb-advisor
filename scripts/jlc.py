@@ -126,12 +126,15 @@ def _parse_library_type(c):
 
 
 def _parse_datasheet_url(c):
-    if c.get("datasheet_url"):
-        return c["datasheet_url"]
+    """The part's datasheet link, or "" ("--" is how JLC says it has none)."""
+    url = str(c.get("datasheet_url") or "").strip()
+    if url.startswith("http"):
+        return url
     access_id = c.get("dataManualFileAccessId")
     if access_id:
         return f"https://jlcpcb.com/api/file/downloadByFileSystemAccessId/{access_id}"
-    return c.get("dataManualUrl") or ""
+    url = str(c.get("dataManualUrl") or "").strip()
+    return url if url.startswith("http") else ""
 
 
 def _parse_price_breaks(c):

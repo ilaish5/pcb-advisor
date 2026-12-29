@@ -1269,6 +1269,7 @@ function chatErrorCard(err) {
     const at = chatResetAt(err.retry_at);
     return card('Your Claude plan limit is reached' + (at ? `; it resets at ${esc(at)}` : '') + '.', settings('Switch engine'));
   }
+  if (err.kind === 'model_unavailable') return card('Your account cannot use the chosen AI model. Pick another one in Settings › Engine, then press Retry.', settings('Choose a model'));
   return '';
 }
 function renderComposer() {

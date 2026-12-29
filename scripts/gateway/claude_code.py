@@ -236,6 +236,12 @@ class _Turn:
         return text, meta, ""
 
 
+# The CLI's own aliases: each one is the newest model of its family, so a new release needs no change here. A full name
+# (claude-opus-5-6) works too, through config.json: agent.providers.claude_code.model
+MODELS = [{"id": "sonnet", "name": "Sonnet (newest)"}, {"id": "opus", "name": "Opus (newest)"},
+          {"id": "fable", "name": "Fable (newest)"}, {"id": "haiku", "name": "Haiku (newest)"}]
+
+
 class ClaudeCodeProvider(Provider):
     id = "claude_code"
     title = "Claude Code CLI"
@@ -321,7 +327,7 @@ class ClaudeCodeProvider(Provider):
         d = super().describe()
         cfg = self.config.get("tools") or {}
         set_keys = [k for k, _ in TOOL_FLAGS if cfg.get(k) is not None]
-        d["models"] = [{"id": "opus", "name": "Opus"}, {"id": "sonnet", "name": "Sonnet"}]
+        d["models"] = [dict(m) for m in MODELS]
         d["tools"] = ", ".join(f"{k}={cfg[k]}" for k in set_keys) if set_keys \
             else "the CLI's own settings"
         return d

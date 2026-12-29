@@ -443,7 +443,10 @@ def prepare(project, fetch=True, refresh=False, fetcher=None, kicad_fetcher=None
                 e["issues"].append(f"footprint lock {line['footprint_lock']} not kept: {why}; built as a design change")
         if got is None and lcsc:
             dest = lib / "easyeda" / lcsc
-            if fetch and (refresh or not (dest / "lib.kicad_sym").exists()):
+            # a shipped example comes without its 3D files (tools/pack_example.py): the last build names one that is not here, so fetch again
+            had = ((last.get("manifest") or {}).get(key) or {}).get("step") or ""
+            lost_3d = had.startswith(f"easyeda/{lcsc}/") and not (lib / had).exists()
+            if fetch and (refresh or lost_3d or not (dest / "lib.kicad_sym").exists()):
                 ok, msg = fetcher(lcsc, dest)
                 if not ok:
                     e["issues"].append(f"EasyEDA {lcsc}: {msg}")

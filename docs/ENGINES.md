@@ -51,16 +51,20 @@ python pcb.py engines                                  # what is installed and r
 python pcb.py config agent.provider antigravity        # or: claude_code
 ```
 
-Model choice. The defaults are Claude `sonnet` and Antigravity `gemini-4-hydrogen-high` (Gemini 4 Hydrogen): the
-tool is built to work on them. For more accuracy pick a stronger one in Settings > Model (the list comes from
-the engine) or here:
+### Choosing a model
+
+Open Settings > Engine > Model. New models need no update of this tool:
+
+- **Claude Code** offers Sonnet (the default), Opus, Fable and Haiku. Each one is always the newest model of its family. What
+  your plan includes can differ: Fable, for example, may need usage credits.
+- **Antigravity** shows the list your own account gets from `agy models`, read again every hour. The default is
+  `gemini-4-hydrogen-high`. If Google retires it, `agy` picks its own default.
+
+If your account cannot use the chosen model, the chat says so and links to Settings. To pin one exact model, set its full name:
 
 ```powershell
-# Claude Code: a model name or alias, empty = the CLI default
-python pcb.py config agent.providers.claude_code.model opus
-
-# Antigravity: a name from `agy models`, empty = the CLI default
-python pcb.py config agent.providers.antigravity.model gemini-4-argon-high
+python pcb.py config agent.providers.claude_code.model claude-opus-5-6
+python pcb.py config agent.providers.antigravity.model <a name from "agy models">
 ```
 
 **Antigravity: set either `model` or `effort`, not both.** The model name already contains the level

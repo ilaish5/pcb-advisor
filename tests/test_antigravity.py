@@ -221,3 +221,35 @@ def test_the_model_list_skips_the_banner_and_takes_new_models(home, monkeypatch)
     monkeypatch.setattr(antigravity, "_AGY_MODELS_CACHE", None)                  # a new server run
     gateway.provider("antigravity").describe()
     assert len(calls) == 2
+
+
+def test_the_model_list_is_read_in_other_column_forms():
+    assert [m["id"] for m in antigravity.parse_models("Fetching available models...\n\ngemini-4-neon-high   Gemini 4 Neon (High)\nclaude-opus-5-5-high\nDone.\n")] \
+        == ["gemini-4-neon-high", "claude-opus-5-5-high"]
+
+
+def test_the_model_list_is_read_again_after_an_hour_and_a_failed_read_keeps_it(home, monkeypatch):
+    answers = [[{"id": "a-1", "name": "A"}], [{"id": "b-1", "name": "B"}], []]
+    monkeypatch.setattr(antigravity, "_AGY_MODELS_CACHE", None)
+    monkeypatch.setattr(antigravity, "list_models", lambda cmd: answers.pop(0))
+    clock = [1000.0]
+    monkeypatch.setattr(antigravity.time, "monotonic", lambda: clock[0])
+
+    def ids():
+        return [m["id"] for m in gateway.provider("antigravity").describe()["models"]]
+    assert ids() == ["a-1"] and ids() == ["a-1"]
+    clock[0] += antigravity.MODELS_TTL + 1
+    assert ids() == ["b-1"]
+    clock[0] += antigravity.MODELS_TTL + 1
+    assert ids() == ["b-1"]
+
+
+def test_a_shipped_default_that_google_retired_leaves_the_choice_to_agy(home, monkeypatch):
+    import workspace
+    listed = [{"id": "gemini-5-new-high", "name": "New"}]
+    monkeypatch.setattr(antigravity, "_AGY_MODELS_CACHE", listed)
+    _, seen = _run(monkeypatch)
+    assert "--model" not in seen["argv"]
+    workspace.set_value("agent.providers.antigravity.model", "gemini-3-chosen-high")      # the student's own choice is never swapped
+    _, seen = _run(monkeypatch)
+    assert seen["argv"][seen["argv"].index("--model") + 1] == "gemini-3-chosen-high"

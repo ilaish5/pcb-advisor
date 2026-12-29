@@ -302,3 +302,14 @@ def test_exit_code_counts_only_at_the_start_of_the_output():
     assert _result_failed({"is_error": True, "content": "x"})
     assert not _result_failed({"content": "Reset reasons:\nExit code 2: watchdog reset\nok"})
     assert not _result_failed({"content": "Exit code 0\nfine"})
+
+
+def test_a_model_the_account_cannot_use_has_its_own_kind():
+    for text in ("There's an issue with the selected model (claude-nonexistent-9). It may not exist or you may not have access to it.",
+                 "Fable 5.2 requires usage credits. Switch to another model to continue.", "unknown model gemini-9", "model gemini-4-x-high is not available"):
+        assert events.classify(text)[0] == "model_unavailable", text
+    assert events.classify("the 3D part could not be read")[0] == "engine_error"
+
+
+def test_claude_offers_the_newest_of_every_family(home):
+    assert [m["id"] for m in gateway.provider("claude_code").describe()["models"]] == ["sonnet", "opus", "fable", "haiku"]

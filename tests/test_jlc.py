@@ -237,3 +237,8 @@ def test_an_out_of_stock_exact_mpn_is_still_returned(home):
 def test_a_count_prefix_is_dropped_when_rewording():
     assert jlc._rephrasings("2xAAA battery holder")[0] == "AAA battery holder"
     assert jlc._rephrasings("4xAA") == ["AA"]
+
+
+def test_a_part_without_a_datasheet_has_no_link():
+    assert jlc._parse_datasheet_url({"dataManualUrl": "--"}) == "" and jlc._parse_datasheet_url({"datasheet_url": "--"}) == ""
+    assert jlc._parse_datasheet_url({"dataManualUrl": "https://x/a.pdf"}) == "https://x/a.pdf"

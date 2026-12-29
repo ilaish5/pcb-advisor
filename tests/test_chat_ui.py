@@ -82,7 +82,7 @@ def test_a_denied_command_is_a_card_with_allow_and_retry_or_an_explanation():
 
 def test_every_error_kind_has_its_card_or_is_drawn_as_a_partial_turn():
     card = body("function chatErrorCard(", "function renderComposer(")
-    for kind in ("not_logged_in", "not_installed", "usage_limit"):
+    for kind in ("not_logged_in", "not_installed", "usage_limit", "model_unavailable"):
         assert f"'{kind}'" in card, kind
     for kind in ("idle_timeout", "total_timeout", "stopped"):
         assert f"'{kind}'" in body("const CHAT_PARTIAL", "const chatIsPartial"), kind

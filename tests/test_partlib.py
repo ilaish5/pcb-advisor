@@ -251,6 +251,16 @@ def test_prepare_manifest_sharing_and_missing(proj, home):
     assert json.loads((home / "projects" / proj / "library" / "manifest.json").read_text()) == m
 
 
+def test_a_part_whose_3d_file_is_gone_is_fetched_again(proj, home):
+    """A shipped example is packed without its 3D files: the first library build brings them back, once."""
+    m = prep(proj, fetcher=fake_fetch([]))
+    step = home / "projects" / proj / "library" / m["R1"]["step"]
+    shutil.rmtree(step.parent)
+    calls = []
+    m = prep(proj, fetcher=fake_fetch(calls))
+    assert "C100" in calls and "C200" not in calls and step.exists() and m["R1"]["step"].endswith("R0603_FAKE.step")
+
+
 def test_build_specs_and_part_fixes(proj, home):
     prep(proj, fetcher=fake_fetch([]))
     b = home / "projects" / proj / "library" / "build"

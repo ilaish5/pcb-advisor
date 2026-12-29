@@ -7,7 +7,7 @@ import urllib.parse
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 ERROR_KINDS = ("not_installed", "not_logged_in", "usage_limit", "stopped",
-               "idle_timeout", "total_timeout", "engine_error")
+               "idle_timeout", "total_timeout", "model_unavailable", "engine_error")
 
 
 def _clip(s, n=80):
@@ -63,6 +63,12 @@ def label(tool_name, tool_input=None):
     return _clip(name) or "Working"
 
 
+# the chosen model is not one this account can use (a retired or misspelled name, or a model the plan does not include)
+_NO_MODEL = re.compile(r"issue with the selected model|requires usage credits|switch to another model"
+                       r"|(?:unknown|invalid|unsupported|unrecogni[sz]ed) model\b"
+                       r"|\bmodel\b[^\n]{0,80}\b(?:not found|not available|unavailable|does not exist|is not supported|no longer available)", re.I)
+
+
 def classify(text="", stderr="", returncode=None):
     """(error_kind, retry_at_iso_or_None) from the engine's words. Order matters: a
     login problem and a limit are told apart before the generic fallback."""
@@ -80,6 +86,8 @@ def classify(text="", stderr="", returncode=None):
             except (ValueError, OverflowError, OSError):
                 retry = None
         return "usage_limit", retry
+    if _NO_MODEL.search(blob):
+        return "model_unavailable", None
     return "engine_error", None
 
 

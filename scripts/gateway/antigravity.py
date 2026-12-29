@@ -10,28 +10,32 @@ Differences from Claude Code:
     --effort, which has no Claude Code equivalent.
 """
 import json
+import re
 import shutil
 import subprocess
 import time
 
 import oscompat
+import workspace
 
 from . import events, stream
 from .base import Provider, Request, Result
 
 
-_AGY_MODELS_CACHE = None          # the models this agy listed, read once per server run
+_AGY_MODELS_CACHE = None          # the models this agy listed
+_AGY_MODELS_AT = 0.0              # when (time.monotonic)
+MODELS_TTL = 3600                 # read again after an hour, so a model Google adds shows up without a restart
+_MODEL_ID = re.compile(r"^[a-z][\w.]*(?:-[\w.]+)+$", re.I)
 
 
 def parse_models(out):
-    """`agy models` lines are "<id>\t<name>"; anything else (e.g. "Fetching available models...") is not a model."""
+    """`agy models` lines are "<id>\t<name>". Columns split by spaces and a bare id are read too, in case a version prints those;
+    anything else (e.g. "Fetching available models...") is not a model."""
     models = []
     for line in (out or "").splitlines():
-        if "\t" not in line:
-            continue
-        mid, _, name = line.partition("\t")
-        mid, name = mid.strip(), name.strip()
-        if mid and " " not in mid:
+        cols = re.split(r"\t+|\s{2,}", line.strip(), maxsplit=1)
+        mid, name = cols[0].strip(), (cols[1].strip() if len(cols) > 1 else "")
+        if mid and " " not in mid and ("\t" in line or _MODEL_ID.match(mid)):
             models.append({"id": mid, "name": name or mid})
     return models
 
@@ -76,14 +80,21 @@ class AntigravityProvider(Provider):
         return True, ""
 
     def describe(self):
-        global _AGY_MODELS_CACHE
+        global _AGY_MODELS_CACHE, _AGY_MODELS_AT
         d = super().describe()
-        if not _AGY_MODELS_CACHE:
-            # read once per server run (models Antigravity adds show up after a restart);
-            # a failed listing is not kept, so the next page load tries again
-            _AGY_MODELS_CACHE = list_models(self.config.get("command", "agy")) or None
+        if not _AGY_MODELS_CACHE or time.monotonic() - _AGY_MODELS_AT > MODELS_TTL:
+            # a failed listing is not kept (the next page load tries again) and never replaces a good one
+            _AGY_MODELS_CACHE = list_models(self.config.get("command", "agy")) or _AGY_MODELS_CACHE
+            _AGY_MODELS_AT = time.monotonic()
         d["models"] = list(_AGY_MODELS_CACHE or [])
         return d
+
+    def _retired_default(self, model):
+        """Whether `model` is the default this tool ships with and the list agy gave no longer has it. Nobody chose that name, so
+        agy's own default answers instead of an error. A model the student chose is never swapped."""
+        listed = {m["id"] for m in _AGY_MODELS_CACHE or []}
+        shipped = workspace.defaults()["agent"]["providers"][self.id].get("model")
+        return bool(listed and model == shipped and model not in listed)
 
     def _argv(self, request, model):
         """The exact command line. The prompt is NOT in it: it goes on stdin.
@@ -284,6 +295,8 @@ class AntigravityProvider(Provider):
 
         cmd = self.config.get("command", "agy")
         model = request.model or self.config.get("model") or ""
+        if self._retired_default(model):
+            model = ""
         argv, dropped = self._argv(request, model)
         meta = {"dropped": dropped} if dropped else {}
         line = json.dumps({"event": "user",
