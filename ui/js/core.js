@@ -308,7 +308,7 @@ function render(force) {
   if (!S) return;
   if (uiPressed && !force) return;
   // Never rebuild what is under an open menu, the palette or a dialog. A forced render that had to wait runs afterwards.
-  if (uiBusy()) { pendingRender = pendingRender || !!force; return; }
+  if (uiBusy()) { pendingRender = pendingRender || !!force; if (typeof dockRender === 'function') dockRender(force); return; }
   if (pendingRender) { force = true; pendingRender = false; }
   // The selection (sel) is not part of the centre key: select() marks rows and the drawing itself, so a poll after a
   // click must not rebuild the sheet (that reset the schematic and PCB zoom).
@@ -324,6 +324,7 @@ function render(force) {
 // go('workspace', 'bom') or go('bom') shows a stage in the main sheet; go('sources') a page. See shell.js.
 // select(key) marks a part and opens the inspector; it leaves bom, sch and pcb where they are.
 function select(key, goSch) {
+  if (typeof dockLeave === 'function') dockLeave();
   sel = key;
   if (goSch) {
     if (sideView() !== 'sch') go('workspace', 'sch');

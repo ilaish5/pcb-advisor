@@ -148,7 +148,7 @@ async function mpPaint(line, kind) {
   const token = ++mpToken;
   mpDispose();
   mpCur = {line, kind};
-  mpDlg.innerHTML = mpFrame(row, kind, '<p class="muted mp-loading">Loading...</p>');
+  dlgPaint(mpDlg, mpFrame(row, kind, '<p class="muted mp-loading">Loading...</p>'));
   const set = html => { if (token === mpToken && mpDlg) mpDlg.querySelector('.mp-body').innerHTML = html; };
   const get = k => api('/api/library/preview?' + q({line, kind: k}), undefined, {soft: true});
   try {
@@ -192,6 +192,12 @@ async function mpPaint(line, kind) {
     set(`<p class="warn-t">${esc(e.message || 'The preview could not be shown')}</p>`);
   }
 }
+/* what the window shows, in words, for the chat opened beside it */
+function mpScreen() {
+  const row = (S.library || []).find(r => r.line === (mpCur || {}).line) || {}, body = mpDlg && mpDlg.querySelector('.mp-body'), l = lineByKey(row.line);
+  const ref = (l && l.refs && l.refs[0]) || '';
+  return {title: `${MP_TITLE[(mpCur || {}).kind] || 'Model'} of ${ref || row.line || 'the part'}`, part: ref, text: body ? body.innerText : ''};
+}
 function mpOpen(line, kind) {
   if (!(S.library || []).some(r => r.line === line)) return;
   if (!mpDlg) {
@@ -208,6 +214,7 @@ function mpOpen(line, kind) {
     document.body.appendChild(dlg);
     mpDlg = dlg;
     dlg.showModal();
+    chatDock(dlg, {read: mpScreen});
   }
   mpPaint(line, kind);
 }

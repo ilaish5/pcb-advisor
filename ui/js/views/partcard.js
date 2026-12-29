@@ -137,7 +137,7 @@ function pcHTML(d) {
 function pcPaint() {
   const {dlg, d} = pcOpen, plan = dlg.querySelector('.pc-plan'), side = dlg.querySelector('.pc-side-panel'), keep = [plan && plan.scrollTop, side && side.scrollTop], shut = side && [...side.querySelectorAll('details')].map(x => x.open);
   const same = dlg.dataset.view === (pcOpen.pin || '');
-  dlg.innerHTML = pcHTML(d);
+  dlgPaint(dlg, pcHTML(d));       // the chat may be open in this window: it stays
   dlg.dataset.view = pcOpen.pin || '';
   if (plan) dlg.querySelector('.pc-plan').scrollTop = keep[0];
   if (side && same) { const s = dlg.querySelector('.pc-side-panel'), now = s.querySelectorAll('details'); if (shut.length === now.length) now.forEach((x, i) => { x.open = shut[i]; }); s.scrollTop = keep[1]; }
@@ -152,6 +152,21 @@ function pcWatch() {        // while the agent reads: ask again every few second
     try { const d = await api(`/api/part-card?line=${encodeURIComponent(at.d.line)}&ref=${encodeURIComponent(at.d.ref)}`, undefined, {soft: true}); if (pcOpen === at && d && !d.error) { const was = at.d.state; at.d = d; if (JSON.stringify([was, d.say]) !== JSON.stringify([d.state, at.said])) { at.said = d.say; pcPaint(); } if (d.state === 'read') refresh(true); } } catch (e) { /* the next try */ }
     pcWatch();
   }, 3000);
+}
+/* what the window shows, in words, for the chat opened beside it */
+function pcScreen() {
+  const {d, pin, dlg} = pcOpen, note = dlg.querySelector('.note')?.cloneNode(true), p = pin && d.pins.find(x => x.num === pin);
+  if (note) note.querySelectorAll('button').forEach(b => b.remove());       // the words, not the buttons' names: "I looked, the pins match" is not a fact
+  const row = x => `${x.num} ${x.name}: ${x.wired ? 'net ' + x.net + (x.to.length ? ' with ' + [...new Set(x.to.map(t => t.ref))].slice(0, 12).join(', ') : '') : 'not connected'}${x.result ? '; ' + PC_RESULT[x.result][1] : ''}`;
+  const need = n => `${PC_NEED[n.status][1]}: pin ${n.pins.join(', ')}, page ${n.page}: ${n.say}${n.words ? ' (' + n.words + ')' : ''}`;
+  return {title: `Pin plan of ${d.ref}${p ? ', pin ' + p.num : ''}`, part: d.ref, text: [note ? 'Message at the top: ' + note.textContent.trim().replace(/\s+/g, ' ') : '',
+    d.doc ? `Datasheet: ${d.doc.name}` : '', p ? `The student clicked pin ${row(p)}` : '', 'Pins on the schematic, and what the datasheet reading says:', ...d.pins.map(row), d.needs.length ? 'What the datasheet asks to connect:' : '', ...d.needs.map(need)].filter(Boolean).join('\n')};
+}
+/* the project changed under the window (a card approved in the chat beside it): the same card, read again */
+async function pcAgain() {
+  const at = pcOpen;
+  if (!at) return;
+  try { const d = await api(`/api/part-card?line=${encodeURIComponent(at.d.line)}&ref=${encodeURIComponent(at.d.ref)}`, undefined, {soft: true}); if (pcOpen === at && d && !d.error && JSON.stringify(d) !== JSON.stringify(at.d)) { at.d = d; at.said = d.say; pcPaint(); pcWatch(); } } catch (e) { /* what is on screen stays */ }
 }
 async function pcShow(key, pin) {
   if (pcOpen) return;
@@ -173,6 +188,7 @@ async function pcShow(key, pin) {
   dlg.tabIndex = -1;
   document.body.appendChild(dlg);
   dlg.showModal();
+  chatDock(dlg, {read: pcScreen, changed: pcAgain});
   dlg.focus();
   pcWatch();
 }
@@ -194,7 +210,8 @@ onAct('part-card-waive', async (el, d) => {
   if (!d.undo && !reason) return;
   await pcTake(await api('/api/part-card/not-needed', {line: c.line, ref: c.ref, need: d.need, reason}));
 });
-onAct('part-card-ask', (el, d) => { if (pcOpen) pcOpen.dlg.close(); ACTIONS['ask-agent'](el, d); });
+onAct('part-card-ask', (el, d) => { if (pcOpen && !dock.open) pcOpen.dlg.close();       // with the chat already open beside the plan, the answer comes there
+  ACTIONS['ask-agent'](el, d); });
 onAct('part-card-file', async (el) => { const line = pcOpen.d.line; pcOpen.dlg.close(); await ACTIONS['datasheet-file'](el, {line}); });
 onAct('part-card-compare', async () => { const line = pcOpen.d.line; pcOpen.dlg.close(); await pinsConfirm(line); });
 /* the student's own word, with the page they looked at: the same record Confirm pins writes. A page the server cannot take as evidence goes to that dialog, which asks why. */
