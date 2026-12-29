@@ -124,6 +124,9 @@
       }
     }
   },
+  "datasheet_reading": {
+    "auto": true
+  },
   "engineering_defaults": {
     "layers": 2,
     "copper_oz": 1.0,

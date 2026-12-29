@@ -18,7 +18,9 @@ A finding without a datasheet page is not a finding; it is a question to the stu
 ## Steps
 1. Get the real data, not a screenshot: the SchDoc/PrjPcb in the student's local project, or the PcbDoc netlist after ECO
    (pads carry nets). If you only have an image, say so and mark every finding "from image, unverified".
-2. List the active parts (ICs, regulators, connectors with signals). For each, find its datasheet in the project's `sources/`
+2. Start from `datasheet_requirements_open` in CURRENT STATE: what the datasheets ask for and the sheet lacks, already with a page. Check each
+   against the circuit before you call it a finding. It covers only the pages that were read, so the review below still goes over every part.
+   List the active parts (ICs, regulators, connectors with signals). For each, find its datasheet in the project's `sources/`
    (general documents are in `<repo>/shared/datasheets/`). No datasheet:
    fetch it yourself (rule 11: `jlc.py part` for its `datasheet_url`, then `sources.py get`); only when no link
    works, name the missing datasheet and skip that part. Never review from memory.

@@ -34,7 +34,7 @@ const url = process.argv[2];
     }));
   };
   const a = await look();
-  if (a.lead.trim() !== 'Nothing more here until the board is finished: Route the 3 open nets') problems.push('top line: "' + a.lead + '"');
+  if (a.lead.trim() !== 'The board is not finished yet: Route the 3 open nets') problems.push('top line: "' + a.lead + '"');
   if (!a.steps[0].done) problems.push('the zip exists but step 1 is not shown as done: ' + a.steps[0].text);
   if (a.steps[1].done || a.steps[2].done) problems.push('a JLC step shown as done');
   if (!a.steps[1].outside || !a.steps[2].outside) problems.push('steps 2-3 are not marked as outside the app');

@@ -77,6 +77,7 @@ function libPinsState(r) {
   if (st === 'accepted') return ['ok', 'Pins accepted by you (no datasheet pin table checked them)'];
   if (st === 'verified') {
     const ev = l.pins_evidence;
+    if (l.pins_basis === 'agent_read' && ev) return ['ok', `Pins checked by the agent on the datasheet: ${ev.pins_compared} of ${ev.symbol_pins} pins are the same, ${ev.doc} page ${ev.page}`];
     if (l.pins_basis === 'datasheet' && ev) return ['ok', `Pins verified against the datasheet pin table: ${ev.pins_compared} of ${ev.symbol_pins} pins compared, ${ev.doc} page ${ev.page}`];
     return ['no', 'Pins match the library symbol only: no datasheet pin table checked them, so this is not a verification'];
   }
@@ -367,6 +368,9 @@ function setAgentHTML(c) {
       ['ask', 'Ask me for every change'],
       ['important', 'Ask for anything that changes the design or the build'],
       ['auto', 'Do everything except ordering and deleting']], (c.agent && c.agent.autonomy) || 'important'), {id: 'set-autonomy'}) +
+    setRow('Read datasheets', setSel('set-dsread', 'data-set="datasheet_reading.auto"', [
+      ['on', 'By itself, when a part is wired'],
+      ['off', 'Only when I ask']], ((c.datasheet_reading || {}).auto === false) ? 'off' : 'on'), {id: 'set-dsread'}) +
     doctorHTML() +
     setRow('Language', setSel('set-language', 'data-set="user.language"', PG_LANGS, lang), {id: 'set-language'}) +
     setRow('Your name', `<input id="set-name" class="in" data-set="user.name" value="${esc((c.user && c.user.name) || '')}" autocomplete="off">`, {id: 'set-name'});

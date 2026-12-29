@@ -463,7 +463,8 @@ def _bom(project, write):
         # a conflict of names alone (verify_part): the tag says so; it stays a mismatch with its own look everywhere
         l["pins_names_only"] = l["pins_status"] == "mismatch" and bool(l["pins_issues"]) and (entry or {}).get("names_only") == l["pins_issues"]
         l["pins_basis"] = pins_basis(project, l, entry, l["pins_status"])
-        l["pins_evidence"] = (pins_evidence(project, l, entry)[0] if l["pins_status"] == "verified" and l["pins_basis"] == "datasheet" else None)
+        l["pins_evidence"] = (None if l["pins_status"] != "verified" else pins_evidence(project, l, entry)[0] if l["pins_basis"] == "datasheet"
+                              else entry["agent_read"]["evidence"] if l["pins_basis"] == "agent_read" else None)
         l["pin_decision"] = _decision_view(project, l, entry) if l["pins_status"] == "accepted" else None
         l["on_sheet"] = sorted({sheets[r][0] + ":" + (sheets[r][1] or "") for r in l.get("refs", []) if r in sheets})
         if l["on_sheet"] and (l["library_entry"] or {}).get("issues") == NO_SHEET_PINS:
@@ -4178,9 +4179,14 @@ def _model_verdict(project, line):
 
 
 def pins_basis(project, line, entry, status):
-    """What a "verified" pin state stands on: "datasheet" (pin-table pass), "library_model" (pin_model), "" when it is not verified."""
+    """What a "verified" pin state stands on: "datasheet" (pin-table pass), "agent_read" (the agent looked at the datasheet's pages,
+    part_card.py), "library_model" (pin_model), "" when it is not verified."""
     if status != "verified":
         return ""
+    note = _agent_note(project, line, entry)
+    if note and note["verdict"] == "match" and not (passed_by_table(entry) and entry.get("checked_pins") in (None, sheet_pins_digest(project, line))
+                                                    and pins_evidence(project, line, entry)[0]):
+        return "agent_read"
     return "datasheet" if passed_by_table(entry) or not all(is_simple_ref(r) for r in line.get("refs") or [""]) else "library_model"
 
 
@@ -4227,6 +4233,29 @@ def pins_status(line, entry, project=None, wired=None, check_wired=True):
     import pin_decisions
     if check_wired and project and line.get("refs") and not (set(line["refs"]) & (wired_refs(project) if wired is None else wired)):
         return _silent_pins(line, unwired=True)
+    st, why = _status_without_agent(project, line, entry, pin_decisions)
+    note = _agent_note(project, line, entry) if st in ("unverified", "mismatch", "not_checked", "verified") else None
+    if not note or str((entry or {}).get("issues") or "").startswith("you marked pin"):
+        return st, why
+    ev = note["evidence"]
+    if st == "verified" and not (_model_basis(line, entry) and note["verdict"] == "conflict"):
+        return st, why                # the pin table itself says so, or the reading agrees with the library model
+    if note["verdict"] == "match":    # against a conflict of the text check it takes two readings
+        return ("verified", "") if st != "mismatch" or note.get("readings", 1) > 1 else (st, why)
+    if note["verdict"] == "conflict":
+        return "mismatch", f"the agent read {ev['doc']} twice: {note['issues']}"
+    return (st, why) if st == "mismatch" else ("unverified", f"the agent read {ev['doc']}: {note['issues']}")
+
+
+def _agent_note(project, line, entry):
+    """The agent's reading of the datasheet while it still speaks of these pins and this file (part_card.standing), or None."""
+    if not project or not (entry or {}).get("agent_read"):
+        return None
+    import part_card
+    return part_card.standing(project, line, entry)
+
+
+def _status_without_agent(project, line, entry, pin_decisions):
     acc, note = pin_decisions.state(project, line, entry)
     st, why = _pins_status(line, entry, project, bool(acc))
     if note and st in ("unverified", "mismatch"):
@@ -4575,6 +4604,8 @@ def recheck_stale_pins(project):
                 print(f"(pin check of {l['key']} failed: {exc})")
                 continue
             done.append({"line": l["key"], "refs": l.get("refs", []), "verify": r.get("verify")})
+        import part_card
+        part_card.sweep(project)
     except Exception as exc:            # noqa: BLE001 - the sheet is written; the parts stay unverified
         print(f"(pin re-check failed: {exc})")
     return done
@@ -4607,7 +4638,7 @@ def pins_waiting_lines(project, lines=None):
         st = l.get("pins_status")
         if st in ("accepted", "not_applicable"):
             continue
-        if st == "verified" and l.get("pins_basis") == "datasheet" and l.get("pins_evidence"):
+        if st == "verified" and l.get("pins_basis") in ("datasheet", "agent_read") and l.get("pins_evidence"):
             continue
         out.append(l)
     return out
@@ -4685,6 +4716,8 @@ def _checked_outcome(line, entry):
     st = line.get("pins_status") or ""
     if passed_by_table(entry):
         out = ("verified", "pins verified")
+    elif st == "verified" and line.get("pins_basis") == "agent_read":
+        out = ("verified", "pins checked by the agent on the datasheet's pages")
     elif entry.get("verify") == "mismatch":
         out = ("accepted", "conflicts with the datasheet, your accept stands") if st == "accepted" else ("mismatch", "pins conflict")
     elif st == "accepted" or entry.get("accepted"):
@@ -4731,6 +4764,8 @@ def recheck_pins(project):
     ran = [{"line": m["line"], "refs": (_line_of(project, m["line"]).get("refs") or [m["ref"]]), "datasheet": m["name"]}
            for m in auto_attach(project)["matched"]]           # a document that arrived by hand: linked and checked first
     rows = pins_to_resolve(project, verify_new=True, checked=ran)
+    import part_card
+    part_card.sweep(project)
     ran = list({c["line"]: c for c in ran}.values())          # a part linked just now and checked again in the loop: once
     fresh = {l["key"]: l for l in bom(project, write=False)}
     lib = library_parts(project)
@@ -5325,6 +5360,8 @@ def attach_datasheet(project, line_or_ref, doc_name, by="student"):
         append(project, "bom-log.jsonl", {"ts": now_ms(), "by": by, "line": line["key"], "changes": {"datasheet": name},
                                           "before": {"datasheet": line.get("datasheet")}})
     res = {"ok": True, "line": line["key"], "refs": line.get("refs", []), "name": name, **_verify_line(project, line["key"])}
+    import part_card
+    part_card.sweep(project)                 # a new datasheet: the agent looks at its pages too
     if res["status"] != "verified":           # the reason as pins_status says it, so the toast and the DFM list read the same
         fresh = _line_of(project, line["key"])
         st2, why = pins_status(fresh, library_parts(project).get(fresh["key"]), project)

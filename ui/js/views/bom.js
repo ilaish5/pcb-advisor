@@ -156,9 +156,10 @@ function bomRow(l) {
   const sub = mpn && mpn !== main ? mpn : maker;
   const sup = bomSupply(l, q, b), st = bomStatus(l), noteTag = bomLibNoteTag(l);
   // N3 (C18): a row in warning colour has one click or one plain line; a status that needs nothing now is not drawn as a warning
-  const stAct = (st.tone === 'warn' || noteTag ? (typeof pinsConfirmBtn === 'function' ? pinsConfirmBtn(l.key, {kind: 'line', size: 'sm'}) : '') : '') +
+  const stAct = (st.tone === 'warn' || noteTag || (l.pins_status === 'mismatch' && typeof pcLine === 'function' && pcLine(l.key)) ? (typeof pinsConfirmBtn === 'function' ? pinsConfirmBtn(l.key, {kind: 'line', size: 'sm'}) : '') : '') +
     (noteTag ? btn('Details', {kind: 'line', size: 'sm', act: 'bom-show-row', line: l.key, title: 'Open this part to see the build note'}) : '');
   const stTone = st.tone === 'warn' && !stAct ? '' : st.tone;
+  if (/^(unverified|mismatch|not_checked)$/.test(l.pins_status) && typeof pcWhy === 'function' && pcWhy(l.key)) st.why = pcWhy(l.key);
   const picked = sel === l.key || (bomDrawer && bomDrawer.line === l.key);
   const orphan = bomOrphan(l);
   const supCell = sup.text ? `<button type="button" class="sup-btn" data-act="sup-open" data-line="${esc(l.key)}" aria-haspopup="dialog" aria-expanded="${bomSupOpen === l.key}" aria-label="${esc(`Supply of ${label}: ${sup.text}. Open the stock and supplier details`)}" title="${esc(sup.title + '. Click for every supplier')}">${tag(sup.text, sup.tone)}</button>` +
@@ -173,8 +174,8 @@ function bomRow(l) {
     <td class="num">${l.dnp ? 'DNP' : q || '—'}</td>
     <td class="c-mdl">${bomModels(l)}</td>
     <td class="c-sup">${supCell}${supExtra}</td>
-    <td class="c-st"><div class="st-stack">${tag(st.text, stTone, st.say + (stTone ? ' Click the Ref to open the details.' : ''))}${stTone && st.why ? `<span class="st-why" title="${esc(st.say)}">${esc(st.why)}</span>` : ''}${noteTag}${stAct}${l.role_finding ? tag('Check qty', 'warn', l.role_finding) : ''}${orphan ? tag('not on any sheet', 'warn', `${label} is on no schematic sheet. If it is not part of the design, delete it (Undo puts it back).`) : ''}</div></td>
-    <td><div class="row-acts">${orphan ? btn('', {icon: 'trash', size: 'sm', title: `Delete ${label} from the BOM`, act: 'bom-delete', line: l.key}) : ''}${btn('', {icon: 'chat', size: 'sm', title: `Ask about ${label}`, act: 'ask-part', line: l.key})}${btn('', {html: BOM_SWAP, cls: 'icon', size: 'sm', title: 'Alternatives', 'aria-label': `Alternatives for ${label}`, act: 'alts', line: l.key})}</div></td></tr>`;
+    <td class="c-st"><div class="st-stack">${tag(st.text, stTone, st.say + (stTone ? ' Click the Ref to open the details.' : ''))}${stTone && st.why ? `<span class="st-why" title="${esc(st.say)}">${esc(st.why)}</span>` : ''}${noteTag}${stAct}${typeof pcMissingBtn === 'function' && !stAct ? pcMissingBtn(l.key) : ''}${l.role_finding ? tag('Check qty', 'warn', l.role_finding) : ''}${orphan ? tag('not on any sheet', 'warn', `${label} is on no schematic sheet. If it is not part of the design, delete it (Undo puts it back).`) : ''}</div></td>
+    <td><div class="row-acts">${typeof pcLine === 'function' && pcLine(l.key) ? btn('', {icon: 'chip', size: 'sm', title: `Pin plan of ${label}: every pin and what the datasheet asks`, act: 'part-card', line: l.key}) : ''}${orphan ? btn('', {icon: 'trash', size: 'sm', title: `Delete ${label} from the BOM`, act: 'bom-delete', line: l.key}) : ''}${btn('', {icon: 'chat', size: 'sm', title: `Ask about ${label}`, act: 'ask-part', line: l.key})}${btn('', {html: BOM_SWAP, cls: 'icon', size: 'sm', title: 'Alternatives', 'aria-label': `Alternatives for ${label}`, act: 'alts', line: l.key})}</div></td></tr>`;
 }
 /* a line to buy with no part number and no supplier code (its row has "Find a part"); C19: two or more get one header button for all */
 function bomNoPn(l, mpn) { return !!qty(l) && l.supply == null && !(String(mpn ?? (l.mpn && !/^[-–—\s]+$/.test(l.mpn) ? l.mpn : '')).trim() || String(l.lcsc || '').trim()); }
@@ -251,7 +252,7 @@ function bomLive() {       // the live lines: the library build in Altium, the s
 }
 function bomTop() {
   const pend = bomPending();
-  return bomLive() + noticeArea('bom', [bomPendingNote(pend), bomCountNote(), bomStockNote(), bomLibNote(), pinsWaitingChip(), libExportHTML()]);
+  return bomLive() + noticeArea('bom', [bomPendingNote(pend), bomCountNote(), bomStockNote(), bomLibNote(), typeof pcFixChip === 'function' ? pcFixChip() : null, pinsWaitingChip(), libExportHTML()]);
 }
 
 /* ---------- the supply card: every supplier's stock and price, the LCSC code and type, when it was checked ----------
@@ -404,12 +405,12 @@ function bomHTML(container) {
       bomPendingBox(pend, 'bom-pend-empty'));
   } else if (!t.lines) {
     // B14 / W3: the one next action. Idea confirmed: ask the agent for the parts (one button). Not confirmed: the header's filled
-    // button goes to the Idea, so this text only says why. An Altium project that is linked can also import its BOM.
+    // button goes to the Idea, and the page's own button asks for the parts now: confirming first is advice, never a gate. An Altium project that is linked can also import its BOM.
     const agreed = !!(S.idea && S.idea.confirmed), linked = bomLinked();
     const text = agreed ? 'The idea is confirmed. The agent proposes the parts from it, and you approve them here.'
-      : 'Confirm the idea first. The agent proposes the parts from it.';
+      : 'Tell the agent what the board does, and it proposes the parts. You can confirm the idea before or after.';
     body = emptyState('No parts yet', text + (linked ? ' Or import the BOM you exported from Altium.' : ''),
-      (agreed ? btn('Propose parts from the idea', {kind: 'pri', act: 'bom-propose-parts', title: 'Ask the agent in the chat to propose the parts for your confirmed idea', ...(typeof pending !== 'undefined' && pending ? {disabled: true, why: 'The agent is already working on a request: it can propose the parts when it has answered.'} : {})}) : '') +
+      (agreed ? btn('Propose parts from the idea', {kind: 'pri', act: 'bom-propose-parts', title: 'Ask the agent in the chat to propose the parts for your confirmed idea', ...(typeof pending !== 'undefined' && pending ? {disabled: true, why: 'The agent is already working on a request: it can propose the parts when it has answered.'} : {})}) : typeof startHereBtn === 'function' ? startHereBtn('Propose parts from the idea', 'Propose the parts for the idea as it is now. I will confirm the idea later.') : '') +
       (linked ? btn('Import from Altium', {kind: agreed ? 'line' : 'pri', act: 'imp-open'}) : ''));
   } else {
     body = `<div class="bom-scroll"><table class="tbl rows bom-tbl"><thead><tr><th>Ref</th><th class="c-part">Part</th><th class="num">Qty</th>

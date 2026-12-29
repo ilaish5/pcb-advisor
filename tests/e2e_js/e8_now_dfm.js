@@ -1,6 +1,6 @@
 // E-#8 and the DFM lock, on a fresh project, in a real browser. usage: node e8_now_dfm.js <url>
 // (a) BOM proposals waiting: the header's Now names the count ("N proposed parts waiting for your approval"); it is gone once none wait.
-// (b) DFM steps 2-4 are locked (disabled buttons, the lock note) while no Gerber zip exists, and open when it exists.
+// (b) DFM steps 2-4 say they need a Gerber zip while none exists, and are never locked: the student may have exported it by hand.
 const { chromium } = require('playwright');
 const url = process.argv[2];
 (async () => {
@@ -44,7 +44,7 @@ const url = process.argv[2];
   };
   zip = false;
   const a = await dfm();
-  if (a.n !== 4 || a.locks !== 3 || !a.open || !a.find) problems.push(`(b) without a zip: ${JSON.stringify(a)}`);
+  if (a.n !== 4 || a.locks !== 3 || a.open || a.find || !a.openIsLink) problems.push(`(b) without a zip: ${JSON.stringify(a)}`);
   zip = true;
   await pg.evaluate(() => go('workspace', 'idea'));
   const c = await dfm();

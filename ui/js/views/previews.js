@@ -1266,6 +1266,18 @@ onAct('ask-agent', (el, d) => {       // one click: the prefilled request goes t
   setView('chat');
   send(d.ask, {ctx: null, generated: true});
 });
+/* an empty page is never a dead end: with an idea written, one click asks the agent for this page's work; with nothing written yet, it opens the chat to type in */
+function startHereBtn(label, ask) {
+  const idea = (typeof S !== 'undefined' && S && S.idea) || {};
+  return (idea.goal || '').trim() || (idea.agreed || []).length ? btn(label, {kind: 'line', act: 'ask-agent', ask, title: 'Sends this to the agent in the chat'})
+    : btn('Describe it in the chat', {kind: 'line', act: 'chat-describe', title: 'Opens the chat: say in a sentence what the board does'});
+}
+onAct('chat-describe', () => {
+  if (typeof showChat === 'function') showChat();
+  setView('chat');
+  const box = document.getElementById('input');
+  if (box) box.focus();
+});
 onAct('sch-ask-draw', () => {
   if (typeof showChat === 'function') showChat();
   setView('chat');
@@ -1292,10 +1304,10 @@ function schHTML(container) {
   const sheets = pvSheetOrder(S.sheets || []);
   if (!sheets.length) {
     // Parts approved: they ARE chosen, so the empty state names the one real next step (the agent draws the example sheets when asked,
-    // runtime/AGENTS.md "Schematic:") and does it with the chat's own send; before that the step is the BOM page.
+    // runtime/AGENTS.md "Schematic:") and does it with the chat's own send. No parts yet is no reason to wait: the sheet and its parts come together.
     const parts = (S.bom || []).some(l => !l.dnp && !l.nobuy);
-    const ask = parts ? btn('Ask the agent to draw the schematic', {kind: 'pri', act: 'sch-ask-draw', 'first-step': '1', title: 'Sends this to the agent in the chat: it draws the example sheets from the approved parts'}) : '';
-    return `<div class="pv">${viewHeader({title: 'Schematic'})}${emptyState('No schematic yet', parts ? 'The parts are chosen. Ask the agent to draw the example sheets from them.' : 'The agent draws the sheets once the parts are chosen.', ask, SCH_LIMITS)}</div>`;
+    const ask = parts ? btn('Ask the agent to draw the schematic', {kind: 'pri', act: 'sch-ask-draw', 'first-step': '1', title: 'Sends this to the agent in the chat: it draws the example sheets from the approved parts'}) : startHereBtn('Ask the agent to draw the schematic', 'Draw the schematic for the idea as it is now, and propose its parts with it.');
+    return `<div class="pv">${viewHeader({title: 'Schematic'})}${emptyState('No schematic yet', parts ? 'The parts are chosen. Ask the agent to draw the example sheets from them.' : 'You can start here. Tell the agent what the circuit does: it writes the sheet and proposes the parts with it.', ask, SCH_LIMITS)}</div>`;
   }
   if (!sheetId || !sheets.find(s => s.id === sheetId)) pvSetSheet(sheets[0].id);
   const fresh = svgCache.text && svgCache.key.startsWith(sheetId + '|');

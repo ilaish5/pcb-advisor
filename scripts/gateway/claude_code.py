@@ -300,7 +300,9 @@ class ClaudeCodeProvider(Provider):
     # value (it is how --tools disables everything), which is why the "do not
     # pass this" signal is null and not the empty string.
 
-    def _tool_argv(self):
+    def _tool_argv(self, read_only=False):
+        if read_only:       # a reading job (datasheet pages): it opens files of its own folder and nothing else, whatever the student allowed the chat
+            return ["--tools", "Read", "--permission-mode", "dontAsk"]
         cfg = self.config.get("tools") or {}
         argv = []
         for key, flag in TOOL_FLAGS:
@@ -382,7 +384,7 @@ class ClaudeCodeProvider(Provider):
         add = []
         for d in request.options.get("add_dirs") or []:
             add += ["--add-dir", str(d)]
-        argv = [oscompat.resolve(cmd), *args, *add, *self._tool_argv()]
+        argv = [oscompat.resolve(cmd), *args, *add, *self._tool_argv(bool(request.options.get("read_only")))]
         if model:
             argv += ["--model", model]
         effort = self.config.get("effort")

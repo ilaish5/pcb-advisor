@@ -90,7 +90,7 @@ def state(project, line, entry):
     if project and dec.get("basis") == "datasheet_page" and isinstance(line, dict):
         # an older record (E2E A32): a page of a file that holds no pin text, like a drawing, was taken for a datasheet pin table
         for e in dec.get("evidence") or []:
-            if isinstance(e, dict) and _no_pin_text(project, line, str(e.get("doc") or "")):
+            if isinstance(e, dict) and _nothing_to_look_at(project, line, str(e.get("doc") or "")):
                 return None, (f"checked on {str(dec.get('ts') or '')[:10] or 'an earlier day'} against {e['doc']} page {e.get('page') or '?'}, "
                               "but that file has no pin table: check again")
     return dec, ""
@@ -225,20 +225,27 @@ def _no_pin_text(project, line, doc):
     return _PINTEXT_MEMO[memo]
 
 
+def _nothing_to_look_at(project, line, doc):
+    """No pin text in the file, and the agent that looked at its pages found no pin or marked end on them either (a LED's drawing has
+    no pin words, but it does show which end is the cathode)."""
+    import part_card
+    return _no_pin_text(project, line, doc) and not part_card.saw_pins(project, line.get("key") or "", doc)
+
+
 def pin_page_evidence(project, evidence, key):
     """valid_evidence, less the documents that hold no pin text at all."""
     valid = valid_evidence(project, evidence, key)
     if not valid:
         return []
     line = store._line_of(project, key)
-    return [e for e in valid if not _no_pin_text(project, line, e["doc"])]
+    return [e for e in valid if not _nothing_to_look_at(project, line, e["doc"])]
 
 
 def can_cite(project, line):
     """True when the part's datasheet is a file a pin page can be cited from: it is on this machine and is not a file with no pin text."""
     import sources
     ds = line.get("datasheet") or ""
-    return bool(ds) and sources.document_path(project, ds) is not None and not _no_pin_text(project, line, ds)
+    return bool(ds) and sources.document_path(project, ds) is not None and not _nothing_to_look_at(project, line, ds)
 
 
 def claims_datasheet(reason):
@@ -622,6 +629,7 @@ def _cite_why(project, name, path, key):
 def confirm_data(project, key):
     """Everything the confirm modal needs: the pins, and the datasheet with the pages to look at."""
     import sources
+    import part_card
     line = store._line_of(project, key)
     folder = sources.folder_of(project)
     ds = line.get("datasheet") or sources.find_for(project, line.get("mpn")) or ""
@@ -645,8 +653,8 @@ def confirm_data(project, key):
         dsha = (_sha256(dpath) if dpath else "") or meta.get("sha256", "")
         citable = bool(pin_page_evidence(project, [{"doc": ds, "sha256": dsha, "page": 1}], line["key"]))      # a page of it can stand as evidence
         docs.append({"name": ds, "sha256": dsha, "citable": citable, "cite_why": "" if citable else _cite_why(project, ds, dpath, line["key"]), "pages": (_page_count(dpath) if dpath else None), "url": "/api/source/" + ds,
-                     "candidate_pages": candidate_pages(text, line.get("package") or "", _pins_of(project, line)), "quality": sources.quality(text),
-                     "no_pin_text": _no_pin_text(project, line, ds)})
+                     "candidate_pages": candidate_pages(text, line.get("package") or "", _pins_of(project, line)) or part_card.pin_pages(project, line["key"], ds), "quality": sources.quality(text),
+                     "no_pin_text": _nothing_to_look_at(project, line, ds)})
     st = next((l for l in store.bom(project, write=False) if l["key"] == line["key"]), {})
     return {"line": line["key"], "refs": line.get("refs", []), "mpn": line.get("mpn") or "", "package": line.get("package") or "",
             "pins": _pins_of(project, line), "pad_check": pad_check(project, line), "wired": store.has_wired_pins(project, line), "docs": docs, "missing_doc": missing,
@@ -690,7 +698,7 @@ def risks(project, real=False):
 
 
 def write_manifest(project, made_anyway=None):
-    """exports/<project>_order_manifest.json: {warning, accepted_risks, unverified, verified_by_library_model, board_check, generated}, beside the Gerber zip, never inside it.
+    """exports/<project>_order_manifest.json: {warning, accepted_risks, checked_by_agent_reading, unverified, verified_by_library_model, board_check, generated}, beside the Gerber zip, never inside it.
     Written when there is anything to say (or an older one to keep current); the JLC BOM CSV is not touched."""
     import json
 
@@ -709,6 +717,8 @@ def write_manifest(project, made_anyway=None):
     lib = _one_status(lib, waiting)       # W10: a library-model match is no datasheet record: the part stays waiting, never "verified" here
     agree = {r.get("line"): r for r in lib_all if r.get("line") in waiting}
     unv = [dict(r, library_model_agrees=True, library_reason=agree[r.get("line")].get("reason") or "") if r.get("line") in agree else r for r in unv]       # one fact in one entry
+    read = [{"line": l["key"], "refs": l["refs"], "mpn": l.get("mpn") or "", **{k: l["pins_evidence"][k] for k in ("doc", "page", "sha256")}}
+            for l in store.bom(project, write=False) if l.get("refs") and l.get("pins_basis") == "agent_read" and l.get("pins_evidence")]      # checked by the agent, not by a person: listed apart
     # one source: a part still waiting on its pins is never also listed as checked or accepted
     warn = store.pins_warning(project, rows=unv)            # named, never a block: the order goes out with it in plain words
     board_open = ""
@@ -748,7 +758,7 @@ def write_manifest(project, made_anyway=None):
     except Exception:       # noqa: BLE001
         edges = ["Distances to the board edge: not determined."]
     open_drc = bool(drc and ((drc["state"] != "not_checked") and (drc["total"] or drc["state"] != "checked") or drc.get("not_checked")))
-    if not (acc or paged or unv or lib or findings or edges or path.exists() or open_drc or cpl or board_open):
+    if not (acc or paged or read or unv or lib or findings or edges or path.exists() or open_drc or cpl or board_open):
         return None
     try:
         import board_results             # stream A's record of the last Altium check; absent or empty, the manifest says null
@@ -768,7 +778,7 @@ def write_manifest(project, made_anyway=None):
                         made_anyway = None
                 except Exception:       # noqa: BLE001 - a record that cannot be tied to this board is not carried
                     made_anyway = None
-        same = (old.get("made_anyway") == made_anyway and old.get("accepted_risks") == acc and old.get("checked_by_datasheet_page", []) == paged and old.get("accepted_findings", []) == findings and old.get("unverified") == unv
+        same = (old.get("made_anyway") == made_anyway and old.get("accepted_risks") == acc and old.get("checked_by_datasheet_page", []) == paged and old.get("checked_by_agent_reading", []) == read and old.get("accepted_findings", []) == findings and old.get("unverified") == unv
                 and old.get("verified_by_library_model", []) == lib and old.get("board_check") == json.loads(json.dumps(board, default=str)) and old.get("warning", "") == warn
                 and old.get("drc_open") == json.loads(json.dumps(drc, default=str))
                 and old.get("stack") == json.loads(json.dumps(stack, default=str)) and old.get("edge_findings", []) == edges
@@ -777,7 +787,7 @@ def write_manifest(project, made_anyway=None):
         same = False
     if not same:
         path.parent.mkdir(parents=True, exist_ok=True)
-        doc = {"warning": warn, "accepted_risks": acc, "checked_by_datasheet_page": paged, "accepted_findings": findings, "unverified": unv, "verified_by_library_model": lib, "board_check": board,
+        doc = {"warning": warn, "accepted_risks": acc, "checked_by_datasheet_page": paged, "checked_by_agent_reading": read, "accepted_findings": findings, "unverified": unv, "verified_by_library_model": lib, "board_check": board,
                "drc_open": drc, "stack": stack, "edge_findings": edges, "cpl": cpl, "cpl_findings": cpl_findings, "made_anyway": made_anyway, "generated": store.now()}
         store._write_text(path, json.dumps(doc, ensure_ascii=False, indent=2, default=str))
     _note_lineage(project, path, not same)

@@ -92,6 +92,14 @@ to the CLI's own settings. See [ENGINES.md](ENGINES.md).
 the advisor was denied; never a combined command, and never a write to `*.jsonl`, `idea.json`, `bom.json`,
 `netlist/*.json` or a library manifest). Remove a rule by editing `config.json`.
 
+### `datasheet_reading`
+
+| key | default |
+|---|---|
+| `auto` | `true`: the agent reads the datasheet of a part by itself once the part is wired. `false`: only when you press the button. Each part takes about one or two minutes of the engine's time |
+
+Only Claude Code reads datasheets. With another engine, compare the pins yourself with **Confirm pins**.
+
 ### `engineering_defaults`
 
 The starting point for a new board: `layers`, `copper_oz`, `trace_layer`,

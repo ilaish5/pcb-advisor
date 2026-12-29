@@ -1,6 +1,6 @@
 """Background checks: work the student must never wait for.
 
-One daemon worker thread per process runs a FIFO queue of small jobs. A job has a key; a key that is already queued
+One daemon worker thread per lane runs a FIFO queue of small jobs (lane "checks"; the slow datasheet readings have their own, part_card.LANES). A job has a key; a key that is already queued
 or running is not added again (a stock check for a line that is still running asks for ONE more run afterwards, so
 an MPN edited during a check is not lost). A job never raises out of the worker: the traceback is printed and the
 worker goes on. Results are written into the project's files atomically (store._atomic_write_json).
@@ -39,76 +39,100 @@ RETRY_AFTER = 3600               # a line JLC could not answer for is not asked 
 STALE_HOURS = 24
 
 _cv = threading.Condition()
-_queue = collections.deque()     # (key, fn)
-_queued = set()
-_dirty = set()                   # keys submitted again while running: run once more after
-_state = {"running": None, "thread": None}
+
+
+class _Lane:
+    """One worker thread and its queue. Lanes do not wait for each other: a stock check never stands behind a two-minute datasheet reading."""
+
+    def __init__(self):
+        self.queue, self.queued, self.dirty = collections.deque(), set(), set()      # (key, fn); keys waiting; keys submitted again while running: run once more after
+        self.running = self.thread = None
+
+
+_lanes = {}                      # name -> _Lane ("checks" unless a job says otherwise)
 _tried = {}                      # (project, line, mpn, lcsc) -> time of the last attempt
 
 
 # ---------------------------------------------------------------- the queue
 
-def submit(key, fn, rerun=False):
+def submit(key, fn, rerun=False, lane="checks"):
     """Queue fn under key. False when the key is already queued or running (rerun=True: once more after the
     running one finishes). Never blocks."""
     with _cv:
-        if key in _queued:
+        ln = _lanes.setdefault(lane, _Lane())
+        if key in ln.queued:
             return False
-        if _state["running"] == key:
+        if ln.running == key:
             if rerun:
-                _dirty.add(key)
+                ln.dirty.add(key)
             return False
-        _queued.add(key)
-        _queue.append((key, fn))
-        if _state["thread"] is None or not _state["thread"].is_alive():
-            t = threading.Thread(target=_worker, name="background-checks", daemon=True)
-            _state["thread"] = t
-            t.start()
+        ln.queued.add(key)
+        ln.queue.append((key, fn))
+        if ln.thread is None or not ln.thread.is_alive():
+            ln.thread = threading.Thread(target=_worker, args=(ln,), name=f"background-{lane}", daemon=True)
+            ln.thread.start()
         _cv.notify_all()
         return True
 
 
-def _worker():
+def _worker(ln):
     while True:
         with _cv:
-            while not _queue:
+            while not ln.queue:
                 _cv.wait()
-            key, fn = _queue.popleft()
-            _queued.discard(key)
-            _state["running"] = key
+            key, fn = ln.queue.popleft()
+            ln.queued.discard(key)
+            ln.running = key
         try:
             fn()
         except BaseException:                       # a check must never take the worker (or the server) down
             print(f"(background job {key} failed)")
             traceback.print_exc()
         with _cv:
-            _state["running"] = None
-            if key in _dirty:
-                _dirty.discard(key)
-                _queued.add(key)
-                _queue.append((key, fn))
+            ln.running = None
+            if key in ln.dirty:
+                ln.dirty.discard(key)
+                ln.queued.add(key)
+                ln.queue.append((key, fn))
             _cv.notify_all()
+
+
+def drop(prefix, lane):
+    """Take the waiting jobs whose key starts so out of a lane (the running one goes on until it ends)."""
+    with _cv:
+        ln = _lanes.get(lane)
+        if ln:
+            ln.queue = collections.deque(j for j in ln.queue if not j[0].startswith(prefix))
+            ln.queued = {k for k in ln.queued if not k.startswith(prefix)}
+            ln.dirty = {k for k in ln.dirty if not k.startswith(prefix)}
+
+
+def waiting(lane):
+    """How many jobs a lane holds, the running one included."""
+    with _cv:
+        ln = _lanes.get(lane)
+        return len(ln.queue) + (ln.running is not None) if ln else 0
 
 
 def is_active(key):
     with _cv:
-        return key in _queued or _state["running"] == key
+        return any(key in ln.queued or ln.running == key for ln in _lanes.values())
 
 
 def project_active(project):
-    """True while a queued or running job (stock check, citation check) belongs to this project folder (keys are "kind:project:...")."""
+    """True while a queued or running job (stock check, citation check, datasheet reading) belongs to this project folder (keys are "kind:project:...")."""
     def mine(key):
         parts = str(key).split(":", 2)
         return len(parts) > 1 and parts[1].casefold() == str(project).casefold()
     with _cv:
-        return any(mine(k) for k in _queued) or (_state["running"] is not None and mine(_state["running"]))
+        return any(mine(k) for ln in _lanes.values() for k in [*ln.queued, *([ln.running] if ln.running is not None else [])])
 
 
 def wait_idle(timeout=10.0):
     """Block until nothing is queued or running (tests). True if it got idle in time."""
     end = time.time() + timeout
     with _cv:
-        while _queue or _state["running"] is not None:
+        while any(ln.queue or ln.running is not None for ln in _lanes.values()):
             left = end - time.time()
             if left <= 0:
                 return False

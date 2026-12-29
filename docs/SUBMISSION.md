@@ -26,7 +26,7 @@ files, comes second.
 | stage | what it does |
 |---|---|
 | Idea | requirements and a block diagram from a conversation |
-| BOM | JLC parts with stock and price; symbol, footprint and 3D model per part; pins compared with the datasheet's pin table |
+| BOM | JLC parts with stock and price; symbol, footprint and 3D model per part; the agent reads each datasheet and compares the pins and the required connections, with a picture as proof |
 | Schematic | planned in the browser, checked, then drawn in Altium |
 | Layout | placement and routing in Altium, on 2 or 4 layers, followed by Altium's own DRC |
 | Rules | JLC design rules for the board's layer count and copper, plus calculators (IPC-2221 and others) |

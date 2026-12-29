@@ -42,6 +42,7 @@ flowchart LR
 | `scripts/altium/` | file readers, schematic drawing, placement, routing, the bridge |
 | `scripts/checks/`, `calc.py`, `rules.py` | design checks, calculators, design rules |
 | `scripts/jlc.py`, `partlib*.py`, `pintable.py` | parts and stock, part models, pin tables from datasheets |
+| `scripts/part_card.py`, `datasheet_reader.py`, `pdf_pages.py` | the pin plan: the agent reads a datasheet, the tool compares ([below](#reading-a-datasheet)) |
 | `scripts/dfm.py`, `outjob.py`, `gerber_check.py`, `jlc_upload.py` | DFM report, outputs, Gerber checks, the JLC zip |
 | `scripts/skills/` | the scripts the agent runs from a skill |
 | `runtime/` | the agent's rules (`AGENTS.md`) and its 12 skills |
@@ -86,6 +87,29 @@ Four-layer boards are described in [FOUR-LAYER.md](FOUR-LAYER.md).
 3. Actions in the answer are validated. Small ones are applied; a change that affects the circuit becomes a card that waits
    for approval; an invalid one is rejected and shown as rejected.
 4. In the background, every citation in the answer is compared with the source file it names.
+
+## Reading a datasheet
+
+A part with a PDF datasheet is read in the background once its pins are wired (Settings, "Read datasheets", turns that off).
+
+1. The tool picks the pages that matter (pin table, supply, application circuit) and draws them as pictures.
+2. The engine looks at the pictures and writes down what the datasheet says: pin numbers and names, what to connect, the page
+   and the place on it. It is never told what the schematic has, so it cannot lean towards it. Its only tool is reading files.
+3. Plain code compares the answer with the schematic and cuts the proof pictures out of the PDF.
+4. When a pin differs or is not found, a second, independent reading follows. Two readings that agree make a conflict.
+
+| result | what happens |
+|---|---|
+| every pin is the same | the part is marked "Checked by the agent", apart from "Checked by you" |
+| a conflict, a doubt, or a drawing with no pin numbers | it waits for the student, with the picture |
+| a required part is not on the schematic | shown as missing; the agent proposes a fix only when asked, and a change waits for approval |
+
+None of this stops another step: drawing, layout and outputs go on, with a warning. One button on the BOM page asks the agent to
+propose a fix for everything that was found.
+
+The student's own decision always stands above the agent's. The card names the pages that were read: a requirement on another
+page is not covered. A distance to a pin is quoted from the datasheet, not measured. Changing the schematic compares again at no
+cost; changing the datasheet file starts over. Reading works with Claude Code; the manual check stays for every engine.
 
 ## Data on disk
 

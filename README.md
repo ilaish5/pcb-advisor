@@ -42,10 +42,16 @@ Describe the board in the chat. The agent writes the requirements, marks what it
 
 ### 2. BOM
 
-Real JLC parts with stock and price. Each part gets a symbol, a footprint and a 3D model, and its pins are compared with the
-datasheet.
+Real JLC parts with stock and price. Each part gets a symbol, a footprint and a 3D model.
 
 <img src="docs/media/bom.png" alt="BOM page: nine parts with stock and status, and the details of the NE555">
+
+**The agent reads each datasheet and shows its proof** (with Claude Code). Every part has a pin plan: each pin, where it goes, and what the
+datasheet asks to connect to it, next to the piece of the page it was read from. When every pin matches, the part is marked as
+checked by the agent. A conflict or a doubt goes to you. This example board has a mistake on purpose: the capacitor on pin V3 is
+missing.
+
+<img src="docs/media/pin-plan.png" alt="Pin plan of a CH340C: sixteen pins with their nets, and a missing capacitor on pin V3 with the paragraph of the datasheet that asks for it">
 
 ### 3. Schematic
 

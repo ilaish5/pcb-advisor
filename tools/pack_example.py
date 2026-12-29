@@ -20,7 +20,7 @@ import sys
 
 REPO = pathlib.Path(__file__).resolve().parent.parent
 TEXT = {".json", ".jsonl", ".md", ".txt", ".html", ".csv"}
-SKIP_PROJECT = re.compile(r"^(activity|usage-log|turns-log)\.jsonl$|^chats/.|^artifacts/|^bom\.json$|^ops\.json$|^mcp-netlist-snapshots/|^altium-seen\.json$"
+SKIP_PROJECT = re.compile(r"^(activity|usage-log|turns-log)\.jsonl$|^chats/.|^artifacts/|^part-cards/|^bom\.json$|^ops\.json$|^mcp-netlist-snapshots/|^altium-seen\.json$"
                           r"|^sources/.*\.(pdf|txt)$|\.(step|wrl)$|^exports/.*_order_manifest\.json$|^idea-(versions|diagram-history)\.json$|\.lock$")
 SKIP_ALTIUM = re.compile(r"^\.advisor-backup/|^History/|^__Previews/|^Project Logs|^Library/3D/|\.PrjPcbStructure$")
 

@@ -1,4 +1,4 @@
-"""E2E 11/12 E-#10: disabled step buttons say why, the Now menu has no duplicates, no machine path in UI text, DFM steps 2-4 locked until the zip exists."""
+"""E2E 11/12 E-#10: disabled step buttons say why, the Now menu has no duplicates, no machine path in UI text, DFM steps 2-4 say they need a zip and are never locked."""
 import json
 import pathlib
 import re
@@ -54,7 +54,7 @@ def test_dfm_module_never_shows_a_machine_path():
     assert "dfmFolder" not in guide[:guide.index("\n}\n")]
 
 
-def test_dfm_steps_2_to_4_lock_follows_the_zip():
+def test_dfm_steps_2_to_4_say_what_they_need_and_stay_open():
     checks = (JS / "views" / "checks.js").read_text(encoding="utf-8")
     fn = re.search(r"function dfmGuideHTML\(.*?\n\}\n", checks, re.S).group(0)
     prog = ("const esc = s => String(s), icon = () => '', btn = (l, o) => `<button data-l=\"${l}\"${o && o.disabled ? ' aria-disabled=\"true\"' : ''}></button>`;"
@@ -65,8 +65,9 @@ def test_dfm_steps_2_to_4_lock_follows_the_zip():
 
     def locked(html, label):
         return f'data-l="{label}" aria-disabled="true"' in html
-    assert locked(a, "Open jlcdfm.com") and locked(a, "Find my report")
-    assert not locked(b, "Open jlcdfm.com") and not locked(b, "Find my report") and 'href="https://jlcdfm.com"' in b
+    for page in (a, b):        # the student may have exported the Gerbers by hand: no zip of ours is no reason to lock the site or the report
+        assert not locked(page, "Open jlcdfm.com") and not locked(page, "Find my report") and 'href="https://jlcdfm.com"' in page
+    assert "or your own from Altium" in a and "or your own from Altium" not in b
 
 
 def test_outputs_header_never_shows_a_machine_path():

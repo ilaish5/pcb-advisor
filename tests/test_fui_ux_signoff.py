@@ -93,11 +93,18 @@ def test_h19_schematic_after_approved_parts_offers_the_draw_request_not_the_bom(
     pg.close()
 
 
-def test_h19_without_parts_the_empty_state_still_says_the_parts_come_first(server, empty, browser):
+def test_h19_without_parts_the_schematic_can_still_be_started_from_its_own_page(server, empty, browser):
     pg = _open(browser, server, "empty", "sch")
     pg.wait_for_selector(".empty")
-    assert "once the parts are chosen" in pg.inner_text(".empty")
-    assert pg.locator('[data-act="sch-ask-draw"]').count() == 0
+    assert "You can start here" in pg.inner_text(".empty") and "once the parts" not in pg.inner_text(".empty")
+    pg.click('.empty [data-act="chat-describe"]')                      # nothing written yet: the chat opens, ready to type in
+    assert pg.evaluate("document.activeElement && document.activeElement.id") == "input"
+    sent = []
+    pg.route(re.compile(r"/api/chat(\?|$)"), lambda route: (sent.append(route.request.post_data), route.fulfill(status=200, content_type="application/json", body='{"error":"stub"}')))
+    pg.evaluate("S.idea.goal = 'A 555 blinker'; renderCenter(true)")
+    pg.click('.empty [data-act="ask-agent"]')                          # an idea is written: one click asks for the sheet and its parts
+    pg.wait_for_timeout(1200)
+    assert sent and "Draw the schematic for the idea" in sent[0] and "parts" in sent[0]
     pg.close()
 
 

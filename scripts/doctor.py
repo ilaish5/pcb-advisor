@@ -36,7 +36,7 @@ import workspace   # noqa: E402
 MIN_PY = (3, 10)
 CLAUDE_INSTALL_WIN = "irm https://claude.ai/install.ps1 | iex"
 CLAUDE_INSTALL_UNIX = "curl -fsSL https://claude.ai/install.sh | bash"
-REQUIRED_MODULES = ("import pypdf, olefile, PIL; assert tuple(int(v) for v in olefile.__version__.split('.')[:2]) >= (0, 47), "
+REQUIRED_MODULES = ("import pypdf, pypdfium2, olefile, PIL; assert tuple(int(v) for v in olefile.__version__.split('.')[:2]) >= (0, 47), "
                     "'olefile ' + olefile.__version__ + ' is older than 0.47'")
 JLC_URL = "https://jlcpcb.com"
 
@@ -173,7 +173,7 @@ def check_requirements(p):
     exe = str(py) if py.is_file() else sys.executable
     rc, out = p.run([exe, "-c", REQUIRED_MODULES], timeout=30)
     if rc == 0:
-        return _check("requirements", "Python packages", "ok", "pypdf, olefile, pillow")
+        return _check("requirements", "Python packages", "ok", "pypdf, pypdfium2, olefile, pillow")
     return _check("requirements", "Python packages", "fix", (out or "import failed").strip().splitlines()[-1][:200],
                   command=f'"{exe}" -m pip install -r requirements.txt', blocking=True, blocks_start=True)
 

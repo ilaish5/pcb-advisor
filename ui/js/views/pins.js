@@ -26,7 +26,8 @@ function pinRisksHTML() {
 function pinsInspHTML(l) {
   const d = l.pin_decision;
   if (!d && l.pins_basis === 'library_model') return `<p class="insp-foot pin-dec">Pins ${esc(PIN_BASIS.library_model)}${l.lcsc ? ' (' + esc(l.lcsc) + ')' : ''}: nothing to confirm.</p>`;
-  if (!d) return '';
+  if (!d && l.pins_basis === 'agent_read' && l.pins_evidence) return `<p class="insp-foot pin-dec">Pins checked by the agent on ${esc(l.pins_evidence.doc)}, page ${l.pins_evidence.page}. ${pcBtn(l.key, {kind: 'link', size: 'sm'})}</p>`;
+  if (!d) return typeof pcBtn === 'function' ? `<p class="insp-foot pin-dec">${pcBtn(l.key, {kind: 'link', size: 'sm'})}</p>` : '';
   const up = d.basis !== 'datasheet_page' && d.basis !== 'legacy' && d.can_cite ? ' ' + btn('Check the datasheet', {kind: 'link', size: 'sm', act: 'confirm-pins', line: l.key, title: 'Pick a datasheet page: the decision becomes a datasheet check'}) : '';
   return `<p class="insp-foot pin-dec">Pins ${esc(PIN_BASIS[d.basis] || d.basis)}${d.ts ? ' on ' + esc(pinsWhen(d.ts)) : ''}. ${btn('Revoke', {kind: 'link', size: 'sm', act: 'revoke-pins', line: l.key})}${up}</p>`;
 }
@@ -48,6 +49,8 @@ function pinsLater(l) { const w = pinsWaiting(); return !!(l && w && (w.later ||
 function pinsConfirmBtn(key, o) {
   const l = (S.bom || []).find(b => b.key === key);
   if (pinsLater(l)) return '<span class="m pins-later" title="Pins are asked about once a pin of this part is wired on the schematic">Asked once a pin is wired</span>';
+  const read = typeof pcLine === 'function' && pcLine(key);       // the agent read this datasheet (or is reading it): its card has the pins, the proof and the same one click
+  if (pinsOpen_(l) && read && read.state !== 'not_read') return pcBtn(key, o);
   return pinsOpen_(l) ? btn('Confirm pins', {...o, act: 'confirm-pins', line: key, title: 'Look at the datasheet page next to the pins, then one click'}) : '';
 }
 /* what the Verify toast says: the result and its first reason, never the bare word "unchecked" */
@@ -96,6 +99,8 @@ function pinsByHandHTML(w) {
   const one = x => (x.datasheet ? btn('', {kind: 'link', src: x.datasheet, html: `<span class="m">${esc(refsLabel(x.refs))}</span>`, title: 'Open the datasheet: look at the pin table yourself'}) : `<span class="m">${esc(refsLabel(x.refs))}</span>`);
   return `<p><strong>Check by hand: ${h.length} ${h.length === 1 ? 'datasheet' : 'datasheets'} the tool could not read</strong> ${h.map(one).join(' ')}</p>`;
 }
+/* a part whose datasheet the agent read opens its pin plan, where the proof is */
+function pcRead(lines) { const k = (lines || [])[0], c = typeof pcLine === 'function' && pcLine(k); return c && c.verdict ? pcBtn(k, {kind: 'line', size: 'sm'}) : ''; }
 function pinsWaitingChip() {       // the same facts as the bar, as a chip of the notice area; its two buttons are in its panel: Fetch datasheets first (filled), Accept all as the second way
   const w = pinsWaiting();
   if (!w || !(w.questions || (w.by_hand || []).length)) return null;
@@ -107,9 +112,9 @@ function pinsWaitingChip() {       // the same facts as the bar, as a chip of th
   const names = g.slice(0, 6).map(x => refsLabel(x.refs)).join(', ') + (g.length > 6 ? ` and ${g.length - 6} more` : '');
   const panel = `<p>${n ? `<strong>${esc(label.split(' · ')[0])}</strong> <span class="m">${esc(names)}</span>` : ''}${nOwn ? `${n ? '<br>' : ''}<strong>${pinsNum(nOwn)} ${nOwn === 1 ? 'part needs' : 'parts need'} your own look</strong> <span class="m">${esc(own.map(x => refsLabel(x.refs)).join(', '))}</span>` : ''}</p>${pinsByHandHTML(w)}<p class="muted">Pins nobody has checked against a datasheet. Accept them as drawn (each stays listed as an accepted risk and can be revoked), or fetch the datasheets.</p>`;
   // C42: one clear action per part inside the chip's own panel, so the header's "N parts' pins to check" leads to the place where they are checked
-  const rowsHTML = (w.groups || []).map(x => `<li class="unv-row"><span class="m">${esc(refsLabel(x.refs))}</span> ${esc(x.mpn || '')}${x.count > 1 ? ` <span class="muted">×${x.count}</span>` : ''} ${btn(x.own_look ? 'Look at the conflict' : (x.kind === 'polarised' ? 'Confirm polarity' : 'Confirm pins'), {kind: 'line', size: 'sm', act: 'confirm-pins', line: x.id, title: 'See the datasheet page next to the pins; one click records your decision'})}</li>`).join('');
+  const rowsHTML = (w.groups || []).map(x => `<li class="unv-row"><span class="m">${esc(refsLabel(x.refs))}</span> ${esc(x.mpn || '')}${x.count > 1 ? ` <span class="muted">×${x.count}</span>` : ''} ${(typeof pcRead === 'function' && pcRead(x.lines)) || btn(x.own_look ? 'Look at the conflict' : (x.kind === 'polarised' ? 'Confirm polarity' : 'Confirm pins'), {kind: 'line', size: 'sm', act: 'confirm-pins', line: x.id, title: 'See the datasheet page next to the pins; one click records your decision'})}</li>`).join('');
   const panel2 = panel + (rowsHTML ? `<ul class="pins-rows">${rowsHTML}</ul>` : '');
-  const mine = {k: 'pins:wait', type: 'problem', tone: 'warn', label, title: 'Pins nobody has checked against a datasheet', panel: panel2, acts: (fetch + pinsConfirmAllBtn()) || undefined};
+  const mine = {k: 'pins:wait', type: 'problem', tone: 'warn', label, title: 'Pins nobody has checked against a datasheet', panel: panel2, acts: (fetch + (typeof pcReadAllBtn === 'function' ? pcReadAllBtn(fetch ? {kind: 'line'} : {}) : '') + pinsConfirmAllBtn()) || undefined};
   return (typeof nowChip === 'function' && nowChip('bom:pins', 'bom', {k: 'pins:wait', panel: panel2, acts: mine.acts})) || mine;       // the header's words for the same fact
 }
 function dfmRecheckBusyNow() { return typeof dfmRecheckBusy !== 'undefined' && dfmRecheckBusy; }

@@ -134,7 +134,7 @@ def test_the_header_has_one_primary_and_the_rest_in_menus():
 def test_the_empty_bom_says_what_to_do_and_offers_the_import_only_when_it_can_work():
     html = _fn("bomHTML")
     assert "emptyState('No parts yet'" in html
-    assert "Confirm the idea first. The agent proposes the parts from it." in html
+    assert "You can confirm the idea before or after." in html
     assert "btn('Import from Altium', {kind: agreed ? 'line' : 'pri', act: 'imp-open'})" in html
     assert "bomLinked()" in html
 

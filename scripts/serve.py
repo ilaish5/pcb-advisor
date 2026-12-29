@@ -352,7 +352,7 @@ def allow_denial(project, sess, turn_ts, index):
 SETTABLE = (
     "user.language", "user.units", "user.name",
     "user.theme", "agent.provider", "agent.model", "agent.memory_every",
-    "agent.memory_max_chars", "agent.history_messages", "agent.autonomy",
+    "agent.memory_max_chars", "agent.history_messages", "agent.autonomy", "datasheet_reading.auto",
     "server.default_project", "altium.install_path", "altium.projects_dir",
 )
 
@@ -368,6 +368,7 @@ def _public_config():
                   "model": (agent_cfg.get("providers", {})
                             .get(gateway.resolve(BACKEND), {}).get("model", ""))},
         "server": {"default_project": DEFAULT_PROJECT or workspace.default_project()},
+        "datasheet_reading": {"auto": bool(workspace.get("datasheet_reading.auto", True))},
         "engine": gateway.resolve(BACKEND),
         "engines": gateway.describe_all(),
         "home": str(workspace.home()),
@@ -3120,6 +3121,16 @@ def _uses_altium(kind):
     return isinstance(kind, str) and (kind.startswith("altium.") or kind == "library.build")
 
 
+def _stop_reading(name):
+    """A datasheet reading takes minutes and only fills a cache: it is ended, never a reason to refuse a delete or an archive."""
+    import background
+    import part_card
+    part_card.stop(name)
+    end = time.time() + 5
+    while background.project_active(name) and time.time() < end:
+        time.sleep(0.05)
+
+
 def _project_busy(name):
     """A chat turn of that project is answering, or an Altium step runs: its folder must not be moved (delete and archive share this)."""
     import background
@@ -4388,6 +4399,8 @@ def recheck_missing(project):
         for key in background.lines_missing_stock(project):
             recheck_async(project, key)
         background.proposal_lcsc_async(project)       # a new part's card gets its LCSC code too
+        import part_card
+        part_card.sweep(project)                      # a part whose datasheet the agent has not looked at yet
     except Exception as exc:
         print(f"(stock sweep failed: {exc})")
 
@@ -5100,6 +5113,10 @@ class Handler(BaseHTTPRequestHandler):
                     extra["Content-Disposition"] = _disposition("attachment", f.name)
                 return self._send(200, f.read_bytes(), ctype, extra=extra)
             return self._send(404, {"error": "not in the library"})
+        if path.startswith("/api/part-card/picture/"):       # the piece of a datasheet page a pin or a requirement was read from
+            import part_card
+            f = part_card.picture(self.project(), unquote(path.split("/picture/", 1)[1]))
+            return self._send(200, f.read_bytes(), "image/png") if f else self._send(404, {"error": "no such picture"})
         if path.startswith("/api/export/"):
             name = pathlib.Path(unquote(path.split("/api/export/", 1)[1])).name
             f = model.project_dir(self.project()) / "exports" / name
@@ -6443,6 +6460,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(400, {"error": f"not settable from here: {', '.join(bad)}"})
             if changes.get("agent.autonomy", "ask") not in store.AUTONOMY_MODES:
                 return self._send(400, {"error": "agent.autonomy must be one of: " + ", ".join(store.AUTONOMY_MODES)})
+            if "datasheet_reading.auto" in changes:
+                if changes["datasheet_reading.auto"] not in (True, False, "on", "off"):
+                    return self._send(400, {"error": "datasheet_reading.auto must be on or off"})
+                changes["datasheet_reading.auto"] = changes["datasheet_reading.auto"] in (True, "on")
             # a model name belongs to one engine, so it is stored under whichever engine is
             # current, and the engine is switched first when both arrive together
             for key in sorted(changes, key=lambda k: k != "agent.provider"):
@@ -6510,6 +6531,7 @@ class Handler(BaseHTTPRequestHandler):
             busy_msg = {"error": "The project is busy (the agent is answering or Altium is running a step). Delete it when that has finished."}
             if not STEP_LOCK.acquire(blocking=False):   # held to the end: no Altium step (or library build) can start in a folder being moved
                 return self._send(409, busy_msg)
+            _stop_reading(folder)
             try:
                 with TURNS_LOCK:
                     answering = any(norm(k[0]) == norm(folder) for k in TURNS)
@@ -6532,6 +6554,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(400, {"error": "name required"})
             if not model.project_dir(name).is_dir():
                 return self._send(404, {"error": f"no such project: {name}"})
+            _stop_reading(name)
             if _project_busy(name):
                 return self._send(409, {"error": "The project is busy (the agent is answering or Altium is running a step). Archive it when that has finished."})
             project_mod.move_to_archive(name)
@@ -7073,6 +7096,8 @@ def main(argv=None):
         return _bind_failed(exc, host, port, url, cfg, a.no_browser)
     if cfg["server"].get("open_browser") and not a.no_browser:
         threading.Timer(0.6, lambda: webbrowser.open(url)).start()
+    import part_card
+    part_card.LIVE = True         # from here a part with a new datasheet is read by the agent in the background
     _mark_interrupted_turns()     # only now that this process owns the port: a second start while a server runs must not mark ITS running turns
     HTTPD = httpd
     runlog.tee_output()           # console output also goes (capped) to logs/server-output-<day>.log for the report
