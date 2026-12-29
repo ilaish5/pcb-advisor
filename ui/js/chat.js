@@ -38,7 +38,8 @@ function chatChip() { return askCtx; }
 function renderChatChip() {
   const el = $('#chat-chip');
   if (!el) return;
-  const c = chatChip();
+  const scr = !chatChip() && typeof dock !== 'undefined' && dock.open ? chatScreen() : null;       // in a window: what the message will be about
+  const c = chatChip() || (scr && scr.title ? {kind: 'screen', id: scr.title, label: scr.title} : null);
   const key = c ? [c.kind, c.id, c.label].join('|') : '';
   if (el.dataset.k === key) return;                           // the poll must not rebuild a chip whose × has focus
   el.dataset.k = key;
@@ -46,7 +47,7 @@ function renderChatChip() {
   const k = CHAT_CHIPS[c.kind] || {};
   el.hidden = false;
   el.innerHTML = `<span class="chip-t${k.mono ? ' m' : ''}" title="${esc((k.name || 'About') + ': ' + c.id)}">${esc(c.label)}</span>` +
-    `<button type="button" class="chip-x" data-act="clear-chip" title="Remove context" aria-label="Remove context: ${esc(c.label)}">${icon('x', 's')}</button>`;
+    (c.kind === 'screen' ? '' : `<button type="button" class="chip-x" data-act="clear-chip" title="Remove context" aria-label="Remove context: ${esc(c.label)}">${icon('x', 's')}</button>`);
 }
 
 /* The one entry point for every "Ask" button in the app.
@@ -461,13 +462,18 @@ function chatQueueHTML() {
   return chatQueueOf(S.session).map(q => `<div class="msg user queued"><div class="about">Queued${btn('', {kind: 'link', size: 'sm', icon: 'x', act: 'queue-remove', qid: q.id, title: 'Remove from the queue'})}</div>` +
     `<div class="bubble" dir="auto">${esc(q.text)}</div></div>`).join('');
 }
+/* what the student saw when they wrote it: given (a queued or repeated message), else the screen now; a button's own text says itself what it is about */
+function chatScreenOf(opts) {
+  if (opts && 'screen' in opts) return opts.screen;
+  return (opts && opts.generated) || typeof chatScreen !== 'function' ? null : chatScreen();
+}
 function chatEnqueue(text, opts) {
   if (window.usage) window.usage('queued', {text});
   // a button's own context (opts.ctx, even null) is used as given and the student's chip in the box is left alone; typed text takes the box's chip
   const own = !(opts && 'ctx' in opts);
   const ctx = own ? chatChip() : opts.ctx;
   if (own && ctx) chatSetChip(null);
-  chatQueue = [...chatQueue, {id: ++chatQid, text, ctx, session: S.session, answer: !!(opts && opts.answer), chip: !!(opts && opts.chip), generated: !!(opts && opts.generated)}];
+  chatQueue = [...chatQueue, {id: ++chatQid, text, ctx, screen: chatScreenOf(opts), session: S.session, answer: !!(opts && opts.answer), chip: !!(opts && opts.chip), generated: !!(opts && opts.generated)}];
   chatAtEnd = true;                     // the student's own words: show them
   renderThread(true);
 }
@@ -483,7 +489,7 @@ async function chatFlush(session) {
   if (!mine.length || !S || S.session !== session) return;
   chatQueue = chatQueue.filter(q => q.session !== session);
   const withCtx = mine.find(q => q.ctx);
-  await send(mine.map(q => q.text).join('\n\n'), {ctx: withCtx ? withCtx.ctx : null, queued: true, generated: mine.every(q => q.generated)});
+  await send(mine.map(q => q.text).join('\n\n'), {ctx: withCtx ? withCtx.ctx : null, screen: mine.at(-1).screen, queued: true, generated: mine.every(q => q.generated)});
 }
 
 /* ---------- messages ---------- */
@@ -941,7 +947,7 @@ function msgHTML(m, undoTs) {
   }
   if (m.role === 'user') {
     const about = m.source ? `<div class="about">About ${chip(m.source, '')}</div>`
-      : m.about ? `<div class="about">About <span${(CHAT_CHIPS[m.about.kind] || {}).mono ? ' class="m"' : ''}>${esc(m.about.label)}</span></div>` : '';
+      : m.about ? `<div class="about">About <span${(CHAT_CHIPS[m.about.kind] || {}).mono ? ' class="m"' : ''}>${esc(m.about.label)}</span></div>` : m.screen ? `<div class="about">About ${esc(m.screen)}</div>` : '';
     return `<div class="msg user">${about}<div class="bubble" dir="auto">${esc(m.text)}</div></div>`;
   }
   if (m.role === 'ctx') return ctxHTML(m.part);
@@ -1049,6 +1055,10 @@ function chatSuggestionItems() {
     const ch = Array.isArray(last.ask.options) && last.ask.options.length ? last.ask.options : [last.ask.yes || 'Yes', last.ask.no || 'No'];
     ch.forEach(text => items.push({text, quick: true}));
   }
+  if (typeof dock !== 'undefined' && dock.open) {      // in a window: about what it shows
+    items.push({text: 'Explain what I see here'}, {text: 'What should I check here?'});
+    return items;
+  }
   if (currentRow().anchor) {
     items.push(...['Why did we pick this part?', 'Find an in-stock alternative', 'What should I check in the datasheet?'].map(text => ({text})));
     return items.slice(0, items.some(i => i.quick) ? 4 : 3);
@@ -1070,6 +1080,7 @@ function chatSuggestionItems() {
 }
 /* A chip shows in the language of the conversation (Hebrew when the student's last typed messages are Hebrew); the label it shows is also the text it sends, so the bubble and the reply follow the same language. */
 const CHAT_CHIP_HE = {
+  'Explain what I see here': '\u05d4\u05e1\u05d1\u05e8 \u05dc\u05d9 \u05de\u05d4 \u05d0\u05e0\u05d9 \u05e8\u05d5\u05d0\u05d4 \u05db\u05d0\u05df', 'What should I check here?': '\u05de\u05d4 \u05db\u05d3\u05d0\u05d9 \u05dc\u05d1\u05d3\u05d5\u05e7 \u05db\u05d0\u05df?',
   'What is still open?': '\u05de\u05d4 \u05e2\u05d3\u05d9\u05d9\u05df \u05e4\u05ea\u05d5\u05d7?', 'What should I decide first?': '\u05e2\u05dc \u05de\u05d4 \u05db\u05d3\u05d0\u05d9 \u05dc\u05d4\u05d7\u05dc\u05d9\u05d8 \u05e7\u05d5\u05d3\u05dd?',
   'Check stock for the whole BOM': '\u05d1\u05d3\u05d9\u05e7\u05ea \u05de\u05dc\u05d0\u05d9 \u05dc\u05db\u05dc \u05d4-BOM', 'Which parts still need models?': '\u05dc\u05d0\u05d9\u05dc\u05d5 \u05d7\u05dc\u05e7\u05d9\u05dd \u05e2\u05d3\u05d9\u05d9\u05df \u05d7\u05e1\u05e8\u05d9\u05dd \u05de\u05d5\u05d3\u05dc\u05d9\u05dd?',
   'Which parts need a second look?': '\u05d0\u05d9\u05dc\u05d5 \u05d7\u05dc\u05e7\u05d9\u05dd \u05d3\u05d5\u05e8\u05e9\u05d9\u05dd \u05e2\u05d5\u05d3 \u05de\u05d1\u05d8?', 'Review this sheet': '\u05e1\u05e7\u05d9\u05e8\u05ea \u05d4\u05d3\u05e3 \u05d4\u05d6\u05d4',
@@ -1433,6 +1444,7 @@ async function send(text, opts) {
   if (pending) { chatEnqueue(text, opts); return; }       // never drop the text: it waits in the queue
   const own = !(opts && 'ctx' in opts);   // (opts.chip does not change the context)
   const ctx = own ? chatChip() : opts.ctx;
+  const screen = chatScreenOf(opts);
   if (own) chatSetChip(null);
   chatError = null;
   pending = true;
@@ -1450,6 +1462,7 @@ async function send(text, opts) {
   const entry = {role: 'user', text, ts: new Date().toISOString()};
   if (ctx && ctx.kind === 'file') entry.source = ctx.id;
   else if (ctx) entry.about = {kind: ctx.kind, id: ctx.id, label: ctx.label};
+  else if (screen && screen.window) entry.screen = screen.title;
   if (opts && opts.generated) entry.generated = true;
   S.chat = [...S.chat, entry];
   renderChat(true);
@@ -1457,6 +1470,7 @@ async function send(text, opts) {
     const payload = {text, project: PROJECT};
     if (ctx && ctx.kind === 'file') { payload.file = ctx.id; payload.source = ctx.id; }
     else if (ctx) payload.about = entry.about;
+    if (screen) payload.screen = screen;
     if (entry.generated) payload.generated = true;
     const ns = S ? nextStepOf() : null;      // U03: the agent hears the step the page shows
     if (ns && ns.to && ns.label) payload.next_step = {to: ns.to, label: ns.label};      // the server puts now[0] in front itself (chat_now_ask)
@@ -1478,13 +1492,13 @@ async function send(text, opts) {
     S.chat = S.chat.filter(m => m !== entry);
     if (busy) {        // the message waits in the queue and goes by itself when the running answer ends (chatResume polls it)
       pending = false; clearInterval(chatTimer); clearInterval(chatPoller); chatProg = null; setTimeout(pageAgentSync, 0);
-      chatEnqueue(text, {ctx, generated: !!(opts && opts.generated), answer: !!(opts && opts.answer), chip: !!(opts && opts.chip)});
+      chatEnqueue(text, {ctx, screen, generated: !!(opts && opts.generated), answer: !!(opts && opts.answer), chip: !!(opts && opts.chip)});
       await chatResume();
       if (!pending) { await new Promise(r => setTimeout(r, 1000)); if (!pending) await chatFlush(turnSession); }      // it ended in between: send it now (never a tight loop)
       return;
     }
     const msg = /failed to fetch|networkerror/i.test(e.message) ? 'no connection to the server' : e.message;
-    chatError = {message: msg, text, ctx, session: S.session};
+    chatError = {message: msg, text, ctx, screen, session: S.session};
     const inp = $('#input');
     if (inp && !inp.value.trim()) { inp.value = text; chatAutosize(); if (ctx && !chatChip()) chatSetChip(ctx); }     // the text is not lost
   }
@@ -1617,7 +1631,7 @@ onAct('retry', async (el, d, e) => {
   const inp = $('#input');
   if (inp && inp.value.trim() === err.text) { inp.value = ''; chatAutosize(); }
   chatError = null;
-  await send(err.text, {ctx: err.ctx || null});
+  await send(err.text, {ctx: err.ctx || null, ...(err.screen ? {screen: err.screen} : {})});
 });
 onAct('chat-jump', async () => chatJump());
 onAct('chat-followup-stop', async () => { try { await api('/api/chat/stop', {}, {soft: true}); } catch (e) { /* it ends on its own */ } });

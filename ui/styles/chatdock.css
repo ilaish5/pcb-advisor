@@ -1,0 +1,24 @@
+/* The chat inside a window (ui/js/chatdock.js). The button and the open chat stand beside the window, never on what it shows. */
+.chat-bubble{position:fixed;right:10px;bottom:24px;z-index:3;width:40px;height:40px;display:grid;place-items:center;padding:0;border:1px solid var(--line-2);border-radius:50%;
+  background:var(--btn);color:var(--btn-ink);box-shadow:var(--float);cursor:pointer}
+.chat-bubble:hover{background:var(--btn-hover)}
+.chat-bubble:focus-visible{outline:2px solid var(--sig);outline-offset:2px}
+.chat-bubble-dot{display:none;position:absolute;top:-1px;right:-1px;width:11px;height:11px;border-radius:50%;border:2px solid var(--sheet);background:var(--sig)}
+.chat-bubble.new .chat-bubble-dot,.chat-bubble.busy .chat-bubble-dot{display:block}
+.chat-bubble.busy .chat-bubble-dot{animation:chat-bubble-pulse 1s ease-in-out infinite}
+@keyframes chat-bubble-pulse{50%{opacity:.25}}
+.chat-in>.chat-bubble{display:none}
+
+dialog.dlg.has-chat{--dock-w:min(400px,40vw);right:44px;max-width:calc(100vw - 72px)}
+dialog.dlg.has-chat.chat-in{right:calc(var(--dock-w) + 12px);max-width:calc(100vw - var(--dock-w) - 36px)}
+.chat.docked{position:fixed;top:16px;right:12px;bottom:16px;width:var(--dock-w);z-index:4;padding:0 10px 8px;background:var(--frame);border:1px solid var(--line);border-radius:14px;box-shadow:var(--float)}
+/* the window's own rules for its buttons are not the chat's */
+.dlg .chat .acts{justify-content:normal;margin-top:0}
+.dlg .chat .msg .acts{margin-top:6px}
+
+@media (max-width:900px){
+  dialog.dlg.has-chat.chat-in{right:44px;max-width:calc(100vw - 72px)}
+  .chat.docked{left:8px;right:8px;top:30vh;bottom:8px;width:auto}
+}
+/* no room for the drawing, the list and the chat in one row: the list goes under the drawing, which keeps its full width */
+@media (max-width:1200px){.chat-in .pc-body{display:block;overflow:auto}.chat-in .pc-side-panel{border-left:0;padding:16px 0 0}.chat-in .pc-plan,.chat-in .pc-side-panel{overflow:visible}}

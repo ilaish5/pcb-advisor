@@ -146,6 +146,7 @@ async function gerberOpen(name, folder) {
   dlg.addEventListener('close', () => dlg.remove());
   document.body.appendChild(dlg);
   dlg.showModal();
+  chatDock(dlg, {read: () => ({title: 'Gerber preview ' + name, text: [...dlg.querySelectorAll('form p')].map(p => p.innerText).join('\n')})});
 }
 onAct('gerber-view', (el, d) => gerberOpen(d.name, d.folder));
 if (typeof module !== 'undefined') module.exports = {gerberParse, gerberSvg, GERBER_FILE};

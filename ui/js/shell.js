@@ -497,6 +497,7 @@ function savedMain() {
 }
 // go('workspace', 'bom'), go('bom'), go('sources'): show a stage or a page in the main sheet; go('library') shows the BOM (PAGE_MOVED)
 function go(p, t) {
+  if (typeof dockLeave === 'function') dockLeave();
   let item = null;
   if (PAGE_MOVED[p] && !t) p = PAGE_MOVED[p];
   if (t && STAGE_TITLES[t]) item = stageItem(t);
@@ -552,6 +553,7 @@ function swapSheets() {
 // in the side sheet, which opens if needed, and the chat drawer or the narrow Chat view gives way to it.
 // info = {name, path?, where?, fileType?, stem?, slice?}; fileType follows from the extension unless it is given
 function openFileAsTab(info) {
+  if (typeof dockLeave === 'function') dockLeave();
   const it = fileItem(info);
   sideMemo.file = it;
   if (itemKey(it) === mainKey()) { mainItem = it; render(true); }   // already the main sheet: only a new page may differ
@@ -567,6 +569,7 @@ let navMin = null;   // the nav rail: true / false once the student chose, null 
 const MQ_DRAWER = '(max-width:1100px)', MQ_NARROW = '(max-width:860px)', MQ_RAIL = '(max-width:1280px)';
 function chatMode() { return matchMedia(MQ_NARROW).matches ? 'narrow' : matchMedia(MQ_DRAWER).matches ? 'drawer' : 'wide'; }
 function chatShown() {
+  if (typeof dockHost === 'function' && dockHost()) return dock.open;       // a window is on top: its own chat (chatdock.js)
   const m = chatMode(), app = $('#app');
   if (m === 'narrow') return !!app && app.dataset.view === 'chat';
   return m === 'drawer' ? chatDrawer : !chatHidden;
@@ -617,6 +620,7 @@ function syncChat() {
   document.querySelectorAll('#nav [data-act="toggle-chat"]').forEach(b => b.setAttribute('aria-pressed', String(chatShown())));
 }
 function showChat(focusInput) {
+  if (typeof dockHost === 'function' && dockHost()) { dockOpen(true); return; }
   const m = chatMode(), app = $('#app');
   if (m === 'narrow') { if (app) app.dataset.view = 'chat'; }
   else if (m === 'drawer') chatDrawer = true;
@@ -626,6 +630,7 @@ function showChat(focusInput) {
   if (focusInput) { const i = $('#input'); if (i) i.focus(); }
 }
 function hideChat() {
+  if (typeof dockHost === 'function' && dockHost()) { dockOpen(false); return; }
   const m = chatMode(), app = $('#app');
   const inChat = !!(document.activeElement && document.activeElement.closest && document.activeElement.closest('.chat'));
   if (m === 'narrow') { if (app) app.dataset.view = 'work'; }

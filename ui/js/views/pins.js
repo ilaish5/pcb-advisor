@@ -162,6 +162,12 @@ function pinsDialogHTML(d, page) {
 /* The reason a risk is accepted is PICKED, never typed (one click); the choice is stored exactly as worded. */
 const PINS_KNOW = 'I know this pinout (a standard pinout)';
 const PINS_WHY = [PINS_KNOW, 'Will check on the assembled board', 'Same part as a verified one', 'Accept the risk: not critical'];
+/* what the window shows, in words, for the chat opened beside it (the page itself is a PDF the browser draws) */
+function pinsScreen(d, page, dlg) {
+  const doc = (d.docs || [])[0], wrong = [...dlg.querySelectorAll('[data-pin-wrong]:checked')].map(x => x.dataset.pinWrong);
+  return {title: `Confirm pins of ${refsLabel(d.refs)}`, part: (d.refs || [])[0] || '', text: [doc ? `Datasheet beside the pins: ${doc.name}, opened at page ${page}` : 'No datasheet page to compare with',
+    ...(d.pins || []).map(p => `${p.ref} pin ${p.num} ${p.name}: ${p.net ? 'net ' + p.net : 'not connected'}`), wrong.length ? 'Ticked as wrong: ' + wrong.join(', ') : '', d.issues || ''].filter(Boolean).join('\n')};
+}
 let pinsOpen = false;
 async function pinsConfirm(key) {
   if (pinsOpen) return;
@@ -173,7 +179,7 @@ async function pinsConfirm(key) {
     let page = doc && doc.candidate_pages.length ? doc.candidate_pages[0] : 1;
     const dlg = document.createElement('dialog');
     dlg.className = 'dlg pins-dlg';
-    const paint = () => { dlg.innerHTML = pinsDialogHTML(d, page); dlg.querySelector('[data-cancel]').addEventListener('click', () => dlg.close('cancel')); };
+    const paint = () => { dlgPaint(dlg, pinsDialogHTML(d, page)); dlg.querySelector('[data-cancel]').addEventListener('click', () => dlg.close('cancel')); };
     paint();
     dlg.addEventListener('click', e => {
       const b = e.target.closest && e.target.closest('[data-pins-page]');
@@ -188,6 +194,7 @@ async function pinsConfirm(key) {
       });
       document.body.appendChild(dlg);
       dlg.showModal();
+      chatDock(dlg, {read: () => pinsScreen(d, page, dlg)});
       dlg.querySelector('button[value="ok"]').focus();
     });
     if (!result) return;
