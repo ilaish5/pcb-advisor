@@ -1267,6 +1267,8 @@ function chatErrorCard(err) {
   const card = (html, acts) => banner({tone: 'bad', cls: 'chat-card', html, actions: (acts || '') + retry});       // the one message strip (kit.js banner), like every other failure
   const settings = label => btn(label, {kind: 'link', size: 'sm', act: 'chat-settings', title: 'Settings › Engine'});
   const checks = btn('Run checks', {kind: 'link', size: 'sm', act: 'chat-checks', title: 'Check what is missing and how to fix it'});
+  const agy = ((typeof S !== 'undefined' && S) || {}).engine === 'antigravity';
+  if (err.kind === 'not_logged_in' && agy) return card('Antigravity is not signed in. Open a terminal, run <span class="m">agy</span> and sign in with Google, then press Retry.', checks);
   if (err.kind === 'not_logged_in') return card('Claude Code is not signed in. Open a terminal, run <span class="m">claude auth login</span>, then press Retry.', checks);
   if (err.kind === 'not_installed') {
     // one cause (the same one the page banner names: the engine command is not found), one next step
@@ -1278,7 +1280,7 @@ function chatErrorCard(err) {
   }
   if (err.kind === 'usage_limit') {
     const at = chatResetAt(err.retry_at);
-    return card('Your Claude plan limit is reached' + (at ? `; it resets at ${esc(at)}` : '') + '.', settings('Switch engine'));
+    return card(`Your ${agy ? 'Antigravity' : 'Claude'} plan limit is reached` + (at ? `; it resets at ${esc(at)}` : '') + '.', settings('Switch engine'));
   }
   if (err.kind === 'model_unavailable') return card('Your account cannot use the chosen AI model. Pick another one in Settings › Engine, then press Retry.', settings('Choose a model'));
   return '';

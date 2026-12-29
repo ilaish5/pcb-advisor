@@ -131,6 +131,10 @@ def test_classification():
     kind, retry = events.classify("Claude AI usage limit reached|1792000000")
     assert kind == "usage_limit" and retry.startswith("2026-")
     assert events.classify("You hit your usage limit")[:2] == ("usage_limit", None)
+    for words in ("RESOURCE_EXHAUSTED (code 429): Resource has been exhausted (e.g. check quota).", "You have exhausted your quota on this model", "Weekly quota reached", "HTTP 429"):
+        assert events.classify(words)[0] == "usage_limit", words            # Google's words (agy)
+    for words in ("the file has 429 lines", "read quota.pdf page 3"):
+        assert events.classify(words)[0] == "engine_error", words
     assert events.classify("boom", "segfault", 1) == ("engine_error", None)
 
 

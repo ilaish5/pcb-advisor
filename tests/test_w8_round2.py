@@ -18,7 +18,10 @@ WRONG = ["The BOM now has 51 parts.", "The BOM has 28 lines and 51 parts.", "You
 RIGHT = ["The BOM now has 28 parts.", "Your BOM: 28 parts across 28 lines.", "Total parts in the BOM: 28.", "I added 3 parts to the BOM.",
          "The BOM has 2 parts without a datasheet.", "3 lines in the BOM need an LCSC code.", "The BOM has 28 parts, 5 of them without a datasheet.",
          "I picked 51 parts for the BOM.", "Only 12 parts in the BOM have a price.", "The BOM has 28 parts and 5 lines that still need a code.",
-         "Of the BOM, 40 parts are missing a datasheet.", "The BOM total is 28 parts at 3.3 V.", "Make the board 51 mm wide for the BOM review."]
+         "Of the BOM, 40 parts are missing a datasheet.", "The BOM total is 28 parts at 3.3 V.", "Make the board 51 mm wide for the BOM review.",
+         "After you approve them the BOM will have 31 parts.", "Once approved, the BOM has 31 parts on 30 lines.", "If you approve, the BOM comes to 31 parts.",
+         "The cards are on the BOM page: 3 parts.", "The BOM is unchanged: 3 parts wait for your approval.", "ה-BOM לא השתנה, יש 3 חלקים מוצעים.",
+         "אחרי האישור יהיו ב-BOM 31 רכיבים.", "יש 3 רכיבים חדשים שמחכים לאישור בעמוד ה-BOM."]
 
 
 @pytest.mark.parametrize("text", WRONG)

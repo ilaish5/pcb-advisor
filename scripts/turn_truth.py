@@ -154,6 +154,10 @@ _SUBSET_AFTER = re.compile(r"^\s*(?:(?:that|which|who|still|not|without|with|mis
                            r"of which|from|on|in stock|out of stock|unmatched|unchecked|dnp|nobuy|per|for|where|whose|have|has|to|left|ready|placed|approved|(?:are|is|were)\s+(?:missing|without|not|still|waiting|pending|unmatched|out))\b|\()", re.I)
 _SUBSET_BEFORE = re.compile(r"\b(?:only|just|about|of the|of which|another|more|extra|new|additional|other|remaining|missing|unmatched|unchecked)\s+$", re.I)
 
+# what the BOM would have after an approval, and what is only proposed, is not a count of the BOM now
+_NOT_NOW = re.compile(r"\b(?:will|would|(?:after|once|when|if)\b[^.!?\n]{0,40}\bapprov\w*|propos\w*|suggest\w*|cards?|(?:wait|waits|waiting|pending)\b[^.!?\n]{0,20}\bapprov\w*|for (?:you|your) (?:to )?approv\w*)\b"
+                      r"|יהי(?:ה|ו)|אחרי ה?אישור|לאחר ה?אישור|אם תאשר|כשתאשר|לאישור|מוצע|הצע|כרטיס", re.I)
+
 
 def _sentences(text):
     return [x for x in re.split(r"(?<=[.!?])\s+|\n+", str(text or "")) if x.strip()]
@@ -164,7 +168,7 @@ def bom_state_correction(reply, facts, lang="en"):
     if not facts or "parts" not in facts:
         return ""
     for sent in _sentences(reply):
-        if not _STATE_BOM.search(sent):
+        if not _STATE_BOM.search(sent) or _NOT_NOW.search(sent):
             continue
         stateful = bool(_STATE_VERB.search(sent)) or ":" in sent or bool(re.search(r"\btotal\b", sent, re.I))
         for clause in re.split(r";|,|\bso\b|\bbut\b|\band\b|\bthen\b", sent, flags=re.I):      # work done in one clause never hides a count in the next
