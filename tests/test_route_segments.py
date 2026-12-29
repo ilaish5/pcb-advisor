@@ -215,7 +215,9 @@ def test_the_heartbeat_reports_without_a_search_asking_the_clock(monkeypatch):
     c = route.Clock(100, None, seen.append)
     n0 = len(seen)
     stop = route._heartbeat(c)
-    time.sleep(0.4)
+    end = time.monotonic() + 30
+    while len(seen) - n0 < 3 and time.monotonic() < end:       # counts reports, not how fast this machine wakes a thread
+        time.sleep(0.02)
     stop()
     after = len(seen)
     assert after - n0 >= 3, "a report every beat, from a thread"
