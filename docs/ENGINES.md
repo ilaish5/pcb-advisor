@@ -113,8 +113,8 @@ Restart `python pcb.py serve` after changing the engine.
   said `request-review`. So `permission_mode` only shows `always-proceed`; it proves nothing about `auto`. With the rules above, commands
   and writes are refused, inside the folder too, and so are files outside it, except in the temp folder. Files there and `search_web` have
   no rule that fits: `reader_check.strayed` throws such a reading away afterwards.
-- On that version two of the six datasheets were read before the weekly quota ran out (ESP32-WROOM-32E and AMS1117). The other four, and
-  the proposal of fixes, are not verified on a real `agy` yet. `python tools/check_reader.py` does the reading part.
+- On that version ESP32-WROOM-32E and AMS1117 were read in full, and BME280 once of the two readings it needs, before the weekly quota
+  ran out. CH340C, the LED and the tantalum capacitor, and the proposal of fixes, are not verified on a real `agy` yet. `python tools/check_reader.py` does the reading part.
 - When agy auto-denies a tool in headless mode (no allow-rule), it still exits 0 with `status` SUCCESS and an empty
   `response`, plus `result.denied_actions: [{"action":"command","display_name":"RunCommand"}]`. The gateway turns an
   empty response with denials into an error (`agy denied RunCommand in headless mode; ...`), and an empty response
