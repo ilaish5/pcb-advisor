@@ -39,6 +39,10 @@ class ReadError(Exception):
     """The reading did not happen; the message is for the student."""
 
 
+class NotNow(ReadError):
+    """The engine did not get to work at all (its limit is reached, nobody is signed in): this says nothing about how it reads."""
+
+
 # ---------------------------------------------------------------- pages
 
 def pdf(path, job, **args):

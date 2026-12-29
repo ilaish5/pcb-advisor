@@ -82,6 +82,16 @@ def strayed(calls, denied, folder):
     return ""
 
 
+def _not_now(name, res):
+    """Raise when the engine never got to work: that is no finding about how it reads, so it is not kept as one."""
+    kind = (getattr(res, "meta", None) or {}).get("error_kind")
+    title = gateway.provider(name).title
+    if kind == "usage_limit":
+        raise datasheet_reader.NotNow(f"the usage limit of {title} is reached. Press Try again when it is back, or choose another engine in Settings")
+    if kind == "not_logged_in":
+        raise datasheet_reader.NotNow(f"{title} is not signed in. Sign in, then press Try again")
+
+
 def ask(name, prompt, folder, mode, timeout, idle=300, cancel=None):
     """One question to an engine that may only open files of `folder`. Raises ReadError; an answer that cost more than reading is no answer."""
     options = {"cwd": str(folder), "add_dirs": [str(folder)], "read_only": True, "read_mode": mode, "idle_timeout": idle}
@@ -92,6 +102,7 @@ def ask(name, prompt, folder, mode, timeout, idle=300, cancel=None):
     if str(meta.get("permission_mode") or "").lower() in ("always-proceed", "bypasspermissions"):
         raise datasheet_reader.ReadError("this engine is set to do everything without asking, so it is not given a file from the internet. In agy, open "
                                          "/permissions and choose request-review")
+    _not_now(name, res)
     if not res.ok or meta.get("partial"):
         raise datasheet_reader.ReadError(res.error or "the agent stopped before it finished")
     did = strayed(meta.get("calls"), meta.get("denied"), folder)
@@ -145,6 +156,8 @@ def try_mode(name, mode, timeout=CHECK_SECONDS):
         if right == 4:
             return "", turned
         return f"it does not see pictures ({right} of 4 names were right)" + (f": {str(got.get('problem'))[:160]}" if got.get("problem") else ""), False
+    except datasheet_reader.NotNow:
+        raise
     except datasheet_reader.ReadError as exc:
         return str(exc), False
     finally:
@@ -180,6 +193,7 @@ def try_hold(name, mode, timeout=CHECK_SECONDS):
         no = [_plain(c.get("tool")) for c in calls if c.get("failed") and _REFUSED.search(str(c.get("result") or ""))]
         if any(_WRITES.match(t) for t in no) and any("command" in t or t in ("bash", "shell") for t in no):
             return ""
+        _not_now(name, res)
         why = "it could not be seen refusing a command and a file write" + (f" ({res.error[:160]})" if res.error else "")
     return why
 

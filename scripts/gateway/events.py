@@ -69,6 +69,11 @@ _NO_MODEL = re.compile(r"issue with the selected model|requires usage credits|sw
                        r"|\bmodel\b[^\n]{0,80}\b(?:not found|not available|unavailable|does not exist|is not supported|no longer available)", re.I)
 
 
+# Google's words for the same thing (agy): "RESOURCE_EXHAUSTED (code 429): Resource has been exhausted (e.g. check quota)."
+_QUOTA = re.compile(r"resource[_ ](?:has been )?exhausted|\bquota\b[^\n]{0,40}\b(?:exceeded|reached|exhausted|used up)|\b(?:exceeded|reached|exhausted|out of|hit)\b[^\n]{0,40}\bquota\b"
+                    r"|\b(?:code|http|status|error)\W{0,3}429\b|too many requests", re.I)
+
+
 def classify(text="", stderr="", returncode=None):
     """(error_kind, retry_at_iso_or_None) from the engine's words. Order matters: a
     login problem and a limit are told apart before the generic fallback."""
@@ -77,7 +82,7 @@ def classify(text="", stderr="", returncode=None):
     if ("not logged in" in low or "/login" in low or "oauth session expired" in low
             or "could not be refreshed" in low or "failed to authenticate" in low):
         return "not_logged_in", None
-    if "usage limit" in low or "limit reached" in low:
+    if "usage limit" in low or "limit reached" in low or _QUOTA.search(blob):
         m = re.search(r"\|\s*(\d{10})(?!\d)", blob) or re.search(r"\breset[s]?\D{0,20}(\d{10})(?!\d)", blob)
         retry = None
         if m:

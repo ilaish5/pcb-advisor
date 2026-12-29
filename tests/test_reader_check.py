@@ -160,6 +160,24 @@ def test_a_result_from_before_the_rules_is_not_trusted(home, monkeypatch):
     assert reader_check.known("antigravity") is None
 
 
+@pytest.mark.parametrize("at", ["picture", "permissions"])
+@pytest.mark.parametrize("kind,word", [("usage_limit", "usage limit of Antigravity"), ("not_logged_in", "not signed in")])
+def test_a_limit_that_ran_out_is_said_and_is_not_kept_as_a_failed_test(home, monkeypatch, at, kind, word):
+    _Engine(monkeypatch)
+    real = reader_check.gateway.route
+
+    def route(req, name=None):
+        if at == "picture" or "checks your permissions" in req.prompt:
+            return Result(provider=name, error="RESOURCE_EXHAUSTED (code 429)", meta={"error_kind": kind})
+        return real(req, name=name)
+    monkeypatch.setattr(reader_check.gateway, "route", route)
+    with pytest.raises(datasheet_reader.NotNow, match=word):
+        reader_check.mode_for("antigravity")
+    assert reader_check.known("antigravity") is None and part_card._engine() == ("antigravity", "")
+    monkeypatch.setattr(reader_check.gateway, "route", real)
+    assert reader_check.mode_for("antigravity") == "rules"
+
+
 def test_claude_code_needs_no_trial(home, monkeypatch):
     monkeypatch.setattr(reader_check.gateway, "route", lambda *a, **k: pytest.fail("asked"))
     assert reader_check.mode_for("claude_code") == ""
