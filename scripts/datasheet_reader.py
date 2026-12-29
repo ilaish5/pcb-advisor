@@ -141,6 +141,23 @@ def on_page(text, quote):
     return _norm(quote) in _norm(text)
 
 
+_WORD = re.compile(r"[^\W_]+")
+
+
+def as_printed(text, words):
+    """`words` with every 0 and O as the page's own text has them. In many fonts they look the same, so an engine that reads the picture writes CHO for
+    CH0. Only a word that is not on the page, and that differs from exactly one word there in nothing but 0 and O, is put right."""
+    there, alike = set(_WORD.findall(text)), {}
+    for w in there:
+        alike.setdefault(w.replace("O", "0"), set()).add(w)
+
+    def fix(m):
+        w = m.group()
+        same = alike.get(w.replace("O", "0"), ())
+        return next(iter(same)) if w not in there and len(same) == 1 else w
+    return _WORD.sub(fix, words)
+
+
 # ---------------------------------------------------------------- the question
 
 SCHEMA_WORDS = """{
@@ -286,6 +303,11 @@ def read(path, mpn, package, work, ask, say=lambda words: None, habit=False):
         raw = answer(question(mpn, package, sorted(shown + files(more)), total, may_ask=False))
     out = clean(raw, total)
     for row in [*out["pins"], *out["needs"]]:
+        text = texts[row["page"] - 1]
+        row["quote"] = as_printed(text, row["quote"])
+        if "name" in row:
+            row["name"] = as_printed(text, row["name"])
+            row["also"] = list(dict.fromkeys(as_printed(text, a) for a in row.get("also") or []))
         row["on_page"] = on_page(texts[row["page"] - 1], row["quote"])
     place_boxes(path, [*out["pins"], *out["needs"]], habit)
     return {**out, "schema": SCHEMA, "pages": pages, "total_pages": total, "scan": scan}

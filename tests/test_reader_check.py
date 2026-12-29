@@ -165,6 +165,18 @@ def test_claude_code_needs_no_trial(home, monkeypatch):
     assert reader_check.mode_for("claude_code") == ""
 
 
+# ---------------------------------------------------------------- 0 and O
+
+def test_a_zero_read_as_a_letter_is_put_right_from_the_page_itself():
+    """agy 1.6.5 on the ESP32-WROOM-32E: "ADC2_CHO", "GPIOO" and "RXDO" for names that end in a zero."""
+    page = "SENSOR_VP 4 I GPIO36, ADC1_CH0, RTC_GPIO0\nRXD0 34 I/O GPIO3, U0RXD, CLK_OUT2\nNO 7 relay contact, VO 8 output, V0 9 bias, also a longer line of text"
+    assert datasheet_reader.as_printed(page, "SENSOR_VP 4 I GPIO36, ADC1_CHO, RTC_GPIOO") == "SENSOR_VP 4 I GPIO36, ADC1_CH0, RTC_GPIO0"
+    assert datasheet_reader.as_printed(page, "RXDO") == "RXD0" and datasheet_reader.as_printed(page, "N0") == "NO"
+    for kept in ("VO", "V0", "GPIO8", "BOOT", "NO", ""):          # both spellings are on the page, or the word is not there at all
+        assert datasheet_reader.as_printed(page, kept) == kept
+    assert not datasheet_reader.on_page(page, datasheet_reader.as_printed(page, "RXDO 35"))          # a wrong number is still not on the page
+
+
 # ---------------------------------------------------------------- where the proof stands
 
 def test_a_box_given_down_across_is_turned_by_the_words_on_the_page(monkeypatch):
