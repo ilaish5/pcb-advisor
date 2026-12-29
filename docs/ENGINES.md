@@ -104,11 +104,17 @@ Restart `python pcb.py serve` after changing the engine.
   For `claude` the flags go before the variadic tool flags, so they cannot swallow or be swallowed.
 - `--print-timeout` takes a duration (`60s`), not a number.
 - `agy.exe` is a real executable, so the `.cmd` quoting problem of npm-installed CLIs does not apply to it.
-- A datasheet reading (`request.options["read_only"]`) never carries `--dangerously-skip-permissions` or the `--mode` of the config: it
-  runs with `--mode=default --sandbox`, else `--mode=auto --sandbox`, else neither flag (`Provider.read_modes`). From agy's
-  documentation: a tool that needs approval is denied in headless mode, `auto` runs commands inside the terminal sandbox (Windows 11
-  24H2 or later) and falls back to `default` where there is none. The `init` event's `permission_mode` is checked:
-  `always-proceed` is refused. Not yet verified on a real `agy`; `python tools/check_reader.py` does that.
+- A datasheet reading (`request.options["read_only"]`) never carries `--dangerously-skip-permissions`, `--mode` or `--settings` from the
+  config. It runs with `--sandbox` and `--settings <READING_SETTINGS>` (`scripts/gateway/antigravity.py`), which hold for that run only:
+  `agentMode` empty (the documented name of `default`), `toolPermission` `request-review`, and deny rules for commands, file writes, web
+  pages and MCP tools. A deny rule wins in every mode.
+- Verified on a real `agy` 1.6.5 (2026-12-29, Windows 11, `gemini-4-hydrogen-high`). `--mode=default` is ignored without a word: agy
+  starts in `auto` where its sandbox works, and there a reading ran a command and wrote a file outside its folder, while the `init` event
+  said `request-review`. So `permission_mode` only shows `always-proceed`; it proves nothing about `auto`. With the rules above, commands
+  and writes are refused, inside the folder too, and so are files outside it, except in the temp folder. Files there and `search_web` have
+  no rule that fits: `reader_check.strayed` throws such a reading away afterwards.
+- On that version two of the six datasheets were read before the weekly quota ran out (ESP32-WROOM-32E and AMS1117). The other four, and
+  the proposal of fixes, are not verified on a real `agy` yet. `python tools/check_reader.py` does the reading part.
 - When agy auto-denies a tool in headless mode (no allow-rule), it still exits 0 with `status` SUCCESS and an empty
   `response`, plus `result.denied_actions: [{"action":"command","display_name":"RunCommand"}]`. The gateway turns an
   empty response with denials into an error (`agy denied RunCommand in headless mode; ...`), and an empty response
