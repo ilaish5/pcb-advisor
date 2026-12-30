@@ -325,6 +325,16 @@ def render_pcbdoc(doc_or_path, plan: dict = None, active_layer: str = "all",
     def ts(dim_mm):
         return max(1.0, dim_mm * scale)
 
+    def pad_box(p, default, px, py):
+        """(width, height, transform) of a pad as it lies on the board: its sizes are its own, before its rotation (live 30/12: the pins of a
+        SOT-223 turned 90 degrees were drawn as one bar across all three)."""
+        sx, sy, rot = ts(p.get("sx_mm", default)), ts(p.get("sy_mm", default)), float(p.get("rot") or 0.0) % 180.0
+        if min(rot, 180.0 - rot) < 0.01:
+            return sx, sy, ""
+        if abs(rot - 90.0) < 0.01:
+            return sy, sx, ""
+        return sx, sy, f' transform="rotate({-rot:.2f} {px:.1f} {py:.1f})"'
+
     crit_net_names = {cn.get("net") for cn in plan.get("critical_nets", []) if cn.get("net")}
 
     def render_track(t, cls, is_silk=False):
@@ -480,15 +490,14 @@ def render_pcbdoc(doc_or_path, plan: dict = None, active_layer: str = "all",
         if p.get("layer") == 32:  # Bottom
             px = tx(p.get("x_mm", 0))
             py = ty(p.get("y_mm", 0))
-            sx = ts(p.get("sx_mm", 1.5))
-            sy = ts(p.get("sy_mm", 1.5))
+            sx, sy, turn = pad_box(p, 1.5, px, py)
             net = p.get("net") or ""
             ref = p.get("ref") or ""
             pname = p.get("name", "")
             is_crit = net in crit_net_names
             svg.append(
                 f'<rect class="pad pad-bottom{" crit" if is_crit else ""}" '
-                f'x="{px - sx / 2:.1f}" y="{py - sy / 2:.1f}" width="{sx:.1f}" height="{sy:.1f}" rx="1" '
+                f'x="{px - sx / 2:.1f}" y="{py - sy / 2:.1f}" width="{sx:.1f}" height="{sy:.1f}" rx="1"{turn} '
                 f'data-ref="{esc(ref)}" data-net="{esc(net)}">'
                 f'<title>{esc(ref)}.{esc(pname)}: {esc(net)}</title>'
                 f'</rect>'
@@ -565,15 +574,14 @@ def render_pcbdoc(doc_or_path, plan: dict = None, active_layer: str = "all",
         if p.get("layer") == 74:  # Multi-layer through-hole
             px = tx(p.get("x_mm", 0))
             py = ty(p.get("y_mm", 0))
-            sx = ts(p.get("sx_mm", 1.8))
-            sy = ts(p.get("sy_mm", 1.8))
+            sx, sy, turn = pad_box(p, 1.8, px, py)
             net = p.get("net") or ""
             ref = p.get("ref") or ""
             pname = p.get("name", "")
             is_crit = net in crit_net_names
             svg.append(
                 f'<rect class="pad pad-multi{" crit" if is_crit else ""}" '
-                f'x="{px - sx / 2:.1f}" y="{py - sy / 2:.1f}" width="{sx:.1f}" height="{sy:.1f}" rx="{sx / 2:.1f}" '
+                f'x="{px - sx / 2:.1f}" y="{py - sy / 2:.1f}" width="{sx:.1f}" height="{sy:.1f}" rx="{min(sx, sy) / 2:.1f}"{turn} '
                 f'data-ref="{esc(ref)}" data-net="{esc(net)}">'
                 f'<title>{esc(ref)}.{esc(pname)} (TH): {esc(net)}</title>'
                 f'</rect>'
@@ -582,15 +590,14 @@ def render_pcbdoc(doc_or_path, plan: dict = None, active_layer: str = "all",
         if p.get("layer") == 1:  # Top
             px = tx(p.get("x_mm", 0))
             py = ty(p.get("y_mm", 0))
-            sx = ts(p.get("sx_mm", 1.5))
-            sy = ts(p.get("sy_mm", 1.5))
+            sx, sy, turn = pad_box(p, 1.5, px, py)
             net = p.get("net") or ""
             ref = p.get("ref") or ""
             pname = p.get("name", "")
             is_crit = net in crit_net_names
             svg.append(
                 f'<rect class="pad pad-top{" crit" if is_crit else ""}" '
-                f'x="{px - sx / 2:.1f}" y="{py - sy / 2:.1f}" width="{sx:.1f}" height="{sy:.1f}" rx="1" '
+                f'x="{px - sx / 2:.1f}" y="{py - sy / 2:.1f}" width="{sx:.1f}" height="{sy:.1f}" rx="1"{turn} '
                 f'data-ref="{esc(ref)}" data-net="{esc(net)}">'
                 f'<title>{esc(ref)}.{esc(pname)}: {esc(net)}</title>'
                 f'</rect>'
