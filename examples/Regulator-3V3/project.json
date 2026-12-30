@@ -4,7 +4,7 @@
   "title": "Regulator 3V3",
   "brief": "",
   "created": "2026-11-11T13:57:26",
-  "updated": "2026-12-24T10:52:52",
+  "updated": "2026-12-30T11:38:46",
   "owner": "",
   "status": "draft",
   "tags": [],
@@ -19,7 +19,8 @@
     "min_via_drill_mm": 0.3,
     "board_finish": "HASL",
     "mask_colour": "green",
-    "assembly": "reflow"
+    "assembly": "reflow",
+    "layers_source": "idea"
   },
   "altium": {
     "project_file": "@@ALTIUM_JSON@@\\Regulator 3V3.PrjPcb",

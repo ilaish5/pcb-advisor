@@ -1,5 +1,5 @@
 ----------------------------------------------------------------------------------------------------------------------------------
-NCDrill File Report For: Blinker 555.PcbDoc   12/24/2026  11:00:50 AM
+NCDrill File Report For: Blinker 555.PcbDoc   12/30/2026  11:42:06 AM
 ----------------------------------------------------------------------------------------------------------------------------------
 
 Layer Pair : Top Layer to Bottom Layer
@@ -7,9 +7,9 @@ ASCII Plated RoundHoles File : Blinker 555-Plated.TXT
 
 Tool       Hole Size               Hole Tolerance               Hole Type       Hole Count   Plated         Tool Travel
 ----------------------------------------------------------------------------------------------------------------------------------
-T1      12mil (0.305mm)                                           Round             11        PTH        1.65inch (41.94mm)
+T1      12mil (0.305mm)                                           Round             13        PTH        2.05inch (51.97mm)
 T2      43mil (1.1mm)                                             Round             2         PTH        0.10inch (2.54mm)
 ----------------------------------------------------------------------------------------------------------------------------------
-Totals                                                                              13
+Totals                                                                              15
 
 Total Processing Time (hh:mm:ss) : 00:00:00

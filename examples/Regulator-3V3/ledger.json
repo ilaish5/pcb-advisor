@@ -8,7 +8,7 @@
    "title": "DRC Silk To Solder Mask: 44 violations: 44 cosmetic (printed, not cut)",
    "detail": "Silk To Solder Mask: pad R1-1 and track at (958.268, 299.607) (2); Silk To Solder Mask: arc at (1000, 322.835) and pad R1-1 (1); Silk To Solder Mask: arc at (1000, 322.835) and track at (1000, 311.024) (1); Silk To Solder Mask: arc at (1015.748, 192.913) and pad D1-1 (1); Silk To Solder Mask: arc at (1015.748, 192.913) and track at (1023.622, 192.913) (1); Silk To Solder Mask: arc at (716.142, 561.023) and pad C1-1 (1); Silk To Solder Mask: arc at (716.142, 561.023) and track at (720.472, 484.252) (1); Silk To Solder Mask: arc at (716.142, 620.079) and pad C1-1 (1)",
    "page": "pcb",
-   "state": "accepted",
+   "state": "closed",
    "severity": "warn",
    "source": "design rule check",
    "check": {
@@ -17,14 +17,14 @@
    },
    "opened_sha256": "f732c9a55b458a73e58b8add6d818ef6967f727e870f09b6cd4b69a7278f254e",
    "last_check": {
-    "ts": "2026-12-24T11:01:00",
+    "ts": "2026-12-30T11:38:45",
     "check": "drc_rule",
-    "sha256": "f732c9a55b458a73e58b8add6d818ef6967f727e870f09b6cd4b69a7278f254e",
-    "in_scope": 44,
-    "examined": 44,
-    "failed": 44,
+    "sha256": "a7bdb9444287096169ff3a4f188a3e60c73814d72f8737cdd5d4946f25022fba",
+    "in_scope": 0,
+    "examined": 0,
+    "failed": 0,
     "detail": "",
-    "status": "fail"
+    "status": "pass"
    },
    "reason": "Cosmetic only: silkscreen near solder mask or other silkscreen, which JLC trims when it prints",
    "history": [
@@ -37,11 +37,21 @@
      "ts": "2026-12-24T10:58:02",
      "state": "accepted",
      "note": "accepted: Cosmetic only: silkscreen near solder mask or other silkscreen, which JLC trims when it prints"
+    },
+    {
+     "ts": "2026-12-30T11:38:44",
+     "state": "open",
+     "note": "the board file changed after it was accepted: accepted for the old file only"
+    },
+    {
+     "ts": "2026-12-30T11:38:45",
+     "state": "closed",
+     "note": "a design rule check of the board file (a7bdb9444287) shows none left"
     }
    ],
    "created": "2026-12-24T10:51:51",
    "wording_class": "",
-   "count": 44,
+   "count": 0,
    "jlc_item": null,
    "jlc_reject": false,
    "objects": [
@@ -187,7 +197,6 @@
     }
    ],
    "fix_footprints": [],
-   "accepted_sha256": "f732c9a55b458a73e58b8add6d818ef6967f727e870f09b6cd4b69a7278f254e",
    "accepted_subject": [
     "drc",
     44,
@@ -277,5 +286,5 @@
    "accepted_anyway": false
   }
  ],
- "placement_synced": "f732c9a55b458a73e58b8add6d818ef6967f727e870f09b6cd4b69a7278f254e"
+ "placement_synced": "a7bdb9444287096169ff3a4f188a3e60c73814d72f8737cdd5d4946f25022fba"
 }

@@ -521,7 +521,7 @@ def _place_example(ex, dest):
         p = str(p)
         marks.update({f"@@{mark}_JSON@@": json.dumps(p, ensure_ascii=False)[1:-1], f"@@{mark}@@": p, f"@@{mark}_FWD@@": p.replace("\\", "/")})
     for f in dest.rglob("*"):
-        if f.suffix.lower() in (".json", ".jsonl", ".md", ".txt", ".html", ".csv") and f.is_file() and folder not in f.parents:
+        if f.suffix.lower() in (".json", ".jsonl", ".md", ".txt", ".html", ".csv", ".kicad_mod") and f.is_file() and folder not in f.parents:
             data = f.read_bytes()
             new = _own_separators(data)
             for a, b in marks.items():

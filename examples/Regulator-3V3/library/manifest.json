@@ -10,6 +10,17 @@
     "lcsc": "C6186",
     "value": "3.3V LDO",
     "mpn": "AMS1117-3.3",
+    "offsets": {
+      "origin_to_pad_centre_mm": [
+        0.04,
+        0.0
+      ],
+      "body_to_pad_centre_mm": [
+        -0.04,
+        0.0
+      ]
+    },
+    "findings": [],
     "built": true
   },
   "J1": {
@@ -23,6 +34,18 @@
     "lcsc": "C8465",
     "value": "Screw terminal 2P",
     "mpn": "WJ500V-5.08-2P",
+    "offsets": {
+      "origin_to_pad_centre_mm": [
+        0.0,
+        0.0
+      ],
+      "body_to_pad_centre_mm": [
+        -0.3,
+        0.5
+      ]
+    },
+    "findings": [],
+    "model3d": "moved",
     "built": true
   },
   "J2": {
@@ -36,6 +59,18 @@
     "lcsc": "C225477",
     "value": "Header 1x2",
     "mpn": "A2541WV-2P",
+    "offsets": {
+      "origin_to_pad_centre_mm": [
+        0.0,
+        0.0
+      ],
+      "body_to_pad_centre_mm": [
+        0.005,
+        0.0
+      ]
+    },
+    "findings": [],
+    "model3d": "fits",
     "built": true
   },
   "C1": {
@@ -49,6 +84,17 @@
     "lcsc": "C29277",
     "value": "22uF",
     "mpn": "CL21A226MPQNNNE",
+    "offsets": {
+      "origin_to_pad_centre_mm": [
+        0.0,
+        0.0
+      ],
+      "body_to_pad_centre_mm": [
+        0.0,
+        0.0
+      ]
+    },
+    "findings": [],
     "built": true
   },
   "D1": {
@@ -62,6 +108,17 @@
     "lcsc": "C99289",
     "value": "LED green",
     "mpn": "LTST-C191GKT",
+    "offsets": {
+      "origin_to_pad_centre_mm": [
+        0.0,
+        0.0
+      ],
+      "body_to_pad_centre_mm": [
+        0.0,
+        0.005
+      ]
+    },
+    "findings": [],
     "built": true
   },
   "R1": {
@@ -75,19 +132,41 @@
     "lcsc": "C23228",
     "value": "680",
     "mpn": "0603WAF6800T5E",
+    "offsets": {
+      "origin_to_pad_centre_mm": [
+        0.0,
+        0.0
+      ],
+      "body_to_pad_centre_mm": [
+        0.0,
+        -0.005
+      ]
+    },
+    "findings": [],
     "built": true
   },
   "C2": {
-    "symbol": "CL21A226MPQNNNE",
-    "footprint": "C0805",
-    "step": "easyeda/C29277/lib.3dshapes/C0805_L2.0-W1.3-H1.3.step",
+    "symbol": "CA45-A010K226T",
+    "footprint": "CASE-A_3216",
+    "step": "easyeda/C122643/lib.3dshapes/CASE-A_3216.step",
     "source": "easyeda",
     "status": "ok",
     "issues": [],
-    "package": "0805",
-    "lcsc": "C29277",
+    "package": "CASE-A-3216-16(mm)",
+    "lcsc": "C122643",
     "value": "22uF",
-    "mpn": "CL21A226MPQNNNE",
+    "mpn": "CA45-A010K226T",
+    "offsets": {
+      "origin_to_pad_centre_mm": [
+        0.0,
+        0.0
+      ],
+      "body_to_pad_centre_mm": [
+        0.0,
+        0.0
+      ]
+    },
+    "findings": [],
     "built": true
   }
 }

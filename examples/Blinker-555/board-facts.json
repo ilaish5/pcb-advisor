@@ -19,13 +19,13 @@
   "keepouts": [],
   "copper_under_keepout": 0,
   "requirements": [],
-  "measured_at": "2026-12-24T10:56:32",
+  "measured_at": "2026-12-30T11:41:51",
   "pcb": "@@ALTIUM_JSON@@\\Blinker 555.PcbDoc",
   "stamp": {
-    "size": 948736,
-    "mtime_ns": 1798102583391000000
+    "size": 1841152,
+    "mtime_ns": 1798623691441000000
   },
-  "drc_total": 47,
+  "drc_total": 0,
   "outline": [
     0.0,
     0.0,

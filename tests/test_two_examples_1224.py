@@ -105,7 +105,7 @@ def test_an_example_holds_no_private_data(name):
     for f in (EX / name).rglob("*"):
         if f.is_file():
             b = f.read_bytes().replace(b"\x00", b"")
-            assert not re.search(rb"Users\\+(?!Public)[A-Za-z]", b), f       # no Windows user name
+            assert not re.search(rb"Users[\\/]+(?!Public)[A-Za-z]", b), f       # no Windows user name
             assert f.suffix.lower() != ".pdf" or "altium" in f.parts          # no vendor datasheet
     assert not [f for f in (EX / name / "chats").iterdir() if f.name != ".gitkeep"]
 

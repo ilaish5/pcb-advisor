@@ -7,6 +7,14 @@
       "by": "agent",
       "status": "confirmed",
       "ts": "2026-11-11T14:01:58"
+    },
+    {
+      "topic": "Max output current",
+      "text": "300 mA (0.5 W in the regulator, about 46 °C above the room)",
+      "by": "student",
+      "status": "confirmed",
+      "assumed": false,
+      "ts": "2026-12-30T09:40:32.999"
     }
   ],
   "blocks": [
@@ -179,5 +187,10 @@
   "goal_by": "agent",
   "goal_status": "confirmed",
   "goal_ts": "2026-11-11T14:01:58",
-  "confirmed_at": "2026-11-11T14:03:03"
+  "confirmed_at": "2026-12-30T09:40:37",
+  "board": {
+    "width_mm": 30.0,
+    "height_mm": 20.0,
+    "source": "assumed"
+  }
 }

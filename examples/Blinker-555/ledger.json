@@ -1,5 +1,5 @@
 {
- "seq": 4,
+ "seq": 5,
  "items": [
   {
    "id": "F-001",
@@ -40,7 +40,7 @@
    "title": "DRC Silk To Solder Mask: 46 violations: 46 cosmetic (printed, not cut)",
    "detail": "Silk To Solder Mask: pad U1-4 and track at (490.945, 571.654) (2); Silk To Solder Mask: pad U1-5 and track at (490.945, 451.968) (2); Silk To Solder Mask: track at (490.945, 571.654) and track at (515.748, 586.614) (2); Silk To Solder Mask: track at (490.945, 571.654) and track at (566.929, 582.677) (2); Silk To Solder Mask: track at (522.047, 571.654) and track at (566.929, 582.677) (2); Silk To Solder Mask: track at (566.929, 582.677) and track at (572.047, 571.654) (2); Silk To Solder Mask: arc at (687.008, 629.921) and pad U1-1 (1); Silk To Solder Mask: arc at (969.291, 295.276) and pad D1-1 (1)",
    "page": "pcb",
-   "state": "accepted",
+   "state": "closed",
    "severity": "warn",
    "source": "design rule check",
    "check": {
@@ -49,14 +49,14 @@
    },
    "opened_sha256": "67832b030f993bc1c91a6fb83afa9d0957408c1439d9a8e801154b17bfa63d39",
    "last_check": {
-    "ts": "2026-12-24T11:02:22",
+    "ts": "2026-12-30T11:42:13",
     "check": "drc_rule",
-    "sha256": "bc4305866e930cd0491da6494e7995f7bfd5dfd9a1d17132cd30ab297367d9bb",
-    "in_scope": 47,
-    "examined": 47,
-    "failed": 46,
+    "sha256": "c0e08fc3198bc5a7de32ef60e4ee4c320518283220035aa4ad00459291a2dcfa",
+    "in_scope": 0,
+    "examined": 0,
+    "failed": 0,
     "detail": "",
-    "status": "fail"
+    "status": "pass"
    },
    "reason": "Cosmetic only: silkscreen near solder mask or other silkscreen, which JLC trims when it prints",
    "history": [
@@ -69,11 +69,21 @@
      "ts": "2026-12-24T10:57:49",
      "state": "accepted",
      "note": "accepted: Cosmetic only: silkscreen near solder mask or other silkscreen, which JLC trims when it prints"
+    },
+    {
+     "ts": "2026-12-30T11:42:13",
+     "state": "open",
+     "note": "the board file changed after it was accepted: accepted for the old file only"
+    },
+    {
+     "ts": "2026-12-30T11:42:13",
+     "state": "closed",
+     "note": "a design rule check of the board file (c0e08fc3198b) shows none left"
     }
    ],
    "created": "2026-12-24T10:48:52",
    "wording_class": "",
-   "count": 46,
+   "count": 0,
    "jlc_item": null,
    "jlc_reject": false,
    "objects": [
@@ -219,7 +229,6 @@
     }
    ],
    "fix_footprints": [],
-   "accepted_sha256": "bc4305866e930cd0491da6494e7995f7bfd5dfd9a1d17132cd30ab297367d9bb",
    "accepted_subject": [
     "drc",
     46,
@@ -315,7 +324,7 @@
    "title": "DRC Silk to Silk: 1 violation: 1 cosmetic (printed, not cut)",
    "detail": "Silk to Silk: text C2 and track at (640.354, 245.619) (1)",
    "page": "pcb",
-   "state": "accepted",
+   "state": "closed",
    "severity": "warn",
    "source": "design rule check",
    "check": {
@@ -324,14 +333,14 @@
    },
    "opened_sha256": "67832b030f993bc1c91a6fb83afa9d0957408c1439d9a8e801154b17bfa63d39",
    "last_check": {
-    "ts": "2026-12-24T11:02:22",
+    "ts": "2026-12-30T11:42:13",
     "check": "drc_rule",
-    "sha256": "bc4305866e930cd0491da6494e7995f7bfd5dfd9a1d17132cd30ab297367d9bb",
-    "in_scope": 47,
-    "examined": 47,
-    "failed": 1,
+    "sha256": "c0e08fc3198bc5a7de32ef60e4ee4c320518283220035aa4ad00459291a2dcfa",
+    "in_scope": 0,
+    "examined": 0,
+    "failed": 0,
     "detail": "",
-    "status": "fail"
+    "status": "pass"
    },
    "reason": "Cosmetic only: silkscreen near solder mask or other silkscreen, which JLC trims when it prints",
    "history": [
@@ -344,11 +353,21 @@
      "ts": "2026-12-24T10:57:51",
      "state": "accepted",
      "note": "accepted: Cosmetic only: silkscreen near solder mask or other silkscreen, which JLC trims when it prints"
+    },
+    {
+     "ts": "2026-12-30T11:42:13",
+     "state": "open",
+     "note": "the board file changed after it was accepted: accepted for the old file only"
+    },
+    {
+     "ts": "2026-12-30T11:42:13",
+     "state": "closed",
+     "note": "a design rule check of the board file (c0e08fc3198b) shows none left"
     }
    ],
    "created": "2026-12-24T10:48:52",
    "wording_class": "",
-   "count": 1,
+   "count": 0,
    "jlc_item": null,
    "jlc_reject": false,
    "objects": [
@@ -361,7 +380,6 @@
     }
    ],
    "fix_footprints": [],
-   "accepted_sha256": "bc4305866e930cd0491da6494e7995f7bfd5dfd9a1d17132cd30ab297367d9bb",
    "accepted_subject": [
     "drc",
     1,
@@ -412,7 +430,35 @@
     []
    ],
    "accepted_anyway": false
+  },
+  {
+   "id": "F-005",
+   "key": "place:decap:C2",
+   "kind": "placement",
+   "title": "C2 is 3.4 mm from U1 pin 8 VCC (NE555DR); limit 3 mm (datasheets ask for decoupling caps as close as possible to each supply pin; 3 mm is this tool's threshold)",
+   "detail": "The placer could not meet this placement practice. It is your decision: accept it as designed, or move the part in Altium, save, and press Check board (the tool re-measures the saved board).",
+   "page": "pcb",
+   "state": "open",
+   "severity": "warn",
+   "source": "place",
+   "check": {
+    "type": "placement"
+   },
+   "opened_sha256": "9a0da5d46e256da40e4d1167696dd13cdcb826b5254439ad0cc1ccbf9d107a66",
+   "last_check": null,
+   "reason": "",
+   "history": [
+    {
+     "ts": "2026-12-30T11:41:01",
+     "state": "open",
+     "note": "opened by place"
+    }
+   ],
+   "created": "2026-12-30T11:41:01",
+   "refs": [
+    "C2"
+   ]
   }
  ],
- "placement_synced": "bc4305866e930cd0491da6494e7995f7bfd5dfd9a1d17132cd30ab297367d9bb"
+ "placement_synced": "c0e08fc3198bc5a7de32ef60e4ee4c320518283220035aa4ad00459291a2dcfa"
 }

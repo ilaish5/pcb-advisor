@@ -46,11 +46,7 @@
         "Description": "22uF LCSC C29277"
       },
       "hide_pin_names": true,
-      "line": "C1",
-      "lines": [
-        "C1",
-        "C2"
-      ]
+      "line": "C1"
     },
     "LTST-C191GKT": {
       "prefix": "D",
@@ -75,6 +71,18 @@
       },
       "hide_pin_names": true,
       "line": "R1"
+    },
+    "CA45-A010K226T": {
+      "prefix": "C",
+      "comment": "22uF",
+      "params": {
+        "MPN": "CA45-A010K226T",
+        "Manufacturer": "Samsung",
+        "LCSC": "C122643",
+        "Description": "22uF 22uF 10V tantalum, case A LCSC C122643"
+      },
+      "hide_pin_names": true,
+      "line": "C2"
     }
   },
   "footprints": {
@@ -90,6 +98,7 @@
         "dy": 0.0,
         "seat": 1
       },
+      "errors": [],
       "steps": [
         "easyeda/C6186/lib.3dshapes/SOT-223-4P_L6.5-W3.5-H1.6-LS7.0-P2.30.step"
       ]
@@ -102,10 +111,11 @@
         "rx": 0.0,
         "ry": 0.0,
         "rz": 0.0,
-        "dx": 0.0,
+        "dx": 100.0,
         "dy": 0.0,
         "seat": 0
       },
+      "errors": [],
       "steps": [
         "easyeda/C8465/lib.3dshapes/CONN-TH_2P-P5.00_WJ500V-5.08-2P.step"
       ]
@@ -122,6 +132,7 @@
         "dy": 0.0,
         "seat": 0
       },
+      "errors": [],
       "steps": [
         "easyeda/C225477/lib.3dshapes/HDR-TH_2P-P2.54-M-LI-1X2P.step"
       ]
@@ -138,6 +149,7 @@
         "dy": 0.0,
         "seat": 1
       },
+      "errors": [],
       "steps": [
         "easyeda/C29277/lib.3dshapes/C0805_L2.0-W1.3-H1.3.step"
       ]
@@ -154,6 +166,7 @@
         "dy": 0.0,
         "seat": 1
       },
+      "errors": [],
       "steps": [
         "easyeda/C99289/lib.3dshapes/LED0603-RD_GREEN.step"
       ]
@@ -170,8 +183,26 @@
         "dy": 0.0,
         "seat": 1
       },
+      "errors": [],
       "steps": [
         "easyeda/C23228/lib.3dshapes/R0603.step"
+      ]
+    },
+    "CASE-A_3216": {
+      "source": "easyeda",
+      "tht": false,
+      "model": {
+        "file": "@@PROJECT_FWD@@/library/easyeda/C122643/lib.3dshapes/CASE-A_3216.wrl",
+        "rx": 0.0,
+        "ry": 0.0,
+        "rz": 0.0,
+        "dx": 0.0,
+        "dy": 0.0,
+        "seat": 1
+      },
+      "errors": [],
+      "steps": [
+        "easyeda/C122643/lib.3dshapes/CASE-A_3216.step"
       ]
     }
   }

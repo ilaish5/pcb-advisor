@@ -24,74 +24,74 @@
       "hide_pin_names": true,
       "line": "D1"
     },
-    "10k": {
+    "0805W8F1002T5E": {
       "prefix": "R",
       "comment": "10k",
       "params": {
-        "MPN": "10k",
-        "Manufacturer": "",
-        "LCSC": "",
-        "Description": "10k"
+        "MPN": "0805W8F1002T5E",
+        "Manufacturer": "UNI-ROYAL",
+        "LCSC": "C17414",
+        "Description": "10k LCSC C17414"
       },
       "hide_pin_names": true,
       "line": "R1"
     },
-    "330k": {
+    "0805W8F3303T5E": {
       "prefix": "R",
       "comment": "330k",
       "params": {
-        "MPN": "330k",
-        "Manufacturer": "",
-        "LCSC": "",
-        "Description": "330k"
+        "MPN": "0805W8F3303T5E",
+        "Manufacturer": "UNI-ROYAL",
+        "LCSC": "C17629",
+        "Description": "330k LCSC C17629"
       },
       "hide_pin_names": true,
       "line": "R2"
     },
-    "330": {
+    "0805W8F3300T5E": {
       "prefix": "R",
       "comment": "330",
       "params": {
-        "MPN": "330",
-        "Manufacturer": "",
-        "LCSC": "",
-        "Description": "330"
+        "MPN": "0805W8F3300T5E",
+        "Manufacturer": "UNI-ROYAL",
+        "LCSC": "C17630",
+        "Description": "330 LCSC C17630"
       },
       "hide_pin_names": true,
       "line": "R3"
     },
-    "1uF": {
+    "CL21B105KBFNNNE": {
       "prefix": "C",
       "comment": "1uF",
       "params": {
-        "MPN": "1uF",
-        "Manufacturer": "",
-        "LCSC": "",
-        "Description": "1uF"
+        "MPN": "CL21B105KBFNNNE",
+        "Manufacturer": "Samsung Electro-Mechanics",
+        "LCSC": "C28323",
+        "Description": "1uF LCSC C28323"
       },
       "hide_pin_names": true,
       "line": "C1"
     },
-    "100nF": {
+    "CC0805KRX7R9BB104": {
       "prefix": "C",
       "comment": "100nF",
       "params": {
-        "MPN": "100nF",
-        "Manufacturer": "",
-        "LCSC": "",
-        "Description": "100nF"
+        "MPN": "CC0805KRX7R9BB104",
+        "Manufacturer": "YAGEO",
+        "LCSC": "C49678",
+        "Description": "100nF LCSC C49678"
       },
       "hide_pin_names": true,
       "line": "C2"
     },
-    "10nF": {
+    "0805B103K500NT": {
       "prefix": "C",
       "comment": "10nF",
       "params": {
-        "MPN": "10nF",
-        "Manufacturer": "",
-        "LCSC": "",
-        "Description": "10nF"
+        "MPN": "0805B103K500NT",
+        "Manufacturer": "FH",
+        "LCSC": "C52278",
+        "Description": "10nF LCSC C52278"
       },
       "hide_pin_names": true,
       "line": "C3"
@@ -122,6 +122,7 @@
         "dy": 0.0,
         "seat": 1
       },
+      "errors": [],
       "steps": [
         "easyeda/C7593/lib.3dshapes/SOIC-8_L4.9-W3.9-H1.7-LS6.0-P1.27.step"
       ]
@@ -138,15 +139,16 @@
         "dy": 0.0,
         "seat": 1
       },
+      "errors": [],
       "steps": [
         "easyeda/C84256/lib.3dshapes/LED0805-RD.step"
       ]
     },
-    "R_0805_2012Metric": {
-      "source": "kicad",
+    "R0805": {
+      "source": "easyeda",
       "tht": false,
       "model": {
-        "file": "${KICAD10_3DMODEL_DIR}/Resistor_SMD.3dshapes/R_0805_2012Metric.step",
+        "file": "@@PROJECT_FWD@@/library/easyeda/C17414/lib.3dshapes/R0805_L2.0-W1.3-H0.6.wrl",
         "rx": 0.0,
         "ry": 0.0,
         "rz": 0.0,
@@ -154,15 +156,16 @@
         "dy": 0.0,
         "seat": 1
       },
+      "errors": [],
       "steps": [
-        "kicad/Resistor_SMD/R_0805_2012Metric.step"
+        "easyeda/C17414/lib.3dshapes/R0805_L2.0-W1.3-H0.6.step"
       ]
     },
-    "C_0805_2012Metric": {
-      "source": "kicad",
+    "C0805": {
+      "source": "easyeda",
       "tht": false,
       "model": {
-        "file": "${KICAD10_3DMODEL_DIR}/Capacitor_SMD.3dshapes/C_0805_2012Metric.step",
+        "file": "@@PROJECT_FWD@@/library/easyeda/C28323/lib.3dshapes/C0805_L2.0-W1.3-H1.3.wrl",
         "rx": 0.0,
         "ry": 0.0,
         "rz": 0.0,
@@ -170,8 +173,9 @@
         "dy": 0.0,
         "seat": 1
       },
+      "errors": [],
       "steps": [
-        "kicad/Capacitor_SMD/C_0805_2012Metric.step"
+        "easyeda/C28323/lib.3dshapes/C0805_L2.0-W1.3-H1.3.step"
       ]
     },
     "HDR-TH_2P-P2.54-V-M-3": {
@@ -186,6 +190,7 @@
         "dy": 0.0,
         "seat": 0
       },
+      "errors": [],
       "steps": [
         "easyeda/C32713268/lib.3dshapes/HDR-TH_2P-P2.54-M-LI-1X2P.step"
       ]

@@ -30,7 +30,7 @@
 	(fp_line (start -1.00 -0.63) (end 1.00 -0.63) (layer F.CrtYd) (width 0.05))
 	(fp_line (start 1.00 -0.63) (end 1.00 0.62) (layer F.CrtYd) (width 0.05))
 	(fp_line (start 1.00 0.62) (end -1.00 0.62) (layer F.CrtYd) (width 0.05))
-	(model "C:/Users/Public/Documents/Altium/pcb-advisor/projects/Blinker-555/library/easyeda/C84256/lib.3dshapes/LED0805-RD.wrl"
+	(model "@@PROJECT_FWD@@/library/easyeda/C84256/lib.3dshapes/LED0805-RD.wrl"
 		(offset (xyz 0.000 0.000 0.000))
 		(scale (xyz 1 1 1))
 		(rotate (xyz 0 0 0))

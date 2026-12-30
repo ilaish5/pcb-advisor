@@ -10,6 +10,17 @@
     "lcsc": "C7593",
     "value": "NE555",
     "mpn": "NE555DR",
+    "offsets": {
+      "origin_to_pad_centre_mm": [
+        0.0,
+        0.0
+      ],
+      "body_to_pad_centre_mm": [
+        0.0,
+        0.0
+      ]
+    },
+    "findings": [],
     "built": true
   },
   "D1": {
@@ -23,84 +34,161 @@
     "lcsc": "C84256",
     "value": "LED red",
     "mpn": "NCD0805R1",
+    "offsets": {
+      "origin_to_pad_centre_mm": [
+        0.0,
+        0.0
+      ],
+      "body_to_pad_centre_mm": [
+        0.0,
+        0.005
+      ]
+    },
+    "findings": [],
     "built": true
   },
   "R1": {
-    "symbol": "10k",
-    "footprint": "R_0805_2012Metric",
-    "step": "kicad/Resistor_SMD/R_0805_2012Metric.step",
-    "source": "kicad",
+    "symbol": "0805W8F1002T5E",
+    "footprint": "R0805",
+    "step": "easyeda/C17414/lib.3dshapes/R0805_L2.0-W1.3-H0.6.step",
+    "source": "easyeda",
     "status": "ok",
     "issues": [],
     "package": "0805",
-    "lcsc": "",
+    "lcsc": "C17414",
     "value": "10k",
-    "mpn": "",
+    "mpn": "0805W8F1002T5E",
+    "offsets": {
+      "origin_to_pad_centre_mm": [
+        0.0,
+        0.0
+      ],
+      "body_to_pad_centre_mm": [
+        0.0,
+        0.0
+      ]
+    },
+    "findings": [],
     "built": true
   },
   "R2": {
-    "symbol": "330k",
-    "footprint": "R_0805_2012Metric",
-    "step": "kicad/Resistor_SMD/R_0805_2012Metric.step",
-    "source": "kicad",
+    "symbol": "0805W8F3303T5E",
+    "footprint": "R0805",
+    "step": "easyeda/C17414/lib.3dshapes/R0805_L2.0-W1.3-H0.6.step",
+    "source": "easyeda",
     "status": "ok",
     "issues": [],
     "package": "0805",
-    "lcsc": "",
+    "lcsc": "C17629",
     "value": "330k",
-    "mpn": "",
+    "mpn": "0805W8F3303T5E",
+    "offsets": {
+      "origin_to_pad_centre_mm": [
+        0.0,
+        0.0
+      ],
+      "body_to_pad_centre_mm": [
+        0.0,
+        0.0
+      ]
+    },
+    "findings": [],
     "built": true
   },
   "R3": {
-    "symbol": "330",
-    "footprint": "R_0805_2012Metric",
-    "step": "kicad/Resistor_SMD/R_0805_2012Metric.step",
-    "source": "kicad",
+    "symbol": "0805W8F3300T5E",
+    "footprint": "R0805",
+    "step": "easyeda/C17414/lib.3dshapes/R0805_L2.0-W1.3-H0.6.step",
+    "source": "easyeda",
     "status": "ok",
     "issues": [],
     "package": "0805",
-    "lcsc": "",
+    "lcsc": "C17630",
     "value": "330",
-    "mpn": "",
+    "mpn": "0805W8F3300T5E",
+    "offsets": {
+      "origin_to_pad_centre_mm": [
+        0.0,
+        0.0
+      ],
+      "body_to_pad_centre_mm": [
+        0.0,
+        0.0
+      ]
+    },
+    "findings": [],
     "built": true
   },
   "C1": {
-    "symbol": "1uF",
-    "footprint": "C_0805_2012Metric",
-    "step": "kicad/Capacitor_SMD/C_0805_2012Metric.step",
-    "source": "kicad",
+    "symbol": "CL21B105KBFNNNE",
+    "footprint": "C0805",
+    "step": "easyeda/C28323/lib.3dshapes/C0805_L2.0-W1.3-H1.3.step",
+    "source": "easyeda",
     "status": "ok",
     "issues": [],
     "package": "0805",
-    "lcsc": "",
+    "lcsc": "C28323",
     "value": "1uF",
-    "mpn": "",
+    "mpn": "CL21B105KBFNNNE",
+    "offsets": {
+      "origin_to_pad_centre_mm": [
+        0.0,
+        0.0
+      ],
+      "body_to_pad_centre_mm": [
+        0.0,
+        0.0
+      ]
+    },
+    "findings": [],
     "built": true
   },
   "C2": {
-    "symbol": "100nF",
-    "footprint": "C_0805_2012Metric",
-    "step": "kicad/Capacitor_SMD/C_0805_2012Metric.step",
-    "source": "kicad",
+    "symbol": "CC0805KRX7R9BB104",
+    "footprint": "C0805",
+    "step": "easyeda/C28323/lib.3dshapes/C0805_L2.0-W1.3-H1.3.step",
+    "source": "easyeda",
     "status": "ok",
     "issues": [],
     "package": "0805",
-    "lcsc": "",
+    "lcsc": "C49678",
     "value": "100nF",
-    "mpn": "",
+    "mpn": "CC0805KRX7R9BB104",
+    "offsets": {
+      "origin_to_pad_centre_mm": [
+        0.0,
+        0.0
+      ],
+      "body_to_pad_centre_mm": [
+        0.0,
+        0.0
+      ]
+    },
+    "findings": [],
     "built": true
   },
   "C3": {
-    "symbol": "10nF",
-    "footprint": "C_0805_2012Metric",
-    "step": "kicad/Capacitor_SMD/C_0805_2012Metric.step",
-    "source": "kicad",
+    "symbol": "0805B103K500NT",
+    "footprint": "C0805",
+    "step": "easyeda/C28323/lib.3dshapes/C0805_L2.0-W1.3-H1.3.step",
+    "source": "easyeda",
     "status": "ok",
     "issues": [],
     "package": "0805",
-    "lcsc": "",
+    "lcsc": "C52278",
     "value": "10nF",
-    "mpn": "",
+    "mpn": "0805B103K500NT",
+    "offsets": {
+      "origin_to_pad_centre_mm": [
+        0.0,
+        0.0
+      ],
+      "body_to_pad_centre_mm": [
+        0.0,
+        0.0
+      ]
+    },
+    "findings": [],
     "built": true
   },
   "J1": {
@@ -114,6 +202,18 @@
     "lcsc": "C32713268",
     "value": "Header 1x2",
     "mpn": "HX PZ2.54-1x2P ZZ",
+    "offsets": {
+      "origin_to_pad_centre_mm": [
+        0.0,
+        0.0
+      ],
+      "body_to_pad_centre_mm": [
+        0.005,
+        0.0
+      ]
+    },
+    "findings": [],
+    "model3d": "fits",
     "built": true
   }
 }

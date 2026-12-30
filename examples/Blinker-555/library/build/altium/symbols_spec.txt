@@ -2,8 +2,8 @@ LIBRARY|@@ALTIUM@@\Library\Blinker 555-Lib.SchLib
 SYMBOL|NE555DR|NE555 LCSC C7593|1
 GRAPHIC|rectangle|1|1|0|-300.0|400.0|300.0|-400.0
 PIN|8|VCC|eElectricPower|eRotate90|-100|400|1|100
-PIN|7|DISCH|eElectricPassive|eRotate180|-300|150|1|100
-PIN|6|THRES|eElectricPassive|eRotate180|-300|-150|1|100
+PIN|7|DISCH|eElectricPassive|eRotate180|-300|200|1|100
+PIN|6|THRES|eElectricPassive|eRotate180|-300|-200|1|100
 PIN|5|CONT|eElectricPassive|eRotate0|300|-100|1|100
 PIN|4|RST|eElectricPassive|eRotate90|100|400|1|100
 PIN|3|OUT|eElectricPassive|eRotate0|300|100|1|100
@@ -18,33 +18,39 @@ GRAPHIC|polyline|1|1|-40.157|0.0|-109.843|70.079
 GRAPHIC|polyline|1|1|-50.0|-20.079|-50.0|-179.921
 PIN|2|+|eElectricPassive|eRotate0|50|-100|1|150
 PIN|1|-|eElectricPassive|eRotate180|-50|-100|1|150
-SYMBOL|10k|10k|1
-GRAPHIC|rectangle|1|1|0|-100|-40|100|40
-PIN|1|1|eElectricPassive|eRotate180|-100|0|1|100
+SYMBOL|0805W8F1002T5E|10k LCSC C17414|1
+GRAPHIC|rectangle|1|1|0|-100.0|40.157|100.0|-40.157
 PIN|2|2|eElectricPassive|eRotate0|100|0|1|100
-SYMBOL|330k|330k|1
-GRAPHIC|rectangle|1|1|0|-100|-40|100|40
 PIN|1|1|eElectricPassive|eRotate180|-100|0|1|100
+SYMBOL|0805W8F3303T5E|330k LCSC C17629|1
+GRAPHIC|rectangle|1|1|0|-100.0|40.157|100.0|-40.157
 PIN|2|2|eElectricPassive|eRotate0|100|0|1|100
-SYMBOL|330|330|1
-GRAPHIC|rectangle|1|1|0|-100|-40|100|40
 PIN|1|1|eElectricPassive|eRotate180|-100|0|1|100
+SYMBOL|0805W8F3300T5E|330 LCSC C17630|1
+GRAPHIC|rectangle|1|1|0|-100.0|40.157|100.0|-40.157
 PIN|2|2|eElectricPassive|eRotate0|100|0|1|100
-SYMBOL|1uF|1uF|1
-GRAPHIC|polyline|1|1|-20|-60|-20|60
-GRAPHIC|polyline|1|1|20|-60|20|60
-PIN|1|1|eElectricPassive|eRotate180|-20|0|1|180
-PIN|2|2|eElectricPassive|eRotate0|20|0|1|180
-SYMBOL|100nF|100nF|1
-GRAPHIC|polyline|1|1|-20|-60|-20|60
-GRAPHIC|polyline|1|1|20|-60|20|60
-PIN|1|1|eElectricPassive|eRotate180|-20|0|1|180
-PIN|2|2|eElectricPassive|eRotate0|20|0|1|180
-SYMBOL|10nF|10nF|1
-GRAPHIC|polyline|1|1|-20|-60|-20|60
-GRAPHIC|polyline|1|1|20|-60|20|60
-PIN|1|1|eElectricPassive|eRotate180|-20|0|1|180
-PIN|2|2|eElectricPassive|eRotate0|20|0|1|180
+PIN|1|1|eElectricPassive|eRotate180|-100|0|1|100
+SYMBOL|CL21B105KBFNNNE|1uF LCSC C28323|1
+GRAPHIC|polyline|1|1|-70.079|79.921|-70.079|-79.921
+GRAPHIC|polyline|1|1|-29.921|79.921|-29.921|-79.921
+GRAPHIC|polyline|1|1|-100.0|0.0|-70.079|0.0
+GRAPHIC|polyline|1|1|-29.921|0.0|0.0|0.0
+PIN|1|1|eElectricPassive|eRotate180|-100|0|1|100
+PIN|2|2|eElectricPassive|eRotate0|0|0|1|100
+SYMBOL|CC0805KRX7R9BB104|100nF LCSC C49678|1
+GRAPHIC|polyline|1|1|-20.079|-0.0|-100.0|-0.0
+GRAPHIC|polyline|1|1|20.079|79.921|20.079|-79.921
+GRAPHIC|polyline|1|1|100.0|-0.0|20.079|-0.0
+GRAPHIC|polyline|1|1|-20.079|-79.921|-20.079|79.921
+PIN|2|2|eElectricPassive|eRotate0|100|0|1|100
+PIN|1|1|eElectricPassive|eRotate180|-100|0|1|100
+SYMBOL|0805B103K500NT|10nF LCSC C52278|1
+GRAPHIC|polyline|1|1|-70.079|79.921|-70.079|-79.921
+GRAPHIC|polyline|1|1|-29.921|79.921|-29.921|-79.921
+GRAPHIC|polyline|1|1|-100.0|0.0|-70.079|0.0
+GRAPHIC|polyline|1|1|-29.921|0.0|0.0|0.0
+PIN|1|1|eElectricPassive|eRotate180|-100|0|1|100
+PIN|2|2|eElectricPassive|eRotate0|0|0|1|100
 SYMBOL|HX_PZ2.54-1x2P_ZZ|Header 1x2 LCSC C32713268|1
 GRAPHIC|rectangle|1|1|0|-100.0|100.0|100.0|-200.0
 GRAPHIC|arc|1|1|-50.0|50.0|14.961|0|360

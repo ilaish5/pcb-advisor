@@ -34,13 +34,13 @@
   "keepouts": [],
   "copper_under_keepout": 0,
   "requirements": [],
-  "measured_at": "2026-12-24T10:51:48",
+  "measured_at": "2026-12-30T11:38:10",
   "pcb": "@@ALTIUM_JSON@@\\Regulator 3V3.PcbDoc",
   "stamp": {
-    "size": 2598400,
-    "mtime_ns": 1798102289448000000
+    "size": 2527744,
+    "mtime_ns": 1798623468666000000
   },
-  "drc_total": 44,
+  "drc_total": 0,
   "outline": [
     0.0,
     0.0,
