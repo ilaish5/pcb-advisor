@@ -38,12 +38,12 @@ How the parts fit together: [ARCHITECTURE.md](ARCHITECTURE.md).
 ## Results
 
 **Two finished boards** are in [`examples/`](../examples): idea, BOM, Altium files, DRC and the zip for JLC. Both were made
-with the tool on Altium Designer on 2026-12-24.
+with the tool on Altium Designer, and placed, routed and checked again on 2026-12-30.
 
-| board | parts | nets routed | clearance / short / un-routed | silkscreen findings, accepted |
-|---|:-:|:-:|:-:|:-:|
-| Blinker-555 | 9 | 7 of 7 | 0 / 0 / 0 | 47 |
-| Regulator-3V3 | 7 | 4 of 4 | 0 / 0 / 0 | 44 |
+| board | parts | nets routed | violations in Altium's DRC |
+|---|:-:|:-:|:-:|
+| Blinker-555 | 9 | 7 of 7 | 0 |
+| Regulator-3V3 | 7 | 4 of 4 | 0 |
 
 **Microcontroller boards.**
 

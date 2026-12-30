@@ -11,9 +11,9 @@ and draws, places and routes it in Altium. Code checks every step, and you appro
 ![Altium Designer](https://img.shields.io/badge/Altium_Designer-Windows-A5915F)
 ![License: MIT](https://img.shields.io/badge/License-MIT-2e7d55)
 
-![PCB Advisor demo: idea, BOM, schematic, layout, rules and outputs](docs/media/demo.gif)
+[<img src="docs/media/demo.webp" alt="PCB Advisor demo: idea, BOM, datasheet check, schematic, layout, rules and outputs">](docs/media/demo.mp4)
 
-[Watch the full demo (1 minute)](docs/media/demo.mp4) · [Install](#install-about-5-minutes) · [Example boards](#two-finished-boards) · [Project summary](docs/SUBMISSION.md)
+[**Watch the video** (80 seconds)](docs/media/demo.mp4) · [**Install**](#install-about-5-minutes) · [How it works](#how-it-works) · [Your first board](#your-first-board-about-15-minutes) · [Example boards](#two-finished-boards) · [Project summary](docs/SUBMISSION.md)
 
 </div>
 
@@ -34,6 +34,9 @@ Anything that cannot be checked is marked **unverified**. It is never shown as p
 
 ## How it works
 
+Seven stages, from the first sentence to the check at the manufacturer. The clips are recordings of the app with the two example
+boards that come with it, made on a computer without Altium. That is why the app says "Altium is not reachable" in them.
+
 ### 1. Idea
 
 Describe the board in the chat. The agent writes the requirements, marks what it assumed and draws a block diagram.
@@ -42,9 +45,13 @@ Describe the board in the chat. The agent writes the requirements, marks what it
 
 ### 2. BOM
 
-Real JLC parts with stock and price. Each part gets a symbol, a footprint and a 3D model.
+Real JLC parts with stock and price. Each part gets a symbol, a footprint and a 3D model, and you can look at all three before
+anything is drawn.
 
-<img src="docs/media/bom.png" alt="BOM page: nine parts with stock and status, and the details of the NE555">
+<img src="docs/media/bom.webp" alt="Recording of the BOM page: the details of the NE555, then its symbol, its footprint and its 3D model turning">
+
+<sub>In the two example boards the 3D models are inside the Altium library only, so their 3D tab in the app is empty. For your own
+board the model files are downloaded when the library is built.</sub>
 
 **The agent reads each datasheet and shows its proof**. Every part has a pin plan: each pin, where it goes, and what the
 datasheet asks to connect to it, next to the piece of the page it was read from. When every pin matches, the part is marked as
@@ -53,9 +60,14 @@ missing.
 
 <img src="docs/media/pin-plan.png" alt="Pin plan of a CH340C: sixteen pins with their nets, and a missing capacitor on pin V3 with the paragraph of the datasheet that asks for it">
 
+**Ask about anything on the screen.** Every window has a small chat bubble. The agent sees what you are looking at and answers in
+your language. Here it explains why a pin is orange, and leaves the approval to the student.
+
+<img src="docs/media/chat.jpg" alt="The chat open beside the pin plan of an AMS1117: a question in Hebrew about an orange pin, and the agent's answer">
+
 ### 3. Schematic
 
-The sheet is planned and checked in the browser (left). One click draws it in Altium (right).
+The sheet is planned and checked in the browser. One click draws it in Altium.
 
 <img src="docs/media/schematic.png" alt="The same 3.3 V regulator schematic, planned in the browser and drawn in Altium">
 
@@ -63,14 +75,20 @@ The sheet is planned and checked in the browser (left). One click draws it in Al
 
 The tool places the parts and routes the board in Altium, then runs Altium's own design rule check.
 
-<img src="docs/media/layout.png" alt="The two routed example boards, Regulator-3V3 and Blinker-555">
+<img src="docs/media/layout.webp" alt="Recording of the layout page: the routed Blinker-555, with its layers switched off and on">
 
-### 5. Rules, outputs and DFM
+### 5. Rules
 
-JLC's design rules are imported for you. The Gerber, drill, BOM and pick-and-place files are compared with the board and packed
+JLC's design rules are imported for you. The calculators show the formula and the standard behind each number.
+
+<img src="docs/media/rules.webp" alt="Recording of the calculators: the trace width for 3 A and a voltage divider from 12 V">
+
+### 6 and 7. Outputs and DFM
+
+The Gerber, drill, BOM and pick-and-place files are compared with the board and packed
 in one zip for JLC. When JLC's DFM report comes back, the tool sorts its findings and explains them.
 
-<img src="docs/media/outputs.png" alt="Outputs page: the files made for Blinker-555">
+<img src="docs/media/outputs.png" alt="Outputs page: the files made for Regulator-3V3">
 
 ### Four layers too
 
@@ -87,10 +105,8 @@ Both come with the install. One of them opens on the first start.
 | What it is | NE555 blinking a red LED | AMS1117, 5 V to 3.3 V |
 | Parts | 9 | 7 |
 | Nets routed | 7 of 7 | 4 of 4 |
-| Clearance, short and open-net errors | 0 | 0 |
+| Violations in Altium's design rule check | 0 | 0 |
 | Schematic | [PDF](examples/Blinker-555/altium/Outputs/Documentation/Blinker-555_Schematics.pdf) | [PDF](examples/Regulator-3V3/altium/Outputs/Documentation/Regulator-3V3_Schematics.pdf) |
-
-Altium's check also lists silkscreen findings on both boards (47 and 44). They are cosmetic and were accepted.
 
 ## Install (about 5 minutes)
 
@@ -100,26 +116,28 @@ Altium's check also lists silkscreen findings on both boards (47 and 44). They a
   everything except the Altium steps works.
 - An account for one AI engine: Claude (Pro, Max or Console) or Google (for Antigravity).
 
-**Windows** (PowerShell):
+**Step 1. Run one line**
+
+**Windows**: open PowerShell from the Start menu, paste this and press Enter.
 
 ```
 powershell -NoProfile -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/ilaish5/pcb-advisor/main/install.ps1 | iex"
 ```
 
-**macOS / Linux**:
+**macOS / Linux**: the same, in a terminal.
 
 ```
 curl -fsSL https://raw.githubusercontent.com/ilaish5/pcb-advisor/main/install.sh | bash
 ```
 
-The installer adds what is missing (Python, git, an AI engine), asks before each program, checks the setup and opens the app at
-http://localhost:8931. It needs no administrator rights. Run it again at any time to repair or update.
+**Step 2. Answer its questions.** The installer adds what is missing (Python, git, an AI engine), asks before each program, and lets
+you sign in to the engine in your browser. It needs no administrator rights.
 
-Next time, double-click `start.bat` (macOS / Linux: `./start.sh`).
-
-The first time, the app opens one of the two finished example boards, Blinker 555 or Regulator 3V3. For a board of your own, press
+**Step 3. Look around.** The setup is checked and the app opens at http://localhost:8931. The first time, the app opens one of the two finished example boards, Blinker 555 or Regulator 3V3. For a board of your own, press
 **New project** in the project menu; with no project at all, the start screen shows **Create a project**. In its default mode Claude Code
 may ask you to approve each command it runs: read it, then approve.
+
+**Next time**, double-click `start.bat` (macOS / Linux: `./start.sh`). To repair or update, run the line from step 1 again.
 
 <details>
 <summary><b>Let an AI agent install it</b></summary>
