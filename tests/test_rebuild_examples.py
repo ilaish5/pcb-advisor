@@ -50,5 +50,12 @@ def test_it_waits_for_every_part_and_confirms_none_itself(tool, monkeypatch):
     assert tool.sent == []
 
 
+def test_a_match_with_the_library_model_alone_still_waits(tool):
+    tool.bom["D1"].update(pins_status="verified", pins_basis="library_model", pin_decision=None)
+    assert "D1" in tool.pins_left()
+    tool.bom["D1"]["pin_decision"] = {"basis": "datasheet_page", "page": 1}
+    assert "D1" not in tool.pins_left()
+
+
 def test_it_asks_nothing_in_the_terminal():
     assert "input(" not in TOOL.read_text(encoding="utf-8")

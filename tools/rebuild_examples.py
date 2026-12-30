@@ -116,7 +116,8 @@ def open_pins():
 
 def pins_left():
     bom = {x["key"]: x for x in call(REG, "/api/state")["bom"]}
-    return [k for k in PINS if bom[k].get("pins_status") not in ("accepted", "verified", "not_applicable")]
+    return [k for k in PINS if bom[k].get("pins_status") not in ("accepted", "verified", "not_applicable")
+            or (bom[k].get("pins_basis") == "library_model" and not bom[k].get("pin_decision"))]       # the BOM page asks for these too
 
 
 def confirm_pins():
