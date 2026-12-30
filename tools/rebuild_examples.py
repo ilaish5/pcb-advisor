@@ -188,6 +188,7 @@ def altium_steps(project):
     yield "drc", lambda: said(call(project, "/api/altium/drc", {}))
     yield "outputs", lambda: said(call(project, "/api/altium/run-outjob", {}))
     yield "gerber zip", lambda: str(call(project, "/api/jlc/gerber-zip", {}).get("zip") or "")
+    yield "order zip", lambda: str(call(project, "/api/jlc/order-zip", {}).get("order_zip") or "")       # else the packed one is older than the files
 
 
 def pack(project):
@@ -234,7 +235,7 @@ def main():
         else:
             step(f"{REG} pins open", open_pins)
             step(f"{REG} pins", confirm_pins)
-        if not DRY:
+        if not DRY and any(f"{p} empty sheet" not in done() for p in (REG, BLK)):       # only the project files are edited with Altium closed
             altium_closed()
         for project in (REG, BLK):
             print(project)
