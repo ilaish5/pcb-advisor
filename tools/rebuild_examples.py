@@ -6,7 +6,8 @@ See what it would do, without Altium:          python tools/rebuild_examples.py 
 
 It works in its own workspace (the folder example-build next to the repository), so your projects are not touched.
 It stops at the first step that fails, says why, and changes nothing in examples/ before both boards are done.
-Every "checked by you" record is written only after you looked and typed y.
+The pins are confirmed by you in the app (the BOM page), like in any project; this script only waits for it.
+At the end it stops without packing. Look at both boards in the app, then pack them:   python tools/rebuild_examples.py --pack
 """
 import json
 import os
@@ -21,6 +22,7 @@ import urllib.request
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 REPO = pathlib.Path(__file__).resolve().parent.parent
 DRY = "--dry-run" in sys.argv
+PACK = "--pack" in sys.argv          # the person looked at both boards and says they are right
 PORT = 8977
 HOME = REPO.parent / "example-build"
 DONE = HOME / "rebuild-done.json"
@@ -51,10 +53,6 @@ def call(project, path, body=None, timeout=3600):
     if isinstance(out, dict) and out.get("error"):
         raise Stop(f"{project} {path}: {out['error']}")
     return out
-
-
-def yes(question):
-    return input(f"{question} [y/n] ").strip().lower() in ("y", "yes")
 
 
 def done():
@@ -104,39 +102,33 @@ def datasheets():
     return ", ".join(got)
 
 
-def show_page(project, doc):
-    path = HOME / "projects" / project / "sources" / doc
-    if hasattr(os, "startfile"):
-        os.startfile(path)
-    print(f"        opened {path}")
+PINS = ("U1", "D1", "C2", "J1", "J2")
+
+
+def open_pins():
+    """The parts nobody decided on since this rebuild started: an acceptance from the packed example (no reason, no page) is asked again."""
+    for line in PINS:
+        cur = next(x for x in call(REG, "/api/state")["bom"] if x["key"] == line)
+        if cur.get("pins_status") == "accepted" and (cur.get("pin_decision") or {}).get("basis") == "legacy":
+            call(REG, "/api/pins/revoke", {"line": line})
+    return "waiting on the BOM page"
+
+
+def pins_left():
+    bom = {x["key"]: x for x in call(REG, "/api/state")["bom"]}
+    return [k for k in PINS if bom[k].get("pins_status") not in ("accepted", "verified", "not_applicable")]
 
 
 def confirm_pins():
-    """U1 against its datasheet page; the others by a reason. Each only after the person looked and said yes."""
-    data = call(REG, "/api/pins/confirm-data?line=U1")
-    doc = next(d for d in data["docs"] if d["name"].startswith("AMS1117"))
-    show_page(REG, doc["name"])
-    print("        U1 in the design: " + ", ".join(f"pin {p['num']} = {p['name']} ({p['net']})" for p in data["pins"]))
-    if not yes("        Page 1 of the datasheet, SOT-223: 1 = Ground/Adjust, 2 = VOUT, 3 = VIN, tab = VOUT. Does it match?"):
-        raise Stop("U1 was not confirmed")
-    call(REG, "/api/pins/confirm", {"line": "U1", "evidence": [{"doc": doc["name"], "sha256": doc["sha256"], "page": 1}]})
-    asks = [
-        ("D1", "LTST-C191GKT.pdf", "Page 1: the cathode is the end with the T-shaped mark. In the design pad 2 = C goes to GND and pad 1 = A to the resistor. Correct?",
-         "Polarity checked by eye: cathode (pad 2) to GND, anode (pad 1) to the resistor."),
-        ("C2", "CA45-A010K226T.pdf", "Page 9: the dark bar marks the positive end. In the design pad 1 is + and goes to +3V3, pad 2 goes to GND. Correct?",
-         "Polarity checked by eye: the bar (positive end) is pad 1, on +3V3; pad 2 is on GND."),
-        ("J1", "WJ500V-5.08-2P.pdf", "A plain 2-pin screw terminal with no polarity of its own; pin 1 = +5V, pin 2 = GND. Fine?",
-         "A plain 2-pin connector with no polarity of its own; pin 1 is +5V and pin 2 is GND."),
-        ("J2", "A2541WV-2P.pdf", "A plain 2-pin header with no polarity of its own; pin 1 = +3V3, pin 2 = GND. Fine?",
-         "A plain 2-pin connector with no polarity of its own; pin 1 is +3V3 and pin 2 is GND."),
-    ]
-    for line, pdf, question, reason in asks:
-        if line in ("D1", "C2"):
-            show_page(REG, pdf)
-        if not yes(f"        {line}: {question}"):
-            raise Stop(f"{line} was not confirmed")
-        call(REG, "/api/pins/accept", {"line": line, "reason": reason})
-    return "U1, D1, C2, J1, J2"
+    """The person confirms the pins in the app, like in any project. This script only waits; it never confirms anything itself."""
+    print(f"        Confirm the pins in the app: http://localhost:{PORT}/?project={REG} (BOM page)", flush=True)
+    before = None
+    while left := pins_left():
+        if left != before:
+            print("        waiting for: " + ", ".join(left), flush=True)
+            before = left
+        time.sleep(3)
+    return ", ".join(PINS)
 
 
 # ------------------------------------------------------------------ the Altium project
@@ -166,11 +158,15 @@ def drop_empty_sheet(prj):
     return "Main.SchDoc removed"
 
 
+def altium_open():
+    return "X2.EXE" in subprocess.run(["tasklist", "/FI", "IMAGENAME eq X2.EXE"], capture_output=True, text=True).stdout.upper()
+
+
 def altium_closed():
-    out = subprocess.run(["tasklist", "/FI", "IMAGENAME eq X2.EXE"], capture_output=True, text=True).stdout
-    while "X2.EXE" in out.upper():
-        input("        Altium is open. Save your work, close Altium, then press Enter ")
-        out = subprocess.run(["tasklist", "/FI", "IMAGENAME eq X2.EXE"], capture_output=True, text=True).stdout
+    if altium_open():
+        print("        Altium is open. Save your work and close Altium; this goes on by itself", flush=True)
+    while altium_open():
+        time.sleep(3)
 
 
 def said(res):
@@ -228,18 +224,15 @@ def main():
                     raise Stop(f"the server did not start; see {HOME / 'server.log'}") from None
                 time.sleep(1)
         print(f"\nWorkspace: {HOME}\nWatch it live: http://localhost:{PORT}\n")
-        if "agreed" not in done():
-            print("Changes to Regulator-3V3:\n  - C2 becomes a 22 uF tantalum capacitor (CA45-A010K226T, LCSC C122643)\n"
-                  "  - a new requirement: 300 mA maximum output current\n  - five parts are checked by you against their datasheets\n"
-                  "Both boards: the empty sheet goes, then the library, schematic, placement, routing, checks and outputs are made again.\n")
-            if not yes("Go on?"):
-                return
-            DONE.write_text(json.dumps(["agreed"]), encoding="utf-8")
         print(REG)
         step(f"{REG} capacitor", change_cap)
         step(f"{REG} max current", add_current)
         step(f"{REG} datasheets", datasheets)
-        step(f"{REG} pins", confirm_pins)
+        if DRY:
+            print("  (dry run: here it waits until the pins are confirmed in the app)")
+        else:
+            step(f"{REG} pins open", open_pins)
+            step(f"{REG} pins", confirm_pins)
         if not DRY:
             altium_closed()
         for project in (REG, BLK):
@@ -252,14 +245,14 @@ def main():
                 step(f"{project} {name}", fn)
         if DRY:
             return
-        print(f"\nBoth boards are done. Look at them once: http://localhost:{PORT}")
-        print("Optional, for a real JLC DFM report: in Regulator-3V3 open the DFM page, upload the zip it shows to jlcdfm.com (your JLC\n"
-              "account), then press Upload report > Find my report. Do it now, before you answer the next question.")
-        if yes("Do both boards look right (schematic, layout, 3D)? y packs them into examples/"):
-            for project in (REG, BLK):
-                step(f"{project} pack", lambda p=project: pack(p))
-            print("\nPacked. Send it back with:\n  git checkout -b new-examples\n  git add examples\n"
-                  "  git commit -m \"Rebuild the example boards\"\n  git push -u origin new-examples")
+        if not PACK:
+            print(f"\nBoth boards are done. Look at them once in the app (schematic, layout, 3D): python pcb.py serve, with PCB_ADVISOR_HOME={HOME}\n"
+                  "Optional, for a real JLC DFM report: on the DFM page of Regulator-3V3 upload the zip it shows to jlcdfm.com (your JLC account),\n"
+                  "then press Upload report > Find my report. When both look right: python tools/rebuild_examples.py --pack")
+            return
+        for project in (REG, BLK):
+            step(f"{project} pack", lambda p=project: pack(p))
+        print("\nPacked into examples/. Commit it on a branch of its own.")
     except Stop as exc:
         print(f"\nSTOPPED: {exc}\nNothing after this step ran. Fix it (or send this text to Claude) and run the same command again.")
         sys.exit(1)
