@@ -82,4 +82,4 @@ are not in the repo and the replay cannot be repeated from here.
 
 ## Run it
 
-Install and a 15-minute walk-through are in the [README](../README.md).
+Install and a 15-minute walk-through are in the [README](../README.md). A tour with pictures is in [TOUR.md](TOUR.md).

@@ -13,131 +13,43 @@ and draws, places and routes it in Altium. Code checks every step, and you appro
 
 [<img src="docs/media/demo.webp" alt="PCB Advisor demo: idea, BOM, datasheet check, schematic, layout, rules and outputs">](docs/media/demo.mp4)
 
-[**Watch the video** (80 seconds)](docs/media/demo.mp4) · [**Install**](#install-about-5-minutes) · [How it works](#how-it-works) · [Your first board](#your-first-board-about-15-minutes) · [Example boards](#two-finished-boards) · [Project summary](docs/SUBMISSION.md)
+[**Install**](#install) · [**Make your first board**](#make-your-first-board) · [Video (80 seconds)](docs/media/demo.mp4) · [Full tour](docs/TOUR.md)
 
 </div>
 
 > **AI agent asked to install this?** Read [INSTALL-AGENT.md](INSTALL-AGENT.md) and follow it.
 
-## Why
+## Install
 
-A first board usually fails on details: a wrong footprint, a part that is out of stock, a capacitor on the wrong pin. A chat
-model can talk about them, but it states a wrong pin number as confidently as a right one.
+About 5 minutes. **You need** Windows 10 or 11 with Altium Designer, and an account at Claude (Pro, Max or Console) or Google.
 
-PCB Advisor splits the work:
+**1.** Open the Start menu, type `PowerShell` and press Enter.
 
-| The agent | The code | You |
-|---|---|---|
-| asks, suggests and explains | calculates, checks and drives Altium | approve changes to the circuit, and place the order |
-
-Anything that cannot be checked is marked **unverified**. It is never shown as passed.
-
-## How it works
-
-Seven stages, from the first sentence to the check at the manufacturer. The clips are recordings of the app with the two example
-boards that come with it, made on a computer without Altium. That is why the app says "Altium is not reachable" in them.
-
-### 1. Idea
-
-Describe the board in the chat. The agent writes the requirements, marks what it assumed and draws a block diagram.
-
-<img src="docs/media/idea.png" alt="Idea page: requirements, a block diagram and the chat with the agent">
-
-### 2. BOM
-
-Real JLC parts with stock and price. Each part gets a symbol, a footprint and a 3D model, and you can look at all three before
-anything is drawn.
-
-<img src="docs/media/bom.webp" alt="Recording of the BOM page: the details of the NE555, then its symbol, its footprint and its 3D model turning">
-
-<sub>In the two example boards the 3D models are inside the Altium library only, so their 3D tab in the app is empty. For your own
-board the model files are downloaded when the library is built.</sub>
-
-**The agent reads each datasheet and shows its proof**. Every part has a pin plan: each pin, where it goes, and what the
-datasheet asks to connect to it, next to the piece of the page it was read from. When every pin matches, the part is marked as
-checked by the agent. A conflict or a doubt goes to you. This example board has a mistake on purpose: the capacitor on pin V3 is
-missing.
-
-<img src="docs/media/pin-plan.png" alt="Pin plan of a CH340C: sixteen pins with their nets, and a missing capacitor on pin V3 with the paragraph of the datasheet that asks for it">
-
-**Ask about anything on the screen.** Every window has a small chat bubble. The agent sees what you are looking at and answers in
-your language. Here it explains why a pin is orange, and leaves the approval to the student.
-
-<img src="docs/media/chat.jpg" alt="The chat open beside the pin plan of an AMS1117: a question in Hebrew about an orange pin, and the agent's answer">
-
-### 3. Schematic
-
-The sheet is planned and checked in the browser. One click draws it in Altium.
-
-<img src="docs/media/schematic.png" alt="The same 3.3 V regulator schematic, planned in the browser and drawn in Altium">
-
-### 4. Layout
-
-The tool places the parts and routes the board in Altium, then runs Altium's own design rule check.
-
-<img src="docs/media/layout.webp" alt="Recording of the layout page: the routed Blinker-555, with its layers switched off and on">
-
-### 5. Rules
-
-JLC's design rules are imported for you. The calculators show the formula and the standard behind each number.
-
-<img src="docs/media/rules.webp" alt="Recording of the calculators: the trace width for 3 A and a voltage divider from 12 V">
-
-### 6 and 7. Outputs and DFM
-
-The Gerber, drill, BOM and pick-and-place files are compared with the board and packed
-in one zip for JLC. When JLC's DFM report comes back, the tool sorts its findings and explains them.
-
-<img src="docs/media/outputs.png" alt="Outputs page: the files made for Regulator-3V3">
-
-### Four layers too
-
-A 55-part STM32 board with USB-C and an SD card, on four layers. This is Altium's 3D view after the tool placed the parts.
-
-<p align="center"><img src="docs/media/board-3d.jpg" width="620" alt="3D view of a four-layer STM32 board in Altium"></p>
-
-## Two finished boards
-
-Both come with the install. One of them opens on the first start.
-
-| | [Blinker-555](examples/Blinker-555) | [Regulator-3V3](examples/Regulator-3V3) |
-|---|---|---|
-| What it is | NE555 blinking a red LED | AMS1117, 5 V to 3.3 V |
-| Parts | 9 | 7 |
-| Nets routed | 7 of 7 | 4 of 4 |
-| Violations in Altium's design rule check | 0 | 0 |
-| Schematic | [PDF](examples/Blinker-555/altium/Outputs/Documentation/Blinker-555_Schematics.pdf) | [PDF](examples/Regulator-3V3/altium/Outputs/Documentation/Regulator-3V3_Schematics.pdf) |
-
-## Install (about 5 minutes)
-
-**You need**
-
-- Windows 10 or 11 with Altium Designer (tested on AD26), opened and signed in once. On macOS and Linux, or without Altium,
-  everything except the Altium steps works.
-- An account for one AI engine: Claude (Pro, Max or Console) or Google (for Antigravity).
-
-**Step 1. Run one line**
-
-**Windows**: open PowerShell from the Start menu, paste this and press Enter.
+**2.** Paste this line and press Enter:
 
 ```
 powershell -NoProfile -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/ilaish5/pcb-advisor/main/install.ps1 | iex"
 ```
 
-**macOS / Linux**: the same, in a terminal.
+**3.** Answer its questions. Enter means yes, and picks Claude as the AI engine; type `2` there if you have a Google account instead. It
+installs only what is missing, and your browser opens so you can sign in.
+
+**Done:** the app opens in your browser. The first time, it shows a finished example board, Blinker 555 or Regulator 3V3, so you can look
+around right away. With no project at all, press **Create a project**. Claude Code may ask you to approve each command it runs: read it,
+then approve.
+
+**Next time**, open the `pcb-advisor` folder in your user folder and double-click `start.bat`. To update or repair, run the line again.
+
+<details>
+<summary><b>macOS or Linux</b></summary>
+
+Everything works except the Altium steps. Run this in a terminal, and next time start with `./start.sh`:
 
 ```
 curl -fsSL https://raw.githubusercontent.com/ilaish5/pcb-advisor/main/install.sh | bash
 ```
 
-**Step 2. Answer its questions.** The installer adds what is missing (Python, git, an AI engine), asks before each program, and lets
-you sign in to the engine in your browser. It needs no administrator rights.
-
-**Step 3. Look around.** The setup is checked and the app opens at http://localhost:8931. The first time, the app opens one of the two finished example boards, Blinker 555 or Regulator 3V3. For a board of your own, press
-**New project** in the project menu; with no project at all, the start screen shows **Create a project**. In its default mode Claude Code
-may ask you to approve each command it runs: read it, then approve.
-
-**Next time**, double-click `start.bat` (macOS / Linux: `./start.sh`). To repair or update, run the line from step 1 again.
+</details>
 
 <details>
 <summary><b>Let an AI agent install it</b></summary>
@@ -165,74 +77,56 @@ Follow INSTALL-AGENT.md in that repo step by step, run every command yourself an
 
 </details>
 
-## Your first board (about 15 minutes)
+## Make your first board
 
-1. Press **New project** and describe a small board: *"A 30 x 20 mm board with an NE555 blinking a red LED twice a second, 5 V
-   from a 2-pin header, SMD parts. You decide the rest."*
-2. **Idea:** read the draft, save it and confirm it.
-3. **BOM:** approve the part cards.
-4. **Schematic:** ask for the Altium project and the schematic, then press **Draw in Altium**.
-5. **Layout:** press **Place parts**, then **Route board**.
-6. **Outputs:** press **Generate outputs in Altium**, then export the Gerber zip for JLC.
-7. **DFM:** upload the zip to the free check at jlcdfm.com and give the report back to the tool.
+About 15 minutes. Open Altium Designer first, and leave it open.
 
-Every Altium step first saves a copy of the file in `.advisor-backup`. Manufacturing files are held back while a part's pins are
-unverified, until you check them or accept the risk.
+**1.** Click the project name at the top left, then **New project**. Give it a name in English letters.
 
-## Limits
+**2.** Tell the chat what you want, in your own words, and send it. For example:
 
-- 2 or 4 copper layers. On 4 layers the inner ones are GND and power planes.
-- No BGA, no pads closer than 0.4 mm on different nets, and no impedance or length-matching rules except for a USB pair. The
-  tool says so before it routes.
-- A dense board can leave nets open. The tool names them, and you finish them in Altium.
-- Symbols made of several parts are drawn by hand.
-- The tool never places an order.
-
-What was measured, and how: [docs/SUBMISSION.md](docs/SUBMISSION.md).
-
-## Under the hood
-
-```mermaid
-flowchart LR
-    You(["You"]) <--> UI["Browser UI"]
-    UI <--> S["Local server<br/>the only writer"]
-    S <--> AI["AI engine<br/>Claude Code or Antigravity"]
-    S --> C["Checks and<br/>calculators"]
-    S <--> J["JLC<br/>parts and stock"]
-    S <--> A["Altium Designer"]
-    S --> F[("Project files<br/>on your machine")]
+```text
+A 30 x 20 mm board with an NE555 blinking a red LED twice a second,
+5 V from a 2-pin header, SMD parts. You decide the rest.
 ```
 
-| folder | what is in it |
-|---|---|
-| `scripts/` | server, checks, router, Altium bridge and JLC client (start at `scripts/serve.py`) |
-| `ui/` | the web interface |
-| `runtime/` | the agent's rules and its 12 skills |
-| `examples/` | the two finished boards |
-| `shared/` | reference material the agent cites |
-| `config/`, `templates/` | default settings and the empty project |
-| `tests/` | about 8,400 automatic tests |
-| `docs/` | the documents below |
+<img src="docs/media/start.webp" alt="Recording: a new project is created and the board is described in the chat">
 
-| document | read it for |
-|---|---|
-| [Project summary](docs/SUBMISSION.md) | goal, results and limits |
-| [Architecture](docs/ARCHITECTURE.md) | how the parts fit together |
-| [Four-layer boards](docs/FOUR-LAYER.md) | stack-up, planes and routing |
-| [Benchmark](docs/BENCHMARK.md) | twelve real faults, replayed |
-| [Testing](docs/TESTING.md) | running the tests |
-| [Engines](docs/ENGINES.md), [Configuration](docs/CONFIGURATION.md) | setup details |
+**3.** Go through the pages on the left, from top to bottom:
 
-## Help
+| page | what you do | what you get |
+|---|---|---|
+| **Idea** | read the draft, press **Save**, then **Confirm idea** | requirements and a block diagram |
+| **BOM** | approve the parts, then press **Build library** | parts in stock at JLC, with symbols and footprints |
+| **Schematic** | ask the agent to write it, then press **Draw in Altium** | a checked schematic in Altium |
+| **Layout** | press **Place parts**, **Route board**, then **Check board** | a routed board |
+| **Rules** | look at the comparison | your board against JLC's design rules |
+| **Outputs** | press **Generate outputs in Altium**, then **Download for JLC (zip)** | the files for manufacturing |
+| **DFM** | check the zip for free at jlcdfm.com and add the report | JLC's findings, sorted and explained |
+
+**Lost?** The link beside the page title always names the next step. You can also ask the chat, in any language: *"What do I do now?"*
+
+Altium may flash while it works. Every Altium step first saves a copy of your file.
+The tool never places an order.
+
+## If something goes wrong
 
 | problem | do this |
 |---|---|
-| Something is not working | `.venv\Scripts\python pcb.py doctor` lists what is missing and how to fix it |
-| The agent does not answer | `.venv\Scripts\python pcb.py probe` tests the AI engine |
-| You want to report a problem | Settings > **Save diagnostic report** makes a zip in `logs/` |
+| The install stopped | run the same line again; it continues and repairs |
+| The page does not open | double-click `start.bat`, then open http://localhost:8931 |
+| "Altium is not reachable" | open Altium, close any message box in it, and press **Check Altium again** |
+| The agent does not answer | in the `pcb-advisor` folder, run `.venv\Scripts\python pcb.py probe` |
+| Anything else | in the same folder, run `.venv\Scripts\python pcb.py doctor`. It lists what is wrong and how to fix it |
 
-On macOS and Linux use `.venv/bin/python`. Projects and logs stay on your machine; the app uploads nothing by itself. The text you send to the agent, and the project files it reads, go to the AI
-engine you chose.
+## Read more
+
+- [Full tour](docs/TOUR.md): every stage with pictures, the example boards, the limits and the code
+- [Project summary](docs/SUBMISSION.md): goal, results and what was measured
+- [Engines](docs/ENGINES.md) and [configuration](docs/CONFIGURATION.md)
+- For developers: [architecture](docs/ARCHITECTURE.md) and [tests](docs/TESTING.md); the code starts at `scripts/serve.py`
+
+Projects and logs stay on your computer. What you write to the agent, and the project files it reads, go to the AI engine you chose.
 
 ## License
 
